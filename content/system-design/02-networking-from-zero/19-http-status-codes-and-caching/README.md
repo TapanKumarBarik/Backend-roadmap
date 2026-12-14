@@ -1,14 +1,32 @@
 # Lesson 19: HTTP Part 2, Status Codes, 401 vs 403, Caching and ETags
 
-> **Prerequisites:** [Lesson 18: HTTP Part 1, Requests, Responses and Methods](../18-http-requests-responses-and-methods/README.md), [Lesson 16: DNS Records, TTL and Safe Migrations](../16-dns-records-ttl-and-migrations/README.md), and [Networking From Zero Overview](../README.md) (Lesson 19 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend and full-stack engineers designing resilient HTTP APIs, retry logic, authentication responses (`401` vs `403`), CDN `Cache-Control` policies, and conditional `ETag`/`304` validation.  
-> **Free PDF Notes:** [Download SD-N-019.pdf](https://backendroadmap.com/notes/system-design/SD-N-019.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 19 of 30** · Prerequisites: [Lesson 18: HTTP Part 1, Requests, Responses and Methods](../18-http-requests-responses-and-methods/README.md), [Lesson 16: DNS Records, TTL and Safe Migrations](../16-dns-records-ttl-and-migrations/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** The first digit names the family (`2xx` success, `3xx` redirect, `4xx` the client's fault, `5xx` the server's); `401` is "who are you?", `403` is "not allowed"; `Cache-Control` says how long to reuse a response, and `ETag`s with `304` make checking cheap.
+> [!sixty]
+> 1. **The first digit names who owns the outcome.** `2xx` is success, `3xx` is redirect or cache reuse, `4xx` is a client mistake, and `5xx` is a server or upstream failure—never return `200 OK` with an error JSON body.
+> 2. **`401` asks "who are you?" while `403` says "not allowed."** On `401 Unauthorized` (unauthenticated), refresh the token once; on `403 Forbidden`, stop retrying because re-authenticating will not grant permission.
+> 3. **Retry only `429` and transient `5xx`—and only if idempotent.** Use exponential backoff with jitter, honor `Retry-After`, and protect mutations with an `Idempotency-Key`; never blindly retry `400`, `403`, `404`, or `409`.
+> 4. **`Cache-Control` governs freshness and privacy.** Use `public, max-age=31536000, immutable` for fingerprinted static assets (`app.3f9a.js`), `no-cache` for HTML, and `private, no-store` for personal or authenticated data.
+> 5. **`ETag` + `304 Not Modified` saves bandwidth, not round trips.** Conditional `If-None-Match` validation still costs 1 RTT to confirm the cached copy is fresh, whereas a fresh `max-age` costs 0 bytes and 0 RTTs.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-019.pdf](/notes/system-design/SD-N-019.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Every backend API, gateway, and CDN relies on HTTP status codes and cache headers as its machine-readable control plane.
+
+After this lecture you will be able to:
+- Distinguish `401` vs `403`, `404` vs `410`, `301`/`302` vs `307`/`308`, and `502`/`503`/`504`.
+- Design safe retry policies with exponential backoff, jitter, `Retry-After`, and idempotency keys.
+- Configure `Cache-Control` (`max-age`, `no-cache`, `no-store`, `private`, `public`, `immutable`) without leaking user data.
+- Pair `ETag` and `If-None-Match` with `304 Not Modified` and `Vary` keys to cut origin bandwidth safely.
+
+> [!key]
+> HTTP status codes and caching headers form a machine-readable contract: the first digit separates client faults (`4xx`) from server faults (`5xx`), `401` vs `403` separates authentication from authorization, and `Cache-Control` + `ETag` trade freshness windows against origin load and bandwidth.
+
+> [!NOTE]
 > **The Golden Rule of HTTP Semantics & Caching:** The first status-code digit names who owns the outcome (`2xx` success, `3xx` redirect, `4xx` client fault, `5xx` server fault): `401` asks "who are you?" while `403` declares "not allowed." Only retry `429` and `5xx` safely, mark personal data `private` or `no-store`, and pair `Cache-Control` with `ETag` and `304 Not Modified` so revalidation ships headers with zero body bytes.
 
 ---
@@ -84,6 +102,12 @@ flowchart TD
 ```
 
 ### HTTP Caching (`Cache-Control`, `ETag`, and `304`)
+
+> [!model]
+> Think of `max-age` as **reading your downloaded copy without calling the office**, `no-cache` + `ETag` as **calling the office to ask "still v7?" before reading your local copy**, and `no-store` as **shredding the document the moment you finish reading it**.
+
+> [!pitfall]
+> **Confusing `no-cache` with `no-store`—or omitting `Cache-Control` on authenticated endpoints.** `no-cache` still writes the response to browser/shared disk caches and only forces revalidation; sensitive data requires `private, no-store`. Meanwhile, omitting `Cache-Control` lets CDNs apply heuristic or default caching and serve User A's profile to User B.
 
 A response can say `Cache-Control: max-age=3600`: the browser may reuse it for an hour without asking at all, the same idea as the DNS TTL in [lesson 16](../16-dns-records-ttl-and-migrations/README.md). Other values: **`no-store`**, never keep a copy, like a bank statement; **`no-cache`**, you may keep it but check before every use; **`private`**, only the user's own browser may keep it; **`public`**, shared caches like CDNs may keep it too.
 
@@ -722,43 +746,97 @@ All three come from the layer in front of the failing service. `502`: invalid re
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between `401 Unauthorized` and `403 Forbidden`?**  
+> `401` means **unauthenticated**—credentials are missing, expired, or invalid ("who are you?"), so refreshing a token and retrying once makes sense. `403` means **authenticated but not authorized** ("I know who you are, and you cannot do this"), so re-logging in will not help.
+
+> [!interview]
+> **What is the difference between `Cache-Control: no-cache` and `no-store`?**  
+> `no-cache` allows browsers and caches to store the response, but requires revalidation (`If-None-Match` -> `304`) before every reuse. `no-store` forbids storing any copy on disk or in shared caches—required for tokens, bank statements, and sensitive user data.
+
+> [!interview]
+> **How do `ETag` and `304 Not Modified` reduce origin load, and what do they still cost?**  
+> When a cached copy's `max-age` expires, the client sends `If-None-Match: "<etag>"`. If unchanged, the server replies `304 Not Modified` with zero body bytes, saving bandwidth—but it still costs **1 RTT** and an origin/edge check, unlike a fresh `max-age` hit (0 bytes, 0 RTT).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Status Codes & Caching Quiz](/practice/quizzes/networking-http-status-codes-and-caching/).
+
+<details>
+<summary><strong>1. Why is returning `200 OK` with `{"ok": false, "error": "rate_limited"}` an anti-pattern?</strong></summary>
+
+Monitoring, SLOs, retry clients, circuit breakers, and CDNs inspect the HTTP status code: `200 OK` causes error rates to look like 100% success, suppresses `429`/`503` backoff retries, and lets caches store the error response.
+</details>
+
+<details>
+<summary><strong>2. Which status codes should a client safely retry with exponential backoff and jitter?</strong></summary>
+
+`429 Too Many Requests` (honoring `Retry-After`) and transient `5xx` (`502`, `503`, `504`), provided the request is idempotent or carries an `Idempotency-Key`. Never blindly retry `400`, `403`, `404`, or `409`.
+</details>
+
+<details>
+<summary><strong>3. When should you return `307`/`308` instead of `301`/`302`?</strong></summary>
+
+When redirecting a `POST`, `PUT`, or `DELETE` request whose HTTP method and body must be preserved; `301` and `302` allow clients to rewrite the method to `GET`.
+</details>
+
+<details>
+<summary><strong>4. How should you configure `Cache-Control` for fingerprinted static assets vs HTML?</strong></summary>
+
+Serve fingerprinted assets (`app.3f9a.js`) with `public, max-age=31536000, immutable` so they never revalidate, and serve HTML with `no-cache` (or short `max-age`) + `ETag` so new deploys take effect immediately.
+</details>
+
+<details>
+<summary><strong>5. What happens if an API serves compressed responses without `Vary: Accept-Encoding`?</strong></summary>
+
+A shared CDN can cache a gzip-compressed response under the URL key and serve raw gzipped bytes to a client that did not request gzip (or vice versa).
+</details>
+
+<details>
+<summary><strong>6. What is the difference between `502 Bad Gateway`, `503 Service Unavailable`, and `504 Gateway Timeout`?</strong></summary>
+
+`502` means the proxy received a malformed or prematurely closed response from upstream; `503` means the service is overloaded or has no healthy backends; `504` means the upstream did not respond before the proxy's timeout.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                   HTTP STATUS CODES, 401 vs 403, CACHING & ETAGS  —  CHEAT SHEET
-====================================================================================================
-FAMILIES   1xx info | 2xx success | 3xx redirect/use cache | 4xx YOUR request | 5xx THE SERVER
-  200 OK  201 Created (+Location)  204 No Content   301/308 permanent  302/307 temporary (307/308 keep method)
-  304 Not Modified (no body)   400 bad request   401 who are you?   403 known, not allowed   404 / 410 gone
-  409 conflict   429 rate limit (+Retry-After)   500 bug   502 bad upstream answer   503 overload   504 upstream slow
-
-RETRY RULES   retry: 429, 502, 503, 504 (idempotent or keyed)   backoff = U(0, min(cap, b*2^a)) + honor Retry-After
-              401 -> refresh token ONCE   400 / 403 / 404 / 409 / 410 -> never retry, fix the request
-
-CACHE-CONTROL   max-age=N fresh N s | s-maxage shared caches | no-cache store + REVALIDATE every use
-                no-store never keep | private browser only | public CDNs ok | immutable never revalidate | must-revalidate
-VALIDATORS      ETag + If-None-Match -> 304   Last-Modified + If-Modified-Since   Vary = request headers in cache key
-
-FRESHNESS MATH  fresh iff age < lifetime ; heuristic lifetime ~ 0.1 * (Date - Last-Modified) if no policy sent
-BYTES / RTT     bytes = n200*S + n304*~300B ; 304 saves bytes NOT the round trip ; fresh hit = 0 B, 0 RTT
-ORIGIN LOAD     origin_rps = edge_rps * (1 - hit_ratio)    90% -> 10x less, 99% -> 100x less
-CATALOG EXAMPLE 2 MB x 100,000 opens = 200 GB ; ETag => ~30 GB (-85%) ; + max-age/CDN => far less
-
-STATIC ASSETS   app.3f9a.js : public, max-age=31536000, immutable    HTML : no-cache + ETag
-PERSONAL DATA   private, no-store on every authenticated route; CDN bypass on Authorization / session cookies
-
-OBSERVABILITY   graph status class + cache status + bytes per route ; never trust SLOs built on 200-with-error
-ANTI-PATTERNS   X errors as 200   X public on personal pages   X long max-age on un-fingerprinted URLs
-                X no-cache when you mean no-store   X retry all 4xx   X heuristic caching with no Cache-Control
-====================================================================================================
-```
+> [!cheatsheet] HTTP Status Codes, 401 vs 403, Caching & ETags — Master Cheat Sheet
+> ### 1. Status Code Families & Key Pairs
+> - **Families:** `1xx` info | `2xx` success | `3xx` redirect/cache | `4xx` client fault | `5xx` server fault
+> - **`200` / `201` / `204`:** OK / Created (with `Location`) / No Content (e.g., `DELETE`)
+> - **`301` / `308` vs `302` / `307`:** Permanent vs temporary; `307`/`308` preserve method + body
+> - **`401` vs `403`:** `401` = unauthenticated ("who are you?"); `403` = authenticated, forbidden
+> - **`404` vs `410`:** `404` = not found; `410` = intentionally removed
+> - **`502` / `503` / `504`:** Bad upstream response / overloaded or no backends / upstream timeout
+>
+> ### 2. Retry & Backoff Rules
+> - **Retryable:** `429` (honor `Retry-After`) and `502`, `503`, `504`—only if idempotent or keyed (`Idempotency-Key`)
+> - **Refresh once:** `401` -> refresh token once and retry; never retry `400`, `403`, `404`, `409`, `410`
+> - **Jittered backoff:** `sleep = random(0, min(cap, base * 2^attempt))`
+>
+> ### 3. `Cache-Control`, `ETag` & `Vary`
+> - **Fresh hit (`max-age`):** `0` bytes, `0` RTT; `origin_rps = edge_rps * (1 - hit_ratio)`
+> - **Revalidation (`ETag` + `If-None-Match` -> `304`):** `~300 B` headers, `1` RTT (saves body, not RTT)
+> - **`no-cache` vs `no-store`:** `no-cache` stores + revalidates every use; `no-store` never stores anywhere
+> - **Static vs Personal:** `app.3f9a.js` -> `public, max-age=31536000, immutable`; user data -> `private, no-store`
+>
+> ### 4. Production Checklist
+> - [ ] Never return `200 OK` with an error payload
+> - [ ] Mark all authenticated/personal routes `Cache-Control: private, no-store`
+> - [ ] Add `Vary: Accept-Encoding` when serving compressed responses
+> - [ ] Restrict retries to idempotent `429`/`502`/`503`/`504` with exponential backoff + jitter
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every picture, the status code cards and the interview answers: [SD-N-019.pdf](https://backendroadmap.com/notes/system-design/SD-N-019.pdf).
+Download these notes as a printable PDF, with every picture, the status code cards and the interview answers: [SD-N-019.pdf](/notes/system-design/SD-N-019.pdf). All Phase 2 networking notes in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

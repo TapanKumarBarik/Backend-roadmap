@@ -1,14 +1,33 @@
 # Lesson 29: Connection Pooling and Keep-Alive
 
-> **Prerequisites:** [Lesson 11: TCP Closing, RST, TIME_WAIT and Ports](../11-tcp-closing-time-wait-and-ports/README.md), [Lesson 27: Forward and Reverse Proxies](../27-forward-and-reverse-proxies/README.md), and [Networking From Zero Overview](../README.md) (Lesson 29 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend engineers eliminating ephemeral port exhaustion, debugging random `502` / `EOF` errors across load balancers, tuning Go/Node/Python/.NET HTTP pools, and sizing Postgres connection pools in Kubernetes.  
-> **Free PDF Notes:** [Download SD-N-029.pdf](https://backendroadmap.com/notes/system-design/SD-N-029.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 29 of 30** · Prerequisites: [Lesson 11: TCP Closing, RST, TIME_WAIT and Ports](../11-tcp-closing-time-wait-and-ports/README.md), [Lesson 27: Forward and Reverse Proxies](../27-forward-and-reverse-proxies/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** opening a connection costs DNS, TCP and TLS round trips, so keep connections open and share them through a pool; size it with Little's Law, and watch idle timeouts and leaks.
+> [!sixty]
+> 1. **Reuse sockets to delete handshake overhead and `TIME_WAIT` storms.** Opening a fresh HTTPS connection pays TCP + TLS round trips (~100–150 ms at 50 ms RTT) and parks ephemeral ports in `TIME_WAIT` for 60s.
+> 2. **Prevent the keep-alive race (`502`s) with strict timeout ordering.** Always enforce `client_idle < lb_idle < server_keepalive` (e.g., `45s < 60s < 75s`) so the downstream hop initiates graceful closes first instead of writing onto a server-closed socket.
+> 3. **Fix language-specific pool traps.** Go's `http.DefaultTransport` caps `MaxIdleConnsPerHost` at `2`, Python `httpx`/`requests` must share a singleton client, Node defaults `keepAliveTimeout` to `5s`, and HTTP/1.1 bodies must be drained before `Close()`.
+> 4. **Size pools with Little's Law ($L = \lambda \times W$).** Keep utilization $\rho \approx 60\text{–}70\%$ (`pool ≈ L × 1.5`); too small causes queue timeouts, while too large exhausts Postgres `max_connections` when Kubernetes HPA scales pods.
+> 5. **Pair `PgBouncer` transaction pooling with `MaxConnLifetime`.** Multiplex thousands of app sockets onto ~80 DB backends, and rotate connections every 2–5 minutes so pods pick up new DNS targets.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-029.pdf](/notes/system-design/SD-N-029.pdf)
+
+## Roadmap
+
+Every cold HTTPS call burns network round trips and crypto CPU, while misconfigured idle timeouts or oversized pools silently cause random `502`s and database exhaustion under load.
+
+After this lecture you will be able to:
+- Eliminate `TIME_WAIT` port exhaustion and TLS handshake CPU using persistent HTTP keep-alive and connection pools.
+- Prevent sporadic `502 Bad Gateway` / `ECONNRESET` errors by ordering idle timeouts (`client < LB < upstream`).
+- Spot and fix runtime traps: Go's `MaxIdleConnsPerHost: 2`, undrained HTTP/1.1 bodies, Node's 5s `keepAliveTimeout`, and per-request Python clients.
+- Size HTTP and database pools using Little's Law ($L = \lambda \times W$) and `PgBouncer` transaction pooling.
+- Configure `MaxConnLifetime` (`2–5 min`) so Kubernetes rolling deploys receive traffic cleanly.
+
+> [!key]
+> Reuse sockets via **keep-alive and connection pools**, enforce **`client_idle < lb_idle < server_keepalive`** to eliminate `502` keep-alive races, and size DB pools with **Little's Law + PgBouncer**.
+
+> [!NOTE]
 > **The Golden Rule of Connection Pooling:** Reusing open sockets with **HTTP keep-alive** and **connection pools** deletes redundant TCP/TLS handshakes, drops crypto CPU, and prevents `TIME_WAIT` port exhaustion. To stop the **keep-alive race condition** (random `502`s), always ensure **`server_keepalive_timeout > client_or_lb_idle_timeout`**, raise Go's `MaxIdleConnsPerHost` from its tiny `2` default, set bounded connection lifetimes for DNS refresh, and size database pools via **Little's Law** plus **PgBouncer** transaction pooling.
 
 ---
@@ -63,6 +82,12 @@ flowchart TD
 ```
 
 *Figure 1. Why `MaxIdleConnsPerHost: 2` causes hidden connection churn even when pooling is technically enabled: excess sockets are closed on return and redialed on the next burst.*
+
+> [!model]
+> Think of a connection pool as clearing **20 trusted couriers once in the morning** and keeping an open loading lane between buildings—instead of forcing every single box through metal detectors, passport checks (`SYN` + `TLS`), and a 60-second badge cooldown (`TIME_WAIT`).
+
+> [!pitfall]
+> **Creating an HTTP client per request or forgetting to drain `resp.Body`.** Instantiating `httpx.AsyncClient()` or `http.Client{}` inside a handler turns every request into a cold dial; similarly, closing an HTTP/1.1 response body without draining unread bytes forces the client to destroy the socket instead of returning it to the pool.
 
 ### The Keep-Alive Race Condition (Why Random `502`s Appear Under Load)
 
@@ -590,6 +615,64 @@ A stateful cloud NAT gateway or firewall silently expired its connection-trackin
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do you see sporadic `502 Bad Gateway` errors behind an AWS ALB when origin CPU is only 15%?**  
+> It is almost always a **keep-alive race condition**: the origin's keep-alive timeout (e.g., Node.js default `5s`) is shorter than the ALB's idle timeout (`60s`). The origin sends `FIN` at 5s while the ALB writes a new request onto the same socket; the origin replies with `RST`, and the ALB returns `502`. Fix it by enforcing `client_idle < lb_idle < server_keepalive` (e.g., `45s < 60s < 75s`, and Node `headersTimeout > keepAliveTimeout`).
+
+> [!interview]
+> **Why does Go's `http.DefaultTransport` still flood `TIME_WAIT` under 50 concurrent requests to one upstream?**  
+> `http.DefaultTransport` sets `MaxIdleConns: 100` globally, but **`MaxIdleConnsPerHost` defaults to `2`**. When 50 concurrent goroutines finish, Go keeps only 2 sockets idle and closes the other 48—causing 48 cold TCP+TLS dials on the next burst. Raise `MaxIdleConnsPerHost` (e.g., `64–256`) and drain `resp.Body` before `Close()`.
+
+> [!interview]
+> **Kubernetes HPA scales your service from 10 to 100 pods, and PostgreSQL fails with `too many clients`. How do you solve this cleanly?**  
+> Per-pod pools multiply (`100 × 20 = 2,000` connections), exceeding Postgres `max_connections` and thrashing CPU. Size active concurrency with **Little's Law** ($L = \lambda \times W$), shrink per-pod pools, and deploy **PgBouncer in transaction pooling mode** so thousands of pod connections multiplex onto ~50–80 real Postgres backend sockets.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Connection Pooling & Keep-Alive Quiz](/practice/quizzes/networking-connection-pooling-and-keep-alive/).
+
+<details>
+<summary><strong>1. What is the required idle timeout ordering to prevent keep-alive race `502`s?</strong></summary>
+
+`client_idle < LB_idle < server_keepalive` (e.g., `45s < 60s < 75s`), so the downstream caller always closes idle sockets first.
+</details>
+
+<details>
+<summary><strong>2. What trap exists in Go's `http.DefaultTransport` under concurrent traffic to a single host?</strong></summary>
+
+`MaxIdleConnsPerHost` defaults to `2`, so any burst above 2 concurrent requests closes excess sockets on return and redials TCP+TLS on the next burst.
+</details>
+
+<details>
+<summary><strong>3. According to Little's Law, how many busy connections do 200 calls/sec averaging 100 ms each require?</strong></summary>
+
+$L = \lambda \times W = 200 \times 0.1\text{ s} = 20$ busy connections (so ~30 total connections for ~67% utilization headroom).
+</details>
+
+<details>
+<summary><strong>4. What happens if you `Close()` an HTTP/1.1 `resp.Body` without draining unread bytes?</strong></summary>
+
+Unread bytes would corrupt the next request on that socket, so the HTTP client destroys the connection instead of returning it to the idle pool.
+</details>
+
+<details>
+<summary><strong>5. Why is a finite `MaxConnLifetime` (2–5 minutes) important in Kubernetes?</strong></summary>
+
+Infinitely long-lived pooled sockets pin clients to old pod IPs resolved at dial time, starving newly scaled-up replicas of traffic.
+</details>
+
+<details>
+<summary><strong>6. What does `in-use` stuck near `max_pool_size` while RPS is low indicate?</strong></summary>
+
+A **connection leak** (responses or DB rows/transactions not closed/returned)—raising the pool size only delays the outage.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -694,41 +777,29 @@ Unread body bytes would corrupt the next request on that socket, so clients **de
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                     CONNECTION POOLING & KEEP-ALIVE  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Open once (DNS+TCP+TLS), share via a pool; size with Little's Law; watch idle timeouts & leaks
-
-SETUP COST    T_setup ≈ (2–3)×RTT + crypto     @50 ms RTT ≈ 100–150 ms wasted per cold call
-LITTLE'S LAW  L = λ × W     pool ≈ L × 1.5 headroom
-  Example: 200 calls/s × 0.1 s = 20 busy → ~30 total; 3 pods × 2 workers → ~5 per pool
-UTILIZATION   Keep ρ ≈ 60–70%; at 95% borrow wait explodes (~20×) → pool timeouts
-
-IDLE ORDER    client idle < LB idle < server keep-alive     e.g. 45s < 60s < 75s
-  Inverted (Node 5s < ALB 60s) → FIN/RST race → random 502 / ECONNRESET after quiet periods
-
-LANGUAGE TRAPS
-  Go: MaxIdleConnsPerHost default = 2 (FIX: 64–256) + drain resp.Body before Close
-  Python: never new AsyncClient/Session per request; one shared client in lifespan
-  Node: keepAliveTimeout default 5s — raise above LB; use undici Agent
-  .NET: singleton SocketsHttpHandler + PooledConnectionLifetime 2–5 min (DNS refresh)
-
-DB POOLS      Active ≈ λ × W (often 10–40); Hikari ≈ (cores×2)+spindles
-  Total = pods × pool_size ≤ ~0.7 × max_connections    else PgBouncer transaction pooling
-COMPOUNDING   P(≥1 cold dial) = 1−(1−p)^N on fan-out; Go default churn makes p large
-
-OBSERVE       in-use/max, acquire wait p95, dials/s, TLS/s, TIME_WAIT, stuck in-use at low RPS (leak)
-ANTI-PATTERNS X new client per request   X size one pod, ignore × pods   X raise pool for a leak
-              X server idle < LB idle   X infinite MaxConnLifetime in K8s   X undrained HTTP/1.1 bodies
-====================================================================================================
-```
+> [!cheatsheet] Connection Pooling & Keep-Alive — Master Cheat Sheet
+> ### 1. Core Formulas & Timeout Ordering
+> - **Setup cost:** $T_{\text{setup}} \approx (2\text{–}3)\times\text{RTT} + \text{crypto}$ (~100–150 ms saved per reused call at 50 ms RTT).
+> - **Little's Law:** $L = \lambda \times W$ (e.g., $200\text{ req/s} \times 0.1\text{ s} = 20$ busy → ~30 pool size for $\rho \approx 67\%$).
+> - **Idle timeout order:** `client_idle < LB_idle < server_keepalive` (e.g., `45s < 60s < 75s`) to prevent `FIN`/`RST` `502` races.
+>
+> ### 2. Language & Database Pool Traps
+> - **Go:** `MaxIdleConnsPerHost` defaults to `2` (raise to `64–256`) + drain `resp.Body` before `Close()`.
+> - **Node.js:** Default `keepAliveTimeout` is `5s` (raise above LB, and `headersTimeout > keepAliveTimeout`).
+> - **Python / .NET:** Reuse one shared `AsyncClient` / `SocketsHttpHandler` with `PooledConnectionLifetime` (`2–5 min`) for K8s DNS refresh.
+> - **PostgreSQL:** `pods × pool_size ≤ 0.7 × max_connections`, or put **PgBouncer (transaction pooling)** in front.
+>
+> ### 3. Production Checklist
+> - [ ] Never instantiate a new HTTP client per request; share one pool per process/lifespan.
+> - [ ] Drain HTTP/1.1 response bodies on error paths so sockets return to the pool.
+> - [ ] Set `MaxConnLifetime` (2–5 min) so Kubernetes pod rollouts rebalance traffic.
+> - [ ] Alert on `in-use == max` at low RPS (connection leak) and `acquire_wait_p95`.
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the pool sizing math, timeout hierarchy diagram, and interview answers: [SD-N-029.pdf](https://backendroadmap.com/notes/system-design/SD-N-029.pdf).
+Download these notes as a printable PDF with the pool sizing math, timeout hierarchy diagram, and interview answers: [SD-N-029.pdf](/notes/system-design/SD-N-029.pdf).
 
 ---
 

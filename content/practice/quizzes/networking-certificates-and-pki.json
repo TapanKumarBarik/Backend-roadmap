@@ -1,0 +1,211 @@
+{
+  "title": "Certificates and PKI",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/22-certificates-and-pki/README.md",
+  "description": "X.509 certificate chains, SAN vs CN, Intermediate CAs, ACME HTTP-01 vs DNS-01, OCSP stapling, and mutual TLS (mTLS) authorization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why did an HTTPS endpoint work in desktop Chrome while curl, Go, and mobile apps failed with 'unknown authority'?",
+      "options": [
+        { "id": "a", "text": "Chrome disables TLS certificate verification on port 443" },
+        { "id": "b", "text": "The server sent only the leaf cert without the Intermediate CA; Chrome fetched/cached it via AIA while API clients do not" },
+        { "id": "c", "text": "Go and curl only support SSL 3.0" },
+        { "id": "d", "text": "The server omitted the Root CA from Flight 2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Browsers cache intermediates and chase AIA URLs, masking a missing intermediate. Non-browser clients require the server to send fullchain.pem (Leaf + Intermediate)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which certificates should a production web server include in fullchain.pem during TLS Flight 2?",
+      "options": [
+        { "id": "a", "text": "Leaf certificate only" },
+        { "id": "b", "text": "Leaf certificate + Intermediate CA certificate(s)" },
+        { "id": "c", "text": "Root CA certificate only" },
+        { "id": "d", "text": "Leaf + Intermediate + Root CA + server private key" }
+      ],
+      "answer": ["b"],
+      "explanation": "Send Leaf + Intermediate(s). Clients already have trusted Root CAs in their local store, and the private key must never be transmitted."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In modern X.509 v3 validation, which field must match the requested DNS hostname?",
+      "options": [
+        { "id": "a", "text": "Common Name (CN)" },
+        { "id": "b", "text": "Subject Alternative Name (SAN)" },
+        { "id": "c", "text": "Authority Information Access (AIA)" },
+        { "id": "d", "text": "Serial Number" }
+      ],
+      "answer": ["b"],
+      "explanation": "Modern browsers, Go, and OpenSSL ignore CN and require an exact match in the SAN extension."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A wildcard certificate for *.example.com is valid for both api.example.com and v2.api.example.com.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A wildcard covers exactly one DNS label (api.example.com), not multi-level subdomains (v2.api.example.com) or the apex domain (example.com)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why are Root CAs kept air-gapped offline while Intermediate CAs sign daily leaf certificates?",
+      "options": [
+        { "id": "a", "text": "Root CAs cannot sign ECDSA keys" },
+        { "id": "b", "text": "Keeping the Root offline limits blast radius; a compromised Intermediate can be revoked without replacing every device's OS trust store" },
+        { "id": "c", "text": "Intermediate CAs are free whereas Root CAs cost per signature" },
+        { "id": "d", "text": "Browsers only trust Intermediate CAs baked into hardware" }
+      ],
+      "answer": ["b"],
+      "explanation": "If a Root CA key is compromised, every OS and browser trust store worldwide must be patched. Using online Intermediates insulates the offline Root."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which ACME challenge type is required to issue wildcard certificates (*.example.com) or certs for private VPC-only hosts?",
+      "options": [
+        { "id": "a", "text": "HTTP-01" },
+        { "id": "b", "text": "DNS-01" },
+        { "id": "c", "text": "OCSP-01" },
+        { "id": "d", "text": "SNI-01" }
+      ],
+      "answer": ["b"],
+      "explanation": "DNS-01 proves control by publishing a TXT record at _acme-challenge.<domain>, which works for wildcards and hosts with no public port 80."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does Basic Constraints CA:FALSE on a leaf certificate prevent?",
+      "options": [
+        { "id": "a", "text": "Using the certificate for HTTPS on port 443" },
+        { "id": "b", "text": "A website owner using their leaf key to sign fraudulent certificates for other domains" },
+        { "id": "c", "text": "Renewing the certificate with ACME" },
+        { "id": "d", "text": "Using TLS 1.3 1-RTT handshakes" }
+      ],
+      "answer": ["b"],
+      "explanation": "CA:FALSE marks the certificate as an end-entity leaf so clients reject any attempt to use it as an Intermediate CA."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What problem does OCSP Stapling solve compared to online OCSP checks?",
+      "options": [
+        { "id": "a", "text": "It eliminates the need for SANs" },
+        { "id": "b", "text": "The server attaches a CA-signed revocation proof to TLS Flight 2, eliminating extra client RTTs and CA privacy leaks" },
+        { "id": "c", "text": "It lets clients skip verifying the certificate signature" },
+        { "id": "d", "text": "It allows HTTP-01 challenges over UDP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Online OCSP adds 1-2 RTTs, leaks browsing history to the CA, and often soft-fails; OCSP stapling delivers the signed proof inside Flight 2 at 0 extra RTT."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For 90-day ACME certificates, what is the standard automated renewal schedule?",
+      "options": [
+        { "id": "a", "text": "Renew 1 hour before expiry" },
+        { "id": "b", "text": "Renew at 30 days remaining (day 60), leaving a 30-day retry window, and alert below 14 days" },
+        { "id": "c", "text": "Renew manually once a year" },
+        { "id": "d", "text": "Renew every 24 hours via cron" }
+      ],
+      "answer": ["b"],
+      "explanation": "Renewing at 1/3 lifetime remaining (30 days left on a 90-day cert) gives ample time to catch and fix DNS or rate-limit failures before an outage."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do outbound HTTPS calls from a minimal FROM scratch Docker container fail even when the remote server's cert is valid?",
+      "options": [
+        { "id": "a", "text": "Scratch containers cannot open TCP sockets" },
+        { "id": "b", "text": "The container lacks ca-certificates (no Root CA trust store to anchor verification)" },
+        { "id": "c", "text": "Docker strips SNI from all outbound packets" },
+        { "id": "d", "text": "TLS 1.3 requires Python to verify certificates" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without ca-certificates installed in the image, the TLS client has no trusted Root CAs to verify the server's chain against."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Mutual TLS (mTLS), what extra handshake message does the server send in TLS 1.3 Flight 2?",
+      "options": [
+        { "id": "a", "text": "CertificateRequest" },
+        { "id": "b", "text": "HelloRetryRequest" },
+        { "id": "c", "text": "NewSessionTicket" },
+        { "id": "d", "text": "HTTP 401" }
+      ],
+      "answer": ["a"],
+      "explanation": "The server sends encrypted CertificateRequest in Flight 2, prompting the client to respond with its own Certificate and CertificateVerify in Flight 3."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is checking only that a client mTLS certificate is signed by your internal CA insufficient for authorization?",
+      "options": [
+        { "id": "a", "text": "Internal CAs do not support RSA keys" },
+        { "id": "b", "text": "Any service with a cert from that CA could impersonate any other; you must also check an explicit SAN/SPIFFE ID allowlist" },
+        { "id": "c", "text": "mTLS only works over HTTP/1.1" },
+        { "id": "d", "text": "CA signatures expire every 60 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Authentication (signed by our CA) is not authorization. Always enforce an allowlist on the client certificate's SAN or SPIFFE ID."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should you keep the combined Leaf + Intermediate certificate chain well under 14.6 KB (IW10)?",
+      "options": [
+        { "id": "a", "text": "So TLS Flight 2 fits inside TCP's initial congestion window without adding an extra round trip" },
+        { "id": "b", "text": "Because X.509 v3 forbids chains larger than 15 KB" },
+        { "id": "c", "text": "Because ACME rejects chains over 14 KB" },
+        { "id": "d", "text": "To fit inside a single UDP DNS packet" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP's initial congestion window (IW10) is ~14.6 KB; bloated RSA chains or unnecessary root certs can push Flight 2 past IW10 and stall 1-RTT completion."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Using a CNAME to delegate _acme-challenge.api.example.com to a separate DNS zone limits the blast radius of DNS-01 API credentials.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "CNAME delegation lets the ACME bot write TXT records only in a dedicated validation zone rather than holding write access to production A/MX/NS records."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Extended Key Usage (EKU) is required on a client certificate used for mTLS?",
+      "options": [
+        { "id": "a", "text": "codeSigning" },
+        { "id": "b", "text": "clientAuth" },
+        { "id": "c", "text": "timeStamping" },
+        { "id": "d", "text": "emailProtection" }
+      ],
+      "answer": ["b"],
+      "explanation": "Server certs require serverAuth, while mTLS client certificates require clientAuth in their EKU extension."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Hardcoding a leaf certificate hash (HPKP / leaf pinning) in mobile apps without a backup pin can brick app connectivity when ACME rotates the certificate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pinning a specific leaf cert without backup/intermediate pins breaks mobile clients on routine 60-90 day rotations or emergency revocations."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "What Happens When You Type a URL",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/07-what-happens-when-you-type-a-url/README.md",
+  "description": "End-to-end browser-to-origin lifecycle: URL parsing, DNS resolution, TCP and TLS handshakes, HTTP, cold-start RTT math, and per-phase failure diagnosis.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what strict order do the four network conversations occur on a cold HTTPS page load?",
+      "options": [
+        { "id": "a", "text": "DNS -> TCP handshake -> TLS handshake -> HTTP request" },
+        { "id": "b", "text": "TCP handshake -> DNS -> HTTP request -> TLS handshake" },
+        { "id": "c", "text": "TLS handshake -> DNS -> TCP handshake -> HTTP request" },
+        { "id": "d", "text": "HTTP request -> DNS -> TCP handshake -> TLS handshake" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each step depends on the previous one: IP from DNS, reliable byte stream from TCP, encryption keys and identity from TLS, then application data via HTTP."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which component of https://backendroadmap.com:443/system-design?v=2#quiz is never transmitted to the server?",
+      "options": [
+        { "id": "a", "text": "The #quiz fragment" },
+        { "id": "b", "text": "The ?v=2 query string" },
+        { "id": "c", "text": "The /system-design path" },
+        { "id": "d", "text": "The Host header value" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per RFC 3986, URL fragments (#quiz) are resolved locally by the browser and never sent in the HTTP request."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With an uncached DNS lookup, TLS 1.3, and a 50 ms RTT, approximately how long does a cold HTTPS load wait before the first byte arrives (excluding server processing time)?",
+      "options": [
+        { "id": "a", "text": "200 ms (4 RTTs)" },
+        { "id": "b", "text": "50 ms (1 RTT)" },
+        { "id": "c", "text": "100 ms (2 RTTs)" },
+        { "id": "d", "text": "500 ms (10 RTTs)" }
+      ],
+      "answer": ["a"],
+      "explanation": "DNS (1 RTT) + TCP (1 RTT) + TLS 1.3 (1 RTT) + HTTP (1 RTT) = 4 RTTs = 200 ms."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A user's browser shows 'connection timed out' (ETIMEDOUT). Which layer failed and what is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "TCP handshake: the SYN packet received no reply, likely due to a firewall DROP or routing blackhole" },
+        { "id": "b", "text": "DNS lookup: the domain name does not exist (NXDOMAIN)" },
+        { "id": "c", "text": "TLS handshake: the server certificate expired" },
+        { "id": "d", "text": "HTTP layer: the origin returned 502 Bad Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "DNS succeeded (the client had an IP), but the TCP SYN received silence instead of a SYN-ACK or RST."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does an immediate ECONNREFUSED error during connection setup tell you?",
+      "options": [
+        { "id": "a", "text": "The host is reachable, but no process is listening on that port (the host replied with TCP RST)" },
+        { "id": "b", "text": "A security group silently dropped the SYN packet" },
+        { "id": "c", "text": "The DNS resolver timed out" },
+        { "id": "d", "text": "The TLS certificate hostname did not match" }
+      ],
+      "answer": ["a"],
+      "explanation": "When no socket is listening (or a firewall sends REJECT), the kernel replies immediately with a TCP RST."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Doubling a user's internet bandwidth from 100 Mbps to 200 Mbps cuts cold-start TLS 1.3 handshake latency in half.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Handshakes exchange tiny messages (< 2 KB) serially, so they are latency-bound by RTT (distance and speed of light), not bandwidth."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A Frankfurt service makes a cold TLS 1.3 call (uncached DNS) to Virginia (95 ms RTT) where the DB query takes 25 ms. Which optimization saves the most latency?",
+      "options": [
+        { "id": "a", "text": "Enabling HTTP keep-alive / connection pooling to drop 4 RTTs down to 1 RTT" },
+        { "id": "b", "text": "Optimizing the DB query from 25 ms down to 5 ms" },
+        { "id": "c", "text": "Upgrading network interfaces from 1 Gbps to 10 Gbps" },
+        { "id": "d", "text": "Increasing server CPU cores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cold TTFB is ~4 x 95 + 25 = 405 ms. Connection pooling eliminates 3 handshakes (saving ~285 ms), whereas DB tuning saves at most 25 ms."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does HTTP/3 (QUIC) reduce cold-start handshake round trips compared to HTTP/2 over TCP + TLS 1.3?",
+      "options": [
+        { "id": "a", "text": "QUIC merges transport setup and TLS 1.3 key exchange into a single 1-RTT handshake over UDP" },
+        { "id": "b", "text": "QUIC skips DNS resolution completely" },
+        { "id": "c", "text": "QUIC disables encryption by default" },
+        { "id": "d", "text": "QUIC increases Ethernet MTU to 9,000 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining transport and TLS 1.3 into 1 RTT drops a cold uncached load from 4 RTTs to 3 RTTs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After a client-library deploy, checkout p99 jumps from 180 ms to 760 ms while server CPU and DB latency remain flat. What should you suspect first?",
+      "options": [
+        { "id": "a", "text": "Lost connection reuse (broken pooling or keep-alive), forcing fresh DNS/TCP/TLS handshakes per request" },
+        { "id": "b", "text": "A missing SQL index on the orders table" },
+        { "id": "c", "text": "Garbage collection pauses on the database server" },
+        { "id": "d", "text": "Full disk on the application server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Broken connection pooling adds ~3 extra RTTs of handshake overhead on the client without increasing server CPU or DB query time."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "NGINX's $request_time access log metric includes the time spent on DNS lookup and the TCP three-way handshake.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Server request timers only start after the TCP handshake and TLS negotiation finish and the first HTTP request bytes are read."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which curl command prints per-phase timings (DNS, TCP connect, TLS handshake, TTFB, total)?",
+      "options": [
+        { "id": "a", "text": "curl -w with time_namelookup, time_connect, time_appconnect, time_starttransfer, and time_total" },
+        { "id": "b", "text": "curl -I --http1.0" },
+        { "id": "c", "text": "dig +trace" },
+        { "id": "d", "text": "ss -ltn" }
+      ],
+      "answer": ["a"],
+      "explanation": "curl -w format variables break down the exact cumulative timestamps for DNS, TCP, TLS, TTFB, and total transfer."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can typing example.com without https:// double cold-start round trips on an HTTPS-only site?",
+      "options": [
+        { "id": "a", "text": "The browser may connect over HTTP port 80 first, get a 301 redirect, and then open a new TCP + TLS connection on port 443" },
+        { "id": "b", "text": "DNS refuses to answer queries without an https:// prefix" },
+        { "id": "c", "text": "TLS 1.3 requires two TCP connections when no scheme is typed" },
+        { "id": "d", "text": "Port 80 disables IP caching in the OS kernel" }
+      ],
+      "answer": ["a"],
+      "explanation": "An initial plain-HTTP hop wastes a TCP handshake and HTTP redirect before the real HTTPS connection on port 443 begins."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you eliminate the plain-HTTP port 80 redirect hop even on a user's first visit?",
+      "options": [
+        { "id": "a", "text": "Send Strict-Transport-Security (HSTS) and submit the domain to the browser HSTS preload list" },
+        { "id": "b", "text": "Lower DNS TTL to 5 seconds" },
+        { "id": "c", "text": "Switch from TLS 1.3 to TLS 1.2" },
+        { "id": "d", "text": "Disable keep-alive on port 443" }
+      ],
+      "answer": ["a"],
+      "explanation": "HSTS preload instructs browsers to upgrade http:// to https:// internally before sending any packet on port 80."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the approximate minimum physical round-trip time (RTT) in fiber optic cable for two servers 3,000 km apart?",
+      "options": [
+        { "id": "a", "text": "~30 ms (distance_km / 100)" },
+        { "id": "b", "text": "~3 ms" },
+        { "id": "c", "text": "~300 ms" },
+        { "id": "d", "text": "~0.3 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Light in fiber travels at ~200 km/ms, so a 3,000 km one-way trip is 15 ms and a round trip is ~30 ms (before routing detours)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What security risk applies to TLS 1.3 / QUIC 0-RTT early data?",
+      "options": [
+        { "id": "a", "text": "0-RTT data is replayable by an attacker, so it must only be used for strictly idempotent requests" },
+        { "id": "b", "text": "0-RTT disables server certificate verification" },
+        { "id": "c", "text": "0-RTT exposes the server's private key in plaintext" },
+        { "id": "d", "text": "0-RTT forces DNS queries over port 80" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because 0-RTT packets arrive before fresh server randomness is mixed in, an attacker can replay them—never allow non-idempotent mutations in 0-RTT."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which error signature points to a TLS layer failure rather than DNS, TCP, or HTTP?",
+      "options": [
+        { "id": "a", "text": "ERR_CERT_AUTHORITY_INVALID or expired certificate / SAN mismatch" },
+        { "id": "b", "text": "NXDOMAIN" },
+        { "id": "c", "text": "504 Gateway Timeout" },
+        { "id": "d", "text": "ECONNREFUSED" }
+      ],
+      "answer": ["a"],
+      "explanation": "Certificate authority, expiry, clock skew, and hostname (SAN) errors happen during the TLS handshake."
+    }
+  ]
+}

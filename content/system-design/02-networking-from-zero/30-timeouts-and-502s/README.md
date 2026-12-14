@@ -1,14 +1,33 @@
 # Lesson 30: Timeouts — Connect, Read, Deadlines and the Random 502
 
-> **Prerequisites:** [Lesson 29: Connection Pooling and Keep-Alive](../29-connection-pooling-and-keep-alive/README.md), [Lesson 19: HTTP Status Codes and Caching](../19-http-status-codes-and-caching/README.md), and [Networking From Zero Overview](../README.md) (Lesson 30 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend and SRE engineers preventing cascading worker exhaustion, propagating end-to-end deadlines across microservices, diagnosing `502`/`503`/`504` gateway errors, and capping retry storms.  
-> **Free PDF Notes:** [Download SD-N-030.pdf](https://backendroadmap.com/notes/system-design/SD-N-030.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 30 of 30** · Prerequisites: [Lesson 29: Connection Pooling and Keep-Alive](../29-connection-pooling-and-keep-alive/README.md), [Lesson 19: HTTP Status Codes and Caching](../19-http-status-codes-and-caching/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** every outbound call needs a connect, read and pool timeout plus an overall deadline; pass the remaining budget downstream, make inner timeouts shorter than outer ones, and keep the app's keep-alive longer than the load balancer's.
+> [!sixty]
+> 1. **Never ship infinite client timeouts.** Python `requests.get()` (`timeout=None`) and bare Go `&http.Client{}` (`Timeout: 0`) wait forever—while Linux `tcp_syn_retries=6` stalls `127s` on dropped `SYN`s. Set explicit DNS, connect (`1–3s`), TLS, TTFB, and per-attempt timeouts.
+> 2. **Propagate a single end-to-end deadline (`A → B → C`).** Pass relative remaining time (`Grpc-Timeout` or `X-Request-Deadline-Ms`) down to SQL `statement_timeout` so leaf services abort zombie work the caller already abandoned.
+> 3. **Shrink timeouts inward; keep app keep-alive above LB idle.** Order request timeouts `LB (60s) > app (55s) > DB (50s)` so inner layers fail cleanly first, and set `uvicorn --timeout-keep-alive 75` (> ALB 60s) to eliminate random `502`s.
+> 4. **Decode `502` vs. `503` vs. `504` accurately.** `502` = broken/`RST`/OOM/oversized-header/keep-alive-race response; `503` = intentional load shedding or no healthy backends; `504` = slow upstream exceeded proxy read timer.
+> 5. **Gate retries on idempotency and a `<= 10%` retry budget.** Three retries across 3 hops amplify load `64×`; retry only idempotent calls (`GET` or `Idempotency-Key`) with jittered backoff at one layer.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-030.pdf](/notes/system-design/SD-N-030.pdf)
+
+## Roadmap
+
+One slow downstream database can freeze an entire microservice fleet when callers use infinite default timeouts, skip deadline propagation, or amplify brownouts with unbounded retries.
+
+After this lecture you will be able to:
+- Configure all five HTTP timeout phases (DNS, TCP connect `1–3s`, TLS, TTFB, per-attempt/idle read) instead of relying on infinite library defaults.
+- Propagate relative end-to-end deadlines across microservice hops down to database `statement_timeout`.
+- Order request timeouts inward (`LB > app > DB`) and keep-alive timeouts outward (`client < LB < app`).
+- Diagnose `502 Bad Gateway`, `503 Service Unavailable`, and `504 Gateway Timeout` even when origin access logs show `200 OK`.
+- Prevent `64×` retry amplification storms using idempotency keys, jittered backoff, and a `<= 10%` token-bucket retry budget.
+
+> [!key]
+> Bound every outbound call with fast **connect/TLS/TTFB timeouts**, propagate **relative remaining deadlines** down to SQL, shrink timeouts inward (`LB > app > DB`), and cap retries with **idempotency + a `<= 10%` budget**.
+
+> [!NOTE]
 > **The Golden Rule of Timeouts & Resilience:** Never leave HTTP client timeouts at their infinite defaults (`requests.get()`, bare `&http.Client{}`): configure fast **connect/TLS timeouts (`1–3 s`)**, bounded **per-attempt read timeouts**, and propagate a single **end-to-end deadline** (`context.WithTimeout` / `Grpc-Timeout` / `X-Request-Deadline-Ms`) across `A -> B -> C` so downstream databases abort zombie work the caller already abandoned. Pair this with **idempotency-gated retries** capped by a **retry budget (`<= 10%`)** to eliminate `502`/`504` retry amplification storms. Shrink timeouts inward (LB `60 s` > app `55 s` > DB `50 s`) and set app keep-alive **above** the LB idle timeout (e.g. `uvicorn --timeout-keep-alive 75`) to stop random `502`s.
 
 ---
@@ -62,6 +81,12 @@ flowchart TD
 ```
 
 *Figure 1. The five timeout stages of an HTTP call: short connect/TLS/TTFB timers isolate dead nodes in `1–3 s`, whereas default infinite library settings lock workers indefinitely.*
+
+> [!model]
+> Think of **deadline propagation** like ordering soup before a **7:00 PM flight**: if you only have 30 minutes total and the courier already spent 28 minutes in traffic, the café sees `2 minutes` left on the clock and **aborts immediately** instead of baking bread at 7:15 PM for an empty house.
+
+> [!pitfall]
+> **Using a read timeout alone or stacking retries across every hop.** A read timeout only bounds the gap between bytes (a slow-drip server sending 1 byte every 4s never trips a 5s read timeout), while 3 retries at each of 3 microservice hops turns one failing request into $4^3 = 64\times$ leaf load.
 
 ### End-to-End Deadline Propagation (`A -> B -> C`)
 
@@ -695,6 +720,64 @@ Closing the HTTP response at the gateway does not automatically cancel downstrea
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why are Python `requests.get()` and bare Go `&http.Client{}` dangerous in production, and what timeouts must every outbound call have?**  
+> Both default to **infinite** timeouts (`timeout=None` and `Timeout: 0`). A single hung upstream or dropped `SYN` (~127s Linux `tcp_syn_retries`) pins workers until the entire fleet freezes. Every outbound call needs a **pool-acquire** timeout, **connect** (`1–3s`), **TLS/TTFB**, **read**, and an **overall deadline** covering any retries.
+
+> [!interview]
+> **Your API Gateway has a 2-second SLA and calls `Service A -> Service B -> Service C`. How do you prevent zombie database queries after a `504`?**  
+> Propagate the **relative remaining deadline** (`Grpc-Timeout` or `X-Request-Deadline-Ms`, avoiding NTP clock skew) across every hop, subtracting a small transit margin (`~25 ms`) and passing it into SQL `statement_timeout`. If `remaining <= 0`, abort locally before opening a socket or running SQL.
+
+> [!interview]
+> **Nginx returns `502 Bad Gateway` while your backend access logs show `200 OK` in 5 ms. What are three non-crash causes?**  
+> (1) **Keep-alive `FIN`/`RST` race** (app keep-alive < LB idle timeout); (2) **Oversized response headers** exceeding Nginx `proxy_buffer_size` (`upstream sent too big header`); (3) **Stale DNS or truncated framing** before the proxy finished parsing. Correlate proxy error logs using `X-Request-Id`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Timeouts & 502s Quiz](/practice/quizzes/networking-timeouts-and-502s/).
+
+<details>
+<summary><strong>1. Why does a dropped TCP `SYN` packet take ~127 seconds to fail on Linux if you omit a connect timeout?</strong></summary>
+
+Linux defaults `net.ipv4.tcp_syn_retries` to `6`, backing off exponentially (`1 + 2 + 4 + 8 + 16 + 32 + 64 = 127s`) before returning `ETIMEDOUT`.
+</details>
+
+<details>
+<summary><strong>2. Why isn't a per-read socket timeout sufficient on its own?</strong></summary>
+
+A read timeout only limits the silence *between* bytes; a trickling upstream sending 1 byte every 4 seconds never trips a 5-second read timeout unless you also enforce an overall deadline.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `502 Bad Gateway`, `503 Service Unavailable`, and `504 Gateway Timeout`?</strong></summary>
+
+`502`: proxy got a broken/`RST`/truncated/oversized-header upstream response. `503`: intentional load shedding or zero healthy backends. `504`: upstream accepted the request but exceeded the proxy's read timeout.
+</details>
+
+<details>
+<summary><strong>4. Why should request timeouts shrink inward (`LB 60s > app 55s > DB 50s`)?</strong></summary>
+
+So the innermost layer fails first with a clean, actionable error while outer layers still have budget to log, fall back, or retry—rather than the LB severing the connection mid-work.
+</details>
+
+<details>
+<summary><strong>5. Why should deadline propagation send *relative remaining milliseconds* instead of an absolute UTC timestamp?</strong></summary>
+
+Relative remaining budgets (like `Grpc-Timeout`) are immune to NTP clock skew (100–500 ms drift) between different servers.
+</details>
+
+<details>
+<summary><strong>6. How much load amplification do 3 retries across 3 microservice hops cause, and how do you stop it?</strong></summary>
+
+$(1 + 3)^3 = 64\times$ leaf load! Stop it by retrying at only **one** layer, gating on **idempotency**, adding **backoff + jitter**, and enforcing a **`<= 10%` retry budget**.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -799,41 +882,30 @@ If three hops each retry three times, one user request becomes $4^3 = 64×$ load
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                      NETWORK TIMEOUTS & 502s  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   connect + read + pool + deadline; pass remaining budget down; inner < outer; app KA > LB idle
-
-PHASES        pool borrow | connect TCP+TLS | write body | read next bytes | OVERALL deadline (+ retries)
-DEFAULTS TRAP requests timeout=None | Go Client Timeout=0 | Linux SYN retries ≈ 127 s without connect cap
-
-WORKED (p99=400 ms, SLA=2 s)
-  connect 1 s | read 1 s | pool 0.5 s | deadline 1.5 s (0.5 s local) | uvicorn keep-alive 75 (> LB 60)
-
-SHRINK INWARD   LB 60s > app 55s > DB 50s     innermost fails first with a clear error
-KEEP-ALIVE 502  App KA 5s (Uvicorn) < LB idle 60s → random 502 at low traffic → set app KA 75s
-
-DEADLINES       Gateway 2.0 → 1.7 → 1.2 → 0 (don't start)   gRPC native | HTTP header remaining ms
-                Cancel down to SQL statement_timeout or zombies outlive the user's 504
-
-502 vs 503 vs 504
-  502 broken/RST/OOM/big header/keep-alive race   503 shedding/no backends   504 upstream too slow
-
-RETRIES         Only idempotent (+ Idempotency-Key) | backoff+jitter | ONE layer | budget ≤ 10%
-AMPLIFICATION   A = Π(1+r_i)     3 hops × 3 retries = 64×     4 hops = 256×
-
-OBSERVE         timeout reason counters, remaining-budget hist, proxy error strings, pg_stat after 504
-ANTI-PATTERNS   X no timeout=   X retries without deadline   X inner > outer   X app KA < LB idle
-                X retry POST without key   X stacked retries every hop   X trust access logs alone for 502
-====================================================================================================
-```
+> [!cheatsheet] Timeouts & 502s — Master Cheat Sheet
+> ### 1. Five Timeout Stages & Library Defaults
+> - **Phases:** `pool borrow` → `DNS (0.5–2s)` → `TCP connect (1–3s)` → `TLS (2–3s)` → `TTFB (2–10s)` → `overall deadline`.
+> - **Infinite traps:** Python `requests.get()` (`timeout=None`), bare Go `&http.Client{}` (`Timeout: 0`), Linux `tcp_syn_retries=6` (~127s).
+> - **Read vs. Total:** Read timeout bounds *gap between bytes*; overall deadline bounds *total wall time* (including retries).
+>
+> ### 2. Ordering, Deadlines & Status Codes
+> - **Request timeouts shrink inward:** `LB (60s) > app (55s) > DB (50s)`.
+> - **Keep-alive grows outward:** `client_idle < LB_idle < app_keepalive` (e.g., `uvicorn --timeout-keep-alive 75` > ALB `60s`).
+> - **Deadline propagation:** Pass relative remaining ms (`Grpc-Timeout` / `X-Request-Deadline-Ms`) down to SQL `statement_timeout`.
+> - **502 / 503 / 504:** `502` = broken/`RST`/OOM/big header/keep-alive race; `503` = shedding/no backends; `504` = slow upstream.
+> - **Retries:** Only idempotent (`GET` / `Idempotency-Key`), backoff + jitter, **one** layer, **`<= 10%` retry budget** (prevents $4^3 = 64\times$ storms).
+>
+> ### 3. Production Checklist
+> - [ ] Lint and ban bare `requests.get()` and `&http.Client{}` without explicit connect + read + deadline timers.
+> - [ ] Propagate relative remaining deadlines across every hop and into SQL `statement_timeout`.
+> - [ ] Keep app `keepAliveTimeout` strictly higher than the load balancer's idle timeout.
+> - [ ] Correlate Nginx `502`s with `X-Request-Id` and check `proxy_buffer_size` when origin logs `200 OK`.
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the timeout anatomy diagram, `502`/`503`/`504` diagnostic grid, and interview answers: [SD-N-030.pdf](https://backendroadmap.com/notes/system-design/SD-N-030.pdf).
+Download these notes as a printable PDF with the timeout anatomy diagram, `502`/`503`/`504` diagnostic grid, and interview answers: [SD-N-030.pdf](/notes/system-design/SD-N-030.pdf).
 
 ---
 

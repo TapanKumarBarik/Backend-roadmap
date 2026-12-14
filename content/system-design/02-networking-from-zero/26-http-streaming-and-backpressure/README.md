@@ -1,14 +1,33 @@
 # Lesson 26: HTTP Streaming, Chunked Transfer and Backpressure
 
-> **Prerequisites:** [Lesson 10: TCP Flow Control and Congestion Control](../10-tcp-flow-and-congestion-control/README.md), [Lesson 25: SSE vs Long Polling vs WebSockets](../25-sse-vs-long-polling-vs-websockets/README.md), and [Networking From Zero Overview](../README.md) (Lesson 26 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend and platform engineers building multi-gigabyte CSV/Parquet exports, media/LLM streams, and proxy pipelines that maintain flat `O(1)` memory under slow clients without OOMKills or ingress disk exhaustion.  
-> **Free PDF Notes:** [Download SD-N-026.pdf](https://backendroadmap.com/notes/system-design/SD-N-026.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 26 of 30** · Prerequisites: [Lesson 10: TCP Flow Control and Congestion Control](../10-tcp-flow-and-congestion-control/README.md), [Lesson 25: SSE vs Long Polling vs WebSockets](../25-sse-vs-long-polling-vs-websockets/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** instead of building a huge response in memory, send it in pieces as you produce it (chunked transfer in HTTP/1.1, data frames in HTTP/2), read the data lazily, and let TCP backpressure keep memory flat.
+> [!sixty]
+> 1. **Stream unknown-length bodies incrementally.** HTTP/1.1 uses `Transfer-Encoding: chunked` (hex lengths ending in `0\r\n\r\n`), while HTTP/2 and HTTP/3 forbid chunked encoding and use `DATA` frames with `END_STREAM`.
+> 2. **Streaming without backpressure still OOMs pods.** When a slow 3G client shrinks its TCP `rwnd` and fills `SO_SNDBUF`, your app must honor `drain` / `FlushAsync` and pause its DB cursor to keep memory `O(1)`.
+> 3. **Propagate client cancellation to the database.** Once `200 OK` headers are sent, an aborted download must cancel `Context` / `AbortSignal` / `CancellationToken` immediately so SQL queries don't keep burning CPU and pool slots.
+> 4. **Mind the proxy buffering trap.** `proxy_buffering on` spools large exports to ingress disk (`ENOSPC`), while disabling it (`X-Accel-Buffering: no`) without app-level backpressure pushes stalls directly into pod RAM.
+> 5. **Loopback tests hide backpressure bugs.** Test streaming endpoints with `curl --limit-rate 10k` in CI and use checksum/row-count trailers so clients detect truncated transfers.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-026.pdf](/notes/system-design/SD-N-026.pdf)
+
+## Roadmap
+
+Large CSV exports and LLM streams are one of the fastest ways healthy backend pods crash with `OOMKilled` or fill ingress disks with `ENOSPC`.
+
+After this lecture you will be able to:
+- Explain HTTP/1.1 `Transfer-Encoding: chunked` (`0\r\n\r\n`) vs. HTTP/2/3 `DATA` frames with `END_STREAM`.
+- Wire true end-to-end backpressure from TCP `rwnd` and `SO_SNDBUF` through stream `drain` back to a lazy database cursor.
+- Propagate request cancellation (`Context`, `AbortSignal`, `CancellationToken`) into database drivers when clients abort mid-stream.
+- Decide when to enable or disable `proxy_buffering` (`X-Accel-Buffering: no`) without triggering `ENOSPC` or origin OOMs.
+- Detect mid-stream failures and truncated downloads using trailers, error markers, or `curl --limit-rate` soak tests.
+
+> [!key]
+> True HTTP streaming keeps memory flat (`O(1)`) only when **lazy cursor reads**, **kernel/app backpressure (`rwnd` → `drain`)**, and **client-disconnect cancellation** work together end-to-end.
+
+> [!NOTE]
 > **The Golden Rule of Streaming & Backpressure:** HTTP streaming avoids loading gigabytes into RAM by emitting pieces incrementally (`Transfer-Encoding: chunked` in HTTP/1.1 or `DATA` + `END_STREAM` in HTTP/2+), **but streaming without end-to-end backpressure still OOMs your pod**: when a slow client drops its TCP receive window (`rwnd`), the server must pause pulling rows from the database cursor and cancel work immediately on client disconnect (`Context`/`AbortSignal`/`CancellationToken`).
 
 ---
@@ -52,6 +71,12 @@ flowchart TD
 ```
 
 *Figure 1. End-to-end backpressure chain: a slow mobile client drops `rwnd` to `0`, filling the kernel `SO_SNDBUF` and forcing the server stream to pause reading from the database cursor until bytes drain.*
+
+> [!model]
+> Think of streaming without backpressure as aiming a 500 L/min firehose into a funnel feeding a drinking straw—the funnel overflows (`OOMKill`). True backpressure is a **sealed pressurized pipe**: when the straw slows down, pressure pushes back up to throttle the pump (`DB cursor`).
+
+> [!pitfall]
+> **Testing streaming only on `localhost` and calling `fetchall()` in a generator.** Loopback transfers at gigabytes per second so `write()` never stalls; only `curl --limit-rate 10k` exposes whether your app ignores `res.write() === false` or loads all rows into RAM before yielding.
 
 ---
 
@@ -557,6 +582,64 @@ HTTP/2 maintains **separate per-stream `WINDOW_UPDATE` quotas** alongside the co
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you stream a 10 GB CSV export without running out of memory?**  
+> Omit `Content-Length` and stream incrementally (`Transfer-Encoding: chunked` in HTTP/1.1, `DATA` + `END_STREAM` in HTTP/2+). Pull rows lazily from a server-side DB cursor in small batches (`~1,000` rows), pause the cursor whenever the socket/stream signals backpressure (`drain` / blocking `Flush`), and pass the request's cancellation token to stop SQL immediately if the client disconnects.
+
+> [!interview]
+> **Why did Nginx crash with `ENOSPC` on big exports, and then the backend OOMed after disabling `proxy_buffering`?**  
+> With `proxy_buffering on`, Nginx spooled slow-client responses to temp files on disk (`proxy_max_temp_file_size`), filling ephemeral storage (`ENOSPC`). Disabling buffering (`X-Accel-Buffering: no`) pushed the slow-client stall straight back to the origin app, which crashed with `OOM` because it wasn't honoring stream `drain` / cursor pauses.
+
+> [!interview]
+> **Why is `Transfer-Encoding: chunked` forbidden in HTTP/2, and how does HTTP/2 isolate one slow stream?**  
+> HTTP/2 already splits bodies into length-prefixed `DATA` frames terminated by `END_STREAM (0x1)`, so `Transfer-Encoding: chunked` is a `PROTOCOL_ERROR`. Per-stream `WINDOW_UPDATE` flow control (~64 KB default) pauses only the slow export stream when its window hits zero, leaving other multiplexed streams on the same TCP connection unaffected.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Streaming & Backpressure Quiz](/practice/quizzes/networking-http-streaming-and-backpressure/).
+
+<details>
+<summary><strong>1. How does a client know an HTTP/1.1 chunked response wasn't truncated mid-transfer?</strong></summary>
+
+A complete chunked body ends with an explicit zero-length chunk (`0\r\n\r\n`). If TCP drops before `0\r\n\r\n` arrives, the client detects truncation.
+</details>
+
+<details>
+<summary><strong>2. Is `Transfer-Encoding: chunked` valid in HTTP/2 or HTTP/3?</strong></summary>
+
+No—it is explicitly forbidden (`PROTOCOL_ERROR`). HTTP/2 and HTTP/3 use length-prefixed `DATA` frames and the `END_STREAM` flag instead.
+</details>
+
+<details>
+<summary><strong>3. What happens when a Node.js handler ignores `res.write(chunk) === false`?</strong></summary>
+
+Node buffers every subsequent chunk in an unbounded internal heap queue, causing linear memory growth and `OOMKilled` pods under slow clients.
+</details>
+
+<details>
+<summary><strong>4. Why do loopback (`localhost`) tests fail to catch backpressure bugs?</strong></summary>
+
+Loopback runs at multi-GB/s, so `SO_SNDBUF` never fills and `write()` never blocks. Use `curl --limit-rate 10k` in soak tests to simulate slow mobile clients.
+</details>
+
+<details>
+<summary><strong>5. How do you stop a 10 GB export from burning DB CPU after the user closes the browser tab?</strong></summary>
+
+Propagate the request cancellation signal (`r.Context().Done()`, `AbortSignal`, or `CancellationToken`) directly into the database driver and cursor loop.
+</details>
+
+<details>
+<summary><strong>6. When should you keep Nginx `proxy_buffering on`?</strong></summary>
+
+For small, fast responses (`<64 KB`) served by synchronous worker pools (like Gunicorn sync or PHP-FPM), so slow mobile clients don't tie up precious app workers.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -661,36 +744,28 @@ SQL and formatting keep burning pool slots/IOPS until write errors. Propagate `C
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    HTTP STREAMING & BACKPRESSURE  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Emit pieces as produced; lazy read; TCP+app backpressure keep RAM O(1)
-
-WIRE          H1: Transfer-Encoding: chunked  (hex-size chunks, 0\r\n\r\n end)
-              H2/H3: DATA frames + END_STREAM (chunked forbidden)
-
-MATH          5M×100B ≈ 500 MB buffered vs ~100 KB/batch streamed
-              t_OOM ≈ RAM / (k·(R_db−R_net))   e.g. 10×(150−0.5) MB/s → ~2.7 s on 4 GB
-              500 MB @ 1 Mb/s ≈ 4000 s → set total/idle timeouts
-
-BACKPRESSURE  client rwnd↓ → SO_SNDBUF full → write blocks/false → pause cursor
-              cancel on disconnect (Context/AbortSignal) or SQL keeps burning
-
-PROXY         buffering on → ENOSPC temp files | off without drain → origin OOM
-              X-Accel-Buffering: no only after app backpressure is real
-gRPC          unary | server-stream | client-stream | bidi ; status in trailers
-
-ANTI-PATTERNS X StreamingResponse + fetchall()   X trust 200 = complete file
-              X localhost-only tests   X disable proxy buffer before wiring drain
-====================================================================================================
-```
+> [!cheatsheet] HTTP Streaming & Backpressure — Master Cheat Sheet
+> ### 1. Wire Framing & Flow Control
+> - **HTTP/1.1:** `Transfer-Encoding: chunked` (hex byte length + `\r\n` + data + `\r\n`, ending with `0\r\n\r\n`).
+> - **HTTP/2 & HTTP/3:** `Transfer-Encoding: chunked` is **forbidden**; uses binary `DATA` frames + `END_STREAM (0x1)` and per-stream `WINDOW_UPDATE`.
+> - **Backpressure chain:** Slow client `rwnd = 0` → kernel `SO_SNDBUF` full → `write()` blocks / returns `false` → app pauses DB cursor.
+>
+> ### 2. Capacity & Failure Math
+> - **Buffered vs. Lazy:** 5M rows × 100 B = 500 MB/export (10 users = 5 GB OOM) vs. ~100 KB/batch (`yield_per(1000)`).
+> - **Slow-client duration:** 500 MB at 1 Mbit/s ≈ 4,000 seconds → set appropriate idle/total timeouts.
+> - **Mid-stream failure:** `200 OK` is already sent; abort stream cleanly (no `0\r\n\r\n` / `RST_STREAM`) and include checksum/row-count trailers.
+>
+> ### 3. Production Checklist
+> - [ ] Pull from a server-side DB cursor lazily; never wrap `fetchall()` in a streaming response.
+> - [ ] Honor `drain` / `FlushAsync` and pass `Context` / `AbortSignal` into the DB driver.
+> - [ ] Set `X-Accel-Buffering: no` on large exports only *after* app backpressure is verified.
+> - [ ] Soak-test with `curl --limit-rate 10k` while watching pod RSS and DB query cancellation.
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, including the chunked framing layout, backpressure loop, and interview answers: [SD-N-026.pdf](https://backendroadmap.com/notes/system-design/SD-N-026.pdf).
+Download these notes as a printable PDF, including the chunked framing layout, backpressure loop, and interview answers: [SD-N-026.pdf](/notes/system-design/SD-N-026.pdf).
 
 ---
 

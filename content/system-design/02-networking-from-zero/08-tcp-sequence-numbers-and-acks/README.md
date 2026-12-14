@@ -1,14 +1,33 @@
 # Lesson 08: TCP Part 1, Sequence Numbers and ACKs
 
-> **Prerequisites:** [Lesson 07: What Happens When You Type a URL](../07-what-happens-when-you-type-a-url/README.md) ([Networking From Zero Overview](../README.md)).  
-> **Estimated Reading Time:** 33 minutes  
-> **Target Audience:** Backend engineers and SREs understanding byte-stream sequencing, cumulative and duplicate ACKs, fast retransmit, RTO exponential backoff, and why TCP ACKs never prove application persistence.  
-> **Free PDF Notes:** [Download SD-N-008.pdf](https://backendroadmap.com/notes/system-design/SD-N-008.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 8 of 30** · Prerequisites: [Lesson 07: What Happens When You Type a URL](../07-what-happens-when-you-type-a-url/README.md) ([Networking From Zero Overview](../README.md))
 
-> [!NOTE]
-> **In one line:** TCP numbers every byte; the receiver answers with an ACK that names the next byte it expects; a lost segment is sent again after three duplicate ACKs or a timeout.
+> [!sixty]
+> 1. **TCP numbers bytes, not messages.** Every segment's `seq` field is the byte offset of its *first* payload byte, and its `ack` field names the *next* byte the receiver expects.
+> 2. **ACKs are cumulative.** Receiving `ACK 5001` proves every byte from `1` through `5000` arrived contiguously, even if earlier ACKs were lost.
+> 3. **Two recovery paths, 100× speed gap.** Mid-stream loss triggers **fast retransmit** after 3 duplicate ACKs (`~1 RTT`), whereas tail loss or total silence waits for the **RTO timer** (`≥ 200 ms` on Linux) and doubles each retry.
+> 4. **A TCP ACK never proves app durability.** The receiver's OS kernel emits the TCP ACK as soon as bytes enter its socket buffer—long before the app reads, processes, or `fsync`s them.
+> 5. **Loss cripples single-flow throughput.** Under loss-based congestion control, even `1%` packet loss at `50 ms` RTT caps a single TCP flow near `~2.85 Mbps` regardless of link speed.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-008.pdf](/notes/system-design/SD-N-008.pdf)
+
+## Roadmap
+
+Every distributed system relies on TCP's byte-stream guarantees, yet most production latency cliffs and silent data-loss bugs come from misunderstanding what sequence numbers and ACKs actually prove.
+
+After this lecture you will be able to:
+- Trace `seq` and `ack` numbers across in-order, out-of-order, duplicated, and lost TCP segments.
+- Distinguish fast retransmit (`3` duplicate ACKs, `~1 RTT`) from RTO exponential backoff (`200 ms → 400 ms → 800 ms ...`) and explain why tail packets stall.
+- Explain why a TCP ACK only proves kernel-buffer delivery and why databases/APIs still need application-level ACKs and idempotency keys.
+- Use `tcpdump`, `ss -ti`, and `nstat` to separate packet loss from reordering and spot retransmission storms.
+- Calculate sequence-number wraparound time on high-speed links and why TCP timestamps (`PAWS`) are mandatory at 1–10 Gbps.
+
+> [!key]
+> TCP numbers every byte rather than counting messages; the receiver replies with a cumulative ACK naming the next expected byte, recovers gaps via 3 duplicate ACKs or exponential RTO backoff, and never guarantees application processing or persistence.
+
+> [!NOTE]
 > **The Golden Rule of TCP Reliability:** TCP numbers every byte in the stream rather than counting messages; the receiver replies with a cumulative **ACK** naming the next byte it expects, and a lost segment is resent either after **three duplicate ACKs** (fast retransmit) or when the retransmission timer (**RTO**) expires and doubles. Because the receiver's OS kernel emits ACKs upon writing bytes into the socket buffer, a TCP ACK never proves the application processed or persisted the request.
 
 ---
@@ -53,6 +72,12 @@ TCP's reliability vocabulary is precise, and interviewers probe the edges. Keep 
 ## Visual Mental Models & Architecture
 
 ### The Story: The Network Makes No Promises
+
+> [!model]
+> Think of TCP sequence numbers as **numbered pages in a book mailed in separate envelopes**: if envelope #2 goes missing, the recipient holds envelopes #3, #4, and #5 on a shelf and keeps writing *"still waiting for page 1,001"* on every reply card until page 1,001 arrives.
+
+> [!pitfall]
+> **Treating `write()` or TCP ACKs as durable commits.** `write()` returning `0` errors only means the local kernel copied bytes into its send buffer; a TCP ACK only means the remote kernel received them. If the remote process crashes before `fsync()`, the transaction is gone unless you use application-level ACKs and idempotency keys.
 
 You send a photo to a friend on WhatsApp. To travel, it is cut into small pieces called **packets**, and each one crosses the internet on its own. On the way, one packet is lost. One arrives twice. Two arrive in the wrong order. And yet, your friend sees a perfect photo. Who fixes this? A protocol called **TCP**, the Transmission Control Protocol.
 
@@ -722,6 +747,64 @@ A developer runs `tcpdump` and verifies that the database server sent `ACK 4,501
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What does `ACK 1001` mean in TCP, and why are ACKs cumulative?**  
+> `ACK 1001` means *"I have received every byte contiguously up through byte `1000`, and the next byte I expect is `1001`."* Because ACKs are cumulative, a single later ACK (e.g., `ACK 5001` after `1001` arrives and fills a gap) confirms the entire contiguous range `1..5000` even if earlier ACKs were lost.
+
+> [!interview]
+> **Compare fast retransmit and RTO timeout. When does TCP have to fall back to RTO?**  
+> Fast retransmit triggers after **3 duplicate ACKs** (~`1 RTT`) when later segments arrive behind a gap. RTO waits for a timer (`≥ 200 ms` on Linux, doubling on each retry) and is required when **no subsequent segments arrive**—such as tail packet loss, low-traffic streams, or total path blackouts.
+
+> [!interview]
+> **If a database client receives a TCP ACK for a `COMMIT` packet, is the transaction guaranteed to be durable?**  
+> No. The remote OS kernel sends the TCP ACK as soon as the bytes land in its socket receive buffer (`Recv-Q`). The database process may not have called `read()`, executed the commit, or called `fsync()` to disk yet—so application-level confirmation and idempotency keys are still required.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question TCP Sequence Numbers and ACKs Quiz](/practice/quizzes/networking-tcp-sequence-numbers-and-acks/).
+
+<details>
+<summary><strong>1. A segment has `seq = 2001` and carries `1,000` bytes of payload. What `ack` number does the receiver send if everything prior arrived in order?</strong></summary>
+
+`ack = 3001` (the next byte expected: `2001 + 1000`).
+</details>
+
+<details>
+<summary><strong>2. Why does a receiver emit duplicate ACKs instead of silently dropping out-of-order segments?</strong></summary>
+
+Each duplicate ACK tells the sender *"I received something above the gap, and I am still waiting for byte X."* After 3 duplicate ACKs, the sender infers loss and triggers fast retransmit without waiting for the slower RTO timer.
+</details>
+
+<details>
+<summary><strong>3. What is the minimum Linux RTO floor, and how does it behave if the retransmitted segment is also lost?</strong></summary>
+
+Linux enforces a `200 ms` minimum RTO floor (`RTO = SRTT + max(G, 4 × RTTVAR)`). Each consecutive timeout doubles the timer (`0.2 s → 0.4 s → 0.8 s ...` up to `120 s`), giving up after ~`15` retries (~`924 s`).
+</details>
+
+<details>
+<summary><strong>4. Why does a 10 Gbps link need TCP Timestamps (`PAWS`) for sequence numbers?</strong></summary>
+
+A 32-bit sequence number wraps after `4 GB` ($2^{32}$ bytes). At `10 Gbps` (`1.25 GB/s`), sequence numbers wrap in just `3.4 seconds`—faster than delayed segments can expire—so Protection Against Wrapped Sequences (`PAWS`) uses timestamps to reject old packets.
+</details>
+
+<details>
+<summary><strong>5. According to the Mathis model, why does 1% packet loss at 50 ms RTT cap a single TCP flow near ~2.85 Mbps even on a 10 Gbps NIC?</strong></summary>
+
+Loss-based congestion control halves `cwnd` on each loss event, so the congestion window can never grow large enough to fill the pipe: $\text{BW} \lesssim \frac{\text{MSS}}{\text{RTT}} \cdot \frac{1.22}{\sqrt{p}} \approx 2.85\text{ Mbps}$.
+</details>
+
+<details>
+<summary><strong>6. Which `nstat` counters distinguish fast retransmits from slow RTO timeouts?</strong></summary>
+
+`TcpExtTCPFastRetrans` (fast retransmits via 3 dup ACKs) vs. `TcpExtTCPTimeouts` (RTO timer expirations) and `TcpRetransSegs` (total retransmitted segments).
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Exactly **12 questions**, tagged by kind: **[BASIC]** (Q1-Q4, definitions), **[SCENARIO]** (Q5-Q8, apply it to a system), and **[TRICKY]** (Q9-Q12, deep follow-ups). Answer out loud for 30 seconds before opening the solution.
@@ -829,50 +912,33 @@ Loss-based congestion control (Reno-like) halves `cwnd` on each loss event, so s
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                     TCP PART 1: SEQUENCE NUMBERS & ACKs — ONE-PAGE CHEAT SHEET
-====================================================================================================
-THE CORE RULES
-  * The network may LOSE, REORDER, DUPLICATE packets.  TCP (endpoints only) fixes it with numbers + ACKs.
-  * seq  = number of the segment's FIRST BYTE (32-bit, starts at a random ISN; tools show relative from 1).
-  * ack  = the NEXT BYTE EXPECTED. Cumulative: "I have everything below this."   ack 1001 = have 1..1000.
-  * Duplicate ACK = same ack repeated -> there is a GAP.  1-2 may just be reordering.
-  * 3 dup ACKs  -> FAST RETRANSMIT (~1 RTT).   No dup ACKs (tail loss) -> TLP (~2 RTT) or RTO (>=200 ms).
-  * RTO doubles on every timeout (0.2, 0.4, 0.8 ... cap 120 s); Linux gives up at ~15 retries ~= 924 s.
-
-WORKED TRACE (5 x 1000 B, 2nd lost)
-  seq 1 -> ACK 1001 | seq 1001 LOST | 2001 -> ACK 1001 (d1) | 3001 -> ACK 1001 (d2) | 4001 -> ACK 1001 (d3)
-  => fast retransmit seq 1001 => ACK 5001 (jumps: 1..5000 contiguous).   SACK adds exact ranges.
-
-FORMULAS
-  Wrap time = 2^32 B / (B/8):  100 Mbps 343 s | 1 Gbps 34 s | 10 Gbps 3.4 s  -> PAWS / TCP timestamps required
-  RTO = SRTT + max(G, 4*RTTVAR);  first RTO = 3R;  Linux floor 200 ms  (ss: rtt:48 -> rto:248)
-  P(>=1 loss in n segs) = 1 - (1-p)^n :  p=1%: n=10 -> 9.6% | n=69 -> 50% | n=685 -> 99.9%
-  Mathis: BW <= (MSS/RTT) * 1.22/sqrt(p) :  1% @50 ms = 2.85 Mbps | 0.01% = 28.5 Mbps | 1e-6 = 285 Mbps
-  Fast retransmit needs >= 3 segments AFTER the loss  (window >= 4, loss not in the tail)
-
-"ACKNOWLEDGED" LADDER  (each level proves less than the next)
-  write() returned < on the wire < TCP ACK (peer KERNEL) < app read < app processed < fsync'd < replicated
-  => A TCP ACK NEVER proves the app processed or persisted anything.  Use app-level ACKs + idempotency keys.
-
-OBSERVE
-  tcpdump -nn 'tcp port 443'            seq/ack/length on the wire     ss -ti       rto rtt retrans unacked
-  nstat -az TcpRetransSegs TcpExtTCPFastRetrans TcpExtTCPTimeouts TcpExtTCPDSACKRecv
-  Alert: retransmit ratio > 1-2% sustained | timeouts >> fast retransmits | rto climbing x2 | dup-ACK spikes w/o loss
-
-DESIGN RULES
-  1 Idempotency keys on every retried write.   2 App timeout > 2*RTO_min + p99 service time.
-  3 Reuse connections (traffic behind a loss enables fast retransmit).   4 Retry with backoff + jitter.
-  5 Fix loss at the source; consider BBR / QUIC / parallel streams for long fat pipes.
-====================================================================================================
-```
+> [!cheatsheet] TCP Part 1: Sequence Numbers & ACKs — Master Cheat Sheet
+> ### 1. Core Sequencing & Recovery Rules
+> - **`seq`:** Byte offset of the segment's **first** payload byte (32-bit, random ISN; Wireshark shows relative `1`).
+> - **`ack`:** **Next byte expected** (cumulative: `ack 1001` confirms bytes `1..1000`).
+> - **Duplicate ACK:** Repeated `ack` signals a gap (`1–2` can be reordering; **3 dup ACKs** trigger **fast retransmit** in `~1 RTT`).
+> - **RTO Timeout:** Fires on tail loss or silence (`≥ 200 ms` Linux floor), doubling each retry (`0.2, 0.4, 0.8 ... 120 s` cap, ~`924 s` total).
+>
+> ### 2. Key Formulas & Limits
+> - **Wrap Time:** $2^{32}\text{ B} / \text{rate}$ → `100 Mbps`: `343 s` | `1 Gbps`: `34 s` | `10 Gbps`: `3.4 s` (requires **PAWS** timestamps).
+> - **RTO:** `SRTT + max(G, 4 × RTTVAR)` (first RTO = `3 s` before measurement).
+> - **Mathis Ceiling:** $\text{BW} \lesssim \frac{\text{MSS}}{\text{RTT}} \cdot \frac{1.22}{\sqrt{p}}$ (`1%` loss @ `50 ms` = `~2.85 Mbps`).
+>
+> ### 3. "Acknowledged" Ladder & Observability
+> - `write()` returned `<` on the wire `<` **TCP ACK (peer kernel)** `<` app `read()` `<` processed `<` `fsync()` `<` replicated.
+> - **Commands:** `tcpdump -nn 'tcp port 443'`, `ss -ti`, `nstat -az TcpRetransSegs TcpExtTCPFastRetrans TcpExtTCPTimeouts TcpExtTCPDSACKRecv`.
+>
+> ### 4. Production Reliability Checklist
+> - [ ] Attach **idempotency keys** to every retried write (TCP ACKs never prove app persistence)
+> - [ ] Set application timeouts `> 2 × RTO_min + p99 service time`
+> - [ ] Reuse connections so background traffic behind a loss enables fast retransmit instead of RTO
+> - [ ] Alert on sustained retransmit ratio `> 1–2%` or `TcpExtTCPTimeouts` spiking above `TcpExtTCPFastRetrans`
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every picture, the real-numbers table and the interview answers: [SD-N-008.pdf](https://backendroadmap.com/notes/system-design/SD-N-008.pdf).
+Download these notes as a printable PDF, with every picture, the real-numbers table and the interview answers: [SD-N-008.pdf](/notes/system-design/SD-N-008.pdf).
 
 ## Sources
 

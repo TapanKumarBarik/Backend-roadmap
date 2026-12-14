@@ -1,0 +1,213 @@
+{
+  "title": "IP Addresses: Public, Private, NAT & DHCP",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/03-ip-addresses/README.md",
+  "description": "IPv4 vs. IPv6 address spaces, network vs. host prefixes, RFC 1918 private IPs, NAT, DHCP, localhost vs. 0.0.0.0, and VPC CIDR planning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two logical parts of an IP address?",
+      "options": [
+        { "id": "a", "text": "A network prefix (which network/VPC) and a host identifier (which device inside it)" },
+        { "id": "b", "text": "A username and a password" },
+        { "id": "c", "text": "An HTTP method and a status code" },
+        { "id": "d", "text": "A port number and a TLS cipher" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hierarchical addressing lets internet routers forward by network prefix without memorizing every individual device."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many bits long is an IPv4 address, and roughly how many total addresses does it allow?",
+      "options": [
+        { "id": "a", "text": "32 bits (~4.29 billion addresses)" },
+        { "id": "b", "text": "16 bits (~65,536 addresses)" },
+        { "id": "c", "text": "64 bits (~18 quintillion addresses)" },
+        { "id": "d", "text": "128 bits (~3.4 × 10^38 addresses)" }
+      ],
+      "answer": ["a"],
+      "explanation": "IPv4 uses 4 bytes = 32 bits, giving 2^32 = 4,294,967,296 addresses."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "192.168.300.5 is a valid IPv4 address for a large corporate LAN.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each IPv4 octet is 1 byte (8 bits), so every octet must be between 0 and 255."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many bits long is an IPv6 address?",
+      "options": [
+        { "id": "a", "text": "128 bits" },
+        { "id": "b", "text": "32 bits" },
+        { "id": "c", "text": "48 bits" },
+        { "id": "d", "text": "64 bits" }
+      ],
+      "answer": ["a"],
+      "explanation": "IPv6 uses 128 bits (16 bytes), providing roughly 3.4 × 10^38 unique addresses."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which of the following is an RFC 1918 private IPv4 address?",
+      "options": [
+        { "id": "a", "text": "10.24.12.5" },
+        { "id": "b", "text": "8.8.8.8" },
+        { "id": "c", "text": "1.1.1.1" },
+        { "id": "d", "text": "198.51.100.10" }
+      ],
+      "answer": ["a"],
+      "explanation": "10.0.0.0/8, 172.16.0.0/12, and 192.168.0.0/16 are RFC 1918 private ranges; 198.51.100.0/24 is an RFC 5737 documentation block."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if a packet with destination IP 192.168.1.5 is sent onto the public internet without NAT?",
+      "options": [
+        { "id": "a", "text": "Public internet routers drop it because RFC 1918 private IPs are not globally routable" },
+        { "id": "b", "text": "It is delivered to every home router on Earth simultaneously" },
+        { "id": "c", "text": "DNS automatically converts it into an IPv6 address" },
+        { "id": "d", "text": "It loops back to 127.0.0.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Private IPs are reused inside millions of LANs and VPCs, so public backbone routers never route them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What role does NAT (Network Address Translation) perform on a home router or cloud NAT Gateway?",
+      "options": [
+        { "id": "a", "text": "Translates multiple internal private IPs onto a public IP and maps return replies back to the right device" },
+        { "id": "b", "text": "Encrypts all HTTP traffic with TLS 1.3" },
+        { "id": "c", "text": "Assigns domain names to MAC addresses" },
+        { "id": "d", "text": "Increases Ethernet MTU from 1,500 B to 9,000 B" }
+      ],
+      "answer": ["a"],
+      "explanation": "NAT lets an entire private subnet share one (or a few) public IPv4 addresses when talking to the public internet."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What problem does DHCP solve on a local network?",
+      "options": [
+        { "id": "a", "text": "Automatically leases unique private IPs with timers so two devices do not collide" },
+        { "id": "b", "text": "Compresses large JPEG images into smaller packets" },
+        { "id": "c", "text": "Routes packets across undersea fiber cables" },
+        { "id": "d", "text": "Replaces TCP sequence numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "DHCP hands out free IP leases from a managed pool and tracks expirations to prevent duplicate-IP conflicts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when two devices on the same LAN manually claim the exact same static IP (e.g., 192.168.1.6)?",
+      "options": [
+        { "id": "a", "text": "An IP conflict occurs: ARP tables flap, packets land at the wrong machine, and connections drop" },
+        { "id": "b", "text": "The switch automatically splits bandwidth 50/50 cleanly" },
+        { "id": "c", "text": "The router converts one device to IPv6 automatically" },
+        { "id": "d", "text": "Both devices share the same TCP socket seamlessly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Duplicate IPs on one L2 broadcast domain cause ARP flapping and intermittent hijacking or dropped traffic."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where does traffic sent to 127.0.0.1 (localhost) travel?",
+      "options": [
+        { "id": "a", "text": "Strictly inside the same OS kernel via the loopback interface, never touching a physical NIC" },
+        { "id": "b", "text": "Out to your home router and back via NAT" },
+        { "id": "c", "text": "To the nearest cloud edge PoP via Anycast" },
+        { "id": "d", "text": "To your ISP's DNS resolver" }
+      ],
+      "answer": ["a"],
+      "explanation": "127.0.0.0/8 is the loopback block; packets stay completely inside the host OS kernel."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "You run a web server inside a Docker container listening on 127.0.0.1:8000, and requests from outside the container get 'Connection refused'. Why?",
+      "options": [
+        { "id": "a", "text": "127.0.0.1 only accepts connections from inside the same container/loopback; it should bind to 0.0.0.0:8000" },
+        { "id": "b", "text": "Port 8000 is reserved for IPv6 only" },
+        { "id": "c", "text": "Docker containers cannot use TCP" },
+        { "id": "d", "text": "The container's MTU is set to 1,500 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding to 0.0.0.0 listens on all interfaces, including the container's virtual Ethernet interface."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the wildcard bind address 0.0.0.0 used for when starting a server?",
+      "options": [
+        { "id": "a", "text": "Listening on all local IPv4 network interfaces on that machine simultaneously" },
+        { "id": "b", "text": "Sending a broadcast packet to every server on the internet" },
+        { "id": "c", "text": "Disabling all incoming TCP connections" },
+        { "id": "d", "text": "Routing traffic through a VPN tunnel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding to 0.0.0.0 accepts connections arriving on loopback, LAN/VPC Ethernet, or Wi-Fi interfaces."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is it dangerous to create multiple cloud VPCs all using 10.0.0.0/16?",
+      "options": [
+        { "id": "a", "text": "Overlapping CIDRs prevent direct private VPC peering because routers cannot tell which VPC owns 10.0.1.5" },
+        { "id": "b", "text": "10.0.0.0/16 only supports 256 IP addresses" },
+        { "id": "c", "text": "Cloud providers charge extra per octet above 10" },
+        { "id": "d", "text": "10.0.0.0/16 is a public internet range owned by Google" }
+      ],
+      "answer": ["a"],
+      "explanation": "If two VPCs share identical private ranges, private routing between them collides unless you re-address or add complex NAT."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which IPv4 blocks are reserved by RFC 5737 specifically for safe use in documentation, books, and tutorials?",
+      "options": [
+        { "id": "a", "text": "192.0.2.0/24, 198.51.100.0/24, and 203.0.113.0/24" },
+        { "id": "b", "text": "8.8.8.0/24 and 1.1.1.0/24" },
+        { "id": "c", "text": "127.0.0.0/8 and 0.0.0.0/8" },
+        { "id": "d", "text": "10.0.0.0/8 and 192.168.0.0/16" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 5737 reserves TEST-NET-1, TEST-NET-2, and TEST-NET-3 so examples never accidentally point to real production servers."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "With Anycast routing, multiple global CDN edge locations can advertise the exact same public IP address so users automatically route to the nearest PoP.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "BGP Anycast lets multiple PoPs announce the same IP prefix; internet routing delivers packets to the topologically closest PoP."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which private IPv4 range is commonly used by default for Docker bridge networks (172.17.0.0/16)?",
+      "options": [
+        { "id": "a", "text": "172.16.0.0/12" },
+        { "id": "b", "text": "192.168.0.0/16" },
+        { "id": "c", "text": "127.0.0.0/8" },
+        { "id": "d", "text": "203.0.113.0/24" }
+      ],
+      "answer": ["a"],
+      "explanation": "Docker's default bridge subnet 172.17.0.0/16 sits inside the RFC 1918 172.16.0.0/12 private block."
+    }
+  ]
+}

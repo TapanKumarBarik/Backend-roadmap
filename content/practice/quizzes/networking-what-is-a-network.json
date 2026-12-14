@@ -1,0 +1,211 @@
+{
+  "title": "What Is a Network? Clients, Servers & Conversations",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/01-what-is-a-network/README.md",
+  "description": "Client-server roles, round-trip time (RTT) vs. bandwidth, timeouts, idempotency keys, and jittered exponential backoff.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What determines whether a computer or program is a 'client' or a 'server'?",
+      "options": [
+        { "id": "a", "text": "Its role in a specific conversation: the client initiates the request, and the server listens and replies" },
+        { "id": "b", "text": "Whether it runs in a cloud data center with ECC RAM rather than on a laptop" },
+        { "id": "c", "text": "Whether it uses Linux instead of Windows or macOS" },
+        { "id": "d", "text": "Its physical CPU core count and fiber NIC speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client and server are conversational roles. Even a laptop can act as a server when listening for requests, and a backend microservice acts as a client when querying a database."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A single microservice can act as a server to an upstream API gateway and as a client to a downstream PostgreSQL database at the same time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Roles are per conversation: the service accepts incoming requests as a server and opens outbound requests to databases or caches as a client."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Round-Trip Time (RTT) measure?",
+      "options": [
+        { "id": "a", "text": "The total elapsed time for a request to reach the server and its response to return to the client" },
+        { "id": "b", "text": "The maximum megabits per second a fiber cable can carry" },
+        { "id": "c", "text": "The time a server spends compiling SQL queries before listening" },
+        { "id": "d", "text": "The duration of a client's read timeout configuration" }
+      ],
+      "answer": ["a"],
+      "explanation": "RTT is one full back-and-forth trip across the network (~40–60 ms on healthy mobile LTE)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A web page needs 40 small assets and the network RTT is 50 ms. How much pure round-trip wait time is incurred if the client fetches them strictly sequentially (one at a time)?",
+      "options": [
+        { "id": "a", "text": "2,000 ms (2.0 seconds)" },
+        { "id": "b", "text": "350 ms (0.35 seconds)" },
+        { "id": "c", "text": "50 ms (0.05 seconds)" },
+        { "id": "d", "text": "400 ms (0.40 seconds)" }
+      ],
+      "answer": ["a"],
+      "explanation": "40 sequential round trips × 50 ms per RTT = 2,000 ms of pure waiting, regardless of how high your Mbps bandwidth is."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Using 6 parallel HTTP/1.1 connections for those same 40 assets at 50 ms RTT reduces pure round-trip wait time to:",
+      "options": [
+        { "id": "a", "text": "350 ms (7 rounds × 50 ms)" },
+        { "id": "b", "text": "1,200 ms (24 rounds × 50 ms)" },
+        { "id": "c", "text": "2,000 ms (40 rounds × 50 ms)" },
+        { "id": "d", "text": "10 ms (0.2 rounds × 50 ms)" }
+      ],
+      "answer": ["a"],
+      "explanation": "ceil(40 / 6) = 7 parallel rounds, so 7 × 50 ms = 350 ms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does upgrading from 100 Mbps to 500 Mbps fiber barely speed up loading 40 tiny JSON calls sequentially?",
+      "options": [
+        { "id": "a", "text": "Each tiny call is bottlenecked by RTT waiting time, not raw wire transfer capacity" },
+        { "id": "b", "text": "Fiber cables drop every other packet above 100 Mbps" },
+        { "id": "c", "text": "TCP disables parallel connections on fiber links" },
+        { "id": "d", "text": "JSON payloads cannot exceed 100 Mbps in HTTP/1.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "For small payloads, N × RTT dominates total latency far more than Size / Bandwidth."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When you message a friend on WhatsApp, why is your friend's phone NOT acting as a public server?",
+      "options": [
+        { "id": "a", "text": "Both phones are clients behind carrier NAT and sleep states; WhatsApp's central servers hold and relay messages" },
+        { "id": "b", "text": "Mobile phones cannot speak TCP/IP over cellular networks" },
+        { "id": "c", "text": "WhatsApp uses a single direct Ethernet cable between phones" },
+        { "id": "d", "text": "Only desktop browsers are allowed to act as servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Phones sit behind carrier NAT, change IPs, and sleep to save battery, so both phones initiate outbound client connections to WhatsApp's servers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the difference between a connect timeout and a read timeout?",
+      "options": [
+        { "id": "a", "text": "Connect timeout bounds establishing the TCP/TLS handshake; read timeout bounds waiting between consecutive response chunks" },
+        { "id": "b", "text": "Connect timeout applies to GET requests; read timeout applies only to POST requests" },
+        { "id": "c", "text": "Connect timeout runs on the server; read timeout runs only in DNS" },
+        { "id": "d", "text": "They are identical names for the overall request deadline" }
+      ],
+      "answer": ["a"],
+      "explanation": "A short connect timeout (e.g., 200–500 ms) catches unreachable hosts quickly, while a read timeout catches stalled responses mid-stream."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does an overall call deadline protect against that a per-chunk read timeout alone does not?",
+      "options": [
+        { "id": "a", "text": "Slow-drip responses and cumulative retry loops that keep resetting the read timer" },
+        { "id": "b", "text": "Invalid JSON syntax in the HTTP body" },
+        { "id": "c", "text": "DNS domain expiration" },
+        { "id": "d", "text": "Localhost loopback traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "An overall deadline caps total end-to-end elapsed time across DNS, handshakes, queueing, slow drips, and retries."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If a client's POST /checkout request times out without receiving a response, the client can safely assume the server never charged the customer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The server may have completed the charge and only the response was lost on the return path. A timeout never tells you whether the server executed the write."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent double-charging a customer when retrying a timed-out POST /checkout request?",
+      "options": [
+        { "id": "a", "text": "Attach a persistent client-generated Idempotency-Key header so the server deduplicates retries" },
+        { "id": "b", "text": "Switch the request method from POST to GET" },
+        { "id": "c", "text": "Increase the client's fiber bandwidth" },
+        { "id": "d", "text": "Disable timeouts so the client waits forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "The server records the Idempotency-Key alongside the transaction result and returns the saved receipt if the same key arrives again."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does pure exponential backoff WITHOUT random jitter still cause outages?",
+      "options": [
+        { "id": "a", "text": "Clients that failed together wait identical deterministic intervals and hammer the server in synchronized waves" },
+        { "id": "b", "text": "Exponential backoff decreases the wait time on each failure" },
+        { "id": "c", "text": "TCP rejects packets delayed by more than 100 ms" },
+        { "id": "d", "text": "It forces every client to switch from HTTP to UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without jitter, 10,000 clients failing at t=0 all retry together at t=200 ms, t=600 ms, etc., creating thundering-herd spikes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does 'full jitter' do in a retry backoff formula like Uniform(0, min(max_wait, base * 2^attempt))?",
+      "options": [
+        { "id": "a", "text": "Spreads retry attempts randomly across the backoff window to smooth traffic spikes" },
+        { "id": "b", "text": "Doubles the payload size on every retry" },
+        { "id": "c", "text": "Bypasses the server's load balancer" },
+        { "id": "d", "text": "Converts mutating POST requests into idempotent DELETE requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Randomizing the delay uniformly across the interval desynchronizes clients so the recovering server sees steady traffic instead of bursts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which HTTP response header can an overloaded server send with 503 Service Unavailable to tell well-behaved clients when to retry?",
+      "options": [
+        { "id": "a", "text": "Retry-After" },
+        { "id": "b", "text": "Content-Type" },
+        { "id": "c", "text": "User-Agent" },
+        { "id": "d", "text": "Accept-Encoding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retry-After tells clients how many seconds to wait before retrying, helping the server shed load and recover."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If two laptops are connected directly with an Ethernet cable and no internet or router, the client-server model still applies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Client-server is a communication relationship: one laptop listens on a port (server) and the other initiates the request (client)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why must a backend server re-validate prices, auth, and permissions instead of trusting values sent by a mobile or browser client?",
+      "options": [
+        { "id": "a", "text": "Clients are untrusted devices running outside your VPC where users can inspect or tamper with requests" },
+        { "id": "b", "text": "Routers randomly rewrite JSON prices during transit" },
+        { "id": "c", "text": "HTTP/1.1 does not support numeric fields" },
+        { "id": "d", "text": "Servers cannot read request headers without re-validating" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clients sit outside your trust boundary; anyone can craft arbitrary HTTP requests with curl or browser devtools."
+    }
+  ]
+}

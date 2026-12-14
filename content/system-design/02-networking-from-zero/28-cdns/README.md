@@ -1,14 +1,33 @@
 # Lesson 28: CDNs — Moving Bytes Closer to the Speed of Light
 
-> **Prerequisites:** [Lesson 27: Forward and Reverse Proxies](../27-forward-and-reverse-proxies/README.md), [Lesson 19: HTTP Status Codes and Caching](../19-http-status-codes-and-caching/README.md), [Lesson 17: DNS Traffic Management](../17-dns-traffic-management/README.md), and [Networking From Zero Overview](../README.md) (Lesson 28 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend and platform engineers designing low-latency global APIs, preventing cache stampedes with Origin Shielding, tuning `s-maxage`/`stale-while-revalidate` policies, and locking origins against WAF bypass.  
-> **Free PDF Notes:** [Download SD-N-028.pdf](https://backendroadmap.com/notes/system-design/SD-N-028.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 28 of 30** · Prerequisites: [Lesson 27: Forward and Reverse Proxies](../27-forward-and-reverse-proxies/README.md), [Lesson 19: HTTP Status Codes and Caching](../19-http-status-codes-and-caching/README.md), [Lesson 17: DNS Traffic Management](../17-dns-traffic-management/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** a CDN serves your content from edge servers near users, so handshakes and round trips are short and cache hits never reach the origin; after a deploy, change file names instead of purging.
+> [!sixty]
+> 1. **Light in glass sets the latency floor.** Fiber propagates at ~200,000 km/s (~140 ms NY↔Tokyo RTT); Anycast Edge POPs terminate TCP and TLS 1.3 locally (~10 ms), deleting 2–3 cross-ocean handshakes even on uncached API calls.
+> 2. **Normalize cache keys and `Vary` headers.** Stripping tracking params (`utm_*`, `fbclid`) and restricting `Vary` to `Accept-Encoding` prevents cache fragmentation that craters hit ratios from 95% to 15%.
+> 3. **Version assets instead of purging on deploy.** Serve content-hashed bundles (`app.3f9a.js`) with `max-age=31536000, immutable` and short-TTL HTML (`max-age=60`), reserving `Surrogate-Key` / `Cache-Tag` purges for mutable paths.
+> 4. **Prevent origin stampedes with Origin Shield + coalescing.** A central shield tier collapses 200+ regional POP misses into one origin fetch, while `stale-while-revalidate` and `stale-if-error` hide revalidation spikes.
+> 5. **Lock down the origin beyond DNS.** Attackers who discover your origin IP can bypass CDN WAFs; enforce CDN egress CIDR allowlists **and** mTLS Authenticated Origin Pulls.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-028.pdf](/notes/system-design/SD-N-028.pdf)
+
+## Roadmap
+
+Upgrading origin CPUs from 8 to 128 cores cannot beat the speed of light in fiber; global latency and origin survival depend on edge termination, clean cache keys, and origin protection.
+
+After this lecture you will be able to:
+- Calculate fiber RTTs (~200,000 km/s) and explain how Anycast Edge POPs speed up both cached assets and uncached dynamic APIs.
+- Design collision-free cache keys (ignoring `utm_*`/`fbclid`, avoiding `Vary: User-Agent`/`Cookie`) and monitor worst-POP hit ratios.
+- Deploy safely using content-hashed immutable bundles + short-TTL HTML, plus `s-maxage`, `stale-while-revalidate`, and `Surrogate-Key` purges.
+- Protect origins from thundering herds using Origin Shielding and request coalescing.
+- Prevent direct-to-IP WAF bypass with CDN CIDR allowlists and mTLS Authenticated Origin Pulls.
+
+> [!key]
+> A CDN cuts latency even on **uncached** requests by terminating TCP/TLS at a nearby Anycast Edge POP, while **clean cache keys**, **Origin Shielding**, **immutable hashed assets**, and **mTLS origin lockdown** protect your origin from stampedes and WAF bypass.
+
+> [!NOTE]
 > **The Golden Rule of CDNs:** Light travels through fiber optic glass at roughly `200,000 km/s`—so a New York-to-Tokyo round trip costs `~140 ms` even with a zero-latency origin. Terminating TCP and TLS at a nearby **Anycast Edge POP (`~10 ms`)** immediately deletes `3–4×` cross-ocean handshakes even for uncached requests; combine **normalized cache keys**, **Origin Shielding with request coalescing**, `s-maxage` / `stale-while-revalidate` / `Cache-Tag` purges, and **mTLS origin lockdown** so traffic spikes never melt your database or bypass your WAF. Prefer **content-hashed file names** (`app.3f9a.js` with `max-age=31536000, immutable`) and short-TTL HTML so deploys need almost no purge.
 
 ---
@@ -78,6 +97,12 @@ sequenceDiagram
 ```
 
 *Figure 1. Anycast Edge POP termination eliminates cross-ocean TCP and TLS handshakes immediately, cutting dynamic TTFB by `250+ ms` and serving cache hits in `~30 ms`.*
+
+> [!model]
+> Think of a CDN as **200 neighborhood espresso bars (Edge POPs)** five minutes from every customer, supplied by **one central warehouse (Origin Shield)** near the Tokyo roastery: repeat drinks are served locally in minutes, and even custom orders check ID at the local counter and travel over a pre-opened private line.
+
+> [!pitfall]
+> **Giving `index.html` a 1-year `immutable` TTL or leaving the origin open to `0.0.0.0/0`.** Long-caching `index.html` pins users to old hashed JS bundles after a deploy, and leaving the origin IP reachable directly lets attackers spoof `Host: your.domain` and bypass your CDN WAF entirely.
 
 ### Cache Key Anatomy, `Vary` Traps, and Origin Shield + Request Coalescing
 
@@ -643,6 +668,64 @@ Another user hitting that cached edge URL could receive the first user's `Set-Co
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does a CDN speed up uncached dynamic API requests if it cannot cache the response?**  
+> Terminating TCP and TLS 1.3 at a nearby Anycast Edge POP (~10 ms) eliminates 2–3 cross-ocean handshake RTTs. The Edge POP then forwards the request to the origin over a warm, pre-established, congestion-tuned backbone connection pool—saving 250+ ms of handshake latency.
+
+> [!interview]
+> **Your cache hit ratio dropped from 95% to 30% right after a marketing campaign launched. What do you inspect first?**  
+> The **CDN cache key** and **`Vary` header**. Marketing links add query parameters like `utm_source` and `fbclid`, or `Vary: User-Agent` / `Cookie` fragments the cache per visitor. Ignore tracking query params in the cache key and restrict `Vary` to `Accept-Encoding` on public assets.
+
+> [!interview]
+> **Why isn't pointing DNS at a CDN enough to protect your origin from DDoS or WAF bypass?**  
+> Attackers find origin IPs via historical DNS or certificate transparency logs and connect directly with `Host: your.domain`, bypassing CDN WAF and rate limits. Lock the origin firewall to CDN egress CIDRs **and** enforce **mTLS Authenticated Origin Pulls** so direct connections without the CDN client certificate are rejected.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CDNs Quiz](/practice/quizzes/networking-cdns/).
+
+<details>
+<summary><strong>1. Why does a direct New York-to-Tokyo HTTPS request take ~420 ms even with a 2 ms origin?</strong></summary>
+
+Light in optical fiber travels at ~200,000 km/s (~140 ms RTT), and a cold HTTPS connection pays 3 RTTs (TCP handshake + TLS 1.3 handshake + HTTP GET) before the first response byte arrives.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between `max-age` and `s-maxage` in `Cache-Control`?</strong></summary>
+
+`s-maxage` applies only to shared caches (like CDN Edge POPs) and overrides `max-age` there, letting CDNs cache for 1 hour (`s-maxage=3600`) while browsers cache for 60 seconds (`max-age=60`).
+</details>
+
+<details>
+<summary><strong>3. Why should hashed JS/CSS bundles get `max-age=31536000, immutable` while `index.html` gets `max-age=60`?</strong></summary>
+
+Hashed filenames (`app.3f9a.js`) get a new URL on every deploy so old versions never collide; `index.html` has a fixed URL and acts as the entry point that must update quickly to reference the new bundle names.
+</details>
+
+<details>
+<summary><strong>4. How do Origin Shielding and Request Coalescing prevent cache stampedes?</strong></summary>
+
+Origin Shield routes all 200+ Edge POP misses through one central shield POP, and request coalescing collapses concurrent misses for the same key into a single origin fetch.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between `stale-while-revalidate` and `stale-if-error`?</strong></summary>
+
+`stale-while-revalidate` serves an expired cached object immediately while refreshing it asynchronously in the background; `stale-if-error` serves the last healthy stale object when the origin returns `5xx` or times out.
+</details>
+
+<details>
+<summary><strong>6. Why is monitoring only the fleet-average CDN hit ratio dangerous?</strong></summary>
+
+A 95% fleet average can hide one viral Edge POP with a 20% hit ratio (or cold cache) hammering your origin; always track worst-POP hit ratio and origin RPS.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -747,39 +830,29 @@ Attackers who find the origin IP (historical DNS, cert transparency) can hit it 
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                              CDNs EXPLAINED  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Edge PoPs near users: short handshakes, hits never hit origin; deploy = new filenames, not purges
-
-ANATOMY       User -> Anycast/DNS PoP -> (hit: local) | (miss: Shield coalesce -> Origin warm pool)
-CACHE KEY     scheme+host+path (+ chosen query/headers)   Strip utm_*/fbclid   Vary: Accept-Encoding ONLY
-PULL vs PUSH  Pull = fetch on miss (websites)   Push = upload ahead (video/ISO libraries)
-
-LATENCY MATH  Cold HTTPS TTFB ≈ 3 × RTT
-  Mumbai↔Virginia 200 ms -> 600 ms direct | Mumbai PoP 5 ms -> ~15 ms hit | miss+warm pool ~220 ms
-HIT RATIO     Origin QPS = λ_edge × (1 − h)     95% => 1/20 origin   80% => 1/5 (4× load)
-COMPOUNDING   P(≥1 miss on N assets) = 1 − h^N     40 assets @ 95% => ~87% chance of a miss
-PERCENTILES   Watch worst-PoP hit ratio, not only fleet average (one viral PoP can SEV-1 you)
-
-DEPLOY        Hashed assets: max-age=31536000, immutable   HTML: max-age=30–60   Purge = exception
-HEADERS       s-maxage (CDN) vs max-age (browser)   stale-while-revalidate   stale-if-error
-              Surrogate-Key / Cache-Tag for <150 ms tag purges
-SHIELD        200+ PoP misses -> 1 shield fetch + request coalescing
-LOCKDOWN      CDN IP allowlist + mTLS Authenticated Origin Pulls (DNS-to-CDN alone is NOT enough)
-
-OBSERVE       Edge hit/miss, Age, origin RPS, shield coalesce count, purge p95, RUM TTFB by geo
-ANTI-PATTERNS X long TTL on app.js without hash   X cookies/utm in cache key   X public cache of personalized APIs
-              X purge every deploy   X Vary: User-Agent/Cookie   X open origin 0.0.0.0/0 behind CDN
-====================================================================================================
-```
+> [!cheatsheet] CDNs — Master Cheat Sheet
+> ### 1. Physics & Edge Acceleration
+> - **Fiber speed:** $c / 1.47 \approx 200{,}000\text{ km/s}$ (NY↔Tokyo $\approx 140\text{ ms}$ RTT; cold HTTPS = $3\times\text{RTT} \approx 420\text{ ms}$).
+> - **Anycast Edge POP:** Terminates TCP + TLS 1.3 locally (~10 ms); hits serve from NVMe; misses ride warm backbone pools.
+> - **Hit-ratio impact:** Origin RPS $= \lambda_{\text{edge}} \times (1 - h)$ — dropping from 95% to 80% multiplies origin load **4×**.
+>
+> ### 2. Caching, Deploys & Origin Protection
+> - **Cache key hygiene:** Strip `utm_*` / `fbclid`; restrict `Vary` to `Accept-Encoding` on public assets.
+> - **Deploy strategy:** Content-hashed bundles (`max-age=31536000, immutable`) + short-TTL HTML (`max-age=30–60`).
+> - **Resilience:** `s-maxage` + `stale-while-revalidate` + `stale-if-error` + `Surrogate-Key` (<150 ms bulk purge).
+> - **Stampede & Security:** Origin Shield + Request Coalescing; lock origin with CDN CIDR allowlist + **mTLS Authenticated Origin Pulls**.
+>
+> ### 3. Production Checklist
+> - [ ] Never cache personalized responses or `Set-Cookie` endpoints as `public` (use `private, no-store`).
+> - [ ] Watch **worst-POP** hit ratio, not just global fleet average.
+> - [ ] Verify with `curl -I` that `?utm_source=test` does not bypass your CDN cache.
+> - [ ] Enforce mTLS + firewall allowlist so origin IPs cannot be hit directly.
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the fiber latency math, Origin Shield architecture, and interview answers: [SD-N-028.pdf](https://backendroadmap.com/notes/system-design/SD-N-028.pdf).
+Download these notes as a printable PDF with the fiber latency math, Origin Shield architecture, and interview answers: [SD-N-028.pdf](/notes/system-design/SD-N-028.pdf).
 
 ---
 

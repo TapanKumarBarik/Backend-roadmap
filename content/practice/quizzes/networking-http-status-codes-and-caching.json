@@ -1,0 +1,213 @@
+{
+  "title": "HTTP status codes, 401 vs 403, caching and ETags",
+  "topic": "networking",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/19-http-status-codes-and-caching/README.md",
+  "description": "HTTP status code families, 401 vs 403, safe retry rules, Cache-Control directives, ETag/304 conditional revalidation, and Vary keys.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the first digit of an HTTP status code tell you?",
+      "options": [
+        { "id": "a", "text": "Which TLS cipher suite encrypted the response" },
+        { "id": "b", "text": "The outcome family: 2xx success, 3xx redirect/cache, 4xx client fault, 5xx server fault" },
+        { "id": "c", "text": "Whether the response body is JSON or binary" },
+        { "id": "d", "text": "The maximum number of seconds the response may be cached" }
+      ],
+      "answer": ["b"],
+      "explanation": "The first digit identifies the status family: 1xx informational, 2xx success, 3xx redirection/not modified, 4xx client error, and 5xx server error."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A user is logged in with a valid JWT, but tries to access an admin-only endpoint. Which status code should the server return?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "400 Bad Request" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "401 means unauthenticated (missing or invalid credentials). 403 Forbidden means the server knows who the user is, but they lack permission."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the key difference between 301/302 redirects and 307/308 redirects?",
+      "options": [
+        { "id": "a", "text": "307 and 308 preserve the original HTTP method and request body" },
+        { "id": "b", "text": "301 and 302 only work over HTTPS" },
+        { "id": "c", "text": "307 and 308 do not use the Location header" },
+        { "id": "d", "text": "301 and 302 are client errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Browsers may rewrite POST to GET on 301/302 redirects, whereas 307 (temporary) and 308 (permanent) guarantee the method and body are preserved."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which HTTP status codes should an API client retry with exponential backoff and jitter?",
+      "options": [
+        { "id": "a", "text": "All 4xx and 5xx responses" },
+        { "id": "b", "text": "400, 403, and 404" },
+        { "id": "c", "text": "429 and transient 5xx (502, 503, 504) when the request is idempotent or keyed" },
+        { "id": "d", "text": "304 Not Modified" }
+      ],
+      "answer": ["c"],
+      "explanation": "429 and transient 5xx errors may succeed on retry with backoff + jitter (honoring Retry-After). Retrying 400, 403, 404, or 409 wastes capacity because the request itself is invalid or forbidden."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is returning 200 OK with {\"ok\": false, \"error\": \"busy\"} harmful in production?",
+      "options": [
+        { "id": "a", "text": "JSON bodies cannot be parsed when the status is 200" },
+        { "id": "b", "text": "SLOs, circuit breakers, retry logic, and CDNs treat 200 as a successful response" },
+        { "id": "c", "text": "HTTP/2 forbids 200 responses on POST requests" },
+        { "id": "d", "text": "Browsers automatically convert 200 JSON responses to 404" }
+      ],
+      "answer": ["b"],
+      "explanation": "Infrastructure layers inspect the status code, not the JSON body. A 200 error hides outages from SLOs, prevents retries, and can even be cached by a CDN."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does 410 Gone communicate compared to 404 Not Found?",
+      "options": [
+        { "id": "a", "text": "The server is temporarily overloaded" },
+        { "id": "b", "text": "The resource previously existed and was intentionally removed" },
+        { "id": "c", "text": "The client's TLS certificate expired" },
+        { "id": "d", "text": "The request exceeded the rate limit" }
+      ],
+      "answer": ["b"],
+      "explanation": "404 means not found (and maybe never existed), whereas 410 Gone signals intentional, permanent removal."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A reverse proxy waits 30 seconds for an upstream microservice, which never replies. What status code does the proxy return?",
+      "options": [
+        { "id": "a", "text": "500 Internal Server Error" },
+        { "id": "b", "text": "502 Bad Gateway" },
+        { "id": "c", "text": "503 Service Unavailable" },
+        { "id": "d", "text": "504 Gateway Timeout" }
+      ],
+      "answer": ["d"],
+      "explanation": "504 Gateway Timeout means the proxy did not receive a timely response from the upstream server."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the difference between Cache-Control: no-cache and Cache-Control: no-store?",
+      "options": [
+        { "id": "a", "text": "no-cache forbids storing a copy anywhere; no-store revalidates before use" },
+        { "id": "b", "text": "no-cache allows storing a copy but requires revalidation before each reuse; no-store forbids storing any copy" },
+        { "id": "c", "text": "They are identical aliases in RFC 9111" },
+        { "id": "d", "text": "no-store only applies to images, while no-cache applies to JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "no-cache permits caching but forces revalidation (e.g., ETag/304) before reuse; no-store prevents any disk or shared cache from keeping a copy."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Cache-Control policy is safest for an authenticated /api/me endpoint?",
+      "options": [
+        { "id": "a", "text": "public, max-age=300" },
+        { "id": "b", "text": "private, no-store" },
+        { "id": "c", "text": "public, immutable" },
+        { "id": "d", "text": "s-maxage=60" }
+      ],
+      "answer": ["b"],
+      "explanation": "Authenticated personal data must never be stored in shared CDN caches or persisted on shared disks; private, no-store prevents cross-user leaks."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A 304 Not Modified response saves both response body bandwidth and the network round trip to the server.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "304 Not Modified saves sending the response body, but the client still pays 1 RTT to send If-None-Match and receive the 304 headers. Only a fresh max-age hit saves the round trip."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which request header does a browser send to revalidate a cached response that has an ETag?",
+      "options": [
+        { "id": "a", "text": "If-None-Match" },
+        { "id": "b", "text": "Cache-Control" },
+        { "id": "c", "text": "Location" },
+        { "id": "d", "text": "Retry-After" }
+      ],
+      "answer": ["a"],
+      "explanation": "The client sends If-None-Match with the stored ETag value; if unchanged, the server responds with 304 Not Modified."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you cache fingerprinted static assets like app.3f9a.js?",
+      "options": [
+        { "id": "a", "text": "no-store" },
+        { "id": "b", "text": "public, max-age=31536000, immutable" },
+        { "id": "c", "text": "private, max-age=5" },
+        { "id": "d", "text": "no-cache without an ETag" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the filename changes whenever the content changes, fingerprinted assets can be cached for a year with immutable, eliminating revalidation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if a server compresses responses based on Accept-Encoding but omits Vary: Accept-Encoding?",
+      "options": [
+        { "id": "a", "text": "The CDN may serve gzip-compressed bytes to a client that did not ask for gzip" },
+        { "id": "b", "text": "TLS handshakes fail with a certificate error" },
+        { "id": "c", "text": "The browser converts GET requests into POST" },
+        { "id": "d", "text": "The ETag header is stripped from 200 responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vary tells shared caches which request headers must be part of the cache key so gzipped and uncompressed variants are not mixed up."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If an edge CDN handles 10,000 RPS with a 95% cache hit ratio, how many RPS reach the origin?",
+      "options": [
+        { "id": "a", "text": "9,500 RPS" },
+        { "id": "b", "text": "5,000 RPS" },
+        { "id": "c", "text": "500 RPS" },
+        { "id": "d", "text": "50 RPS" }
+      ],
+      "answer": ["c"],
+      "explanation": "origin_rps = edge_rps * (1 - hit_ratio) = 10,000 * 0.05 = 500 RPS."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is DNS CNAME resolution different from an HTTP 301/302 redirect?",
+      "options": [
+        { "id": "a", "text": "A CNAME changes the browser's address bar, whereas 301/302 does not" },
+        { "id": "b", "text": "A 301/302 redirect uses the Location header and changes the browser's address bar; a CNAME is resolved in DNS and keeps the URL unchanged" },
+        { "id": "c", "text": "A CNAME only works for POST requests" },
+        { "id": "d", "text": "301/302 redirects happen inside the TCP handshake" }
+      ],
+      "answer": ["b"],
+      "explanation": "DNS CNAME aliasing happens before HTTP and leaves the URL bar untouched; HTTP 301/302 instructs the browser to navigate to the Location URL."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When a client receives 401 Unauthorized with an expired access token, it should refresh the token once rather than retrying the stale token in a loop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Retrying the same expired token on 401 will always fail again; refresh the credential once and retry, or prompt the user to re-authenticate."
+    }
+  ]
+}

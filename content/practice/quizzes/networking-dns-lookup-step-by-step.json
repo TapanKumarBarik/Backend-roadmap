@@ -1,0 +1,213 @@
+{
+  "title": "DNS lookup step by step",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/15-dns-lookup-step-by-step/README.md",
+  "description": "Stub vs recursive vs iterative DNS resolution, glue records, UDP/TCP 53 fallback, EDNS0, DoT/DoH, and Kubernetes ndots:5 amplification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct order of a cold DNS lookup from a Linux application?",
+      "options": [
+        { "id": "a", "text": "Stub resolver -> Authoritative NS -> TLD -> Root" },
+        { "id": "b", "text": "/etc/hosts & local cache -> Stub resolver (RD=1) -> Recursive resolver -> Root (.) -> TLD -> Authoritative NS" },
+        { "id": "c", "text": "Recursive resolver -> /etc/hosts -> TLD -> Root" },
+        { "id": "d", "text": "ARP broadcast -> Root -> Stub resolver -> Authoritative NS" }
+      ],
+      "answer": ["b"],
+      "explanation": "nsswitch checks /etc/hosts and local caches first, then the stub sends a recursive query (RD=1) to the recursive resolver, which walks Root -> TLD -> Authoritative NS."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which DNS query type asks the server to do the full lookup and return the final answer or an error?",
+      "options": [
+        { "id": "a", "text": "Iterative query" },
+        { "id": "b", "text": "Recursive query (RD=1)" },
+        { "id": "c", "text": "Zone transfer (AXFR)" },
+        { "id": "d", "text": "Negative query" }
+      ],
+      "answer": ["b"],
+      "explanation": "A recursive query (Recursion Desired, RD=1) is sent from the stub resolver to the recursive resolver, which performs iterative queries against Root, TLD, and Authoritative servers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is a DNS glue record mandatory?",
+      "options": [
+        { "id": "a", "text": "Whenever a domain uses an AAAA IPv6 record" },
+        { "id": "b", "text": "When a domain's authoritative nameservers live inside the domain they serve (e.g., ns1.example.com for example.com)" },
+        { "id": "c", "text": "Whenever a CNAME points to a CDN" },
+        { "id": "d", "text": "Only when DNS over HTTPS (DoH) is enabled" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a glue A/AAAA record in the parent TLD's ADDITIONAL section, resolving ns1.example.com to find example.com creates a circular deadlock."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the TC=1 flag in a DNS UDP response mean?",
+      "options": [
+        { "id": "a", "text": "The domain does not exist (NXDOMAIN)" },
+        { "id": "b", "text": "The response was truncated and the resolver must retry over TCP port 53" },
+        { "id": "c", "text": "The TTL has expired" },
+        { "id": "d", "text": "The recursive resolver is offline" }
+      ],
+      "answer": ["b"],
+      "explanation": "TC=1 (Truncated) indicates the reply exceeded the UDP buffer limit (512 B or EDNS0 1,232 B), triggering an immediate retry over TCP port 53."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What UDP payload size was standardized by DNS Flag Day 2020 with EDNS0 to avoid IP fragmentation?",
+      "options": [
+        { "id": "a", "text": "512 bytes" },
+        { "id": "b", "text": "1,232 bytes" },
+        { "id": "c", "text": "4,096 bytes" },
+        { "id": "d", "text": "65,535 bytes" }
+      ],
+      "answer": ["b"],
+      "explanation": "EDNS0 with a 1,232-byte UDP buffer fits cleanly inside IPv6/VPN Path MTUs without triggering IP fragmentation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do DNSSEC-signed domains hang for 5 seconds and fail if a firewall allows UDP 53 but blocks TCP 53?",
+      "options": [
+        { "id": "a", "text": "DNSSEC always uses UDP port 853" },
+        { "id": "b", "text": "DNSSEC signatures push replies past the UDP limit, setting TC=1 and forcing a TCP 53 retry whose SYN is dropped" },
+        { "id": "c", "text": "Root servers only speak TCP" },
+        { "id": "d", "text": "DNSSEC disables /etc/hosts" }
+      ],
+      "answer": ["b"],
+      "explanation": "DNSSEC keys and RRSIGs inflate responses past 1,232 B, causing TC=1 and a TCP 53 fallback that hangs if TCP 53 is firewalled."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do DoT (DNS over TLS) and DoH (DNS over HTTPS) differ in transport?",
+      "options": [
+        { "id": "a", "text": "DoT uses TCP port 853; DoH uses HTTPS on port 443" },
+        { "id": "b", "text": "DoT uses UDP port 53; DoH uses TCP port 53" },
+        { "id": "c", "text": "DoT is unencrypted; DoH is encrypted" },
+        { "id": "d", "text": "DoH cannot traverse NAT gateways" }
+      ],
+      "answer": ["a"],
+      "explanation": "DoT (RFC 7858) wraps DNS in TLS on dedicated TCP port 853, while DoH (RFC 8484) runs inside HTTPS on port 443."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Kubernetes with default ndots:5 and 3 search suffixes, how many CoreDNS queries does a dual-stack pod send for an uncached api.stripe.com lookup?",
+      "options": [
+        { "id": "a", "text": "2 queries" },
+        { "id": "b", "text": "4 queries" },
+        { "id": "c", "text": "8 queries (6 wasted NXDOMAINs + 2 absolute)" },
+        { "id": "d", "text": "16 queries" }
+      ],
+      "answer": ["c"],
+      "explanation": "api.stripe.com has 2 dots (< 5), so the stub queries A + AAAA for all 3 search suffixes (6 NXDOMAINs) before trying api.stripe.com. (2 queries)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which three fixes mitigate Kubernetes ndots:5 DNS amplification?",
+      "options": [
+        { "id": "a", "text": "Lowering ndots to 2 via dnsConfig, using trailing dots (api.stripe.com.), or deploying NodeLocal DNSCache" },
+        { "id": "b", "text": "Increasing ndots to 10, disabling TCP 53, and using /28 subnets" },
+        { "id": "c", "text": "Replacing A records with CNAMEs at the zone apex" },
+        { "id": "d", "text": "Setting DNS TTL to 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting ndots:2, appending a trailing dot to external FQDNs, or running NodeLocal DNSCache stops the 6-8x search-suffix storm."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do Kubernetes DNS lookups occasionally stall for exactly 5 seconds?",
+      "options": [
+        { "id": "a", "text": "5 seconds is the default Root server TTL" },
+        { "id": "b", "text": "Parallel A and AAAA UDP queries on one socket hit a conntrack insert race, dropping one packet and triggering glibc's 5-second retry timeout" },
+        { "id": "c", "text": "CoreDNS always sleeps 5 seconds on NXDOMAIN" },
+        { "id": "d", "text": "ARP expires every 5 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "glibc defaults to timeout:5, attempts:2; a dropped UDP packet from a conntrack race waits 5 seconds before retrying."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Root and TLD nameservers store the A/AAAA IP addresses of your application's web servers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Root and TLD servers are pure referral engines; only your domain's authoritative nameservers hold your application's A/AAAA records."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which record field determines how long a recursive resolver caches an NXDOMAIN ('does not exist') response?",
+      "options": [
+        { "id": "a", "text": "The A record's TTL" },
+        { "id": "b", "text": "The zone's SOA minimum TTL field" },
+        { "id": "c", "text": "The IP packet's hop-count TTL" },
+        { "id": "d", "text": "The CNAME target's port" }
+      ],
+      "answer": ["b"],
+      "explanation": "Per RFC 2308, negative caching (NXDOMAIN/NODATA) duration is governed by the zone's SOA minimum TTL."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "DNS TTL and IP header TTL both measure how many router hops a packet can cross.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DNS TTL is a cache lifetime in seconds; IP TTL is a hop counter decremented by routers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "With cache hit ratio h = 0.95, cache hit latency 2 ms, and cold tree walk 60 ms, what is the expected DNS lookup latency E[L]?",
+      "options": [
+        { "id": "a", "text": "2 ms" },
+        { "id": "b", "text": "5 ms" },
+        { "id": "c", "text": "31 ms" },
+        { "id": "d", "text": "62 ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "E[L] = t_hit + (1 - h) * t_walk = 2 + 0.05 * 60 = 5 ms, while p99 tail latency is governed by the miss path."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `dig +trace example.com` show you?",
+      "options": [
+        { "id": "a", "text": "Your local laptop's cached DNS answer only" },
+        { "id": "b", "text": "The full iterative delegation walk from Root (.) through TLD to the authoritative nameserver" },
+        { "id": "c", "text": "Every TCP connection in conntrack" },
+        { "id": "d", "text": "The HTTP headers returned by example.com" }
+      ],
+      "answer": ["b"],
+      "explanation": "dig +trace performs an iterative walk starting from the Root servers, exposing referrals, glue records, and authoritative answers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do glibc stub resolvers block for up to 20 seconds when two configured nameservers are unreachable?",
+      "options": [
+        { "id": "a", "text": "Because attempts (2) * nameservers (2) * timeout (5 s) = 20 s" },
+        { "id": "b", "text": "Because Root servers take 20 seconds to boot" },
+        { "id": "c", "text": "Because TCP SYN-ACK takes 20 seconds" },
+        { "id": "d", "text": "Because EDNS0 retries 20 times" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default glibc tries each nameserver in resolv.conf up to attempts=2 times with a 5-second timeout per attempt (2 * 2 * 5 = 20 s)."
+    }
+  ]
+}

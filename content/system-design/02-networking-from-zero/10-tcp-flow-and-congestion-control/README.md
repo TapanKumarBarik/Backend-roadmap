@@ -1,14 +1,33 @@
 # Lesson 10: TCP Part 3, Flow Control and Congestion Control
 
-> **Prerequisites:** [Lesson 08: TCP Sequence Numbers and ACKs](../08-tcp-sequence-numbers-and-acks/README.md), [Lesson 09: TCP Three-Way Handshake](../09-tcp-three-way-handshake/README.md), and [Networking From Zero Overview](../README.md) (Lesson 10 of 30).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend engineers and system design candidates optimizing throughput across high-latency WAN paths, diagnosing zero-window receiver stalls, and evaluating CUBIC vs BBR congestion control.  
-> **Free PDF Notes:** [Download SD-N-010.pdf](https://backendroadmap.com/notes/system-design/SD-N-010.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 10 of 30** · Prerequisites: [Lesson 08: TCP Sequence Numbers and ACKs](../08-tcp-sequence-numbers-and-acks/README.md), [Lesson 09: TCP Three-Way Handshake](../09-tcp-three-way-handshake/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** The receive window stops TCP drowning the receiver, the congestion window stops it drowning the network; TCP keeps the smaller of the two in flight, starts small, doubles every round trip, and cuts back on loss, so speed is at most window ÷ round trip.
+> [!sixty]
+> 1. **Two independent brakes govern speed.** **Flow control (`rwnd`)** protects the receiver's buffer and travels in every ACK; **congestion control (`cwnd`)** protects the network and lives privately on the sender.
+> 2. **In-flight bytes are capped by `min(rwnd, cwnd)`.** Throughput can never exceed `min(rwnd, cwnd) / RTT`, regardless of how wide your NIC or ISP pipe is.
+> 3. **Slow start begins at ~14.6 KB (`IW10`) and doubles each RTT.** A cold connection takes multiple round trips to ramp up, making small responses (`≤ 14 KB`) finish in `1 RTT` while `1 MB` takes `~7` slow-start rounds.
+> 4. **Window scaling (`wscale`) is mandatory on high-BDP WAN links.** Without RFC 7323 scaling in `SYN`, the 16-bit `rwnd` caps at `65,535 B`—throttling a `100 ms` link to `~5.2 Mbps` even on a `10 Gbps` circuit.
+> 5. **Slow consumers trigger `TCP ZeroWindow`, not network errors.** When an app drains its socket slowly, `Recv-Q` fills, `rwnd` hits `0`, and the sender pauses until Zero Window Probes see space open up.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-010.pdf](/notes/system-design/SD-N-010.pdf)
+
+## Roadmap
+
+When a 10 Gbps link crawls at 5 Mbps or a database replication stream stalls with zero packet loss, the culprit is almost always `rwnd`, `cwnd`, or Bandwidth-Delay Product math.
+
+After this lecture you will be able to:
+- Separate flow control (`rwnd`, receiver protection) from congestion control (`cwnd`, network protection) and compute throughput ceilings via `min(rwnd, cwnd) / RTT`.
+- Calculate Bandwidth-Delay Product (`BDP`) and choose the minimum `wscale` shift needed to saturate high-latency WAN links.
+- Trace slow start (`IW10`), congestion avoidance (`+1 MSS/RTT`), fast recovery (`3` dup ACKs), and RTO collapse (`cwnd = 1 MSS`).
+- Compare loss-based congestion control (**CUBIC**) with model-based **BBR** on noisy wireless or long fat networks.
+- Diagnose `TCP ZeroWindow`, stripped `wscale`, and `tcp_slow_start_after_idle` using `ss -tin` and `tshark`.
+
+> [!key]
+> Flow control (`rwnd`) prevents drowning the receiver while congestion control (`cwnd`) prevents drowning the network; TCP keeps `min(rwnd, cwnd)` bytes in flight, starts at `IW10` and doubles per RTT in slow start, and caps throughput at `min(rwnd, cwnd) / RTT`.
+
+> [!NOTE]
 > **The Golden Rule of TCP Pacing:** The **receive window (`rwnd`)** stops TCP from drowning the receiver, and the **congestion window (`cwnd`)** stops it from drowning the network. TCP keeps the smaller of the two in flight, starts small, doubles every round trip in slow start, and cuts back on loss—so throughput is strictly bounded by `min(rwnd, cwnd) / RTT`.
 
 ---
@@ -35,6 +54,12 @@
 You start a big download. The speed starts low, then climbs. On a crowded café Wi-Fi it suddenly drops, then slowly recovers. Nobody is turning a knob: TCP is deciding, every round trip, how fast to send. It must never drown two things: the receiver, and the network.
 
 ### An Everyday Picture First: Boxes to a Friend's Shop
+
+> [!model]
+> Think of TCP pacing as **delivering boxes to a friend's shop by van**: your friend's storeroom space (`rwnd` — flow control) limits how many boxes can sit unloaded, while road traffic (`cwnd` — congestion control) limits how many vans you put on the highway at once.
+
+> [!pitfall]
+> **Upgrading bandwidth on a window-limited or loss-limited link.** Without RFC 7323 window scaling (`wscale`), a `64 KB` window over a `100 ms` RTT caps throughput at `~5.2 Mbps` whether the circuit is `100 Mbps` or `100 Gbps`. Always check `BDP`, `wscale`, and loss rate before buying a bigger pipe.
 
 You send boxes to a friend's shop by van. Sending one box and waiting for a thank-you each time takes forever, so you send many at once. But two things limit you. The shop's storeroom: your friend says, I have space for ten boxes. And the road: you can't see the traffic, so you start with a few vans, add more while they arrive on time, and send fewer when one gets stuck in a jam. The storeroom is **flow control**; the road is **congestion control**. TCP obeys both.
 
@@ -712,6 +737,64 @@ Three full data RTTs (`3 × 120 ms = 360 ms`) plus initial handshake RTTs add up
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between TCP flow control and TCP congestion control?**  
+> Flow control (`rwnd`) protects the **receiver** from buffer overflow; the receiver advertises its free buffer space in every ACK header. Congestion control (`cwnd`) protects the **network** from router queue collapse; it is private sender state updated via slow start, congestion avoidance, and loss/delay signals. TCP caps unacknowledged bytes in flight at `min(rwnd, cwnd)`.
+
+> [!interview]
+> **Why can a 10 Gbps transoceanic link (`100 ms` RTT) stall at ~5.2 Mbps if `wscale` is disabled or stripped?**  
+> The standard TCP header's `Window` field is 16 bits (`65,535 bytes` max). By `Throughput ≤ Window / RTT`, `65,535 B × 8 / 0.1 s ≈ 5.24 Mbps`. To saturate `100 ms` at `10 Gbps` (`BDP = 125 MB`), both sides must negotiate Window Scaling (`wscale`) in `SYN`/`SYN-ACK` so `rwnd` can scale up to `~1 GB`.
+
+> [!interview]
+> **When does BBR outperform CUBIC, and what trade-off does it carry?**  
+> CUBIC treats every packet loss as network congestion and cuts `cwnd` (`0.7×`), collapsing throughput on lossy Wi-Fi or long WAN pipes. BBR models bottleneck bandwidth (`BtlBw`) and minimum RTT (`RTprop`) instead, sustaining high throughput despite random loss and avoiding bufferbloat—though BBR flows can be overly aggressive when competing against CUBIC flows in shallow buffers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question TCP Flow and Congestion Control Quiz](/practice/quizzes/networking-tcp-flow-and-congestion-control/).
+
+<details>
+<summary><strong>1. Which window (`rwnd` or `cwnd`) is transmitted in TCP headers on the wire, and which is private sender state?</strong></summary>
+
+`rwnd` (receive window) is transmitted in every ACK segment on the wire; `cwnd` (congestion window) is private sender-side state.
+</details>
+
+<details>
+<summary><strong>2. What is the Bandwidth-Delay Product (BDP) of a 100 Mbps link with a 100 ms RTT?</strong></summary>
+
+`BDP = 100,000,000 bps × 0.1 s / 8 = 1,250,000 bytes ≈ 1.25 MB`. You need at least `1.25 MB` of window in flight to saturate the link.
+</details>
+
+<details>
+<summary><strong>3. With Initial Window `IW10` (`14,600 B`), how many round trips does slow start need to transfer a 60 KB payload?</strong></summary>
+
+`3` round trips: RTT 1 sends `14.6 KB` (`10` MSS), RTT 2 sends `29.2 KB` (`20` MSS, cumulative `43.8 KB`), and RTT 3 sends the remaining `16.2 KB`.
+</details>
+
+<details>
+<summary><strong>4. What causes `TCP ZeroWindow` in a packet capture, and where is the bottleneck?</strong></summary>
+
+The **receiving application** is reading from its socket too slowly (due to GC pauses, disk I/O stalls, or lock contention), filling `Recv-Q` until `rwnd = 0`. The network is not congested; the consumer app is stalled.
+</details>
+
+<details>
+<summary><strong>5. How does `cwnd` react differently to 3 duplicate ACKs vs. an RTO timeout in classic Reno/CUBIC?</strong></summary>
+
+On **3 duplicate ACKs** (fast recovery), `ssthresh` drops to `cwnd/2` (Reno) or `0.7 × cwnd` (CUBIC) and continues from there. On an **RTO timeout**, `cwnd` resets all the way down to `1 MSS` and restarts slow start.
+</details>
+
+<details>
+<summary><strong>6. Why can `net.ipv4.tcp_slow_start_after_idle = 1` hurt latency on pooled microservices?</strong></summary>
+
+When enabled (Linux default), any pooled connection that sits idle for one RTO resets `cwnd` back to `IW10`, forcing larger responses to pay slow-start ramp-up again on the next request.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -822,53 +905,36 @@ Linux has `net.ipv4.tcp_slow_start_after_idle = 1` by default (RFC 2861 behaviou
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-              TCP FLOW & CONGESTION CONTROL: HOW FAST SHOULD TCP SEND? — CHEAT SHEET
-====================================================================================================
-TWO BRAKES
-  * Flow control   (rwnd): receiver's free buffer, in every ACK (16-bit x 2^wscale). Protects RECEIVER.
-  * Congestion ctl (cwnd): sender's private guess of the path. Never on the wire.   Protects NETWORK.
-  * In flight <= min(rwnd, cwnd).   Throughput <= min(rwnd, cwnd) / RTT.
-
-CONGESTION CONTROL STATE MACHINE
-  * Start        : cwnd = IW10 = 10 x 1,460 = 14,600 B  (RFC 6928)
-  * Slow start   : cwnd doubles each RTT (10, 20, 40, 80, 160) until ssthresh or loss
-  * Cong. avoid. : cwnd += 1 MSS per RTT
-  * 3 dup ACKs   : ssthresh = cwnd/2 (Reno) or 0.7 x cwnd (CUBIC); fast retransmit + fast recovery
-  * RTO timeout  : ssthresh = cwnd/2; cwnd = 1 MSS; slow start again
-
-KEY FORMULAS
-  * BDP bytes    = bandwidth_bps x RTT_s / 8      ( 100 Mbps x 100 ms = 1.25 MB )
-  * wscale       = smallest k where 65,535 x 2^k >= BDP   (max k = 14, ~1 GB window)
-  * Slow-start rounds for S bytes: n = ceil( log2( S/14,600 + 1 ) )   ( 60 KB -> 3, 1 MB -> 7 )
-  * Mathis loss ceiling: ~ 1.22 x MSS / ( RTT x sqrt(p) )   ( 1% loss, 100 ms -> ~1.4 Mbps )
-  * 64 KB window: 200 ms -> 2.6 Mbps | 100 ms -> 5.2 Mbps | 20 ms -> 26 Mbps | 1 ms -> 524 Mbps
-
-DIAGNOSIS CHEAT TABLE
-  * Recv-Q full + ZeroWindow ........ slow consumer app           -> fix GC/disk/locks, backpressure
-  * snd_wnd <= 65,535 on WAN ........ wscale stripped/disabled    -> tcp_window_scaling=1, bypass proxy
-  * retrans + sawtooth on Wi-Fi ..... loss misread as congestion   -> BBR + fq, link-layer ARQ
-  * slow small responses ............ slow start (IW10)           -> compress <14 KB, pool, CDN
-  * slow first request after idle ... tcp_slow_start_after_idle   -> sysctl=0 on trusted paths
-
-TOOLS
-  ss -tin dst <ip>   |  sysctl net.ipv4.tcp_{window_scaling,congestion_control,rmem,wmem}
-  tshark -Y "tcp.analysis.zero_window or tcp.analysis.duplicate_ack"  |  nstat -az TcpRetransSegs
-
-ANTI-PATTERNS
-  x Treating flow control and congestion control as the same thing
-  x Assuming TCP uses full bandwidth immediately          x Blaming the network for a slow receiver app
-  x Buying more bandwidth on a window-limited or loss-limited path
-  x Allowing middleboxes that strip the window-scale option
-====================================================================================================
-```
+> [!cheatsheet] TCP Flow & Congestion Control — Master Cheat Sheet
+> ### 1. The Two Brakes
+> - **Flow Control (`rwnd`):** Receiver's free buffer, sent in every ACK (`16-bit × 2^wscale`). Protects the **receiver**.
+> - **Congestion Control (`cwnd`):** Sender's private estimate of path capacity (never on the wire). Protects the **network**.
+> - **Speed Ceiling:** $\text{In flight} \le \min(\text{rwnd}, \text{cwnd})$ and $\text{Throughput} \le \frac{\min(\text{rwnd}, \text{cwnd})}{\text{RTT}}$.
+>
+> ### 2. Congestion Control State Machine
+> - **Initial Window:** `cwnd = IW10 = 10 × 1,460 = 14,600 B` (RFC 6928).
+> - **Slow Start:** `cwnd` doubles each RTT (`10 → 20 → 40 → 80`) until `ssthresh` or loss.
+> - **Congestion Avoidance:** `cwnd += 1 MSS` per RTT (linear probing).
+> - **3 Dup ACKs:** `ssthresh = 0.5 × cwnd` (Reno) or `0.7 × cwnd` (CUBIC) + fast recovery.
+> - **RTO Timeout:** `ssthresh = cwnd / 2`, `cwnd = 1 MSS`, restart slow start.
+>
+> ### 3. Key Formulas & Diagnosis
+> - **BDP:** $\text{bandwidth (bps)} \times \text{RTT (s)} / 8$ (`100 Mbps × 100 ms = 1.25 MB`).
+> - **`wscale`:** Smallest $k \le 14$ where $65{,}535 \times 2^k \ge \text{BDP}$.
+> - **`Recv-Q` full + `ZeroWindow`:** Slow consumer app (fix GC/disk/locks, add backpressure).
+> - **`snd_wnd ≤ 65,535` on WAN:** `wscale` stripped/disabled (`tcp_window_scaling=1`).
+>
+> ### 4. Production Tuning Checklist
+> - [ ] Keep `net.ipv4.tcp_window_scaling = 1` and verify `wscale` survives load balancers/firewalls
+> - [ ] Compress initial API/HTML responses under `14 KB` so they fit inside `IW10` (1 RTT)
+> - [ ] Set `net.ipv4.tcp_slow_start_after_idle = 0` on trusted internal pools to avoid idle `cwnd` resets
+> - [ ] Monitor `ss -tin` (`cwnd`, `rtt`, `retrans`) and `tshark` `zero_window` / `duplicate_ack` events
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every picture, the round-trip maths and the interview answers: [SD-N-010.pdf](https://backendroadmap.com/notes/system-design/SD-N-010.pdf).
+Download these notes as a printable PDF, with every picture, the round-trip maths and the interview answers: [SD-N-010.pdf](/notes/system-design/SD-N-010.pdf).
 
 ---
 

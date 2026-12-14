@@ -1,14 +1,33 @@
 # Lesson 13: Subnets and CIDR — Neighbourhoods of Addresses
 
-> **Prerequisites:** [Lesson 03: IP Addresses](../03-ip-addresses/README.md), [Lesson 12: UDP vs TCP](../12-udp-vs-tcp/README.md), and [Networking From Zero Overview](../README.md) (Lesson 13 of 30).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend and platform engineers sizing cloud VPCs, preventing Kubernetes Pod CIDR IP exhaustion, resolving overlapping VPN/VPC peering collisions, and interpreting CIDR routing tables.  
-> **Free PDF Notes:** [Download SD-N-013.pdf](https://backendroadmap.com/notes/system-design/SD-N-013.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 13 of 30** · Prerequisites: [Lesson 03: IP Addresses](../03-ip-addresses/README.md), [Lesson 12: UDP vs TCP](../12-udp-vs-tcp/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** CIDR writes an address block as `start/prefix`: the first `p` bits are fixed as the network and the remaining `32 − p` bits are hosts, so `/16` is 65,536 addresses and `/24` is 256 (251 usable on AWS); you carve a VPC into non-overlapping subnets per tier and zone, and you never let two networks that must talk claim the same range.
+> [!sixty]
+> 1. **CIDR replaces rigid classes with a sliding bit divider.** In `a.b.c.d/p`, the first `p` bits name the network and the remaining `32 - p` bits name hosts, giving `2^(32-p)` total addresses.
+> 2. **Cloud subnets reserve 5 IPs, not 2.** Standard LANs subtract 2 (network and broadcast), while AWS and Azure reserve 5 (`.0`, `.1`, `.2`, `.3`, and broadcast), leaving `251` usable IPs in a `/24` and only `11` in a `/28`.
+> 3. **Public vs. private is a routing property, not an IP property.** Both tiers use `RFC 1918` addresses; a public subnet routes `0.0.0.0/0` to an internet gateway, whereas a private app subnet routes to NAT and a data subnet has no internet route.
+> 4. **Longest Prefix Match (LPM) breaks all route ties.** Routers evaluate every matching CIDR and pick the largest `/p` regardless of table row order, so `/24` always beats `/16` and `0.0.0.0/0`.
+> 5. **CIDR overlap is a one-way door.** Two blocks are always nested or disjoint; if two VPCs both default to `10.0.0.0/16`, peering and VPNs cannot route between them without renumbering or NAT.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-013.pdf](/notes/system-design/SD-N-013.pdf)
+
+## Roadmap
+
+Every cloud architecture rests on how you partition IP space across environments, availability zones, and workload tiers before the first server boots.
+
+After this lecture you will be able to:
+- Compute total addresses, subnet masks, network IDs, and cloud-usable host counts for any `/p` CIDR block.
+- Carve a `/16` VPC into non-overlapping public, private app, and private data subnets across multiple Availability Zones.
+- Predict which route wins in any routing table using Longest Prefix Match (LPM).
+- Size Kubernetes VPC-CNI subnets with `70%` headroom so autoscaling never hits `FailedCreatePodSandBox`.
+- Detect CIDR overlaps programmatically before VPC peering, VPN, or Transit Gateway attachments fail.
+
+> [!key]
+> CIDR (`start/prefix`) splits a 32-bit IPv4 address into `p` network bits and `32 - p` host bits; plan non-overlapping `RFC 1918` and `RFC 6598` blocks upfront because renumbering a live VPC is a costly one-way door.
+
+> [!NOTE]
 > **The Golden Rule of Subnets & CIDR:** **CIDR (`/prefix`)** replaces rigid legacy IP classes with a movable bit divider splitting a `32`-bit IPv4 address into `p` network bits and `32 - p` host bits—giving **$2^{32-p} - 2$** usable LAN hosts (or **$2^{32-p} - 5$** inside AWS/GCP/Azure VPC subnets). Always carve non-overlapping blocks from **RFC 1918** (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) and **RFC 6598 CGNAT** (`100.64.0.0/10`) upfront, because two subnets with overlapping CIDRs can **never** peer cleanly without messy NAT workarounds.
 
 ---
@@ -60,6 +79,14 @@ flowchart TD
 ```
 
 *Figure 1. Clean binary subdivision of a `/24` block: each extra prefix bit splits the range in two with zero overlap (`0..63`, `64..127`, `128..191`, `192..255`).*
+
+<!-- play: cidr-subnet -->
+
+> [!model]
+> Think of a CIDR prefix `/p` as **postal zip-code granularity**: a `/16` is a city, `/24` is a street block, and `/28` is a cul-de-sac—extending the prefix by 1 bit always cuts the neighborhood cleanly in half with zero overlap.
+
+> [!pitfall]
+> **Assuming `172.x.x.x` is all private or that `/24` gives 254 AWS IPs.** Only `172.16.0.0/12` (`172.16.0.0`–`172.31.255.255`) is private—`172.32.0.1` is public internet space—and cloud VPCs reserve 5 IPs per subnet (`251` usable in a `/24`, `11` in a `/28`).
 
 ### `RFC 1918`, `RFC 6598` CGNAT, and Longest Prefix Match
 
@@ -697,6 +724,64 @@ From Host B's `/23` view (`10.1.0.0`–`10.1.1.255`), `10.1.0.50` is **on-link i
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How many usable IPs are in a `/24` vs. a `/28` on AWS, and why can't you resize a subnet later?**  
+> A `/24` has `2^8 = 256` addresses (`251` usable on AWS after reserving 5 IPs) and a `/28` has `2^4 = 16` (`11` usable on AWS). Cloud subnets cannot be resized in place because route tables and ENI allocations depend on fixed bit-aligned boundaries; you must create a new larger subnet and migrate workloads.
+
+> [!interview]
+> **Two VPCs both use `10.0.0.0/16` and now need private connectivity. Why does peering fail and how do you work around it?**  
+> Both VPCs claim the same addresses, so Longest Prefix Match ties and routers cannot tell which side owns `10.0.1.25`. Long-term, renumber one VPC using a central IPAM registry; short-term, expose specific services over AWS PrivateLink / NLB endpoint services or an intermediary NAT proxy in a disjoint secondary CIDR.
+
+> [!interview]
+> **What makes a cloud subnet "public" vs. "private"?**  
+> Its route table, not its IP range. Both use `RFC 1918` addresses; a public subnet's default route (`0.0.0.0/0`) points to an Internet Gateway, a private app subnet routes `0.0.0.0/0` to a NAT Gateway, and a private data subnet has no internet route at all.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Subnets and CIDR Quiz](/practice/quizzes/networking-subnets-and-cidr/).
+
+<details>
+<summary><strong>1. Which bits are fixed as the network ID in <code>10.20.4.0/22</code>?</strong></summary>
+
+The leading `22` bits (`10.20.4.0` through `10.20.7.255`, mask `255.255.252.0`), leaving `10` host bits (`1,024` total addresses, `1,019` cloud-usable).
+</details>
+
+<details>
+<summary><strong>2. Is <code>172.32.10.5</code> a private RFC 1918 address?</strong></summary>
+
+No. `172.16.0.0/12` ends at `172.31.255.255`, so `172.32.10.5` is a publicly routable IPv4 address.
+</details>
+
+<details>
+<summary><strong>3. A router has <code>0.0.0.0/0</code>, <code>10.20.0.0/16</code>, and <code>10.20.4.0/24</code>. Which route wins for <code>10.20.4.99</code>?</strong></summary>
+
+`10.20.4.0/24` wins via Longest Prefix Match (`24 > 16 > 0`), regardless of row order in the routing table.
+</details>
+
+<details>
+<summary><strong>4. Why does a Kubernetes cluster with 40 nodes and 30 pods/node exhaust a <code>/24</code> VPC subnet?</strong></summary>
+
+With VPC-native CNI, every pod gets a real subnet IP plus warm ENI pre-allocations (`40 + 1,200 = 1,240+` IPs), far exceeding the `251` usable IPs in a `/24`.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>10.0.0.50/24</code> invalid as a CIDR block definition?</strong></summary>
+
+A CIDR block must be aligned to its own size (`start % 2^(32-p) == 0`). The aligned network ID is `10.0.0.0/24`.
+</details>
+
+<details>
+<summary><strong>6. When is <code>100.64.0.0/10</code> (RFC 6598) used in cloud platforms?</strong></summary>
+
+As a non-overlapping secondary VPC CIDR for Kubernetes pods or overlay VPNs (like Tailscale) when primary `10.0.0.0/8` space is already fragmented or peered.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -807,49 +892,38 @@ Take the shorter prefix `m = min(pA, pB)` and compare `netA & mask_m == netB & m
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                 SUBNETS & CIDR: NEIGHBOURHOODS OF ADDRESSES — CHEAT SHEET
-====================================================================================================
-NOTATION
-  a.b.c.d/p  : first p bits = network, last 32-p bits = hosts.   /24 = 24 NETWORK bits (not 24 hosts).
-  Total  = 2^(32-p)         LAN usable = total - 2         AWS/Azure usable = total - 5 (GCP: -4)
-  Mask   = p ones + zeros   (/20 = 255.255.240.0)          Network = ip AND mask
-  Alignment: start address must be a multiple of block size (10.0.0.50/24 is INVALID)
-
-QUICK TABLE
-  /32=1 | /31=2 (P2P) | /28=16 (11 AWS) | /26=64 (59) | /25=128 (123) | /24=256 (251) | /23=512 (507)
-  /22=1,024 (1,019) | /21=2,048 (2,043) | /20=4,096 (4,091) | /19=8,192 (8,187) | /16=65,536 | /8=16.7M
-  +1 to prefix HALVES it; -1 DOUBLES it.   Split by k bits -> 2^k subnets.   Aggregate 2^k aligned -> -k bits.
-
-PRIVATE & SPECIAL RANGES
-  10.0.0.0/8 | 172.16.0.0/12 (172.16-172.31 ONLY; 172.32 is PUBLIC) | 192.168.0.0/16   (RFC 1918)
-  100.64.0.0/10 (RFC 6598 CGNAT; Tailscale; K8s pod CIDR) | 169.254.0.0/16 (link-local, cloud metadata)
-  127.0.0.0/8 loopback | 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 documentation (RFC 5737)
-
-ROUTING RULES
-  Longest Prefix Match: most specific (largest /p) matching route wins; order irrelevant; /0 = default.
-  Two CIDR blocks are NESTED or DISJOINT, never partially overlapping.  Overlap => peering/VPN/TGW impossible.
-
-3-TIER VPC (per AZ)
-  public  : route 0.0.0.0/0 -> IGW    (ALB, NAT GW)       app  : 0.0.0.0/0 -> NAT GW (outbound only)
-  data    : NO default route (defense in depth)             Each subnet lives in exactly ONE AZ.
-
-SIZING
-  IPs = nodes x (1 + pods/node + warm) / 0.70 + 5     VPC-CNI: pods use REAL subnet IPs.  Alert at 25% free.
-  Plan: /16 per VPC from central IPAM (prod 10.0/16, staging 10.1/16, dev 10.2/16); pods on 100.64.0.0/16.
-
-ANTI-PATTERNS
-  x default 10.0.0.0/16 everywhere        x /24 for container subnets      x assuming all 172.x is private
-  x DB in a public subnet "for now"       x no overlap check in CI         x assuming a subnet can be resized
-====================================================================================================
-```
+> [!cheatsheet] Subnets and CIDR — Master Cheat Sheet
+> ### 1. Notation & Bit Math
+> - **Format:** `a.b.c.d/p` fixes `p` leading network bits and leaves `32 - p` host bits (`/24` = 24 network bits, not 24 hosts).
+> - **Sizing:** Total = $2^{32-p}$; LAN usable = $\text{Total} - 2$; AWS/Azure usable = $\text{Total} - 5$ (GCP = $\text{Total} - 4$).
+> - **Alignment:** Start address must be a multiple of block size (`10.0.0.50/24` is invalid; use `10.0.0.0/24`).
+>
+> ### 2. Quick Prefix Reference
+> - **`/32` = 1** (host route) · **`/31` = 2** (P2P link) · **`/28` = 16** (`11` AWS) · **`/26` = 64** (`59` AWS) · **`/25` = 128** (`123` AWS)
+> - **`/24` = 256** (`251` AWS) · **`/22` = 1,024** (`1,019` AWS) · **`/20` = 4,096** (`4,091` AWS) · **`/16` = 65,536**
+> - Adding `+1` to `/p` halves the block; subtracting `-1` doubles it.
+>
+> ### 3. Private & Special Ranges
+> - **`RFC 1918`:** `10.0.0.0/8`, `172.16.0.0/12` (`172.16`–`172.31` only), `192.168.0.0/16`
+> - **`RFC 6598` CGNAT:** `100.64.0.0/10` (ISP CGNAT, Tailscale, secondary K8s pod CIDRs)
+> - **Link-local / Loopback / Docs:** `169.254.0.0/16` (cloud metadata), `127.0.0.0/8`, `192.0.2.0/24` / `198.51.100.0/24` / `203.0.113.0/24`
+>
+> ### 4. Routing & 3-Tier VPC Rules
+> - **Longest Prefix Match:** Most specific matching `/p` wins; table row order is irrelevant; `0.0.0.0/0` is default.
+> - **Public subnet:** `0.0.0.0/0 -> Internet Gateway` (ALB, NAT GW).
+> - **Private app / data:** App routes `0.0.0.0/0 -> NAT GW`; Data has **no** default internet route.
+>
+> ### 5. Planning & Anti-Pattern Checklist
+> - [ ] Allocate distinct `/16` blocks per VPC from a central IPAM (`prod 10.0/16`, `staging 10.1/16`, `dev 10.2/16`)
+> - [ ] Run automated CIDR overlap checks in CI before peering, VPN, or Transit Gateway attachments
+> - [ ] Size VPC-CNI Kubernetes subnets with `/20` or `/21` using `nodes * (1 + pods + warm) / 0.70 + 5`
+> - [ ] Alert when subnet `AvailableIpAddressCount` drops below `25%` free
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the CIDR cheat sheet, cloud reservation math, and interview answers: [SD-N-013.pdf](https://backendroadmap.com/notes/system-design/SD-N-013.pdf).
+Download these notes as a printable PDF, with the CIDR cheat sheet, cloud reservation math, and interview answers: [SD-N-013.pdf](/notes/system-design/SD-N-013.pdf).
 
 ---
 

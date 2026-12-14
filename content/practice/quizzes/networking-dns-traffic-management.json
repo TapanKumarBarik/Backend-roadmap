@@ -1,0 +1,215 @@
+{
+  "title": "DNS traffic management",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/17-dns-traffic-management/README.md",
+  "description": "GeoDNS, weighted and latency-based routing, EDNS Client Subnet (ECS), DNS failover delays, and BGP Anycast.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does GeoDNS differ fundamentally from BGP Anycast?",
+      "options": [
+        { "id": "a", "text": "GeoDNS works at the DNS layer by returning different unicast IPs per region (cached by TTL); Anycast announces the same prefix from many PoPs so BGP routes packets to the nearest PoP" },
+        { "id": "b", "text": "GeoDNS works at L3; Anycast works at L7" },
+        { "id": "c", "text": "Anycast requires a 300-second DNS TTL" },
+        { "id": "d", "text": "GeoDNS cannot be combined with health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "GeoDNS is DNS-layer policy (subject to TTL caching), whereas Anycast is BGP-layer routing with no DNS cache lag."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does an authoritative GeoDNS server sometimes route a Tokyo user to a Virginia datacenter?",
+      "options": [
+        { "id": "a", "text": "Tokyo ISPs block AAAA records" },
+        { "id": "b", "text": "The authoritative server sees the recursive resolver's IP rather than the user's IP, and the resolver isn't local or doesn't send ECS" },
+        { "id": "c", "text": "BGP Anycast always prefers Virginia" },
+        { "id": "d", "text": "GeoDNS only inspects HTTP User-Agent headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Authoritative DNS sees the recursive resolver's IP unless EDNS Client Subnet (ECS) forwards the user's truncated /24 prefix."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does EDNS Client Subnet (ECS, RFC 7871) attach to a DNS query?",
+      "options": [
+        { "id": "a", "text": "The user's exact /32 IP and MAC address" },
+        { "id": "b", "text": "A truncated client IP prefix (typically /24 for IPv4, /56 for IPv6)" },
+        { "id": "c", "text": "The TLS certificate chain" },
+        { "id": "d", "text": "The user's GPS coordinates" }
+      ],
+      "answer": ["b"],
+      "explanation": "ECS sends a privacy-preserving truncated prefix (/24 IPv4, /56 IPv6) so GeoDNS can infer the user's region."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Cloudflare 1.1.1.1 does not send ECS for privacy, yet GeoDNS usually works for its users. Why?",
+      "options": [
+        { "id": "a", "text": "1.1.1.1 is itself Anycast, so the resolver node answering a Tokyo user is physically in Tokyo" },
+        { "id": "b", "text": "1.1.1.1 rewrites GeoDNS responses using HTTP 302" },
+        { "id": "c", "text": "1.1.1.1 disables DNS caching" },
+        { "id": "d", "text": "1.1.1.1 uses TCP port 853 exclusively" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because 1.1.1.1 is Anycast across hundreds of cities, the resolver's source IP seen by authoritative DNS is already near the user."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which four delays stack together to make DNS failover take minutes even with a 30-second TTL?",
+      "options": [
+        { "id": "a", "text": "Health-check detection (n*interval), resolver TTL + min-ttl clamps, OS/browser/JVM caches, and open keep-alive TCP connections" },
+        { "id": "b", "text": "ARP timeouts, MAC learning, BGP hold timers, and SYN retries" },
+        { "id": "c", "text": "TLS handshakes, HTTP chunking, and ETag validation" },
+        { "id": "d", "text": "Subnet alignment and wildcard masks" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_failover(max) = n*interval + max(TTL, clamp) + T_conn, plus runtime caches like JVM InetAddress."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the smallest IPv4 prefix that global BGP transit routers accept for Anycast announcements?",
+      "options": [
+        { "id": "a", "text": "/32 (1 IP)" },
+        { "id": "b", "text": "/28 (16 IPs)" },
+        { "id": "c", "text": "/24 (256 IPs)" },
+        { "id": "d", "text": "/16 (65,536 IPs)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Global BGP routers filter prefixes longer than /24 (IPv4) or /48 (IPv6) to keep the global routing table bounded."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You set a 90/10 weighted DNS canary, but the canary receives 30% of traffic in the first minute. Why?",
+      "options": [
+        { "id": "a", "text": "Weighted DNS splits lookups, not requests; a few large ISP resolvers that drew the canary answer serve it to all their users for the full TTL" },
+        { "id": "b", "text": "Authoritative DNS ignores weights below 25%" },
+        { "id": "c", "text": "HTTP/2 duplicates every canary request" },
+        { "id": "d", "text": "GeoDNS overrides weighted records randomly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resolver concentration creates high short-term variance: sigma = sqrt(p(1-p) * sum(f_i^2))."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You need multi-region failover in under 10 seconds. Which architecture meets this SLA?",
+      "options": [
+        { "id": "a", "text": "DNS failover with a 1-second TTL" },
+        { "id": "b", "text": "A Global Load Balancer on a static Anycast IP health-checking regional backends every 1-2 seconds" },
+        { "id": "c", "text": "CNAME chaining across three DNS providers" },
+        { "id": "d", "text": "Increasing SOA MINIMUM to 3,600 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "An Anycast Global Load Balancer shifts traffic behind the same IP in seconds without waiting for DNS caches or TTLs to expire."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens to a long-lived stateful TCP connection if a BGP route flap shifts its packets from Anycast PoP A to PoP B mid-stream?",
+      "options": [
+        { "id": "a", "text": "PoP B seamlessly resumes the TCP stream" },
+        { "id": "b", "text": "PoP B has no socket state for that 4-tuple and replies with a TCP RST, killing the connection" },
+        { "id": "c", "text": "PoP B forwards the packets back via ARP" },
+        { "id": "d", "text": "TCP automatically converts to QUIC" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unlike UDP DNS or QUIC/HTTP3 (which has a Connection ID), TCP state lives on one PoP, so a mid-stream shift triggers RST."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do production CDNs prevent Anycast BGP flaps from breaking stateful origin TCP connections?",
+      "options": [
+        { "id": "a", "text": "They terminate Anycast at a stateless edge tier (ECMP + consistent hashing) and tunnel over private unicast to stateful origins" },
+        { "id": "b", "text": "They disable BGP announcements" },
+        { "id": "c", "text": "They set TCP TTL to 1" },
+        { "id": "d", "text": "They run every origin database directly on Anycast /32s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping Anycast at a stateless edge tier and using unicast tunnels to origins isolates backend TCP streams from BGP path shifts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do Java services sometimes keep hitting a dead primary IP for hours after DNS failover?",
+      "options": [
+        { "id": "a", "text": "Legacy JVM SecurityManager setups default networkaddress.cache.ttl to -1 (cache forever), and HTTP connection pools reuse pinned sockets" },
+        { "id": "b", "text": "Java refuses to parse A records" },
+        { "id": "c", "text": "JVM uses DoH on port 853" },
+        { "id": "d", "text": "BGP Anycast blocks JVM User-Agents" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting -Dsun.net.inetaddr.ttl=10 and capping MaxConnLifetime (2-5 min) ensures runtimes re-resolve and rotate connections."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When operating EU and US regions with strict EU data-residency laws, how should DNS failover be configured for EU users?",
+      "options": [
+        { "id": "a", "text": "Fail over EU users to us-east-1 if eu-central-1 is down" },
+        { "id": "b", "text": "Use Geolocation records pinning EU users to EU regions, failing over only to a secondary EU region" },
+        { "id": "c", "text": "Use 50/50 weighted routing between EU and US" },
+        { "id": "d", "text": "Disable health checks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Data residency is a legal constraint, not just latency; EU geolocation policies must only fail over within compliant EU regions."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "QUIC / HTTP/3 tolerates Anycast path shifts better than TCP because QUIC identifies connections with a Connection ID rather than relying solely on the 4-tuple at one PoP.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "QUIC Connection IDs allow endpoints to migrate or survive path shifts more gracefully than raw stateful TCP."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In an authoritative GSLB (Global Server Load Balancing) pipeline, what is the first gate evaluated before geo, latency, or weights?",
+      "options": [
+        { "id": "a", "text": "Weighted split" },
+        { "id": "b", "text": "Health gate (removing unhealthy endpoints)" },
+        { "id": "c", "text": "CNAME flattening" },
+        { "id": "d", "text": "SOA negative caching" }
+      ],
+      "answer": ["b"],
+      "explanation": "GSLB evaluates: 1. Health gate -> 2. Geo/Latency filter -> 3. Weighted split -> Answer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Using the fiber-optic RTT rule of thumb (RTT_min ≈ distance_km / 100), what is the physical RTT floor between Tokyo and Virginia (~10,900 km)?",
+      "options": [
+        { "id": "a", "text": "~10 ms" },
+        { "id": "b", "text": "~109 ms (with real-world RTT ~150-170 ms)" },
+        { "id": "c", "text": "~1 ms" },
+        { "id": "d", "text": "~500 ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Light in fiber travels ~200 km/ms (100 km/ms round trip), so 10,900 km has a ~109 ms physical floor."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `dig` flag lets you simulate a user's geographic IP prefix when testing GeoDNS behavior?",
+      "options": [
+        { "id": "a", "text": "dig +trace" },
+        { "id": "b", "text": "dig +subnet=<client_prefix>/24" },
+        { "id": "c", "text": "dig +tcp" },
+        { "id": "d", "text": "dig +short" }
+      ],
+      "answer": ["b"],
+      "explanation": "dig +subnet=<prefix>/24 attaches an EDNS Client Subnet (ECS) option to test how authoritative GeoDNS responds for that region."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Connection Pooling and Keep-Alive",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/29-connection-pooling-and-keep-alive/README.md",
+  "description": "HTTP keep-alive, connection pooling, Little's Law sizing, keep-alive race 502s, Go MaxIdleConnsPerHost, PgBouncer transaction pooling, and MaxConnLifetime.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the primary benefits of HTTP keep-alive and connection pooling?",
+      "options": [
+        { "id": "a", "text": "Skipping repeated DNS/TCP/TLS handshakes, reducing crypto CPU, and eliminating `TIME_WAIT` ephemeral port exhaustion" },
+        { "id": "b", "text": "Compressing JSON payloads with Brotli automatically" },
+        { "id": "c", "text": "Bypassing TLS certificate validation on every request" },
+        { "id": "d", "text": "Allowing PostgreSQL to run without indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reusing established sockets avoids 2–3 RTTs of TCP+TLS setup per call and stops closing hundreds of short-lived sockets per second into `TIME_WAIT`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Go's `http.DefaultTransport`, why do 50 concurrent goroutines calling one upstream host still cause massive `TIME_WAIT` churn?",
+      "options": [
+        { "id": "a", "text": "`MaxIdleConnsPerHost` defaults to `2`, so 48 of the 50 sockets are closed on return and redialed on the next burst" },
+        { "id": "b", "text": "Go disables HTTP/1.1 keep-alive by default" },
+        { "id": "c", "text": "Go opens a new OS thread per TCP packet" },
+        { "id": "d", "text": "`MaxIdleConns` defaults to `0`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even though `MaxIdleConns` is 100 globally, `MaxIdleConnsPerHost` defaults to 2, destroying reuse for any single high-concurrency host until raised (e.g., 64–256)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What causes the 'keep-alive race condition' that produces sporadic `502 Bad Gateway` errors behind an AWS ALB or Nginx?",
+      "options": [
+        { "id": "a", "text": "The upstream server closes an idle socket (`FIN`) at the exact moment the LB writes a new request onto it, triggering `RST` -> `502`" },
+        { "id": "b", "text": "The client sends too many `X-Forwarded-For` headers" },
+        { "id": "c", "text": "DNS TTL is set below 60 seconds" },
+        { "id": "d", "text": "The upstream server has `KeepAliveTimeout` set higher than the ALB idle timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "When `server_keepalive < lb_idle` (e.g., Node.js 5s vs ALB 60s), the server initiates close while the LB still thinks the socket is valid."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which idle timeout ordering eliminates the keep-alive race condition across a client, load balancer, and origin server?",
+      "options": [
+        { "id": "a", "text": "`client_idle < LB_idle < server_keepalive` (e.g., `45s < 60s < 75s`)" },
+        { "id": "b", "text": "`server_keepalive < LB_idle < client_idle` (e.g., `5s < 60s < 90s`)" },
+        { "id": "c", "text": "Set all three timeouts to the exact same value (`60s == 60s == 60s`)" },
+        { "id": "d", "text": "Disable timeouts completely (`infinity`)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ensuring the downstream side always has the shorter idle timeout guarantees the caller closes idle sockets cleanly before the upstream does."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Using Little's Law ($L = \\lambda \\times W$), how many connections are busy on average if a service makes 200 calls/sec averaging 100 ms (`0.1s`) each?",
+      "options": [
+        { "id": "a", "text": "20 busy connections (size pool ~30 for ~67% utilization headroom)" },
+        { "id": "b", "text": "2,000 busy connections" },
+        { "id": "c", "text": "2 busy connections" },
+        { "id": "d", "text": "200 busy connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "$L = 200 \\times 0.1 = 20$ active connections on average. Adding ~50% headroom (~30 connections) keeps utilization around 67% so queueing doesn't explode."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Kubernetes HPA scales your API from 10 pods to 100 pods, and PostgreSQL rejects new connections with `too many clients`. What is the cleanest architectural fix?",
+      "options": [
+        { "id": "a", "text": "Shrink per-pod pools using Little's Law and place PgBouncer in transaction pooling mode in front of PostgreSQL" },
+        { "id": "b", "text": "Set `max_connections = 10000` directly on PostgreSQL" },
+        { "id": "c", "text": "Switch PostgreSQL to UDP" },
+        { "id": "d", "text": "Disable connection pooling and open a new Postgres connection per query" }
+      ],
+      "answer": ["a"],
+      "explanation": "PgBouncer in transaction pooling mode multiplexes thousands of pod connections onto a small, optimal set of ~50–80 backend Postgres sockets."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens in Go or HTTP/1.1 clients if you call `resp.Body.Close()` on an error response without draining the remaining body bytes?",
+      "options": [
+        { "id": "a", "text": "The client destroys the TCP socket instead of returning it to the pool, silently defeating keep-alive reuse" },
+        { "id": "b", "text": "The next request receives the leftover bytes as its HTTP status line" },
+        { "id": "c", "text": "The server automatically upgrades the socket to HTTP/2" },
+        { "id": "d", "text": "Nothing; unread bytes vanish from the TCP stream automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "To avoid stream corruption, HTTP/1.1 clients refuse to reuse a connection with unread body bytes and close the socket instead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should `.NET SocketsHttpHandler` or Go pools set a finite `MaxConnLifetime` / `PooledConnectionLifetime` (e.g., 2–5 minutes) in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "So pooled sockets periodically re-resolve DNS and distribute traffic to newly scaled-up pods" },
+        { "id": "b", "text": "Because TCP sockets stop working after 5 minutes" },
+        { "id": "c", "text": "To force `TIME_WAIT` exhaustion every 2 minutes" },
+        { "id": "d", "text": "To bypass TLS certificate checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clients resolve DNS only when dialing; infinitely lived pooled sockets pin traffic to old pod IPs and starve new replicas after a rollout."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "HTTP/2 multiplexing eliminates the need for database connection pools like HikariCP or PgBouncer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "HTTP/2 multiplexes HTTP requests over one TCP socket, but PostgreSQL/MySQL wire protocols are not HTTP/2 and still require connection pooling."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Your connection pool is exhausted (`in-use == max`, callers timing out) even at very low traffic (5 RPS). What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "A connection leak: responses, rows, or transactions are not being closed/returned to the pool" },
+        { "id": "b", "text": "The pool needs to be increased from 20 to 2,000" },
+        { "id": "c", "text": "HTTP/2 is enabled" },
+        { "id": "d", "text": "Your server's `KeepAliveTimeout` is too high" }
+      ],
+      "answer": ["a"],
+      "explanation": "High in-use count at low RPS is the classic signature of a connection leak; raising the pool size only delays exhaustion."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What Node.js default frequently triggers random `502` errors behind an AWS ALB (60s idle timeout)?",
+      "options": [
+        { "id": "a", "text": "Node's default `server.keepAliveTimeout` is `5 seconds` (much shorter than ALB's 60s)" },
+        { "id": "b", "text": "Node's default `MaxIdleConnsPerHost` is `2`" },
+        { "id": "c", "text": "Node disables TCP `SYN-ACK` by default" },
+        { "id": "d", "text": "Node forces `Connection: close` on every 200 OK" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting Node's `keepAliveTimeout` to `65000`–`75000` ms (and `headersTimeout` slightly higher) keeps it safely above AWS ALB's 60s idle timeout."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do Python `requests.get()` or `httpx.AsyncClient()` calls inside a per-request function hurt latency and ports?",
+      "options": [
+        { "id": "a", "text": "They create and destroy a fresh pool per request, paying full DNS+TCP+TLS handshakes and `TIME_WAIT` churn every time" },
+        { "id": "b", "text": "Python `requests` only uses HTTP/3" },
+        { "id": "c", "text": "`httpx` cannot speak TLS 1.3" },
+        { "id": "d", "text": "They bypass `X-Forwarded-For` headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always create one shared `httpx.AsyncClient` or `requests.Session` in the application lifespan so sockets are pooled across requests."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do tiny database connection pools (e.g., 10–30 connections) often outperform huge pools (200+ connections) on PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Fewer active DB backends avoid CPU context-switching, lock contention, and memory bloat on the database server" },
+        { "id": "b", "text": "PostgreSQL rejects any query running faster than 10 ms on large pools" },
+        { "id": "c", "text": "Large pools disable SQL indexes" },
+        { "id": "d", "text": "Small pools automatically use UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each Postgres backend process consumes RAM and competes for CPU cores and locks; HikariCP's `(cores × 2) + spindles` rule keeps contention low."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens to connection-acquire wait time as pool utilization approaches 95%–100%?",
+      "options": [
+        { "id": "a", "text": "Queueing delay explodes nonlinearly (roughly ~20× higher wait), triggering pool-acquire timeouts" },
+        { "id": "b", "text": "Wait time drops to zero" },
+        { "id": "c", "text": "TCP doubles the packet MTU automatically" },
+        { "id": "d", "text": "The pool silently drops 50% of responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "By queueing theory, keeping pool utilization around 60–70% leaves headroom for burst variance without exploding borrow wait."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When p99 latency jumps after traffic doubles and logs show `pool acquire timeout` while the downstream payments service is healthy (15% CPU), what should you check first?",
+      "options": [
+        { "id": "a", "text": "Whether in-flight concurrency ($\\lambda \\times W$) exceeded `max_pool_size` or if connections are leaking" },
+        { "id": "b", "text": "Scale up the healthy payments service immediately" },
+        { "id": "c", "text": "Disable TLS on the payments service" },
+        { "id": "d", "text": "Set `MaxIdleConnsPerHost = 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The bottleneck is the caller's pool limit (or a leak), not the healthy downstream service."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In PgBouncer transaction pooling mode, a backend PostgreSQL connection is held by a client for the entire duration of the client's TCP session, even when idle.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "That describes *session* pooling. In *transaction* pooling, the backend DB socket is assigned only for the duration of one SQL transaction and returned immediately on `COMMIT`/`ROLLBACK`."
+    }
+  ]
+}

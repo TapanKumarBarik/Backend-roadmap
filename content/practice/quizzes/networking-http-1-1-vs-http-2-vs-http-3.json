@@ -1,0 +1,213 @@
+{
+  "title": "HTTP/1.1 vs HTTP/2 vs HTTP/3 and head-of-line blocking",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/23-http-1-1-vs-http-2-vs-http-3/README.md",
+  "description": "HTTP/1.1 6-connection workaround, HTTP/2 binary multiplexing and HPACK, TCP head-of-line blocking, and HTTP/3 over QUIC (QPACK, Alt-Svc, Connection ID migration).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What changes between HTTP/1.1, HTTP/2, and HTTP/3?",
+      "options": [
+        { "id": "a", "text": "HTTP methods like GET and POST are replaced by new verbs in HTTP/3" },
+        { "id": "b", "text": "HTTP semantics (methods, status codes, headers) stay the same; only wire framing and transport change" },
+        { "id": "c", "text": "HTTP/2 removes status codes like 404 and 503" },
+        { "id": "d", "text": "HTTP/3 no longer supports TLS encryption" }
+      ],
+      "answer": ["b"],
+      "explanation": "All three versions preserve HTTP semantics; they differ in how messages are framed on the wire and transported over TCP or QUIC/UDP."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do browsers open up to 6 parallel TCP connections per origin under HTTP/1.1?",
+      "options": [
+        { "id": "a", "text": "HTTP/1.1 forbids sending cookies over a single socket" },
+        { "id": "b", "text": "Because HTTP/1.1 handles only one active request-response at a time per socket (application-layer HoL blocking)" },
+        { "id": "c", "text": "TCP limits each socket to 64 KB total lifetime transfer" },
+        { "id": "d", "text": "TLS 1.3 requires 6 sockets per domain" }
+      ],
+      "answer": ["b"],
+      "explanation": "HTTP/1.1 cannot interleave multiple responses on one socket, so browsers open up to 6 sockets per host to fetch assets in parallel."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does HTTP/2 eliminate application-layer head-of-line blocking?",
+      "options": [
+        { "id": "a", "text": "By running over UDP instead of TCP" },
+        { "id": "b", "text": "By multiplexing numbered binary streams over a single persistent TCP connection" },
+        { "id": "c", "text": "By disabling TLS encryption" },
+        { "id": "d", "text": "By opening 24 TCP sockets per domain" }
+      ],
+      "answer": ["b"],
+      "explanation": "HTTP/2 assigns each request a Stream ID and interleaves 9-byte binary frames on one TCP connection."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does HTTP/2 still suffer from head-of-line blocking on lossy mobile networks?",
+      "options": [
+        { "id": "a", "text": "HPACK only compresses GET requests" },
+        { "id": "b", "text": "The OS kernel sees one ordered TCP byte stream; one dropped TCP segment stalls all multiplexed streams in the kernel buffer" },
+        { "id": "c", "text": "HTTP/2 forbids flow control" },
+        { "id": "d", "text": "Browsers disable multiplexing over cellular links" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because TCP enforces strict in-order delivery for the entire socket, losing a packet for Stream 1 blocks delivery of Stream 3 and Stream 5 until retransmission arrives."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does HTTP/3 (QUIC) solve TCP-level head-of-line blocking?",
+      "options": [
+        { "id": "a", "text": "It drops lost packets without ever retransmitting them" },
+        { "id": "b", "text": "It runs over UDP in user space with independent stream byte-offset spaces, so loss in Stream 1 does not stall Stream 3" },
+        { "id": "c", "text": "It opens 100 TCP connections per origin" },
+        { "id": "d", "text": "It disables congestion control" }
+      ],
+      "answer": ["b"],
+      "explanation": "QUIC manages reliability and congestion control per-packet in user space and delivers independent streams without cross-stream blocking."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does QUIC keep an active download alive when a phone switches from Wi-Fi to 5G?",
+      "options": [
+        { "id": "a", "text": "By keeping the old Wi-Fi IP address active on cellular towers" },
+        { "id": "b", "text": "By identifying connections with a 64-bit Connection ID (CID) instead of the IP/port 4-tuple" },
+        { "id": "c", "text": "By falling back to HTTP/1.1 pipelining" },
+        { "id": "d", "text": "By storing the entire file in DNS TXT records" }
+      ],
+      "answer": ["b"],
+      "explanation": "TCP breaks when the 4-tuple changes; QUIC binds state to a Connection ID and validates the new path with PATH_CHALLENGE."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does HTTP/3 use QPACK instead of HPACK for header compression?",
+      "options": [
+        { "id": "a", "text": "HPACK requires strictly ordered updates across streams, which would re-introduce HoL blocking over out-of-order QUIC streams" },
+        { "id": "b", "text": "HPACK does not support lowercase header names" },
+        { "id": "c", "text": "QPACK skips compression for Cookies" },
+        { "id": "d", "text": "HPACK is patented for TCP only" }
+      ],
+      "answer": ["a"],
+      "explanation": "QPACK separates dynamic table updates onto unidirectional control streams so request streams do not stall waiting for unrelated header updates."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a browser typically discover and upgrade to HTTP/3 on a site?",
+      "options": [
+        { "id": "a", "text": "The server sends an Alt-Svc: h3=\":443\" header (or HTTPS DNS record), and the browser races QUIC vs TCP via Happy Eyeballs" },
+        { "id": "b", "text": "The server returns 301 Redirect to quic://" },
+        { "id": "c", "text": "The browser always refuses TCP and only tries UDP/443" },
+        { "id": "d", "text": "The client sends a special ICMP ping before HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alt-Svc advertises HTTP/3 support, and Happy Eyeballs races QUIC against TCP/HTTP/2 so blocked UDP/443 firewalls never break the user."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'protocol ossification' in the context of QUIC?",
+      "options": [
+        { "id": "a", "text": "Middleboxes and firewalls dropping packets with unfamiliar TCP flags/options, forcing QUIC to run over encrypted UDP" },
+        { "id": "b", "text": "Browser caches storing HTML forever" },
+        { "id": "c", "text": "SSL certificates expiring after 90 days" },
+        { "id": "d", "text": "JSON payloads growing larger than XML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because deployed NATs and firewalls reject modified TCP headers, QUIC encrypts transport metadata inside UDP/443."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the cold-start setup RTT for QUIC + HTTP/3 compared to TCP + TLS 1.3 + HTTP/2?",
+      "options": [
+        { "id": "a", "text": "QUIC + H3 takes 1 RTT (TLS 1.3 is baked into the first UDP packet), vs 2 RTTs for TCP + TLS 1.3" },
+        { "id": "b", "text": "QUIC + H3 takes 4 RTTs" },
+        { "id": "c", "text": "Both take 3 RTTs" },
+        { "id": "d", "text": "TCP + TLS 1.3 takes 0 RTT cold" }
+      ],
+      "answer": ["a"],
+      "explanation": "QUIC combines transport setup and TLS 1.3 CRYPTO frames in 1 RTT (and 0-RTT on resumption for idempotent reads)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With 2% packet loss (p = 0.02) and 50 packets in flight (N = 50), roughly what percentage of bursts stall all HTTP/2 streams?",
+      "options": [
+        { "id": "a", "text": "2%" },
+        { "id": "b", "text": "10%" },
+        { "id": "c", "text": "~64%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["c"],
+      "explanation": "1 - (1 - 0.02)^50 = 1 - 0.364 = 63.6% probability that at least one packet in the burst drops and freezes all HTTP/2 streams."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Domain sharding (splitting assets across img1.example.com and img2.example.com) improves performance on HTTP/2 and HTTP/3.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Domain sharding was an HTTP/1.1 workaround. On HTTP/2 and HTTP/3, extra domains force extra handshakes and lose multiplexing and HPACK/QPACK efficiency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does HTTP/2 prevent one giant file upload from starving small control frames or other streams?",
+      "options": [
+        { "id": "a", "text": "By using per-stream and connection-level WINDOW_UPDATE flow control frames" },
+        { "id": "b", "text": "By closing the TCP socket after every 64 KB" },
+        { "id": "c", "text": "By converting uploads to UDP" },
+        { "id": "d", "text": "By disabling HPACK" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP/2 tracks flow-control credit per stream and per connection using WINDOW_UPDATE frames."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What can cause HTTP/3 to silently fail or stall behind certain enterprise networks?",
+      "options": [
+        { "id": "a", "text": "Blocked UDP/443 or oversized QUIC packets hitting an MTU blackhole" },
+        { "id": "b", "text": "Missing Host header in HTTP/3" },
+        { "id": "c", "text": "HPACK table overflow" },
+        { "id": "d", "text": "TCP SYN-ACK timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Many corporate firewalls block/throttle UDP/443 or drop fragmented/oversized UDP packets (MTU blackholes), making HTTP/2 fallback and ~1200 B initial QUIC packets essential."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which HTTP/2 feature lets client and server agree on 'h2' inside the TLS handshake with zero extra round trips?",
+      "options": [
+        { "id": "a", "text": "Alt-Svc" },
+        { "id": "b", "text": "ALPN" },
+        { "id": "c", "text": "WINDOW_UPDATE" },
+        { "id": "d", "text": "RST_STREAM" }
+      ],
+      "answer": ["b"],
+      "explanation": "ALPN (Application-Layer Protocol Negotiation) inside TLS ClientHello/ServerHello selects h2 without an HTTP Upgrade round trip."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "gRPC is built on top of HTTP/2 streams and per-stream flow control.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "gRPC maps RPC calls onto multiplexed HTTP/2 streams with binary framing, HPACK metadata, and HTTP/2 flow control."
+    }
+  ]
+}

@@ -1,14 +1,33 @@
 # Lesson 11: TCP Part 4, Closing, RST, TIME_WAIT and Running Out of Ports
 
-> **Prerequisites:** [Lesson 09: TCP Three-Way Handshake](../09-tcp-three-way-handshake/README.md), [Lesson 04: Ports and Sockets](../04-ports-and-sockets/README.md), [Lesson 10: TCP Flow Control and Congestion Control](../10-tcp-flow-and-congestion-control/README.md), and [Networking From Zero Overview](../README.md) (Lesson 11 of 30).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend engineers diagnosing `cannot assign requested address` (`EADDRNOTAVAIL`), `CLOSE_WAIT` socket leaks, and `connection reset by peer` (`ECONNRESET`) failures in production microservices.  
-> **Free PDF Notes:** [Download SD-N-011.pdf](https://backendroadmap.com/notes/system-design/SD-N-011.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 11 of 30** · Prerequisites: [Lesson 09: TCP Three-Way Handshake](../09-tcp-three-way-handshake/README.md), [Lesson 04: Ports and Sockets](../04-ports-and-sockets/README.md), [Lesson 10: TCP Flow Control and Congestion Control](../10-tcp-flow-and-congestion-control/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** A connection closes in both directions with FIN and ACK; the side that closes first waits in `TIME_WAIT` (60 s on Linux) so a lost final ACK or a stray old segment can't corrupt a new connection; a reset (`RST`) ends it at once; and opening short connections faster than about 470 per second to one address and port runs a client out of ephemeral ports.
+> [!sixty]
+> 1. **Graceful close takes four steps (`FIN, ACK, FIN, ACK`).** Because TCP is full-duplex, each direction closes independently (often merged into 3 segments when the passive closer's `ACK` + `FIN` travel together).
+> 2. **The active closer enters `TIME_WAIT` (`60 s` on Linux).** That `2 × MSL` hold protects the 4-tuple so a lost final `ACK` can be re-acked and delayed segments from the old socket cannot corrupt a new connection.
+> 3. **Short-lived connections exhaust ephemeral ports at `~470/s`.** Linux's default `32,768–60,999` (`28,232` ports) fills in `28 s` at `1,000` new connections/s to one `dst_ip:dst_port`, triggering `EADDRNOTAVAIL` (`cannot assign requested address`).
+> 4. **`CLOSE_WAIT` piles mean an application bug, not kernel tuning.** `TIME_WAIT` is normal kernel cleanup on the active closer; `CLOSE_WAIT` is the passive closer waiting for your app to call `close()` (or drain HTTP bodies).
+> 5. **`RST` aborts immediately with zero `TIME_WAIT`.** Load-balancer idle timeouts, process crashes, and `SO_LINGER {on, 0}` emit `RST` (`ECONNRESET`)—always keep client idle timeouts shorter than the LB's (`45 s < 60 s < 75 s`).
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-011.pdf](/notes/system-design/SD-N-011.pdf)
+
+## Roadmap
+
+"Cannot assign requested address" (`EADDRNOTAVAIL`) and `CLOSE_WAIT` file-descriptor leaks are among the most common production outages in high-throughput microservices—and both live in TCP teardown.
+
+After this lecture you will be able to:
+- Trace the TCP teardown state machine (`FIN_WAIT_1`, `FIN_WAIT_2`, `TIME_WAIT`, `CLOSE_WAIT`, `LAST_ACK`) and explain why `TIME_WAIT` lasts `60 s` on Linux.
+- Separate `TIME_WAIT` (active-closer port churn) from `CLOSE_WAIT` (passive-closer application socket leak) in `ss -tan` output.
+- Calculate ephemeral port exhaustion rate (`28,232 / 60 ≈ 470/s`) and size connection pools with Little's Law (`L = λ × W`).
+- Align idle timeouts across Client → Load Balancer → Origin Server so stale pooled sockets never get `RST` mid-flight.
+- Explain why `SO_LINGER {on, 0}` and `tcp_tw_recycle` are dangerous anti-patterns compared to connection pooling and `tcp_tw_reuse`.
+
+> [!key]
+> A TCP connection closes each direction with `FIN` and `ACK`; the active closer waits `60 s` in `TIME_WAIT` while the passive closer waits in `CLOSE_WAIT` until the app calls `close()`, so opening short connections faster than `~470/s` to one target exhausts ephemeral ports unless you pool persistent connections.
+
+> [!NOTE]
 > **The Golden Rule of TCP Teardown:** A connection closes in both directions with `FIN` and `ACK`. The side that closes first waits in `TIME_WAIT` (`60` seconds on Linux) to absorb stray packets and lost ACKs, whereas `RST` aborts immediately—so opening short-lived connections faster than `ephemeral_ports / 60s` (`~470/s`) exhausts client ports unless you **reuse persistent connections via pooling and keep-alive**.
 
 ---
@@ -35,6 +54,12 @@
 A busy service calls another service thousands of times a second. Suddenly every new call fails with *cannot assign requested address*. The CPU is fine, the memory is fine: it has run out of ports. To understand why, we need the end of a TCP connection, not the start.
 
 ### An Everyday Picture First: Ending a Phone Call
+
+> [!model]
+> Think of TCP teardown as **ending a phone call politely**: *"That's all from me"* (`FIN`) → *"Okay"* (`ACK`) → *"That's all from me too"* (`FIN`) → *"Okay, bye"* (`ACK`). Hanging up without warning is a `RST`—anything the other person was still saying is cut off.
+
+> [!pitfall]
+> **Trying to "turn off `TIME_WAIT`" with `SO_LINGER {on, 0}` or `tcp_tw_recycle`.** `SO_LINGER 0` forces `RST` on close, truncating in-flight responses and losing protection against delayed segments; `tcp_tw_recycle` broke NAT clients so badly it was removed in Linux `4.12`. Fix port exhaustion with **connection pooling** and `tcp_tw_reuse = 1`.
 
 Ending a call politely: you say, that's all from me. Your friend says, okay. Then your friend says, that's all from me too, and you say, okay, bye. Each person says they're done and the other confirms: four messages, because there are two directions, just like the handshake in [lesson 9](../09-tcp-three-way-handshake/README.md). The rude way: you just hang up, and anything your friend was still saying is lost.
 
@@ -566,6 +591,64 @@ PostgreSQL (`5432`) initiated the `FIN` first (e.g., idle connection reaper or s
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does `TIME_WAIT` exist, and why does it sit on the active closer for `60 s` on Linux?**  
+> `TIME_WAIT` (`2 × MSL`) serves two purposes: (1) if the active closer's final `ACK` is lost, the socket stays alive to re-ACK the passive closer's retransmitted `FIN`; (2) it keeps the 4-tuple reserved long enough for any delayed packets from the old connection to expire in the network instead of corrupting a new connection reusing the same ports.
+
+> [!interview]
+> **Compare `TIME_WAIT` and `CLOSE_WAIT` in `ss -tan`. Which one indicates an application bug?**  
+> `TIME_WAIT` is normal kernel cleanup on the **active closer**; thousands of `TIME_WAIT` sockets mean you are opening and closing too many short-lived connections (fix with pooling/keep-alive). `CLOSE_WAIT` sits on the **passive closer** after receiving `FIN` while waiting for the application to call `close()`; thousands of `CLOSE_WAIT` sockets mean a **code leak** (missing `close()`, unclosed `defer`, or undrained HTTP response bodies).
+
+> [!interview]
+> **Your client service hits `EADDRNOTAVAIL` (`cannot assign requested address`) at 800 req/s to a single upstream. Why, and how do you fix it?**  
+> Linux's default ephemeral port range (`32,768–60,999`) has `28,232` ports per `(client_ip, dst_ip, dst_port)` tuple. With a `60 s` `TIME_WAIT`, max churn is `28,232 / 60 ≈ 470` new connections/s; at `800/s`, all ports are occupied in `~35 s`. The primary fix is **reusing persistent connections** (singleton HTTP client + keep-alive + draining bodies); secondary mitigations are widening `ip_local_port_range` and enabling `tcp_tw_reuse`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question TCP Closing, TIME_WAIT, and Ports Quiz](/practice/quizzes/networking-tcp-closing-time-wait-and-ports/).
+
+<details>
+<summary><strong>1. Why does a graceful TCP close take four messages (`FIN`, `ACK`, `FIN`, `ACK`) instead of two?</strong></summary>
+
+TCP is full-duplex: each direction of the byte stream closes independently, so each side must send `FIN` and receive an `ACK`. (Often the passive closer's `ACK` and `FIN` combine into one segment, leaving 3 segments on the wire.)
+</details>
+
+<details>
+<summary><strong>2. What does `CLOSE_WAIT` mean on a backend server, and what usually causes it to pile up?</strong></summary>
+
+The peer sent `FIN`, the local kernel replied `ACK`, and the kernel is waiting for the local application to call `close()`. Piling `CLOSE_WAIT` sockets indicate a socket leak in application code (e.g., forgetting to close or drain HTTP response bodies).
+</details>
+
+<details>
+<summary><strong>3. How many new short-lived connections per second can a Linux client open to one `dst_ip:dst_port` before exhausting default ephemeral ports?</strong></summary>
+
+`~470 connections/second` (`28,232` default ports in `32,768–60,999` divided by `60 s` `TIME_WAIT`).
+</details>
+
+<details>
+<summary><strong>4. Why should a client's idle connection timeout be shorter than the load balancer's idle timeout?</strong></summary>
+
+So the client closes idle pooled sockets cleanly first (`45–50 s < 60 s LB timeout`). Otherwise, the LB silently expires the mapping and sends `RST` (`ECONNRESET`) when the client tries to reuse that socket for a live request.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between `SO_REUSEADDR` on a listening server vs. `SO_LINGER {on, 0}`?</strong></summary>
+
+`SO_REUSEADDR` lets a restarting server bind its listening port while old client connections are in `TIME_WAIT`. `SO_LINGER {on, 0}` aborts connections with `RST` on `close()`, discarding unsent data and bypassing `TIME_WAIT`.
+</details>
+
+<details>
+<summary><strong>6. Using Little's Law, how many pooled connections does a service need for `1,000 req/s` at `20 ms` average latency?</strong></summary>
+
+`L = λ × W = 1,000 req/s × 0.02 s = 20` active connections (size the pool to `~40–60` for `2–3×` burst headroom).
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -676,50 +759,34 @@ A half-close shuts one direction while the other stays open. `shutdown(fd, SHUT_
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-     TCP CLOSING, RST, TIME_WAIT & PORT EXHAUSTION: WHY IT RAN OUT OF PORTS — CHEAT SHEET
-====================================================================================================
-CLOSE SEQUENCE (per direction)
-  active  : ESTABLISHED -> FIN_WAIT_1 -> FIN_WAIT_2 -> TIME_WAIT (60 s) -> CLOSED
-  passive : ESTABLISHED -> CLOSE_WAIT (until APP calls close) -> LAST_ACK -> CLOSED
-  Segments: FIN, ACK, FIN, ACK  (often 3: second ACK+FIN merged).   RST = instant abort, no TIME_WAIT.
-
-WHO HOLDS WHAT
-  * TIME_WAIT  = active closer. Kernel timer. NORMAL.  Piles => too many short connections -> POOL.
-  * CLOSE_WAIT = passive closer. App must close().     Piles => CODE BUG (leak) -> fix close/defer.
-  * RST        = crash | idle timeout (LB/NAT) | closed port | close() with unread data.
-
-PORT MATH (client, per destination ip:port)
-  * Range 32768-60999 = 28,232 ports.     Max new conn/s = 28,232 / 60 = ~470/s.
-  * Occupancy L = lambda x 60.            Exhaust after t = 28,232 / lambda   (1,000/s -> 28 s)
-  * Widen to 1024-65000 -> ~1,066/s.      k destinations -> k x 470/s.
-  * Pool size = lambda x latency (Little) -> 1,000 req/s x 20 ms = 20 conns (x2-3 headroom).
-
-FIXES (best first)
-  1 Pool / keep-alive (singleton client, drain+close bodies)   3 net.ipv4.tcp_tw_reuse (timestamps)
-  2 Widen ip_local_port_range                                  4 More destination / source IPs
-  NEVER: tcp_tw_recycle (removed 4.12, broke NAT), SO_LINGER 0 as a "fix".
-
-TIMEOUT ALIGNMENT RULE
-  client idle timeout (45-50 s)  <  LB idle timeout (60 s)  <  server idle timeout (75-90 s)
-
-COMMANDS
-  ss -tan | awk 'NR>1{++s[$1]} END{for(k in s)print k,s[k]}'   | ss -tanp state close-wait
-  sysctl net.ipv4.ip_local_port_range net.ipv4.tcp_tw_reuse net.ipv4.tcp_fin_timeout
-
-ANTI-PATTERNS
-  x New HTTP client per request          x Not draining/closing response bodies
-  x "Turn off TIME_WAIT"                 x Client idle timeout longer than the load balancer's
-  x Treating every RST as an attack      x Capacity tests that ignore N-1 backend failover
-====================================================================================================
-```
+> [!cheatsheet] TCP Closing, RST, TIME_WAIT & Ports — Master Cheat Sheet
+> ### 1. Close Sequence & Socket States
+> - **Active Closer:** `ESTABLISHED → FIN_WAIT_1 → FIN_WAIT_2 → TIME_WAIT (60 s) → CLOSED`.
+> - **Passive Closer:** `ESTABLISHED → CLOSE_WAIT (until app close()) → LAST_ACK → CLOSED`.
+> - **TIME_WAIT:** Normal kernel timer on active closer; piles mean **too many short connections** (fix: pool).
+> - **CLOSE_WAIT:** Passive closer waiting on app `close()`; piles mean a **code leak** (fix: `defer`/drain bodies).
+> - **RST:** Instant abort with no `TIME_WAIT` (crash, LB idle timeout, closed port, or `close()` with unread data).
+>
+> ### 2. Ephemeral Port & Pool Math
+> - **Default Linux Pool:** `32,768–60,999 = 28,232` ports per `(client_ip, dst_ip, dst_port)`.
+> - **Max Churn:** `28,232 / 60 s ≈ 470 new conns/s` (`1,000/s` exhausts in `~28 s` → `EADDRNOTAVAIL`).
+> - **Pool Sizing (Little's Law):** `L = λ × latency` (`1,000 req/s × 20 ms = 20` conns + `2–3×` headroom).
+>
+> ### 3. Timeout Alignment & Commands
+> - **Idle Timeout Ladder:** `Client (45–50 s) < Load Balancer (60 s) < Server (75–90 s)`.
+> - **Inspect:** `ss -tan | awk 'NR>1{++s[$1]} END{for(k in s)print k,s[k]}'`, `ss -tanp state close-wait`, `sysctl net.ipv4.ip_local_port_range net.ipv4.tcp_tw_reuse`.
+>
+> ### 4. Production Teardown Checklist
+> - [ ] Use a singleton HTTP client with connection pooling and always drain + close response bodies
+> - [ ] Set client idle timeout shorter than load balancer and server idle timeouts
+> - [ ] Widen `ip_local_port_range` (`1024 65000`) and enable `tcp_tw_reuse = 1` if high churn is unavoidable
+> - [ ] Never use `SO_LINGER {on, 0}` as a port-exhaustion workaround
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every picture, the port arithmetic and the interview answers: [SD-N-011.pdf](https://backendroadmap.com/notes/system-design/SD-N-011.pdf).
+Download these notes as a printable PDF, with every picture, the port arithmetic and the interview answers: [SD-N-011.pdf](/notes/system-design/SD-N-011.pdf).
 
 ---
 

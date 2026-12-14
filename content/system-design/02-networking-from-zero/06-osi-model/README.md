@@ -1,14 +1,32 @@
 # Lesson 06: The OSI Model, Made Simple
 
-> **Prerequisites:** [Lesson 05: Protocols and Layers](../05-protocols-and-layers/README.md) ([Networking From Zero Overview](../README.md)).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend and infrastructure engineers decoding L2/L3/L4/L7 terminology, packet encapsulation headers, load balancer placement, and bottom-up network triage.  
-> **Free PDF Notes:** [Download SD-N-006.pdf](https://backendroadmap.com/notes/system-design/SD-N-006.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 6 of 30** · Prerequisites: [Lesson 05: Protocols and Layers](../05-protocols-and-layers/README.md) ([Track Overview](../README.md))
 
-> [!NOTE]
-> **In one line:** the OSI model splits networking into seven layers (physical, data link, network, transport, session, presentation and application); the real internet runs the four-layer TCP/IP model, and engineers use the OSI numbers as shorthand: a switch is layer 2, a router layer 3, and load balancers layer 4 or 7.
+> [!sixty]
+> 1. **The internet runs the 4-layer TCP/IP stack; OSI is a 7-layer vocabulary.** Engineers use OSI numbers (`L2`, `L3`, `L4`, `L7`) as shorthand to say *which header* a device reads and *where* encapsulation stops.
+> 2. **Know what lives at each layer.** **L1 Physical** = bits on copper/fiber/radio; **L2 Data Link** = MAC frames & switches (`ARP`); **L3 Network** = IP addresses & routers (`TTL`); **L4 Transport** = TCP/UDP ports; **L5–L7** = session, TLS/encoding, and HTTP/gRPC.
+> 3. **Every router hop swaps L2 frames while keeping L3/L4 intact.** Across 11 routers, a packet gets 12 different Ethernet/Wi-Fi frames (rewritten MACs) while the IP and TCP headers stay unchanged (except `TTL-1`).
+> 4. **L4 vs. L7 load balancers trade speed and TLS visibility for smart routing.** L4 (NLB/IPVS) forwards 5-tuples fast with TLS passthrough; L7 (ALB/Envoy/Nginx) terminates TLS to route by URL path, headers, or cookies.
+> 5. **L4 green does not mean L7 healthy.** A deadlocked app can still accept TCP handshakes on `:443` while returning HTTP `503`—always alert on L7 SLOs and use L1–L4 metrics for diagnosis.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-006.pdf](/notes/system-design/SD-N-006.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+In system design interviews and SEV-1 war rooms, engineers constantly say "L2 switch", "L3 router", "L4 NLB", and "L7 ALB"—this lesson pins down exactly what each number means on the wire.
+
+After this lecture you will be able to:
+- Map the 7 OSI layers (`1–7`) onto the 4-layer TCP/IP stack (`Link`, `Internet`, `Transport`, `Application`).
+- Trace how MAC addresses change at every router hop while IP addresses and TCP ports stay constant.
+- Choose between an L4 load balancer and an L7 load balancer based on TLS termination, routing needs, and connection math.
+- Triage incidents bottom-up (`ip -br link` → `ip neigh` → `ip route` → `nc -zv` → `curl -v`) without being fooled by green L4 health checks.
+
+> [!key]
+> The OSI model gives engineers a 7-layer shorthand (`L1`–`L7`) for the 4-layer TCP/IP internet: switches forward L2 MAC frames on one subnet, routers forward L3 IP packets across networks, L4 load balancers route TCP/UDP tuples, and L7 proxies terminate TLS to route HTTP.
+
+> [!NOTE]
 > **The Golden Rule of the OSI Model:** The OSI model splits networking into seven layers—physical, data link, network, transport, session, presentation, and application—while the real internet runs the four-layer TCP/IP stack. Engineers use OSI numbers as universal shorthand to identify *which header* a device reads, *where* encapsulation stops, and *which layer* to troubleshoot first from the bottom up: a switch works at layer 2, a router at layer 3, and load balancers at layer 4 or layer 7.
 
 ---
@@ -264,6 +282,12 @@ That single formula is the entire post-mortem below: a probe that cannot fail is
 | **Kernel socket state** (`ss -ltn` Recv-Q/Send-Q, `nstat`) | 3-4 | Accept-queue overflows, retransmits | Per-request business impact. |
 
 **Principle:** alert on the **highest layer your users touch** (synthetic L7 checks, SLO error budgets) and use lower-layer metrics for *diagnosis*, not for *declaring health*.
+
+> [!model]
+> Think of **L2 vs. L3** like **a relay race across cities**: the runner's baton (the L3 IP packet) has the final destination written on it and stays intact the whole race, while at every handoff (router hop) a new local sprinter (L2 MAC frame) carries it across just one block.
+
+> [!pitfall]
+> **Using L4 TCP health checks for an L7 HTTP service.** When an app's worker thread pool deadlocks, the OS kernel's accept queue can still complete TCP handshakes on port `443`. An L4 NLB marks all 24 pods `100% Healthy` while 100% of users get HTTP `503`. Always probe an L7 `/healthz` endpoint.
 
 ---
 
@@ -845,49 +869,93 @@ It first applies its **subnet mask**: if `198.51.100.10` is **off-subnet**, the 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Does the real internet run the 7-layer OSI model or the 4-layer TCP/IP model?**  
+> The real internet runs the **4-layer TCP/IP model** (`Link`, `Internet/Network`, `Transport`, `Application` per RFC 1122). Engineers use OSI's 7 layer numbers as shared shorthand—for example, L2 switch, L3 router, L4 load balancer, L7 API gateway—while Session (L5) and Presentation (L6, e.g., TLS/JSON) live inside application libraries.
+
+> [!interview]
+> **When a packet crosses 11 routers from your laptop to a cloud server, what changes at each hop and what stays the same?**  
+> At every router hop, the **L2 frame is rebuilt** with new source and destination **MAC addresses** for that single link, and the **L3 IP `TTL` decrements by 1**. The **L3 source/destination IP addresses** and **L4 TCP ports** stay identical end-to-end (unless a NAT device rewrites them).
+
+> [!interview]
+> **When should you pick an L4 load balancer over an L7 load balancer?**  
+> Choose **L4 (NLB / IPVS)** when you need ultra-low latency, end-to-end mTLS passthrough without terminating TLS at the proxy, or non-HTTP protocols (PostgreSQL, Kafka, MQTT). Choose **L7 (ALB / Envoy / Nginx)** when you need HTTP path/header routing, canary splits, WAF inspection, or automatic retries—accepting the CPU cost of TLS termination and two separate TCP connections per request.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OSI Model Quiz](/practice/quizzes/networking-osi-model/).
+
+<details>
+<summary><strong>1. Which OSI layers collapse into TCP/IP's 'Application' layer?</strong></summary>
+
+OSI Layers **5 (Session)**, **6 (Presentation — TLS encryption, JSON/Protobuf encoding)**, and **7 (Application — HTTP, DNS, gRPC)**.
+</details>
+
+<details>
+<summary><strong>2. On a home LAN, you ping `198.51.100.10` (off-subnet). What is the destination IP vs. destination MAC in the frame leaving your laptop?</strong></summary>
+
+Destination IP = `198.51.100.10` (the remote server); Destination MAC = your **default gateway router's** MAC address (resolved via ARP).
+</details>
+
+<details>
+<summary><strong>3. What does an IPv4 address of `169.254.x.x` on a host interface tell you during Layer 3 triage?</strong></summary>
+
+APIPA link-local fallback (`RFC 3927`): **DHCP failed** to assign an IP address, so the host cannot route off-subnet.
+</details>
+
+<details>
+<summary><strong>4. Why can an L4 Network Load Balancer report `100% Healthy Targets` while users receive `503 Service Unavailable`?</strong></summary>
+
+An L4 probe only checks whether the OS kernel completes a TCP handshake on the port; a deadlocked app can still accept TCP connections while failing every HTTP request at L7.
+</details>
+
+<details>
+<summary><strong>5. What is the total size of a standard Ethernet frame carrying a 1,500-byte IP packet (with no VLAN tag)?</strong></summary>
+
+`14 B` Ethernet header + `1,500 B` IP packet + `4 B` FCS = **`1,518 bytes`** (`1,522 B` with a 4-byte `802.1Q` VLAN tag).
+</details>
+
+<details>
+<summary><strong>6. Which protocol resolves a next-hop IPv4 address to its 48-bit MAC address on an Ethernet LAN?</strong></summary>
+
+**ARP** (Address Resolution Protocol), which broadcasts *"who has IP X?"* to `ff:ff:ff:ff:ff:ff` and caches the reply (`ip neigh`). (IPv6 uses Neighbor Discovery.)
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                          THE OSI MODEL, MADE SIMPLE — ONE-PAGE CHEAT SHEET
-====================================================================================================
-THE SEVEN LAYERS (Please Do Not Throw Sausage Pizza Away = 1..7)       TCP/IP MAP       BOX THAT LIVES HERE
-  7 Application   protocol your app speaks (HTTP, DNS, gRPC)           \                L7 LB, ingress, WAF, API gateway
-  6 Presentation  format / compression / ENCRYPTION (TLS's job)         > Application
-  5 Session       conversation state (usually inside the app)          /
-  4 Transport     ports; TCP: order + resend (TCP, UDP, QUIC)           Transport       L4 LB (NLB/IPVS), firewall, NAT
-  3 Network       IP addressing + routing, TTL                          Internet        Router, L3 switch
-  2 Data Link     frames, MAC addresses, ARP, VLAN                      \ Link           Switch, Wi-Fi AP
-  1 Physical      bits on copper / fibre / radio                        /
-
-NUMBERS
-  MAC = 48 bits (6 hex pairs) = 2^48 ~= 2.8 x 10^14       OUI = first 24 bits = vendor
-  Frame: 14 B hdr + up to 1,500 B packet + 4 B FCS = 1,518 B   (VLAN tag +4 -> 1,522 | min frame 64 B)
-  Per hop: NEW L2 frame, TTL-1, same IP + ports (unless NAT).  11 routers => 12 frames, same packet.
-  L7 LB FDs ~= client conns + (backends x pool size).  No pooling: 28,232 / 60 s ~= 470 new conn/s per backend.
-  Health-check eject time = interval x unhealthy_threshold   (L4 probe on a deadlocked app = never)
-
-L4 vs L7 LOAD BALANCER
-  L4: sees IP + port (5-tuple) | fast, cheap, TLS passthrough, DB/Kafka/MQTT, DSR | cannot read request
-  L7: terminates TLS, reads path/headers/cookies | routing, canary, WAF, retries | 2 conns/request, more CPU
-  Common pattern: NLB (L4) -> Envoy/NGINX fleet (L7) -> pods.   mTLS end-to-end => stay at L4.
-
-DEBUG BOTTOM-UP (first failing layer wins)
-  L1 ip -br link (LOWER_UP) -> L2 ip neigh -> L3 ip -br addr (169.254.x.x = DHCP failed), ip route, ping IP
-  -> DNS dig -> L4 nc -zv host port -> L7 curl -v / -w "%{http_code}"
-
-TRAPS
-  * "Internet runs OSI"  -> no, TCP/IP's 4 layers.     * "Layer 7 = the app" -> no, the app's PROTOCOL.
-  * L4 health check green != service healthy.           * NAT, VPN, QUIC, firewalls blur layers (by design).
-  * Alert on L7 SLOs (5xx, p99); use L1-L4 metrics to DIAGNOSE, not to declare health.
-====================================================================================================
-```
+> [!cheatsheet] The OSI Model — Master Cheat Sheet
+> ### 1. The 7 OSI Layers Mapped to TCP/IP
+> - **L7 Application** (HTTP, DNS, gRPC) / **L6 Presentation** (TLS, JSON) / **L5 Session** → **TCP/IP Application** (`L7 LB`, `WAF`, `API Gateway`)
+> - **L4 Transport** (TCP, UDP, QUIC — ports & reliability) → **TCP/IP Transport** (`L4 LB / NLB`, `firewall`, `NAT`)
+> - **L3 Network** (IP, TTL, routing) → **TCP/IP Internet** (`Router`, `L3 switch`)
+> - **L2 Data Link** (Frames, 48-bit MAC, ARP, VLAN) / **L1 Physical** (Bits on copper/fiber/radio) → **TCP/IP Link** (`Switch`, `Wi-Fi AP`)
+>
+> ### 2. Key Wire Numbers
+> - **MAC Address:** `48 bits` (6 hex pairs, first 24 bits = OUI vendor).
+> - **Ethernet Frame:** `14 B` header + `1,500 B` packet + `4 B` FCS = `1,518 B` (`1,522 B` with `802.1Q` VLAN).
+> - **Per Router Hop:** New L2 MAC frame, `TTL - 1`, same L3 IP + L4 ports (unless NAT).
+> - **Health-Check Eject Time:** `interval × unhealthy_threshold` (L4 probe on deadlocked app = $\infty$).
+>
+> ### 3. L4 vs. L7 Load Balancers
+> - **L4 (NLB / IPVS):** Sees 5-tuple; fast, TLS passthrough, supports DB/Kafka/mTLS; cannot read HTTP path.
+> - **L7 (ALB / Envoy / Nginx):** Terminates TLS; routes by path/header/cookie, canary, WAF; higher CPU + 2 connections/request.
+>
+> ### 4. Bottom-Up Triage Checklist
+> - [ ] **L1/L2:** `ip -br link` (`LOWER_UP`) and `ip neigh` (ARP table)
+> - [ ] **L3:** `ip -br addr` (watch for `169.254.x.x` DHCP failure), `ip route`, `ping <IP>`
+> - [ ] **L4/L7:** `dig` (DNS) → `nc -zv host port` (L4) → `curl -v` (L7 HTTP/TLS)
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every picture, the layer table and the interview answers: [SD-N-006.pdf](https://backendroadmap.com/notes/system-design/SD-N-006.pdf).
+Download these notes as a printable PDF, with every diagram, the layer table and the interview answers: [SD-N-006.pdf](/notes/system-design/SD-N-006.pdf).
 
 ## Sources
 

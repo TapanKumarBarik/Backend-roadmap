@@ -1,14 +1,33 @@
 # Lesson 14: Routing and NAT — How Packets Find Their Way, and Why Your Phone Shares One Public Address
 
-> **Prerequisites:** [Lesson 13: Subnets and CIDR](../13-subnets-and-cidr/README.md), [Lesson 03: IP Addresses](../03-ip-addresses/README.md), and [Networking From Zero Overview](../README.md) (Lesson 14 of 30).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend and cloud platform engineers debugging NAT Gateway `SNAT` port exhaustion (`conntrack` table limits), asymmetric routing drops across stateful firewalls, local ARP hops, and IPv4-to-IPv6 transitions.  
-> **Free PDF Notes:** [Download SD-N-014.pdf](https://backendroadmap.com/notes/system-design/SD-N-014.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 14 of 30** · Prerequisites: [Lesson 13: Subnets and CIDR](../13-subnets-and-cidr/README.md), [Lesson 03: IP Addresses](../03-ip-addresses/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** The IP finds the machine and the port finds the process; every TCP connection is a socket named by a unique 5-tuple, so one port can hold 100,000 connections; routers forward packets hop by hop by longest prefix match without changing the IP addresses; and NAT rewrites addresses and ports in a `conntrack` table so thousands of private hosts can share one public IP, within a per-destination port budget.
+> [!sixty]
+> 1. **Routers forward hop by hop without knowing the full path.** Each router runs Longest Prefix Match on the destination IP, decrements IP `TTL`, and swaps only the local-link **MAC** address via ARP—IP addresses stay untouched.
+> 2. **A 5-tuple names every connection, so server ports never run out.** One listening port (`443`) can hold `100,000+` connections; the real server ceilings are file descriptors (`ulimit -n`) and per-connection RAM.
+> 3. **SNAT/PAT shares one public IP via a stateful `conntrack` table.** Outbound packets from private `RFC 1918` hosts get rewritten to `(nat_ip, mapped_port)` so replies route back to the exact internal pod.
+> 4. **NAT port exhaustion hits per destination, not globally.** One NAT IP caps at `~55,000` concurrent flows (or `~458` new conn/s under `120 s` `TIME_WAIT`) to any single `(dst_ip, dst_port, proto)` tuple.
+> 5. **Asymmetric routing silently breaks stateful firewalls and NAT.** If outbound `SYN` leaves via Path A and `SYN-ACK` returns via Path B, `1 - 1/n` flows drop because Path B's `conntrack` has never seen the session.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-014.pdf](/notes/system-design/SD-N-014.pdf)
+
+## Roadmap
+
+When private cloud workloads talk to the internet or multi-homed routers split traffic, routing and NAT failures masquerade as mysterious application timeouts.
+
+After this lecture you will be able to:
+- Trace what changes at every hop (MAC, TTL, IP checksum) versus what stays fixed (source/destination IP) during routing.
+- Explain why server listening ports never exhaust while NAT gateways and clients hit a `55,000–64,000` port ceiling per destination.
+- Size NAT public IPs and `nf_conntrack_max` tables for high-concurrency workloads and connection churn.
+- Diagnose asymmetric routing drops across dual-homed gateways and `rp_filter` configurations.
+- Distinguish `SNAT`/`PAT`, `DNAT`, and stateful firewalling in IPv4 vs. IPv6 environments.
+
+> [!key]
+> Routing forwards packets hop by hop via Longest Prefix Match (`0.0.0.0/0` fallback) while swapping MACs per link; NAT rewrites IP/port tuples in a stateful `conntrack` table, introducing a per-destination port budget and strict symmetry requirements.
+
+> [!NOTE]
 > **The Golden Rule of Routing & NAT:** **Routing** forwards packets hop by hop using **Longest Prefix Match** (and `0.0.0.0/0` as the last-resort default gateway), leaving IP headers unchanged while swapping **MAC addresses via ARP** on every local link. **NAT (`SNAT` / `PAT` / `DNAT`)** sits at the network boundary rewriting IP and port tuples inside a stateful **`conntrack` table**, letting thousands of private `RFC 1918` devices share one public IP—at the cost of a **`55,000–64,000` port ceiling** per destination tuple and strict sensitivity to **asymmetric routing**.
 
 ---
@@ -57,6 +76,12 @@ flowchart TD
 ```
 
 *Figure 1. Hop-by-hop routing vs. NAT: Ethernet MAC addresses change on every physical hop (resolved via ARP), IP TTL decrements by `1` per router, and only the NAT Gateway mutates the source IP and port.*
+
+> [!model]
+> Think of **routing** as relay couriers handing off a sealed parcel (the **MAC** crate changes at every leg, while the **IP** address label stays untouched) and **PAT/NAT** as a campus front desk stamping an **extension number** (`conntrack` mapping) so replies find the right indoor room.
+
+> [!pitfall]
+> **Assuming NAT is a firewall or that server port `443` runs out at 65k connections.** Server listening ports scale to millions of 5-tuples (bounded by file descriptors and RAM); it is **outbound NAT gateways and clients** that exhaust `~55,000` ephemeral ports against a single `(dst_ip, dst_port, proto)` target.
 
 ### `SNAT`, `DNAT`, `PAT`, and the `conntrack` Port Limit
 
@@ -737,6 +762,64 @@ Compute $\lceil 140{,}000 / 55{,}000 \rceil = \mathbf{3}$ NAT public IPs minimum
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How can a single server listening on port `443` handle 100,000 concurrent connections?**  
+> Each `accept()` creates a new connected socket keyed by the 5-tuple `(proto, src_ip, src_port, dst_ip, dst_port)`. Because every client has a unique `(src_ip, src_port)`, port `443` never runs out—the real ceilings are file descriptors (`ulimit -n` / `LimitNOFILE`) and per-connection RAM (`~20 KB` to `100 KB`).
+
+> [!interview]
+> **Why do 400 Kubernetes pods behind one NAT Gateway fail to call a single SaaS API under load while other endpoints still work?**  
+> SNAT port exhaustion (`ErrorPortAllocation`). A single NAT public IP provides `~55,000` usable mapped ports *per unique destination `(dst_ip, dst_port, proto)`*. Once the 400 pods exceed `55,000` concurrent or `TIME_WAIT` flows to that SaaS IP:443, new connections fail while other targets still have their own `55,000`-port budget.
+
+> [!interview]
+> **What is asymmetric routing, and why does it break stateful firewalls and NAT?**  
+> Outbound packets leave through Gateway A (which records the `conntrack` entry on `SYN`), while return `SYN-ACK` packets arrive through Gateway B (which has no state for that flow and drops them). With `n` uncoordinated stateful devices, `1 - 1/n` of flows break unless you use symmetric ECMP hashing, state sync, or policy routing (`ip rule`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Routing and NAT Quiz](/practice/quizzes/networking-routing-and-nat/).
+
+<details>
+<summary><strong>1. Which packet fields change at a normal router hop (without NAT)?</strong></summary>
+
+The **source and destination MAC addresses** are rewritten for the next physical link, **IP TTL** decrements by `1`, and the IP header checksum is recomputed. Source and destination IPs remain unchanged.
+</details>
+
+<details>
+<summary><strong>2. When pod <code>10.0.1.5</code> calls external API <code>198.51.100.10</code>, which IP does it ARP for?</strong></summary>
+
+Its **default gateway (`10.0.1.1`)**—never `198.51.100.10`. ARP is a local L2 broadcast that never crosses routers.
+</details>
+
+<details>
+<summary><strong>3. What happens when Linux <code>nf_conntrack_count</code> reaches <code>nf_conntrack_max</code>?</strong></summary>
+
+Existing tracked flows continue working, while **new** connections are silently dropped with `nf_conntrack: table full, dropping packet`.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>SNAT</code> port exhaustion cap churn at <code>~458</code> new connections/sec per destination on a single NAT IP?</strong></summary>
+
+With `~55,000` usable ports and a `120 s` `TIME_WAIT` linger in `conntrack`, `55,000 / 120 ≈ 458` new short-lived connections per second exhaust the pool. HTTP/2 multiplexing or connection pooling solves this.
+</details>
+
+<details>
+<summary><strong>5. How does <code>DNAT</code> differ from <code>SNAT</code>?</strong></summary>
+
+`SNAT` rewrites the **source** IP/port on outbound traffic (private pods to internet); `DNAT` rewrites the **destination** IP/port on inbound traffic (public load balancer VIP to private backend pod).
+</details>
+
+<details>
+<summary><strong>6. Does IPv6 eliminate the need for firewalls when it eliminates NAT?</strong></summary>
+
+No. IPv6 gives every host a unique address so `conntrack` SNAT translation is unnecessary, but networks still deploy stateful or stateless firewalls to block unsolicited inbound connections.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -847,54 +930,36 @@ No on both counts. IPv6's `128`-bit space gives every host a globally unique add
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-          ROUTING & NAT: HOW PACKETS FIND THEIR WAY (AND WHY YOUR PHONE SHARES ONE PUBLIC IP)
-====================================================================================================
-WHO / WHAT
-  IP -> machine | port -> process (0-65,535) | socket = (proto, IP, port) = file descriptor
-  5-tuple = (proto, src IP, src port, dst IP, dst port) uniquely names a connection
-  Server: ONE listening socket; accept() makes one socket per client. Ports never run out SERVER-side.
-  100k WebSockets: fds ~200k (ulimit -n) | RAM = 100k x 20 KB = 2 GB (100 KB -> 10 GB)
-
-ROUTING
-  Longest Prefix Match: most specific wins (/24 > /16 > /0), table order irrelevant. 0.0.0.0/0 = default.
-  Per hop: IP src/dst UNCHANGED | TTL - 1 | MAC rewritten (ARP for NEXT HOP only, never the far server)
-  No router knows the full path. traceroute = probes with TTL 1,2,3...
-  Light in fiber = 5 us/km (Mumbai<->Frankfurt >= ~66 ms RTT).
-
-NAT
-  SNAT/PAT : rewrite src IP(+port), outbound, stateful conntrack      DNAT : rewrite dst IP/port, inbound
-  Budget   : flows to ONE (dst_ip,dst_port,proto) <= N_natIPs x ~55,000 (AWS) / ~64,000 (Linux)
-  IPs need = ceil( peak_flows / (55,000 x 0.7) )     72k flows -> 2 IPs | 140k -> 4 IPs
-  Churn    : 55,000 / 120 s conntrack TIME_WAIT ~ 458 new conn/s per dst per NAT IP
-  conntrack: ~320 B per entry; nf_conntrack_max 262,144 ~ 84 MB; full table => NEW flows dropped
-
-ASYMMETRIC ROUTING
-  forward via A, return via B (stateful, no shared state) -> return dropped. Broken flows = 1 - 1/n.
-  Fix: symmetric hashing, state sync, active/standby, ip rule policy routing, rp_filter awareness.
-
-TRIAGE
-  timeouts to ONE external endpoint under load ... ErrorPortAllocation -> more NAT IPs, HTTP/2, pooling
-  random drops on a busy node ................... dmesg conntrack: table full -> raise max + hashsize
-  SYN in, SYN-ACK out, client hangs .............. asymmetric path -> ip route get; ip rule
-  private subnet can't reach internet ........... app route 0/0 -> NAT; NAT subnet 0/0 -> IGW; EIP; NACL/SG
-
-COMMANDS
-  ip route get 1.1.1.1 | ip neigh show | sysctl net.netfilter.nf_conntrack_{count,max} | conntrack -S
-  mtr -rwz <host> | tcpdump -ni any host <ip> | ss -s
-
-ANTI-PATTERNS
-  x one NAT IP for 500+ pods hitting one SaaS   x default 1,024 fd limit on a connection-heavy server
-  x dual-homing without policy routing           x treating NAT as a firewall      x per-request new connections
-====================================================================================================
-```
+> [!cheatsheet] Routing and NAT — Master Cheat Sheet
+> ### 1. Sockets & Concurrency Limits
+> - **5-tuple:** `(proto, src_ip, src_port, dst_ip, dst_port)` uniquely identifies every connection.
+> - **Server capacity:** One listening socket (`443`) scales to `100,000+` connections; raise `ulimit -n` / `LimitNOFILE` (`~2x` connections) and budget `~20 KB–100 KB` RAM per socket.
+>
+> ### 2. Hop-by-Hop Routing & ARP
+> - **Per hop:** Source/Dest IP stay **unchanged**; `TTL` decrements by `1`; **MAC** is rewritten via ARP for the **next hop** only.
+> - **Longest Prefix Match:** Most specific matching CIDR wins (`/24 > /16 > /0`); `0.0.0.0/0` is the default gateway.
+> - **Latency floor:** Light in fiber travels at `~5 us/km` (`Mumbai <-> Frankfurt >= 66 ms` RTT).
+>
+> ### 3. NAT, PAT & `conntrack` Budgets
+> - **`SNAT`/`PAT`:** Rewrites outbound `src_ip:port`; **`DNAT`:** Rewrites inbound `dst_ip:port`.
+> - **Per-destination budget:** $F_{\max} = N_{\text{NAT IPs}} \times 55{,}000$ (AWS) or $64{,}000$ (Linux); size IPs as $\lceil F_{\text{peak}} / (55{,}000 \times 0.7) \rceil$.
+> - **Churn & RAM:** `55,000 / 120 s TIME_WAIT ≈ 458` new conn/s; each `conntrack` entry uses `~320 B` RAM.
+>
+> ### 4. Asymmetric Routing & Triage
+> - **Asymmetry:** Forward via A, return via B breaks $1 - 1/n$ flows on stateful firewalls/NATs.
+> - **Triage:** `ErrorPortAllocation` -> add NAT IPs or HTTP/2 pooling; `table full` -> raise `nf_conntrack_max`; `SYN-ACK` hangs -> check `ip rule` / `rp_filter` / symmetry.
+>
+> ### 5. Verification Checklist
+> - [ ] Verify `ip route get <dest>` and `ip neigh show` for next-hop and ARP health
+> - [ ] Monitor `ErrorPortAllocation`, `ActiveConnectionCount` (`< 70%`), and `nf_conntrack_count / max` (`< 60%`)
+> - [ ] Enforce connection pooling or HTTP/2 multiplexing for high-fanout external APIs
+> - [ ] Ensure symmetric routing (`ip rule` or active/standby) on multi-homed gateways
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the hop-by-hop diagrams, NAT sizing formulas, and interview answers: [SD-N-014.pdf](https://backendroadmap.com/notes/system-design/SD-N-014.pdf).
+Download these notes as a printable PDF, with the hop-by-hop diagrams, NAT sizing formulas, and interview answers: [SD-N-014.pdf](/notes/system-design/SD-N-014.pdf).
 
 ---
 

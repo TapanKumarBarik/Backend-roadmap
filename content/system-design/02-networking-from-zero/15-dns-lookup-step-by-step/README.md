@@ -1,14 +1,33 @@
 # Lesson 15: DNS Part 1 — The Phone Book of the Internet, One Lookup Step by Step
 
-> **Prerequisites:** [Lesson 12: UDP vs TCP](../12-udp-vs-tcp/README.md), [Lesson 14: Routing and NAT](../14-routing-and-nat/README.md), and [Networking From Zero Overview](../README.md) (Lesson 15 of 30).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend and Kubernetes platform engineers tracing cold DNS resolution, eliminating CoreDNS `ndots:5` query amplification storms, fixing UDP-to-TCP fallback (`TC=1`) firewall drops, and evaluating `EDNS0`, `DoT`, and `DoH`.  
-> **Free PDF Notes:** [Download SD-N-015.pdf](https://backendroadmap.com/notes/system-design/SD-N-015.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 15 of 30** · Prerequisites: [Lesson 12: UDP vs TCP](../12-udp-vs-tcp/README.md), [Lesson 14: Routing and NAT](../14-routing-and-nat/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Your machine asks a recursive resolver once; on a cache miss the resolver walks root → TLD → authoritative (using glue records to avoid circular lookups), caches every answer for its TTL, and falls back from UDP to TCP port 53 when a reply is truncated, so lower the TTL a full old-TTL before a migration, and in Kubernetes beware that `ndots:5` can multiply external lookups by up to eight.
+> [!sixty]
+> 1. **Your stub resolver asks once; the recursive resolver walks the tree.** On a cache miss, `1.1.1.1`, `8.8.8.8`, or `CoreDNS` queries Root (`.`) -> TLD (`.com`) -> Authoritative NS iteratively and caches the answer for its `TTL`.
+> 2. **Glue records break circular nameserver loops.** When `example.com` hosts its own `ns1.example.com`, the parent `.com` TLD attaches the `A`/`AAAA` IP in the `ADDITIONAL` section so resolution doesn't deadlock.
+> 3. **DNS defaults to UDP `53` (`1,232` B with `EDNS0`), but falls back to TCP `53`.** Large `DNSSEC` or `TXT` replies set `TC=1` (Truncated); firewalls that permit `UDP 53` but drop `TCP 53` cause silent 5-second hangs.
+> 4. **Kubernetes `ndots:5` amplifies external lookups by `6–8x`.** Names with fewer than 5 dots (like `api.stripe.com`) probe every cluster search suffix (`A` + `AAAA`) before querying the real external domain.
+> 5. **`5 s` DNS stalls in Kubernetes often mean UDP `conntrack` races.** Parallel `A` + `AAAA` queries on one socket can drop a packet, triggering glibc's `5 s` retry timeout; `NodeLocal DNSCache` eliminates both the hop and the race.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-015.pdf](/notes/system-design/SD-N-015.pdf)
+
+## Roadmap
+
+DNS is a hidden tier-0 dependency on every network call: a slow lookup, blocked `TCP 53` fallback, or misconfigured `ndots` setting can saturate CoreDNS even when every backend service is healthy.
+
+After this lecture you will be able to:
+- Trace a cold hostname lookup across `/etc/hosts`, the OS stub resolver, recursive resolver, Root, TLD (with glue records), and the authoritative nameserver.
+- Distinguish recursive queries (`RD=1`) from iterative referrals, and explain when `TC=1` forces a retry over `TCP 53`.
+- Compare classic `512 B` UDP DNS, `EDNS0` (`1,232 B`), `DoT` (`TCP 853`), and `DoH` (`443`).
+- Calculate and eliminate Kubernetes `ndots:5` query amplification (`2 * (S + 1)`).
+- Diagnose `5 s` glibc resolver timeouts caused by UDP `conntrack` insert races or blocked `TCP 53`.
+
+> [!key]
+> A cold DNS lookup pairs one recursive query from your stub resolver (`RD=1`) with iterative referrals down Root -> TLD (+ glue) -> Authoritative NS, using UDP `53` for speed and TCP `53` whenever `TC=1` fires.
+
+> [!NOTE]
 > **The Golden Rule of DNS Resolution:** Every cold hostname lookup is a two-stage relay: your local **stub resolver** checks `/etc/hosts` and sends one **recursive query** (`RD=1`) to a **Recursive Resolver** (`1.1.1.1`, `8.8.8.8`, or `CoreDNS`), which walks **iterative referrals** down **Root (`.`) -> TLD (`.com`) -> Authoritative NS** using **glue records** to avoid chicken-and-egg loops. DNS uses **UDP port `53`** for single-packet speed (`512` B classic, `1,232` B with **`EDNS0`**), switches to **TCP port `53`** whenever the **`TC=1`** truncation bit fires—and inside Kubernetes, default **`ndots:5`** amplifies every external lookup by **`4–8x`** unless you configure trailing dots or lower `ndots`!
 
 ---
@@ -68,6 +87,12 @@ sequenceDiagram
 ```
 
 *Figure 1. Cold DNS lookup end-to-end: the client sends one recursive query (`RD=1`), while the recursive resolver walks three iterative hops from Root `.` to `.com` (using glue IPs) to the authoritative server.*
+
+> [!model]
+> Think of the **stub resolver** as you asking a personal assistant (*"get me Stripe's number"* — **recursive**), and the **recursive resolver** as that assistant calling the switchboard, then `.com`, then Stripe's front desk (*"who do I ask next?"* — **iterative**).
+
+> [!pitfall]
+> **Opening `UDP 53` in firewalls while forgetting `TCP 53`, or leaving `ndots:5` on external-heavy pods.** Blocking `TCP 53` silently hangs `DNSSEC` and large `TXT` responses when `TC=1` triggers, while `ndots:5` turns every `api.stripe.com` lookup into `8` CoreDNS queries.
 
 ### `UDP 53` vs. `TCP 53` Fallback (`TC=1`), `EDNS0`, and `DoT`/`DoH`
 
@@ -723,6 +748,64 @@ No—it succeeded as an **iterative referral**! TLD servers disable recursion (`
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Trace a cold DNS lookup for `api.example.com` from a Linux container.**  
+> `getaddrinfo()` checks `/etc/hosts` and local caches; the stub resolver applies `search`/`ndots` and sends a recursive query (`RD=1`) to the configured recursive resolver (`1.1.1.1` or `CoreDNS`). On a cache miss, the recursive resolver iteratively queries Root (`.`) -> `.com` TLD (receiving `NS` + glue `A` records) -> `example.com`'s authoritative nameserver, caches the answer for its `TTL`, and returns the IP.
+
+> [!interview]
+> **Why does DNS use UDP `53` by default, and when must it fall back to TCP `53`?**  
+> UDP gives a single-round-trip lookup with zero handshake or `TIME_WAIT` socket overhead. DNS switches to `TCP 53` whenever a response exceeds the negotiated UDP buffer (`512 B` classic or `1,232 B` `EDNS0`) and sets the `TC=1` (Truncated) flag—common with `DNSSEC` or large `TXT` records—as well as for zone transfers (`AXFR`/`IXFR`).
+
+> [!interview]
+> **Why do Kubernetes pods with `ndots:5` hammer CoreDNS when calling external APIs, and how do you fix it?**  
+> Because `api.stripe.com` has only 2 dots (`< 5`), the stub resolver appends all 3 cluster search suffixes (`A` + `AAAA` each) before trying the bare domain, turning 1 lookup into `8` queries (`6` `NXDOMAIN`s). Fix it by setting `ndots:2` in `dnsConfig`, using trailing dots (`api.stripe.com.`), or deploying `NodeLocal DNSCache`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DNS Lookup Step by Step Quiz](/practice/quizzes/networking-dns-lookup-step-by-step/).
+
+<details>
+<summary><strong>1. What is the difference between a recursive query and an iterative query?</strong></summary>
+
+In a **recursive query** (`RD=1`, stub -> resolver), the client asks the resolver to return the final answer or error. In an **iterative query** (resolver -> Root/TLD/Auth), the server returns either the answer or a referral to the next nameserver down the tree.
+</details>
+
+<details>
+<summary><strong>2. When is a glue record mandatory?</strong></summary>
+
+When a domain's authoritative nameserver is inside the zone it serves (e.g., `ns1.example.com` serving `example.com`). The parent `.com` TLD includes the `A`/`AAAA` IP in the `ADDITIONAL` section to prevent a circular lookup deadlock.
+</details>
+
+<details>
+<summary><strong>3. What does the <code>TC=1</code> header bit tell a DNS resolver?</strong></summary>
+
+The UDP response was **truncated** because it exceeded the `512 B` or `EDNS0` (`1,232 B`) UDP limit; the resolver must immediately retry the query over **TCP port `53`**.
+</details>
+
+<details>
+<summary><strong>4. How do <code>DoT</code> and <code>DoH</code> differ?</strong></summary>
+
+**DoT** wraps DNS in TLS on dedicated **TCP port `853`** (easy for network admins to monitor/block); **DoH** encapsulates DNS inside **HTTPS on port `443`**, blending with regular web traffic over HTTP/2 and HTTP/3.
+</details>
+
+<details>
+<summary><strong>5. With 3 search suffixes and <code>ndots:5</code>, how many DNS queries does a dual-stack pod send for <code>api.stripe.com</code>?</strong></summary>
+
+**8 queries**: `A` and `AAAA` for each of the 3 search suffixes (`6` `NXDOMAIN`s) plus `A` and `AAAA` for the absolute `api.stripe.com.` (`2` queries).
+</details>
+
+<details>
+<summary><strong>6. Why do Kubernetes DNS lookups sometimes stall for exactly 5 seconds?</strong></summary>
+
+`5 s` is glibc's default resolver `timeout`. Parallel `A` and `AAAA` UDP queries from the same socket can hit a `conntrack` insert race and drop one packet; `NodeLocal DNSCache` or `single-request-reopen` resolves it.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -833,56 +916,32 @@ Load and cost scale as `~1/T`: a `10 s` TTL means `8,640` refills per resolver p
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-              DNS PART 1: THE PHONE BOOK OF THE INTERNET, ONE LOOKUP STEP BY STEP — CHEAT SHEET
-====================================================================================================
-LOOKUP LADDER (cold)
-  app -> /etc/hosts + cache -> stub (RD=1, UDP 53) -> RECURSIVE resolver -> Root(.) -> TLD(.com) -> AUTH NS
-  Root/TLD = referrals only (+GLUE). Authoritative = source of truth (A/AAAA + TTL). Resolver caches by TTL.
-  Warm: answer cached 0 RTT | NS cached 1 RTT | cold 3 RTT (60-200 ms).   Root/TLD NS cached ~48 h.
-
-ROLES
-  stub = tiny client | recursive = does the walk + caches | iterative = "ask them next" | authoritative = truth
-  recursive query (RD=1): stub -> resolver | iterative: resolver -> root/TLD/auth.
-
-RECORDS
-  A v4 | AAAA v6 | CNAME alias (NOT at apex; not an HTTP redirect) | NS delegation | MX mail (prio)
-  TXT SPF/DKIM/verification | SOA zone meta + NEGATIVE-cache TTL.   Apex alias: ALIAS/ANAME/Route53 alias.
-  GLUE = A/AAAA from parent for in-zone nameservers (ns1.example.com for example.com). Mandatory then.
-
-TRANSPORT
-  UDP 53: 512 B classic | EDNS0 1,232 B (Flag Day 2020; avoids fragmentation)
-  TC=1 -> retry TCP 53 (also AXFR, DNSSEC, big TXT). ALLOW BOTH UDP/53 AND TCP/53.
-  DoT = TLS on TCP 853 (easy to block/inspect) | DoH = HTTPS on 443 (blends with web traffic)
-
-TTL MATH
-  TTL = cache lifetime (seconds), NOT IP hop TTL.   Auth refills / resolver / name / day ~ 86,400 / T
-  Stale fraction after switch: S(t) = max(0, 1 - t/T_old)    TTL 3600 switched at t0: up to 1 h stale
-  MIGRATION: lower TTL >= 1 old TTL EARLY (24-48 h) -> switch -> keep old backend hours/days -> raise TTL
-  Negative cache: SOA minimum (use ~300 s).  Test with: dig @ns1.example.com api.example.com
-
-KUBERNETES ndots
-  Queries = 2 x (S+1) if dots < ndots (external) else 2.   api.stripe.com, S=3, ndots:5 -> 8 (6 wasted)
-  Fix: ndots:2 | trailing dot | NodeLocal DNSCache | pooling.   resolv.conf default: timeout 5s, attempts 2
-  Exactly-5-seconds stalls: dropped UDP + retry (conntrack race) -> NodeLocal DNSCache, newer kernel, use-vc
-
-DIAGNOSE
-  dig +trace example.com | dig @1.1.1.1 name +bufsize=512 +dnssec | dig +norecurse @tld name
-  coredns metrics: rcode mix (NXDOMAIN%), request_duration p99, cache hits, tcp share, forward health
-
-ANTI-PATTERNS
-  x lowering TTL at the moment of the change      x killing the old server immediately after the switch
-  x blocking TCP 53 egress                         x ndots:5 left on high-QPS external callers
-  x testing from your laptop's cache               x CNAME at the apex / treating CNAME as a redirect
-====================================================================================================
-```
+> [!cheatsheet] DNS Lookup Step by Step — Master Cheat Sheet
+> ### 1. Cold Lookup Ladder & Roles
+> - **Path:** App -> `/etc/hosts` + OS cache -> Stub (`RD=1`, UDP `53`) -> **Recursive Resolver** -> Root (`.`) -> TLD (`.com`) + **Glue** -> **Authoritative NS**.
+> - **Latency:** Cache hit `1–5 ms` (`0` tree RTTs); NS cached `15–60 ms` (`1` RTT); fully cold `60–200 ms` (`3` RTTs).
+> - **Glue record:** Parent TLD supplies `A`/`AAAA` for in-zone nameservers (`ns1.example.com`) to break circular dependencies.
+>
+> ### 2. Transport, `EDNS0`, `TC=1` & Encryption
+> - **UDP `53`:** `512 B` classic; **`1,232 B`** with `EDNS0` (DNS Flag Day 2020) to avoid IP fragmentation.
+> - **TCP `53`:** Triggered by **`TC=1`** (truncated `DNSSEC`/`TXT` replies) and `AXFR` zone transfers—always allow both UDP and TCP `53`.
+> - **Encrypted DNS:** **`DoT`** = TLS on `TCP 853`; **`DoH`** = HTTPS (`application/dns-message`) on `443`.
+>
+> ### 3. Kubernetes `ndots:5` & `5 s` Timeouts
+> - **Amplification:** `Q = 2 * (S + 1)` when `dots < ndots`; `api.stripe.com` (`2` dots, `S = 3`, `ndots:5`) triggers `8` queries (`6` `NXDOMAIN`s).
+> - **`5 s` stalls:** glibc `timeout:5, attempts:2` retrying after a UDP `conntrack` insert race or saturated CoreDNS.
+>
+> ### 4. Diagnostics & Hardening Checklist
+> - [ ] Allow both `UDP 53` and `TCP 53` egress in firewalls, security groups, and `NetworkPolicy`
+> - [ ] Set `ndots:2` (or use trailing dots / `NodeLocal DNSCache`) on external-API-heavy Kubernetes pods
+> - [ ] Keep `SOA` negative-cache `TTL` low (`~300 s`) and test truth directly with `dig @ns1.example.com`
+> - [ ] Use `dig +trace` and `dig +dnssec +bufsize=512` to verify referrals and `TC=1` TCP fallback
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the full iterative walkthrough, `ndots` math, and interview answers: [SD-N-015.pdf](https://backendroadmap.com/notes/system-design/SD-N-015.pdf).
+Download these notes as a printable PDF, with the full iterative walkthrough, `ndots` math, and interview answers: [SD-N-015.pdf](/notes/system-design/SD-N-015.pdf).
 
 ---
 

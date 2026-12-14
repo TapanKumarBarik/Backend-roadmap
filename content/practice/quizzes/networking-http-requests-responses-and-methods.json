@@ -1,0 +1,213 @@
+{
+  "title": "HTTP requests, responses, and methods",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/18-http-requests-responses-and-methods/README.md",
+  "description": "HTTP/1.1 wire framing, Host header, Content-Length vs chunked encoding, CL.TE request smuggling, safe/idempotent methods, and Idempotency-Key.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What byte sequence marks the end of HTTP/1.1 headers and the start of the optional message body?",
+      "options": [
+        { "id": "a", "text": "A single newline (\\n)" },
+        { "id": "b", "text": "A double CRLF (\\r\\n\\r\\n)" },
+        { "id": "c", "text": "0\\r\\n\\r\\n" },
+        { "id": "d", "text": "A null byte (\\0)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each header line ends with CRLF (\\r\\n), and an empty line (\\r\\n\\r\\n) separates headers from the body."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is the Host header mandatory in HTTP/1.1 (RFC 9112)?",
+      "options": [
+        { "id": "a", "text": "It tells the server which virtual domain is being requested when one IP serves multiple sites" },
+        { "id": "b", "text": "It encrypts the request body" },
+        { "id": "c", "text": "It replaces the TCP port number" },
+        { "id": "d", "text": "It specifies the Content-Length" }
+      ],
+      "answer": ["a"],
+      "explanation": "The HTTP/1.1 request-line only contains the path, so Host identifies the target domain; missing or duplicate Host headers must return 400 Bad Request."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Transfer-Encoding: chunked signal the end of a streamed HTTP/1.1 body?",
+      "options": [
+        { "id": "a", "text": "By closing the TCP socket immediately" },
+        { "id": "b", "text": "With a zero-length terminating chunk: 0\\r\\n\\r\\n" },
+        { "id": "c", "text": "By sending Content-Length: 0 at the end" },
+        { "id": "d", "text": "With an HTTP 204 header" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each chunk is prefixed with its hex byte length; a chunk size of 0 followed by \\r\\n\\r\\n terminates the body."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What causes CL.TE HTTP request smuggling between a reverse proxy and an origin server?",
+      "options": [
+        { "id": "a", "text": "The proxy frames the request using Content-Length while the origin frames it using Transfer-Encoding: chunked on a shared keep-alive socket" },
+        { "id": "b", "text": "The client uses HTTP/2 instead of HTTP/1.1" },
+        { "id": "c", "text": "The origin returns 304 Not Modified" },
+        { "id": "d", "text": "The proxy strips the User-Agent header" }
+      ],
+      "answer": ["a"],
+      "explanation": "When proxy and origin disagree on message boundaries, leftover bytes after the origin's 0\\r\\n\\r\\n remain buffered and prepend to the next victim's request."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the correct defense when an HTTP/1.1 request contains both Content-Length and Transfer-Encoding headers?",
+      "options": [
+        { "id": "a", "text": "Trust Content-Length and forward both headers" },
+        { "id": "b", "text": "Reject the request immediately with 400 Bad Request and close the connection" },
+        { "id": "c", "text": "Trust Transfer-Encoding and ignore Content-Length" },
+        { "id": "d", "text": "Return 302 Found" }
+      ],
+      "answer": ["b"],
+      "explanation": "RFC 9112 forbids forwarding ambiguous CL+TE framing; reject with 400 Bad Request, close the socket, and prefer HTTP/2 to origins."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which set of HTTP methods are defined as 'safe' (read-only, no server state mutation)?",
+      "options": [
+        { "id": "a", "text": "GET, HEAD, OPTIONS" },
+        { "id": "b", "text": "GET, PUT, DELETE" },
+        { "id": "c", "text": "POST, PUT, PATCH" },
+        { "id": "d", "text": "HEAD, POST, OPTIONS" }
+      ],
+      "answer": ["a"],
+      "explanation": "GET, HEAD, and OPTIONS are safe methods; crawlers, prefetchers, and caches can invoke them without causing state changes."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "DELETE /orders/42 is still idempotent even if the first call returns 200 OK and a retried call returns 404 Not Found.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Idempotency (RFC 9110) is defined by the final server state (order 42 does not exist), not by receiving identical HTTP status codes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is a state-changing action behind a GET endpoint (e.g., GET /approve?tx=9) dangerous?",
+      "options": [
+        { "id": "a", "text": "GET requests cannot carry query parameters" },
+        { "id": "b", "text": "Link-preview bots, email scanners, browser prefetch, and retry middleware all assume GET is safe and may call it automatically" },
+        { "id": "c", "text": "GET requests bypass TCP handshakes" },
+        { "id": "d", "text": "GET responses cannot return JSON" }
+      ],
+      "answer": ["b"],
+      "explanation": "Automated tools freely prefetch and retry GET URLs, triggering unintended mutations and leaking sensitive URLs in logs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is blind automatic retrying of a timed-out POST /v1/charges request unsafe?",
+      "options": [
+        { "id": "a", "text": "POST is neither safe nor idempotent; if the server committed the charge before the response was lost, retrying creates a duplicate charge" },
+        { "id": "b", "text": "POST requests cannot traverse NAT gateways" },
+        { "id": "c", "text": "HTTP/1.1 forbids retrying POST even with an Idempotency-Key" },
+        { "id": "d", "text": "POST always uses Transfer-Encoding: chunked" }
+      ],
+      "answer": ["a"],
+      "explanation": "A timeout does not tell the client whether the server committed the mutation; without an Idempotency-Key, retrying POST duplicates the side effect."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Idempotency-Key middleware, what should the server return when a retry arrives with the SAME key and SAME payload hash after the first call succeeded?",
+      "options": [
+        { "id": "a", "text": "Execute the charge a second time" },
+        { "id": "b", "text": "Replay the cached 201 Created response without re-executing the side effect" },
+        { "id": "c", "text": "Return 502 Bad Gateway" },
+        { "id": "d", "text": "Return 404 Not Found" }
+      ],
+      "answer": ["b"],
+      "explanation": "The server replays the persisted status and body from the original execution so the client receives the exact outcome safely."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should Idempotency-Key middleware return if a client reuses an existing key with a DIFFERENT request body?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "422 Unprocessable Content (or 400)" },
+        { "id": "c", "text": "304 Not Modified" },
+        { "id": "d", "text": "503 Service Unavailable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Comparing the stored request payload hash catches client bugs that accidentally reuse a key for a different operation, returning 422."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should Idempotency-Key middleware return if a retry arrives while the first request with that key is STILL executing?",
+      "options": [
+        { "id": "a", "text": "409 Conflict (or wait on the lock)" },
+        { "id": "b", "text": "201 Created immediately" },
+        { "id": "c", "text": "301 Moved Permanently" },
+        { "id": "d", "text": "412 Precondition Failed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic key claiming (INSERT ... ON CONFLICT or SET NX) prevents concurrent duplicate execution and returns 409 Conflict while in flight."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Every PATCH request is guaranteed by the HTTP specification to be idempotent.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Relative PATCH operations like {\"op\": \"increment\", \"balance\": 50} are not idempotent unless protected by If-Match or an Idempotency-Key."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why must the Idempotency-Key response record be persisted in the SAME database transaction as the payment/business mutation?",
+      "options": [
+        { "id": "a", "text": "To compress the JSON response" },
+        { "id": "b", "text": "Otherwise a crash between committing the payment and saving the idempotency record leaves a window for duplicate execution" },
+        { "id": "c", "text": "To bypass the Host header requirement" },
+        { "id": "d", "text": "To disable chunked encoding" }
+      ],
+      "answer": ["b"],
+      "explanation": "Atomic persistence in the same transaction guarantees either both the mutation and idempotency record commit, or neither does."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If 3 stacked network layers (client -> gateway -> service) each perform 2 retries (1 + 2 = 3 attempts per layer), what is the worst-case request amplification?",
+      "options": [
+        { "id": "a", "text": "3x" },
+        { "id": "b", "text": "6x" },
+        { "id": "c", "text": "9x" },
+        { "id": "d", "text": "27x (3^3)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Layered retries multiply as (1 + k)^layers = 3^3 = 27x, turning transient slowdowns into cascading outages."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do ETag and If-None-Match cut mobile bandwidth for a 2 MB catalog that rarely changes?",
+      "options": [
+        { "id": "a", "text": "The server returns 304 Not Modified with no body (~300 B) when the ETag still matches" },
+        { "id": "b", "text": "The server switches to UDP port 53" },
+        { "id": "c", "text": "The client skips DNS resolution" },
+        { "id": "d", "text": "The proxy strips Content-Length" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conditional GET with If-None-Match lets the server return a tiny 304 Not Modified response without resending the 2 MB payload."
+    }
+  ]
+}

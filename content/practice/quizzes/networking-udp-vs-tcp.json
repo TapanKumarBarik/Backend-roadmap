@@ -1,0 +1,213 @@
+{
+  "title": "UDP vs TCP: When Speed Beats Reliability",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/12-udp-vs-tcp/README.md",
+  "description": "UDP 8-byte datagrams vs TCP byte streams, head-of-line blocking, QUIC/HTTP/3, Path MTU and IP fragmentation, NAT pinhole keepalives, and amplification defense.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How large is the UDP header, and what fields does it contain?",
+      "options": [
+        { "id": "a", "text": "8 bytes: Source Port, Destination Port, Length, and Checksum" },
+        { "id": "b", "text": "20 bytes: Sequence Number, ACK Number, Window, and Flags" },
+        { "id": "c", "text": "4 bytes: Source IP and Destination IP" },
+        { "id": "d", "text": "64 bytes: TLS keys and MSS options" }
+      ],
+      "answer": ["a"],
+      "explanation": "UDP's minimal 8-byte header has four 16-bit fields and no connection state, sequence numbers, or ACKs."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "UDP automatically gives applications higher raw network bandwidth (Mbps) than TCP on the same physical link.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Wire speed is identical. UDP is faster to start (0-RTT setup) and avoids retransmission stalls on loss, not higher in raw bandwidth."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when two 100-byte write() / sendto() calls are made on TCP vs. UDP?",
+      "options": [
+        { "id": "a", "text": "TCP may merge them into a single 200-byte read(); UDP preserves message boundaries so each recvfrom() returns one 100-byte datagram" },
+        { "id": "b", "text": "UDP merges them into 200 bytes; TCP always preserves 100-byte boundaries" },
+        { "id": "c", "text": "Both protocols pad every write to 1,500 bytes" },
+        { "id": "d", "text": "TCP drops the second 100-byte write" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP is an unframed byte stream; UDP is datagram-oriented and preserves message boundaries."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do VoIP, WebRTC, and fast-paced multiplayer games prefer UDP over TCP?",
+      "options": [
+        { "id": "a", "text": "Late retransmitted data is worse than an isolated lost packet; TCP's reliable ordering stalls newer frames behind a missing packet" },
+        { "id": "b", "text": "UDP encrypts audio frames automatically in the kernel" },
+        { "id": "c", "text": "TCP cannot run on port numbers above 1024" },
+        { "id": "d", "text": "UDP guarantees zero packet loss on Wi-Fi" }
+      ],
+      "answer": ["a"],
+      "explanation": "In real-time media, waiting 200 ms to retransmit an old 20 ms audio frame ruins live playback."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is TCP head-of-line (HoL) blocking in HTTP/2?",
+      "options": [
+        { "id": "a", "text": "One lost TCP packet pauses delivery of all subsequent packets in the kernel receive buffer, stalling every multiplexed HTTP/2 stream on that connection" },
+        { "id": "b", "text": "DNS blocks HTTP headers until TLS finishes" },
+        { "id": "c", "text": "A router drops packets larger than 64 bytes" },
+        { "id": "d", "text": "HTTP/2 limits each server to one client at a time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because TCP exposes one ordered byte stream, a gap freezes all streams sharing that TCP socket."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does QUIC (HTTP/3) eliminate transport head-of-line blocking?",
+      "options": [
+        { "id": "a", "text": "It runs independent encrypted streams in user space over UDP datagrams, so loss in one stream does not stall other streams" },
+        { "id": "b", "text": "It disables all packet loss recovery" },
+        { "id": "c", "text": "It opens 100 separate TCP connections per page" },
+        { "id": "d", "text": "It sets TCP_NODELAY on port 53" }
+      ],
+      "answer": ["a"],
+      "explanation": "QUIC handles per-stream ordering and recovery in user space atop UDP."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the recommended safe maximum UDP payload size for general internet and VPN traversal without IP fragmentation?",
+      "options": [
+        { "id": "a", "text": "<= 1,200 bytes" },
+        { "id": "b", "text": "65,507 bytes" },
+        { "id": "c", "text": "9,000 bytes" },
+        { "id": "d", "text": "3,000 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping UDP payloads <= 1,200 bytes avoids fragmentation across IPv6 minimum MTUs (1,280 B) and VPN/cellular encapsulations (1,400-1,492 B)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is IP fragmentation particularly bad for UDP?",
+      "options": [
+        { "id": "a", "text": "Losing any single fragment discards the entire UDP datagram, and many firewalls drop IP fragments outright" },
+        { "id": "b", "text": "IP fragmentation converts UDP into TCP" },
+        { "id": "c", "text": "IP fragments double the NAT pinhole timeout" },
+        { "id": "d", "text": "Routers charge 10x CPU for non-fragmented packets" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 6 KB datagram splits into 5 fragments; at 2% packet loss, ~9.6% of full messages are lost, plus DF/firewall drops."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A WebRTC audio stream works fine while speaking, then goes silently one-way after 35 seconds of mute. What happened?",
+      "options": [
+        { "id": "a", "text": "The NAT pinhole (conntrack entry) expired during silence; UDP needs keepalives every 15-25 seconds" },
+        { "id": "b", "text": "The TCP TIME_WAIT timer fired" },
+        { "id": "c", "text": "The 8-byte UDP header overflowed" },
+        { "id": "d", "text": "DNS TTL expired mid-call" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linux nf_conntrack expires idle UDP mappings after ~30 seconds by default, silently dropping subsequent return packets."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Linux metric indicates that the kernel is dropping incoming UDP datagrams because the application isn't draining the socket buffer fast enough?",
+      "options": [
+        { "id": "a", "text": "UdpRcvbufErrors (in nstat -az Udp* or netstat -su)" },
+        { "id": "b", "text": "TcpExtListenOverflows" },
+        { "id": "c", "text": "TcpExtTCPFastRetrans" },
+        { "id": "d", "text": "NXDOMAIN" }
+      ],
+      "answer": ["a"],
+      "explanation": "UdpRcvbufErrors increments when the kernel's UDP receive buffer fills up, fixed by raising rmem_max, batching with recvmmsg, or SO_REUSEPORT."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why are connectionless UDP services (like open DNS, NTP monlist, or memcached) dangerous if exposed to the public internet?",
+      "options": [
+        { "id": "a", "text": "Attackers can spoof the victim's source IP in tiny requests to trigger massive amplified responses toward the victim" },
+        { "id": "b", "text": "UDP automatically broadcasts every packet to all BGP peers" },
+        { "id": "c", "text": "UDP disables IP routing tables" },
+        { "id": "d", "text": "UDP forces servers into TIME_WAIT for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a handshake to prove source IP ownership, an attacker can bounce amplified traffic off open UDP responders."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does QUIC defend against UDP amplification attacks during connection setup?",
+      "options": [
+        { "id": "a", "text": "Servers cap replies at <= 3x bytes received from an unvalidated address, and clients pad Initial packets to >= 1,200 bytes" },
+        { "id": "b", "text": "QUIC requires a 3-way TCP handshake first" },
+        { "id": "c", "text": "QUIC bans responses larger than 64 bytes for the entire session" },
+        { "id": "d", "text": "QUIC disables source IP addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 3x amplification limit and 1,200-byte Initial padding (plus optional Retry tokens) neutralize amplification."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which tool tests Path MTU without fragmentation on Linux to diagnose a UDP MTU blackhole?",
+      "options": [
+        { "id": "a", "text": "ping -M do -s 1472 <host>" },
+        { "id": "b", "text": "ss -ltn" },
+        { "id": "c", "text": "dig +short" },
+        { "id": "d", "text": "chmod 600" }
+      ],
+      "answer": ["a"],
+      "explanation": "-M do sets the Don't Fragment (DF) bit, and 1,472 payload + 20 IP + 8 ICMP = 1,500 B Ethernet MTU."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is 'jitter' in a real-time UDP stream?",
+      "options": [
+        { "id": "a", "text": "Variation in packet arrival intervals (smoothed via RFC 3550 and absorbed with a jitter buffer)" },
+        { "id": "b", "text": "The 8-byte UDP header checksum" },
+        { "id": "c", "text": "The number of ephemeral ports in TIME_WAIT" },
+        { "id": "d", "text": "The TLS 1.3 handshake duration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even with low average latency, wildly varying interarrival delays degrade VoIP/gaming unless smoothed by a 2-4x jitter buffer."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Because UDP has no built-in congestion control, high-volume UDP applications should implement pacing and congestion control per RFC 8085.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unpaced high-rate UDP floods router queues and starves other traffic without feedback; RFC 8085 requires application-level congestion control/pacing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For a standard internal REST/gRPC microservice API where every byte must arrive intact, which transport should you choose?",
+      "options": [
+        { "id": "a", "text": "TCP (or QUIC/HTTP/3 via a standard library), never raw hand-rolled UDP" },
+        { "id": "b", "text": "Raw UDP without sequence numbers" },
+        { "id": "c", "text": "Raw IP without TCP or UDP" },
+        { "id": "d", "text": "ICMP Echo packets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reinventing reliability, ordering, flow control, and congestion control on raw UDP for a normal API is error-prone; use TCP or QUIC."
+    }
+  ]
+}

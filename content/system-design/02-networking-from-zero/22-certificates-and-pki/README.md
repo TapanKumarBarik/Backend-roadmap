@@ -1,14 +1,32 @@
 # Lesson 22: Certificates and PKI — Why Your Browser Trusts a Site It Has Never Met
 
-> **Prerequisites:** [Lesson 21: The TLS 1.3 Handshake Step by Step](../21-tls-1-3-handshake/README.md) and [Networking From Zero Overview](../README.md) (Lesson 22 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend, SRE, and DevOps engineers debugging TLS trust chain failures, automating `ACME` certificate issuance, enabling `OCSP` stapling, and implementing service-to-service `mTLS`.  
-> **Free PDF Notes:** [Download SD-N-022.pdf](https://backendroadmap.com/notes/system-design/SD-N-022.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 22 of 30** · Prerequisites: [Lesson 21: The TLS 1.3 Handshake Step by Step](../21-tls-1-3-handshake/README.md) and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** a certificate binds a name to a public key; browsers trust it by checking signatures up a chain to a root in their trust store, and short-lived certificates with automated renewal (`ACME`) end surprise expiry outages.
+> [!sixty]
+> 1. **A certificate binds a domain name (`SAN`) to a public key.** Modern TLS stacks ignore legacy `CN` (Common Name) and require an exact match in `Subject Alternative Name` (`SAN`), where wildcards (`*.example.com`) cover only one label.
+> 2. **Always serve `fullchain.pem` (Leaf + Intermediate), never `cert.pem` alone.** Desktop browsers work around missing intermediates via cache or `AIA` chasing, while Go, Python, `curl`, and mobile SDKs fail immediately with `unknown authority`.
+> 3. **Root CAs live offline in your OS/container trust store.** Never send the Root CA in TLS Flight 2, and always include `ca-certificates` in minimal `FROM scratch` or Distroless containers.
+> 4. **Automate renewals with `ACME` (`HTTP-01` or `DNS-01`) and renew at 1/3 lifetime remaining.** For 90-day certs, renew at day 60 (`30` days left) and alert below `14` days; use `DNS-01` for wildcards and private VPC hosts.
+> 5. **Use `OCSP Stapling` (or short-lived certs) for revocation, and `mTLS` for service identity.** In `mTLS`, always authorize the client's `SAN`/SPIFFE ID against an allowlist—checking only the CA signature lets any internal pod impersonate any other.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-022.pdf](/notes/system-design/SD-N-022.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Certificate outages are among the most common and preventable SEV-1s in production—and trust chains are the backbone of zero-trust service meshes.
+
+After this lecture you will be able to:
+- Trace the X.509 chain of trust (`Leaf -> Intermediate -> Root`) and diagnose missing-intermediate failures.
+- Choose between `ACME` `HTTP-01` and `DNS-01` challenges and set safe renewal/alerting thresholds.
+- Compare `CRL`, online `OCSP`, and `OCSP Stapling` for latency and privacy.
+- Design mutual TLS (`mTLS`) with `SAN`/SPIFFE allowlists for service-to-service authentication.
+
+> [!key]
+> X.509 certificates bind hostnames (`SAN`) to public keys through an Intermediate CA chain rooted in the client's local trust store; production services must serve `fullchain.pem`, automate `ACME` renewals before 1/3 lifetime remains, staple `OCSP`, and enforce `SAN` allowlists in `mTLS`.
+
+> [!NOTE]
 > **The Golden Rule of PKI & Trust Chains:** Encryption without verified identity just locks traffic for an attacker; **X.509 certificates** bind a hostname in **`SAN`** (not deprecated `CN`) to a public key through a signature chain from an offline **Root CA** in your OS store down through an **Intermediate CA** to your **Leaf certificate**. Always configure servers to serve **`fullchain.pem` (Leaf + Intermediate)**, automate renewals via **`ACME` (`HTTP-01` / `DNS-01`)**, attach **`OCSP` staples**, and enforce **`mTLS`** when internal services must verify each other.
 
 ---
@@ -57,6 +75,12 @@ Every TLS certificate follows the **`X.509 v3`** (`RFC 5280`) format and contain
 - **Digital Signature:** Signed by the issuing Intermediate CA's private key over all fields above.
 
 ### The Chain of Trust & Missing Intermediate Failure Mode
+
+> [!model]
+> Think of PKI as **a passport stamped by a regional office (`Intermediate CA`) whose charter is signed by the national ministry (`Root CA`)**. Your OS trust store already holds the ministry's master seal—so the server must hand over *both* the passport (`Leaf`) and the regional charter (`Intermediate`).
+
+> [!pitfall]
+> **Verifying TLS health only in desktop Chrome.** Chrome caches intermediates and chases `AIA` URLs in the background, masking a broken `cert.pem`-only config—while `curl`, Go, Python, and mobile apps reject the connection immediately with `x509: unknown authority`.
 
 Because a single compromised Root CA key would break the internet, **Root CAs sit offline in vaults** and only sign a handful of **Intermediate CAs** (`R10`, `E6`, etc.). Intermediates sign millions of 90-day leaf certificates.
 
@@ -652,42 +676,93 @@ Pinning hard-codes which leaf key (or cert) the app trusts. Rotate to a new key 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did an HTTPS endpoint work in Chrome after a config change, while `curl`, Go, and mobile apps failed with `unknown authority`?**  
+> The server sent only its leaf certificate (`cert.pem`) without the Intermediate CA (`fullchain.pem`). Desktop browsers cache intermediates or fetch them via the `AIA` URL, whereas `curl`, Go, Python, and mobile HTTP stacks intentionally do not perform `AIA` chasing and reject incomplete chains immediately.
+
+> [!interview]
+> **When should you use `ACME` `DNS-01` instead of `HTTP-01`?**  
+> Use `DNS-01` whenever you need wildcard certificates (`*.example.com`) or certificates for private/internal hosts that do not expose port `80` to the public internet. Delegate `_acme-challenge` via `CNAME` to a scoped DNS zone to limit credential blast radius.
+
+> [!interview]
+> **In `mTLS`, why is verifying that the client certificate is signed by your internal CA not enough?**  
+> Any microservice holding a valid cert from that CA would be able to impersonate any other service. You must also authorize the client's `SAN` (e.g., SPIFFE ID `spiffe://prod/ns/billing/sa/worker`) against an explicit allowlist.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Certificates & PKI Quiz](/practice/quizzes/networking-certificates-and-pki/).
+
+<details>
+<summary><strong>1. Why should a TLS server send `fullchain.pem` (Leaf + Intermediate) and omit the Root CA?</strong></summary>
+
+Clients already have trusted Root CAs in their local OS/container trust store and ignore server-sent roots; sending the root wastes ~1.5 KB in Flight 2, while omitting the intermediate breaks non-browser clients.
+</details>
+
+<details>
+<summary><strong>2. Why does a certificate with `CN=api.example.com` and no `SAN` extension fail in modern Go and Chrome?</strong></summary>
+
+Modern TLS stacks (`RFC 2818` / `RFC 5280`) deprecated `CN` matching and strictly require the hostname or IP to appear in the `Subject Alternative Name` (`SAN`) extension.
+</details>
+
+<details>
+<summary><strong>3. Does a wildcard certificate `*.example.com` match `a.b.example.com`?</strong></summary>
+
+No. A wildcard matches exactly one DNS label (`api.example.com`), not multi-level subdomains (`a.b.example.com`) or the apex domain (`example.com`).
+</details>
+
+<details>
+<summary><strong>4. Why is `OCSP Stapling` superior to online `OCSP` lookups?</strong></summary>
+
+With `OCSP Stapling`, the server periodically fetches the CA-signed revocation proof and attaches it inside TLS Flight 2, avoiding +1–2 client RTTs and preventing the CA from seeing every site a user visits.
+</details>
+
+<details>
+<summary><strong>5. What breaks when a Go or Rust microservice is packaged in `FROM scratch` without `ca-certificates`?</strong></summary>
+
+The container has an empty trust store, so every outbound HTTPS call fails to verify the Root CA even when the remote server sends a valid `fullchain.pem`.
+</details>
+
+<details>
+<summary><strong>6. For a 90-day certificate, when should `ACME` renew and when should monitoring page?</strong></summary>
+
+Renew at `30` days remaining (at day `60`, leaving a 30-day retry window for outages/rate limits) and alert/page if `notAfter - now < 14 days`.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                          CERTIFICATES & PKI  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Cert binds NAME -> public key; client walks signatures to a ROOT already in its trust store
-
-CHAIN         Leaf (sent) <- Intermediate (MUST send) <- Root (on device, NEVER send)
-CHECKS        signatures | SAN match | notBefore/notAfter | not revoked | CertificateVerify (owns key)
-FILES         fullchain.pem = leaf + intermediate     cert.pem alone = Chrome may pass, curl/Go/mobile FAIL
-
-SNI           plaintext hostname in ClientHello -> pick cert on shared IP     (ECH hides SNI later)
-SAN vs CN     SAN is mandatory; CN ignored by modern stacks     *.example.com = ONE label only
-ACME          HTTP-01: port 80 token (no wildcards)     DNS-01: TXT (wildcards + private hosts)
-RENEW MATH    L=90 d -> renew at 30 d left (W_retry=30 d)     ALERT if notAfter-now < 14 d
-EXPOSURE      stolen key useful until expiry -> shorter L shrinks breach window; meshes use ~24 h
-
-mTLS          both sides present certs; authorize SPIFFE/SAN allowlist (CA-only check is insufficient)
-OCSP          online = +RTT + privacy leak + soft-fail     staple = 0 RTT     short-lived certs = best
-FLIGHT SIZE   keep leaf+intermediate << 14.6 KB (IW10) so Flight 2 fits one RTT; prefer ECDSA chains
-
-OBSERVE       days-to-expiry per endpoint | incomplete-chain probes (no AIA) | mTLS fail by SAN
-              failed handshakes NEVER appear in HTTP 5xx dashboards
-
-ANTI-PATTERNS X renew by calendar   X serve leaf without intermediate   X trust CN over SAN
-              X pin leaf with no backup   X ACME HTTP-01 for wildcards/private hosts
-              X FROM scratch without ca-certificates   X declare healthy from Chrome alone
-====================================================================================================
-```
+> [!cheatsheet] Certificates & PKI — Master Cheat Sheet
+> ### 1. Chain of Trust & Files
+> - **Chain:** `Leaf (sent)` $\leftarrow$ `Intermediate (MUST send)` $\leftarrow$ `Root (in OS/container store, NEVER send)`
+> - **Files:** `fullchain.pem` = leaf + intermediate; `cert.pem` alone = Chrome may pass (`AIA`), `curl`/Go/mobile fail
+> - **Checks:** Signatures up to trusted Root, `SAN` match (`CN` ignored), `notBefore`/`notAfter`, not revoked, `CertificateVerify`
+>
+> ### 2. `SAN`, `ACME` & Renewal Math
+> - **`SAN`:** Mandatory; `*.example.com` matches **one** label only (not apex or `a.b.example.com`)
+> - **`ACME`:** `HTTP-01` (port `80` token, no wildcards) vs `DNS-01` (`TXT` record, supports wildcards + private hosts)
+> - **Renewal math:** `L = 90 d` $\to$ renew at `30 d` left (`W_retry = 30 d`); alert if `< 14 d` left
+>
+> ### 3. `OCSP`, `mTLS` & Flight Size
+> - **`OCSP`:** Online = `+RTT` + privacy leak + soft-fail; **Stapling** = `0` RTT; short-lived certs = best
+> - **`mTLS`:** Both sides present certs (`CertificateRequest`); authorize `SAN`/SPIFFE allowlist (CA-only check is insufficient)
+> - **Flight 2 size:** Keep `leaf + intermediate << 14.6 KB` (`IW10`) so Flight 2 fits in 1 RTT; prefer `ECDSA` chains
+>
+> ### 4. Production Checklist
+> - [ ] Serve `fullchain.pem` and verify with `openssl s_client` / non-browser probes
+> - [ ] Include `ca-certificates` in minimal/Distroless container images
+> - [ ] Automate `ACME` renewal and alert on `days_to_expiry < 14`
+> - [ ] Enforce explicit `SAN`/SPIFFE allowlists on all `mTLS` endpoints
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the X.509 chain anatomy diagram, `ACME` comparison, and interview answers: [SD-N-022.pdf](https://backendroadmap.com/notes/system-design/SD-N-022.pdf).
+Download these notes as a printable PDF, with the X.509 chain anatomy diagram, `ACME` comparison, and interview answers: [SD-N-022.pdf](/notes/system-design/SD-N-022.pdf). All Phase 2 networking notes in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

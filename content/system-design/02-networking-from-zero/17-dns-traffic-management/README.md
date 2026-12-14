@@ -1,14 +1,33 @@
 # Lesson 17: DNS Traffic Management — GeoDNS, Weighted, Failover and Anycast
 
-> **Prerequisites:** [Lesson 16: DNS Part 2 — Records, TTL and Safe Migrations](../16-dns-records-ttl-and-migrations/README.md) and [Networking From Zero Overview](../README.md) (Lesson 17 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend, SRE, and platform engineers operating multi-region services, canary rollouts, global load balancing, and disaster recovery over DNS and BGP Anycast.  
-> **Free PDF Notes:** [Download SD-N-017.pdf](https://backendroadmap.com/notes/system-design/SD-N-017.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 17 of 30** · Prerequisites: [Lesson 16: DNS Part 2 — Records, TTL and Safe Migrations](../16-dns-records-ttl-and-migrations/README.md) and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** An authoritative DNS server can give different answers to different users (by location, measured latency, weights, or health) to route traffic between regions, but DNS failover is slow because of health-check time and caching, so use an anycast global load balancer when you need seconds.
+> [!sixty]
+> 1. **DNS steers clients at lookup time; BGP Anycast steers packets at routing time.** Weighted, GeoDNS, Latency, and Failover policies return different unicast IPs per query, whereas Anycast announces the same `/24` (IPv4) or `/48` (IPv6) from every global PoP.
+> 2. **GeoDNS sees the recursive resolver, not the end user—unless `ECS` is sent.** Without EDNS Client Subnet (`RFC 7871`), centralized resolvers route Tokyo users to Virginia; `1.1.1.1` omits `ECS` for privacy but compensates by running Anycast resolvers in hundreds of cities.
+> 3. **DNS failover takes minutes, not seconds.** Worst-case recovery stacks health-check detection ($n \Delta$), resolver `TTL` (plus ISP `min-ttl` clamps), OS/JVM caches (`networkaddress.cache.ttl`), and pinned keep-alive TCP sockets.
+> 4. **Weighted DNS splits *lookups*, not *requests*.** Large ISP or corporate resolvers amplify variance ($\sigma = \sqrt{p(1-p)\sum f_i^2}$), so use DNS weights for coarse steps (`5/25/50/100`) and L7 proxies for exact canary splits.
+> 5. **Anycast excels for UDP/HTTP3 and stateless edges, but BGP flaps `RST` raw TCP.** Terminate Anycast at a stateless edge tier (ECMP/Maglev) and tunnel over private unicast to stateful origins.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-017.pdf](/notes/system-design/SD-N-017.pdf)
+
+## Roadmap
+
+Global services need sub-second routing, regional data residency, safe canary rollouts, and disaster recovery—and knowing where DNS ends and Anycast begins prevents 45-minute failover surprises.
+
+After this lecture you will be able to:
+- Combine Weighted, GeoDNS, Latency-based, and Failover DNS policies for multi-region traffic steering and EU/US data residency.
+- Explain how `EDNS Client Subnet` (`ECS`) fixes centralized-resolver misrouting and why `1.1.1.1` vs. `8.8.8.8` behave differently.
+- Calculate realistic DNS failover windows ($n\Delta + \max(T, T_{\text{clamp}}) + T_{\text{conn}}$) and canary variance across large resolvers.
+- Design sub-10-second global failover using an Anycast Global Load Balancer while avoiding BGP flap `RST`s on stateful TCP.
+- Harden clients (`-Dsun.net.inetaddr.ttl`, `MaxConnLifetime`, circuit breakers) so apps actually follow DNS changes.
+
+> [!key]
+> Authoritative DNS steers traffic before a socket opens (bounded by resolver and runtime caches), while BGP Anycast shifts traffic in 10–30 s at L3 without waiting on DNS TTLs—pair Anycast global load balancers with bounded connection lifetimes for fast failover.
+
+> [!NOTE]
 > **The Golden Rule of DNS Traffic Management:** Authoritative DNS steers clients *before* a TCP socket ever opens using **Weighted**, **GeoDNS**, **Latency**, or **Failover** policies, whereas **BGP Anycast** advertises one global IP from many locations so internet routers pick the shortest path. Because recursive resolvers, browsers, and JVM caches hold stale IPs—and public resolvers obscure user geography without **EDNS Client Subnet (`ECS`)**—pair short TTLs and active health checks with edge proxies or application-level connection draining for fast, predictable failover.
 
 ---
@@ -123,6 +142,12 @@ flowchart TD
 ```
 
 *Figure 3. Anycast BGP path stability vs. a mid-stream BGP flap: if packets shift to a new PoP mid-flow, the new PoP has no TCP state for that connection and drops it with `RST`.*
+
+> [!model]
+> Think of **GeoDNS** as a regional phone directory that hands out a different branch number depending on where you call from (cached for `TTL`), whereas **Anycast** is a single national `1-800` number that the phone network routes directly to the nearest open branch.
+
+> [!pitfall]
+> **Promising 30-second disaster recovery with `TTL = 30 s` DNS failover alone.** Between health-check hysteresis (`3 x 10 s`), ISP `min-ttl` clamps (`300 s+`), JVM infinite/30s caches, and persistent HTTP/2 pools, real DNS failover takes `90–390+` seconds unless you front regions with an Anycast Global Load Balancer.
 
 ---
 
@@ -592,6 +617,64 @@ Cloudflare deploys `1.1.1.1` via **Anycast across 300+ cities**, so a Tokyo user
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between GeoDNS and BGP Anycast, and when do you use each?**  
+> GeoDNS operates at the DNS layer: the authoritative server inspects the resolver IP (or `ECS` `/24` prefix) and returns a different unicast IP per region, subject to `TTL` caching. Anycast operates at the BGP routing layer: every PoP announces the same `/24` (IPv4) or `/48` (IPv6) prefix, and internet routers pick the shortest AS path with zero DNS cache lag. Use GeoDNS for policy/residency control and Anycast for stateless edge termination, DNS, and fast global failover.
+
+> [!interview]
+> **Why did a `TTL = 60 s` DNS failover take 30 minutes for some users and Java services?**  
+> Four delays stack: (1) health-check detection ($n\Delta$); (2) ISP/enterprise resolvers clamping low TTLs to `300–3,600 s`; (3) OS, browser, and JVM `InetAddress` caches (especially `-1` under legacy `SecurityManager`); and (4) persistent HTTP/2, gRPC, or DB connection pools that never re-resolve DNS until sockets close. Cap `MaxConnLifetime` (`2–5 min`), set explicit runtime DNS TTLs (`5–10 s`), or put an Anycast Global Load Balancer in front.
+
+> [!interview]
+> **Why does Anycast excel for DNS and HTTP/3 but risk breaking long-lived TCP connections?**  
+> DNS over UDP is stateless and QUIC/HTTP/3 uses a Connection ID that survives IP/path changes. TCP state lives on a single PoP; if a BGP route flaps mid-stream and packets land on another PoP, that PoP has no socket state for the 4-tuple and sends `RST`. Production CDNs terminate Anycast at a stateless edge tier (ECMP + consistent hashing) and tunnel over private unicast to stateful origins.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DNS Traffic Management Quiz](/practice/quizzes/networking-dns-traffic-management/).
+
+<details>
+<summary><strong>1. Why does GeoDNS need EDNS Client Subnet (ECS), and how does Cloudflare 1.1.1.1 work without it?</strong></summary>
+
+Authoritative servers only see the recursive resolver's IP, so `ECS` (`RFC 7871`) attaches the client's truncated `/24` IPv4 (`/56` IPv6) prefix. `1.1.1.1` omits `ECS` for privacy, but runs Anycast resolver nodes in hundreds of cities so the resolver's own IP is already local to the user.
+</details>
+
+<details>
+<summary><strong>2. What is the smallest IPv4 prefix accepted by global BGP transit routers for Anycast?</strong></summary>
+
+A **`/24`** (`256` IPv4 addresses), or `/48` for IPv6. Longer prefixes (`/25`–`/32`) are filtered to prevent global BGP routing table explosion.
+</details>
+
+<details>
+<summary><strong>3. You configure a 90/10 weighted DNS split, yet the canary receives 30% of requests. Why?</strong></summary>
+
+DNS weights apply per **lookup**, not per **request**. If a large ISP or corporate NAT resolver draws the canary answer, it serves that IP to all its users for the full TTL, creating high variance ($\sigma = \sqrt{p(1-p)\sum f_i^2}$).
+</details>
+
+<details>
+<summary><strong>4. For a region failover SLA under 10 seconds, should you use DNS failover or an Anycast Global Load Balancer?</strong></summary>
+
+An **Anycast Global Load Balancer** (e.g., Global Accelerator, Cloudflare, GCP Global ALB). It health-checks backends every `1–2 s` behind a single static Anycast IP, avoiding DNS TTL and client cache delays.
+</details>
+
+<details>
+<summary><strong>5. How do you combine DNS policies for EU data-residency compliance?</strong></summary>
+
+Use **Geolocation** records to pin EU users strictly to EU regions (with failover *only* to a secondary EU region, never `us-east`), and latency-based routing only among compliant regions.
+</details>
+
+<details>
+<summary><strong>6. What happens to an active TCP connection when a BGP route flap shifts packets from PoP A to PoP B?</strong></summary>
+
+PoP B has no TCP socket state for that 4-tuple and immediately responds with a **`RST`**, killing the connection.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -696,48 +779,34 @@ DNS over UDP is stateless, and QUIC/HTTP/3 identifies connections by a Connectio
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                     DNS TRAFFIC MANAGEMENT: GEO, WEIGHTED, FAILOVER & ANYCAST  —  CHEAT SHEET
-====================================================================================================
-WHO DECIDES WHEN
-  DNS policy (weighted / geo / latency / failover) : at LOOKUP time, answer-level, CACHED (T + clamp)
-  BGP anycast                                      : at ROUTING time, packet-level, NO cache (5-30 s BGP)
-  Global load balancer on anycast IP               : at CONNECTION time, health-aware (seconds)
-
-POLICY PIPELINE (authoritative GSLB)   1 health gate -> 2 geo/latency filter -> 3 weighted split -> answer
-  GeoDNS sees the RESOLVER (or ECS /24, /56), NOT the user.   1.1.1.1 = no ECS but anycast resolvers.
-
-FAILOVER MATH
-  T_detect = n * interval            T_failover(max)  = n*interval + max(TTL, resolver clamp) + T_conn
-  Mean user ~ n*interval + TTL/2     10s x3 + TTL 60 = 90 s | 30s x3 + TTL 300 = 390 s | anycast GLB ~ 10 s
-  Availability = 1 - k * T_failover / 31,536,000 s   (k incidents per year)
-
-CANARY MATH
-  share = sum(f_i * B_i)   E = p   sigma = sqrt( p(1-p) * sum(f_i^2) )     one 40% resolver -> jumps of 40%
-  Use DNS weights only for coarse steps (5/25/50/100); exact splits belong at an L7 proxy.
-
-PHYSICS
-  RTT_min (ms) ~ distance_km / 100    Tokyo->Virginia ~109 ms floor (150-170 real)   Paris->Dublin ~8 ms
-
-ANYCAST RULES
-  Announce >= /24 (v4) or /48 (v6)   |   Great for DNS, QUIC/HTTP3, CDN edge   |   TCP + BGP flap => RST
-  Terminate at STATELESS edge, tunnel over unicast to origins   |   Withdraw prefix = fast failover, no TTL wait
-
-CLIENT HARDENING
-  JVM -Dsun.net.inetaddr.ttl=10   MaxConnLifetime 2-5 min   multi-IP answers   circuit breaker + retry fresh lookup
-
-ANTI-PATTERNS
-  X promise instant failover with DNS alone     X long TTL on a failover record    X trust GeoDNS location
-  X shallow /health checks                      X weights as exact percentages     X stateful TCP origin on raw anycast
-====================================================================================================
-```
+> [!cheatsheet] DNS Traffic Management — Master Cheat Sheet
+> ### 1. Routing Mechanisms & Decision Times
+> - **DNS Policy (Weighted / Geo / Latency / Failover):** At **lookup time**, answer-level, cached by `TTL` + resolver clamps.
+> - **BGP Anycast:** At **routing time**, packet-level, no DNS cache (`10–30 s` BGP convergence).
+> - **Anycast Global Load Balancer:** At **connection time**, health-checked every `1–2 s` behind one static IP.
+> - **GSLB Pipeline:** `1. Health gate -> 2. Geo/Latency filter -> 3. Weighted split -> Answer`.
+>
+> ### 2. Failover, Canary & Physics Math
+> - **Worst-case DNS failover:** $T_{\text{failover}} = n\Delta + \max(T, T_{\text{clamp}}) + T_{\text{conn}}$ (`3 x 10 s + TTL 60 s = 90 s` best-case; `390+ s` typical).
+> - **Canary variance:** $\sigma = \sqrt{p(1-p)\sum f_i^2}$ — large resolvers cause big jumps; use L7 proxies for exact splits.
+> - **RTT floor:** $\text{RTT}_{\min}(\text{ms}) \approx \text{distance}_{\text{km}} / 100$ (`Tokyo <-> Virginia ~ 109 ms` floor, `150–170 ms` real).
+>
+> ### 3. Anycast & `ECS` Rules
+> - **Minimum BGP prefix:** `/24` (IPv4) or `/48` (IPv6).
+> - **Stateful TCP hazard:** Terminate Anycast at a **stateless edge tier** (ECMP/Maglev) and tunnel over unicast to origins so BGP flaps don't trigger `RST`.
+> - **`ECS` (`RFC 7871`):** Forwards client `/24` (`/56` v6) to GeoDNS (`8.8.8.8` sends `ECS`; `1.1.1.1` uses Anycast resolvers).
+>
+> ### 4. Production Hardening Checklist
+> - [ ] Set JVM `-Dsun.net.inetaddr.ttl=10` and cap HTTP/gRPC `MaxConnLifetime` (`2–5 min`)
+> - [ ] Return multiple healthy IPs and pair client retries with circuit breakers
+> - [ ] Use deep `/health` checks that verify dependencies (DB/cache), not just process liveness
+> - [ ] Keep EU data-residency failover strictly within EU regions; use Anycast GLB for `< 10 s` SLAs
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the routing comparison grids, cache math, and interview answers: [SD-N-017.pdf](https://backendroadmap.com/notes/system-design/SD-N-017.pdf).
+Download these notes as a printable PDF, with the routing comparison grids, cache math, and interview answers: [SD-N-017.pdf](/notes/system-design/SD-N-017.pdf).
 
 ---
 

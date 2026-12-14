@@ -1,14 +1,32 @@
 # Lesson 01: What Is a Network? Clients, Servers and the Conversation Between Them
 
-> **Prerequisites:** None — Track 02 entry point ([Networking From Zero Overview](../README.md)).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Developers starting networking from scratch and backend engineers connecting high-level system design trade-offs to physical request/response mechanics, round-trip math, timeouts, and safe retries.  
-> **Free PDF Notes:** [Download SD-N-001.pdf](https://backendroadmap.com/notes/system-design/SD-N-001.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 1 of 30** · Prerequisites: None ([Track Overview](../README.md))
 
-> [!NOTE]
-> **In one line:** A network links devices so they can send messages; a client asks with a request, a server does the work and answers with a response, and every round trip costs time.
+> [!sixty]
+> 1. **Client and server are conversation roles, not hardware labels.** Whoever initiates the request is the client; whoever listens and replies is the server—a backend microservice is both at once.
+> 2. **Round-trip count beats raw Mbps for small requests.** Fetching 40 assets sequentially at 50 ms RTT wastes 2,000 ms on pure waiting even on a 500 Mbps link; parallelizing 6 at a time cuts that to 350 ms.
+> 3. **A timeout never tells you whether the server did the work.** A silent timeout can mean the request dropped, the server stalled, or the response dropped after the write succeeded.
+> 4. **Always bound calls with explicit timeouts and deadlines.** Separating connect timeout (e.g., 500 ms), read timeout (e.g., 2,000 ms), and overall deadline stops threads from hanging forever.
+> 5. **Only retry safely with jittered exponential backoff and idempotency keys.** Synchronized retries create thundering-herd storms; `Idempotency-Key` headers prevent duplicate charges.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-001.pdf](/notes/system-design/SD-N-001.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Every distributed system runs on network conversations where messages can arrive late, out of order, or never at all.
+
+After this lecture you will be able to:
+- Distinguish client and server roles per conversation rather than confusing them with physical machines.
+- Calculate round-trip waterfall latency (`N × RTT`) and explain why concurrency or multiplexing matters more than raw bandwidth for small payloads.
+- Separate connect timeouts, read timeouts, and overall call deadlines so slow downstreams cannot exhaust worker pools.
+- Design safe retry loops using exponential backoff with full jitter and `Idempotency-Key` headers for mutating requests.
+
+> [!key]
+> A network links devices to exchange requests and responses across unreliable hops; because every round trip costs latency and any message can drop, production systems bound every call with timeouts and protect retries with jittered backoff and idempotency keys.
+
+> [!NOTE]
 > **The Golden Rule of Networks:** Every network interaction is an asynchronous conversation between a **client** that initiates a **request** and a **server** that does the work and returns a **response** across an unreliable wire. Because responses can be delayed or lost, reliable systems bound every call with explicit **timeouts**, cap concurrent round trips, and use **idempotent retries with backoff and jitter**.
 
 ---
@@ -141,6 +159,12 @@ The total latency $T_{\text{total}}$ to load $N$ network assets of combined payl
 | **Who Speaks First** | Always opens the conversation with a request. | Waits passively (`listen`) for incoming connections and replies. | Clients drive load bursts; servers enforce rate limits and backpressure. |
 | **Trust Boundary** | Untrusted device running in the wild (user can inspect/tamper requests). | Trusted compute running inside your private cloud VPC. | Re-validate auth, prices, and permissions strictly on the server. |
 | **Failure Mode** | Drop Wi-Fi, close tab, retry wildly when impatient. | Slow queries, GC pauses, CPU saturation under stampedes. | Servers need load shedding and idempotency; clients need bounded timeouts + jitter. |
+
+> [!model]
+> Think of a network call like **ordering food at a busy counter**: you (the client) place an order and get a wait timer. If the receipt never comes back, you do not know whether the kitchen never heard you or already cooked your meal—so you attach an order token (`Idempotency-Key`) before asking again.
+
+> [!pitfall]
+> **Retrying immediately without jitter or idempotency.** When a downstream service hiccups, thousands of clients retrying at exact fixed intervals (`200 ms`, `400 ms`, `800 ms`) slam the recovering server in synchronized waves, turning a 3-second brownout into a prolonged outage and double-charging mutations.
 
 ---
 
@@ -615,37 +639,89 @@ Pure exponential backoff without jitter scales delays deterministically ($200\te
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between a client and a server—is a server a special machine?**  
+> Client and server are roles in a conversation, not hardware labels. The client initiates a request and the server listens for requests and returns a response. A backend microservice acts as a server to an API gateway and as a client when calling PostgreSQL or Redis.
+
+> [!interview]
+> **Why can a 500 Mbps fiber connection still feel slow when loading a web page with 40 small assets?**  
+> Because latency is dominated by round-trip count (`N × RTT`), not wire bandwidth. At a 50 ms RTT, fetching 40 small files one-by-one spends `40 × 50 ms = 2,000 ms` waiting on round trips alone; opening 6 parallel connections cuts that to 7 rounds (`350 ms`).
+
+> [!interview]
+> **Your client times out waiting for `POST /checkout`. Did the payment succeed, and how do you retry safely?**  
+> You cannot know—a timeout only means no reply arrived before your deadline; the request may have dropped, the server may have stalled, or the response may have dropped after the charge succeeded. Always attach a client-generated `Idempotency-Key` so retries return the original receipt instead of double-charging, and space retries with exponential backoff plus random jitter.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question What Is a Network? Quiz](/practice/quizzes/networking-what-is-a-network/).
+
+<details>
+<summary><strong>1. In a microservices architecture, when Service A queries Service B over HTTP, which role does each service play?</strong></summary>
+
+Service A is the **client** (initiating the request) and Service B is the **server** (listening and returning the response)—even though Service A itself acts as a server to upstream callers.
+</details>
+
+<details>
+<summary><strong>2. At a 50 ms RTT, how much pure round-trip wait time does fetching 40 files take sequentially vs. 6 at a time?</strong></summary>
+
+Sequentially: `40 × 50 ms = 2,000 ms`. Six at a time: `ceil(40 / 6) = 7` rounds × `50 ms = 350 ms`.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between a connect timeout and a read timeout?</strong></summary>
+
+A **connect timeout** caps how long the client waits to establish the initial TCP/TLS connection (typically 200–500 ms); a **read timeout** caps the maximum pause between receiving consecutive response bytes once connected.
+</details>
+
+<details>
+<summary><strong>4. Why does exponential backoff alone fail to stop a retry storm?</strong></summary>
+
+Without random jitter, all clients that failed at `t = 0` wait the exact same deterministic intervals (`200 ms`, `400 ms`, `800 ms`) and hit the recovering server in synchronized waves (thundering herd).
+</details>
+
+<details>
+<summary><strong>5. Why are WhatsApp phones both clients rather than one phone acting as a server?</strong></summary>
+
+Mobile devices sit behind carrier NAT, change IPs, and sleep to save battery, so they cannot keep public listening ports open. Both phones connect as clients to WhatsApp's central servers.
+</details>
+
+<details>
+<summary><strong>6. What header lets a server safely deduplicate retried `POST /orders` requests after a client timeout?</strong></summary>
+
+A client-generated **`Idempotency-Key`** (such as a UUIDv4) stored by the server alongside the processed transaction result so retries return the cached receipt without re-executing the write.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                        WHAT IS A NETWORK? — CLIENT, SERVER & CONVERSATION CHEAT SHEET
-====================================================================================================
-CORE ROLES & RELATIONSHIPS
-  * Client        : Conversational initiator. Sends requests. Ephemeral, untrusted, drives traffic.
-  * Server        : The listener. Binds to port, accepts sockets, executes logic, returns response.
-  * Role Dynamic  : Microservices are simultaneously servers (to upstreams) and clients (to downstreams).
-
-ROUND-TRIP ECONOMICS & CONCURRENCY
-  * Request-Response  : 1 request + 1 response = 1 Round Trip Time (RTT) across an unreliable wire.
-  * Mobile RTT Floor  : ~40ms - 60ms per round trip on 4G/LTE/5G.
-  * Sequential Fallacy: 40 sequential assets @ 50ms RTT = 2,000ms pure waiting, regardless of 500 Mbps fiber.
-  * Parallel H1.1     : 6 conns per origin = ceil(40/6) = 7 rounds * 50ms = 350ms RTT wait.
-  * Multiplexed H2/H3 : 1 connection, 0 head-of-line RTT waterfalls = 1 round * 50ms = 50ms RTT wait.
-
-THE THREE NETWORK FAILURE MODES
-  1. Request dropped on the wire    -> Server never received it, nothing executed.
-  2. Server crashed or hung in queue -> Work may be partially or completely done.
-  3. Response dropped on return wire -> Server SUCCEEDED, but client received NOTHING!
-  * Golden Rule: A client timeout NEVER tells you whether the server did the work.
-
-PRODUCTION RESILIENCE DEFENSES
-  1. Explicit Timeouts    : Connect timeout (e.g. 500ms) + Read timeout (e.g. 2,000ms). Never wait indefinitely.
-  2. Idempotency Keys     : Unique UUID header on mutating calls (POST /orders). Eliminates duplicate charging.
-  3. Full Jitter Backoff  : Wait = Uniform(0, min(max_wait, base * 2^attempt)). Prevents synchronized retry herds.
-  4. Horizontal Scale     : Add stateless backend replicas behind load balancers to distribute spikes.
-====================================================================================================
-```
+> [!cheatsheet] What Is a Network? — Master Cheat Sheet
+> ### 1. Core Roles & Relationships
+> - **Client:** Conversational initiator; sends requests, ephemeral and untrusted.
+> - **Server:** Passive listener; binds a port, processes work, returns responses.
+> - **Role Dynamic:** Microservices are servers to upstreams and clients to downstreams.
+>
+> ### 2. Round-Trip Economics & Concurrency
+> - **1 RTT:** 1 request + 1 response across the wire (`~40–60 ms` on mobile LTE/5G).
+> - **Sequential Waterfall:** `40` assets @ `50 ms` RTT = `2,000 ms` pure wait, even on `500 Mbps` fiber.
+> - **Parallel HTTP/1.1 (`6` conns):** `ceil(40 / 6) = 7` rounds × `50 ms` = `350 ms` wait.
+> - **Multiplexed HTTP/2 & HTTP/3:** `1` connection, concurrent streams = `1` round (`50 ms` wait).
+>
+> ### 3. The Three Network Failure Modes
+> - **1. Request dropped on the wire:** Server never received it; nothing executed.
+> - **2. Server stalled or crashed:** Work may be partially or completely done.
+> - **3. Response dropped on return:** Server succeeded, but client received nothing.
+> - **Rule:** A client timeout never tells you whether the server did the work.
+>
+> ### 4. Production Resilience Checklist
+> - [ ] Set explicit **connect timeout** (`~500 ms`), **read timeout** (`~2,000 ms`), and **overall deadline**
+> - [ ] Attach a persistent **`Idempotency-Key`** UUID on every mutating retry (`POST /orders`)
+> - [ ] Space retries with **full-jitter exponential backoff**: `Uniform(0, min(max_wait, base * 2^attempt))`
+> - [ ] Honor `503 Service Unavailable` + `Retry-After` headers and scale stateless replicas behind a load balancer
 
 ---
 
@@ -674,7 +750,7 @@ PRODUCTION RESILIENCE DEFENSES
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-N-001.pdf](https://backendroadmap.com/notes/system-design/SD-N-001.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-N-001.pdf](/notes/system-design/SD-N-001.pdf).
 
 ---
 

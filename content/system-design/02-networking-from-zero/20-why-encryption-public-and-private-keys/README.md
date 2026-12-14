@@ -1,14 +1,32 @@
 # Lesson 20: Why Encryption, Public and Private Keys, the Padlock Picture
 
-> **Prerequisites:** [Lesson 19: HTTP Status Codes and Caching](../19-http-status-codes-and-caching/README.md) and [Networking From Zero Overview](../README.md) (Lesson 20 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend engineers securing API traffic, managing TLS/SSH key pairs, reasoning about forward secrecy and MitM attacks, and avoiding broken home-made cryptography.  
-> **Free PDF Notes:** [Download SD-N-020.pdf](https://backendroadmap.com/notes/system-design/SD-N-020.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 20 of 30** · Prerequisites: [Lesson 19: HTTP Status Codes and Caching](../19-http-status-codes-and-caching/README.md) and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Without encryption every packet is a postcard; symmetric encryption (one key) is fast but the key must be shared, public and private keys solve the sharing but are slow, so HTTPS uses both: agree one secret, then encrypt fast with `AES`.
+> [!sixty]
+> 1. **Without encryption, every packet is a postcard.** Anyone on the Wi-Fi or ISP path can read payloads, tamper with responses, or impersonate the server.
+> 2. **Symmetric encryption (`AES-GCM`, `ChaCha20-Poly1305`) is gigabit-fast, but needs a shared key.** You cannot safely send the shared secret in plaintext across an untrusted network.
+> 3. **Asymmetric public/private keys (`X25519`, `Ed25519`, `RSA`) solve key sharing and identity.** Anyone can verify a signature or participate in key exchange with the public key, while only the owner holds the private key—at 100x–20,000x higher CPU cost per byte.
+> 4. **HTTPS uses hybrid encryption + ephemeral key exchange.** Client and server agree on a fresh session key via `X25519`/`ECDHE` (providing **forward secrecy**), prove identity with a signature, and switch to fast `AES-GCM` for all bulk traffic.
+> 5. **Know what HTTPS hides vs leaks.** TLS hides the URL path, query string, headers, cookies, and body, while IPs, ports, domain name (`SNI`/DNS), packet sizes, and timing remain visible.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-020.pdf](/notes/system-design/SD-N-020.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Understanding how symmetric and asymmetric cryptography combine is the foundation for TLS 1.3, PKI certificates, JWTs, and secret management.
+
+After this lecture you will be able to:
+- Separate encoding (`Base64`), one-way hashing (`SHA-256`, `Argon2id`), symmetric encryption (`AES-GCM`), and asymmetric signatures/key exchange.
+- Explain why HTTPS uses hybrid encryption (`X25519` + `AES-GCM`) instead of pure RSA or pure symmetric keys.
+- Articulate why ephemeral Diffie-Hellman provides forward secrecy when a server's static private key is later leaked.
+- Identify what TLS hides versus what network observers can still see (IPs, `SNI`, packet sizes, timing).
+
+> [!key]
+> HTTPS combines asymmetric cryptography (for identity verification and ephemeral `X25519` key agreement with forward secrecy) with fast symmetric `AEAD` encryption (`AES-GCM` or `ChaCha20-Poly1305`) for bulk data, protecting confidentiality, integrity, and authenticity.
+
+> [!NOTE]
 > **The Golden Rule of Hybrid Encryption:** Without encryption every packet is a postcard. **Symmetric encryption (`AES` / `ChaCha20`)** is gigabit-fast but suffers the key distribution problem, while **asymmetric public/private keys (`X25519`, `ECDSA`, `RSA`)** solve sharing and signatures at high CPU cost—so TLS 1.3 pairs ephemeral key exchange for **forward secrecy** with fast symmetric `AES` for bulk data.
 
 ---
@@ -75,6 +93,12 @@ Then why not use public keys for everything? Because they're slow: public-key op
 *Figure 5. A key pair: the public key is shared with everyone, the private key never leaves the server; public-key operations are much slower than AES.*
 
 ### Why HTTPS Uses Both (Hybrid Encryption & Key Exchange)
+
+> [!model]
+> Think of asymmetric cryptography as **a public padlock anyone can snap shut (or a wax seal anyone can verify)**, and symmetric `AES-GCM` as **a high-speed armored truck**—you use the padlock math once at the start to agree on a fresh truck combination, then ship gigabytes inside the truck.
+
+> [!pitfall]
+> **Confusing signing/encoding with encryption—or disabling TLS verification.** A `Base64` string or a signed `JWT` (`RS256`) is readable by anyone because signing proves authenticity, not secrecy. Likewise, disabling certificate verification (`verify=False`) lets any active attacker swap in their own public key (MitM) while your connection still shows "encrypted."
 
 1. The browser makes a random secret key.
 2. It locks that key with the server's public key, and sends it.
@@ -672,47 +696,94 @@ RSA-2048 can only encrypt a few hundred bytes per operation (`190 B` with OAEP-S
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between encoding, hashing, and encryption?**  
+> Encoding (`Base64`) changes representation with no key and provides zero secrecy. Hashing (`SHA-256`, `Argon2id`) is one-way—you cannot recover the input from the digest. Encryption (`AES-GCM`) is reversible only with the secret key.
+
+> [!interview]
+> **Why does HTTPS use both asymmetric and symmetric cryptography instead of just one?**  
+> Symmetric encryption (`AES-GCM`) is gigabit-fast, but both sides need the shared key first. Asymmetric crypto (`X25519`, `ECDSA`) solves key agreement and identity verification over an open network, but is orders of magnitude slower per byte—so TLS uses asymmetric crypto once to agree on a session key, then switches to symmetric `AEAD` for bulk traffic.
+
+> [!interview]
+> **What is forward secrecy, and why did TLS 1.3 remove static RSA key exchange?**  
+> With static RSA key exchange, an attacker who records encrypted traffic today and steals the server's private key years later can decrypt every past session. Ephemeral Diffie-Hellman (`X25519` / `ECDHE`) generates fresh per-connection keys that are discarded when the session ends, so past traffic stays unreadable even if the long-term signing key leaks.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [Secrets, Hashing and Encryption Basics Quiz](/practice/quizzes/secrets-hashing-and-encryption-basics/).
+
+<details>
+<summary><strong>1. Why should passwords be stored with Argon2id or bcrypt + salt rather than AES encryption or plain SHA-256?</strong></summary>
+
+Encryption is reversible if the key leaks, and plain `SHA-256` is designed to be fast (allowing billions of guesses per second on GPUs). Salted `Argon2id` or `bcrypt` is one-way, unique per user, and deliberately slow/memory-hard.
+</details>
+
+<details>
+<summary><strong>2. In TLS 1.3, what role does the server's long-term private key play during a handshake?</strong></summary>
+
+It signs the handshake transcript (`CertificateVerify`) to prove the server's identity; it does **not** decrypt the session secret directly, which preserves forward secrecy.
+</details>
+
+<details>
+<summary><strong>3. Which parts of an HTTPS request remain visible to a network observer on Wi-Fi?</strong></summary>
+
+Source and destination IP addresses, TCP ports, the target domain name (via DNS and TLS `SNI`), packet sizes, and timing. The HTTP path, query parameters, headers, cookies, and body are encrypted.
+</details>
+
+<details>
+<summary><strong>4. Why is reusing a nonce/IV with the same AES-GCM key catastrophic?</strong></summary>
+
+Nonce reuse in `AES-GCM` leaks the XOR of the plaintexts and allows an attacker to forge the authentication tag, breaking both confidentiality and integrity.
+</details>
+
+<details>
+<summary><strong>5. Why is a signed JWT (`RS256` / `EdDSA`) unsafe for storing secret fields like a user's SSN or API secret?</strong></summary>
+
+A standard JWS JWT only base64url-encodes and signs the payload; anyone who intercepts the token can decode and read every claim without needing any key.
+</details>
+
+<details>
+<summary><strong>6. What happens if an attacker intercepts a connection and substitutes their own public key, and the client skips certificate verification?</strong></summary>
+
+The client completes a valid encrypted session with the attacker (Man-in-the-Middle), who decrypts, reads/modifies, and re-encrypts traffic to the real server.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-              WHY ENCRYPTION: PUBLIC & PRIVATE KEYS, THE PADLOCK PICTURE  —  CHEAT SHEET
-====================================================================================================
-THREE GUARANTEES   Confidentiality (AEAD)  |  Integrity (GCM tag / MAC)  |  Authenticity (signature + certificate)
-WITHOUT TLS        every packet is a postcard: read it (privacy), change it (integrity), impersonate (authenticity)
-
-TOOLBOX
-  Encoding (Base64)   : reversible, NO key, NO secrecy        Hash (SHA-256)  : one-way; passwords need Argon2id/bcrypt + salt
-  Symmetric (AES-GCM) : 1 shared key, GB/s, key-distribution problem      ChaCha20-Poly1305: fast on CPUs w/o AES-NI
-  Asymmetric          : public key LOCKS / VERIFIES, private key UNLOCKS / SIGNS ; 100x-20,000x slower per byte
-  Key agreement (DH)  : each side sends only a public half; both compute the same secret; it never travels
-
-HTTPS = HYBRID   asymmetric agreement + signature (once)  ->  HKDF  ->  AES/ChaCha20 for all bytes
-  Static key = signs only (TLS 1.3).   Ephemeral key = per connection, discarded => FORWARD SECRECY.
-
-MATH
-  keyspace 2^128 = 3.4e38 ; at 1e18 guesses/s = 1.1e13 years (~780x universe age) ; AES-256 = 2^256 ~ 1.2e77
-  128-bit security  ~  AES-128  ~  RSA-3072  ~  X25519 / P-256 (32 B public key, 64 B signature)
-  1 GB: AES-GCM 0.25 s vs RSA-OAEP ~88 min (~21,000x)       GCM random nonce: P ~ n^2 / 2^97 (cap 2^32 msgs / key)
-  Overhead: 60 B per standalone hybrid message ; TLS record 22 B per <=16 KB (0.13%)
-
-WHAT HTTPS HIDES  : path, query, cookies, headers, body        STILL VISIBLE: IPs, ports, domain (SNI/DNS), sizes, timing
-
-LEAK RULES  Static RSA transport: leak => ALL recorded history  | TLS 1.3 ECDHE: past safe, future impersonation until revoked
-  Response: revoke -> rotate (HSM/KMS) -> redeploy -> find leak path -> disable TLS_RSA_* -> shorten cert lifetime
-
-JWT: signed != encrypted (Base64 payload is readable) | MitM = swapped public key -> verify certificates ALWAYS
-
-ANTI-PATTERNS  X home-made crypto   X Base64 as "encryption"   X RSA for bulk data   X nonce reuse in GCM
-               X private keys in repos/backups/logs   X TLS verification disabled   X static-RSA cipher suites
-====================================================================================================
-```
+> [!cheatsheet] Why Encryption: Public & Private Keys — Master Cheat Sheet
+> ### 1. Three Security Guarantees & The Toolbox
+> - **Guarantees:** Confidentiality (`AEAD`), Integrity (GCM/Poly1305 tag), Authenticity (signature + certificate)
+> - **Encoding (`Base64`):** Reversible, no key, **no secrecy**
+> - **Hashing (`SHA-256` / `Argon2id`):** One-way fingerprint; passwords need salted slow/memory-hard `Argon2id` or `bcrypt`
+> - **Symmetric (`AES-GCM` / `ChaCha20-Poly1305`):** 1 shared key, GB/s speed, key-distribution problem
+> - **Asymmetric (`X25519`, `Ed25519`, `RSA`):** Public key locks/verifies, private key unlocks/signs; 100x–20,000x slower
+>
+> ### 2. Hybrid Encryption & Forward Secrecy
+> - **HTTPS Flow:** Ephemeral `X25519` key agreement + private-key signature -> `HKDF` -> `AES-GCM` for all data
+> - **Forward Secrecy:** Ephemeral keys are discarded after the session; leaking the static signing key cannot decrypt past captures
+> - **What HTTPS Hides vs Leaks:** Hides path, query, cookies, headers, body; leaks IPs, ports, domain (`SNI`/DNS), sizes, timing
+>
+> ### 3. Key Numbers & Leak Rules
+> - **128-bit security:** `AES-128` $\approx$ `RSA-3072` $\approx$ `X25519` / `P-256` (`32 B` public key, `64 B` signature)
+> - **Static RSA vs TLS 1.3 `ECDHE`:** Static RSA leak exposes all recorded history; `ECDHE` keeps past safe (revoke + rotate immediately)
+>
+> ### 4. Security Checklist
+> - [ ] Never roll your own crypto or treat `Base64`/signed JWTs as encrypted
+> - [ ] Never reuse a nonce/IV under the same `AES-GCM` key
+> - [ ] Disable static `TLS_RSA_*` cipher suites and enforce TLS 1.2+ `ECDHE` / TLS 1.3
+> - [ ] Keep private keys in HSM/KMS and never disable TLS certificate verification
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every picture, the padlock pictures and the interview answers: [SD-N-020.pdf](https://backendroadmap.com/notes/system-design/SD-N-020.pdf).
+Download these notes as a printable PDF, with every picture, the padlock pictures and the interview answers: [SD-N-020.pdf](/notes/system-design/SD-N-020.pdf). All Phase 2 networking notes in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

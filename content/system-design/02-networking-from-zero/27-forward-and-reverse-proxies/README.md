@@ -1,14 +1,33 @@
 # Lesson 27: Forward and Reverse Proxies
 
-> **Prerequisites:** [Lesson 18: HTTP Part 1](../18-http-requests-responses-and-methods/README.md), [Lesson 21: The TLS 1.3 Handshake Step by Step](../21-tls-1-3-handshake/README.md), and [Networking From Zero Overview](../README.md) (Lesson 27 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend and platform engineers configuring Nginx, Envoy, HAProxy, or cloud ALBs for TLS termination, WAF filtering, outlier health checks, and IP-safe header forwarding.  
-> **Free PDF Notes:** [Download SD-N-027.pdf](https://backendroadmap.com/notes/system-design/SD-N-027.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 27 of 30** · Prerequisites: [Lesson 18: HTTP Part 1](../18-http-requests-responses-and-methods/README.md), [Lesson 21: The TLS 1.3 Handshake Step by Step](../21-tls-1-3-handshake/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** a forward proxy acts for clients, controlling and hiding their outbound traffic; a reverse proxy acts for servers, sitting in front of them, hiding the backends and taking work off the app.
+> [!sixty]
+> 1. **Direction and ownership define the proxy.** A **forward proxy** represents clients on outbound egress (filtering URLs, sharing static IPs, tunneling HTTPS via `CONNECT`), while a **reverse proxy** shields origin servers on inbound traffic.
+> 2. **Offload heavy L7 work at the reverse proxy.** Terminate TLS, run WAF/rate limits, compress responses, and buffer slow 3G clients so backend workers stay busy for milliseconds instead of 20-second uploads.
+> 3. **Choose L4 passthrough vs. L7 termination deliberately.** Use L4 TCP/SNI passthrough when backends must terminate end-to-end mTLS; use L7 termination for path/header routing, canaries, and upstream pooling.
+> 4. **Never trust the leftmost IP in `X-Forwarded-For`.** Callers can spoof headers on the left; resolve client identity **right-to-left** starting from TCP `remote_addr`, skipping only trusted proxy CIDRs.
+> 5. **Strip RFC 9110 hop-by-hop headers before internal enrichment.** Remove `Connection`, `Keep-Alive`, `TE`, and any header named inside `Connection` before adding trusted internal auth headers, and pair `/healthz` with capped passive outlier detection.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-027.pdf](/notes/system-design/SD-N-027.pdf)
+
+## Roadmap
+
+In production, almost no browser connects directly to your backend process—three or more proxies sit in between, and misconfiguring headers or health checks causes IP spoofing, redirect loops, or cascading pool failures.
+
+After this lecture you will be able to:
+- Distinguish forward proxies (`HTTP CONNECT` egress control) from reverse proxies (TLS termination, WAF, load balancing).
+- Decide between L4 TCP/SNI passthrough and L7 HTTP termination for a given workload.
+- Resolve real client IPs safely from `X-Forwarded-For` / `Forwarded` right-to-left across trusted proxy CIDRs.
+- Prevent `Connection` hop-by-hop header smuggling and `X-Forwarded-Proto` infinite redirect loops.
+- Combine active `/healthz` probes with capped passive outlier detection (`max_ejection_percent`) to catch gray failures.
+
+> [!key]
+> A **forward proxy** governs outbound client traffic (`CONNECT`), while a **reverse proxy** shields inbound servers—and safe production proxying requires stripping hop-by-hop headers first and resolving `X-Forwarded-For` right-to-left across trusted CIDRs.
+
+> [!NOTE]
 > **The Golden Rule of Proxies:** A **forward proxy** represents clients on outbound traffic (filtering egress, caching, and tunneling HTTPS via `CONNECT`), whereas a **reverse proxy** represents origin servers on inbound traffic (terminating TLS, enforcing WAF/rate limits, and routing to healthy backends). Choose deliberately between **L4 TCP/SNI passthrough** and **L7 HTTP termination**, strip RFC 9110 hop-by-hop headers (`Connection`, `TE`, `Keep-Alive`), and extract the client IP from `X-Forwarded-For` by counting **trusted proxy hops from the right** so callers cannot spoof their IP.
 
 ---
@@ -84,6 +103,12 @@ sequenceDiagram
     OriginApp-->>RevProxy: 200 OK JSON
     RevProxy-->>Browser: Encrypted 200 OK JSON
 ```
+
+> [!model]
+> Think of a **forward proxy** as a corporate **personal shopper** (hides and polices employees going out to buy from vendors) and a **reverse proxy** as a **company receptionist** (checks visitor badges, signs for encrypted envelopes, and routes work to hidden back-office desks).
+
+> [!pitfall]
+> **Trusting `X-Forwarded-For[0]` for rate limiting or `Connection` header smuggling.** Any attacker can send `X-Forwarded-For: 1.2.3.4` on their request to bypass IP rate limits—and can list internal auth headers inside `Connection: X-User-Role` to trick a naive proxy into stripping your trusted header if hop-by-hop cleanup runs *after* enrichment.
 
 *Figure 1. End-to-end flow: a forward proxy tunnels outbound TLS via `HTTP CONNECT` on behalf of the client, while a reverse proxy terminates inbound TLS on behalf of the origin.*
 
@@ -675,6 +700,64 @@ Enable **HAProxy `PROXY protocol v2`** on both the L4 load balancer and the back
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you explain the difference between a forward proxy and a reverse proxy, and where does a load balancer fit?**  
+> A forward proxy sits in front of **clients** to govern outbound egress (allowlists, caching, `HTTP CONNECT` tunneling). A reverse proxy sits in front of **servers** to shield and scale origins (TLS termination, WAF, routing, slow-client buffering). A load balancer or API gateway is a reverse proxy—the site owner operates it and clients never see the backend topology.
+
+> [!interview]
+> **An attacker bypasses your IP rate limiter by sending a fake `X-Forwarded-For` header. How do you fix it?**  
+> Stop reading the leftmost IP (`xff[0]`), which is client-controlled. Start from the TCP `remote_addr`, walk `X-Forwarded-For` **right-to-left**, skip only your own trusted proxy CIDRs (e.g., Cloudflare/ALB subnets), and take the first untrusted IP as the true client IP.
+
+> [!interview]
+> **How does `Connection` header smuggling work, and why aren't active `/healthz` checks enough for reverse proxies?**  
+> Under RFC 9110, any header name listed inside `Connection` becomes hop-by-hop and must be stripped before forwarding; proxies must strip `Connection` targets **before** adding internal auth headers. For health, `/healthz` often returns `200` during partial gray failures, so pair active probes with passive outlier detection capped by `max_ejection_percent` (~30–50%).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Forward & Reverse Proxies Quiz](/practice/quizzes/networking-forward-and-reverse-proxies/).
+
+<details>
+<summary><strong>1. How does a browser establish an end-to-end HTTPS session through a non-intercepting forward proxy?</strong></summary>
+
+It sends `CONNECT host:443`, receives `200 Connection Established`, and then runs a normal TLS 1.3 handshake inside the raw TCP tunnel.
+</details>
+
+<details>
+<summary><strong>2. Why put Nginx in front of Gunicorn or Uvicorn even when Gunicorn speaks HTTP?</strong></summary>
+
+Nginx terminates TLS, serves static files, enforces body limits, and buffers slow 20-second mobile uploads so Gunicorn/Uvicorn workers are only busy for milliseconds.
+</details>
+
+<details>
+<summary><strong>3. When should you choose L4 TCP/SNI passthrough instead of L7 HTTP termination?</strong></summary>
+
+When backend pods must terminate end-to-end TLS/mTLS themselves or you need ultra-low-latency raw TCP forwarding without decrypting payloads.
+</details>
+
+<details>
+<summary><strong>4. Which direction must you parse `X-Forwarded-For` to prevent IP spoofing?</strong></summary>
+
+**Right-to-left** from TCP `remote_addr`, skipping only known trusted proxy CIDRs.
+</details>
+
+<details>
+<summary><strong>5. What causes an infinite `301 https://` redirect loop behind an ALB or Nginx reverse proxy?</strong></summary>
+
+TLS terminates at the proxy, which talks plain HTTP to the backend; the backend sees `http://` and redirects to `https://` unless it honors `X-Forwarded-Proto: https` from a trusted proxy CIDR.
+</details>
+
+<details>
+<summary><strong>6. Why must passive outlier detection cap `max_ejection_percent` (e.g., 30–50%)?</strong></summary>
+
+So a transient downstream blip or bad request doesn't eject 100% of upstream pods and cause a total self-inflicted outage.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -779,34 +862,28 @@ Active checks miss gray failures (`/healthz` 200 while business routes 502). Pas
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    FORWARD vs REVERSE PROXIES  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Forward = for clients (egress) | Reverse = for servers (ingress shield)
-
-ASK           Who put it there? Whose identity does it hide?
-FORWARD       Squid / egress firewall / CONNECT tunnel | optional TLS intercept with corp root
-REVERSE       Nginx, HAProxy, Envoy, ALB, API gateway | TLS, WAF, route, cache, compress, buffer
-
-L4 vs L7      L4 passthrough = E2E TLS/mTLS, SNI only | L7 = decrypt, path route, pool upstream
-CLASSIC       Internet -> Nginx (TLS/static/limits) -> Gunicorn -> Uvicorn workers on localhost
-
-XFF MATH      Append peer on the right | resolve RIGHT-to-LEFT skipping trusted CIDRs
-              leftmost trust = rate-limit bypass
-HOP-BY-HOP    Connection, TE, Keep-Alive, Upgrade, + any name inside Connection → STRIP FIRST
-WORKERS       2 MB @ 100 KB/s = 20 s pin without buffer | Nginx handoff ~1 ms after full body
-
-ANTI-PATTERNS X call LB a "forward proxy"   X log proxy IP as client   X expose Gunicorn to internet
-              X NAT-only "egress control"   X strip Connection after setting trust headers
-====================================================================================================
-```
+> [!cheatsheet] Forward & Reverse Proxies — Master Cheat Sheet
+> ### 1. Forward vs. Reverse & L4 vs. L7
+> - **Forward Proxy (Client-side):** Egress allowlists, shared static IP, `CONNECT host:443` → `200 Connection Established` TLS tunnel.
+> - **Reverse Proxy (Server-side):** Nginx, Envoy, HAProxy, ALB — TLS termination, WAF, rate limiting, slow-client buffering, health checks.
+> - **L4 Passthrough vs. L7:** L4 routes by IP/port/`SNI` (keeps E2E mTLS); L7 decrypts HTTP for path/header routing & upstream pooling.
+>
+> ### 2. Header Hygiene & Health Checks
+> - **`X-Forwarded-For`:** Proxies append on the right; resolve **right-to-left** from `remote_addr` skipping trusted proxy CIDRs.
+> - **Hop-by-hop headers:** `Connection`, `Keep-Alive`, `TE`, `Transfer-Encoding`, `Upgrade` + names inside `Connection` → **strip before** internal auth enrichment.
+> - **Outlier detection:** Pair active `/healthz` with passive `5xx`/timeout ejection capped at `max_ejection_percent` (30–50%).
+>
+> ### 3. Production Checklist
+> - [ ] Never expose synchronous app workers (Gunicorn/PHP-FPM) directly to slow internet clients without Nginx/ALB buffering.
+> - [ ] Forward `X-Forwarded-Proto` and trust proxy headers *only* from trusted proxy CIDRs.
+> - [ ] Strip hop-by-hop headers before injecting internal identity/role headers.
+> - [ ] Configure explicit `Upgrade` + `Connection: upgrade` handling on WebSocket/gRPC routes.
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the proxy diagrams, header sanitization rules, and interview answers: [SD-N-027.pdf](https://backendroadmap.com/notes/system-design/SD-N-027.pdf).
+Download these notes as a printable PDF with the proxy diagrams, header sanitization rules, and interview answers: [SD-N-027.pdf](/notes/system-design/SD-N-027.pdf).
 
 ---
 

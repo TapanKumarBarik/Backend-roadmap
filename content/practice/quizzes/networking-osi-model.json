@@ -1,0 +1,213 @@
+{
+  "title": "The OSI Model: L1–L7, ARP, Switches, Routers & L4 vs L7 Load Balancers",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/06-osi-model/README.md",
+  "description": "Mapping the 7 OSI layers to the 4-layer TCP/IP stack, L2 MAC/ARP vs. L3 IP/TTL, L4 vs. L7 load balancers, and bottom-up triage.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "The real internet runs the 7-layer OSI protocol stack in production kernels, not the 4-layer TCP/IP model.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The internet runs the 4-layer TCP/IP model (RFC 1122). Engineers use OSI's 7 layer numbers as shared vocabulary (L2 switch, L3 router, L4/L7 LB)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which OSI layers map into the single 'Application' layer of the 4-layer TCP/IP model?",
+      "options": [
+        { "id": "a", "text": "Layers 5 (Session), 6 (Presentation), and 7 (Application)" },
+        { "id": "b", "text": "Layers 1 (Physical) and 2 (Data Link)" },
+        { "id": "c", "text": "Layers 3 (Network) and 4 (Transport)" },
+        { "id": "d", "text": "Layers 4 (Transport) and 5 (Session)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Session state, presentation/TLS/encoding (L5–L6), and application protocols (L7) all live in TCP/IP's Application layer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At which OSI layer does TLS encryption conceptually belong (even though libraries implement it in user space)?",
+      "options": [
+        { "id": "a", "text": "Layer 6 (Presentation)" },
+        { "id": "b", "text": "Layer 2 (Data Link)" },
+        { "id": "c", "text": "Layer 3 (Network)" },
+        { "id": "d", "text": "Layer 1 (Physical)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Layer 6 (Presentation) handles data formatting, compression, and encryption such as TLS."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What hardware address is used at Layer 2 (Data Link), and how many bits long is it?",
+      "options": [
+        { "id": "a", "text": "MAC address, 48 bits (6 hex pairs)" },
+        { "id": "b", "text": "IPv4 address, 32 bits" },
+        { "id": "c", "text": "Port number, 16 bits" },
+        { "id": "d", "text": "IPv6 address, 128 bits" }
+      ],
+      "answer": ["a"],
+      "explanation": "A MAC address is a 48-bit (6-byte) hardware identifier used inside a single L2 broadcast domain."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does a Layer 2 switch differ from a Layer 3 router?",
+      "options": [
+        { "id": "a", "text": "A switch forwards frames by MAC address within one subnet; a router forwards IP packets between different networks" },
+        { "id": "b", "text": "A switch reads HTTP URLs; a router reads HTML tags" },
+        { "id": "c", "text": "A switch works only over Wi-Fi; a router works only over fiber" },
+        { "id": "d", "text": "A switch terminates TLS; a router assigns TCP ports" }
+      ],
+      "answer": ["a"],
+      "explanation": "Switches operate at L2 using a MAC table inside one LAN; routers operate at L3 using IP routing tables across networks."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When your laptop sends a packet to an off-subnet public IP (198.51.100.10), what destination MAC address is written in the outgoing Ethernet frame?",
+      "options": [
+        { "id": "a", "text": "Your default gateway router's MAC address" },
+        { "id": "b", "text": "The remote server 198.51.100.10's MAC address" },
+        { "id": "c", "text": "The broadcast MAC ff:ff:ff:ff:ff:ff" },
+        { "id": "d", "text": "No MAC address is included" }
+      ],
+      "answer": ["a"],
+      "explanation": "L2 frames only cross one hop, so the frame carries destination MAC = default gateway while destination IP = 198.51.100.10."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which protocol maps a next-hop IPv4 address to its 48-bit MAC address on an Ethernet LAN?",
+      "options": [
+        { "id": "a", "text": "ARP (Address Resolution Protocol)" },
+        { "id": "b", "text": "DNS (Domain Name System)" },
+        { "id": "c", "text": "DHCP (Dynamic Host Configuration Protocol)" },
+        { "id": "d", "text": "HTTP/2" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARP broadcasts 'who has IP X?' on the local subnet and caches the unicast MAC reply in the ARP table (`ip neigh`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "As a packet traverses 11 routers on the internet, what changes at each router hop?",
+      "options": [
+        { "id": "a", "text": "A brand-new L2 frame (new src/dst MACs) is built and IP TTL is decremented by 1" },
+        { "id": "b", "text": "The destination TCP port is incremented by 1" },
+        { "id": "c", "text": "The HTTP method changes from GET to POST" },
+        { "id": "d", "text": "The destination IP address is replaced with 127.0.0.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each hop strips the old L2 frame, decrements TTL, and wraps the same IP packet in a new L2 frame for the next hop."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the total size of a standard Ethernet frame carrying a 1,500-byte IP packet (without an 802.1Q VLAN tag)?",
+      "options": [
+        { "id": "a", "text": "1,518 bytes (14 B header + 1,500 B packet + 4 B FCS)" },
+        { "id": "b", "text": "1,500 bytes" },
+        { "id": "c", "text": "1,460 bytes" },
+        { "id": "d", "text": "1,540 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ethernet adds a 14-byte MAC/EtherType header and a 4-byte FCS trailer, totaling 1,518 bytes (or 1,522 B with a 4-byte VLAN tag)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which capability requires a Layer 7 Load Balancer (ALB / Envoy / Nginx) instead of a Layer 4 Load Balancer (NLB / IPVS)?",
+      "options": [
+        { "id": "a", "text": "Routing /api/* to one backend pool and /images/* to another based on HTTP URL path" },
+        { "id": "b", "text": "Forwarding raw TCP connections for PostgreSQL or Kafka" },
+        { "id": "c", "text": "End-to-end mTLS passthrough without terminating TLS on the load balancer" },
+        { "id": "d", "text": "Load balancing based strictly on client IP and port 5-tuple" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inspecting HTTP paths, headers, or cookies requires L7 parsing (and TLS termination if HTTPS)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you stay at Layer 4 if you require strict end-to-end mTLS between clients and backend pods?",
+      "options": [
+        { "id": "a", "text": "An L4 LB forwards encrypted TLS bytes untouched; an L7 LB must terminate TLS to read HTTP headers" },
+        { "id": "b", "text": "L4 LBs automatically generate X.509 certificates for every packet" },
+        { "id": "c", "text": "L7 LBs only support UDP traffic" },
+        { "id": "d", "text": "mTLS disables IP addresses at Layer 3" }
+      ],
+      "answer": ["a"],
+      "explanation": "L4 passthrough keeps the original TLS session intact all the way to the backend pod."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "An L4 Network Load Balancer reports 100% Healthy Targets, yet users receive HTTP 503 Service Unavailable from every pod. Why?",
+      "options": [
+        { "id": "a", "text": "The deadlocked app's kernel still completes L4 TCP handshakes while failing L7 HTTP requests" },
+        { "id": "b", "text": "The physical fiber cable is unplugged" },
+        { "id": "c", "text": "The L4 NLB is blocking port 443" },
+        { "id": "d", "text": "DNS is returning 127.0.0.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "L4 probes only test TCP port reachability, not application-layer health; always alert on L7 SLOs and probe /healthz."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "During Layer 3 troubleshooting, you see an interface assigned 169.254.42.10. What does this indicate?",
+      "options": [
+        { "id": "a", "text": "DHCP failed, so the OS fell back to an APIPA link-local address (RFC 3927)" },
+        { "id": "b", "text": "The host has a public Anycast IP" },
+        { "id": "c", "text": "The host is running IPv6 dual-stack" },
+        { "id": "d", "text": "The Ethernet cable is running at 10 Gbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "169.254.0.0/16 is link-local fallback when no DHCP server responds; packets cannot route off-subnet."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Linux command inspects Layer 2 neighbor MAC/ARP cache entries?",
+      "options": [
+        { "id": "a", "text": "ip neigh" },
+        { "id": "b", "text": "curl -v" },
+        { "id": "c", "text": "dig example.com" },
+        { "id": "d", "text": "ss -ltnp" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ip neigh` displays the L2 neighbor/ARP cache mapping local IPs to MAC addresses."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Because L7 load balancers terminate the client's TCP/TLS connection and open a separate backend connection, they consume more CPU and file descriptors than L4 load balancers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "L7 proxies maintain two sockets per request (client-side + backend-side) and pay TLS/HTTP parsing CPU overhead."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the best alerting principle across OSI layers for a user-facing web service?",
+      "options": [
+        { "id": "a", "text": "Alert on the highest layer users touch (L7 5xx / p99 SLOs) and use L1–L4 metrics to diagnose root cause" },
+        { "id": "b", "text": "Alert only on switch NIC RX byte counts and ignore HTTP 503s" },
+        { "id": "c", "text": "Declare the service healthy whenever L4 TCP port 443 is open" },
+        { "id": "d", "text": "Disable all L1–L4 monitoring completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Users experience L7 availability and latency; L1–L4 counters explain *why* L7 degraded, but green L4 never guarantees healthy L7."
+    }
+  ]
+}

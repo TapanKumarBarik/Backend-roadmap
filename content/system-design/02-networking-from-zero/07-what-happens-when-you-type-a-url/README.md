@@ -1,14 +1,33 @@
 # Lesson 07: What Happens When You Type a URL
 
-> **Prerequisites:** [Lesson 05: Protocols and Layers](../05-protocols-and-layers/README.md) and [Lesson 06: The OSI Model, Made Simple](../06-osi-model/README.md) ([Networking From Zero Overview](../README.md)).  
-> **Estimated Reading Time:** 31 minutes  
-> **Target Audience:** Backend engineers and SREs mastering the end-to-end browser-to-origin request lifecycle, cold-start RTT accounting, connection reuse, and per-phase failure diagnosis.  
-> **Free PDF Notes:** [Download SD-N-007.pdf](https://backendroadmap.com/notes/system-design/SD-N-007.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 7 of 30** · Prerequisites: [Lesson 05: Protocols and Layers](../05-protocols-and-layers/README.md) and [Lesson 06: The OSI Model, Made Simple](../06-osi-model/README.md) ([Networking From Zero Overview](../README.md))
 
-> [!NOTE]
-> **In one line:** pressing Enter starts four conversations in order (DNS, the TCP handshake, the TLS handshake and HTTP), each about one round trip, so a cold page load waits about four round trips before the first byte; the error you see tells you which step failed.
+> [!sixty]
+> 1. **Four serial conversations before the first byte.** Typing a URL triggers DNS, the TCP handshake, the TLS handshake, and HTTP in strict order—each costing roughly one round trip (`~4 RTTs` cold).
+> 2. **Latency, not bandwidth, dominates cold loads.** Handshakes and initial HTML requests are tiny (`< 2 KB`) and serial, so `TTFB ≈ n × RTT + T_server`; a wider pipe barely moves the needle.
+> 3. **The error string names the broken layer.** `NXDOMAIN` points to DNS, `ECONNREFUSED` or `ETIMEDOUT` points to TCP, `CERT_*` points to TLS, and `5xx` points to HTTP/upstream.
+> 4. **Connection reuse is the biggest multiplier.** Keeping TCP + TLS sockets alive via pooling, HTTP/2, or HTTP/3 drops cold `4-RTT` calls down to `1 RTT` (`405 ms → 120 ms` across regions).
+> 5. **Server logs are blind to handshakes.** Metrics like `$request_time` start *after* DNS, TCP, and TLS complete—always measure user-facing latency with client-side timing or synthetic probes.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-007.pdf](/notes/system-design/SD-N-007.pdf)
+
+## Roadmap
+
+Every backend performance investigation and system design interview eventually asks why a "simple GET request" took 400 ms—or where it failed before reaching your server.
+
+After this lecture you will be able to:
+- Trace a cold URL load through URL parsing, DNS resolution, TCP handshake, TLS 1.3 handshake, and HTTP request/response.
+- Calculate Time to First Byte (`TTFB`) across cold, warm, TLS 1.2, TLS 1.3, and HTTP/3 paths using RTT math.
+- Diagnose connection failures (`NXDOMAIN`, `ECONNREFUSED`, `ETIMEDOUT`, `CERT_*`, `502/504`) to the exact protocol layer.
+- Eliminate unnecessary round trips using connection pooling, DNS caching, HSTS preload, and edge CDNs.
+- Measure per-phase network timing with `curl -w` so handshake regressions never hide behind flat server CPU metrics.
+
+> [!key]
+> Pressing Enter triggers four serial conversations (DNS, TCP, TLS, HTTP), each costing about one round trip; cold loads are latency-bound by distance and round-trip count, and the error you see tells you which conversation failed.
+
+> [!NOTE]
 > **The Golden Rule of URL Resolution:** Pressing Enter triggers four serial conversations—**DNS**, the **TCP handshake**, the **TLS handshake**, and **HTTP**—each costing about one round trip (`RTT`), so a cold page load waits roughly four round trips before receiving its first byte. Because latency is governed by physical distance and serial handshakes rather than bandwidth or server CPU, the error message tells you exactly which step failed, and real speedups come from caching, keep-alive connection reuse, HTTP/3, and CDNs.
 
 ---
@@ -55,6 +74,12 @@ You type `backendroadmap.com` and press Enter. A quarter of a second later, the 
 In that blink, your browser held at least four separate conversations, using every layer from lesson 5. Today we follow them in order, one step at a time. It's also one of the most famous interview questions.
 
 ### An Everyday Picture First: Calling a New Restaurant
+
+> [!model]
+> Think of loading a URL as **calling a new restaurant**: you look up the number in a phone book (DNS), dial and verify both sides can hear each other (TCP), agree on a private code (TLS), and finally place your order (HTTP). Each step depends on the previous one finishing first.
+
+> [!pitfall]
+> **Optimizing database queries to fix a handshake problem.** If a cross-region cold HTTPS call takes `405 ms` (`4 × 95 ms` RTT + `25 ms` DB), cutting the DB query to `0 ms` saves only `6%`. Always measure per-phase timings (`dns`, `tcp`, `tls`, `ttfb`) before tuning application code.
 
 You want to order food from a restaurant you've never called. You look up its number in a phone book. You dial, and you both check you can hear each other.
 
@@ -621,6 +646,64 @@ A startup upgrades its server network interface from 1 Gbps to 10 Gbps and doubl
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What happens when you type a URL into a browser and press Enter?**  
+> The browser parses the URL (scheme/port, host, path—keeping `#fragment` local), resolves the hostname to an IP via DNS (UDP/53, ~1 RTT if uncached), opens a TCP connection (`SYN`, `SYN-ACK`, `ACK`, 1 RTT), negotiates encryption and verifies the server's X.509 certificate via TLS 1.3 (1 RTT), and sends the HTTP `GET` request (1 RTT) before parsing HTML and fetching subresources.
+
+> [!interview]
+> **Why is a cold HTTPS load latency-bound rather than bandwidth-bound, and how do you cut its round trips?**  
+> Handshakes and initial requests are tiny (`< 2 KB`) and strictly serial, so `TTFB ≈ n × RTT + T_server` regardless of pipe width. Cut `n` via HTTP keep-alive/connection pooling (`4 → 1` RTT), TLS 1.3 session resumption, HTTP/3 (QUIC, `3` RTT cold), and HSTS preload; cut `RTT` by moving closer via CDNs or regional deployments.
+
+> [!interview]
+> **A checkout p99 jumps from 180 ms to 760 ms after a client deploy while server CPU and DB latency stay flat. What happened?**  
+> Connection reuse broke (e.g., missing HTTP client singleton, `Connection: close`, or low idle timeout), forcing every request to pay fresh DNS, TCP, and TLS handshakes. Server logs (`$request_time`) miss this because they start *after* handshakes finish; confirm with `curl -w` or client-side `httptrace` and `TIME_WAIT` spikes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question What Happens When You Type a URL Quiz](/practice/quizzes/networking-what-happens-when-you-type-a-url/).
+
+<details>
+<summary><strong>1. Which part of `https://backendroadmap.com/system-design#notes` is never sent over the network to the server?</strong></summary>
+
+The `#notes` fragment. Browsers keep URL fragments strictly local for client-side scrolling or routing.
+</details>
+
+<details>
+<summary><strong>2. How many round trips does a cold TLS 1.3 HTTPS request take before the first byte arrives (uncached DNS)?</strong></summary>
+
+Roughly `4 RTTs` (+ `T_server`): DNS lookup (`1 RTT`) + TCP handshake (`1 RTT`) + TLS 1.3 handshake (`1 RTT`) + HTTP request/response (`1 RTT`).
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `ECONNREFUSED` and `ETIMEDOUT` during the TCP step?</strong></summary>
+
+`ECONNREFUSED` means the host is reachable and replied immediately with a TCP `RST` (nobody listening on the port or a `REJECT` rule); `ETIMEDOUT` means the `SYN` received no reply at all (usually a firewall `DROP` or routing blackhole).
+</details>
+
+<details>
+<summary><strong>4. Why does upgrading from 100 Mbps to 10 Gbps barely improve cold-start TTFB?</strong></summary>
+
+Cold-start handshakes and initial HTTP requests are tiny (`< 2 KB`) and serial, so they are bounded by propagation delay (`RTT`), not bandwidth.
+</details>
+
+<details>
+<summary><strong>5. How does HTTP/3 (QUIC) reduce cold-start round trips compared to TCP + TLS 1.3?</strong></summary>
+
+QUIC merges transport setup and TLS 1.3 key exchange into a single `1-RTT` handshake over UDP, reducing a cold load (with uncached DNS) from `4 RTTs` to `3 RTTs`.
+</details>
+
+<details>
+<summary><strong>6. Why should you never rely solely on NGINX `$request_time` to detect handshake or DNS regressions?</strong></summary>
+
+Server-side request timers begin only after the kernel completes the TCP handshake and the server finishes TLS negotiation and reads the HTTP request—DNS, TCP, and TLS stalls are invisible to server logs.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Exactly **12 questions**, tagged by kind: **[BASIC]** (Q1-Q4, definitions), **[SCENARIO]** (Q5-Q8, apply it to a system), and **[TRICKY]** (Q9-Q12, deep follow-ups). Answer out loud for 30 seconds before opening the solution.
@@ -735,46 +818,34 @@ Without a scheme the browser may try **`http://example.com:80`** first. That cos
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                       WHAT HAPPENS WHEN YOU TYPE A URL — ONE-PAGE CHEAT SHEET
-====================================================================================================
-THE FOUR CONVERSATIONS (each ~1 RTT; each needs the previous one)
-  0 Parse URL   scheme->port (https=443) | host | path | #fragment NEVER sent | HSTS/cache checks
-  1 DNS         name -> IP        UDP/53 (TCP fallback)  cached up to TTL   fail: NXDOMAIN / "IP not found"
-  2 TCP         SYN, SYN-ACK, ACK -> ESTABLISHED          refused = RST | timed out = SYN dropped
-  3 TLS 1.3     hello+keys, cert + Finished (1 RTT)       fail: "not private" (expired / chain / SAN / clock)
-  4 HTTP        GET /path -> 200 OK + HTML                fail: 404 / 500 / 502 (bad upstream) / 504 (slow upstream)
-  5 Render      HTML references CSS/JS/images -> same connection (H2/H3 multiplex) -> paint
-
-FORMULAS
-  TTFB ~= n x RTT + T_server       n: warm=1 | HTTP/3 cold=3 | TLS1.3 cold=4 | TLS1.2 cold=5 | http->https redirect ~6-8
-  RTT_min (ms) = distance_km / 100         (light in fibre = 200 km/ms; real routes 1.3x-2x longer)
-  At RTT 50 ms: warm 50 | H3 150 | TLS1.3 200 | TLS1.2 250 (+ server time)     At RTT 200 ms: 200 | 600 | 800 | 1000
-  Slow start: 10 segs x 1,460 B ~= 14.6 KB first flight, doubles each RTT -> 100 KB needs 3 rounds, 1 MB needs 7
-  Resolver QPS ~= clients / TTL (cached)  vs  clients x req/s (cache or keep-alive broken)
-
-WINS (in order of impact)
-  1 Reuse connections (keep-alive, pools, H2)   2 Move closer (CDN, edge, regional deploy)   3 TLS 1.3 + resumption
-  4 HTTP/3 (QUIC)   5 Cache DNS + HTTP (TTL >= 60 s, NodeLocal DNSCache)   6 HSTS + preload (skip the http:// hop)
-  7 Smaller responses (brotli, fewer round trips, inline critical CSS)      8 Preconnect / dns-prefetch hints
-
-MEASURE
-  curl -w "dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n"
-  dig +stats host | openssl s_client -connect host:443 -tls1_3 | Navigation Timing API | tcpdump / Wireshark
-  Server logs ($request_time) EXCLUDE DNS/TCP/TLS -> use RUM + synthetic probes for user SLOs.
-
-DIAGNOSE BY ERROR
-  NXDOMAIN -> DNS | ECONNREFUSED -> nobody listening | ETIMEDOUT -> DROP/route/SG | CERT_* -> TLS | 5xx -> app/upstream
-  p99 jumps, server CPU flat -> lost keep-alive / DNS TTL / TLS fallback / port exhaustion
-====================================================================================================
-```
+> [!cheatsheet] What Happens When You Type a URL — Master Cheat Sheet
+> ### 1. The Four Serial Conversations (~1 RTT Each)
+> - **0. Parse URL:** `scheme → port` (`https = 443`), `host`, `path`; `#fragment` is **never** sent; check HSTS/cache.
+> - **1. DNS (`UDP/53`):** `name → IP`, cached up to TTL; failures show `NXDOMAIN` / *"IP could not be found"*.
+> - **2. TCP:** `SYN → SYN-ACK → ACK` (`ESTABLISHED`); `RST` = refused, silent `DROP` = timed out.
+> - **3. TLS 1.3:** `ClientHello + KeyShare` ↔ `ServerHello + Cert + Finished` (`1 RTT`); failures = *"connection is not private"*.
+> - **4. HTTP + Render:** `GET /path → 200 OK + HTML`, then CSS/JS/images multiplexed over the same connection.
+>
+> ### 2. RTT & Latency Math
+> - **Formula:** `TTFB ≈ n × RTT + T_server` (`warm = 1`, `HTTP/3 cold = 3`, `TLS 1.3 cold = 4`, `TLS 1.2 cold = 5`, `http:// → https:// redirect ≈ 6–8`).
+> - **Physics Floor:** `RTT_min (ms) = distance_km / 100` (light in fiber = `200 km/ms`, round trip = `2×`).
+> - **Slow Start:** `10 segments × 1,460 B ≈ 14.6 KB` first flight, doubling each RTT (`100 KB` = 3 rounds, `1 MB` = 7 rounds).
+>
+> ### 3. High-Impact Optimizations & Diagnostics
+> - **Wins:** Connection pooling/keep-alive → Edge CDN → TLS 1.3 + resumption → HTTP/3 → DNS cache (`NodeLocal DNSCache`) → HSTS preload.
+> - **Measure:** `curl -w "dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n"`
+>
+> ### 4. Production Readiness Checklist
+> - [ ] Reuse HTTP clients as singletons with keep-alive enabled (`MaxIdleConnsPerHost` sized for peak concurrency)
+> - [ ] Enable TLS 1.3 with session resumption; restrict 0-RTT to strictly idempotent requests
+> - [ ] Publish HSTS (`preload`) to eliminate plain-HTTP port `80` redirect round trips
+> - [ ] Track client-side RUM / synthetic `curl -w` phase timings (never rely on server `$request_time` alone)
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every picture, the round-trip count and the interview answers: [SD-N-007.pdf](https://backendroadmap.com/notes/system-design/SD-N-007.pdf).
+Download these notes as a printable PDF, with every picture, the round-trip count and the interview answers: [SD-N-007.pdf](/notes/system-design/SD-N-007.pdf).
 
 ## Sources
 

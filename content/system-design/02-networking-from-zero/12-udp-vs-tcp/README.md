@@ -1,14 +1,33 @@
 # Lesson 12: UDP vs TCP — When Speed Beats Reliability
 
-> **Prerequisites:** [Lesson 11: TCP Closing, RST, TIME_WAIT and Ports](../11-tcp-closing-time-wait-and-ports/README.md), [Lesson 04: Ports and Sockets](../04-ports-and-sockets/README.md), [Lesson 05: Protocols and Layers](../05-protocols-and-layers/README.md), and [Networking From Zero Overview](../README.md) (Lesson 12 of 30).  
-> **Estimated Reading Time:** 26 minutes  
-> **Target Audience:** Backend and real-time systems engineers deciding between TCP and UDP, diagnosing QUIC/HTTP/3 path-MTU blackholes, keeping WebRTC NAT pinholes alive, and eliminating transport head-of-line blocking.  
-> **Free PDF Notes:** [Download SD-N-012.pdf](https://backendroadmap.com/notes/system-design/SD-N-012.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 12 of 30** · Prerequisites: [Lesson 11: TCP Closing, RST, TIME_WAIT and Ports](../11-tcp-closing-time-wait-and-ports/README.md), [Lesson 04: Ports and Sockets](../04-ports-and-sockets/README.md), [Lesson 05: Protocols and Layers](../05-protocols-and-layers/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** TCP gives you a reliable, ordered stream at the price of a handshake and stalls on loss; UDP sends independent datagrams with an 8-byte header, no setup and no promises, so it wins when late data is worse than lost data (calls, games, DNS) or as the base for protocols such as QUIC that rebuild reliability themselves.
+> [!sixty]
+> 1. **UDP trades guarantees for immediacy.** An `8`-byte header (`src port, dst port, length, checksum`) delivers independent datagrams with `0-RTT` setup, no `TIME_WAIT`, and no head-of-line blocking—at the cost of zero delivery, ordering, or congestion guarantees.
+> 2. **UDP isn't higher bandwidth; it avoids stalls.** Given the same bits, TCP and UDP move at the same wire speed—UDP wins when **late data is worse than lost data** (voice, video, games) or for single-packet exchanges (DNS, NTP).
+> 3. **Keep UDP payloads `≤ 1,200 bytes`.** Oversized datagrams trigger IP fragmentation across VPNs or cellular links (`1,400–1,492 B` MTU); losing *one* fragment drops the *entire* datagram, and many firewalls drop fragments outright.
+> 4. **NAT pinholes expire in `30–120 s` (Linux `30 s`).** Unlike TCP's hours-long conntrack entries, silent UDP flows vanish quietly—send keepalives every `15–25 s` so return traffic isn't dropped.
+> 5. **QUIC (HTTP/3) builds per-stream reliability on UDP.** QUIC eliminates TCP's cross-stream head-of-line blocking, merges transport + TLS 1.3 into `1 RTT`, and enforces anti-amplification (`3×` cap, `1,200 B` padded `Initial`).
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-012.pdf](/notes/system-design/SD-N-012.pdf)
+
+## Roadmap
+
+Choosing between TCP and UDP—or debugging why a WebRTC call goes silent after 35 seconds or fails only for large payloads over a VPN—requires knowing exactly what the kernel stops doing for you on UDP.
+
+After this lecture you will be able to:
+- Contrast TCP's reliable, ordered byte stream (`20–60 B` header) with UDP's connectionless datagrams (`8 B` header, preserved message boundaries).
+- Explain transport **head-of-line blocking** and why QUIC/HTTP/3 isolates loss per stream over UDP.
+- Size UDP payloads (`≤ 1,200 B`) to prevent IP fragmentation blackholes over VPNs and IPv6 minimum MTUs.
+- Keep NAT pinholes alive (`15–25 s` probes) and prevent `UdpRcvbufErrors` under burst load (`rmem_max`, `recvmmsg`).
+- Defend UDP services against amplification attacks (BCP 38, rate limiting, QUIC's `3×` unvalidated response cap).
+
+> [!key]
+> TCP provides a reliable, ordered byte stream at the price of a handshake, retransmission stalls, and head-of-line blocking; UDP sends independent datagrams behind an `8`-byte header with zero setup and zero guarantees, winning when freshness beats completeness or as the base for QUIC.
+
+> [!NOTE]
 > **The Golden Rule of UDP vs. TCP:** TCP delivers a reliable, ordered byte stream at the cost of a handshake, retransmission stalls, and transport **head-of-line blocking**, whereas **UDP** sends independent **datagrams** behind an **`8`-byte header** with zero connection setup and zero guarantees. Pick UDP when **late data is worse than lost data** (voice, video, games), when queries fit in one packet (**DNS**), or when user-space protocols like **QUIC** rebuild reliability per stream—while keeping payloads under **`~1,200` bytes** to avoid IP fragmentation and refreshing **NAT pinholes** every `15–25` seconds.
 
 ---
@@ -35,6 +54,12 @@
 In [lesson 08](../08-tcp-sequence-numbers-and-acks/README.md) through [lesson 11](../11-tcp-closing-time-wait-and-ports/README.md), we saw how hard TCP works so not a single byte goes missing or arrives out of order. So why do Zoom calls, Fortnite, DNS lookups, and HTTP/3 use **UDP**, a protocol that does not check if anything arrived at all? Because sometimes waiting for an old missing packet ruins the whole experience.
 
 ### An Everyday Picture First: Tracked Courier vs. Live Radio Postcards
+
+> [!model]
+> Think of TCP vs. UDP as a **tracked courier vs. live radio postcards**: TCP refuses to hand box `#5` to the reader until lost box `#4` is found and redelivered (great for a novel, disastrous for live sports). UDP keeps broadcasting second `13` immediately even if second `12` hit static.
+
+> [!pitfall]
+> **Sending multi-kilobyte UDP datagrams or reinventing TCP badly.** A `6 KB` UDP datagram splits into `5` IP fragments—at `2%` packet loss, `1 - 0.98^5 ≈ 9.6%` of entire messages vanish, and firewalls often drop fragments silently. Clamp UDP payloads to `≤ 1,200 B`, and use TCP or QUIC instead of hand-rolling reliability for normal APIs.
 
 Imagine sending a novel versus calling a live football match. For the novel (a web page or database backup), **TCP** is a tracked courier who collects a signature for every box and refuses to hand box `#5` to the reader until lost box `#4` is found and redelivered. For live radio commentary (**UDP**), if the sentence from second `12` gets buried in static, you do not freeze the broadcast for two seconds to replay second `12`—by the time it arrives, the striker has already scored! You keep broadcasting second `13` right away.
 
@@ -680,6 +705,64 @@ Each `3,000`-byte UDP datagram + `28`-byte IP/UDP header (`3,028` bytes total) s
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should you choose UDP over TCP, and why doesn't UDP magically have higher raw bandwidth?**  
+> Both protocols push bytes over the same NIC and wire speed. UDP wins when **freshness beats completeness** (VoIP, WebRTC, multiplayer games—retransmitting a `20 ms` audio frame `200 ms` later is useless), for single-packet exchanges (DNS, NTP), or as the substrate for **QUIC/HTTP/3**. For APIs, databases, and file transfers, TCP's kernel reliability and congestion control are almost always better.
+
+> [!interview]
+> **What is TCP head-of-line (HoL) blocking, and how does HTTP/3 (QUIC over UDP) solve it?**  
+> Because TCP exposes one ordered byte stream per connection, losing packet `#4` freezes delivery of already-arrived packets `#5, #6, #7` in the kernel buffer—stalling all multiplexed HTTP/2 streams on that socket. QUIC runs independent streams inside UDP datagrams in user space, so losing a packet in Stream A never stalls Streams B or C.
+
+> [!interview]
+> **A WebRTC/UDP service works on office Wi-Fi, fails for large messages over VPNs, and drops idle calls after 35 seconds. What are the two root causes?**  
+> (1) **Path-MTU fragmentation blackhole:** VPN encapsulation shrinks MTU (e.g., `1,420 B` WireGuard), causing oversized UDP datagrams to fragment or hit DF-drop—clamp payloads to `≤ 1,200 B` and use DPLPMTUD (RFC 8899). (2) **NAT pinhole expiry:** Linux `nf_conntrack` drops idle UDP mappings in `~30 s`—send `15–25 s` keepalives.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question UDP vs TCP Quiz](/practice/quizzes/networking-udp-vs-tcp/).
+
+<details>
+<summary><strong>1. How big is a UDP header, and what four fields does it contain?</strong></summary>
+
+`8 bytes` total: four `16`-bit fields—**Source Port**, **Destination Port**, **Length**, and **Checksum**.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between a TCP byte stream and a UDP datagram regarding message boundaries?</strong></summary>
+
+TCP is an unframed byte stream (two `100`-byte `write()` calls may be read as one `200`-byte `read()`, so the app must frame messages). UDP preserves message boundaries: one `sendto()` corresponds to one `recvfrom()` (or the whole datagram is dropped).
+</details>
+
+<details>
+<summary><strong>3. What is the safe maximum UDP payload size across the public internet, VPNs, and IPv6?</strong></summary>
+
+`≤ 1,200 bytes` (matching QUIC's padded `Initial` size and safely below IPv6's `1,280 B` minimum MTU minus IP/UDP headers and typical VPN overhead).
+</details>
+
+<details>
+<summary><strong>4. Why does a 3,000-byte UDP datagram suffer nearly 3× higher message loss than a 1,200-byte datagram at 2% packet loss?</strong></summary>
+
+It splits into `3` IP fragments (`ceil((3000+8)/1480) = 3`), and losing *any* single fragment discards the entire datagram: $1 - (1 - 0.02)^3 \approx 5.9\%$ loss (plus many firewalls drop fragments outright).
+</details>
+
+<details>
+<summary><strong>5. Why do UDP connections behind home routers or cloud NATs go silent after ~30–60 seconds of inactivity?</strong></summary>
+
+UDP has no `SYN`/`FIN` lifecycle, so NAT gateways expire idle UDP conntrack pinholes aggressively (Linux default `30 s` vs. hours for `ESTABLISHED` TCP). Send keepalives every `15–25 s`.
+</details>
+
+<details>
+<summary><strong>6. How does QUIC prevent UDP amplification DDoS attacks?</strong></summary>
+
+QUIC enforces a **`3×` amplification limit** before validating the client's IP address, requires client `Initial` packets to be padded to **`≥ 1,200 B`**, and supports `Retry` tokens for address validation.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -790,54 +873,35 @@ UDP needs no handshake, so an attacker can **spoof the victim's source IP**; a s
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               UDP vs TCP: WHEN SPEED BEATS RELIABILITY — CHEAT SHEET
-====================================================================================================
-THE TRADE
-  TCP : connection, ordered reliable byte stream, flow + congestion control, 20-60 B header, HoL blocking
-  UDP : connectionless datagrams, 8 B header (src port, dst port, length, checksum), 0 RTT, no recovery
-  Same bytes, same speed. UDP = faster to START and never STALLS on loss, not faster in bandwidth.
-
-PICK UDP WHEN
-  * late data is worse than lost data (voice, video, games)       * one-packet exchanges (DNS, NTP)
-  * you need multicast / per-stream loss isolation (QUIC)         * fire-and-forget telemetry (StatsD)
-PICK TCP WHEN
-  * every byte matters (SQL, REST, gRPC, files, payments) and you don't want to reinvent TCP
-
-NUMBERS
-  * Max IPv4 UDP payload = MTU - 20 - 8 : 1,500 -> 1,472 | 1,420 (WireGuard) -> 1,392 | IPv6 min 1,280 -> 1,232
-  * SAFE EVERYWHERE: <= 1,200 B (QUIC min Initial = 1,200 B)
-  * Fragments k = ceil((S+8)/1,480); loss = 1 - (1-p)^k    (3,000 B @2% -> 5.9% | 6 KB @2% -> 9.6%)
-  * Jitter (RFC 3550): J += (|D| - J)/16   | jitter buffer ~ 2-4 x J | target one-way < 150 ms
-  * NAT idle: UDP 30-120 s (Linux 30 s) vs TCP hours => keepalive <= T_nat/2 (15-25 s)
-  * Voice 20 ms @ 1% loss: TCP stalls 150-300 ms every ~2 s | UDP conceals a 20 ms gap
-
-YOU OWN (with UDP)
-  sizing (<=1,200 B) | read deadlines | pacing/congestion (RFC 8085) | sequence/dup handling | keepalives
-  | reliability for the few messages that need it (ID + ACK + resend) | amplification safety
-
-DIAGNOSE
-  works small, fails large ......... MTU / fragment drop -> clamp 1,200 B, DPLPMTUD (RFC 8899)
-  dies after 30-60 s quiet ......... NAT pinhole expiry   -> keepalive 15-25 s
-  loss only under load .............. UdpRcvbufErrors     -> rmem_max, recvmmsg, SO_REUSEPORT
-  silent, no errors ................. firewall/SG for UDP, ICMP filtered -> app health probes
-
-TOOLS
-  ss -uamp | nstat -az Udp* | netstat -su | conntrack -L -p udp | ping -M do -s 1472 <host> | tshark -f udp
-
-ANTI-PATTERNS
-  x "UDP is just faster"      x multi-KB datagrams     x no congestion control / no pacing
-  x no read timeout           x reinventing TCP on UDP for a plain API (use TCP or QUIC)
-  x exposing amplifying UDP services (open DNS/NTP/memcached) to the internet
-====================================================================================================
-```
+> [!cheatsheet] UDP vs TCP: When Speed Beats Reliability — Master Cheat Sheet
+> ### 1. Core Trade-Offs & Selection
+> - **TCP (`20–60 B` header):** Connection-oriented, ordered reliable byte stream, flow + congestion control, subject to transport HoL blocking.
+> - **UDP (`8 B` header):** `src port, dst port, length, checksum`; `0-RTT` setup, preserved datagram boundaries, no recovery or pacing.
+> - **Pick UDP:** Real-time media/games (late > lost), single-packet queries (DNS/NTP), multicast, or **QUIC/HTTP/3**.
+> - **Pick TCP:** APIs, SQL, gRPC, file transfers, payments—anywhere every byte matters.
+>
+> ### 2. Critical Numbers (MTU, Jitter, NAT)
+> - **Max IPv4 UDP Payload:** `1,500 B` MTU → `1,472 B` | WireGuard `1,420 B` → `1,392 B` | IPv6 min `1,280 B` → `1,232 B` | **Safe everywhere: `≤ 1,200 B`**.
+> - **Fragmentation Loss:** $k = \lceil (S + 8) / 1{,}480 \rceil$; loss $= 1 - (1 - p)^k$ (`6 KB` @ `2%` = `9.6%` message loss).
+> - **NAT Idle Expiry:** UDP `30–120 s` (Linux `30 s`) vs. TCP hours → send keepalives every **`15–25 s`**.
+> - **Jitter (RFC 3550):** $J \mathrel{+}= (|D| - J) / 16$; jitter buffer `~2–4 × J`; target one-way `< 150 ms`.
+>
+> ### 3. Diagnosis & Observability
+> - **Works small, fails large:** Path-MTU / fragment drop → clamp `≤ 1,200 B`, DPLPMTUD (`ping -M do -s 1472 <host>`).
+> - **Dies after `30–60 s` quiet:** NAT pinhole expiry → `15–25 s` keepalives (`conntrack -L -p udp`).
+> - **Drops under load:** `UdpRcvbufErrors` in `nstat -az Udp*` / `netstat -su` → raise `rmem_max`, use `recvmmsg`, `SO_REUSEPORT`.
+>
+> ### 4. Production UDP Checklist
+> - [ ] Clamp datagram payloads to `≤ 1,200 bytes` to avoid IP fragmentation blackholes
+> - [ ] Send application keepalives every `15–25 s` to keep NAT pinholes open
+> - [ ] Implement pacing/congestion control (RFC 8085) and read deadlines (`recvfrom` never blocks forever)
+> - [ ] Enforce amplification protection (BCP 38, rate limits, QUIC `3×` cap) on public UDP endpoints
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the header comparison, MTU math, and interview answers: [SD-N-012.pdf](https://backendroadmap.com/notes/system-design/SD-N-012.pdf).
+Download these notes as a printable PDF, with the header comparison, MTU math, and interview answers: [SD-N-012.pdf](/notes/system-design/SD-N-012.pdf).
 
 ---
 

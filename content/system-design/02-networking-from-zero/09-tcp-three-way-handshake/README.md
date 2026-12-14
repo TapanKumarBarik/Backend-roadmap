@@ -1,14 +1,33 @@
 # Lesson 09: TCP Part 2, the Three-Way Handshake
 
-> **Prerequisites:** [Lesson 08: TCP Part 1, Sequence Numbers and ACKs](../08-tcp-sequence-numbers-and-acks/README.md) and [Lesson 06: The OSI Model, Made Simple](../06-osi-model/README.md) ([Networking From Zero Overview](../README.md)).  
-> **Estimated Reading Time:** 33 minutes  
-> **Target Audience:** Backend engineers and SREs mastering TCP connection establishment, ISN security, MSS negotiation, SYN retransmission backoff, kernel backlog queues, and SYN flood defenses.  
-> **Free PDF Notes:** [Download SD-N-009.pdf](https://backendroadmap.com/notes/system-design/SD-N-009.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 9 of 30** · Prerequisites: [Lesson 08: TCP Part 1, Sequence Numbers and ACKs](../08-tcp-sequence-numbers-and-acks/README.md) and [Lesson 06: The OSI Model, Made Simple](../06-osi-model/README.md) ([Networking From Zero Overview](../README.md))
 
-> [!NOTE]
-> **In one line:** before any data, TCP sends three messages (SYN, SYN-ACK and ACK); each side sends a random starting number and the other confirms it with that number plus one; it costs one round trip, and a lost SYN waits a full second or more.
+> [!sixty]
+> 1. **Three messages do four jobs in one RTT.** `SYN`, `SYN-ACK`, and `ACK` exchange and confirm two random Initial Sequence Numbers (`ISN + 1`) and negotiate options (`MSS`, window scale, `SACK`, timestamps) before any data flows.
+> 2. **The `SYN` flag consumes one sequence number.** If the client sends `SYN seq=4000`, the server replies `ack=4001`, and the client's first application byte starts at `4001`.
+> 3. **`RST` fails fast; silence stalls for ~2 minutes.** An unbound port or `REJECT` rule returns `RST` in `~1 RTT` (`connection refused`), while a `DROP` firewall retries `SYN` at `1, 3, 7, 15, 31, 63 s` before aborting at `127 s` on Linux.
+> 4. **Two kernel queues guard `accept()`.** Half-open `SYN_RCVD` sockets wait in the **SYN queue** (protected by SYN cookies on overflow), while completed `ESTABLISHED` sockets wait in the **Accept queue** (`somaxconn`) until the app calls `accept()`.
+> 5. **Handshake completion proves kernel reachability, not app health.** A completed `connect()` only means the remote OS kernel answered—never skip bounded `connectTimeout` (`≤ 500 ms`) or L7 health checks.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-009.pdf](/notes/system-design/SD-N-009.pdf)
+
+## Roadmap
+
+Every TCP connection starts with three tiny packets that decide your tail latency, firewall failure behavior, and resilience to SYN floods.
+
+After this lecture you will be able to:
+- Trace `SYN`, `SYN-ACK`, and `ACK` with exact `seq`/`ack` numbers, TCP states (`SYN_SENT`, `SYN_RCVD`, `ESTABLISHED`), and option negotiation (`MSS`, window scale).
+- Explain why TCP uses random Initial Sequence Numbers (ISNs) and why three messages are the minimum for two-way synchronization.
+- Contrast `RST` (`ECONNREFUSED`) with silent `DROP` (`ETIMEDOUT`, `127 s` Linux `tcp_syn_retries=6`) and size `connectTimeout` separately from read timeouts.
+- Diagnose SYN-queue vs. Accept-queue overflows (`ss -lnt`, `ListenOverflows`) and explain how **SYN cookies** defend against SYN floods.
+- Evaluate TCP Fast Open (`TFO`) replay trade-offs against QUIC 0-RTT.
+
+> [!key]
+> Before any data moves, TCP exchanges `SYN`, `SYN-ACK`, and `ACK` in one round trip to share random ISNs, confirm reachability (`ISN + 1`), and negotiate options; dropped SYNs back off exponentially up to `127 s`, making bounded connect timeouts, connection pooling, and SYN-flood defenses essential.
+
+> [!NOTE]
 > **The Golden Rule of the TCP Handshake:** Before a single application byte moves, TCP exchanges three control segments—**SYN**, **SYN-ACK**, and **ACK**—so both ends share random **Initial Sequence Numbers (ISNs)**, confirm each other's reachability with `ISN + 1`, and negotiate options such as **MSS** in one round trip. A dropped `SYN` stalls for `1 s` before retrying with exponential doubling (`1, 2, 4, 8, 16, 32, 64 ≈ 127 s`), making bounded connect timeouts, connection reuse, and kernel backlog sizing essential for production reliability.
 
 ---
@@ -55,6 +74,12 @@ Before your phone sends a single byte of your photo, it sends three tiny message
 In [lesson 8](../08-tcp-sequence-numbers-and-acks/README.md), we saw that TCP numbers every byte. But each side starts counting from a random number. So before any data moves, both sides must tell each other where they start. That's the three-way handshake, and today we follow it one message at a time.
 
 ### An Everyday Picture First: A Call on a Bad Line
+
+> [!model]
+> Think of the 3-way handshake as **starting a phone call on a bad line**: *"Hello, can you hear me?"* (`SYN`), *"Yes, I can hear you—can you hear me?"* (`SYN-ACK`), *"Yes, I can hear you too"* (`ACK`). Two messages are not enough because the second speaker wouldn't know if their voice reached you.
+
+> [!pitfall]
+> **Setting an HTTP read timeout without a TCP connect timeout.** Read timeouts only begin *after* the handshake completes. Against a silently dropped IP (`DROP` firewall), an unbounded `connect()` blocks worker threads for `~127 s` (`tcp_syn_retries=6`), causing thread-pool exhaustion across upstream callers.
 
 You call a friend on a bad line. You say: hello, can you hear me? Your friend says: yes, I can hear you. Can you hear me?
 
@@ -103,6 +128,8 @@ sequenceDiagram
     Note over Kernel: Accept Queue (ESTABLISHED)
     App->>Kernel: accept() pops socket
 ```
+
+<!-- play: tcp-handshake -->
 
 ### Why Three Messages, and Why Random Numbers?
 
@@ -634,6 +661,64 @@ During a massive `SYN` flood from spoofed source IPs, `net.ipv4.tcp_max_syn_back
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does TCP require three messages for a handshake instead of two?**  
+> Each direction needs its own Initial Sequence Number (`ISN`) sent and confirmed—four logical jobs. Because the server combines its `ACK` (confirming the client's `ISN + 1`) and its own `SYN` (sending the server's `ISN`) into a single `SYN-ACK`, four jobs collapse into three messages. With only two messages, the server would never know whether the client received its `ISN`.
+
+> [!interview]
+> **What is the operational difference between `connection refused` and `connection timed out` during `connect()`?**  
+> `connection refused` (`ECONNREFUSED`) means the host is up and replied immediately (`~1 RTT`) with a TCP `RST` because no socket is listening (or a firewall sent `REJECT`). `connection timed out` (`ETIMEDOUT`) means the `SYN` got silence (typically a `DROP` firewall or routing blackhole), forcing Linux to retry for `~127 s` (`1, 3, 7, 15, 31, 63 s`).
+
+> [!interview]
+> **How do SYN cookies mitigate a SYN flood without breaking legitimate clients, and what do they sacrifice?**  
+> When the `SYN` queue overflows, the server stops allocating state for half-open `SYN_RCVD` sockets and encodes `hash(4-tuple, timestamp, secret)` + an MSS index into the `SYN-ACK`'s `ISN`. Legitimate clients return `ack = ISN + 1`, letting the server verify the hash and allocate the `ESTABLISHED` socket directly. The trade-off is losing or limiting TCP options (`wscale`, `SACK`) unless encoded in TCP timestamps, so SYN cookies activate only on overflow.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question TCP Three-Way Handshake Quiz](/practice/quizzes/networking-tcp-three-way-handshake/).
+
+<details>
+<summary><strong>1. A client sends `SYN seq=4000`. What `ack` number does the server send in `SYN-ACK`, and what `seq` will the client's first data byte carry?</strong></summary>
+
+The server sends `ack=4001` because the `SYN` flag consumes 1 sequence number; the client's first payload byte also starts at `seq=4001`.
+</details>
+
+<details>
+<summary><strong>2. Why must Initial Sequence Numbers (ISNs) be cryptographically random rather than always starting at `0` or `1`?</strong></summary>
+
+Random ISNs prevent blind off-path TCP spoofing/session hijacking and prevent delayed packets from a prior connection on the same 4-tuple from colliding with new data.
+</details>
+
+<details>
+<summary><strong>3. What is the standard Ethernet IPv4 MSS negotiated in `SYN` / `SYN-ACK`, and how is it derived?</strong></summary>
+
+`1,460 bytes` (`1,500 B` Ethernet MTU minus `20 B` IPv4 header minus `20 B` TCP header). On IPv6 (`40 B` header), MSS is `1,440 bytes`.
+</details>
+
+<details>
+<summary><strong>4. How long does Linux wait before aborting an unanswered `SYN` with default `tcp_syn_retries = 6`?</strong></summary>
+
+`~127 seconds` (initial `1 s` timer doubling on each retry: `1 + 2 + 4 + 8 + 16 + 32 + 64 = 127 s`).
+</details>
+
+<details>
+<summary><strong>5. Which two server kernel queues are involved in the handshake, and which `nstat` counter reveals Accept queue overflows?</strong></summary>
+
+The **SYN queue** (`SYN_RCVD` half-open sockets) and the **Accept queue** (`ESTABLISHED` sockets waiting for `accept()`). `TcpExtListenOverflows` (and `TcpExtListenDrops`) reveals Accept queue overflows.
+</details>
+
+<details>
+<summary><strong>6. Why do TCP options like Window Scale (`wscale`) and `SACK-Permitted` only appear in `SYN` and `SYN-ACK`?</strong></summary>
+
+Both sides must agree on how to interpret headers and windows before data flows; if a middlebox strips them during the handshake, they cannot be negotiated mid-connection.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Exactly **12 questions**, tagged by kind: **[BASIC]** (Q1-Q4, definitions), **[SCENARIO]** (Q5-Q8, apply it to a system), and **[TRICKY]** (Q9-Q12, deep follow-ups). Answer out loud for 30 seconds before opening the solution.
@@ -741,51 +826,33 @@ The client believes it is `ESTABLISHED` and may immediately send data; the serve
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    TCP PART 2: THE THREE-WAY HANDSHAKE — ONE-PAGE CHEAT SHEET
-====================================================================================================
-THE HANDSHAKE (1 RTT, once per connection, NO data yet — data may ride with the final ACK)
-  1 Client -> Server  SYN            seq = ISN_c (random)                          client: SYN_SENT
-  2 Server -> Client  SYN + ACK      seq = ISN_s (random), ack = ISN_c + 1         server: SYN_RCVD (half-open)
-  3 Client -> Server  ACK            seq = ISN_c + 1,      ack = ISN_s + 1         both : ESTABLISHED
-  * SYN consumes ONE sequence number => first data byte = ISN + 1.   4 jobs (2 ISNs sent + confirmed) = 3 msgs.
-  * Options live ONLY in SYN/SYN-ACK: MSS (min of both: 1460 v4 / 1440 v6), window scale, SACK-ok, timestamps.
-
-FAILURE SIGNATURES
-  RST back, ~1 RTT           -> "connection refused": host up, nobody listening / REJECT rule
-  Silence                    -> "timed out": SYN retries at 1,3,7,15,31,63 s, abort at 127 s (Linux; Win ~21 s; mac ~75 s)
-  Idle CPU + 1.0 s connects  -> accept-queue overflow / SYN drop (retry after 1 s) -> check ListenOverflows
-  Connected but no response  -> final ACK ignored on full accept queue (tcp_abort_on_overflow=0)
-
-NUMBERS
-  Time to connect with k lost SYNs @ RTT 100 ms : k=1 1.1 s | k=2 3.1 s | k=3 7.1 s | k=6 63.1 s | all lost 127 s
-  P(handshake retried) = 1-(1-p)^2 ~= 2p  (p=1% -> 2% of connects pay +1 s: p98 explodes, mean looks fine)
-  SYN-flood: attack rate to fill queue = backlog / 63 s  (4096 -> ~65 SYN/s ~ 28 kbit/s)  -> use SYN COOKIES
-  Accept-queue depth ~= peak_conn_rate x app_stall  (5000/s x 0.1 s = 500)    cap = min(listen backlog, somaxconn)
-  Cold hop cost = 1 RTT (+1 TLS1.3 / +2 TLS1.2):  5 serial cold calls x 225 ms ~= 1.1 s  -> POOL connections
-
-KERNEL KNOBS (Linux)
-  tcp_syn_retries=6 (127 s) | tcp_synack_retries=5 (63 s) | tcp_max_syn_backlog 1024-4096 | somaxconn 4096
-  tcp_syncookies=1 (on overflow) | tcp_abort_on_overflow=0 | TCP_FASTOPEN opt-in (RFC 7413)
-
-OBSERVE
-  tcpdump -S -nn 'tcp[tcpflags] & (tcp-syn|tcp-rst) != 0'     ss -lnt (Recv-Q/Send-Q = accept q depth/limit)
-  ss -ant state syn-recv       nstat -az TcpExtListenOverflows TcpExtListenDrops TcpExtSyncookiesSent TcpAttemptFails
-  Instrument: connect-latency HISTOGRAM per dependency | ListenOverflows rate | timeouts:refused ratio.
-  Server access logs NEVER show dropped handshakes.
-
-RULES
-  1 ALWAYS set connectTimeout (<=500 ms internal) separate from read/total timeouts.   2 Reuse connections.
-  3 Size listen backlog + somaxconn for bursts.   4 Prefer REJECT over DROP on internal ACLs.   5 SYN cookies on.
-====================================================================================================
-```
+> [!cheatsheet] TCP Part 2: The Three-Way Handshake — Master Cheat Sheet
+> ### 1. The 3-Way Sequence (1 RTT, Once Per Connection)
+> - **1. `SYN`:** Client → Server (`seq = ISN_c`), state `SYN_SENT`.
+> - **2. `SYN-ACK`:** Server → Client (`seq = ISN_s`, `ack = ISN_c + 1`), state `SYN_RCVD` (half-open in **SYN queue**).
+> - **3. `ACK`:** Client → Server (`seq = ISN_c + 1`, `ack = ISN_s + 1`), both `ESTABLISHED` (moves to **Accept queue** for `accept()`).
+> - **Options (SYN/SYN-ACK only):** `MSS` (`1,460 B` IPv4 / `1,440 B` IPv6), Window Scale, `SACK-Permitted`, Timestamps.
+>
+> ### 2. Failure Signatures & Backoff Math
+> - **`RST` (~1 RTT):** `ECONNREFUSED` — host up, no listener or `REJECT` rule.
+> - **Silence (`DROP`):** `ETIMEDOUT` — Linux retries at `1, 3, 7, 15, 31, 63 s`, aborting at **`127 s`** (`tcp_syn_retries=6`).
+> - **Handshake Loss Probability:** $P(\ge 1\text{ lost}) \approx 2p$ (`1%` loss → `2%` of connects pay `+1 s`).
+>
+> ### 3. Kernel Queues & Observability
+> - **Knobs:** `tcp_max_syn_backlog`, `somaxconn` (`min(listen_backlog, somaxconn)`), `tcp_syncookies=1` (on overflow).
+> - **Observe:** `ss -lnt` (`Recv-Q` / `Send-Q`), `ss -ant state syn-recv`, `nstat -az TcpExtListenOverflows TcpExtSyncookiesSent`, `tcpdump -S -nn 'tcp[tcpflags] & (tcp-syn|tcp-rst) != 0'`.
+>
+> ### 4. Production Handshake Checklist
+> - [ ] Set explicit `connectTimeout` (`≤ 500 ms` internal) separate from HTTP read/total timeouts
+> - [ ] Pool persistent connections so `1-RTT` handshake cost is amortized across thousands of requests
+> - [ ] Size `listen()` backlog and `net.core.somaxconn` (`≥ 4096`) for traffic bursts and GC pauses
+> - [ ] Keep `tcp_syncookies=1` enabled and prefer `REJECT` over `DROP` on internal ACLs for fast failure
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every picture, the handshake table and the interview answers: [SD-N-009.pdf](https://backendroadmap.com/notes/system-design/SD-N-009.pdf).
+Download these notes as a printable PDF, with every picture, the handshake table and the interview answers: [SD-N-009.pdf](/notes/system-design/SD-N-009.pdf).
 
 ## Sources
 

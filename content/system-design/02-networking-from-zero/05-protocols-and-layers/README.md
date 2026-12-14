@@ -1,14 +1,32 @@
 # Lesson 05: Protocols and Layers: Agreed Languages, and Why We Stack Them
 
-> **Prerequisites:** [Lesson 02: Packets](../02-packets/README.md), [Lesson 03: IP Addresses](../03-ip-addresses/README.md), and [Lesson 04: Ports and Sockets](../04-ports-and-sockets/README.md) ([Track Overview](../README.md)).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Developers understanding how HTTP, TCP, IP, and Wi-Fi fit together and backend engineers debugging multi-layer protocol mismatches, encapsulation overhead, and frame drops cleanly layer by layer.  
-> **Free PDF Notes:** [Download SD-N-005.pdf](https://backendroadmap.com/notes/system-design/SD-N-005.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 5 of 30** · Prerequisites: [Lesson 02: Packets](../02-packets/README.md), [Lesson 03: IP Addresses](../03-ip-addresses/README.md), and [Lesson 04: Ports and Sockets](../04-ports-and-sockets/README.md) ([Track Overview](../README.md))
 
-> [!NOTE]
-> **In one line:** a protocol is a set of agreed rules so two machines understand each other; the internet splits the work into four layers (application, transport, network and link), each with its own protocol, and each layer adds its own header on the way down and removes it on the way up.
+> [!sixty]
+> 1. **Protocols are exact written rulebooks; layers isolate each job.** Splitting the stack into **Application** (HTTP), **Transport** (TCP/UDP), **Network** (IP), and **Link** (Ethernet/Wi-Fi) lets you swap Wi-Fi for fiber without rewriting your app.
+> 2. **Encapsulation wraps down; decapsulation peels up.** Your app's **data** becomes a **segment** (TCP ports), then a **packet** (IP addresses), then a **frame** (MAC + FCS trailer)—and the receiver strips one envelope per layer.
+> 3. **Layering costs under 3% in headers (`40 B` of `1,500 B`).** Adding `20 B` IPv4 + `20 B` TCP headers leaves `1,460 B` MSS payload; tunnel overlays like VXLAN (`-50 B`) or WireGuard (`-60 B`) shrink that further.
+> 4. **Failure isolation keeps upper layers clean.** When radio noise corrupts a Wi-Fi frame, Link drops it via FCS and TCP retransmits the missing segment—HTTP never even notices.
+> 5. **Debug bottom-up, not top-down.** Prove Link (`ip link`/`ethtool`), then Network (`ping`/`mtr`), then Transport (`nc -zv`/`ss -ti`), then Application (`curl -v`).
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-005.pdf](/notes/system-design/SD-N-005.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Every network bug lives at a specific layer of the stack—knowing which layer owns which header tells you where to look first.
+
+After this lecture you will be able to:
+- Name the 4 TCP/IP layers (Application, Transport, Network, Link), their data units (data, segment, packet, frame), and their headers.
+- Trace encapsulation down the sender's stack and decapsulation up the receiver's stack.
+- Calculate header overhead and effective MSS across standard Ethernet (`1,500 B`) and tunnels (VXLAN, GRE, WireGuard).
+- Diagnose faults bottom-up (`ip link` → `ping`/`mtr` → `nc -zv` → `curl -v` → `tcpdump`).
+
+> [!key]
+> Protocols define exact interoperability rules, and the 4-layer TCP/IP stack isolates Application, Transport, Network, and Link concerns via encapsulation—costing under 3% in header overhead while allowing independent evolution and bottom-up debugging.
+
+> [!NOTE]
 > **The Golden Rule of Protocols & Layers:** A **protocol** is an agreed-upon message grammar so software from different vendors interoperates cleanly, while **layering** puts each concern—App grammar (**HTTP**), Reliable delivery & Ports (**TCP/UDP**), Global routing (**IP**), and Physical hop transfer (**Wi-Fi/Ethernet**)—in an isolated box wrapped by **encapsulation**. Because each layer adds only its own small envelope (`40 B` TCP+IP header on a `1,500 B` frame, `< 3%` overhead) and peels only its own header at the receiver, swapping copper cables for fiber optics breaks nothing in your web browser!
 
 ---
@@ -143,6 +161,12 @@ On Ethernet the *wire* also carries things the IP MTU does not count: **preamble
 | **All (ground truth)** | Actual bytes on the wire per layer | `tcpdump -i any -nn -vv`, Wireshark (shows nested Ethernet > IP > TCP > TLS/HTTP) | Encrypted payloads (TLS) — you still see layers 1-4, not the HTTP inside. |
 
 **Rule:** debug **bottom-up** (Link -> Network -> Transport -> Application) and stop at the first layer that fails. `ping` proves Network; `nc -zv host port` proves Transport; `curl -v` proves Application.
+
+> [!model]
+> Think of encapsulation like **nested Russian dolls (or a parcel inside a padded mailer inside a shipping crate)**: the browser writes the letter (HTTP), TCP puts it in a numbered envelope with apartment numbers (ports), IP writes the street address (IPs), and Ethernet puts it on a local delivery van (MAC + FCS). Each courier only reads and strips its own outer label.
+
+> [!pitfall]
+> **Treating "TCP port 443 connected" as proof that HTTPS is healthy.** Transport-layer reachability (`nc -zv host 443`) only proves TCP's 3-way handshake succeeded. If an ALB sends plain HTTP to an HTTPS target group—or TLS certificates mismatch—L1–L4 are green while L7 returns `400`/`502`.
 
 ---
 
@@ -593,44 +617,87 @@ Strictly the **Link layer** changes (802.11 -> cellular). But the **Network laye
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is encapsulation, and what are the data units at each of the 4 TCP/IP layers?**  
+> Encapsulation is each layer wrapping the layer above it with its own header (and trailer at Link) on the way down the stack: **Application** produces **Data/Messages** (`HTTP`), **Transport** wraps it into a **Segment** (`TCP` ports/sequence), **Network** wraps it into a **Packet** (`IP` addresses), and **Link** wraps it into a **Frame** (`MAC` + `FCS` checksum). The receiver reverses this via decapsulation.
+
+> [!interview]
+> **If a Wi-Fi microwave burst corrupts a frame in transit, how does the stack recover without your HTTP handler seeing garbage bytes?**  
+> The receiving NIC checks the Link-layer **Frame Check Sequence (FCS)** trailer, detects the checksum mismatch, and silently drops the corrupted frame. The **Transport layer (TCP)** notices the missing sequence gap and retransmits only that segment, so the Application layer receives a clean, ordered byte stream.
+
+> [!interview]
+> **Why should you debug network outages bottom-up instead of starting with application logs?**  
+> Application errors like `502 Bad Gateway` tell you *what* failed, not *which layer* broke. Checking bottom-up—Link (`ip -s link`, `ethtool -S`), Network (`ping`, `mtr`), Transport (`nc -zv`, `ss -ti`), and Application (`curl -v`)—pinpoints the exact broken boundary immediately.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Protocols and Layers Quiz](/practice/quizzes/networking-protocols-and-layers/).
+
+<details>
+<summary><strong>1. Match the 4 TCP/IP layers to their protocol data units: Data, Segment, Packet, Frame.</strong></summary>
+
+Application → **Data**; Transport → **Segment**; Network → **Packet**; Link → **Frame**.
+</details>
+
+<details>
+<summary><strong>2. What does an intermediate internet router inspect when forwarding a frame?</strong></summary>
+
+Only **Link** (to receive/re-frame the hop) and **Network (IP)** headers—routers do not inspect TCP ports or encrypted HTTP payloads.
+</details>
+
+<details>
+<summary><strong>3. If VXLAN adds 50 bytes of outer encapsulation overhead over a 1,500-byte physical MTU, what is the maximum inner TCP MSS (IPv4)?</strong></summary>
+
+`1,500 - 50 (VXLAN) - 20 (IPv4) - 20 (TCP) = 1,410 bytes`.
+</details>
+
+<details>
+<summary><strong>4. What happens if you send a plain `GET / HTTP/1.1` request to an HTTPS server listening on port 443?</strong></summary>
+
+Transport (`TCP :443`) succeeds, but Application fails with `400 Bad Request` (or TLS alert) because the server expects a binary **TLS ClientHello** handshake instead of ASCII HTTP.
+</details>
+
+<details>
+<summary><strong>5. Why does switching a phone from Wi-Fi to 5G break an active TCP connection while QUIC (HTTP/3) survives?</strong></summary>
+
+Switching interfaces changes the client's IP address, breaking TCP's 4-tuple `(src_ip, src_port, dst_ip, dst_port)`. QUIC identifies connections with an independent **Connection-ID** rather than the IP/port tuple.
+</details>
+
+<details>
+<summary><strong>6. In what order should you run `curl -v`, `ping`, `ip -s link`, and `nc -zv` when debugging a connection failure?</strong></summary>
+
+Bottom-up: `ip -s link` (Link) → `ping`/`mtr` (Network) → `nc -zv` (Transport) → `curl -v` (Application).
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                  PROTOCOLS AND LAYERS: AGREED LANGUAGES & WHY WE STACK THEM — CHEAT SHEET
-====================================================================================================
-DEFINITIONS
-  * Protocol      = written rulebook (format + order + timing + errors) so strangers interoperate.
-  * Layer         = one job; talks to its PEER on the remote host and to adjacent layers locally.
-  * Encapsulation = each layer ADDS its own header on the way down; strips ONLY its own on the way up.
-
-THE 4-LAYER TCP/IP STACK (RFC 1122)            UNIT       EXAMPLES            HEADER
-  4 Application  what the app means            Data       HTTP DNS SSH SMTP   app-specific
-  3 Transport    which APP (port) + reliability Segment   TCP UDP QUIC        TCP 20 B (+12 ts) / UDP 8 B
-  2 Network      which DEVICE, route anywhere   Packet    IPv4 IPv6 ICMP      IPv4 20 B / IPv6 40 B
-  1 Link         ONE hop, detect damage (FCS)   Frame     Ethernet Wi-Fi 5G   14 B hdr + 4 B FCS (+8 B preamble +12 B IFG)
-
-  OSI mapping (Lesson 06): L7 App | L6 Pres | L5 Session | L4 Transport | L3 Network | L2 Data-Link | L1 Physical
-
-NUMBERS TO REMEMBER
-  MTU 1,500 B (IP)   -> MSS = 1,500 - 20 - 20 = 1,460 B  (1,448 w/ TCP timestamps; 1,428 IPv6+ts)
-  Header tax: 40 / 1,500 = 2.7%    Wire efficiency (with Ethernet's 38 B): ~94.9%
-  3 MB photo = ceil(3,000,000 / 1,460) = 2,055 packets    Jumbo MTU 9,000 -> 99.6% efficient
-  Tunnel tax: VXLAN -50 B | GRE -24 B | WireGuard -60 B | PPPoE -8 B (MTU 1,492)
-  Serialization: t = 8L / B  (1,538 B @ 1 Gbps = 12.3 us)
-
-WHO READS WHAT
-  Router / switch  -> Link + IP only.     NAT / firewall / L4 LB -> + TCP/UDP ports & flags.
-  L7 LB / WAF      -> HTTP (needs TLS termination).     Endpoints -> everything.
-
-FAILURE ISOLATION
-  Corrupt frame  -> LINK drops (FCS) -> TCP retransmits only the gap -> HTTP never knows.
-  HTTP to HTTPS port -> L1-L4 OK, APP fails (400).   Big uploads hang -> suspect MTU / PMTUD / ICMP blocked.
-  Wi-Fi -> 5G: new IP => TCP 4-tuple breaks; QUIC Connection-ID survives.
-
-DEBUG BOTTOM-UP:  ip link/ethtool -> ping/mtr -> nc -zv / ss -ti -> curl -v -> tcpdump/Wireshark
-====================================================================================================
-```
+> [!cheatsheet] Protocols & Layers — Master Cheat Sheet
+> ### 1. The 4-Layer TCP/IP Stack (`RFC 1122`)
+> - **4. Application (`Data`):** `HTTP`, `DNS`, `SSH`, `SMTP` — app semantics.
+> - **3. Transport (`Segment`):** `TCP` (`20 B`), `UDP` (`8 B`), `QUIC` — ports & reliability.
+> - **2. Network (`Packet`):** `IPv4` (`20 B`), `IPv6` (`40 B`), `ICMP` — global routing across hops.
+> - **1. Link (`Frame`):** `Ethernet`, `Wi-Fi`, `5G` — `14 B` header + `4 B` FCS across one physical hop.
+>
+> ### 2. Numbers & Tunnel Overhead
+> - **Standard MSS:** `1,500 - 40 = 1,460 B` (`2.7%` header tax; `1,448 B` with TCP timestamps).
+> - **Tunnel Tax:** `VXLAN -50 B` | `GRE -24 B` | `WireGuard -60 B` | `PPPoE -8 B`.
+> - **Serialization:** $t = 8L / B$ (`1,538 B` at `1 Gbps` = `12.3 μs`).
+>
+> ### 3. Who Reads What & Failure Isolation
+> - **Router/Switch:** Link + IP only. **NAT/L4 LB:** + TCP/UDP ports. **L7 LB/WAF:** + HTTP (needs TLS termination).
+> - **Corrupt Frame:** Link drops via FCS → TCP retransmits gap → HTTP never notices.
+>
+> ### 4. Bottom-Up Debugging Checklist
+> - [ ] **Link:** `ip -s link` / `ethtool -S eth0` (check `rx_crc_errors`, `rx_dropped`)
+> - [ ] **Network:** `ping` / `mtr` / `ip route get` (verify routing and ICMP)
+> - [ ] **Transport:** `nc -zv host port` / `ss -ti` (verify port reachability and `TcpRetransSegs`)
+> - [ ] **Application:** `curl -v` / `tcpdump -i any -nn -vv` (verify TLS and HTTP status)
 
 ---
 
@@ -668,7 +735,7 @@ DEBUG BOTTOM-UP:  ip link/ethtool -> ping/mtr -> nc -zv / ss -ti -> curl -v -> t
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-N-005.pdf](https://backendroadmap.com/notes/system-design/SD-N-005.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-N-005.pdf](/notes/system-design/SD-N-005.pdf).
 
 ---
 

@@ -1,14 +1,33 @@
 # Lesson 25: SSE vs Long Polling vs WebSockets
 
-> **Prerequisites:** [Lesson 24: WebSockets](../24-websockets/README.md) and [Networking From Zero Overview](../README.md) (Lesson 25 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend and full-stack engineers choosing real-time push transports for AI LLM token streams, notification feeds, dashboards, and live collaborative apps without proxy buffering bugs or reconnect storms.  
-> **Free PDF Notes:** [Download SD-N-025.pdf](https://backendroadmap.com/notes/system-design/SD-N-025.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 25 of 30** · Prerequisites: [Lesson 24: WebSockets](../24-websockets/README.md) and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** short polling asks on a timer, long polling holds each request until there is news, server-sent events keep one HTTP response open and stream events down it, and WebSockets give a two-way channel—pick the simplest one that fits the direction of your data.
+> [!sixty]
+> 1. **Match transport complexity to data direction.** Short polling asks on a timer, long polling holds until news, SSE streams one-way server-to-client over plain HTTP, and WebSockets provide a full-duplex pipe.
+> 2. **SSE + HTTP/2 is the default for AI LLM streaming.** Plain `text/event-stream` keeps standard HTTP auth, WAFs, `401`/`429` status codes, and stateless load balancers without WebSocket upgrade overhead.
+> 3. **`Last-Event-ID` gives gap-free resume for free.** Emit monotonic `id:` lines so browser `EventSource` clients automatically reconnect and replay missed events from a Redis stream or ring buffer.
+> 4. **Always disable proxy buffering on streams.** Set `X-Accel-Buffering: no`, `Cache-Control: no-cache`, and `Content-Encoding: identity`, and emit `: keepalive\n\n` every 15–25s so LBs don't snip quiet connections.
+> 5. **Avoid HTTP/1.1 6-connection starvation and thundering herds.** Serve SSE over HTTP/2 (`h2`) so multiple tabs multiplex on one socket, and jitter long-poll timeouts so 50k clients don't reconnect in lockstep.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-025.pdf](/notes/system-design/SD-N-025.pdf)
+
+## Roadmap
+
+Choosing the wrong real-time transport either wastes 95% of your database QPS on empty polls or saddling your team with stateful WebSocket gateways when data only flows one way.
+
+After this lecture you will be able to:
+- Choose cleanly between Short Polling, Long Polling, Server-Sent Events (SSE), and WebSockets based on data direction and latency targets.
+- Implement `text/event-stream` endpoints with `id:`, `event:`, `data:`, and `: keepalive` heartbeats for gap-free `Last-Event-ID` resume.
+- Prevent proxy buffering and HTTP/1.1 6-tab connection starvation in Nginx, CDNs, and cloud load balancers.
+- Authenticate SSE streams via `fetch()` + `ReadableStream` when `POST` bodies or `Authorization` headers are required.
+- Eliminate long-poll thundering herds using jittered timeouts and staggered gateway drains.
+
+> [!key]
+> Use **SSE over HTTP/2** whenever real-time updates flow **server-to-client** (LLM token streams, live feeds, build logs); reserve **WebSockets** for high-frequency bidirectional traffic and **Long Polling** as a proxy-friendly fallback.
+
+> [!NOTE]
 > **The Golden Rule of Real-Time Transport Selection:** Match transport complexity strictly to data direction: use **Server-Sent Events (`SSE`)** over HTTP/2 whenever updates flow **server-to-client** (AI LLM token streams, live feeds, build logs) for native `Last-Event-ID` resume and stateless HTTP middleware compatibility; reserve **WebSockets** for high-frequency bidirectional chat/games, and **Long Polling** only as a fallback behind proxies that forbid persistent streams.
 
 ---
@@ -75,6 +94,12 @@ sequenceDiagram
 ```
 
 *Figure 1. Wire behavior compared across Short Polling, Long Polling, and Server-Sent Events (SSE), highlighting SSE's built-in `Last-Event-ID` gap-free resume.*
+
+> [!model]
+> Think of **Short Polling** as checking your mailbox every 60 seconds, **Long Polling** as waiting on hold until one ticket prints (then hanging up and redialing), **SSE** as tuning into a numbered FM radio broadcast (`Last-Event-ID` lets you resume after a tunnel), and **WebSockets** as a full two-way phone call.
+
+> [!pitfall]
+> **Serving SSE over HTTP/1.1 or behind buffered Nginx.** Under HTTP/1.1, opening 6 browser tabs with `EventSource` exhausts the browser's 6-connection-per-origin limit and freezes normal `fetch()` calls. Meanwhile, leaving `proxy_buffering on` or `gzip on` holds 20-byte LLM tokens in proxy RAM until the stream finishes.
 
 ---
 
@@ -666,6 +691,64 @@ The browser `EventSource` API only supports HTTP `GET` and does **not** allow cu
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do modern AI LLM APIs stream tokens over SSE instead of WebSockets?**  
+> LLM inference is a prompt-then-one-way-stream workflow. SSE keeps standard HTTP semantics—`POST` via `fetch()` + `ReadableStream`, `Authorization` headers, WAFs, `401`/`429` responses, and stateless L7 load balancers—without WebSocket `101` upgrade negotiation, custom ping framing, or sticky gateway meshes.
+
+> [!interview]
+> **Why does a dashboard freeze when a user opens 7 tabs using `EventSource`?**  
+> HTTP/1.1 caps browsers at 6 concurrent TCP connections per host across all tabs. Six open `EventSource` streams consume all 6 slots, starving normal REST `fetch()` calls. Fix it by serving SSE over HTTP/2 (multiplexing 100+ streams on one socket) or sharing one stream across tabs with a `SharedWorker` / `BroadcastChannel`.
+
+> [!interview]
+> **How do you prevent proxies from buffering SSE chunks and dropping quiet connections?**  
+> Return `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`, and `Content-Encoding: identity` (disable gzip). Flush after every event and emit `: keepalive\n\n` comment lines every 15–25s so ALB/Cloudflare idle timers do not close silent streams.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SSE, Long Polling & WebSockets Quiz](/practice/quizzes/networking-sse-vs-long-polling-vs-websockets/).
+
+<details>
+<summary><strong>1. When is SSE strictly preferred over WebSockets?</strong></summary>
+
+When data flows primarily **server-to-client** (AI token streams, live feeds, build logs) and you want standard HTTP auth, stateless LBs, and built-in `Last-Event-ID` reconnection.
+</details>
+
+<details>
+<summary><strong>2. What happens when you serve `EventSource` over HTTP/1.1 across multiple browser tabs?</strong></summary>
+
+Six tabs exhaust the browser's 6-connection-per-domain cap, causing the 7th tab and any REST `fetch()` calls to hang until a socket closes.
+</details>
+
+<details>
+<summary><strong>3. How does `EventSource` resume without losing events after a brief mobile drop?</strong></summary>
+
+It automatically reconnects and sends the `Last-Event-ID` HTTP header containing the last `id:` received; the server replays missed events from a Redis stream or ring buffer.
+</details>
+
+<details>
+<summary><strong>4. Why do LLM frontends use `fetch()` + `ReadableStream` instead of `new EventSource()`?</strong></summary>
+
+`EventSource` only supports `GET` and cannot set custom headers like `Authorization: Bearer ...` or send a JSON `POST` prompt body.
+</details>
+
+<details>
+<summary><strong>5. Which response headers stop Nginx from buffering or compressing an SSE stream?</strong></summary>
+
+`X-Accel-Buffering: no`, `Cache-Control: no-cache`, and `Content-Encoding: identity` (disabling `gzip` on the stream).
+</details>
+
+<details>
+<summary><strong>6. How do you prevent a 50,000-client thundering herd in Long Polling?</strong></summary>
+
+Add random jitter to server hold timeouts and client reconnect backoff, and drain gateways gradually (15–30s) during deployments.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -770,35 +853,29 @@ Identical hold timeouts or mass disconnects make $N$ clients reconnect in lockst
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    SSE vs LONG POLLING vs WEBSOCKETS  —  CHEAT SHEET
-====================================================================================================
-PICK SIMPLEST FOR DATA DIRECTION
-  Short poll  timer, mostly empty          Long poll  hold until news (HTTP fallback)
-  SSE         server→client HTTP stream    WebSocket  bidirectional upgrade
-
-SSE WIRE      Content-Type: text/event-stream
-              id: 42 \n event: score \n data: {...} \n\n     : comment = keepalive
-              reconnect -> Last-Event-ID resume (built into EventSource)
-
-MATH          10k users, 1 upd/min: short@5s = 2k req/s (~98% empty) | SSE ≈ 170 events/s
-              H1 tabs: 6 EventSources starve REST | serve SSE on HTTP/2
-              Users feel TTFT (~300ms streamed) not T_last (~10s buffered)
-
-AUTH          EventSource = no custom headers -> cookies / fetch ReadableStream / URL token
-PROXY         X-Accel-Buffering: no | Cache-Control: no-cache | no gzip on stream | curl -N to verify
-
-ANTI-PATTERNS X WS for one-way feeds   X SSE on H1 with many tabs   X buffered "streams"
-              X synchronized long-poll timeouts   X ignore Last-Event-ID resume
-====================================================================================================
-```
+> [!cheatsheet] SSE vs Long Polling vs WebSockets — Master Cheat Sheet
+> ### 1. Transport Selection by Data Direction
+> - **Short Poll:** Fixed timer (`every 2–5s`); >95% empty responses; high wasted QPS.
+> - **Long Poll:** Hold `GET` until event or timeout; works through any firewall; rebuilds HTTP request per message.
+> - **SSE (`text/event-stream`):** One-way server→client HTTP stream; native `Last-Event-ID` resume; ideal for LLM tokens & feeds.
+> - **WebSockets:** Full-duplex (`101 Switching Protocols`); best for high-frequency bidirectional chat, gaming, and collaborative cursors.
+>
+> ### 2. SSE Wire Format & Proxy Hygiene
+> - **Wire syntax:** `id: 42\nevent: token\ndata: {"t":"hi"}\n\n` (`: keepalive\n\n` every 15–25s).
+> - **Required headers:** `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`, `Content-Encoding: identity`.
+> - **Auth + POST:** Use `fetch()` + `response.body.getReader()` instead of `EventSource` when `Authorization` headers or `POST` bodies are needed.
+>
+> ### 3. Production Checklist
+> - [ ] Serve SSE over **HTTP/2** (`ALPN: h2`) to avoid HTTP/1.1's 6-connection-per-origin browser cap.
+> - [ ] Verify unbuffered streaming end-to-end with `curl -N` timestamps.
+> - [ ] Back `Last-Event-ID` with a bounded Redis stream or ring buffer for gap-free reconnects.
+> - [ ] Jitter long-poll timeouts and client backoff to prevent thundering herds.
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, including the transport decision matrix, SSE wire syntax, and interview answers: [SD-N-025.pdf](https://backendroadmap.com/notes/system-design/SD-N-025.pdf).
+Download these notes as a printable PDF, including the transport decision matrix, SSE wire syntax, and interview answers: [SD-N-025.pdf](/notes/system-design/SD-N-025.pdf).
 
 ---
 

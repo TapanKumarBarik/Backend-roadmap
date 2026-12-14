@@ -1,0 +1,213 @@
+{
+  "title": "DNS records, TTL, and safe migrations",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/16-dns-records-ttl-and-migrations/README.md",
+  "description": "DNS record types (A, AAAA, CNAME, MX, TXT, NS, SOA), apex CNAME restrictions, negative caching, and zero-downtime TTL migrations.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which DNS record maps a hostname directly to an IPv6 address?",
+      "options": [
+        { "id": "a", "text": "A" },
+        { "id": "b", "text": "AAAA" },
+        { "id": "c", "text": "CNAME" },
+        { "id": "d", "text": "PTR" }
+      ],
+      "answer": ["b"],
+      "explanation": "A maps to IPv4 (32-bit), while AAAA ('quad A') maps a hostname to a 128-bit IPv6 address."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is placing a CNAME record at the zone apex (e.g., example.com) forbidden by RFC 1034?",
+      "options": [
+        { "id": "a", "text": "CNAME records only work over TCP 53" },
+        { "id": "b", "text": "A CNAME cannot coexist with other record types at the same name, and the apex must hold NS and SOA (plus MX/TXT)" },
+        { "id": "c", "text": "Browsers refuse to connect to CNAMEs" },
+        { "id": "d", "text": "CNAME records have a maximum TTL of 60 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the zone apex requires NS and SOA (and usually MX/TXT for email), a CNAME there violates RFC 1034 and breaks email or gets rejected."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the standard workaround for pointing a zone apex (example.com) at a cloud load balancer or CDN whose IP changes?",
+      "options": [
+        { "id": "a", "text": "Replace NS and SOA with a CNAME" },
+        { "id": "b", "text": "Use a provider-specific ALIAS, ANAME, or CNAME-flattening record that synthesizes A/AAAA answers" },
+        { "id": "c", "text": "Use an MX record with priority 0" },
+        { "id": "d", "text": "Set SOA MINIMUM to 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "ALIAS/ANAME/flattening resolves the target server-side and returns standard A/AAAA records at the apex without breaking NS, SOA, or MX."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a CNAME differ from an HTTP 301/302 redirect?",
+      "options": [
+        { "id": "a", "text": "A CNAME changes the browser's URL bar; an HTTP redirect does not" },
+        { "id": "b", "text": "A CNAME is resolved inside DNS before any HTTP connection (preserving the URL and Host header), whereas 301/302 is an HTTP response telling the client to fetch a different URL" },
+        { "id": "c", "text": "A CNAME can rewrite URL paths and query strings" },
+        { "id": "d", "text": "They are identical protocols" }
+      ],
+      "answer": ["b"],
+      "explanation": "CNAME is pure DNS aliasing; HTTP redirects happen at L7 and can change scheme, host, and path."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Given MX records `10 mail-primary.example.com.` and `20 mail-backup.example.com.`, which server does a sender try first?",
+      "options": [
+        { "id": "a", "text": "mail-backup.example.com. (highest number)" },
+        { "id": "b", "text": "mail-primary.example.com. (lowest priority number)" },
+        { "id": "c", "text": "Both are tried in random order" },
+        { "id": "d", "text": "Neither, unless a CNAME is attached" }
+      ],
+      "answer": ["b"],
+      "explanation": "In MX records, the lowest preference/priority integer is tried first."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What are TXT records commonly used for in production domains?",
+      "options": [
+        { "id": "a", "text": "Assigning IPv4 CIDR blocks" },
+        { "id": "b", "text": "Email authentication (SPF, DKIM, DMARC) and domain-ownership verification tokens" },
+        { "id": "c", "text": "Replacing AAAA records for IPv6" },
+        { "id": "d", "text": "Performing NAT port translation" }
+      ],
+      "answer": ["b"],
+      "explanation": "TXT records hold arbitrary text strings used for SPF, DKIM, DMARC policies, and TLS/cloud domain verification."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You lower a DNS record's TTL from 86,400 s to 60 s and change its IP address in the exact same minute. How long can resolvers still serve the old IP?",
+      "options": [
+        { "id": "a", "text": "At most 60 seconds" },
+        { "id": "b", "text": "Up to 86,400 seconds (24 hours), because caches already holding the old record honor the old TTL" },
+        { "id": "c", "text": "0 seconds, because authoritative servers push invalidations" },
+        { "id": "d", "text": "At most 300 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lowering TTL only affects future cache fills; resolvers that cached the record before the change keep it until T_old (86,400 s) expires."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the correct sequence for a zero-downtime DNS migration?",
+      "options": [
+        { "id": "a", "text": "Switch IP -> shut down old server -> lower TTL" },
+        { "id": "b", "text": "Lower TTL early -> wait >= T_old -> switch record while both origins run -> drain old logs -> raise TTL and decommission" },
+        { "id": "c", "text": "Delete old A record -> wait 1 hour -> create new A record" },
+        { "id": "d", "text": "Set TTL to 0 -> flush every ISP cache globally" }
+      ],
+      "answer": ["b"],
+      "explanation": "Waiting at least one full T_old after lowering TTL ensures every resolver holds the short TTL before you cut over, and keeping the old origin live catches TTL-ignoring clients."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Authoritative DNS servers actively push cache-invalidation messages to recursive resolvers when you update an A record.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DNS is pull-based; recursive resolvers only re-query when their cached TTL expires."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A readiness probe queries `pay-eu.example.com` before Terraform creates the record, and CI gets NXDOMAIN for 15 minutes afterward. Why?",
+      "options": [
+        { "id": "a", "text": "Terraform failed to apply the zone" },
+        { "id": "b", "text": "The recursive resolver negatively cached NXDOMAIN for min(SOA TTL, SOA MINIMUM)" },
+        { "id": "c", "text": "Root servers take 15 minutes to sync" },
+        { "id": "d", "text": "UDP 53 was blocked" }
+      ],
+      "answer": ["b"],
+      "explanation": "Per RFC 2308, resolvers cache NXDOMAIN responses for up to min(SOA TTL, SOA MINIMUM)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why shouldn't you set every DNS record's TTL to 1 second permanently?",
+      "options": [
+        { "id": "a", "text": "Authoritative QPS scales as R/T, 20-100 ms miss latency hits users, ISPs clamp low TTLs, and JVM/connection pools ignore TTL" },
+        { "id": "b", "text": "RFC 1035 forbids TTLs below 60 seconds" },
+        { "id": "c", "text": "A 1-second TTL disables HTTPS" },
+        { "id": "d", "text": "A 1-second TTL doubles the IPv4 header size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ultra-short TTLs spike authoritative QPS and cost, add cache-miss latency, and still fail to move clients that clamp TTLs or hold open sockets."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command verifies the authoritative source-of-truth record without hitting your local or ISP recursive cache?",
+      "options": [
+        { "id": "a", "text": "ping api.example.com" },
+        { "id": "b", "text": "dig @ns1.provider.net api.example.com" },
+        { "id": "c", "text": "curl -I https://api.example.com" },
+        { "id": "d", "text": "ip route get api.example.com" }
+      ],
+      "answer": ["b"],
+      "explanation": "Querying the authoritative nameserver directly with dig @ns1.provider.net bypasses recursive caches."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After switching DNS to a new server, why do some Java services keep hitting the old IP for hours even when TTL was 60 s?",
+      "options": [
+        { "id": "a", "text": "JVM InetAddress caching and long-lived HTTP connection pools can pin the resolved IP past DNS TTL expiry" },
+        { "id": "b", "text": "Java does not support A records" },
+        { "id": "c", "text": "TCP SYN packets cache DNS names" },
+        { "id": "d", "text": "Route 53 ignores Java User-Agents" }
+      ],
+      "answer": ["a"],
+      "explanation": "Runtime caches (like legacy JVM networkaddress.cache.ttl) and persistent connection pools do not automatically re-resolve DNS on TTL expiry."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "During a DNS migration, what is the true exit criterion before decommissioning the old origin server?",
+      "options": [
+        { "id": "a", "text": "Waiting exactly 60 seconds after saving the DNS change" },
+        { "id": "b", "text": "Observing old-origin access logs/RPS drain to ~0 for at least one full old TTL" },
+        { "id": "c", "text": "Seeing the new IP in your laptop's dig output" },
+        { "id": "d", "text": "Restarting CoreDNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Your laptop's cache is only one resolver; real migration completion is measured by traffic draining to zero on the old origin."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With 200,000 active recursive resolvers querying a record, how does authoritative QPS compare at TTL = 3,600 s vs TTL = 60 s?",
+      "options": [
+        { "id": "a", "text": "It is 60x higher at TTL = 60 s (~3,333 QPS vs ~56 QPS)" },
+        { "id": "b", "text": "It is identical" },
+        { "id": "c", "text": "It is 60x lower at TTL = 60 s" },
+        { "id": "d", "text": "Authoritative QPS does not depend on TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Authoritative refill rate scales as R / T, so cutting TTL by 60x increases cache-refill QPS by 60x."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "After moving a website behind a CDN by placing a CNAME at the zone apex, incoming company email can stop arriving because MX records at the apex are invalidated.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A CNAME cannot coexist with MX or TXT records at the same name, so putting one at the apex breaks mail delivery."
+    }
+  ]
+}

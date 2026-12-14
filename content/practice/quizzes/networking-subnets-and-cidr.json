@@ -1,0 +1,211 @@
+{
+  "title": "Subnets and CIDR",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/13-subnets-and-cidr/README.md",
+  "description": "CIDR prefix math, cloud VPC reservations, RFC 1918 and CGNAT ranges, Longest Prefix Match, and Kubernetes subnet sizing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In CIDR notation 10.20.4.0/24, what does the /24 represent?",
+      "options": [
+        { "id": "a", "text": "The number of usable host IP addresses in the subnet" },
+        { "id": "b", "text": "The number of leading bits fixed as the network prefix" },
+        { "id": "c", "text": "The maximum number of subnets that can be created inside the VPC" },
+        { "id": "d", "text": "The default TTL assigned to packets leaving the subnet" }
+      ],
+      "answer": ["b"],
+      "explanation": "The prefix length /p indicates how many leading bits out of 32 identify the network, leaving 32 - p bits for hosts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many usable IP addresses does AWS provide inside a /24 VPC subnet?",
+      "options": [
+        { "id": "a", "text": "256" },
+        { "id": "b", "text": "254" },
+        { "id": "c", "text": "251" },
+        { "id": "d", "text": "240" }
+      ],
+      "answer": ["c"],
+      "explanation": "A /24 has 256 total addresses, and AWS/Azure reserve 5 addresses per subnet (network, router, DNS, future use, broadcast), leaving 251 usable IPs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many usable IP addresses remain in an AWS /28 subnet?",
+      "options": [
+        { "id": "a", "text": "16" },
+        { "id": "b", "text": "14" },
+        { "id": "c", "text": "12" },
+        { "id": "d", "text": "11" }
+      ],
+      "answer": ["d"],
+      "explanation": "A /28 has 2^4 = 16 total addresses; subtracting the 5 AWS-reserved addresses leaves 11 usable IPs."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "The IP address 172.32.10.5 belongs to the RFC 1918 private address space.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The RFC 1918 172.16.0.0/12 range spans 172.16.0.0 through 172.31.255.255. 172.32.10.5 is a publicly routable IP."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What subnet mask corresponds to a /20 CIDR prefix?",
+      "options": [
+        { "id": "a", "text": "255.255.255.0" },
+        { "id": "b", "text": "255.255.240.0" },
+        { "id": "c", "text": "255.255.248.0" },
+        { "id": "d", "text": "255.255.224.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "20 leading 1-bits equal 8 + 8 + 4 bits: 255.255.240.0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many /24 subnets can be carved out of a single /20 block?",
+      "options": [
+        { "id": "a", "text": "4" },
+        { "id": "b", "text": "8" },
+        { "id": "c", "text": "16" },
+        { "id": "d", "text": "32" }
+      ],
+      "answer": ["c"],
+      "explanation": "Extending the prefix by 4 bits (24 - 20 = 4) produces 2^4 = 16 equal /24 subnets."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A router has routes for 0.0.0.0/0, 10.20.0.0/16, and 10.20.4.0/24. Which route wins for a packet addressed to 10.20.4.99?",
+      "options": [
+        { "id": "a", "text": "Whichever route appears first in the routing table" },
+        { "id": "b", "text": "0.0.0.0/0" },
+        { "id": "c", "text": "10.20.0.0/16" },
+        { "id": "d", "text": "10.20.4.0/24" }
+      ],
+      "answer": ["d"],
+      "explanation": "Longest Prefix Match always selects the matching route with the longest prefix length (24 > 16 > 0), regardless of table order."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In a cloud VPC, a subnet is classified as public or private based on whether its CIDR comes from RFC 1918.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Both public and private VPC subnets use RFC 1918 addresses; a subnet is public only if its route table sends 0.0.0.0/0 to an Internet Gateway."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do two CIDR blocks either nest completely inside one another or stay completely disjoint?",
+      "options": [
+        { "id": "a", "text": "Because cloud providers forbid /25 and /27 masks" },
+        { "id": "b", "text": "Because every valid CIDR block is power-of-two sized and aligned to its own size" },
+        { "id": "c", "text": "Because BGP drops any prefix longer than /24" },
+        { "id": "d", "text": "Because ARP resolves overlaps automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "A CIDR block represents all addresses sharing the first p bits, so either one prefix is a subset of the other (nested) or they differ in an early bit (disjoint)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which address block is defined by RFC 6598 (Shared CGNAT) and commonly used as a secondary Kubernetes Pod CIDR?",
+      "options": [
+        { "id": "a", "text": "169.254.0.0/16" },
+        { "id": "b", "text": "100.64.0.0/10" },
+        { "id": "c", "text": "192.0.2.0/24" },
+        { "id": "d", "text": "127.0.0.0/8" }
+      ],
+      "answer": ["b"],
+      "explanation": "100.64.0.0/10 is RFC 6598 Shared Address Space (~4.19M IPs), widely used for CGNAT, overlay VPNs, and secondary Kubernetes Pod CIDRs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does a Kubernetes cluster using AWS VPC CNI stall around ~240 pods in a /24 subnet even when CPU and RAM are plentiful?",
+      "options": [
+        { "id": "a", "text": "Linux limits each node to 240 processes" },
+        { "id": "b", "text": "Every pod and warm ENI pool consumes a real VPC subnet IP, exhausting the 251 usable IPs" },
+        { "id": "c", "text": "CoreDNS only caches 250 A records" },
+        { "id": "d", "text": "TCP ephemeral ports run out at 240 pods" }
+      ],
+      "answer": ["b"],
+      "explanation": "With VPC-native CNI, each pod receives a real IP from the VPC subnet plus warm pre-allocated ENI IPs, hitting the 251-IP ceiling of a /24."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if two VPCs both use 10.0.0.0/16 and you try to peer them?",
+      "options": [
+        { "id": "a", "text": "Peering succeeds and splits traffic evenly" },
+        { "id": "b", "text": "Peering fails or cannot route between them because the CIDR ranges overlap" },
+        { "id": "c", "text": "The cloud provider automatically renumbers one VPC to 10.1.0.0/16" },
+        { "id": "d", "text": "ARP broadcasts resolve the ambiguity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Overlapping CIDRs prevent VPC peering, VPN, and Transit Gateway routing because routers cannot disambiguate identical destination prefixes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the purpose of 169.254.0.0/16 (RFC 3927) in cloud environments?",
+      "options": [
+        { "id": "a", "text": "Public anycast DNS resolution" },
+        { "id": "b", "text": "Link-local addressing and the cloud instance metadata service (169.254.169.254)" },
+        { "id": "c", "text": "Private database subnetting" },
+        { "id": "d", "text": "Multicast video streaming" }
+      ],
+      "answer": ["b"],
+      "explanation": "169.254.0.0/16 is link-local space (non-routable beyond the host/link), famously hosting 169.254.169.254 for cloud instance metadata."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is 10.0.0.50/24 invalid as a CIDR block declaration?",
+      "options": [
+        { "id": "a", "text": "10.0.0.50 is a public IP" },
+        { "id": "b", "text": "A /24 block must start on a multiple of 256 (10.0.0.0/24), not at .50" },
+        { "id": "c", "text": "IPv4 addresses cannot end in .50" },
+        { "id": "d", "text": "/24 only allows even host numbers" }
+      ],
+      "answer": ["b"],
+      "explanation": "CIDR blocks must be aligned so that (start_address mod 2^(32-p)) == 0. For /24, the network ID is 10.0.0.0/24."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which CIDR block is the smallest cloud-safe prefix for 1,000 usable IPs with a 70% utilization ceiling?",
+      "options": [
+        { "id": "a", "text": "/22 (1,019 usable)" },
+        { "id": "b", "text": "/21 (2,043 usable)" },
+        { "id": "c", "text": "/23 (507 usable)" },
+        { "id": "d", "text": "/24 (251 usable)" }
+      ],
+      "answer": ["b"],
+      "explanation": "1,000 / 0.70 ≈ 1,429 IPs needed plus 5 reserved = 1,434. A /22 only provides 1,019 usable IPs, so /21 (2,043 usable) is required."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Per RFC 3021, a /31 subnet provides 2 usable IPv4 addresses for point-to-point router links without wasting network or broadcast addresses.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RFC 3021 allows /31 prefixes on point-to-point router-to-router links so both addresses are usable."
+    }
+  ]
+}

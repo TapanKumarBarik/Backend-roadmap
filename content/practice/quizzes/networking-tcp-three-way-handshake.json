@@ -1,0 +1,213 @@
+{
+  "title": "TCP Part 2: The Three-Way Handshake",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/09-tcp-three-way-handshake/README.md",
+  "description": "TCP connection establishment (SYN, SYN-ACK, ACK), random ISNs, MSS and option negotiation, SYN retry backoff, SYN/Accept kernel queues, and SYN cookies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three segments of the TCP three-way handshake in order?",
+      "options": [
+        { "id": "a", "text": "SYN -> SYN-ACK -> ACK" },
+        { "id": "b", "text": "ACK -> SYN -> SYN-ACK" },
+        { "id": "c", "text": "SYN -> ACK -> FIN" },
+        { "id": "d", "text": "SYN-ACK -> SYN -> ACK" }
+      ],
+      "answer": ["a"],
+      "explanation": "The client initiates with SYN, the server replies with SYN-ACK, and the client confirms with ACK."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If the client sends SYN with seq=4000, what ack number does the server put in its SYN-ACK, and what seq does the client's first application byte use?",
+      "options": [
+        { "id": "a", "text": "Server ack=4001; client's first data byte uses seq=4001" },
+        { "id": "b", "text": "Server ack=4000; client's first data byte uses seq=4000" },
+        { "id": "c", "text": "Server ack=4001; client's first data byte uses seq=4002" },
+        { "id": "d", "text": "Server ack=0; client's first data byte uses seq=1" }
+      ],
+      "answer": ["a"],
+      "explanation": "The SYN flag consumes 1 sequence number, so the server acknowledges 4001 and the client's first payload byte starts at 4001."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does TCP need three handshake messages instead of two?",
+      "options": [
+        { "id": "a", "text": "Both sides must send and confirm random ISNs (4 jobs); SYN-ACK merges 2 of them, leaving 3 messages" },
+        { "id": "b", "text": "TCP headers can only carry one flag bit at a time" },
+        { "id": "c", "text": "The third message is required to encrypt the payload" },
+        { "id": "d", "text": "IP routers drop the first two packets by design" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two messages would leave the server unsure whether the client received the server's ISN."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does TCP pick a cryptographically random Initial Sequence Number (ISN) for every new connection?",
+      "options": [
+        { "id": "a", "text": "To prevent blind off-path spoofing attacks and avoid collisions with delayed segments from old connections" },
+        { "id": "b", "text": "To compress HTTP headers automatically" },
+        { "id": "c", "text": "To bypass the server's Accept queue" },
+        { "id": "d", "text": "Because 0 is reserved for UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Predictable ISNs allow attackers to inject forged segments or hijack sessions, and fixed ISNs risk accepting stale packets from prior connections."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On standard 1,500-byte Ethernet with IPv4 (20 B) and TCP (20 B), what Maximum Segment Size (MSS) is advertised in SYN?",
+      "options": [
+        { "id": "a", "text": "1,460 bytes" },
+        { "id": "b", "text": "1,500 bytes" },
+        { "id": "c", "text": "1,480 bytes" },
+        { "id": "d", "text": "1,280 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,500 B MTU - 20 B IPv4 header - 20 B TCP header = 1,460 B MSS."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When a client connects to an unreachable port and gets 'connection refused' in ~1 RTT, what did the server send?",
+      "options": [
+        { "id": "a", "text": "A TCP RST (Reset) segment" },
+        { "id": "b", "text": "A TCP FIN segment" },
+        { "id": "c", "text": "Nothing (silent drop)" },
+        { "id": "d", "text": "An HTTP 503 response" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unbound port or firewall REJECT rule sends an immediate TCP RST, failing fast as ECONNREFUSED."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With Linux's default tcp_syn_retries=6, how long does connect() stall before failing with ETIMEDOUT when a firewall silently drops SYNs?",
+      "options": [
+        { "id": "a", "text": "~127 seconds (1 + 2 + 4 + 8 + 16 + 32 + 64 s)" },
+        { "id": "b", "text": "~3 seconds" },
+        { "id": "c", "text": "~15 seconds" },
+        { "id": "d", "text": "~10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linux starts with a 1-second SYN timeout and doubles it 6 times, totaling ~127 seconds before giving up."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If an HTTP client configures a 2-second read timeout but no connect timeout, a silently dropped SYN will still fail after 2 seconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Read timeouts only start after the TCP handshake completes. Without a bounded connectTimeout, connect() can block for ~127 s on Linux."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What state is a server socket in after sending SYN-ACK while waiting for the client's final ACK?",
+      "options": [
+        { "id": "a", "text": "SYN_RCVD (half-open, sitting in the SYN queue)" },
+        { "id": "b", "text": "ESTABLISHED" },
+        { "id": "c", "text": "TIME_WAIT" },
+        { "id": "d", "text": "CLOSE_WAIT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Half-open connections stay in SYN_RCVD in the SYN queue until the final ACK moves them into the Accept queue as ESTABLISHED."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do SYN cookies protect a server during a SYN flood attack?",
+      "options": [
+        { "id": "a", "text": "The server encodes connection state in a cryptographic hash inside the SYN-ACK's ISN instead of storing half-open state in the SYN queue" },
+        { "id": "b", "text": "The server blocks all IPv4 traffic and forces IPv6" },
+        { "id": "c", "text": "The server lowers tcp_syn_retries to 0" },
+        { "id": "d", "text": "The server sends RST to every incoming SYN" }
+      ],
+      "answer": ["a"],
+      "explanation": "SYN cookies verify legitimate clients when their ACK returns ISN + 1, allowing the server to reconstruct the socket without exhausting SYN-queue memory."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when a server's Accept queue (bounded by min(listen_backlog, somaxconn)) is full while the application is stalled?",
+      "options": [
+        { "id": "a", "text": "New completed handshakes overflow/drop (TcpExtListenOverflows), causing client retries and 1+ second connect spikes" },
+        { "id": "b", "text": "The kernel automatically spawns more application worker processes" },
+        { "id": "c", "text": "TCP switches to UDP automatically" },
+        { "id": "d", "text": "The client's MSS increases to 9,000 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "When accept() stalls and the Accept queue fills up, incoming final ACKs are ignored or dropped, incrementing TcpExtListenOverflows."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which ss command displays the current Accept queue depth (Recv-Q) and maximum limit (Send-Q) for listening sockets?",
+      "options": [
+        { "id": "a", "text": "ss -lnt" },
+        { "id": "b", "text": "ss -uamp" },
+        { "id": "c", "text": "dig +stats" },
+        { "id": "d", "text": "ip route show" }
+      ],
+      "answer": ["a"],
+      "explanation": "For listening TCP sockets, ss -lnt prints Recv-Q (queued ESTABLISHED connections awaiting accept()) and Send-Q (the queue cap)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a network path has 1% packet loss (p=0.01), approximately what percentage of new TCP handshakes will suffer a +1 second SYN/SYN-ACK retry?",
+      "options": [
+        { "id": "a", "text": "~2% (1 - (1 - p)^2)" },
+        { "id": "b", "text": "0.01%" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Either the SYN or the SYN-ACK can be lost, so P(retry) = 1 - (1-p)^2 ≈ 2p = 2%, blowing out p98/p99 connect latency."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Server HTTP access logs record dropped TCP handshakes that timed out in the SYN or Accept queue.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The application never sees a socket until accept() succeeds and an HTTP request arrives; dropped handshakes only show up in client metrics and kernel counters."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main limitation of TCP Fast Open (TFO) in practice on the public internet?",
+      "options": [
+        { "id": "a", "text": "Middleboxes often drop SYNs carrying data/unknown options, and TFO data can be replayed (requiring idempotency)" },
+        { "id": "b", "text": "TFO requires a 5-way handshake" },
+        { "id": "c", "text": "TFO disables random ISNs" },
+        { "id": "d", "text": "TFO only works over port 53" }
+      ],
+      "answer": ["a"],
+      "explanation": "Middlebox interference and replayability of SYN payloads have led QUIC (HTTP/3) to largely supersede TFO."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does a completed connect() call NOT prove that an upstream microservice is healthy?",
+      "options": [
+        { "id": "a", "text": "The remote OS kernel completes the L4 handshake even if the application process is deadlocked and never calls accept() or serves HTTP 200" },
+        { "id": "b", "text": "connect() only checks DNS" },
+        { "id": "c", "text": "connect() uses UDP" },
+        { "id": "d", "text": "The kernel never participates in TCP handshakes" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP handshake completion is an L4 kernel operation; L7 readiness probes are still required to verify application health."
+    }
+  ]
+}

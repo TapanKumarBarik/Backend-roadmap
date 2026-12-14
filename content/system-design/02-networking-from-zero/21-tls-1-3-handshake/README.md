@@ -1,14 +1,32 @@
 # Lesson 21: The TLS 1.3 Handshake Step by Step
 
-> **Prerequisites:** [Lesson 20: Why Encryption, Public and Private Keys](../20-why-encryption-public-and-private-keys/README.md), [Lesson 09: TCP Three-Way Handshake](../09-tcp-three-way-handshake/README.md), and [Networking From Zero Overview](../README.md) (Lesson 21 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend, SRE, and security engineers optimizing HTTPS tail latency, configuring TLS 1.3 servers and clients, auditing cipher suites, and guarding APIs against `0-RTT` replay attacks.  
-> **Free PDF Notes:** [Download SD-N-021.pdf](https://backendroadmap.com/notes/system-design/SD-N-021.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 21 of 30** · Prerequisites: [Lesson 20: Why Encryption, Public and Private Keys](../20-why-encryption-public-and-private-keys/README.md), [Lesson 09: TCP Three-Way Handshake](../09-tcp-three-way-handshake/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** HTTPS is HTTP inside TLS; the TLS 1.3 handshake agrees on fresh secret keys with `ECDHE` and proves the server's identity with a certificate, all in one round trip, then switches to fast symmetric encryption.
+> [!sixty]
+> 1. **TLS 1.3 cuts handshake latency from `2` RTTs to `1` RTT.** By sending an ephemeral `X25519` `key_share` guess directly inside `ClientHello`, the server computes the shared secret immediately on Flight 1.
+> 2. **Everything after `ServerHello` is already encrypted.** Unlike TLS 1.2, TLS 1.3 encrypts `EncryptedExtensions` (`ALPN`), the server's `Certificate` chain, `CertificateVerify`, and `Finished` inside Flight 2.
+> 3. **Legacy weak cryptography is completely gone.** TLS 1.3 removes static `RSA` key transport, `CBC` padding, `RC4`, `3DES`, `SHA-1`, `MD5`, and TLS compression—enforcing pure `AEAD` ciphers and mandatory **forward secrecy**.
+> 4. **`HKDF` isolates keys per phase and direction.** Separate secrets govern handshake messages, client-to-server application traffic, server-to-client traffic, and `PSK` resumption tickets.
+> 5. **`0-RTT` early data trades replay protection for speed.** Proxies must tag early data with `Early-Data: 1`, and origins must reject non-idempotent requests (`POST`, payments) with **`425 Too Early`**.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-021.pdf](/notes/system-design/SD-N-021.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Every HTTPS connection pays a TCP + TLS setup tax before the first byte of HTTP data can flow.
+
+After this lecture you will be able to:
+- Trace all three flights of a TLS 1.3 `1-RTT` handshake (`ClientHello`, `ServerHello` + encrypted cert, `{Finished}` + HTTP).
+- Explain how `key_share` (`X25519`), `SNI`, `ALPN`, `CertificateVerify`, and `HKDF` work together.
+- Quantify why TLS 1.3 saves 1 full RTT over TLS 1.2 and how `HelloRetryRequest` adds 1 RTT on a group mismatch.
+- Guard APIs against `0-RTT` replay attacks using `Early-Data: 1` and `425 Too Early`.
+
+> [!key]
+> TLS 1.3 completes ephemeral `ECDHE` key agreement and server authentication in `1` RTT by guessing an `X25519` `key_share` in `ClientHello`, encrypts certificates immediately after `ServerHello`, mandates `AEAD` + forward secrecy, and restricts `0-RTT` early data to idempotent reads (`425 Too Early` for mutations).
+
+> [!NOTE]
 > **The Golden Rule of TLS 1.3:** By guessing an ephemeral `X25519` `key_share` directly inside `ClientHello`, TLS 1.3 completes key agreement in **`1` RTT** instead of TLS 1.2's **`2` RTTs**, encrypts certificates and `ALPN` right after `ServerHello`, and restricts ciphers strictly to `AEAD` (`AES-GCM` / `ChaCha20-Poly1305`) with mandatory **forward secrecy**. While session resumption (`PSK`) also enables **`0-RTT` early data**, `0-RTT` lacks replay protection—so proxies and origins must reject non-idempotent `POST` requests carrying early data with **`425 Too Early`**.
 
 ---
@@ -42,6 +60,14 @@ Imagine mailing locked instructions across an ocean (`100 ms` round trip):
 - **TLS 1.3 (`1` TLS RTT):** You gamble smartly in Letter 1: *"I speak X25519—here is my public half already! Also I want `api.shop.example` (`SNI`) over HTTP/2 (`ALPN`)."* The server immediately combines your half with its own, **already encrypts** its ID card (`Certificate`) and signature (`CertificateVerify`) in the very first reply, and your HTTP request rides immediately afterward.
 
 ### The TLS 1.3 `1-RTT` Handshake Step by Step
+
+<!-- play: tls-handshake -->
+
+> [!model]
+> Think of TLS 1.3 as **mailing your padlock half in Envelope #1** (`ClientHello` + `key_share`), so the server can immediately lock its reply (`ServerHello` + encrypted `{Certificate}`) without waiting an extra round trip to negotiate algorithms first.
+
+> [!pitfall]
+> **Enabling `0-RTT` early data without `425 Too Early` protection on `POST`/`PATCH`/`DELETE`.** Because `0-RTT` early data carries no fresh server randomness, an attacker or retrying mobile proxy can replay that exact encrypted packet across edge PoPs and execute a payment or promo redemption multiple times.
 
 1. **TCP 3-Way Handshake (`0.0 -> 1.0 RTT`):** Client sends `SYN`, server replies `SYN-ACK`, client replies `ACK` and piggybacks **`ClientHello`** in the same flight!
 2. **Flight 1 — `ClientHello` (`Client -> Server`):**
@@ -675,48 +701,93 @@ Middleboxes (corporate firewalls, load balancers) had ossified around TLS 1.2 an
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does TLS 1.3 cut the handshake from 2 RTTs (TLS 1.2) down to 1 RTT?**  
+> In TLS 1.2, the client and server first spend 1 RTT negotiating the cipher suite and group before exchanging Diffie-Hellman shares. TLS 1.3 optimistically includes an ephemeral `X25519` `key_share` guess directly inside `ClientHello`, so the server derives the handshake secret immediately and sends `ServerHello` plus its encrypted `{Certificate}`, `{CertificateVerify}`, and `{Finished}` in the very first reply.
+
+> [!interview]
+> **Why is `0-RTT` early data dangerous for `POST` requests, and how do you defend against it?**  
+> `0-RTT` encrypts HTTP bytes using only the cached `PSK` without any fresh server entropy, so an attacker or network retry can replay Flight 1 verbatim. Proxies must add `Early-Data: 1`, and origins must reject non-idempotent methods carrying `Early-Data: 1` with `425 Too Early` so the client retries after the `1-RTT` handshake finishes.
+
+> [!interview]
+> **What is `ALPN`, and how does it eliminate an extra HTTP round trip?**  
+> Application-Layer Protocol Negotiation (`ALPN`) inside `ClientHello` and `EncryptedExtensions` lets the client and server agree on `h2` (HTTP/2) or `http/1.1` during the TLS handshake itself, avoiding an extra HTTP `Upgrade` round trip.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question TLS 1.3 Handshake Quiz](/practice/quizzes/networking-tls-1-3-handshake/).
+
+<details>
+<summary><strong>1. Why does TLS 1.3 set `legacy_version = 0x0303` (TLS 1.2) in the outer `ClientHello` while putting `TLS 1.3` in `supported_versions`?</strong></summary>
+
+To prevent legacy middleboxes and corporate firewalls that reject unknown outer version bytes from dropping TLS 1.3 connections.
+</details>
+
+<details>
+<summary><strong>2. On a `100 ms` RTT link, what is the cold-start Time-To-First-Byte (TTFB) for TCP + TLS 1.3 `1-RTT` + HTTP?</strong></summary>
+
+`3 × 100 ms = 300 ms` (1 RTT TCP `SYN`/`SYN-ACK`, 1 RTT TLS 1.3 `ClientHello`/`ServerHello`, 1 RTT HTTP request/response), down from `400 ms` in TLS 1.2.
+</details>
+
+<details>
+<summary><strong>3. What happens if the client sends an `X25519` `key_share`, but a strict FIPS server only allows `P-256`?</strong></summary>
+
+The server replies with a `HelloRetryRequest` asking for a `P-256` `key_share`, adding `1` extra RTT to the handshake.
+</details>
+
+<details>
+<summary><strong>4. Why are failed TLS handshakes invisible in NGINX or Envoy HTTP access logs?</strong></summary>
+
+Because the TLS handshake fails before any HTTP request is parsed or routed; you must track TLS handshake failure metrics, alerts, and latency separately at the terminator.
+</details>
+
+<details>
+<summary><strong>5. Why does TLS 1.3 mandate `CertificateVerify` even when `ServerHello` already carries a `key_share`?</strong></summary>
+
+`key_share` establishes an encrypted channel with *someone*, while `CertificateVerify` signs the entire handshake transcript with the server's static private key to prove *who* is on the other end and prevent MitM attacks.
+</details>
+
+<details>
+<summary><strong>6. Why should you prefer ECDSA (`P-256`) certificates over RSA-2048 at high TLS termination rates?</strong></summary>
+
+`ECDSA P-256` signing is roughly 6× faster per CPU core (~6,000 handshakes/s/core vs ~1,000/s/core for RSA-2048) and produces much smaller signatures.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                          THE TLS 1.3 HANDSHAKE STEP BY STEP  —  CHEAT SHEET
-====================================================================================================
-GUARANTEES   confidentiality | integrity | authentication      HTTPS = HTTP inside TLS (port 443)
-
-HANDSHAKE (1 TLS RTT)
-  F1 ClientHello  : AEAD suites, SNI, ALPN, supported_groups, key_share X25519 (cleartext, legacy_version 0x0303)
-  F2 ServerHello  : server key_share (cleartext) + {EncryptedExtensions}{Certificate}{CertificateVerify}{Finished}
-  F3 Client       : {Finished} + first HTTP request in the same flight ; server then sends {NewSessionTicket}
-  Keys: HKDF key schedule -> separate handshake / client-app / server-app / resumption keys ; ephemeral (EC)DHE
-
-TLS 1.3 vs 1.2   RTTs 1 vs 2 | forward secrecy mandatory vs optional | 5 AEAD suites vs hundreds | cert encrypted
-  Removed: static RSA, static DH, CBC, RC4, 3DES, SHA-1/MD5, compression, renegotiation
-
-LATENCY MATH   TTFB = (N_tcp + N_tls + N_http) * RTT   TLS1.2 = 4x | TLS1.3 = 3x | 0-RTT = 2x | HTTP/3 = 2x (0-RTT 1x)
-  @100 ms RTT : 400 -> 300 -> 200 ms          HelloRetryRequest = +1 RTT (wrong group guess)
-CPU MATH       cores = new_conn/s / handshakes/s/core ; RSA-2048 ~1,000/s vs ECDSA P-256 ~6,000/s per core
-BANDWIDTH      60k conn/s * 4 KB chain = 240 MB/s ; 80% PSK resumption => 48 MB/s ; keep flight < 14.6 KB (IW10)
-RECORD         <=16,384 B plaintext + 22 B overhead (5 hdr + 1 type + 16 tag) = 0.13%
-
-0-RTT RULES    replayable ! only GET/HEAD | Early-Data: 1 | 425 Too Early for POST/PUT/PATCH/DELETE
-               global strike register, ~10 s window, ticket keys rotate ~2 h | 4 PoPs / 312 replays * $50 = $15,600
-
-TLS TERMINATION   terminate + re-encrypt (default) | passthrough (E2E, no L7 routing) | offload (plain inside = AVOID)
-
-VISIBLE TO SNOOPER   IPs, ports, SNI (unless ECH), sizes, timing      HIDDEN: certificate, ALPN choice, URL, headers, body
-OBSERVE        handshake p95, resumption ratio >80%, HRR ~0, TLS1.2 share, 425 counts, cert expiry ; failed handshakes
-               NEVER appear in HTTP access logs
-
-ANTI-PATTERNS  X 0-RTT on POST   X TLS 1.2 + TLS_RSA_* fallback   X no SNI/ALPN in custom clients
-               X plain HTTP behind the LB   X RSA certs at huge handshake rates   X ignoring failed-handshake metrics
-====================================================================================================
-```
+> [!cheatsheet] The TLS 1.3 Handshake — Master Cheat Sheet
+> ### 1. The 3 Flights (`1-RTT` Handshake)
+> - **Flight 1 (`ClientHello`):** `AEAD` suites, `SNI`, `ALPN` (`h2`, `http/1.1`), `supported_groups`, and `key_share` (`X25519`)
+> - **Flight 2 (`ServerHello` + Encrypted):** Server `key_share` + `{EncryptedExtensions}`, `{Certificate}`, `{CertificateVerify}`, `{Finished}`
+> - **Flight 3 (Client Finish + HTTP):** `{Finished}` + first encrypted HTTP request in the same packet; server later sends `{NewSessionTicket}`
+>
+> ### 2. TLS 1.3 vs TLS 1.2 & Latency Math
+> - **TLS 1.3 improvements:** `1` RTT vs `2` RTTs; mandatory forward secrecy; `5` `AEAD` suites only; encrypted certificates
+> - **Removed:** Static RSA key exchange, `CBC`, `RC4`, `3DES`, `SHA-1`/`MD5`, compression, renegotiation
+> - **Cold TTFB:** `(N_tcp + N_tls + N_http) × RTT` -> TLS 1.2 = `4 RTT`, TLS 1.3 = `3 RTT`, `0-RTT` = `2 RTT`, `HelloRetryRequest` = `+1 RTT`
+> - **CPU & Record:** `ECDSA P-256` ~6,000/s/core vs `RSA-2048` ~1,000/s/core; `22 B` record overhead per `≤16 KB` (`0.13%`)
+>
+> ### 3. `0-RTT` Early Data Rules
+> - **Replayable:** Only safe for idempotent `GET`/`HEAD` requests
+> - **Defense:** Edge adds `Early-Data: 1`; origin returns **`425 Too Early`** for `POST`/`PUT`/`PATCH`/`DELETE`
+>
+> ### 4. Production Checklist
+> - [ ] Keep `SNI` and `ALPN` enabled in all custom backend HTTP clients
+> - [ ] Reject `Early-Data: 1` on all mutating endpoints with `425 Too Early`
+> - [ ] Monitor TLS handshake p95, `HRR` rate (`~0%`), and `PSK` resumption ratio (`>80%`)
+> - [ ] Terminate + re-encrypt behind the load balancer (avoid plaintext HTTP on untrusted internal networks)
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the TLS 1.3 handshake timeline, RTT math, and interview answers: [SD-N-021.pdf](https://backendroadmap.com/notes/system-design/SD-N-021.pdf).
+Download these notes as a printable PDF, with the TLS 1.3 handshake timeline, RTT math, and interview answers: [SD-N-021.pdf](/notes/system-design/SD-N-021.pdf). All Phase 2 networking notes in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

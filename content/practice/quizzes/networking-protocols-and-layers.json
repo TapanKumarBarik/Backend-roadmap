@@ -1,0 +1,213 @@
+{
+  "title": "Protocols and Layers: Encapsulation & the TCP/IP Stack",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/05-protocols-and-layers/README.md",
+  "description": "Protocols, the 4-layer TCP/IP stack (Application, Transport, Network, Link), encapsulation/decapsulation, tunnel overhead, and bottom-up debugging.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four layers of the practical TCP/IP stack (RFC 1122) from top to bottom?",
+      "options": [
+        { "id": "a", "text": "Application, Transport, Network (Internet), Link" },
+        { "id": "b", "text": "HTTP, JSON, SQL, Ethernet" },
+        { "id": "c", "text": "Presentation, Session, Router, Cable" },
+        { "id": "d", "text": "Client, Proxy, Server, Database" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 1122 defines the four practical internet layers: Application, Transport, Internet (Network), and Link."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which protocol data unit name corresponds to the Transport layer (TCP/UDP)?",
+      "options": [
+        { "id": "a", "text": "Segment" },
+        { "id": "b", "text": "Frame" },
+        { "id": "c", "text": "Packet" },
+        { "id": "d", "text": "Bit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application = Data, Transport = Segment (or Datagram for UDP), Network = Packet, Link = Frame."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens during 'encapsulation' as data moves down the sender's network stack?",
+      "options": [
+        { "id": "a", "text": "Each layer wraps the upper layer's payload with its own header (and FCS trailer at Link)" },
+        { "id": "b", "text": "Each layer deletes the previous layer's header to save bandwidth" },
+        { "id": "c", "text": "HTTP compresses all IP addresses into 1 byte" },
+        { "id": "d", "text": "The OS merges TCP and Ethernet into a single header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Encapsulation adds nested envelopes top-down (Data -> Segment -> Packet -> Frame), and decapsulation peels them bottom-up."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which layer adds the Frame Check Sequence (FCS) trailing checksum to detect corrupted bits on a single physical hop?",
+      "options": [
+        { "id": "a", "text": "Link layer (Ethernet / Wi-Fi)" },
+        { "id": "b", "text": "Application layer (HTTP)" },
+        { "id": "c", "text": "Network layer (IP)" },
+        { "id": "d", "text": "Transport layer (UDP)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Link layer wraps the packet in a frame with MAC addresses and a 4-byte FCS trailer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If microwave interference corrupts a Wi-Fi frame in transit, how does the stack recover?",
+      "options": [
+        { "id": "a", "text": "Link drops the bad frame via FCS, and TCP (Transport) retransmits the missing segment so HTTP never notices" },
+        { "id": "b", "text": "The browser displays corrupted pixels inside the JPEG" },
+        { "id": "c", "text": "The IP router repairs the flipped bits using DNS" },
+        { "id": "d", "text": "HTTP sends a 502 Bad Gateway to the user" }
+      ],
+      "answer": ["a"],
+      "explanation": "Layer isolation lets Link discard damaged frames cleanly while TCP recovers the missing sequence gap."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which headers does an intermediate internet router inspect to forward traffic?",
+      "options": [
+        { "id": "a", "text": "Link and Network (IP) headers only" },
+        { "id": "b", "text": "HTTP URL paths and JSON bodies" },
+        { "id": "c", "text": "TLS session keys" },
+        { "id": "d", "text": "Only Application-layer headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Routers strip the incoming Link frame, read the destination IP, and re-wrap the packet in a new Link frame for the next hop."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the minimum header size of IPv4, IPv6, TCP, and UDP respectively?",
+      "options": [
+        { "id": "a", "text": "IPv4: 20 B, IPv6: 40 B, TCP: 20 B, UDP: 8 B" },
+        { "id": "b", "text": "IPv4: 8 B, IPv6: 20 B, TCP: 40 B, UDP: 20 B" },
+        { "id": "c", "text": "All four protocols use exactly 40 bytes" },
+        { "id": "d", "text": "IPv4: 64 B, IPv6: 128 B, TCP: 16 B, UDP: 4 B" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard minimums are IPv4 20 B, IPv6 40 B, TCP 20 B (32 B with timestamps), and UDP 8 B."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If WireGuard adds 60 bytes of tunnel overhead over a 1,500-byte Ethernet MTU, what is the maximum inner TCP MSS (IPv4)?",
+      "options": [
+        { "id": "a", "text": "1,400 bytes" },
+        { "id": "b", "text": "1,460 bytes" },
+        { "id": "c", "text": "1,500 bytes" },
+        { "id": "d", "text": "1,560 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,500 - 60 (WireGuard) - 20 (IPv4) - 20 (TCP) = 1,400 bytes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You send a plain-text 'GET / HTTP/1.1' request to an HTTPS server listening on port 443. What happens?",
+      "options": [
+        { "id": "a", "text": "TCP connects (Transport OK), then the server returns 400 Bad Request because it expected a TLS ClientHello (Application mismatch)" },
+        { "id": "b", "text": "TCP refuses the connection with ECONNREFUSED" },
+        { "id": "c", "text": "The Link layer drops the packet via FCS" },
+        { "id": "d", "text": "The server upgrades the request to HTTPS automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1–L4 succeed, proving port 443 is reachable, but the Application protocol grammar mismatches."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If 'nc -zv api.example.com 443' succeeds, you have proven that HTTPS and TLS certificates on that server are healthy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`nc -zv` only tests Transport (TCP handshake). TLS handshakes and HTTP status codes live at the Application layer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does switching a phone from Wi-Fi to 5G break an active TCP connection while QUIC (HTTP/3) survives?",
+      "options": [
+        { "id": "a", "text": "Changing interfaces changes the client IP, breaking TCP's 4-tuple; QUIC uses a Connection-ID independent of IP" },
+        { "id": "b", "text": "5G networks do not support TCP port 443" },
+        { "id": "c", "text": "QUIC runs at the Link layer instead of Transport" },
+        { "id": "d", "text": "Wi-Fi uses 128-bit ports while 5G uses 16-bit ports" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP ties connection identity to (src_ip, src_port, dst_ip, dst_port), whereas QUIC migrates connections using a Connection-ID."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the recommended order for debugging a network failure?",
+      "options": [
+        { "id": "a", "text": "Bottom-up: Link (ip link/ethtool) -> Network (ping/mtr) -> Transport (nc -zv/ss) -> Application (curl -v)" },
+        { "id": "b", "text": "Top-down: rewrite the React frontend first, then check Ethernet cables" },
+        { "id": "c", "text": "Restart the database before running any diagnostic command" },
+        { "id": "d", "text": "Start with tcpdump encrypted payload inspection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bottom-up debugging stops at the first failing layer so you don't chase symptoms in upper layers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why can application HTTP latency dashboards hide moderate Link-layer packet loss for a while?",
+      "options": [
+        { "id": "a", "text": "TCP retransmits dropped segments transparently, masking loss until tail latency (p99) explodes" },
+        { "id": "b", "text": "HTTP automatically disables Link-layer FCS checks" },
+        { "id": "c", "text": "Routers cache HTTP 200 responses for 60 seconds" },
+        { "id": "d", "text": "Application logs only record UDP traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP hides packet loss by retransmitting, so you must watch `TcpRetransSegs` and `ethtool -S` counters rather than HTTP status codes alone."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `tcpdump -i any -nn -vv` show you when traffic is encrypted with TLS?",
+      "options": [
+        { "id": "a", "text": "Cleartext Link, IP, and TCP headers plus TLS handshake metadata, but encrypted HTTP payloads" },
+        { "id": "b", "text": "Decrypted HTTP JSON bodies without any private key" },
+        { "id": "c", "text": "Nothing at all—packets are completely invisible" },
+        { "id": "d", "text": "Only application-layer SQL queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "TLS encrypts the Application payload, leaving outer Link, IP, and TCP headers visible on the wire for routing and troubleshooting."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Swapping copper Ethernet for fiber optics or Wi-Fi requires changing the HTTP protocol in web browsers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Layering isolates physical media changes to the Link layer while IP, TCP, and HTTP remain unchanged."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does an L7 Load Balancer or WAF need TLS termination whereas an L4 Load Balancer does not?",
+      "options": [
+        { "id": "a", "text": "L7 routing inspects HTTP paths and headers encrypted inside TLS; L4 routing only reads IP and TCP ports" },
+        { "id": "b", "text": "L4 Load Balancers only work over unencrypted HTTP/1.0" },
+        { "id": "c", "text": "L7 Load Balancers cannot read IP addresses" },
+        { "id": "d", "text": "TLS strips TCP port numbers from packets" }
+      ],
+      "answer": ["a"],
+      "explanation": "IP and TCP headers stay unencrypted for L4 forwarding, while HTTP paths/cookies are encrypted inside TLS."
+    }
+  ]
+}

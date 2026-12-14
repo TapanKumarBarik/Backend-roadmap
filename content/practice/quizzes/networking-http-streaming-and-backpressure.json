@@ -1,0 +1,213 @@
+{
+  "title": "HTTP Streaming, Chunked Transfer and Backpressure",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/26-http-streaming-and-backpressure/README.md",
+  "description": "Transfer-Encoding: chunked vs HTTP/2 DATA frames, TCP rwnd backpressure, cursor pausing, proxy buffering, and cancellation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does HTTP/1.1 signal the end of a `Transfer-Encoding: chunked` response body?",
+      "options": [
+        { "id": "a", "text": "With a zero-length chunk (`0\\r\\n\\r\\n`)" },
+        { "id": "b", "text": "By sending `Content-Length: 0` at the end of the body" },
+        { "id": "c", "text": "By sending an HTTP/2 `END_STREAM` frame" },
+        { "id": "d", "text": "It has no explicit terminator; the client guesses from the CSV header" }
+      ],
+      "answer": ["a"],
+      "explanation": "A chunked body prefixes each chunk with its hex length and terminates with `0\\r\\n\\r\\n`. If TCP drops before `0\\r\\n\\r\\n`, the client knows the transfer was truncated."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "You can send `Transfer-Encoding: chunked` over HTTP/2 and HTTP/3 to stream unknown-length responses.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`Transfer-Encoding: chunked` is explicitly forbidden (`PROTOCOL_ERROR`) in HTTP/2 and HTTP/3, which stream bodies using length-prefixed `DATA` frames and `END_STREAM`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens in a streaming handler when a slow 3G client stops reading and its TCP receive window (`rwnd`) drops to 0?",
+      "options": [
+        { "id": "a", "text": "The server's kernel `SO_SNDBUF` fills, causing `write()` to block or return `EAGAIN`/false so the app pauses the DB cursor" },
+        { "id": "b", "text": "The server automatically switches the TCP socket to UDP" },
+        { "id": "c", "text": "PostgreSQL deletes the remaining rows from the table" },
+        { "id": "d", "text": "The browser increases `SO_SNDBUF` on the origin server" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP flow control propagates backpressure: `rwnd=0` fills `SO_SNDBUF`, which signals the application stream (`drain` / blocking write) to pause reading from the database."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does wrapping `cursor.fetchall()` inside a `StreamingResponse` still crash your pod with `OOMKilled`?",
+      "options": [
+        { "id": "a", "text": "`fetchall()` loads the entire dataset into heap RAM before the first chunk is ever yielded" },
+        { "id": "b", "text": "`fetchall()` disables HTTP/2 `WINDOW_UPDATE` frames" },
+        { "id": "c", "text": "`StreamingResponse` only works with JSON, not CSV" },
+        { "id": "d", "text": "PostgreSQL refuses to send more than 1 MB over TCP" }
+      ],
+      "answer": ["a"],
+      "explanation": "True streaming requires a lazy server-side cursor (e.g., `yield_per(1000)`) so only one small batch (~100 KB) resides in memory at a time."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Node.js streams, what occurs if your loop ignores `res.write(chunk) === false` and keeps pushing database rows?",
+      "options": [
+        { "id": "a", "text": "Node buffers all unacknowledged chunks in an unbounded heap queue until the pod OOMs" },
+        { "id": "b", "text": "Node automatically pauses PostgreSQL queries for you" },
+        { "id": "c", "text": "The kernel drops the extra chunks silently without affecting memory" },
+        { "id": "d", "text": "Nginx converts the stream into a static S3 file" }
+      ],
+      "answer": ["a"],
+      "explanation": "When `res.write()` returns `false`, the high-water mark is reached. Ignoring it and continuing to write queues data in Node's heap instead of applying backpressure."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your ingress Nginx pod crashes with `ENOSPC` (disk full) during large exports. What is the likely cause?",
+      "options": [
+        { "id": "a", "text": "`proxy_buffering on` is spooling slow-client upstream responses into Nginx temporary files (`proxy_max_temp_file_size`)" },
+        { "id": "b", "text": "`X-Accel-Buffering: no` is enabled on all routes" },
+        { "id": "c", "text": "HTTP/2 `END_STREAM` frames are stored permanently on disk" },
+        { "id": "d", "text": "Clients are sending `Transfer-Encoding: chunked` in GET headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default Nginx buffers fast upstream responses to disk (up to `proxy_max_temp_file_size`, default 1 GB per request) when clients drain slowly, exhausting ephemeral disk."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "After setting `X-Accel-Buffering: no` to fix Nginx `ENOSPC`, your API pods start crashing with `OOMKilled`. Why?",
+      "options": [
+        { "id": "a", "text": "Disabling proxy buffering exposed that the backend app wasn't honoring backpressure and piled slow-client data into pod RAM" },
+        { "id": "b", "text": "`X-Accel-Buffering: no` forces the app to load files into `/tmp`" },
+        { "id": "c", "text": "Nginx stopped closing TCP connections" },
+        { "id": "d", "text": "HTTP/1.1 chunk headers consume 1 GB per row" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proxy buffering was hiding the lack of app-level backpressure by absorbing the rate mismatch on disk. Both must be fixed: disable spooling AND pause the producer on `drain`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do local developer tests (`curl http://localhost:8080/export`) routinely miss backpressure bugs?",
+      "options": [
+        { "id": "a", "text": "Loopback transfers at multi-GB/s so `SO_SNDBUF` never fills and `write()` never stalls" },
+        { "id": "b", "text": "Loopback disables `Transfer-Encoding: chunked`" },
+        { "id": "c", "text": "Databases refuse to stream over `localhost`" },
+        { "id": "d", "text": "`curl` automatically caches the whole file in `/etc/hosts`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A fast local consumer drains as fast as the producer emits. Simulating a slow client with `curl --limit-rate 10k` forces `rwnd` backpressure."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A client cancels a 10 GB CSV download at 5%, yet database CPU stays pegged for another 10 minutes. What is missing?",
+      "options": [
+        { "id": "a", "text": "Propagating request cancellation (`Context` / `AbortSignal` / `CancellationToken`) into the DB driver and cursor loop" },
+        { "id": "b", "text": "Setting `Content-Length` on the HTTP response" },
+        { "id": "c", "text": "Enabling gzip compression on the stream" },
+        { "id": "d", "text": "Increasing `proxy_max_temp_file_size` to 10 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the handler doesn't watch for client disconnect and pass the cancellation token to the SQL driver, the DB keeps executing the query."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During a streamed export, `200 OK` has already been sent when the database fails at row 3,000,000. How can the client detect the failure?",
+      "options": [
+        { "id": "a", "text": "Abort the stream abnormally (omit `0\\r\\n\\r\\n` / send `RST_STREAM`) and/or use trailers with a row count or checksum" },
+        { "id": "b", "text": "Overwrite the already-sent `200 OK` status line with `500 Internal Server Error`" },
+        { "id": "c", "text": "Rely on TCP automatically rolling back the downloaded file" },
+        { "id": "d", "text": "Ignore it; HTTP `200` guarantees the entire body succeeded" }
+      ],
+      "answer": ["a"],
+      "explanation": "You cannot change the HTTP status code once headers are flushed. Aborting before the terminator (`0\\r\\n\\r\\n` or `END_STREAM`) and verifying checksum/row-count trailers lets clients detect truncation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does HTTP/2 prevent one slow export stream from blocking other fast requests sharing the same TCP connection?",
+      "options": [
+        { "id": "a", "text": "Per-stream `WINDOW_UPDATE` flow control (~64 KB default) pauses only the stalled stream ID while other streams keep flowing" },
+        { "id": "b", "text": "HTTP/2 opens a separate TCP socket for every stream" },
+        { "id": "c", "text": "HTTP/2 drops slow streams after 100 ms" },
+        { "id": "d", "text": "HTTP/2 disables TCP `rwnd`" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP/2 provides independent per-stream flow control windows via `WINDOW_UPDATE` frames in addition to the connection-level window."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "`proxy_buffering off` should be enabled globally for every route, including small 2 KB JSON API responses.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "For small responses (`<64 KB`) from synchronous worker pools (e.g., Gunicorn sync or PHP-FPM), Nginx buffering frees the app worker immediately instead of tying it up on a slow mobile socket."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A 500 MB export is downloaded by a client at 1 Mbit/s (~125 KB/s). Roughly how long does the transfer take?",
+      "options": [
+        { "id": "a", "text": "~4,000 seconds (~67 minutes), requiring appropriate idle/total timeout planning" },
+        { "id": "b", "text": "~4 seconds" },
+        { "id": "c", "text": "~40 milliseconds" },
+        { "id": "d", "text": "~500 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "500 MB = 4,000 Mbits. At 1 Mbit/s, the transfer takes ~4,000 seconds, which will hit default 60s total request timeouts unless configured for long-lived streams."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In gRPC (built on HTTP/2), where does the final RPC status (`OK`, `INTERNAL`, `CANCELLED`) travel for a server-streaming call?",
+      "options": [
+        { "id": "a", "text": "In trailing `HEADERS` (HTTP/2 trailers) sent after the `DATA` frames" },
+        { "id": "b", "text": "In the initial `200 OK` HTTP status line only" },
+        { "id": "c", "text": "In a separate UDP packet" },
+        { "id": "d", "text": "In the DNS TXT record" }
+      ],
+      "answer": ["a"],
+      "explanation": "gRPC sends initial HTTP `200` headers, streams `DATA` frames, and communicates final `grpc-status` and `grpc-message` in HTTP/2 trailers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which statement best describes the primary benefit of `Transfer-Encoding: chunked`?",
+      "options": [
+        { "id": "a", "text": "It lowers Time-To-First-Byte (TTFB) and bounds server RAM to O(1) when total size is unknown upfront" },
+        { "id": "b", "text": "It reduces total bytes transmitted over the wire compared to `Content-Length`" },
+        { "id": "c", "text": "It automatically compresses binary files without gzip" },
+        { "id": "d", "text": "It allows HTTP/1.1 to multiplex 100 responses in parallel on one socket" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chunked encoding adds a few bytes of hex framing per chunk, so it doesn't shrink wire bytes—its win is immediate TTFB and flat `O(1)` server memory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If 10 users download a 500 MB export concurrently at 0.5 MB/s while your app reads from DB at 150 MB/s without backpressure, what happens on a 4 GB pod?",
+      "options": [
+        { "id": "a", "text": "The pod exhausts 4 GB RAM and OOMKills in just a few seconds" },
+        { "id": "b", "text": "Memory stays flat at 100 KB per export" },
+        { "id": "c", "text": "The database automatically slows down to 0.5 MB/s" },
+        { "id": "d", "text": "The client network speed increases to 150 MB/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without backpressure, the rate mismatch `10 × (150 - 0.5) MB/s` fills 4 GB of heap in under 3 seconds, triggering an OOMKill."
+    }
+  ]
+}

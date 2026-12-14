@@ -1,14 +1,32 @@
 # Lesson 24: WebSockets — Full-Duplex Persistent Connections Over HTTP
 
-> **Prerequisites:** [Lesson 23: HTTP/1.1 vs HTTP/2 vs HTTP/3](../23-http-1-1-vs-http-2-vs-http-3/README.md), [Lesson 18: HTTP Part 1](../18-http-requests-responses-and-methods/README.md), and [Networking From Zero Overview](../README.md) (Lesson 24 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend and real-time systems engineers building low-latency chat, collaborative cursors, trading orderbooks, and stateful WebSocket gateways across auto-scaling Kubernetes pods.  
-> **Free PDF Notes:** [Download SD-N-024.pdf](https://backendroadmap.com/notes/system-design/SD-N-024.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 24 of 30** · Prerequisites: [Lesson 23: HTTP/1.1 vs HTTP/2 vs HTTP/3](../23-http-1-1-vs-http-2-vs-http-3/README.md), [Lesson 18: HTTP Part 1](../18-http-requests-responses-and-methods/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** a WebSocket starts as an HTTP request, upgrades with `101 Switching Protocols`, and becomes one long-lived, full-duplex connection; the hard part is that every connection is state pinned to one server.
+> [!sixty]
+> 1. **A WebSocket starts as HTTP and sheds HTTP framing.** Over HTTP/1.1 it upgrades with `101 Switching Protocols` (`Sec-WebSocket-Key` $\to$ `Sec-WebSocket-Accept`); over HTTP/2 (`RFC 8441`) it uses Extended `CONNECT` (`:protocol = websocket`) inside a multiplexed stream.
+> 2. **RFC 6455 frames replace ~600–800 B HTTP headers with 2–14 B headers.** Client-to-server frames must set `MASK=1` (with a random 32-bit XOR key) to prevent proxy cache poisoning; server-to-client frames must set `MASK=0`.
+> 3. **WebSocket gateways are stateful—every socket is pinned to one pod.** Sticky load-balancer sessions alone cannot deliver Alice's message on Pod A to Bob on Pod B; you need a **Pub/Sub backplane** (Redis Pub/Sub, NATS, or Kafka).
+> 4. **Protect pod memory with `Ping`/`Pong` heartbeats and bounded send queues.** Send `Ping (0x9)` every ~30s to reap silent zombie sockets, and cap per-client send queues (e.g., `64` frames) so one slow `2G` client cannot `OOMKill` the pod.
+> 5. **Drain rolling deploys with jittered `Close (1001 Going Away)`.** Abruptly killing 25,000 sockets triggers a thundering-herd reconnect storm; stagger drains and use exponential backoff + jitter on clients.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-024.pdf](/notes/system-design/SD-N-024.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Real-time chat, collaborative editing, and live trading feeds all rely on WebSockets—and fail in production when treated like stateless REST endpoints.
+
+After this lecture you will be able to:
+- Trace the `101 Switching Protocols` handshake (HTTP/1.1) and `Extended CONNECT` (HTTP/2).
+- Read an RFC 6455 binary frame header (`FIN`, `Opcode`, `MASK`, payload length) and explain client masking.
+- Scale stateful WebSocket gateways across pods using a Redis/NATS Pub/Sub backplane.
+- Prevent fleet `OOMKill`s and reconnect storms using bounded send queues, `Ping`/`Pong` deadlines, and jittered `1001` drains.
+
+> [!key]
+> WebSockets upgrade an HTTP connection (`101 Switching Protocols` or HTTP/2 `Extended CONNECT`) into a persistent, full-duplex RFC 6455 binary pipe—which pins state to one gateway pod and requires a Pub/Sub backplane, `Ping`/`Pong` liveness checks, bounded per-client send queues, and jittered `1001` deploy draining.
+
+> [!NOTE]
 > **The Golden Rule of WebSocket Architecture:** A WebSocket begins as an HTTP request (`101 Switching Protocols` in HTTP/1.1 or `Extended CONNECT` in HTTP/2) and immediately **sheds HTTP framing** into a persistent, full-duplex binary pipe over port `443`—which makes your gateway **stateful**, so production deployments must **bound per-client send queues, enforce `Ping`/`Pong` liveness deadlines, bridge pods with Redis/NATS Pub/Sub, and drain sockets with jittered `1001` close frames**.
 
 ---
@@ -116,6 +134,12 @@ Key design rules you must know:
 ---
 
 ### Deep Dive 3: Scaling Stateful Gateways, Heartbeats, Slow Consumers & Rolling Deploys
+
+> [!model]
+> Think of a WebSocket gateway as **a telephone switchboard operator holding live copper lines**: unlike stateless REST (where any clerk can stamp a form), each caller is physically plugged into one pod—so cross-room messages need a **shared intercom (`Redis`/`NATS` Pub/Sub)** and stalled lines must be unplugged before they flood the switchboard.
+
+> [!pitfall]
+> **Using unbounded per-client send queues—or relying on HTTP access logs for observability.** One stalled `2G` subscriber whose TCP `rwnd` hits `0` will back up broadcasts in heap until the pod `OOMKill`s and drops all 10,000 healthy users. And because HTTP logs only record the initial `101` upgrade, you must export `ws_connected`, `missed_pongs`, `send_queue_evictions`, and `pubsub_lag`.
 
 Unlike stateless REST handlers where any pod can answer any request, **every live WebSocket pins a TCP socket to one specific backend pod**:
 
@@ -817,38 +841,92 @@ When updates are mostly server→client (notifications, LLM tokens, dashboards)�
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does a WebSocket connection start, and why does `Sec-WebSocket-Accept` use SHA-1?**  
+> In HTTP/1.1, the client sends `GET` with `Upgrade: websocket`, `Connection: Upgrade`, and a random `Sec-WebSocket-Key`. The server concatenates the RFC 6455 magic GUID, hashes it with SHA-1, Base64-encodes it into `Sec-WebSocket-Accept`, and replies `101 Switching Protocols`. SHA-1 is not for cryptographic secrecy here—it prevents misconfigured HTTP caches or proxies from mistaking a cached `200` page for a WebSocket handshake.
+
+> [!interview]
+> **Why isn't sticky load balancing enough to scale WebSockets across multiple pods?**  
+> Sticky sessions only keep *one* user's socket on a consistent pod; they do not help Pod A deliver a chat message to Bob, whose TCP socket is pinned to Pod B. You need a shared Pub/Sub backplane (Redis Pub/Sub, NATS, or Kafka) so Pod A publishes the room event and Pod B writes it to Bob's local socket.
+
+> [!interview]
+> **How do you prevent a slow mobile client from causing an `OOMKill` on your WebSocket gateway?**  
+> Never buffer outbound frames in an unbounded per-client queue. Give every connection a bounded send channel (e.g., `cap = 64` frames); when `trySend` fails because the slow client's TCP window is full, evict and close that single slow socket immediately while keeping the rest of the pod healthy.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question WebSockets Quiz](/practice/quizzes/networking-websockets/).
+
+<details>
+<summary><strong>1. Why must client-to-server WebSocket frames set `MASK=1` with a 32-bit random XOR key?</strong></summary>
+
+To prevent malicious browser scripts from crafting raw HTTP-like bytes inside a WebSocket payload that an older transparent HTTP proxy might misinterpret as a separate HTTP request (cache poisoning).
+</details>
+
+<details>
+<summary><strong>2. How does RFC 8441 (`Extended CONNECT`) run WebSockets over HTTP/2?</strong></summary>
+
+Instead of hijacking the entire TCP socket with `101 Switching Protocols`, the client opens one multiplexed HTTP/2 stream with `:method: CONNECT` and `:protocol: websocket`; the server replies `200 OK` and tunnels RFC 6455 frames inside that stream's `DATA` frames.
+</details>
+
+<details>
+<summary><strong>3. Why do WebSocket gateways send application-level `Ping` (`0x9`) / `Pong` (`0xA`) frames even though TCP has keepalive?</strong></summary>
+
+If a mobile device loses signal underground without sending a `FIN`, Linux keeps the TCP socket `ESTABLISHED` indefinitely. Sending `Ping` every ~30s and closing if `Pong` misses a 10s deadline reaps dead zombie connections promptly.
+</details>
+
+<details>
+<summary><strong>4. What happens if a Kubernetes rollout kills 25,000 WebSocket connections simultaneously with `SIGTERM`?</strong></summary>
+
+All 25,000 clients detect the drop at once and reconnect simultaneously (`t = 0`), creating a thundering-herd storm of TLS handshakes and DB/Redis lookups that can crash newly started pods.
+</details>
+
+<details>
+<summary><strong>5. If you have 2,000,000 concurrent WebSockets and each socket consumes ~20 KB of kernel + user-space RAM, how much memory is needed fleet-wide?</strong></summary>
+
+`2,000,000 × 20 KB ≈ 40 GB` of RAM (plus headroom for bursts and pods, e.g., ~20–30 gateway instances at 100k connections each).
+</details>
+
+<details>
+<summary><strong>6. When should you prefer Server-Sent Events (SSE) over WebSockets?</strong></summary>
+
+When communication is strictly server-to-client (one-way live feeds, notifications, or LLM token streaming), where HTTP/2 SSE avoids stateful `101` upgrades and gets automatic `Last-Event-ID` reconnection.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                              WEBSOCKETS  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   HTTP upgrade -> long-lived full-duplex frames; state is pinned to one gateway
-
-HANDSHAKE     GET + Upgrade: websocket + Sec-WebSocket-Key  ->  101 + Sec-WebSocket-Accept
-              H2 path: Extended CONNECT (:protocol=websocket) -> 200 on one stream
-FRAMES        2–14 B header | client MASK mandatory | Ping/Pong ~30 s | close 1001 = Going Away
-
-SCALE MATH    2M × 20 KB ≈ 40 GB | 100k/gateway => ~20 (+spare ~30) | pings = N/30 ≈ 67k/s fleet
-OOM MATH      S stalled × B buffered -> heap; CAP send queue (e.g. 64) and EVICTslow clients
-RECONNECT     kill = thundering herd | drain + exp backoff + jitter + resume last msg id
-
-BACKPLANE     LB (upgrade + idle > ping) | gateway | registry user->gw | pub/sub | store-then-forward
-STICKY ALONE  insufficient for Alice->Bob across pods
-
-OBSERVE       ws_connected | missed pongs | queue depth/evictions | pub/sub lag | deploy reconnect rate
-              HTTP logs only see the upgrade — not hours of frame traffic
-
-ANTI-PATTERNS X no heartbeats   X in-memory-only presence map   X instant reconnect loops
-              X unbounded send buffers   X WebSockets for one-way feeds (use SSE)
-====================================================================================================
-```
+> [!cheatsheet] WebSockets — Master Cheat Sheet
+> ### 1. Handshake & Framing (RFC 6455 / RFC 8441)
+> - **HTTP/1.1 Upgrade:** `GET` + `Upgrade: websocket` + `Sec-WebSocket-Key` $\to$ `101 Switching Protocols` + `Sec-WebSocket-Accept`
+> - **HTTP/2 (`RFC 8441`):** `Extended CONNECT` (`:protocol = websocket`) $\to$ `200 OK` on one multiplexed stream
+> - **Frames:** `2–14 B` header; client `MASK=1` mandatory (server `MASK=0`); `Ping (0x9)`/`Pong (0xA)` ~30s; `Close 1001` = Going Away
+>
+> ### 2. Scaling, Memory & Reconnect Math
+> - **Fleet RAM:** `2M × 20 KB ≈ 40 GB` (`100k/gateway` $\implies$ `~20` pods + spare `~30`); `Ping`s = `N / 30 ≈ 67k/s`
+> - **OOM Protection:** `S_stalled × B_buffered` $\to$ heap blowup; **cap** per-client send queue (e.g., `64`) and **evict** slow clients
+> - **Rolling Deploys:** Stop upgrades $\to$ send jittered `Close (1001)` (`0–30s`) $\to$ clients use exponential backoff + jitter + resume ID
+>
+> ### 3. Backplane & Observability
+> - **Architecture:** LB (supports `Upgrade`, `idle_timeout > ping`) $\to$ Stateful Gateway $\to$ Registry + **Redis/NATS Pub/Sub**
+> - **Metrics:** `ws_connected`, `missed_pongs`, `send_queue_depth`/`evictions`, `pubsub_lag`, `reconnect_rate` (HTTP logs only see `101`!)
+>
+> ### 4. Production Checklist
+> - [ ] Bridge pods with Redis/NATS Pub/Sub (never rely on sticky sessions or in-memory maps alone)
+> - [ ] Enforce bounded per-client send queues + `Ping`/`Pong` deadlines
+> - [ ] Drain deploys with jittered `1001 Going Away` frames to avoid thundering-herd reconnects
+> - [ ] Use SSE instead of WebSockets for strictly one-way server-to-client feeds
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, including the RFC 6455 frame bit layout, scaling diagram, and interview answers: [SD-N-024.pdf](https://backendroadmap.com/notes/system-design/SD-N-024.pdf).
+Download these notes as a printable PDF, including the RFC 6455 frame bit layout, scaling diagram, and interview answers: [SD-N-024.pdf](/notes/system-design/SD-N-024.pdf). All Phase 2 networking notes in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

@@ -1,14 +1,32 @@
 # Lesson 23: HTTP/1.1 vs HTTP/2 vs HTTP/3 and Head-of-Line Blocking
 
-> **Prerequisites:** [Lesson 18: HTTP Part 1](../18-http-requests-responses-and-methods/README.md), [Lesson 21: The TLS 1.3 Handshake Step by Step](../21-tls-1-3-handshake/README.md), [Lesson 12: UDP vs TCP](../12-udp-vs-tcp/README.md), and [Networking From Zero Overview](../README.md) (Lesson 23 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend, platform, and SRE engineers optimizing API latency across lossy mobile networks, debugging HTTP/2 TCP head-of-line stalls, configuring ALPN negotiation, and deploying HTTP/3 (QUIC) behind reverse proxies and CDNs.  
-> **Free PDF Notes:** [Download SD-N-023.pdf](https://backendroadmap.com/notes/system-design/SD-N-023.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 23 of 30** · Prerequisites: [Lesson 18: HTTP Part 1](../18-http-requests-responses-and-methods/README.md), [Lesson 21: The TLS 1.3 Handshake Step by Step](../21-tls-1-3-handshake/README.md), [Lesson 12: UDP vs TCP](../12-udp-vs-tcp/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** HTTP/1.1 sends one request at a time per connection; HTTP/2 multiplexes many streams over one TCP connection but still stalls on a lost packet; HTTP/3 runs on QUIC over UDP, so streams are independent, setup is faster, and connections survive network changes.
+> [!sixty]
+> 1. **HTTP/1.1, HTTP/2, and HTTP/3 share the exact same HTTP semantics.** Methods, status codes, and headers stay identical—only wire framing and transport change.
+> 2. **HTTP/1.1 suffers application-layer HoL blocking.** Because each TCP socket carries one active request-response at a time, browsers open `6` parallel TCP sockets per origin and repeat `600–1,200 B` of ASCII headers.
+> 3. **HTTP/2 multiplexes streams over 1 TCP socket—but inherits TCP HoL blocking.** Binary frames and `HPACK` eliminate HTTP-layer stalls, yet a single dropped TCP packet freezes *every* in-flight stream inside the kernel buffer.
+> 4. **HTTP/3 moves transport to `QUIC` (`UDP/443`) with baked-in TLS 1.3.** Streams recover independently from packet loss, `QPACK` avoids header-table stalls, cold setup drops to `1` RTT, and `64`-bit Connection IDs survive Wi-Fi-to-5G handoffs.
+> 5. **Advertise HTTP/3 via `Alt-Svc` and keep HTTP/2 ready as fallback.** Corporate firewalls often block or rate-limit `UDP/443`, so browsers use Happy Eyeballs to race QUIC against TCP/HTTP/2.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-023.pdf](/notes/system-design/SD-N-023.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Understanding how HTTP framing interacts with TCP and UDP explains why mobile p99 latency diverges from origin p50—and when HTTP/3 actually helps.
+
+After this lecture you will be able to:
+- Compare HTTP/1.1, HTTP/2, and HTTP/3 across framing, multiplexing, header compression (`HPACK` vs `QPACK`), and connection setup RTTs.
+- Explain why HTTP/2 eliminates application-layer HoL blocking yet still stalls all streams on TCP packet loss.
+- Trace how `QUIC` solves TCP HoL blocking, enables `Wi-Fi <-> 5G` Connection ID migration, and embeds TLS 1.3.
+- Configure `Alt-Svc` discovery and diagnose `UDP/443` firewall or MTU blackhole fallbacks.
+
+> [!key]
+> HTTP/1.1 stalls at the application layer (forcing 6 TCP sockets), HTTP/2 multiplexes binary streams with `HPACK` over 1 TCP socket (stalling all streams on 1 lost packet), and HTTP/3 runs over `QUIC`/`UDP` so streams recover independently, survive IP changes, and handshake in `1` RTT.
+
+> [!NOTE]
 > **The Golden Rule of HTTP Evolution:** `HTTP/1.1` suffers **application-layer head-of-line blocking**, forcing browsers to open `6` parallel TCP connections per origin; `HTTP/2` multiplexes binary streams and `HPACK`-compressed headers over **one TCP socket**, yet any single dropped segment stalls **all streams in the kernel TCP buffer**; `HTTP/3` moves transport onto **`QUIC` (`UDP` + TLS 1.3)** so streams recover independently, survive Wi-Fi-to-5G IP switches via Connection IDs, and handshake in `1` RTT (or `0` RTT).
 
 ---
@@ -77,6 +95,12 @@ An `HTTP/1.1` connection carries **one active request-response at a time** per T
 ---
 
 ### Deep Dive 2: HTTP/2 Binary Frames, HPACK, and TCP-Level HoL Blocking
+
+> [!model]
+> Think of **HTTP/1.1** as a single-lane tollbooth (6 booths opened in parallel), **HTTP/2** as a multi-lane highway that merges into **one single-track tunnel (TCP)**—if one car breaks down in the tunnel, every lane stops—and **HTTP/3 (QUIC)** as **independent parallel tracks over UDP** where one stalled car never blocks the other tracks.
+
+> [!pitfall]
+> **Assuming HTTP/2 eliminates all head-of-line blocking—or keeping HTTP/1.1 domain sharding on HTTP/2.** On lossy mobile networks (`2%` packet loss), a single dropped TCP segment freezes all multiplexed HTTP/2 streams in the kernel buffer. Meanwhile, domain sharding (`img1.`, `img2.`) on HTTP/2 forces extra TLS handshakes and destroys `HPACK` and multiplexing efficiency.
 
 `HTTP/2` (RFC 9113, originally RFC 7540) changes the wire syntax from human-readable lines to **9-byte binary frames** multiplexed over **one persistent TCP connection**:
 
@@ -743,37 +767,93 @@ No. Those tricks existed to work around the 6-connection / HOL limits. Extra dom
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is Head-of-Line (HoL) blocking in HTTP/1.1 vs HTTP/2, and how does HTTP/3 eliminate it?**  
+> In HTTP/1.1, HoL blocking happens at the application layer: one request must finish before the next response on that TCP socket can be read. HTTP/2 fixes application-layer HoL blocking via binary stream multiplexing over one TCP socket, but introduces **TCP-level HoL blocking**: one lost TCP segment stalls all streams in the kernel's ordered receive buffer. HTTP/3 runs over QUIC (`UDP`), giving each stream an independent byte-offset space so packet loss in Stream 1 never delays Stream 3.
+
+> [!interview]
+> **Why does QUIC survive a Wi-Fi-to-5G network switch while HTTP/2 over TCP drops the connection?**  
+> TCP connections are bound to the 4-tuple `(src_ip, src_port, dst_ip, dst_port)`, so changing IP addresses breaks the socket. QUIC identifies connections with a `64`-bit Connection ID (`CID`), allowing the client to continue sending encrypted packets from its new IP and validate the path via `PATH_CHALLENGE` without re-handshaking.
+
+> [!interview]
+> **Why did HTTP/3 introduce `QPACK` instead of reusing HTTP/2's `HPACK`?**  
+> `HPACK` uses a shared dynamic header table that requires strictly ordered updates across all streams. Over QUIC's out-of-order streams, `HPACK` would re-introduce head-of-line blocking—so `QPACK` decouples table updates onto dedicated unidirectional control streams.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP/1.1 vs HTTP/2 vs HTTP/3 Quiz](/practice/quizzes/networking-http-1-1-vs-http-2-vs-http-3/).
+
+<details>
+<summary><strong>1. Why did browsers open 6 concurrent TCP connections per hostname under HTTP/1.1?</strong></summary>
+
+To work around HTTP/1.1's one-request-at-a-time application-layer HoL blocking so multiple page assets could download in parallel.
+</details>
+
+<details>
+<summary><strong>2. On a mobile link with `p = 2%` packet loss and `N = 50` multiplexed packets in flight, what is the probability that HTTP/2 freezes all streams?</strong></summary>
+
+`1 - (1 - 0.02)^50 ≈ 63.6%`—nearly two-thirds of bursts experience a TCP-level stall across all streams.
+</details>
+
+<details>
+<summary><strong>3. How does a browser discover that a site supports HTTP/3 without failing if `UDP/443` is blocked?</strong></summary>
+
+The server advertises `alt-svc: h3=":443"; ma=86400` over HTTP/2 (or via HTTPS DNS records). On subsequent visits, the browser uses Happy Eyeballs to race QUIC against TCP/HTTP/2 and falls back seamlessly if `UDP/443` is blocked.
+</details>
+
+<details>
+<summary><strong>4. Why does `gRPC` use HTTP/2 rather than HTTP/1.1?</strong></summary>
+
+`gRPC` relies on HTTP/2's binary framing, bidirectional stream multiplexing over one persistent TCP connection, `HPACK` header compression, and per-stream `WINDOW_UPDATE` flow control.
+</details>
+
+<details>
+<summary><strong>5. What is "protocol ossification," and why did it force QUIC to run over UDP instead of modifying TCP?</strong></summary>
+
+Millions of deployed NATs, routers, and corporate firewalls inspect raw TCP headers and drop packets with unfamiliar TCP options or flags. Running QUIC in user space over encrypted UDP packets prevents middleboxes from blocking transport evolution.
+</details>
+
+<details>
+<summary><strong>6. Why are HTTP/1.1 optimizations like domain sharding (`img1.`, `img2.`) and sprite sheets harmful under HTTP/2 and HTTP/3?</strong></summary>
+
+Splitting assets across domains forces separate TCP/TLS handshakes, prevents sharing one congestion window, and fragments `HPACK`/`QPACK` compression tables.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    HTTP/1.1 vs HTTP/2 vs HTTP/3  —  CHEAT SHEET
-====================================================================================================
-SAME SEMANTICS   methods / status / headers unchanged     DIFFERENT WIRE FRAMING + TRANSPORT
-
-HTTP/1.1   text | 1 req at a time / TCP | ~6 conns/host | app HOL | headers repeated
-HTTP/2     binary frames | multiplex on 1 TCP | HPACK | app HOL gone | TCP HOL remains
-HTTP/3     binary on QUIC/UDP | independent streams | QPACK | 1-RTT (0-RTT) setup | migrates
-
-HOL MATH   P(freeze) = 1-(1-p)^N     e.g. p=0.02, N=50 -> ~64% chance H2 freezes ALL streams
-PAGE MATH  60 files @100ms RTT: H1 ~12 RTTs (~1.2s) | H2 few RTTs but loss freezes all | H3 isolates
-SETUP      TCP+TLS+H2 ~2–3 RTT | QUIC+H3 ~1 RTT | 0-RTT = 1 RTT total to response (idempotent only)
-
-DISCOVERY  ALPN h2 inside TLS | H3 via Alt-Svc / HTTPS DNS + Happy Eyeballs (UDP 443 may be blocked)
-gRPC       built on H2 streams + per-stream flow control
-MIGRATION  TCP 4-tuple breaks on IP change | QUIC Connection ID continues
-
-OBSERVE    protocol mix | client p99 vs origin p50 | retransmits | H3 fallback % | MTU blackholes
-ANTI-PATTERNS  X "H2 removed all HOL"   X keep sharding/sprites on H2   X assume H3 always works
-               X 0-RTT on POST   X blame origin when TCP HOL owns mobile p99
-====================================================================================================
-```
+> [!cheatsheet] HTTP/1.1 vs HTTP/2 vs HTTP/3 — Master Cheat Sheet
+> ### 1. Generation Comparison
+> - **HTTP/1.1:** Text framing, `1` req/socket at a time, `~6` TCP conns/host, app HoL blocking, repeated ASCII headers
+> - **HTTP/2:** `9 B` binary frames, multiplexed streams on `1` TCP socket, `HPACK`, app HoL gone, **TCP HoL remains**
+> - **HTTP/3:** Binary over `QUIC`/`UDP`, independent stream recovery, `QPACK`, `1`-RTT (`0`-RTT) setup, `CID` migration
+>
+> ### 2. Latency, Loss & Discovery Math
+> - **HoL freeze probability:** `P(freeze) = 1 - (1 - p)^N` (`p = 0.02, N = 50` $\implies$ `~64%` chance HTTP/2 stalls all streams)
+> - **Cold setup:** `TCP + TLS 1.3 + H2` $\approx$ `2–3` RTTs | `QUIC + H3` $\approx$ `1` RTT (`0`-RTT for idempotent reads only)
+> - **Discovery:** `ALPN` `h2` inside TLS; `H3` via `Alt-Svc` / HTTPS DNS + Happy Eyeballs (`UDP/443` fallback to H2)
+> - **Migration:** TCP 4-tuple breaks on Wi-Fi $\leftrightarrow$ 5G; QUIC `64`-bit `CID` continues seamlessly
+>
+> ### 3. Key Protocols & Observability
+> - **`gRPC`:** Built on HTTP/2 multiplexed streams + per-stream `WINDOW_UPDATE` flow control
+> - **Metrics:** Protocol mix (`h1`/`h2`/`h3`), client p99 vs origin p50, TCP retransmits, `H3` fallback %, MTU blackholes
+>
+> ### 4. Production Checklist
+> - [ ] Remove HTTP/1.1 domain sharding and CSS sprites once on HTTP/2 or HTTP/3
+> - [ ] Advertise `Alt-Svc: h3=":443"` while keeping HTTP/2 over TCP healthy as fallback
+> - [ ] Clamp QUIC initial packet size (`≤1200 B` / PMTUD) to avoid `UDP/443` MTU blackholes
+> - [ ] Never allow `0-RTT` QUIC early data on non-idempotent `POST`/`PATCH`/`DELETE` routes
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the HTTP/1.1 vs HTTP/2 vs HTTP/3 diagrams, frame anatomy, and interview answers: [SD-N-023.pdf](https://backendroadmap.com/notes/system-design/SD-N-023.pdf).
+Download these notes as a printable PDF, with the HTTP/1.1 vs HTTP/2 vs HTTP/3 diagrams, frame anatomy, and interview answers: [SD-N-023.pdf](/notes/system-design/SD-N-023.pdf). All Phase 2 networking notes in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

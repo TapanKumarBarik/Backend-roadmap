@@ -1,0 +1,213 @@
+{
+  "title": "The TLS 1.3 handshake step by step",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/21-tls-1-3-handshake/README.md",
+  "description": "TLS 1.3 1-RTT handshake flights, key_share, SNI, ALPN, HKDF, AEAD ciphers, forward secrecy, and 0-RTT replay protection (425 Too Early).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does TLS 1.3 reduce the TLS handshake from 2 RTTs (TLS 1.2) to 1 RTT?",
+      "options": [
+        { "id": "a", "text": "It skips server authentication on the first connection" },
+        { "id": "b", "text": "The client guesses an ephemeral key_share (e.g., X25519) directly inside ClientHello" },
+        { "id": "c", "text": "It runs over UDP without a TCP three-way handshake" },
+        { "id": "d", "text": "It uses a hardcoded static RSA key shared by all browsers" }
+      ],
+      "answer": ["b"],
+      "explanation": "By sending an ephemeral key_share inside ClientHello, the server can immediately compute the shared secret and reply with ServerHello + encrypted handshake messages in 1 RTT."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which part of a TLS 1.3 Flight 2 server response is sent encrypted rather than in cleartext?",
+      "options": [
+        { "id": "a", "text": "Only the HTTP response body" },
+        { "id": "b", "text": "EncryptedExtensions, Certificate, CertificateVerify, and Finished" },
+        { "id": "c", "text": "The TCP SYN-ACK header" },
+        { "id": "d", "text": "Nothing; certificates are always cleartext in TLS 1.3" }
+      ],
+      "answer": ["b"],
+      "explanation": "Once ServerHello is sent, both sides derive handshake_traffic_secret via HKDF and encrypt EncryptedExtensions, Certificate, CertificateVerify, and Finished."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the total cold-start TTFB (in RTTs) for TCP + TLS 1.3 (1-RTT) + the first HTTP request/response?",
+      "options": [
+        { "id": "a", "text": "1 RTT" },
+        { "id": "b", "text": "2 RTTs" },
+        { "id": "c", "text": "3 RTTs" },
+        { "id": "d", "text": "5 RTTs" }
+      ],
+      "answer": ["c"],
+      "explanation": "TCP takes 1 RTT, TLS 1.3 takes 1 RTT (piggybacking ClientHello on TCP ACK and Finished with HTTP GET), and HTTP response arrives at 3.0 RTT."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if a client guesses X25519 in ClientHello, but the server only permits P-256?",
+      "options": [
+        { "id": "a", "text": "The connection silently falls back to plaintext HTTP" },
+        { "id": "b", "text": "The server sends a HelloRetryRequest asking for a P-256 key_share, adding 1 extra RTT" },
+        { "id": "c", "text": "The server downgrades to SSL 3.0" },
+        { "id": "d", "text": "The client reuses the same X25519 key anyway" }
+      ],
+      "answer": ["b"],
+      "explanation": "A key_share group mismatch triggers HelloRetryRequest, costing 1 additional round trip for the client to send a matching key_share."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What role does SNI (Server Name Indication) play inside ClientHello?",
+      "options": [
+        { "id": "a", "text": "It encrypts the client's IP address" },
+        { "id": "b", "text": "It tells a shared-IP TLS terminator which domain certificate to present" },
+        { "id": "c", "text": "It selects between HTTP/2 and HTTP/1.1" },
+        { "id": "d", "text": "It replaces DNS resolution" }
+      ],
+      "answer": ["b"],
+      "explanation": "SNI carries the target hostname in ClientHello so a reverse proxy or CDN hosting many domains on one IP knows which certificate to load."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does ALPN negotiate during the TLS 1.3 handshake?",
+      "options": [
+        { "id": "a", "text": "The application protocol (such as h2 for HTTP/2 or http/1.1) without an extra round trip" },
+        { "id": "b", "text": "The DNS TTL of the domain" },
+        { "id": "c", "text": "The client's OAuth2 access token" },
+        { "id": "d", "text": "The maximum TCP window size" }
+      ],
+      "answer": ["a"],
+      "explanation": "ALPN lets the client advertise supported application protocols in ClientHello and the server confirm the choice in EncryptedExtensions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which statement about TLS 1.3 cipher suites is accurate?",
+      "options": [
+        { "id": "a", "text": "TLS 1.3 keeps static RSA and CBC ciphers for backward compatibility" },
+        { "id": "b", "text": "TLS 1.3 allows only AEAD cipher suites (such as AES-GCM and ChaCha20-Poly1305) with mandatory forward secrecy" },
+        { "id": "c", "text": "TLS 1.3 uses RC4 for mobile devices" },
+        { "id": "d", "text": "TLS 1.3 enables TLS compression by default" }
+      ],
+      "answer": ["b"],
+      "explanation": "TLS 1.3 removed static RSA, CBC, RC4, 3DES, SHA-1, MD5, and compression, leaving only modern AEAD suites paired with ephemeral (EC)DHE."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does TLS 1.3 require CertificateVerify in addition to the ECDHE key_share exchange?",
+      "options": [
+        { "id": "a", "text": "To compress the certificate chain" },
+        { "id": "b", "text": "To prove the server holds the certificate's private key right now by signing the handshake transcript" },
+        { "id": "c", "text": "To skip DNS lookups on future requests" },
+        { "id": "d", "text": "To enable 0-RTT early data on POST requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "CertificateVerify signs the handshake transcript hash using the server's private key, proving live possession of the key and preventing MitM or replay."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does HKDF do in the TLS 1.3 key schedule?",
+      "options": [
+        { "id": "a", "text": "Derives separate isolated keys for handshake traffic, client/server application traffic, and resumption" },
+        { "id": "b", "text": "Stores private keys in browser cookies" },
+        { "id": "c", "text": "Replaces X.509 certificates with symmetric passwords" },
+        { "id": "d", "text": "Compresses HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "HKDF deterministically expands the ephemeral ECDHE shared secret and handshake transcript hash into distinct, purpose-separated keys."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is 0-RTT early data vulnerable to replay attacks?",
+      "options": [
+        { "id": "a", "text": "0-RTT sends HTTP payloads in plaintext" },
+        { "id": "b", "text": "0-RTT keys are derived from the cached PSK alone without fresh ServerHello randomness" },
+        { "id": "c", "text": "0-RTT disables AEAD authentication tags" },
+        { "id": "d", "text": "0-RTT uses MD5 signatures" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because early data leaves before the server contributes fresh entropy, an attacker or retrying proxy can replay Flight 1 verbatim."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Per RFC 8470, what HTTP status code should an origin return if it receives a non-idempotent POST request with Early-Data: 1?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "425 Too Early" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "425 Too Early tells the client that the server refuses to process a replayable early-data request and to retry after the handshake completes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "1-RTT PSK + ECDHE resumption preserves both forward secrecy and replay protection while skipping certificate verification.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Combining the PSK with a fresh ephemeral ECDHE key_share provides fresh server entropy, forward secrecy, and full replay protection in 1 RTT."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does ChaCha20-Poly1305 often outperform AES-GCM on low-power ARM mobile devices?",
+      "options": [
+        { "id": "a", "text": "ChaCha20-Poly1305 uses 64-bit keys" },
+        { "id": "b", "text": "Devices without hardware AES-NI instructions execute ChaCha20's ARX operations faster in software" },
+        { "id": "c", "text": "ChaCha20-Poly1305 skips the authentication tag" },
+        { "id": "d", "text": "AES-GCM only works over HTTP/1.1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Servers with AES-NI run AES-GCM in hardware, while mobile CPUs without AES instructions run ChaCha20-Poly1305 faster and in constant time."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do failed TLS handshakes not show up in NGINX or Envoy HTTP access logs?",
+      "options": [
+        { "id": "a", "text": "TLS errors happen below the HTTP layer before any HTTP request is parsed" },
+        { "id": "b", "text": "TLS 1.3 suppresses all error codes by RFC" },
+        { "id": "c", "text": "Access logs only record 5xx responses" },
+        { "id": "d", "text": "Failed handshakes are automatically converted to 204 No Content" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the TLS handshake aborts (bad cert, version mismatch, timeout), no HTTP request is ever decrypted or routed, so HTTP access logs see nothing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At high new-connection rates, why are ECDSA (P-256) certificates preferred over RSA-2048?",
+      "options": [
+        { "id": "a", "text": "ECDSA P-256 signing is ~6x faster per CPU core and produces smaller signatures" },
+        { "id": "b", "text": "RSA-2048 is not supported in TLS 1.3 CertificateVerify" },
+        { "id": "c", "text": "ECDSA P-256 eliminates the need for X.509 certificates" },
+        { "id": "d", "text": "ECDSA P-256 works without SNI" }
+      ],
+      "answer": ["a"],
+      "explanation": "ECDSA P-256 handles roughly 6,000 handshakes/s/core vs ~1,000/s/core for RSA-2048, saving significant CPU and handshake tail latency."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In TLS 1.3, legacy_version is still set to 0x0303 (TLS 1.2) in the outer ClientHello record for middlebox compatibility.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The true version list is carried in the supported_versions extension so legacy firewalls that inspect outer version bytes do not drop the packet."
+    }
+  ]
+}

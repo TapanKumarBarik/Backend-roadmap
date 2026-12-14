@@ -1,0 +1,213 @@
+{
+  "title": "SSE vs Long Polling vs WebSockets",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/25-sse-vs-long-polling-vs-websockets/README.md",
+  "description": "Choosing between Short Polling, Long Polling, Server-Sent Events (SSE), and WebSockets, Last-Event-ID resume, proxy buffering, and HTTP/2 multiplexing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When is Server-Sent Events (SSE) generally preferred over WebSockets?",
+      "options": [
+        { "id": "a", "text": "When updates flow primarily server-to-client and you want standard HTTP auth, stateless LBs, and built-in reconnects" },
+        { "id": "b", "text": "When clients need to send 60 binary game-state frames per second to the server" },
+        { "id": "c", "text": "When you need raw UDP datagrams with zero reliability" },
+        { "id": "d", "text": "When your reverse proxy only supports HTTP/1.0 with mandatory response buffering" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSE streams UTF-8 events over a standard HTTP response, making it ideal for one-way server-to-client feeds like LLM token streams, notifications, and live logs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the main drawback of Short Polling every 2 seconds for 10,000 users who receive 1 update per minute?",
+      "options": [
+        { "id": "a", "text": "Over 95% of requests return empty responses, wasting QPS, CPU, and database reads" },
+        { "id": "b", "text": "Short polling requires a 101 Switching Protocols upgrade" },
+        { "id": "c", "text": "Browsers forbid HTTP GET requests on a timer" },
+        { "id": "d", "text": "Short polling cannot pass through corporate HTTP proxies" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000 users polling every 2s generates 5,000 req/s when only ~167 events/s actually occur, meaning ~97% of polls return nothing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Long Polling deliver near-instant updates over plain HTTP?",
+      "options": [
+        { "id": "a", "text": "The server holds the GET request open until an event arrives or a timeout expires, then the client immediately opens a new request" },
+        { "id": "b", "text": "The server keeps a single HTTP response open indefinitely and pushes multiple framed events" },
+        { "id": "c", "text": "The client upgrades the socket to full-duplex binary frames" },
+        { "id": "d", "text": "The browser polls every 50 milliseconds using UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long polling holds each request open until data is ready (or timeout), returns one response, and relies on the client immediately issuing the next poll."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which HTTP header does a browser's EventSource automatically send on reconnect so the server can replay missed events?",
+      "options": [
+        { "id": "a", "text": "Last-Event-ID" },
+        { "id": "b", "text": "Sec-WebSocket-Key" },
+        { "id": "c", "text": "If-None-Match" },
+        { "id": "d", "text": "X-Accel-Buffering" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the server includes monotonic `id:` lines in the SSE stream, EventSource sends `Last-Event-ID` upon reconnecting so the server can replay events newer than that cursor."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the purpose of an SSE line starting with a colon, such as `: keepalive\\n\\n`?",
+      "options": [
+        { "id": "a", "text": "It is a comment ignored by EventSource parsers that keeps load balancer and CDN idle timers from closing quiet connections" },
+        { "id": "b", "text": "It terminates the SSE stream cleanly with a [DONE] signal" },
+        { "id": "c", "text": "It instructs Nginx to enable gzip compression on the stream" },
+        { "id": "d", "text": "It resets the client's Last-Event-ID cursor to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSE comments start with `:` and do not trigger client event listeners, while resetting idle timers (typically 60–100s) on ALBs, Cloudflare, and Nginx."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A user opens 7 tabs of your dashboard over HTTP/1.1, each opening an EventSource to `api.example.com`. What happens?",
+      "options": [
+        { "id": "a", "text": "The 6-connection-per-origin browser limit is exhausted, freezing the 7th tab and all REST fetch() calls" },
+        { "id": "b", "text": "HTTP/1.1 automatically multiplexes all 7 streams over a single TCP socket" },
+        { "id": "c", "text": "The browser upgrades all 7 tabs to QUIC/HTTP3 automatically" },
+        { "id": "d", "text": "The server drops tab 1 whenever tab 7 connects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Browsers cap HTTP/1.1 connections at ~6 per domain across tabs. Serving SSE over HTTP/2 (multiplexing 100+ streams on one socket) or sharing one stream via SharedWorker solves this."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Calling `Flusher.Flush()` in your Go or Python backend guarantees Nginx will immediately forward each SSE chunk to the browser without buffering.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Flushing in app code only flushes to the OS/upstream socket. Nginx or a CDN downstream will still buffer chunks unless you disable proxy buffering (`X-Accel-Buffering: no`) and compression (`Content-Encoding: identity`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which combination of response headers prevents Nginx from buffering or compressing an SSE stream?",
+      "options": [
+        { "id": "a", "text": "Content-Type: text/event-stream, Cache-Control: no-cache, X-Accel-Buffering: no, Content-Encoding: identity" },
+        { "id": "b", "text": "Content-Type: application/json, Content-Encoding: gzip, Cache-Control: max-age=3600" },
+        { "id": "c", "text": "Upgrade: websocket, Connection: Upgrade" },
+        { "id": "d", "text": "Transfer-Encoding: gzip, X-Accel-Buffering: yes" }
+      ],
+      "answer": ["a"],
+      "explanation": "`X-Accel-Buffering: no` disables Nginx response buffering, `Cache-Control: no-cache` prevents intermediary caching, and `Content-Encoding: identity` avoids gzip chunk accumulation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do modern AI chat web apps stream LLM tokens using `fetch()` + `response.body.getReader()` instead of `new EventSource()`?",
+      "options": [
+        { "id": "a", "text": "EventSource only supports GET and cannot send custom Authorization headers or a JSON POST prompt body" },
+        { "id": "b", "text": "EventSource does not work over HTTPS or HTTP/2" },
+        { "id": "c", "text": "fetch() automatically upgrades the connection to WebSockets" },
+        { "id": "d", "text": "EventSource cannot parse `data:` lines in UTF-8" }
+      ],
+      "answer": ["a"],
+      "explanation": "The browser EventSource API lacks support for POST bodies and custom request headers like `Authorization: Bearer ...`, so LLM frontends use `fetch()` and read the `text/event-stream` via `ReadableStream`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can you verify from the command line whether a proxy is buffering your SSE stream?",
+      "options": [
+        { "id": "a", "text": "Run `curl -N` directly against origin vs through the proxy and compare chunk arrival timestamps" },
+        { "id": "b", "text": "Run `ping` against the load balancer IP" },
+        { "id": "c", "text": "Check DNS TTL with `dig`" },
+        { "id": "d", "text": "Inspect the TLS certificate SAN list with `openssl`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`curl -N` (`--no-buffer`) disables curl's own output buffering so you can immediately see if chunks trickle in real time or arrive in a single burst."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What causes a long-polling thundering herd, and how do you mitigate it?",
+      "options": [
+        { "id": "a", "text": "Fixed server hold timeouts or gateway restarts synchronize 50k reconnects; mitigate with timeout jitter and staggered drains" },
+        { "id": "b", "text": "HTTP/2 multiplexing merges all users into one TCP packet; mitigate by downgrading to HTTP/1.0" },
+        { "id": "c", "text": "Missing `Last-Event-ID` headers; mitigate by switching to UDP" },
+        { "id": "d", "text": "Browser cache eviction; mitigate by setting `max-age=86400`" }
+      ],
+      "answer": ["a"],
+      "explanation": "When thousands of clients time out at the exact same 30s mark or disconnect together on a deploy, jittering hold durations and client backoff spreads the reconnect load."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Long polling is completely obsolete and never used in modern production libraries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Long polling works through virtually any restrictive corporate proxy or firewall, so frameworks like Socket.IO still use it as a reliable initial transport or fallback."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the SSE wire protocol, what delimiter marks the end of a single event so the client dispatches it?",
+      "options": [
+        { "id": "a", "text": "A blank line (`\\n\\n`)" },
+        { "id": "b", "text": "A semicolon (`;`)" },
+        { "id": "c", "text": "A null byte (`\\0`)" },
+        { "id": "d", "text": "Closing the TCP connection" }
+      ],
+      "answer": ["a"],
+      "explanation": "An SSE event consists of one or more `field: value` lines terminated by a blank line (`\\n\\n` or `\\r\\n\\r\\n`)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What metric do users perceive most strongly in an AI LLM chat stream?",
+      "options": [
+        { "id": "a", "text": "Time to First Token (TTFT, e.g., ~300 ms) rather than total generation time (e.g., 10s)" },
+        { "id": "b", "text": "The TCP initial congestion window (initcwnd)" },
+        { "id": "c", "text": "The number of DNS AAAA records" },
+        { "id": "d", "text": "Total TLS certificate chain byte size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming tokens incrementally makes the UI feel responsive in ~300 ms (TTFT) instead of forcing the user to stare at a spinner for the full 10-second completion."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which transport requires stateful sticky gateways or a Pub/Sub mesh (like Redis) for bidirectional multi-user chat?",
+      "options": [
+        { "id": "a", "text": "WebSockets" },
+        { "id": "b", "text": "Short polling against a stateless REST API" },
+        { "id": "c", "text": "Static CDN edge caching" },
+        { "id": "d", "text": "HTTP 302 redirects" }
+      ],
+      "answer": ["a"],
+      "explanation": "WebSockets hold long-lived full-duplex connections on specific gateway nodes, requiring a Pub/Sub backplane (e.g., Redis/NATS) to route messages between users connected to different nodes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you must support 6+ tabs of SSE on a legacy HTTP/1.1-only domain, what browser pattern avoids exhausting the 6-connection limit?",
+      "options": [
+        { "id": "a", "text": "Share one EventSource inside a SharedWorker and fan out events to tabs via BroadcastChannel" },
+        { "id": "b", "text": "Disable TLS so connections close faster" },
+        { "id": "c", "text": "Switch from GET to HEAD requests" },
+        { "id": "d", "text": "Set `retry: 0` on every SSE event" }
+      ],
+      "answer": ["a"],
+      "explanation": "A SharedWorker (or leader-elected tab using BroadcastChannel) maintains a single SSE connection for all tabs on the same origin."
+    }
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "title": "TCP Part 3: Flow Control and Congestion Control",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/10-tcp-flow-and-congestion-control/README.md",
+  "description": "TCP receive window (rwnd), congestion window (cwnd), slow start (IW10), Bandwidth-Delay Product (BDP), window scaling (wscale), ZeroWindow, and CUBIC vs BBR.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of TCP flow control (rwnd)?",
+      "options": [
+        { "id": "a", "text": "To prevent the sender from overflowing the receiving application's socket buffer" },
+        { "id": "b", "text": "To prevent intermediate internet routers from dropping packets" },
+        { "id": "c", "text": "To encrypt payload bytes during the handshake" },
+        { "id": "d", "text": "To assign random initial sequence numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flow control uses the advertised receive window (rwnd) in every ACK to protect the receiver's buffer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many unacknowledged bytes may a TCP sender keep in flight at any moment?",
+      "options": [
+        { "id": "a", "text": "min(rwnd, cwnd)" },
+        { "id": "b", "text": "max(rwnd, cwnd)" },
+        { "id": "c", "text": "rwnd + cwnd" },
+        { "id": "d", "text": "Always 1,460 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP obeys both the receiver's limit (rwnd) and the network's limit (cwnd) by taking the smaller of the two."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "The sender's congestion window (cwnd) is transmitted in every TCP segment header so routers know how fast the sender is probing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Only rwnd is carried in TCP headers on the wire; cwnd is private state maintained solely on the sender."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In modern Linux/RFC 6928, what is the default Initial Congestion Window (IW10) for a new TCP connection?",
+      "options": [
+        { "id": "a", "text": "10 segments (~14,600 bytes on standard Ethernet)" },
+        { "id": "b", "text": "1 segment (1,460 bytes)" },
+        { "id": "c", "text": "100 segments (~146 KB)" },
+        { "id": "d", "text": "65,535 segments" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 6928 sets IW10 = 10 * MSS (~14.6 KB), allowing small responses to finish in a single RTT."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "During TCP slow start, how does cwnd grow as ACKs arrive without loss?",
+      "options": [
+        { "id": "a", "text": "It roughly doubles every round trip (exponential growth) until reaching ssthresh or loss" },
+        { "id": "b", "text": "It grows by exactly 1 byte per second" },
+        { "id": "c", "text": "It stays fixed at IW10 for the entire connection" },
+        { "id": "d", "text": "It immediately jumps to 1 GB on the first ACK" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow start increments cwnd by 1 MSS per ACKed MSS, which doubles cwnd each RTT."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the Bandwidth-Delay Product (BDP) of a 100 Mbps link with a 100 ms RTT?",
+      "options": [
+        { "id": "a", "text": "1.25 MB" },
+        { "id": "b", "text": "125 KB" },
+        { "id": "c", "text": "10 MB" },
+        { "id": "d", "text": "64 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "BDP = 100,000,000 bps * 0.1 s / 8 = 1,250,000 bytes = 1.25 MB."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If TCP Window Scaling (wscale) is disabled or stripped by a middlebox, what is the maximum throughput on a 100 ms RTT path?",
+      "options": [
+        { "id": "a", "text": "~5.2 Mbps (limited by the 65,535-byte 16-bit window)" },
+        { "id": "b", "text": "10 Gbps" },
+        { "id": "c", "text": "1 Gbps" },
+        { "id": "d", "text": "100 Mbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "65,535 bytes * 8 bits / 0.1 s = 5,242,800 bps (~5.2 Mbps), regardless of physical link speed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When can TCP Window Scaling (wscale) be negotiated?",
+      "options": [
+        { "id": "a", "text": "Only in the SYN and SYN-ACK segments during the three-way handshake" },
+        { "id": "b", "text": "At any time mid-connection via an HTTP header" },
+        { "id": "c", "text": "Inside FIN packets during teardown" },
+        { "id": "d", "text": "In DNS TXT records" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per RFC 7323, both endpoints must advertise wscale in SYN/SYN-ACK; it cannot be added mid-stream."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A Wireshark capture shows 'TCP ZeroWindow' packets from a backend consumer, and ss shows a full Recv-Q. What is the root cause?",
+      "options": [
+        { "id": "a", "text": "The receiving application is draining its socket too slowly (e.g., GC pause, disk stall, or lock contention)" },
+        { "id": "b", "text": "An intermediate router ran out of BGP routes" },
+        { "id": "c", "text": "The sender's NIC is broken" },
+        { "id": "d", "text": "DNS TTL expired" }
+      ],
+      "answer": ["a"],
+      "explanation": "ZeroWindow is flow-control backpressure: the receiver's kernel buffer is full because user-space isn't calling read() fast enough."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "After a ZeroWindow event pauses transmission, how does the sender learn when the receiver's buffer has space again if the window-update ACK was lost?",
+      "options": [
+        { "id": "a", "text": "The sender periodically sends Zero Window Probes (1 byte) until the receiver replies with a non-zero rwnd" },
+        { "id": "b", "text": "The sender immediately tears down the connection with RST" },
+        { "id": "c", "text": "The sender switches to UDP" },
+        { "id": "d", "text": "The sender doubles cwnd every millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zero Window Probes prevent permanent deadlock if the receiver's window-opening ACK is dropped."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does cwnd change on an RTO timeout compared to 3 duplicate ACKs in Reno/CUBIC?",
+      "options": [
+        { "id": "a", "text": "RTO collapses cwnd to 1 MSS and restarts slow start; 3 dup ACKs cut ssthresh (0.5x or 0.7x) and enter fast recovery" },
+        { "id": "b", "text": "RTO doubles cwnd; 3 dup ACKs reset cwnd to 0" },
+        { "id": "c", "text": "Both events double cwnd" },
+        { "id": "d", "text": "Neither event changes cwnd" }
+      ],
+      "answer": ["a"],
+      "explanation": "An RTO signals severe loss/blackout so TCP drops cwnd to 1 MSS; 3 dup ACKs indicate packets are still arriving so TCP halves/reduces less aggressively."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does TCP BBR often achieve much higher throughput than CUBIC on lossy Wi-Fi or long WAN paths?",
+      "options": [
+        { "id": "a", "text": "BBR models bottleneck bandwidth and minimum RTT instead of slashing cwnd on every random packet loss" },
+        { "id": "b", "text": "BBR disables sequence numbers and ACKs" },
+        { "id": "c", "text": "BBR uses a 9,000-byte Ethernet MTU on the public internet" },
+        { "id": "d", "text": "BBR skips the three-way handshake" }
+      ],
+      "answer": ["a"],
+      "explanation": "Loss-based CUBIC misinterprets random wireless or non-congestion loss as router saturation and cuts cwnd; BBR paces based on measured BtlBw and RTprop."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With IW10 (14,600 B), roughly how many slow-start round trips are needed to send a 1 MB response (assuming no loss and large rwnd)?",
+      "options": [
+        { "id": "a", "text": "~7 round trips" },
+        { "id": "b", "text": "1 round trip" },
+        { "id": "c", "text": "70 round trips" },
+        { "id": "d", "text": "2 round trips" }
+      ],
+      "answer": ["a"],
+      "explanation": "ceil(log2(1,048,576 / 14,600 + 1)) = 7 round trips."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does setting net.ipv4.tcp_slow_start_after_idle = 0 fix on internal persistent connection pools?",
+      "options": [
+        { "id": "a", "text": "It stops the kernel from resetting cwnd back to IW10 after a pooled socket sits idle for one RTO" },
+        { "id": "b", "text": "It disables TIME_WAIT on all sockets" },
+        { "id": "c", "text": "It forces every socket to use BBR" },
+        { "id": "d", "text": "It turns off Nagle's algorithm globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default Linux decays cwnd back to IW10 after an idle period, penalizing the first large response on a reused pooled connection."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 'bufferbloat' in networking?",
+      "options": [
+        { "id": "a", "text": "Excessively large router/switch buffers causing high queueing latency before loss-based TCP detects congestion" },
+        { "id": "b", "text": "A TCP header larger than 60 bytes" },
+        { "id": "c", "text": "Running out of ephemeral ports on a client" },
+        { "id": "d", "text": "Compressing HTTP responses below 14 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Loss-based congestion control fills oversized router queues until packets drop, inflating RTTs by hundreds of milliseconds."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which sysctl parameter enables RFC 7323 TCP Window Scaling on Linux?",
+      "options": [
+        { "id": "a", "text": "net.ipv4.tcp_window_scaling = 1" },
+        { "id": "b", "text": "net.ipv4.tcp_syncookies = 1" },
+        { "id": "c", "text": "net.ipv4.ip_local_port_range" },
+        { "id": "d", "text": "net.core.somaxconn" }
+      ],
+      "answer": ["a"],
+      "explanation": "tcp_window_scaling=1 enables the SYN wscale option so windows can exceed 65,535 bytes."
+    }
+  ]
+}

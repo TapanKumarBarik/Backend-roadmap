@@ -1,0 +1,213 @@
+{
+  "title": "Ports and Sockets: 4-Tuples, Ephemeral Ports & Exhaustion",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/04-ports-and-sockets/README.md",
+  "description": "16-bit ports, sockets, TCP 4-tuples, well-known/registered/ephemeral port ranges, TIME_WAIT exhaustion, and socket errno debugging.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the valid range of a 16-bit port number?",
+      "options": [
+        { "id": "a", "text": "0 to 65,535 (65,536 total values)" },
+        { "id": "b", "text": "0 to 255" },
+        { "id": "c", "text": "1 to 1,024" },
+        { "id": "d", "text": "0 to 4,294,967,295" }
+      ],
+      "answer": ["a"],
+      "explanation": "A port is a 16-bit unsigned integer (2^16 = 65,536 values, 0..65,535)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a 'socket' in networking?",
+      "options": [
+        { "id": "a", "text": "One endpoint of a connection: an IP address paired with a port number" },
+        { "id": "b", "text": "The physical RJ-45 Ethernet jack on a laptop" },
+        { "id": "c", "text": "A DNS TXT record" },
+        { "id": "d", "text": "A 1,500-byte Ethernet frame" }
+      ],
+      "answer": ["a"],
+      "explanation": "A socket is one endpoint (IP + port) backed by a kernel file descriptor."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which four values form the 4-tuple that uniquely identifies an active TCP connection?",
+      "options": [
+        { "id": "a", "text": "(source IP, source port, destination IP, destination port)" },
+        { "id": "b", "text": "(MAC address, MTU, TTL, DNS name)" },
+        { "id": "c", "text": "(HTTP method, URL path, status code, body length)" },
+        { "id": "d", "text": "(PID, UID, ulimit, hostname)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 4-tuple lets one server socket (:443) distinguish millions of concurrent clients."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If a DNS server is already listening on UDP port 53, another process cannot listen on TCP port 53 on the same IP address.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "TCP and UDP maintain completely separate port namespaces, so TCP/53 and UDP/53 are independent mailboxes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How can a single HTTPS server listening only on port 443 handle 100,000 simultaneous users?",
+      "options": [
+        { "id": "a", "text": "Each client has a different (client IP, client port) pair, creating 100,000 distinct 4-tuples" },
+        { "id": "b", "text": "The server silently moves each user to ports 444, 445, 446, etc." },
+        { "id": "c", "text": "HTTP/1.1 shares a single file descriptor across all users" },
+        { "id": "d", "text": "TLS disables port numbers after the handshake" }
+      ],
+      "answer": ["a"],
+      "explanation": "The server stays on :443; distinct client IPs and ephemeral ports keep every 4-tuple unique."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which port range is classified as 'Well-Known / System Ports' (requiring root or CAP_NET_BIND_SERVICE on Linux)?",
+      "options": [
+        { "id": "a", "text": "0–1,023" },
+        { "id": "b", "text": "1,024–49,151" },
+        { "id": "c", "text": "32,768–60,999" },
+        { "id": "d", "text": "49,152–65,535" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ports 0–1,023 include 22 (SSH), 25 (SMTP), 53 (DNS), 80 (HTTP), and 443 (HTTPS)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the default Linux ephemeral port range in /proc/sys/net/ipv4/ip_local_port_range?",
+      "options": [
+        { "id": "a", "text": "32,768–60,999 (28,232 ports)" },
+        { "id": "b", "text": "0–1,023 (1,024 ports)" },
+        { "id": "c", "text": "1,024–4,096 (3,072 ports)" },
+        { "id": "d", "text": "60,000–65,535 (5,536 ports)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linux defaults to 32,768–60,999 (28,232 ephemeral ports), whereas IANA/Windows/macOS use 49,152–65,535."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A proxy opens and closes a brand-new TCP connection to Redis (10.0.1.50:6379) for every request. With 28,232 ephemeral ports and a 60s TIME_WAIT, at roughly what rate does it hit EADDRNOTAVAIL?",
+      "options": [
+        { "id": "a", "text": "~470 new connections/sec" },
+        { "id": "b", "text": "~28,232 new connections/sec" },
+        { "id": "c", "text": "~65,535 new connections/sec" },
+        { "id": "d", "text": "~10 new connections/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "28,232 ports / 60 seconds in TIME_WAIT ≈ 470 new connections/sec before ephemeral ports are exhausted."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the primary architectural fix for ephemeral port exhaustion (EADDRNOTAVAIL) on a proxy calling Redis or a database?",
+      "options": [
+        { "id": "a", "text": "Enable persistent connection pooling so requests reuse existing TCP sockets" },
+        { "id": "b", "text": "Restart the Redis server every 60 seconds" },
+        { "id": "c", "text": "Switch the proxy from IPv4 to 127.0.0.1" },
+        { "id": "d", "text": "Lower the Ethernet MTU to 576 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Connection pooling reuses a small set of long-lived TCP connections instead of burning an ephemeral port per request."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do Redis server CPU and latency dashboards look completely normal (e.g., 4% CPU) while the upstream proxy is failing 100% with EADDRNOTAVAIL?",
+      "options": [
+        { "id": "a", "text": "Failed connect() calls fail locally inside the proxy's kernel and never send a packet to Redis" },
+        { "id": "b", "text": "Redis hides CPU spikes when ports are full" },
+        { "id": "c", "text": "TIME_WAIT sockets are stored inside Redis RAM" },
+        { "id": "d", "text": "EADDRNOTAVAIL only affects UDP traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "The proxy cannot allocate a local source port, so no SYN packet ever hits the wire to Redis."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the OS error EADDRINUSE indicate when starting a server?",
+      "options": [
+        { "id": "a", "text": "Another process is already listening on the exact same (protocol, IP, port)" },
+        { "id": "b", "text": "The client ran out of ephemeral ports" },
+        { "id": "c", "text": "The remote host's firewall dropped the SYN packet" },
+        { "id": "d", "text": "DNS failed to resolve the hostname" }
+      ],
+      "answer": ["a"],
+      "explanation": "EADDRINUSE happens at bind() when a socket already owns that IP + port + protocol."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the difference between ECONNREFUSED and ETIMEDOUT?",
+      "options": [
+        { "id": "a", "text": "ECONNREFUSED means the host replied with a TCP RST (nothing listening); ETIMEDOUT means silence (DROP/dead host)" },
+        { "id": "b", "text": "ECONNREFUSED is for UDP; ETIMEDOUT is for TCP" },
+        { "id": "c", "text": "ECONNREFUSED means wrong TLS cert; ETIMEDOUT means wrong password" },
+        { "id": "d", "text": "They are identical errors on Linux" }
+      ],
+      "answer": ["a"],
+      "explanation": "RST arrives immediately when a reachable host has no listener on that port; DROP rules produce silence until timeout."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Linux command displays all listening TCP sockets along with their local bind IP, port, and process name?",
+      "options": [
+        { "id": "a", "text": "ss -ltnp" },
+        { "id": "b", "text": "ip route" },
+        { "id": "c", "text": "df -h" },
+        { "id": "d", "text": "cat /etc/hosts" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ss -ltnp` lists listening (`-l`) TCP (`-t`) numeric (`-n`) sockets with process info (`-p`)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On a server handling 50,000 concurrent connections on port 443, why does 'ulimit -n 1024' cause EMFILE crashes?",
+      "options": [
+        { "id": "a", "text": "Every accepted socket consumes a kernel file descriptor (FD), capping the process at ~1,024 open FDs" },
+        { "id": "b", "text": "Port 443 only allows 1,024 TCP packets per minute" },
+        { "id": "c", "text": "ulimit -n controls the Ethernet MTU" },
+        { "id": "d", "text": "Linux restricts each 4-tuple to 1,024 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "On Unix/Linux, sockets are file descriptors; a low `ulimit -n` triggers `EMFILE` long before port limits."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "You should alert when TIME_WAIT socket count exceeds ~50% of the ephemeral port range rather than waiting for EADDRNOTAVAIL errors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "TIME_WAIT / ephemeral_range is a leading indicator of port exhaustion, whereas EADDRNOTAVAIL only fires after traffic is already failing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does EACCES mean when calling bind() on port 80 or 443 on Linux?",
+      "options": [
+        { "id": "a", "text": "The process lacks root or CAP_NET_BIND_SERVICE privilege required for ports below 1,024" },
+        { "id": "b", "text": "The server has too many TIME_WAIT sockets" },
+        { "id": "c", "text": "The NIC cable is unplugged" },
+        { "id": "d", "text": "The port number exceeds 65,535" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ports 0–1,023 are privileged; run unprivileged apps on >=1024 behind a load balancer or grant CAP_NET_BIND_SERVICE."
+    }
+  ]
+}

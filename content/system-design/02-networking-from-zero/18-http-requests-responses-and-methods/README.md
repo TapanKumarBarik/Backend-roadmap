@@ -1,14 +1,33 @@
 # Lesson 18: HTTP Part 1 — Requests, Responses and Methods
 
-> **Prerequisites:** [Lesson 07: What Happens When You Type a URL](../07-what-happens-when-you-type-a-url/README.md), [Lesson 17: DNS Traffic Management](../17-dns-traffic-management/README.md), and [Networking From Zero Overview](../README.md) (Lesson 18 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend and API engineers designing REST endpoints, hardening reverse proxies against `CL.TE` HTTP request smuggling, and implementing retry-safe `Idempotency-Key` middleware.  
-> **Free PDF Notes:** [Download SD-N-018.pdf](https://backendroadmap.com/notes/system-design/SD-N-018.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 18 of 30** · Prerequisites: [Lesson 07: What Happens When You Type a URL](../07-what-happens-when-you-type-a-url/README.md), [Lesson 17: DNS Traffic Management](../17-dns-traffic-management/README.md), and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** HTTP is a stateless request/response protocol framed in text; idempotent methods are safe to retry, `POST` needs an `Idempotency-Key`, conflicting `Content-Length` and `Transfer-Encoding` headers enable request smuggling, and ETags turn a re-download into a tiny `304`.
+> [!sixty]
+> 1. **HTTP/1.1 is plain text over a continuous TCP byte stream.** Every message starts with a start-line and `Name: Value` headers (requiring exactly one `Host` header), followed by `\r\n\r\n` and an optional body.
+> 2. **Bodies are framed by `Content-Length` or `Transfer-Encoding: chunked`.** Conflicting `CL` and `TE` headers between a proxy and origin cause `CL.TE` request smuggling on keep-alive pools—reject them immediately with `400 Bad Request`.
+> 3. **Safe methods (`GET`, `HEAD`, `OPTIONS`) never mutate state.** Never put state-changing actions behind `GET`, because link-preview bots, crawlers, and prefetchers invoke them automatically.
+> 4. **Idempotent methods (`GET`, `PUT`, `DELETE`) leave the same final state on repeat.** Even if a second `DELETE` returns `404` instead of `200`, the resource is still gone, so retries are safe.
+> 5. **`POST` (and delta `PATCH`) are not idempotent—protect them with `Idempotency-Key`.** Store `(tenant, key) -> {hash, status, body}` atomically with the side effect so retries replay `201`, in-flight races return `409`, and payload mismatches return `422`.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-018.pdf](/notes/system-design/SD-N-018.pdf)
+
+## Roadmap
+
+Understanding HTTP's wire framing and method semantics prevents two classic production disasters: `CL.TE` request smuggling across reverse proxies and duplicate payment charges on retry.
+
+After this lecture you will be able to:
+- Read and construct raw HTTP/1.1 requests and responses using `CRLF`, `Host`, `Content-Length`, and `Transfer-Encoding: chunked`.
+- Explain how `CL.TE` / `TE.CL` framing desynchronization poisons shared keep-alive sockets and how to block it.
+- Classify `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`, `POST`, and `PATCH` by safety, idempotency, and retryability.
+- Implement atomic `Idempotency-Key` middleware handling `201` replays, `409` in-flight conflicts, and `422` payload mismatches.
+- Calculate retry storm amplification across layered clients and gateways.
+
+> [!key]
+> HTTP/1.1 frames messages over TCP with `Content-Length` or `Transfer-Encoding: chunked` (never both), while retry safety depends on method semantics—safe/idempotent methods retry freely, and `POST` requires an atomic `Idempotency-Key`.
+
+> [!NOTE]
 > **The Golden Rule of HTTP Wire Framing & Methods:** HTTP/1.1 runs as plain text over a continuous TCP byte stream delimited by `\r\n\r\n`, `Content-Length`, or `Transfer-Encoding: chunked`—so front proxies and origin servers must **never disagree on message boundaries** (`400 Bad Request` on conflicting `CL` + `TE`). On top of that wire contract, design retries strictly around method semantics: **`Safe` (`GET`, `HEAD`, `OPTIONS`)** and **`Idempotent` (`PUT`, `DELETE`)** calls retry cleanly, whereas **`POST`** mutations require an explicit **`Idempotency-Key`** to prevent duplicate charges.
 
 ---
@@ -138,6 +157,12 @@ flowchart TD
 ```
 
 *Figure 3. Retry safety decision tree: only Safe methods, unconditionally Idempotent methods, or `POST` requests protected by a server-enforced `Idempotency-Key` can be automatically retried.*
+
+> [!model]
+> Think of an HTTP/1.1 keep-alive TCP socket as a **continuously moving conveyor belt**: `Content-Length` or `Transfer-Encoding: chunked` marks the exact seam between boxes—if the front proxy and origin disagree on where Box 1 ends, the leftover bytes glue themselves onto the next user's Box 2 (`CL.TE` smuggling).
+
+> [!pitfall]
+> **Retrying `POST` blindly on timeout, or generating a fresh `Idempotency-Key` inside the retry loop.** A fresh key per retry defeats deduplication; generate one UUID per logical user action, store the result atomically with the database mutation, and never attach state mutations to `GET`.
 
 ---
 
@@ -608,6 +633,64 @@ Return **`421 Misdirected Request`** (`RFC 9110`). While HTTP/2 permits connecti
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between a safe and an idempotent HTTP method, and is `DELETE` idempotent if a retry returns `404`?**  
+> A **safe** method (`GET`, `HEAD`, `OPTIONS`) is read-only and never mutates server state. An **idempotent** method (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`) may mutate state, but calling it 1 or $N$ times leaves the same final server state. `DELETE` is still idempotent when a retry returns `404` because idempotency governs final state (the resource is deleted), not identical status codes.
+
+> [!interview]
+> **Explain `CL.TE` HTTP request smuggling and how to prevent it.**  
+> When a front proxy and backend share a keep-alive TCP connection and receive a request with both `Content-Length` and `Transfer-Encoding: chunked`, the proxy may frame by `Content-Length` while the origin frames by `chunked`. Bytes left after the origin's `0\r\n\r\n` remain in the socket buffer and prepend to the next user's request. Prevent it by rejecting any request with both `CL` and `TE` (or duplicate differing `CL` headers) with `400 Bad Request` and closing the socket, or using HTTP/2 to origins.
+
+> [!interview]
+> **How do you design `Idempotency-Key` middleware for a `POST /v1/charges` endpoint?**  
+> Scope keys by `(tenant_id, key)` and hash the request body. Claim the key atomically (`INSERT ... ON CONFLICT` or Redis `SET NX`): if in flight, return `409`; if completed with the same payload hash, replay the stored `201` response; if reused with a different payload hash, return `422`. Persist the idempotency record in the same DB transaction as the charge so a crash cannot create a duplicate window.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Requests, Responses and Methods Quiz](/practice/quizzes/networking-http-requests-responses-and-methods/).
+
+<details>
+<summary><strong>1. Why is the <code>Host</code> header mandatory in HTTP/1.1, and what happens if it is missing or duplicated?</strong></summary>
+
+One IP and port often host thousands of virtual domains while the request-line only carries the path. `RFC 9112` requires exactly one `Host` header; missing or duplicate `Host` headers must be rejected with `400 Bad Request`.
+</details>
+
+<details>
+<summary><strong>2. What sequence marks the boundary between HTTP/1.1 headers and the message body?</strong></summary>
+
+A blank line: `\r\n\r\n` (two consecutive `CRLF` sequences).
+</details>
+
+<details>
+<summary><strong>3. How does a <code>Transfer-Encoding: chunked</code> body signal that it has finished?</strong></summary>
+
+With a zero-length terminating chunk: `0\r\n\r\n`.
+</details>
+
+<details>
+<summary><strong>4. Why is putting a state change like <code>GET /approve?tx=9</code> behind a <code>GET</code> URL dangerous?</strong></summary>
+
+Chat link-preview bots, email security scanners, browser prefetchers, crawlers, and retry middleware all assume `GET` is safe and invoke it automatically without user intent.
+</details>
+
+<details>
+<summary><strong>5. What status code should an <code>Idempotency-Key</code> server return if a client reuses an existing key with a different JSON payload?</strong></summary>
+
+`422 Unprocessable Content` (or `400`), catching client bugs where a key was accidentally reused for a different operation.
+</details>
+
+<details>
+<summary><strong>6. Is <code>PATCH</code> guaranteed to be idempotent?</strong></summary>
+
+No. Setting a field (`{"status": "paid"}`) is idempotent, but relative deltas (`{"addBalance": 100}`) are not. Protect `PATCH` with `If-Match` preconditions or an `Idempotency-Key`.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -712,48 +795,35 @@ Everything between the user and the server assumes `GET` is safe: link-preview b
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                  HTTP/1.1 REQUESTS, RESPONSES & METHODS  —  CHEAT SHEET
-====================================================================================================
-MESSAGE ANATOMY
-  start-line CRLF | headers (Name: value CRLF)* | CRLF | body        Host: REQUIRED (exactly one) else 400
-  Framing: Content-Length: N (read N bytes) | chunked (hex size CRLF data CRLF ... 0 CRLF CRLF) | HTTP/2 frames
-  BOTH CL and TE, or duplicate differing CL  =>  REJECT 400 + close socket   (CL.TE / TE.CL smuggling)
-  Stateless: every request carries identity (cookie / bearer token) -> any server can answer.
-
-METHODS                 SAFE   IDEMPOTENT   CACHEABLE   AUTO-RETRY ON TIMEOUT
-  GET / HEAD / OPTIONS   yes      yes         yes/yes/no  yes
-  PUT / DELETE           no       yes         no          yes (DELETE: 200/204/404 all fine)
-  POST                   no       NO          rare        ONLY with Idempotency-Key
-  PATCH                  no       NO*         no          only if absolute / If-Match / keyed   (*set-style can be)
-
-IDEMPOTENCY-KEY CONTRACT
-  1st call executes + stores (tenant,key)->{hash,status,body}  |  same key+hash => replay stored 2xx
-  same key, in flight => 409 (or wait)   |  same key, different body => 422   |  retention = client retry horizon
-
-MATH
-  Retry multiplier = (1 - p^(k+1)) / (1 - p)      layered retries multiply: (1+k)^layers
-  Duplicates/s     = RPS * P(response lost after commit)         1,000 * 1.5% = 15/s
-  Store rows       = POST RPS * retention          1,000 RPS * 24 h = 86.4M rows ~ 22 GB @ 256 B
-  Chunk overhead   = ceil(log16(L+1)) + 4 bytes per chunk (+5 terminator)   4 KB chunks = 0.2%
-  Example payment POST = 191 B, of which headers 164 B (86%)
-
-OBSERVABILITY
-  Metrics: framing_rejects, idempotent_replays, idempotency_conflicts, retries_by_method, 4xx/5xx by route
-  Client sees timeout; LB logs its own 504; only the LEDGER knows if it committed -> join on Idempotency-Key.
-
-ANTI-PATTERNS
-  X blind retry of POST      X forwarding CL+TE upstream      X state change on GET      X key per retry attempt
-  X retries at 3 layers      X plaintext h1 to origin pools   X PATCH add-delta w/o keys X ignoring 421/425
-====================================================================================================
-```
+> [!cheatsheet] HTTP Requests, Responses & Methods — Master Cheat Sheet
+> ### 1. Wire Framing & `CL.TE` Defense
+> - **Structure:** `start-line CRLF` + `headers (Name: value CRLF)*` + `CRLF` (`\r\n\r\n`) + optional `body`.
+> - **`Host` header:** Mandatory (exactly one in HTTP/1.1; `:authority` in HTTP/2), else `400 Bad Request`.
+> - **Body length:** `Content-Length: N` (exact bytes) or `Transfer-Encoding: chunked` (`hex CRLF data CRLF ... 0 CRLF CRLF`).
+> - **Smuggling rule:** Never forward both `CL` and `TE` (or duplicate differing `CL`s)—reject with `400` and close socket; prefer HTTP/2 to origins.
+>
+> ### 2. Method Safety & Idempotency Matrix
+> - **`GET` / `HEAD` / `OPTIONS`:** Safe = Yes · Idempotent = Yes · Auto-retry = Yes.
+> - **`PUT` / `DELETE`:** Safe = No · Idempotent = Yes · Auto-retry = Yes (`DELETE`: `200`/`204`/`404` all mean gone).
+> - **`POST`:** Safe = No · Idempotent = **No** · Auto-retry = **Only with `Idempotency-Key`**.
+> - **`PATCH`:** Safe = No · Idempotent = **No*** (only if absolute/conditional `If-Match` or keyed).
+>
+> ### 3. `Idempotency-Key` & Retry Math
+> - **Contract:** Same key + same hash -> replay stored `2xx`; same key + in-flight -> `409`; same key + different body -> `422`.
+> - **Store size:** `POST RPS * retention` (`1,000 RPS * 24 h = 86.4M rows ~ 22 GB @ 256 B`).
+> - **Layered retries:** `(1 + k)^layers` amplifies load exponentially under overload—cap retries at one layer with jitter.
+>
+> ### 4. API & Proxy Hardening Checklist
+> - [ ] Reject requests containing both `Content-Length` and `Transfer-Encoding` with `400 Bad Request`
+> - [ ] Enforce `Idempotency-Key` atomically inside the same DB transaction as `POST` mutations
+> - [ ] Never trigger state mutations on `GET` endpoints (use `POST`/`PUT`/`DELETE` + auth/CSRF)
+> - [ ] Prefer HTTP/2 binary framing between reverse proxies and origin pools
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the HTTP/1.1 wire anatomy diagrams, method matrix, and interview answers: [SD-N-018.pdf](https://backendroadmap.com/notes/system-design/SD-N-018.pdf).
+Download these notes as a printable PDF, with the HTTP/1.1 wire anatomy diagrams, method matrix, and interview answers: [SD-N-018.pdf](/notes/system-design/SD-N-018.pdf).
 
 ---
 

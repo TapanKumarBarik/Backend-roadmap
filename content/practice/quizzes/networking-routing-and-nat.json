@@ -1,0 +1,213 @@
+{
+  "title": "Routing and NAT",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/14-routing-and-nat/README.md",
+  "description": "Hop-by-hop IP routing, ARP, Longest Prefix Match, SNAT/PAT/DNAT, conntrack port budgets, and asymmetric routing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which 5-tuple uniquely identifies a TCP or UDP connection?",
+      "options": [
+        { "id": "a", "text": "(src_mac, dst_mac, src_ip, dst_ip, ttl)" },
+        { "id": "b", "text": "(protocol, src_ip, src_port, dst_ip, dst_port)" },
+        { "id": "c", "text": "(src_ip, dst_ip, vlan_id, src_port, checksum)" },
+        { "id": "d", "text": "(protocol, dst_ip, dst_port, pid, fd)" }
+      ],
+      "answer": ["b"],
+      "explanation": "A connection is uniquely keyed by (protocol, src_ip, src_port, dst_ip, dst_port), allowing one server port like 443 to serve millions of clients."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A server listening on port 443 can accept at most 65,535 concurrent TCP connections before running out of ports.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because connections are keyed by the full 5-tuple and each client has its own (src_ip, src_port), server port 443 never runs out; file descriptors and RAM are the real ceilings."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At a standard router hop (with no NAT), what happens to the IP header and Ethernet MAC header?",
+      "options": [
+        { "id": "a", "text": "Source and destination IPs are rewritten to the router's IPs" },
+        { "id": "b", "text": "IPs stay unchanged, TTL decrements by 1, and source/destination MACs are rewritten for the next link" },
+        { "id": "c", "text": "MAC addresses stay unchanged end-to-end while IPs change per hop" },
+        { "id": "d", "text": "TCP ports are incremented by 1 at every hop" }
+      ],
+      "answer": ["b"],
+      "explanation": "Routers preserve source and destination IPs end-to-end, decrement IP TTL by 1, and replace the L2 Ethernet frame MAC addresses for each local link."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When a pod at 10.0.1.5 sends a packet to external API 198.51.100.10, which IP does it resolve via ARP?",
+      "options": [
+        { "id": "a", "text": "198.51.100.10" },
+        { "id": "b", "text": "Its local next-hop default gateway (e.g., 10.0.1.1)" },
+        { "id": "c", "text": "The authoritative DNS server" },
+        { "id": "d", "text": "255.255.255.255" }
+      ],
+      "answer": ["b"],
+      "explanation": "ARP is a local broadcast that never crosses routers; the host ARPs for its next-hop gateway's MAC address."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the primary role of SNAT / PAT (Masquerade) on an outbound NAT Gateway?",
+      "options": [
+        { "id": "a", "text": "Encrypting TCP payloads between private pods and public APIs" },
+        { "id": "b", "text": "Rewriting outbound source IP and source port in a conntrack table so private hosts share a public IP" },
+        { "id": "c", "text": "Forwarding inbound traffic from a public IP to a private backend port" },
+        { "id": "d", "text": "Caching DNS A records for private subnets" }
+      ],
+      "answer": ["b"],
+      "explanation": "SNAT/PAT rewrites (src_ip, src_port) to (nat_ip, mapped_port) and records the mapping in conntrack so return packets can be routed back."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Approximately how many simultaneous outbound connections can a single AWS NAT Gateway public IP open to ONE specific (dst_ip, dst_port, proto) tuple?",
+      "options": [
+        { "id": "a", "text": "1,024" },
+        { "id": "b", "text": "16,384" },
+        { "id": "c", "text": "~55,000" },
+        { "id": "d", "text": "1,048,576" }
+      ],
+      "answer": ["c"],
+      "explanation": "A single NAT IP has ~55,000 usable mapped ports on managed cloud NAT Gateways (~64,000 on raw Linux) per unique destination tuple."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do calls to one SaaS API fail with ErrorPortAllocation under load while calls to other external APIs still succeed?",
+      "options": [
+        { "id": "a", "text": "NAT port budgets are scoped per unique (nat_ip, dst_ip, dst_port, proto) tuple" },
+        { "id": "b", "text": "The SaaS API has a shorter IP TTL" },
+        { "id": "c", "text": "ARP cache only stores one external IP at a time" },
+        { "id": "d", "text": "DNAT blocks outbound traffic to that specific port" }
+      ],
+      "answer": ["a"],
+      "explanation": "The same mapped NAT port can be reused for different destinations, so SNAT port exhaustion hits only the heavily targeted destination tuple first."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With 55,000 NAT ports and a 120-second conntrack TIME_WAIT linger, roughly how many new short-lived connections per second can one NAT IP sustain to a single destination?",
+      "options": [
+        { "id": "a", "text": "~458 new connections/sec" },
+        { "id": "b", "text": "~5,500 new connections/sec" },
+        { "id": "c", "text": "~55,000 new connections/sec" },
+        { "id": "d", "text": "~120 new connections/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "55,000 ports / 120 seconds ≈ 458 new connections per second before ports are exhausted by TIME_WAIT."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens on a Linux host or NAT node when nf_conntrack_count hits nf_conntrack_max?",
+      "options": [
+        { "id": "a", "text": "All existing connections are immediately reset with RST" },
+        { "id": "b", "text": "Existing flows continue working, but new flows are dropped ('table full, dropping packet')" },
+        { "id": "c", "text": "The kernel automatically switches to IPv6" },
+        { "id": "d", "text": "Traffic bypasses NAT unencrypted" }
+      ],
+      "answer": ["b"],
+      "explanation": "When the conntrack table is full, Linux drops new packets that cannot be inserted into the table while existing tracked flows continue."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is DNAT used for in cloud load balancers and Kubernetes NodePort Services?",
+      "options": [
+        { "id": "a", "text": "Rewriting the destination IP and port of inbound packets to forward them to private backend pods" },
+        { "id": "b", "text": "Rewriting the source MAC address of outbound packets" },
+        { "id": "c", "text": "Allocating /24 CIDRs to availability zones" },
+        { "id": "d", "text": "Decreasing IP TTL to prevent loops" }
+      ],
+      "answer": ["a"],
+      "explanation": "DNAT translates the destination IP/port (e.g., public VIP:443 -> private pod 10.0.2.20:8443) for inbound traffic."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With 2 active stateful firewalls/NATs that do NOT share conntrack state, what fraction of flows break under uniform asymmetric routing?",
+      "options": [
+        { "id": "a", "text": "10%" },
+        { "id": "b", "text": "25%" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["c"],
+      "explanation": "By P_broken = 1 - 1/n, with n = 2 independent stateful devices, 50% of return packets hit the device that never saw the SYN."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does traceroute discover each router hop along the forward path?",
+      "options": [
+        { "id": "a", "text": "It asks the first router for its entire BGP path table" },
+        { "id": "b", "text": "It sends probes with incrementing IP TTL values (1, 2, 3...) and records ICMP Time Exceeded replies" },
+        { "id": "c", "text": "It broadcasts ARP requests across the internet" },
+        { "id": "d", "text": "It reads conntrack entries from every ISP router" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each router decrements TTL and discards at 0, returning ICMP Time Exceeded, which reveals the forward hop at each TTL distance."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Because IPv6 eliminates the need for NAT/PAT, networks running IPv6 no longer need stateful firewalls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "IPv6 removes NAT address translation, but organizations still deploy stateful or stateless firewalls to block unsolicited inbound connections."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which kernel sysctl setting can silently drop asymmetrically routed packets on a dual-homed Linux host?",
+      "options": [
+        { "id": "a", "text": "net.ipv4.conf.all.rp_filter=1 (strict reverse-path filtering)" },
+        { "id": "b", "text": "net.ipv4.ip_forward=1" },
+        { "id": "c", "text": "net.core.somaxconn=4096" },
+        { "id": "d", "text": "fs.file-max=200000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict rp_filter=1 checks if a packet's source IP would route back out the same interface it arrived on, dropping asymmetric packets."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For 100,000 concurrent WebSocket connections averaging 20 KB each, what ulimit -n and RAM should you budget?",
+      "options": [
+        { "id": "a", "text": "ulimit -n ~1,024 and 200 MB RAM" },
+        { "id": "b", "text": "ulimit -n ~200,000 and ~2 GB RAM" },
+        { "id": "c", "text": "ulimit -n ~65,535 and 100 MB RAM" },
+        { "id": "d", "text": "ulimit -n ~100,000 and 20 GB RAM" }
+      ],
+      "answer": ["b"],
+      "explanation": "100,000 * 20 KB = 2 GB RAM, and setting LimitNOFILE / ulimit -n to ~2x connections (~200,000) leaves headroom for overhead FDs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which change most effectively reduces SNAT port exhaustion to an external HTTP API?",
+      "options": [
+        { "id": "a", "text": "Lowering the API's DNS TTL to 1 second" },
+        { "id": "b", "text": "Enabling HTTP/2 multiplexing and persistent connection pooling (plus adding NAT IPs if needed)" },
+        { "id": "c", "text": "Setting IP TTL to 255 on every pod" },
+        { "id": "d", "text": "Switching from /24 to /28 subnets" }
+      ],
+      "answer": ["b"],
+      "explanation": "Connection pooling and HTTP/2 multiplexing reuse existing TCP sockets across requests, cutting NAT port consumption by 10-100x."
+    }
+  ]
+}

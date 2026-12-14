@@ -1,14 +1,33 @@
 # Lesson 16: DNS Part 2, Records, TTL and Safe Migrations
 
-> **Prerequisites:** [Lesson 15: DNS Part 1, Tracing One Lookup Step by Step](../15-dns-lookup-step-by-step/README.md) and [Networking From Zero Overview](../README.md) (Lesson 16 of 30).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend and platform engineers planning zero-downtime IP/CDN cutovers, managing `A`/`AAAA`/`CNAME`/`MX`/`TXT`/`NS` records, and avoiding resolver cache and negative-caching traps.  
-> **Free PDF Notes:** [Download SD-N-016.pdf](https://backendroadmap.com/notes/system-design/SD-N-016.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 16 of 30** · Prerequisites: [Lesson 15: DNS Part 1, Tracing One Lookup Step by Step](../15-dns-lookup-step-by-step/README.md) and [Networking From Zero Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** DNS stores records (`A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS`); every answer is cached for its `TTL`; to change safely, lower the `TTL` early, wait out the old `TTL`, switch while both servers run, then raise the `TTL`.
+> [!sixty]
+> 1. **Every DNS record is `(NAME, TYPE, TTL, VALUE)`.** `A`/`AAAA` map names to IPs, `CNAME` aliases one name to another, `MX` routes mail by priority, `TXT` carries SPF/DKIM/verification, and `NS`/`SOA` delegate zones.
+> 2. **A `CNAME` is illegal at the zone apex (`example.com`).** Because the apex must hold `NS` and `SOA` (and usually `MX`/`TXT`), placing a `CNAME` there breaks email or gets rejected—use `ALIAS`/`ANAME` or CNAME flattening instead.
+> 3. **There is no global DNS "propagation"—only TTL cache expiry.** Resolvers hold cached answers for up to `T_old` seconds (mean `T_old / 2`), and you cannot flush other people's caches remotely.
+> 4. **Safe migrations require lowering TTL *early*.** Drop TTL (`86,400 -> 300`) at least one full `T_old` before cutover, switch records while both old and new origins run, drain old traffic, then raise TTL again.
+> 5. **Negative caching (`NXDOMAIN`) also has a TTL.** Querying a hostname before creating it caches "does not exist" for `min(SOA TTL, SOA MINIMUM)`, stalling newly deployed services until it expires.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-016.pdf](/notes/system-design/SD-N-016.pdf)
+
+## Roadmap
+
+Botched DNS cutovers, broken apex email records, and `NXDOMAIN` poisoning during deployments are some of the most avoidable production outages in backend engineering.
+
+After this lecture you will be able to:
+- Choose the right DNS record type (`A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS`, `SOA`, `ALIAS`/`ANAME`) and avoid the zone-apex `CNAME` trap.
+- Quantify the trade-off between short and long `TTL` values in cache hit ratio, miss latency, and authoritative QPS.
+- Execute a zero-downtime 5-step DNS migration with fast rollback guarantees.
+- Prevent and diagnose `NXDOMAIN` negative-caching outages during CI/CD rollouts.
+- Verify authoritative truth (`dig @ns1`) vs. public resolver state (`dig @8.8.8.8`) during live cutovers.
+
+> [!key]
+> Lower the `TTL` at least one full `T_old` before cutting over, keep both old and new origins live until old-origin logs drain to zero, and never place a `CNAME` at the zone apex.
+
+> [!NOTE]
 > **The Golden Rule of DNS Migrations:** DNS stores typed records (`A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS`) on authoritative servers, and every resolver caches answers—including `NXDOMAIN` ("no such name")—for their `TTL`. To migrate cleanly without outages, **lower the `TTL` early, wait out at least one full old `TTL`, switch records while both old and new origins stay live, and raise the `TTL` only after old traffic drains**.
 
 ---
@@ -123,6 +142,12 @@ And the bonus: for the whole move, rolling back takes only five minutes.
 ![Five numbered steps: lower TTL from 86,400 to 300; wait at least the old TTL; switch the A record with both servers on; watch old traffic fall to zero; raise the TTL to 3,600.](images/figure-6.svg)
 
 *Figure 6. A safe DNS migration: lower the TTL, wait at least the old TTL, switch the record while both servers run, watch traffic move, then raise the TTL again.*
+
+> [!model]
+> Think of DNS caching as **sticky notes all over town** saying *"call 555-0100; check again in 1 hour."* Changing the authoritative record only updates the master phone book—everyone with a sticky note keeps calling the old number until their `TTL` timer expires.
+
+> [!pitfall]
+> **Lowering the `TTL` and switching the IP in the same minute, or probing a brand-new hostname before creating it.** Resolvers that already cached the `86,400 s` record ignore your new `60 s` TTL for up to 24 hours, and pre-creation health checks poison resolvers with `NXDOMAIN` for the `SOA MINIMUM` duration.
 
 ```mermaid
 flowchart TD
@@ -603,6 +628,64 @@ A health check or monitoring script queried `billing-v2.example.com` *before* th
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can't you put a `CNAME` record at the root (apex) of a domain like `example.com`?**  
+> Under RFC 1034, a `CNAME` cannot coexist with any other record type at the same name, yet the zone apex *must* hold `NS` and `SOA` (and usually `MX` and `TXT` for email). Putting a `CNAME` at the apex breaks email or is rejected; use provider `ALIAS`/`ANAME`/CNAME-flattening records instead.
+
+> [!interview]
+> **How do you migrate `api.example.com` to a new load balancer IP with zero downtime?**  
+> (1) Days ahead, lower the `TTL` (e.g., `86,400 -> 300`). (2) Wait at least one full `T_old` so all caches pick up the `300 s` TTL. (3) Keep both old and new origins live and update the record. (4) Watch old-origin access logs drain to near zero (keeping it up for TTL-ignoring clients like JVMs). (5) Raise the `TTL` back to `3,600` before decommissioning.
+
+> [!interview]
+> **Terraform creates `pay-eu.example.com`, yet CI gets `NXDOMAIN` for 15 minutes even though `dig @ns1` works. Why?**  
+> A readiness probe queried the hostname *before* Terraform published the record, so the recursive resolver cached `NXDOMAIN` for `min(SOA TTL, SOA MINIMUM)` (e.g., `900 s`). Poll the authoritative server first, create DNS records before starting probes, and keep `SOA MINIMUM` small (`60–300 s`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DNS Records, TTL and Migrations Quiz](/practice/quizzes/networking-dns-records-ttl-and-migrations/).
+
+<details>
+<summary><strong>1. How does a <code>CNAME</code> record differ from an HTTP <code>301</code>/<code>302</code> redirect?</strong></summary>
+
+A `CNAME` is resolved inside DNS before any TCP/HTTP connection opens—the browser URL bar does not change and the `Host` header stays the original name. An HTTP redirect is an application-layer response telling the browser to request a new URL.
+</details>
+
+<details>
+<summary><strong>2. In an <code>MX</code> record like <code>10 mail1.example.com.</code> and <code>20 mail2.example.com.</code>, which server is tried first?</strong></summary>
+
+`mail1.example.com.` — **lowest** priority number wins (`10` before `20`).
+</details>
+
+<details>
+<summary><strong>3. If a record had <code>TTL = 3,600 s</code> and you lower it to <code>60 s</code> and switch the IP at the same time, how long can stale traffic persist?</strong></summary>
+
+Up to `3,600 s` (one full `T_old`), with a mean stale window of `T_old / 2 = 1,800 s`, because resolvers that cached the record moments earlier still honor the old `3,600 s` TTL.
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't you set every DNS record's <code>TTL</code> to <code>1 second</code>?</strong></summary>
+
+Authoritative QPS scales as `R / T` (multiplying load and cost), `20–100 ms` cache-miss latency hits every user request, many ISP resolvers clamp short TTLs to `30–300 s`, and long-lived connections/JVM caches ignore TTL anyway.
+</details>
+
+<details>
+<summary><strong>5. Which <code>dig</code> command bypasses recursive caches to verify the source-of-truth zone record?</strong></summary>
+
+`dig @ns1.provider.net api.example.com` (querying the authoritative nameserver directly).
+</details>
+
+<details>
+<summary><strong>6. What determines how long a recursive resolver caches an <code>NXDOMAIN</code> response?</strong></summary>
+
+Per RFC 2308, the smaller of the zone's `SOA` record TTL and its `SOA MINIMUM` field (typically `300–900 s`).
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -717,42 +800,37 @@ Authoritative load grows as $R/T$; at `1 s` that is `200,000` QPS for `200,000` 
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                      DNS RECORDS, TTL & SAFE MIGRATIONS  —  CHEAT SHEET
-====================================================================================================
-RECORD = (NAME, TYPE, TTL, VALUE)           Wire: NAME | TYPE 2B | CLASS 2B | TTL 4B | RDLENGTH 2B | RDATA
-  A / AAAA : name -> IPv4 / IPv6             CNAME : alias, NEVER at zone apex or beside other records
-  MX       : "10 mail.example.com." low=first   TXT : SPF / DKIM / DMARC / ownership tokens
-  NS / SOA : delegation / zone metadata + negative-cache MINIMUM      ALIAS/ANAME : provider apex flattening
-
-TTL MATH
-  Stale window after change     : max = T_old,  mean = T_old / 2   (there is NO "propagation", only cache expiry)
-  Safe cutover window           : T_new   (after waiting >= T_old)   Fraction moved at t = min(1, t / T_new)
-  Cache hit ratio (1 resolver)  : h = 1 - 1/(lambda * T)             Authoritative QPS ~ R / T
-  Negative cache (RFC 2308)     : NXDOMAIN lives min(SOA TTL, SOA MINIMUM)   (typ. 300-900 s)
-  Typical TTLs                  : failover 30-60 s | migration 300 s | steady web 3,600 s | NS 86,400+ s
-
-SAFE MIGRATION (5 STEPS)
-  1 Lower TTL (86,400 -> 300)  2 WAIT >= old TTL  3 Switch record, BOTH origins live
-  4 Watch OLD origin logs -> 0  5 Raise TTL (-> 3,600), then decommission.   Rollback = T_new.
-
-OBSERVABILITY
-  Authoritative logs = misses only  | Truth = old-origin traffic | Check: dig @ns1.provider.net vs @8.8.8.8
-  Exit criterion: old-origin RPS ~ 0 for >= one full old TTL.
-
-ANTI-PATTERNS
-  X lower TTL + change IP same minute   X kill old server early        X typo under long TTL
-  X probe a name before creating it     X CNAME at apex                X assume 48 h "propagation"
-  X TTL = 1 s everywhere                X trust authoritative-only view of a migration
-====================================================================================================
-```
+> [!cheatsheet] DNS Records, TTL & Safe Migrations — Master Cheat Sheet
+> ### 1. Record Types `(NAME, TYPE, TTL, VALUE)`
+> - **`A` / `AAAA`:** Name -> IPv4 / IPv6 address.
+> - **`CNAME`:** Alias to another name; **never** at zone apex (`example.com`) or alongside other records. Use `ALIAS`/`ANAME` at apex.
+> - **`MX` / `TXT`:** Mail routing (`10 mail.example.com.`, lowest priority first) / SPF, DKIM, DMARC, verification tokens.
+> - **`NS` / `SOA`:** Zone delegation / zone metadata + negative-cache `MINIMUM` timer.
+>
+> ### 2. TTL & Cache Math
+> - **Stale window:** `max = T_old`, `mean = T_old / 2` (no "propagation", only cache expiry).
+> - **Authoritative load:** $\text{QPS} \approx R / T$ for $R$ active resolvers; cache hit ratio $h = 1 - 1/(\lambda T)$.
+> - **Negative cache (RFC 2308):** `NXDOMAIN` lives `min(SOA TTL, SOA MINIMUM)` (keep at `60–300 s`).
+> - **Typical TTLs:** Failover `30–60 s` · Migration `300 s` · Steady web `3,600 s` · `NS` `86,400+ s`.
+>
+> ### 3. Zero-Downtime 5-Step Migration
+> 1. **Lower TTL** (`86,400 -> 300`) days ahead.
+> 2. **Wait $\ge T_{\text{old}}$** so all caches hold the short TTL.
+> 3. **Switch record** while **both** old and new origins stay live.
+> 4. **Drain old origin** until RPS $\approx 0$ (keep up for TTL-ignoring clients).
+> 5. **Raise TTL** (`-> 3,600`) and decommission the old origin.
+>
+> ### 4. Pre-Flight & Cutover Checklist
+> - [ ] Lower `TTL` at least one full `T_old` before the cutover window
+> - [ ] Never place a `CNAME` at the zone apex (preserve `NS`, `SOA`, `MX`, `TXT`)
+> - [ ] Create DNS records before launching CI readiness probes to avoid `NXDOMAIN` poisoning
+> - [ ] Verify truth with `dig @ns1.provider.net` vs. public caches (`dig @8.8.8.8`) and monitor old-origin logs
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every picture, the migration checklist and the interview answers: [SD-N-016.pdf](https://backendroadmap.com/notes/system-design/SD-N-016.pdf).
+Download these notes as a printable PDF, with every picture, the migration checklist and the interview answers: [SD-N-016.pdf](/notes/system-design/SD-N-016.pdf).
 
 ---
 

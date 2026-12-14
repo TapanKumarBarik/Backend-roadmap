@@ -1,0 +1,213 @@
+{
+  "title": "TCP Part 1: Sequence Numbers and ACKs",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/08-tcp-sequence-numbers-and-acks/README.md",
+  "description": "TCP byte-stream sequencing, cumulative and duplicate ACKs, fast retransmit vs RTO exponential backoff, PAWS, Mathis loss ceiling, and kernel vs application ACKs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the sequence number (seq) in a TCP segment header represent?",
+      "options": [
+        { "id": "a", "text": "The byte number of the segment's first payload byte in the stream" },
+        { "id": "b", "text": "The sequential packet index (1, 2, 3...) regardless of payload size" },
+        { "id": "c", "text": "The total number of segments sent so far in the connection" },
+        { "id": "d", "text": "The last byte number already processed by the receiving application" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP numbers every byte, not every segment. A 1,000-byte segment starting at byte 1001 carries seq=1001."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A receiver sends ACK 5001. What does this prove?",
+      "options": [
+        { "id": "a", "text": "Every byte up through 5000 arrived contiguously at the receiver's kernel, and byte 5001 is expected next" },
+        { "id": "b", "text": "Only byte 5001 was received; earlier bytes may still be missing" },
+        { "id": "c", "text": "The receiving application has called fsync() on bytes 1..5000" },
+        { "id": "d", "text": "Exactly 5,001 packets were delivered" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP ACKs are cumulative and name the next expected byte in the stream."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You send 5 segments of 1,000 bytes each (seq 1, 1001, 2001, 3001, 4001). Segment seq 1001 is lost, while the others arrive. What does the receiver send when seq 2001, 3001, and 4001 arrive?",
+      "options": [
+        { "id": "a", "text": "Three duplicate ACK 1001 replies" },
+        { "id": "b", "text": "ACK 3001, ACK 4001, and ACK 5001" },
+        { "id": "c", "text": "A TCP RST packet" },
+        { "id": "d", "text": "Nothing at all until seq 1001 arrives" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because ACKs are cumulative, the receiver keeps requesting byte 1001 (the start of the gap) on each out-of-order segment."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many duplicate ACKs trigger TCP fast retransmit?",
+      "options": [
+        { "id": "a", "text": "3 duplicate ACKs" },
+        { "id": "b", "text": "1 duplicate ACK" },
+        { "id": "c", "text": "10 duplicate ACKs" },
+        { "id": "d", "text": "Duplicate ACKs never trigger retransmission; only RTO does" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per RFC 5681, 3 duplicate ACKs (4 identical ACKs total) distinguish packet loss from mild 1-2 packet reordering and trigger fast retransmit in ~1 RTT."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When does TCP have to rely on the slower RTO timer instead of fast retransmit?",
+      "options": [
+        { "id": "a", "text": "When the lost segment is at the tail of a burst and fewer than 3 segments follow it" },
+        { "id": "b", "text": "Whenever SACK is enabled on both hosts" },
+        { "id": "c", "text": "Only when sequence numbers wrap past 2^32" },
+        { "id": "d", "text": "Whenever RTT is below 10 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fast retransmit requires at least 3 subsequent segments to generate 3 duplicate ACKs. Tail loss has no following traffic, forcing TLP or RTO."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the minimum Retransmission Timeout (RTO) floor on Linux, and what happens if the retransmitted packet is lost again?",
+      "options": [
+        { "id": "a", "text": "200 ms floor; RTO doubles on each consecutive timeout (exponential backoff)" },
+        { "id": "b", "text": "1 ms floor; RTO stays constant for every retry" },
+        { "id": "c", "text": "5 s floor; RTO halves on each retry" },
+        { "id": "d", "text": "10 ms floor; Linux gives up after 2 retries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linux enforces a 200 ms minimum RTO and doubles it on consecutive timeouts (0.2s, 0.4s, 0.8s...) up to a 120s cap (~15 retries / ~924s)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Receiving a TCP ACK for a database COMMIT statement guarantees the database server has persisted the transaction to disk with fsync().",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The remote OS kernel sends the TCP ACK upon buffering bytes in kernel memory. If the DB process crashes before read() and fsync(), the commit is lost."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does a 10 Gbps TCP connection require TCP Timestamps (PAWS) to prevent data corruption?",
+      "options": [
+        { "id": "a", "text": "The 32-bit sequence space wraps in ~3.4 seconds at 10 Gbps, so old delayed packets could match current sequence numbers" },
+        { "id": "b", "text": "10 Gbps NICs drop the 32-bit seq header field" },
+        { "id": "c", "text": "TCP Timestamps double the maximum segment size to 3,000 bytes" },
+        { "id": "d", "text": "PAWS disables cumulative ACKs on high-speed links" }
+      ],
+      "answer": ["a"],
+      "explanation": "2^32 bytes (4 GB) at 1.25 GB/s wraps in 3.4 seconds, well within packet lifetime; PAWS uses timestamps to reject stale wrapped segments."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "According to the Mathis model, what caps a single Reno-style TCP flow at ~2.85 Mbps on a 50 ms RTT link with 1% packet loss, even on a 10 Gbps pipe?",
+      "options": [
+        { "id": "a", "text": "Loss-based congestion control repeatedly halves the congestion window before it can grow" },
+        { "id": "b", "text": "Ethernet frames shrink to 64 bytes under 1% loss" },
+        { "id": "c", "text": "DNS re-queries on every lost TCP segment" },
+        { "id": "d", "text": "The 16-bit port field caps throughput at 3 Mbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "BW <= (MSS/RTT) * 1.22 / sqrt(p). At 1% loss and 50 ms RTT, frequent window halving prevents the sender from filling the pipe."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does SACK (Selective Acknowledgement) add on top of standard cumulative ACKs?",
+      "options": [
+        { "id": "a", "text": "Exact byte ranges received above a gap so the sender only retransmits the missing segment(s)" },
+        { "id": "b", "text": "Application-level fsync confirmation" },
+        { "id": "c", "text": "Zero-RTT connection establishment" },
+        { "id": "d", "text": "Automatic encryption of sequence numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "SACK reports contiguous blocks received past a hole, preventing unnecessary retransmission of already-received out-of-order segments."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When seq 1001 was lost and seq 2001, 3001, 4001 were buffered out of order, what does the receiver's ACK jump to once retransmitted seq 1001 arrives?",
+      "options": [
+        { "id": "a", "text": "ACK 5001" },
+        { "id": "b", "text": "ACK 2001" },
+        { "id": "c", "text": "ACK 1002" },
+        { "id": "d", "text": "ACK 4001" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once 1001-2000 arrives, bytes 1-5000 are contiguous in the receive buffer, so the cumulative ACK jumps straight to 5001."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which tool shows per-socket live RTT, RTO, retransmits, and unacknowledged segment counts on Linux?",
+      "options": [
+        { "id": "a", "text": "ss -ti" },
+        { "id": "b", "text": "dig +short" },
+        { "id": "c", "text": "chmod +x" },
+        { "id": "d", "text": "lsblk" }
+      ],
+      "answer": ["a"],
+      "explanation": "ss -ti prints internal TCP socket info including rtt, rto, retrans, and unacked."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does reusing persistent HTTP connections improve packet-loss recovery compared to short one-request connections?",
+      "options": [
+        { "id": "a", "text": "Subsequent requests keep traffic flowing behind a lost packet, enabling 1-RTT fast retransmit instead of 200+ ms RTO" },
+        { "id": "b", "text": "Persistent connections disable sequence numbers" },
+        { "id": "c", "text": "Persistent connections bypass router queues" },
+        { "id": "d", "text": "Short connections have a 5-second minimum RTO" }
+      ],
+      "answer": ["a"],
+      "explanation": "More segments in flight behind a loss allow 3 duplicate ACKs to trigger fast retransmit rather than stalling on tail-loss RTO."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which congestion control algorithm measures bottleneck bandwidth and minimum RTT rather than treating every packet loss as congestion?",
+      "options": [
+        { "id": "a", "text": "BBR" },
+        { "id": "b", "text": "TCP Tahoe" },
+        { "id": "c", "text": "ARP" },
+        { "id": "d", "text": "SYN cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "BBR is model-based and far less sensitive to random non-congestion packet loss (such as Wi-Fi or long WAN links) than Reno/CUBIC."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Receiving 1 or 2 duplicate ACKs on the wire always means a packet was permanently lost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "1-2 duplicate ACKs commonly happen from mild packet reordering across paths; TCP waits for 3 duplicate ACKs (or DSACK checks) before assuming loss."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an application client retries a timed-out POST /payments request because TCP never got an ACK, what must the server enforce to avoid double-charging?",
+      "options": [
+        { "id": "a", "text": "Idempotency keys at the application layer" },
+        { "id": "b", "text": "Disabling TCP retransmissions" },
+        { "id": "c", "text": "Setting RTO to 10 seconds" },
+        { "id": "d", "text": "Using relative sequence numbers in Wireshark" }
+      ],
+      "answer": ["a"],
+      "explanation": "The server may have already processed and committed the original request even if the response or ACK was lost; idempotency keys make retries safe."
+    }
+  ]
+}

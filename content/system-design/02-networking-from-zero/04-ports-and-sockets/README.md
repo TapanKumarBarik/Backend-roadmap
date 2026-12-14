@@ -1,14 +1,32 @@
 # Lesson 04: Ports and Sockets: Which App Gets the Packet
 
-> **Prerequisites:** [Lesson 03: IP Addresses](../03-ip-addresses/README.md) ([Track Overview](../README.md)).  
-> **Estimated Reading Time:** 31 minutes  
-> **Target Audience:** Developers understanding how multiple apps share one machine's IP and backend engineers diagnosing `EADDRINUSE`, ephemeral port exhaustion, `TIME_WAIT` storms, and socket/4-tuple limits in high-concurrency proxies.  
-> **Free PDF Notes:** [Download SD-N-004.pdf](https://backendroadmap.com/notes/system-design/SD-N-004.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 4 of 30** · Prerequisites: [Lesson 03: IP Addresses](../03-ip-addresses/README.md) ([Track Overview](../README.md))
 
-> [!NOTE]
-> **In one line:** the IP address gets a packet to the device, and the port, a 16-bit number from 0 to 65,535, gets it to one app on that device; servers listen on well-known ports such as 443, clients are lent a random high port, and a connection is a pair of sockets: four values that make it unique.
+> [!sixty]
+> 1. **IP addresses reach the device; 16-bit ports (`0–65,535`) reach the app.** A **socket** is `IP + port`, and TCP and UDP maintain completely separate port namespaces (TCP/53 ≠ UDP/53).
+> 2. **Every connection is uniquely keyed by a 4-tuple.** `(client IP, client port, server IP, server port)` lets a single server listening on `:443` serve millions of clients without running out of server ports.
+> 3. **Servers bind well-known/registered ports; clients borrow ephemeral ports.** Linux defaults to `32,768–60,999` (`28,232` ports) for outbound connections.
+> 4. **Opening a new TCP connection per request exhausts ephemeral ports.** Because closed sockets linger in `TIME_WAIT` (~60 s), `28,232 / 60 ≈ 470` new connections/sec to one Redis or DB endpoint triggers `EADDRNOTAVAIL`.
+> 5. **Diagnose socket errors by their exact errno.** `EADDRINUSE` means duplicate listener, `EADDRNOTAVAIL` means ephemeral exhaustion, `ECONNREFUSED` means reachable host with RST, and `ETIMEDOUT` means silent drop.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-004.pdf](/notes/system-design/SD-N-004.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Understanding ports, sockets, and 4-tuples demystifies both how one web server handles millions of users and why proxies suddenly fail with `EADDRNOTAVAIL`.
+
+After this lecture you will be able to:
+- Distinguish a **port**, a **socket** (`IP + port`), and a **4-tuple connection**, and explain why one `:443` listener scales to millions of clients.
+- Categorize well-known (`0–1023`), registered (`1024–49151`), and ephemeral (`32768–60999` Linux / `49152–65535` IANA) port ranges.
+- Calculate ephemeral port exhaustion ceilings (`ports / TIME_WAIT`) and prevent them with connection pooling.
+- Interpret `EADDRINUSE`, `EADDRNOTAVAIL`, `EACCES`, `ECONNREFUSED`, and `ETIMEDOUT` using `ss` and `sockstat`.
+
+> [!key]
+> An IP delivers packets to a host and a 16-bit port delivers them to a process; connections are keyed by the 4-tuple `(src_ip, src_port, dst_ip, dst_port)`, so servers scale on one listening port while outbound proxies must pool connections to avoid `TIME_WAIT` ephemeral port exhaustion.
+
+> [!NOTE]
 > **The Golden Rule of Ports & Sockets:** An **IP address** delivers packets to the right **device**, while a **16-bit port (`0–65,535`)** delivers them to the exact **application** inside it. Every active TCP connection is uniquely identified by a **4-tuple**—`(source IP, source port, destination IP, destination port)`—which lets one web server listening on port `443` handle millions of simultaneous users without collisions, **as long as outbound proxy hosts don't burn through their finite ephemeral port pool!**
 
 ---
@@ -173,6 +191,12 @@ The real caps are resource budgets:
 | **node_exporter** (`node_sockstat_TCP_tw`, `node_sockstat_TCP_inuse`) | Time series of `TIME_WAIT` and in-use sockets | Per-destination breakdown; needs eBPF (`tcplife`, `tcpconnect`) or `conntrack -L` for that. |
 
 **What to alert on:** (1) `TIME_WAIT` count ÷ ephemeral port range > `50%`, (2) rate of new outbound connects per destination vs. $R_{\max}$, (3) FD usage ÷ `ulimit -n` > `70%`, (4) listener `Recv-Q` (accept-queue depth) from `ss -ltn`. All four are *leading* indicators; the application error is a *lagging* one.
+
+> [!model]
+> Think of an IP address as an **office building's street address** and a port as the **internal suite number**: `nginx` sits in Suite `:443`, PostgreSQL sits in Suite `:5432`, and each visitor gets a temporary return-badge number (ephemeral port) so the mailroom never mixes up replies.
+
+> [!pitfall]
+> **Watching only the destination's CPU during ephemeral port exhaustion.** When a proxy hits `EADDRNOTAVAIL` against Redis, failed `connect()` calls never leave the proxy's kernel—so Redis looks calm at 4% CPU while checkout fails 100%. Always check `TIME_WAIT` and `ss -s` on the **client/proxy**.
 
 ---
 
@@ -627,52 +651,87 @@ Therefore "refused" means *host reachable, nobody listening (or a REJECT rule)*,
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **If a web server only listens on port `443`, how can 50,000 users connect to it at the same time?**  
+> Each TCP connection is uniquely identified by a **4-tuple**: `(client IP, client port, server IP, server port)`. Because every client has a different client IP and/or ephemeral source port, all 50,000 connections share the exact same `(server IP, 443)` without colliding. The real server-side limits are file descriptors (`ulimit -n`), RAM per socket, and CPU—not port numbers.
+
+> [!interview]
+> **Why does a reverse proxy calling Redis without connection pooling crash at ~470 requests/sec even though Redis CPU is 4%?**  
+> Every short-lived outbound TCP connection borrows one ephemeral port on the proxy (`32,768–60,999` = `28,232` ports on Linux) and holds it in `TIME_WAIT` for ~60 seconds after closing. At `28,232 / 60 ≈ 470` new connections/sec to one fixed `Redis_IP:6379`, the proxy runs out of ephemeral ports and throws `EADDRNOTAVAIL` before any packet reaches Redis. Fix it by enabling persistent **connection pooling**.
+
+> [!interview]
+> **What is the difference between `ECONNREFUSED` and `ETIMEDOUT` when debugging a service?**  
+> `ECONNREFUSED` means the packet reached the destination host and the OS kernel actively replied with a TCP `RST` because nothing is listening on that port (or a firewall used `REJECT`). `ETIMEDOUT` means total silence—packets were dropped by a firewall `DROP` rule, bad route, or dead host.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Ports and Sockets Quiz](/practice/quizzes/networking-ports-and-sockets/).
+
+<details>
+<summary><strong>1. What is the difference between a port, a socket, and a 4-tuple?</strong></summary>
+
+A **port** is a 16-bit number (`0–65,535`) identifying an app; a **socket** is one endpoint (`IP + port`); a **4-tuple** is a pair of sockets `(src_ip, src_port, dst_ip, dst_port)` uniquely identifying a live connection.
+</details>
+
+<details>
+<summary><strong>2. Can one process listen on TCP port 53 while another process listens on UDP port 53 on the same IP?</strong></summary>
+
+Yes. TCP and UDP have completely separate 16-bit port namespaces (`protocol + IP + port`).
+</details>
+
+<details>
+<summary><strong>3. On Linux with default ephemeral range `32,768–60,999` (`28,232` ports) and a `60 s` `TIME_WAIT`, what is the max sustained rate of new unpooled connections to one `IP:port`?</strong></summary>
+
+`28,232 / 60 ≈ 470` new connections per second before `EADDRNOTAVAIL` occurs.
+</details>
+
+<details>
+<summary><strong>4. Why does `bind()` fail with `EACCES` when a non-root user tries to listen on port 80 or 443 on Linux?</strong></summary>
+
+Ports `0–1,023` are privileged well-known system ports requiring root or `CAP_NET_BIND_SERVICE` (or fronting the app with a load balancer on `443` while the app listens on `8080`).
+</details>
+
+<details>
+<summary><strong>5. What is the quickest command on Linux to see which processes are listening on `127.0.0.1` vs. `0.0.0.0`?</strong></summary>
+
+`ss -ltnp` (shows listening TCP sockets, local bind address/port, and owning process).
+</details>
+
+<details>
+<summary><strong>6. What happens if a server's `ulimit -n` is left at `1,024` under high concurrency?</strong></summary>
+
+Every accepted socket consumes a file descriptor (FD), so the server hits `EMFILE` (too many open files) around ~1,000 connections—long before any port limit.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                        PORTS AND SOCKETS: WHICH APP GETS THE PACKET — CHEAT SHEET
-====================================================================================================
-THE MODEL
-  * IP address  -> finds the DEVICE.     Port -> finds the APP (16 bits: 0..65,535 = 2^16 = 65,536).
-  * Socket      = IP + port (ONE END).   Connection = PAIR of sockets = 4-TUPLE:
-                  (client IP, client port, server IP, server port)  [+ protocol TCP/UDP]
-  * Server LISTENs on a stable port; client is lent an EPHEMERAL port per conversation.
-  * TCP/53 and UDP/53 are DIFFERENT mailboxes (namespace = protocol + IP + port).
-
-PORT MAP
-  0..1,023        Well-known / system   (root or CAP_NET_BIND_SERVICE to bind on Linux)
-  1,024..49,151   Registered / user     (3000 dev, 3306 MySQL, 5432 PG, 6379 Redis, 8080 alt HTTP)
-  49,152..65,535  IANA ephemeral        (16,384 ports)  Windows/macOS default
-  32,768..60,999  LINUX default ephemeral (28,232 ports)  -> /proc/sys/net/ipv4/ip_local_port_range
-  Remember: 22 SSH | 25 SMTP | 53 DNS | 80 HTTP | 443 HTTPS(+HTTP/3 over UDP) 
-
-CAPACITY MATH
-  Ephemeral ceiling (ONE src IP -> ONE dst IP:port) = range size
-  Max new conn/s without pooling = ports / TIME_WAIT = 28,232 / 60 ~= 470 /s
-  Widened range 10,240..65,535   = 55,296 / 60 ~= 920 /s      Each extra source IP adds one full range
-  Server side: ports are NOT the limit -> FDs (ulimit -n), RAM per socket, CPU, accept queue
-  Distinct 4-tuples per listener = 2^32 (client IPs) x 2^16 (client ports) ~= 2.8 x 10^14
-
-OBSERVE
-  ss -ltnp                 who LISTENs where (check 127.0.0.1 vs 0.0.0.0 vs ::)
-  ss -s  | /proc/net/sockstat   totals: inuse / orphan / tw (TIME_WAIT) / alloc
-  ss -tan state time-wait | wc -l    count TIME_WAIT sockets
-  cat /proc/sys/net/ipv4/ip_local_port_range    ephemeral supply
-  node_exporter: node_sockstat_TCP_tw, node_sockstat_TCP_inuse, node_sockstat_TCP_alloc
-
-ERRORS -> MEANING
-  EADDRINUSE     second listener on same (proto, IP, port)   -> stop old / change port / SO_REUSEPORT
-  EADDRNOTAVAIL  ephemeral ports exhausted for that dst      -> POOL connections, widen range, add src IPs
-  EACCES         bind() on <1024 without privilege           -> CAP_NET_BIND_SERVICE or LB on 443
-  ECONNREFUSED   host answered RST: nobody listening / REJECT -> start app, check bind address
-  ETIMEDOUT      silence: DROP rule, bad route, host down     -> check SG/firewall, routing
-
-RULES OF THUMB
-  1. One port, one listener (unless SO_REUSEPORT).   2. Never one TCP connection per request.
-  3. Bind 127.0.0.1 for local-only, 0.0.0.0 only with a firewall.   4. Alert on TIME_WAIT %, not CPU.
-====================================================================================================
-```
+> [!cheatsheet] Ports & Sockets — Master Cheat Sheet
+> ### 1. Core Model & Port Ranges
+> - **Socket & 4-Tuple:** Socket = `IP + port`; Connection = `(client IP, client port, server IP, server port)` + protocol (`TCP/UDP`).
+> - **Well-Known (`0–1,023`):** `22` SSH, `25` SMTP, `53` DNS, `80` HTTP, `443` HTTPS (`CAP_NET_BIND_SERVICE` needed on Linux).
+> - **Registered (`1,024–49,151`):** `3306` MySQL, `5432` PostgreSQL, `6379` Redis, `8080` alt HTTP.
+> - **Ephemeral:** Linux default `32,768–60,999` (`28,232` ports); IANA/Windows/macOS `49,152–65,535` (`16,384` ports).
+>
+> ### 2. Capacity Math
+> - **Unpooled Outbound Ceiling (1 dst `IP:port`):** `28,232 / 60 s ≈ 470 new conn/s`.
+> - **Server Side:** Ports are not the limit—**FDs (`ulimit -n`)**, socket RAM, CPU, and accept queue (`Recv-Q`) are.
+>
+> ### 3. Socket Errors & Meaning
+> - **`EADDRINUSE`:** Second listener on same `(proto, IP, port)` → stop old process or use `SO_REUSEPORT`.
+> - **`EADDRNOTAVAIL`:** Ephemeral ports exhausted → **pool connections**, widen range, or add source IPs.
+> - **`EACCES`:** `bind()` `< 1024` without privilege → grant `CAP_NET_BIND_SERVICE` or listen on `8080` behind LB.
+> - **`ECONNREFUSED` vs. `ETIMEDOUT`:** Refused = host sent `RST` (nobody listening); Timed out = silent `DROP`/bad route.
+>
+> ### 4. Production Ops Checklist
+> - [ ] Use persistent **connection pools** for Redis, PostgreSQL, and HTTP upstreams
+> - [ ] Inspect listeners with `ss -ltnp` and alert when `TIME_WAIT / ephemeral_range > 50%`
+> - [ ] Raise `ulimit -n` above expected peak sockets and bind local-only daemons to `127.0.0.1`
 
 ---
 
@@ -710,7 +769,7 @@ RULES OF THUMB
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-N-004.pdf](https://backendroadmap.com/notes/system-design/SD-N-004.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-N-004.pdf](/notes/system-design/SD-N-004.pdf).
 
 ---
 

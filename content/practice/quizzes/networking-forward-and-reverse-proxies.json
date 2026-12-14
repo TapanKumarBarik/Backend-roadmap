@@ -1,0 +1,213 @@
+{
+  "title": "Forward and Reverse Proxies",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/27-forward-and-reverse-proxies/README.md",
+  "description": "Forward vs reverse proxies, HTTP CONNECT tunneling, L4 passthrough vs L7 termination, X-Forwarded-For resolution, hop-by-hop headers, and outlier detection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the fundamental distinction between a forward proxy and a reverse proxy?",
+      "options": [
+        { "id": "a", "text": "A forward proxy represents clients on outbound egress; a reverse proxy represents servers on inbound ingress" },
+        { "id": "b", "text": "Forward proxies only use UDP; reverse proxies only use TCP" },
+        { "id": "c", "text": "Forward proxies terminate TLS; reverse proxies cannot handle HTTPS" },
+        { "id": "d", "text": "Reverse proxies run inside the user's browser; forward proxies run inside PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direction and ownership define the proxy: forward proxies hide and govern clients going out, while reverse proxies shield and scale servers receiving traffic."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a browser send HTTPS traffic through a standard non-intercepting corporate forward proxy?",
+      "options": [
+        { "id": "a", "text": "It sends `CONNECT host:443`, gets `200 Connection Established`, and runs end-to-end TLS through the TCP tunnel" },
+        { "id": "b", "text": "It sends the user's TLS private key to the proxy in an HTTP GET header" },
+        { "id": "c", "text": "It downgrades HTTPS to plaintext HTTP/1.0" },
+        { "id": "d", "text": "It encodes the TLS handshake inside a DNS TXT query" }
+      ],
+      "answer": ["a"],
+      "explanation": "`HTTP CONNECT` asks the forward proxy to open a raw TCP pipe to the destination host:port so the browser can perform an end-to-end TLS handshake."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "An AWS Application Load Balancer (ALB) or API Gateway is a forward proxy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Load balancers and API gateways are operated by the service owner in front of origin servers, making them reverse proxies."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do production deployments place Nginx in front of synchronous app workers like Gunicorn or PHP-FPM?",
+      "options": [
+        { "id": "a", "text": "Nginx terminates TLS and buffers slow client uploads/downloads so app workers are only busy for milliseconds" },
+        { "id": "b", "text": "Gunicorn cannot parse JSON payloads" },
+        { "id": "c", "text": "Nginx compiles Python bytecode into machine code" },
+        { "id": "d", "text": "Nginx disables TCP congestion control" }
+      ],
+      "answer": ["a"],
+      "explanation": "A slow 20-second mobile upload would otherwise pin a precious app worker; Nginx absorbs the slow network I/O and hands off the complete request in ~1 ms."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When should you choose L4 TCP/SNI passthrough over L7 HTTP termination?",
+      "options": [
+        { "id": "a", "text": "When backend pods must terminate end-to-end TLS/mTLS themselves or you need raw TCP forwarding at minimal latency" },
+        { "id": "b", "text": "When you need to inspect HTTP cookies, run a WAF, and route by URL path" },
+        { "id": "c", "text": "When you need the proxy to compress JSON responses with Brotli" },
+        { "id": "d", "text": "When you need to inject `X-Forwarded-For` HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "L4 passthrough forwards encrypted TCP bytes using IP, port, and TLS SNI without decrypting HTTP, preserving end-to-end mTLS."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An attacker sends `X-Forwarded-For: 1.2.3.4` to bypass your IP rate limiter. How should your backend extract the real client IP?",
+      "options": [
+        { "id": "a", "text": "Walk `X-Forwarded-For` right-to-left from TCP `remote_addr`, skipping trusted proxy CIDRs, and pick the first untrusted IP" },
+        { "id": "b", "text": "Always trust `X-Forwarded-For[0]` (the leftmost IP)" },
+        { "id": "c", "text": "Block every request that contains an `X-Forwarded-For` header" },
+        { "id": "d", "text": "Use the `Host` header instead of an IP address" }
+      ],
+      "answer": ["a"],
+      "explanation": "The leftmost entries can be forged by the caller. Trusted proxies append the peer IP on the right, so walking right-to-left past known proxy CIDRs yields the true client IP."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which of the following is an RFC 9110 hop-by-hop header that proxies must NOT forward upstream?",
+      "options": [
+        { "id": "a", "text": "`Connection` (along with `Keep-Alive`, `TE`, `Transfer-Encoding`, `Upgrade`)" },
+        { "id": "b", "text": "`Authorization`" },
+        { "id": "c", "text": "`Content-Type`" },
+        { "id": "d", "text": "`User-Agent`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hop-by-hop headers apply only to a single TCP link between two adjacent nodes and must be stripped before forwarding."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does `Connection` header smuggling let an attacker strip an internal auth header like `X-Auth-User`?",
+      "options": [
+        { "id": "a", "text": "The attacker sends `Connection: X-Auth-User`, and a buggy proxy strips `Connection`-listed headers AFTER adding `X-Auth-User`" },
+        { "id": "b", "text": "The attacker sends `X-Forwarded-Proto: ftp`" },
+        { "id": "c", "text": "The attacker opens 7 SSE tabs over HTTP/1.1" },
+        { "id": "d", "text": "The attacker sets `Cache-Control: no-store`" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 9110 treats any header named inside `Connection` as hop-by-hop. Proxies must strip `Connection` and its named headers BEFORE injecting trusted internal headers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After placing an ALB in front of your app, every user hits an infinite `301 https://` redirect loop. What happened?",
+      "options": [
+        { "id": "a", "text": "TLS terminated at the ALB, so the backend sees plain HTTP and redirects unless it checks `X-Forwarded-Proto: https`" },
+        { "id": "b", "text": "The ALB is configured as a forward proxy" },
+        { "id": "c", "text": "DNS TTL expired during the TLS handshake" },
+        { "id": "d", "text": "The browser disabled HTTP/2" }
+      ],
+      "answer": ["a"],
+      "explanation": "When TLS terminates at the reverse proxy, backend requests arrive over HTTP; the app must check `X-Forwarded-Proto` (only from trusted proxy CIDRs) to know the client used HTTPS."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why isn't an active `GET /healthz` probe sufficient to protect users from unhealthy backend pods?",
+      "options": [
+        { "id": "a", "text": "`/healthz` can return `200 OK` during partial gray failures (e.g., DB pool dead on business routes) until real traffic fails" },
+        { "id": "b", "text": "`/healthz` only works over UDP" },
+        { "id": "c", "text": "Reverse proxies cannot call `/healthz` more than once per day" },
+        { "id": "d", "text": "`/healthz` disables TLS termination" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shallow active health checks miss gray failures; passive outlier detection watches live request errors (`5xx`, timeouts) and ejects failing pods immediately."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must passive outlier detection in Envoy or Nginx configure a `max_ejection_percent` cap (e.g., 30–50%)?",
+      "options": [
+        { "id": "a", "text": "To prevent a transient error spike or bad payload from ejecting 100% of upstream pods and causing a total outage" },
+        { "id": "b", "text": "To ensure at least 50% of requests bypass the WAF" },
+        { "id": "c", "text": "To limit `X-Forwarded-For` to 30 IP addresses" },
+        { "id": "d", "text": "To cap HTTP/2 `DATA` frames at 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without an ejection cap, a downstream dependency hiccup could cause the proxy to mark every single backend unhealthy simultaneously."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A corporate forward proxy can read the plaintext HTTP paths and cookies inside a standard `CONNECT` HTTPS tunnel without installing a corporate root CA on client devices.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without TLS interception (a corporate Root CA trusted by the laptop), the forward proxy only sees the destination host:port from `CONNECT` / SNI and forwards encrypted ciphertext."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Your security team requires backend services to call ONLY `api.stripe.com` and a package mirror. What architecture enforces this?",
+      "options": [
+        { "id": "a", "text": "Block direct internet egress in firewall/network rules and route all outbound traffic through an allowlisting forward/egress proxy" },
+        { "id": "b", "text": "Put an L7 reverse proxy in front of your inbound API" },
+        { "id": "c", "text": "Use a NAT gateway alone without domain filtering" },
+        { "id": "d", "text": "Disable `X-Forwarded-For` on inbound requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "A NAT gateway only masks source IPs; an outbound forward/egress proxy enforces domain allowlists (via `CONNECT`/SNI) while network rules block direct internet access."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "After putting a reverse proxy in front of your app, every log line records the proxy's private IP (`10.0.1.5`) as the client IP. Why?",
+      "options": [
+        { "id": "a", "text": "The app is logging TCP `remote_addr` instead of resolving the client IP from `X-Forwarded-For` / `Forwarded`" },
+        { "id": "b", "text": "The proxy is running in L4 passthrough mode with PROXY protocol" },
+        { "id": "c", "text": "The client browser hid its IP using `Connection: close`" },
+        { "id": "d", "text": "HTTP/2 removes all IP addresses from packets" }
+      ],
+      "answer": ["a"],
+      "explanation": "At the TCP layer, the backend only sees the reverse proxy's socket IP; it must parse `X-Forwarded-For` (trusting only known proxy CIDRs) to log the real client IP."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A WebSocket upgrade fails with `502` behind your reverse proxy. Which proxy misconfiguration is the most common cause?",
+      "options": [
+        { "id": "a", "text": "The proxy stripped `Upgrade` and `Connection: upgrade` as hop-by-hop headers without passing them on the WebSocket route" },
+        { "id": "b", "text": "The proxy enabled `X-Forwarded-Proto: https`" },
+        { "id": "c", "text": "The proxy used `max_ejection_percent: 50`" },
+        { "id": "d", "text": "The backend returned `200 OK` on `/healthz`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Upgrade` and `Connection` are hop-by-hop headers, so reverse proxies strip them by default unless explicitly configured to forward them for WebSocket routes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which HTTP/1.1 request format does a client send to a forward proxy for plain (non-TLS) HTTP?",
+      "options": [
+        { "id": "a", "text": "Absolute-form URI: `GET http://example.com/news HTTP/1.1`" },
+        { "id": "b", "text": "Origin-form URI: `GET /news HTTP/1.1` with no `Host` header" },
+        { "id": "c", "text": "`CONNECT /news HTTP/1.1`" },
+        { "id": "d", "text": "`UPGRADE http://example.com HTTP/2`" }
+      ],
+      "answer": ["a"],
+      "explanation": "When speaking plain HTTP to a forward proxy, clients send the full absolute URL (`GET http://example.com/news HTTP/1.1`) so the proxy knows which origin to contact."
+    }
+  ]
+}

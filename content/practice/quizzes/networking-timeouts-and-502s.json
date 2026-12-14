@@ -1,0 +1,213 @@
+{
+  "title": "Timeouts — Connect, Read, Deadlines and the Random 502",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/02-networking-from-zero/30-timeouts-and-502s/README.md",
+  "description": "Connect/TLS/TTFB/read timeouts, infinite default traps, relative deadline propagation, inward timeout ordering, 502/503/504 diagnostics, and retry budgets.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is calling Python `requests.get(url)` or Go's bare `&http.Client{}` without explicit timeouts dangerous in production?",
+      "options": [
+        { "id": "a", "text": "Both default to infinite timeouts (`None` / `0`), so one hung upstream permanently pins workers until the fleet freezes" },
+        { "id": "b", "text": "Both default to a 10 millisecond timeout and drop healthy requests" },
+        { "id": "c", "text": "Both disable TCP keep-alive automatically" },
+        { "id": "d", "text": "Both refuse to send HTTPS requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without explicit connect, read, and total deadline timers, a single half-open socket or stalled dependency exhausts all worker threads/goroutines."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On Linux, roughly how long does a TCP `connect()` take to fail on a silently dropped `SYN` packet if you omit an application connect timeout?",
+      "options": [
+        { "id": "a", "text": "~127 seconds (due to `net.ipv4.tcp_syn_retries = 6` exponential backoff)" },
+        { "id": "b", "text": "~1 second" },
+        { "id": "c", "text": "~50 milliseconds" },
+        { "id": "d", "text": "It fails instantaneously in 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linux retries `SYN` 6 times with exponential backoff (1+2+4+8+16+32+64 = 127s), so setting a 1–3s connect timeout is essential to fail fast on dead nodes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why isn't a socket read timeout enough on its own to protect your SLA?",
+      "options": [
+        { "id": "a", "text": "A read timeout only bounds the gap between consecutive bytes; a slow-drip server sending 1 byte every 4s never trips a 5s read timeout" },
+        { "id": "b", "text": "Read timeouts only apply to UDP packets" },
+        { "id": "c", "text": "Read timeouts disable DNS resolution" },
+        { "id": "d", "text": "Read timeouts only work on HTTP/3" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must pair per-read/TTFB timeouts with an overall request deadline to bound total wall-clock duration."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the exact distinction between `502 Bad Gateway`, `503 Service Unavailable`, and `504 Gateway Timeout`?",
+      "options": [
+        { "id": "a", "text": "`502`: broken/RST/truncated upstream answer; `503`: load shedding or no healthy backends; `504`: upstream accepted request but timed out before answering" },
+        { "id": "b", "text": "`502`: client syntax error; `503`: DNS expired; `504`: TLS certificate expired" },
+        { "id": "c", "text": "`502`: upstream timed out; `504`: keep-alive `RST` race" },
+        { "id": "d", "text": "All three mean the upstream process crashed with OOM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Knowing which status code fired separates connection/framing failures (`502`) from capacity shedding (`503`) and slow-upstream timeouts (`504`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should request timeouts be ordered across `Load Balancer -> App -> Database`?",
+      "options": [
+        { "id": "a", "text": "Shrink inward: `LB (60s) > App (55s) > DB (50s)` so the innermost layer fails first with a clean error" },
+        { "id": "b", "text": "Grow inward: `LB (10s) < App (30s) < DB (120s)`" },
+        { "id": "c", "text": "Set all layers to the exact same value (`60s`)" },
+        { "id": "d", "text": "Set DB `statement_timeout` to infinite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shrinking request timeouts inward ensures the innermost dependency times out cleanly while outer layers still have budget to log, fall back, or retry."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do you see random `502`s from an AWS ALB (`60s` idle timeout) during quiet nighttime traffic when origin CPU is 5%?",
+      "options": [
+        { "id": "a", "text": "The app's keep-alive timeout (e.g., Uvicorn `5s`) is shorter than the ALB's `60s` idle timeout, causing a `FIN`/`RST` keep-alive race" },
+        { "id": "b", "text": "The ALB is overloaded with nighttime traffic" },
+        { "id": "c", "text": "The database `statement_timeout` is too short" },
+        { "id": "d", "text": "DNS TTL expired" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raise the app server's keep-alive timeout above the LB idle timeout (e.g., `uvicorn --timeout-keep-alive 75`) so the LB always closes idle sockets first."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does end-to-end deadline propagation (`A -> B -> C`) prevent?",
+      "options": [
+        { "id": "a", "text": "Downstream services and SQL queries doing useless 'zombie' work long after the gateway already returned `504` to the user" },
+        { "id": "b", "text": "TCP `SYN` packets from using port 443" },
+        { "id": "c", "text": "Nginx from compressing JSON responses" },
+        { "id": "d", "text": "HTTP/2 from multiplexing streams" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing the remaining deadline down to every hop (and into SQL `statement_timeout`) lets downstream services fail fast when budget hits zero."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should deadline propagation headers carry *relative remaining milliseconds* (`Grpc-Timeout` / `X-Request-Deadline-Ms`) instead of an absolute UTC timestamp?",
+      "options": [
+        { "id": "a", "text": "Relative remaining time avoids clock-skew bugs when servers have 100–500 ms of NTP drift" },
+        { "id": "b", "text": "UTC timestamps cannot be represented in HTTP headers" },
+        { "id": "c", "text": "Relative milliseconds automatically double the user's SLA" },
+        { "id": "d", "text": "Absolute timestamps break TLS 1.3" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Server B's clock is 400 ms ahead of Server A's, an absolute deadline looks prematurely expired; subtracting a small transit margin from remaining ms avoids NTP drift."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "It is always safe to automatically retry a `POST /v1/payments` request that failed with `504 Gateway Timeout`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A `504` means the upstream received the request and may have already charged the card before timing out! Retry only idempotent operations (`GET` or `POST` with an `Idempotency-Key`)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a 3-hop microservice chain (`A -> B -> C`), if each hop retries 3 times on failure, how much load amplification hits `Service C` for one failing request?",
+      "options": [
+        { "id": "a", "text": "$4^3 = 64\\times$ load" },
+        { "id": "b", "text": "$3 \\times 3 = 9\\times$ load" },
+        { "id": "c", "text": "$1.3\\times$ load" },
+        { "id": "d", "text": "$3\\times$ load" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each hop sends `1 + 3 = 4` attempts, multiplying across 3 hops to `4 × 4 × 4 = 64×` traffic at the leaf—turning a minor slowdown into a full outage."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does a token-bucket retry budget (e.g., `<= 10%`) stop retry storms?",
+      "options": [
+        { "id": "a", "text": "Every normal request credits ~0.1 tokens and each retry spends 1.0 token, capping total retry traffic at ~10% even during a brownout" },
+        { "id": "b", "text": "It increases per-request timeouts by 10%" },
+        { "id": "c", "text": "It drops 10% of all healthy `200 OK` responses" },
+        { "id": "d", "text": "It forces every microservice hop to retry at least 10 times" }
+      ],
+      "answer": ["a"],
+      "explanation": "A retry budget lets isolated blips heal while preventing fleet-wide retry amplification from melting a struggling dependency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Nginx returns `502 Bad Gateway` while your backend app logs `200 OK` in 5 ms. Which of these is a classic non-crash cause?",
+      "options": [
+        { "id": "a", "text": "Response headers exceeded Nginx `proxy_buffer_size` (`upstream sent too big header`), or a keep-alive `FIN`/`RST` race occurred" },
+        { "id": "b", "text": "The backend ran out of disk space 5 days later" },
+        { "id": "c", "text": "The client's browser has 2 tabs open on HTTP/2" },
+        { "id": "d", "text": "The backend returned `Cache-Control: immutable`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Oversized `Set-Cookie` / auth headers overflowing `proxy_buffer_size` or keep-alive races cause Nginx to emit `502` even though the app thinks it sent `200 OK`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When `Service A` has a 2,000 ms SLA, spends 400 ms locally, and subtracts 25 ms for transit margin, what remaining budget should it send to `Service B`?",
+      "options": [
+        { "id": "a", "text": "1,575 ms" },
+        { "id": "b", "text": "2,000 ms" },
+        { "id": "c", "text": "400 ms" },
+        { "id": "d", "text": "2,425 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "`2000 - 400 - 25 = 1575 ms` remaining budget propagated downstream."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which timeout isolates a peer that accepts TCP `SYN-ACK` cleanly but stalls before finishing TLS or sending HTTP status headers—without killing legitimate slow 500 MB downloads?",
+      "options": [
+        { "id": "a", "text": "TLS handshake timeout + `ResponseHeaderTimeout` (TTFB timeout)" },
+        { "id": "b", "text": "TCP connect timeout only" },
+        { "id": "c", "text": "A 5-second total request timeout" },
+        { "id": "d", "text": "Disabling `SO_SNDBUF`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ResponseHeaderTimeout` (TTFB) bounds how long the server can think before sending headers, while letting a streaming body transfer continue."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "When a downstream service is returning `504 Gateway Timeout` due to overload, every microservice hop in the call chain should retry 3 times immediately without jitter.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Immediate synchronized retries across multiple hops amplify load exponentially on an already overloaded dependency. Retry at one layer only, with backoff + jitter, inside the deadline and retry budget."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the best way to correlate a proxy `502` with backend application logs when debugging intermittent gateway errors?",
+      "options": [
+        { "id": "a", "text": "Propagate a unique `X-Request-Id` from the proxy to the backend and compare proxy error logs (`upstream prematurely closed connection`, `too big header`) against app logs" },
+        { "id": "b", "text": "Restart all pods immediately without collecting logs" },
+        { "id": "c", "text": "Set `timeout=None` on all clients" },
+        { "id": "d", "text": "Lower app `keepAliveTimeout` to `1 second`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlating `X-Request-Id` across Nginx/Envoy error logs and app logs reveals whether the `502` came from a keep-alive race, header buffer overflow, or upstream crash."
+    }
+  ]
+}

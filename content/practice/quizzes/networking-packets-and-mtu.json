@@ -1,0 +1,213 @@
+{
+  "title": "Packets: Why Data Travels in Small Pieces & MTU",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/02-networking-from-zero/02-packets/README.md",
+  "description": "Packet anatomy, Ethernet 1,500-byte MTU vs. 1,460-byte MSS, out-of-order reassembly, Path MTU black holes, and MSS clamping.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two main parts of a network packet?",
+      "options": [
+        { "id": "a", "text": "A header (routing and sequence metadata) and a payload (the user data)" },
+        { "id": "b", "text": "A DNS record and a TLS certificate" },
+        { "id": "c", "text": "A socket file descriptor and a database connection pool" },
+        { "id": "d", "text": "A JSON schema and a compressed ZIP archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every packet pairs a delivery header (addresses, sequence numbers) with a payload slice of the application's data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the standard Ethernet and Wi-Fi Maximum Transmission Unit (MTU)?",
+      "options": [
+        { "id": "a", "text": "1,500 bytes" },
+        { "id": "b", "text": "65,535 bytes" },
+        { "id": "c", "text": "512 bytes" },
+        { "id": "d", "text": "9,000 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard Ethernet (RFC 894) and Wi-Fi links enforce a 1,500-byte MTU."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With a 1,500-byte MTU and minimum IPv4 (20 B) + TCP (20 B) headers, what is the maximum user payload (MSS) per packet?",
+      "options": [
+        { "id": "a", "text": "1,460 bytes" },
+        { "id": "b", "text": "1,500 bytes" },
+        { "id": "c", "text": "1,420 bytes" },
+        { "id": "d", "text": "1,540 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,500 B MTU minus 40 B of IPv4+TCP headers leaves 1,460 bytes of Maximum Segment Size (MSS) payload."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Approximately what percentage of a standard 1,500-byte IPv4+TCP packet is consumed by the 40-byte header?",
+      "options": [
+        { "id": "a", "text": "About 2.7%" },
+        { "id": "b", "text": "About 25%" },
+        { "id": "c", "text": "About 50%" },
+        { "id": "d", "text": "0.01%" }
+      ],
+      "answer": ["a"],
+      "explanation": "40 / 1,500 ≈ 0.0267 (2.67%), a tiny tax in exchange for independent routing and cheap loss recovery."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Roughly how many 1,460-byte-payload packets are needed to transfer a 3,000,000-byte (3 MB) photo?",
+      "options": [
+        { "id": "a", "text": "2,055 packets" },
+        { "id": "b", "text": "300 packets" },
+        { "id": "c", "text": "20,550 packets" },
+        { "id": "d", "text": "40 packets" }
+      ],
+      "answer": ["a"],
+      "explanation": "ceil(3,000,000 / 1,460) = 2,055 packets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If 1 bit flips and drops a single packet during a 3 MB transfer, how much data must be retransmitted?",
+      "options": [
+        { "id": "a", "text": "Only the 1,460 bytes of that lost packet (~0.05% of the file)" },
+        { "id": "b", "text": "The entire 3,000,000-byte file from byte 0" },
+        { "id": "c", "text": "Half of the file (1.5 MB)" },
+        { "id": "d", "text": "Only the 40-byte header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Packetization keeps loss recovery local to the dropped chunk—2,055x cheaper than resending the whole file."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On a shared 10 Mbit/s link, how long does one 1,500-byte (12,000-bit) packet occupy the wire?",
+      "options": [
+        { "id": "a", "text": "1.2 ms" },
+        { "id": "b", "text": "2.4 seconds" },
+        { "id": "c", "text": "120 ms" },
+        { "id": "d", "text": "15 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "12,000 bits / 10,000,000 bits/s = 0.0012 s = 1.2 ms, allowing interactive audio and pings to interleave fairly."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Because routers forward each packet independently, packets from the same transfer can arrive at the receiver out of order.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Multi-path routing can send consecutive packets down paths with different latencies, so receivers regularly see out-of-order arrivals."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Packets 1–6 arrive, packet 7 is dropped, and packets 8 and 9 arrive. What does the receiving TCP stack do?",
+      "options": [
+        { "id": "a", "text": "Buffers 8 and 9, delivers 1–6, and asks the sender to retransmit only packet 7" },
+        { "id": "b", "text": "Passes 1–6, 8, and 9 immediately to the app with a hole in the file" },
+        { "id": "c", "text": "Discards packets 1–9 and closes the connection" },
+        { "id": "d", "text": "Asks the sender to retransmit packets 1 through 9" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequence numbers let the receive buffer hold 8 and 9 until 7 is retransmitted, then hand a gap-free stream to the application."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do VPN and overlay tunnels (like WireGuard or GRE) reduce the effective payload size below 1,460 bytes?",
+      "options": [
+        { "id": "a", "text": "They wrap the original packet in extra outer headers while the underlying link still caps frames at 1,500 bytes" },
+        { "id": "b", "text": "They compress every packet to 512 bytes" },
+        { "id": "c", "text": "They double the TCP header from 20 bytes to 400 bytes" },
+        { "id": "d", "text": "They disable sequence numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Encapsulation adds 20–80 bytes of outer headers, so the inner packet must be smaller to fit within the physical 1,500-byte MTU."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What causes a 'Path MTU black hole' where small health checks pass over a VPN but large uploads hang silently?",
+      "options": [
+        { "id": "a", "text": "A firewall drops ICMP Type 3 Code 4 (Fragmentation Needed) packets, breaking Path MTU Discovery" },
+        { "id": "b", "text": "The server's hard drive is full" },
+        { "id": "c", "text": "DNS returns an IPv6 address instead of IPv4" },
+        { "id": "d", "text": "HTTP GET requests bypass TCP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without ICMP Fragmentation Needed messages reaching the sender, the sender keeps sending oversized packets that the tunnel router silently drops."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does MSS clamping on a VPN or border router prevent Path MTU black holes?",
+      "options": [
+        { "id": "a", "text": "It lowers the advertised TCP MSS in SYN packets (e.g., to 1,360 B) so large segments are never sent" },
+        { "id": "b", "text": "It increases the physical Ethernet MTU to 9,000 bytes on the public internet" },
+        { "id": "c", "text": "It disables TCP sequence numbers" },
+        { "id": "d", "text": "It forces all traffic onto port 80" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clamping MSS during the TCP handshake ensures neither side sends packets too big for the encapsulated tunnel path."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where are 9,000-byte Jumbo Frames typically used?",
+      "options": [
+        { "id": "a", "text": "Inside controlled private data-center networks (storage, distributed DBs, HPC)" },
+        { "id": "b", "text": "Across public residential Wi-Fi and cellular LTE links" },
+        { "id": "c", "text": "Only for DNS queries" },
+        { "id": "d", "text": "Only inside localhost 127.0.0.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jumbo frames cut CPU interrupts and header overhead inside private data centers, but public internet routers drop frames above 1,500 bytes."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Over IPv6, which has a 40-byte base IP header instead of IPv4's 20-byte header, the standard TCP MSS on a 1,500-byte MTU link is 1,440 bytes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "1,500 B MTU - 40 B IPv6 header - 20 B TCP header = 1,440 bytes of MSS payload."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Linux command lets you inspect the MTU configured on your network interfaces?",
+      "options": [
+        { "id": "a", "text": "ip link show" },
+        { "id": "b", "text": "ls -la /etc/mtu" },
+        { "id": "c", "text": "df -h" },
+        { "id": "d", "text": "chmod 1500 eth0" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ip link show` prints each interface's `mtu` (typically 1500 for Ethernet/Wi-Fi and 65536 for loopback `lo`)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why doesn't the receiving application code see out-of-order TCP packets?",
+      "options": [
+        { "id": "a", "text": "The OS kernel's TCP stack reorders buffered packets by sequence number before waking the application" },
+        { "id": "b", "text": "Routers always hold packets until all 2,055 arrive" },
+        { "id": "c", "text": "Every packet travels on the exact same physical fiber strand" },
+        { "id": "d", "text": "The application sorts JSON keys alphabetically" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP presents a monotonic, gap-free byte stream to user space by buffering and reordering segments inside the kernel."
+    }
+  ]
+}

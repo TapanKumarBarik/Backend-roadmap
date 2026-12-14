@@ -1,14 +1,32 @@
 # Lesson 03: IP Addresses: The Street Address of Every Device
 
-> **Prerequisites:** [Lesson 02: Packets](../02-packets/README.md) ([Track Overview](../README.md)).  
-> **Estimated Reading Time:** 22 minutes  
-> **Target Audience:** Developers learning addressing from first principles and backend engineers configuring VPC subnets, NAT gateways, localhost bindings, and avoiding IP conflicts or overlap bugs.  
-> **Free PDF Notes:** [Download SD-N-003.pdf](https://backendroadmap.com/notes/system-design/SD-N-003.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 3 of 30** · Prerequisites: [Lesson 02: Packets](../02-packets/README.md) ([Track Overview](../README.md))
 
-> [!NOTE]
-> **In one line:** An IP address is a device's address on a network, with a network part (which network, like the building) and a device part (which device, like the flat number); IPv4 is 32 bits, about 4.3 billion addresses, so homes use private addresses behind one public address, and DHCP keeps them unique.
+> [!sixty]
+> 1. **Every IP address splits into a network part and a host part.** Routers read the network prefix to reach your building/VPC, and then the host suffix to reach the exact machine inside.
+> 2. **IPv4 is 32 bits (~4.3 billion addresses) and ran out globally.** Each of the four octets is 1 byte (`0–255`), so `192.168.300.1` is invalid; IPv6 uses 128 bits (~$3.4 \times 10^{38}$ addresses) to eliminate exhaustion.
+> 3. **Homes and cloud VPCs reuse RFC 1918 private IPs behind NAT.** `10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16` are never routed on the public internet; your router translates them to a public IP via NAT.
+> 4. **DHCP prevents local IP conflicts.** Instead of hardcoding static IPs inside a pool, DHCP leases free addresses with expiration timers so two devices never claim the same IP.
+> 5. **Know `127.0.0.1` vs. `0.0.0.0` and plan non-overlapping VPC CIDRs.** `127.0.0.1` (localhost) stays inside your OS kernel, `0.0.0.0` binds all interfaces, and overlapping `10.0.0.0/16` VPCs cannot be peered later.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-003.pdf](/notes/system-design/SD-N-003.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Every packet needs a destination address that scales to billions of networks without every router memorizing every laptop on Earth.
+
+After this lecture you will be able to:
+- Separate the network prefix from the host identifier in an IP address and validate IPv4 octets (`0–255`).
+- Explain why IPv4 (`32 bits`) ran out, how RFC 1918 private ranges + NAT stretch it, and how IPv6 (`128 bits`) solves exhaustion.
+- Distinguish `127.0.0.1` (loopback) from `0.0.0.0` (wildcard bind) and `RFC 5737` documentation blocks.
+- Avoid IP address conflicts (via DHCP) and overlapping cloud VPC CIDR blocks (`10.0.0.0/16` peering traps).
+
+> [!key]
+> An IP address pairs a network prefix with a host identifier; because 32-bit IPv4 (~4.3B) ran out, private RFC 1918 networks reuse addresses behind NAT and DHCP while 128-bit IPv6 provides virtually unlimited global addressing.
+
+> [!NOTE]
 > **The Golden Rule of IP Addressing:** An **IP address** splits hierarchically into a **network prefix** (which building/VPC to route toward) and a **host identifier** (which device inside that building receives the packet). Because **IPv4 (`32 bits` ≈ `4.3 billion` addresses)** ran out globally, homes and cloud VPCs reuse **RFC 1918 private addresses** behind routers/NAT (`192.168.x.x`, `10.x.x.x`), while **IPv6 (`128 bits` ≈ $3.4 \times 10^{38}$ addresses)** eliminates exhaustion permanently.
 
 ---
@@ -131,6 +149,12 @@ $$N_{\text{total}} = 2^b$$
 | **`192.168.0.0/16`** | `192.168.0.0` -> `192.168.255.255` | `65,536` | Home Wi-Fi routers, small offices (`192.168.0.x`, `192.168.1.x`). |
 | **`127.0.0.0/8` (`127.0.0.1`)** | `127.0.0.0` -> `127.255.255.255` | `16,777,216` | **Localhost / loopback** — talks strictly inside the same OS kernel. |
 | **`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`** | Documentation Blocks (`RFC 5737`) | `256` each | Safe example public IPs for tutorials, tests, and docs (never routed globally). |
+
+> [!model]
+> Think of an IP address like a **street address + apartment number**: the postal hub only reads the city and building (`network part`) to deliver the letter to your apartment block, and the building concierge reads the flat number (`host part`) to drop it at your door.
+
+> [!pitfall]
+> **Spinning up every cloud VPC with `10.0.0.0/16` by default.** Private RFC 1918 addresses work fine in isolation, but if two teams both pick `10.0.0.0/16` and later need VPC peering or a shared VPN, routers cannot tell which `10.0.1.5` is which—forcing painful re-addressing migrations.
 
 ---
 
@@ -532,38 +556,88 @@ In standard **Unicast**, each IP address maps to exactly one physical network in
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does an IP address have a network part and a host part instead of just random unique IDs?**  
+> Hierarchical addressing keeps internet routing tables small. Backbone routers only track network prefixes (like a city/building) rather than billions of individual devices, then the local router delivers to the host part inside that subnet.
+
+> [!interview]
+> **How can millions of homes all use `192.168.1.5` at the same time without packets colliding?**  
+> `192.168.0.0/16` is an RFC 1918 private range that is never routed on the public internet. Your home router uses **NAT (Network Address Translation)** to rewrite outgoing private source IPs to your ISP's single public IP and tracks connections so replies return to the right local device.
+
+> [!interview]
+> **What is the difference between binding a server to `127.0.0.1` versus `0.0.0.0`?**  
+> `127.0.0.1` is the loopback interface—the server only accepts connections from the same machine, so external Docker containers or load balancers get `Connection refused`. `0.0.0.0` binds all available network interfaces (`loopback`, LAN/VPC NIC, Wi-Fi), allowing external traffic to reach the service.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question IP Addresses Quiz](/practice/quizzes/networking-ip-addresses/).
+
+<details>
+<summary><strong>1. Why is `192.168.300.1` not a valid IPv4 address?</strong></summary>
+
+Each of IPv4's four octets is 1 byte (`8 bits`), which can only represent integers from `0` to `255`.
+</details>
+
+<details>
+<summary><strong>2. How many total addresses exist in IPv4 (`32 bits`) vs. IPv6 (`128 bits`)?</strong></summary>
+
+IPv4 has $2^{32} \approx 4.29\text{ billion}$ addresses; IPv6 has $2^{128} \approx 3.4 \times 10^{38}$ addresses.
+</details>
+
+<details>
+<summary><strong>3. Which three IPv4 blocks are reserved for private networks under RFC 1918?</strong></summary>
+
+`10.0.0.0/8` (16.7M), `172.16.0.0/12` (1.04M), and `192.168.0.0/16` (65,536).
+</details>
+
+<details>
+<summary><strong>4. Why does a container listening on `127.0.0.1:8080` fail to respond to requests from another container or host?</strong></summary>
+
+`127.0.0.1` only accepts packets originating inside the same OS kernel/network namespace; the server must bind to `0.0.0.0:8080` (or the container's NIC IP) to accept external traffic.
+</details>
+
+<details>
+<summary><strong>5. How does DHCP prevent IP address conflicts on a LAN or cloud subnet?</strong></summary>
+
+DHCP maintains an authoritative lease table, lending free private IPs with finite expiration timers so two devices never claim the same address simultaneously.
+</details>
+
+<details>
+<summary><strong>6. What happens if two AWS/GCP VPCs both use `10.0.0.0/16` and you try to peer them privately?</strong></summary>
+
+The CIDR blocks overlap, creating ambiguous routes—routers cannot distinguish `10.0.1.5` in VPC A from `10.0.1.5` in VPC B, so peering fails or requires NAT workarounds.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                        IP ADDRESSES: THE STREET ADDRESS OF EVERY DEVICE — CHEAT SHEET
-====================================================================================================
-IP ADDRESS HIERARCHY
-  * Dual Structure : Network Part (locates building/LAN/VPC) + Host Part (locates device/flat).
-  * IPv4 Structure : 4 bytes = 32 bits. Dot-decimal notation (e.g. 192.168.1.5). Octets range 0–255.
-  * IPv4 Limit     : 2^32 = 4,294,967,296 addresses (~4.3B). Central pools exhausted since Feb 2011.
-  * IPv6 Solution  : 16 bytes = 128 bits. Hexadecimal notation (2^128 ≈ 3.4 x 10^38 addresses).
-
-PUBLIC VS. PRIVATE (RFC 1918)
-  * Public IP      : Globally unique, routable across the internet core. Assigned by ISPs / cloud vendors.
-  * Private IP     : Reused internally in millions of homes and VPCs; dropped by public internet routers.
-    - 10.0.0.0/8       : 16,777,216 addresses (Cloud VPCs, large enterprises, Kubernetes pods).
-    - 172.16.0.0/12    : 1,048,576 addresses (Docker bridge default: 172.17.0.0/16).
-    - 192.168.0.0/16   : 65,536 addresses (Home Wi-Fi routers, small branch offices).
-  * NAT Role       : Router translates multiple internal private IPs to 1 external public IP.
-
-SPECIAL ADDRESSES
-  * 127.0.0.1      : Loopback / localhost (127.0.0.0/8). Packets stay inside OS kernel; never hit NIC.
-  * 0.0.0.0        : Wildcard bind address. Server listens on ALL network interfaces simultaneously.
-  * RFC 5737       : 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 reserved safely for documentation.
-
-PRODUCTION HAZARDS & RULES
-  * Address Conflict: Two devices claiming the same IP on 1 LAN cause flapping and dropped connections.
-  * DHCP Remedy    : Leases free IPs from a managed pool with finite timers. Never hardcode static IPs inside pool.
-  * VPC Overlap Trap: Overlapping CIDRs (e.g. two 10.0.0.0/16 VPCs) cannot be peered privately; plan IPAM early.
-  * Anycast Bonus  : Multiple global CDN PoPs advertise 1 public IP via BGP; users route to the nearest PoP.
-====================================================================================================
-```
+> [!cheatsheet] IP Addresses — Master Cheat Sheet
+> ### 1. IP Address Hierarchy & Sizes
+> - **Dual Structure:** **Network part** (locates building/LAN/VPC) + **Host part** (locates device inside).
+> - **IPv4 (`32 bits`):** 4 octets (`0–255` each); $2^{32} \approx 4.29\text{ billion}$ addresses (globally exhausted).
+> - **IPv6 (`128 bits`):** 8 hex groups; $2^{128} \approx 3.4 \times 10^{38}$ addresses.
+>
+> ### 2. Public vs. Private (`RFC 1918`) & NAT
+> - **Public IP:** Globally unique and routable across the internet core.
+> - **`10.0.0.0/8`:** `16,777,216` private IPs (cloud VPCs, Kubernetes pods).
+> - **`172.16.0.0/12`:** `1,048,576` private IPs (Docker bridge default `172.17.0.0/16`).
+> - **`192.168.0.0/16`:** `65,536` private IPs (home Wi-Fi routers, small offices).
+> - **NAT:** Router rewrites multiple private LAN IPs onto 1 public IP and tracks return flows.
+>
+> ### 3. Special Addresses
+> - **`127.0.0.1` (`127.0.0.0/8`):** Loopback / localhost—stays inside the OS kernel, never hits NIC.
+> - **`0.0.0.0`:** Wildcard bind address—server listens on all interfaces simultaneously.
+> - **`RFC 5737`:** `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` reserved for safe docs/examples.
+>
+> ### 4. Production IPAM & Ops Checklist
+> - [ ] Let **DHCP** lease local IPs; never hardcode static IPs inside an active DHCP pool
+> - [ ] Plan non-overlapping **VPC CIDRs** early so private peering works without collisions
+> - [ ] Bind containerized services to `0.0.0.0`, not `127.0.0.1`, when external traffic must reach them
 
 ---
 
@@ -595,7 +669,7 @@ PRODUCTION HAZARDS & RULES
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-N-003.pdf](https://backendroadmap.com/notes/system-design/SD-N-003.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-N-003.pdf](/notes/system-design/SD-N-003.pdf).
 
 ---
 

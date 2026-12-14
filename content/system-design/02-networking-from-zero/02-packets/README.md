@@ -1,14 +1,32 @@
 # Lesson 02: Packets: Why Data Travels in Small Pieces
 
-> **Prerequisites:** [Lesson 01: What Is a Network?](../01-what-is-a-network/README.md) ([Track Overview](../README.md)).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Developers learning how bytes actually cross wires and engineers troubleshooting MTU black holes, packet loss, fragmentation bottlenecks, and out-of-order reassembly.  
-> **Free PDF Notes:** [Download SD-N-002.pdf](https://backendroadmap.com/notes/system-design/SD-N-002.pdf)
+<!-- hero: hld -->
+**Track 02: Networking from Zero · Lesson 2 of 30** · Prerequisites: [Lesson 01: What Is a Network?](../01-what-is-a-network/README.md) ([Track Overview](../README.md))
 
-> [!NOTE]
-> **In one line:** Data crosses the network in small packets, each a header (addresses and a number) plus a payload; the MTU, usually 1,500 bytes, sets the size, and the numbers let the receiver reassemble everything and ask again for just the missing piece.
+> [!sixty]
+> 1. **Networks slice every transfer into small packets.** Instead of sending a 3 MB photo as one unbroken blob, the stack cuts it into ~2,055 packets capped by the link's MTU.
+> 2. **Standard Ethernet MTU is 1,500 bytes, leaving 1,460 bytes of MSS payload.** A 20-byte IPv4 header + 20-byte TCP header takes 40 bytes (~2.7% overhead), leaving 1,460 bytes for your data.
+> 3. **Small packets keep error recovery cheap and links fair.** Dropping one packet resends 1,460 bytes instead of 3,000,000 bytes, and a 1,500-byte packet occupies a 10 Mbit/s link for 1.2 ms instead of 2.4 s.
+> 4. **Sequence numbers turn out-of-order arrivals into clean streams.** Routers can send packets along different paths; the receiver buffers out-of-order chunks and asks only for missing sequence numbers.
+> 5. **VPN/tunnel headers shrink effective MTU and can create black holes.** If firewalls block ICMP `Fragmentation Needed`, large packets drop silently while tiny health checks pass; fix with PMTUD or MSS clamping.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-N-002.pdf](/notes/system-design/SD-N-002.pdf) · [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
+
+## Roadmap
+
+Understanding packetization explains why small drops don't stall the whole internet—and why MTU mismatches silently freeze large uploads.
+
+After this lecture you will be able to:
+- Calculate packet counts, header overhead, and Maximum Segment Size (`MSS = MTU - 40 B` for IPv4+TCP).
+- Explain why packetization beats unsplit streams for both bit-error recovery and fair link sharing.
+- Trace how TCP sequence numbers and receive buffers reassemble out-of-order packets and request selective resends.
+- Diagnose Path MTU black holes across VPN or WireGuard tunnels and apply MSS clamping.
+
+> [!key]
+> Data crosses the internet in small, numbered packets capped by the 1,500-byte MTU (`1,460 B` payload + `40 B` IPv4/TCP headers), making loss recovery 2,055x cheaper, keeping shared links fair, and letting receivers reassemble out-of-order arrivals cleanly.
+
+> [!NOTE]
 > **The Golden Rule of Packets:** Networks never fire an entire file across the internet as one uninterrupted `3 MB` stream—they slice payloads into small, self-contained **packets** capped by the Ethernet **MTU (`1,500 bytes`)**, leaving **`1,460 bytes` of user payload** after a **`40-byte` IP + TCP header**. Small packets keep recovery cheap (`1` dropped piece costs `1,460 B` instead of `3,000,000 B`) and let millions of devices share links fairly without a single upload blocking everyone else.
 
 ---
@@ -99,6 +117,12 @@ $$\text{Max Payload (MSS)} = 1{,}500\text{ B MTU} - 20\text{ B IPv4 Header} - 20
 
 > [!NOTE]
 > **Why `10 Mbit/s` Shows Link Monopolization So Clearly:** Calculating serialization time ($\text{bits} \div \text{bit/s}$): one `1,500-byte` (`12,000-bit`) packet finishes in `12,000 ÷ 10,000,000 = 1.2 ms`, whereas one unchunked `3,000,000-byte` (`24,000,000-bit`) stream traps every other user's packets behind it for `2.4 full seconds`—and any glitch at second `2.3` destroys the entire transfer.
+
+> [!model]
+> Think of packetization like **shipping a 100-volume encyclopedia in numbered boxes**: if box #42 falls off a truck, the courier only reships box #42—and smaller boxes let other people's letters share the same delivery van without waiting hours behind one giant crate.
+
+> [!pitfall]
+> **Assuming `1,500 B` MTU works everywhere without checking tunnels.** VPNs, GRE, and WireGuard add extra outer headers (`20–80 B`). If an intermediate firewall drops ICMP `Fragmentation Needed` packets, Path MTU Discovery breaks: tiny `GET /health` checks pass while any `> 1,400 B` upload hangs forever.
 
 ---
 
@@ -589,35 +613,84 @@ No. Only the specific missing packet is resent; everything that previously arriv
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is standard Ethernet MTU 1,500 bytes, and how much user payload does a TCP/IPv4 packet carry?**  
+> Standard Ethernet frames cap the Layer-3 packet at **1,500 bytes** (MTU). Subtracting a minimum 20-byte IPv4 header and 20-byte TCP header (`40 B` total) leaves **1,460 bytes** of Maximum Segment Size (MSS) user payload—a ~2.7% header overhead.
+
+> [!interview]
+> **Why do routers deliver packets out of order, and how does the receiver fix it?**  
+> Each packet is routed independently across changing network paths, so packet #9 can arrive before packet #8. The receiver's TCP stack inspects sequence numbers, buffers out-of-order packets in memory, spots gaps, requests retransmission of only the missing packet, and delivers a contiguous byte stream to the application.
+
+> [!interview]
+> **Health checks (`GET /health`) succeed over a VPN, but `POST /upload` (> 2 KB) hangs forever. What is happening?**  
+> A **Path MTU black hole**. The VPN tunnel adds encapsulation headers that shrink the effective MTU below 1,500 bytes, and a firewall is dropping ICMP `Fragmentation Needed` (Type 3, Code 4) messages. Fix it by allowing ICMP PMTUD messages or enabling **MSS clamping** (e.g., 1,360 bytes) on the tunnel router.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Packets and MTU Quiz](/practice/quizzes/networking-packets-and-mtu/).
+
+<details>
+<summary><strong>1. On a standard 1,500-byte Ethernet MTU over IPv4 + TCP (no options), what is the Maximum Segment Size (MSS)?</strong></summary>
+
+`1,500 - 20 (IPv4) - 20 (TCP) = 1,460 bytes` of user payload.
+</details>
+
+<details>
+<summary><strong>2. Roughly how many packets does a 3,000,000-byte (3 MB) file take at 1,460 bytes of payload per packet?</strong></summary>
+
+`ceil(3,000,000 / 1,460) = 2,055` packets.
+</details>
+
+<details>
+<summary><strong>3. What happens on a 10 Mbit/s shared link if one user sends an unsplit 3 MB blob vs. 1,500-byte packets?</strong></summary>
+
+An unsplit 3 MB (`24,000,000`-bit) blob monopolizes the link for `2.4 seconds`, stalling everyone else's audio and pings; one `1,500 B` (`12,000`-bit) packet takes only `1.2 ms`.
+</details>
+
+<details>
+<summary><strong>4. If packet #7 of 2,055 is dropped in transit and packets #8 and #9 arrive first, what does the receiver do?</strong></summary>
+
+It buffers #8 and #9 in its TCP receive buffer, holds delivery to the application at #6, and requests retransmission of only packet #7.
+</details>
+
+<details>
+<summary><strong>5. Why do 9,000-byte Jumbo Frames work inside a private data center but fail on the public internet?</strong></summary>
+
+Every hop along the path must support 9,000-byte frames. Private SAN/database fabrics are controlled end-to-end, whereas public internet routers enforce the 1,500-byte MTU ceiling.
+</details>
+
+<details>
+<summary><strong>6. What is MSS clamping, and when do you configure it?</strong></summary>
+
+Configuring border/VPN routers to lower the TCP `MSS` option in `SYN` packets (e.g., to `1,360–1,380 B`) so encapsulated tunnel packets never exceed the underlying link MTU, preventing PMTUD black holes.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                        PACKETS: DATA IN SMALL PIECES — PRODUCTION CHEAT SHEET
-====================================================================================================
-CORE PACKET ANATOMY
-  * Packet            : Small independent unit of Layer-3 network transit. Header + Payload.
-  * Header (IPv4+TCP) : 40 bytes minimum (20 bytes IP + 20 bytes TCP). Carries addresses & sequence numbers.
-  * Standard MTU      : 1,500 bytes (Maximum Transmission Unit) on standard Ethernet & Wi-Fi.
-  * Maximum MSS       : MTU (1,500) - Headers (40) = 1,460 bytes of user payload per packet.
-  * Header Overhead   : 40 / 1,500 ≈ 2.67% (negligible tax for independent routing & recovery).
-
-THE TWO REASONS DATA TRAVELS IN PIECES
-  1. Cheap Recovery   : Losing 1 packet resends 1,460 bytes, not the whole 3,000,000 bytes (2,055x cheaper).
-  2. Fair Link Sharing: 1 packet @ 10 Mbps = 1.2ms; unsplit 3 MB = 2.4s monopolization of the wire.
-
-OUT-OF-ORDER ARRIVALS & REASSEMBLY
-  * Multi-Path Reality: Routers forward packets independently; packets arrive shuffled (e.g. 1,2,3,5,6,4).
-  * Receive Buffer    : OS TCP stack buffers out-of-order packets, detects gaps, requests selective resend.
-  * Safe App Delivery : Application handler receives monotonic, gap-free byte stream once missing piece lands.
-
-PRODUCTION HAZARDS & DEFENSES
-  * Path MTU Blackhole: VPN / encapsulation overlays add headers, shrinking MTU (e.g. 1,500 -> 1,420).
-  * ICMP Blocking Trap: Firewalls dropping ICMP Type 3 Code 4 (Frag-Needed) break PMTUD; sockets hang.
-  * MSS Clamping      : Configure border routers to clamp TCP MSS (e.g. 1,360 - 1,380 bytes) on tunnel hops.
-  * Jumbo Frames      : 9,000-byte MTU used inside private DC networks (storage/HPC); dropped on public internet.
-====================================================================================================
-```
+> [!cheatsheet] Packets & MTU — Master Cheat Sheet
+> ### 1. Core Packet Anatomy
+> - **Packet:** Header (`40 B` min: `20 B` IPv4 + `20 B` TCP) + Payload.
+> - **Standard MTU:** `1,500 bytes` on Ethernet and Wi-Fi.
+> - **Maximum MSS:** `1,500 - 40 = 1,460 bytes` of user payload (`~2.67%` header overhead).
+>
+> ### 2. Why Data Travels in Small Pieces
+> - **Cheap Recovery:** Losing 1 packet resends `1,460 B` instead of `3,000,000 B` (`2,055x` cheaper).
+> - **Fair Link Sharing:** `1` packet on `10 Mbps` = `1.2 ms`; unsplit `3 MB` = `2.4 s` monopolization.
+>
+> ### 3. Out-of-Order Arrivals & Reassembly
+> - **Multi-Path Routing:** Independent forwarding can deliver packets out of order (`1, 2, 3, 5, 6, 4`).
+> - **Receive Buffer:** OS TCP stack buffers out-of-order chunks, detects gaps, and requests selective resends.
+>
+> ### 4. Production Hazards & Checklist
+> - [ ] Allow **ICMP Type 3 Code 4** (`Fragmentation Needed`) so Path MTU Discovery works
+> - [ ] Enable **MSS clamping** (`1,360–1,380 B`) on VPN/overlay tunnel interfaces
+> - [ ] Keep **Jumbo Frames (`9,000 B`)** strictly inside private data-center fabrics, never on public WANs
 
 ---
 
@@ -647,7 +720,7 @@ PRODUCTION HAZARDS & DEFENSES
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-N-002.pdf](https://backendroadmap.com/notes/system-design/SD-N-002.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-N-002.pdf](/notes/system-design/SD-N-002.pdf).
 
 ---
 
