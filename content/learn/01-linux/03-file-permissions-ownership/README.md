@@ -13,22 +13,28 @@
 
 When a process initiates a filesystem system call (such as `open()`, `unlink()`, or `execve()`), the Linux kernel validates the process's **Effective User ID (EUID)** and **Effective Group IDs (EGID)** against the file's inode metadata.
 
+**Step 1: Syscall & DAC Priority Routing**
+
 ```mermaid
 flowchart TD
-    Proc["Running Process\n(e.g., EUID=1001 'app', EGID=1001 'app')"] --> Syscall["System Call\nopen('/etc/app/config.json', O_RDWR)"]
-    Syscall --> DAC{"Kernel DAC Check\nTarget Inode: -rw-r----- 1 root app"}
+    Syscall["Process (EUID=1001, EGID=1001)\nopen('/etc/app/config.json', O_RDWR)"] --> DAC{"DAC Check: -rw-r----- root:app"}
 
-    DAC -->|"Is EUID == Inode Owner (root)?"| UserCheck{"Check Owner Bits (rw-)"}
-    DAC -->|"Is EGID in Inode Group (app)?"| GroupCheck{"Check Group Bits (r--)"}
-    DAC -->|Neither Matches| OtherCheck{"Check Others Bits (---)"}
+    DAC -->|"1. EUID==root"| Owner["Owner (rw-)"]
+    DAC -->|"2. EGID in app"| Group["Group (r--)"]
+    DAC -->|"3. Neither"| Other["Others (---)"]
+```
 
-    UserCheck -->|Matches Request?| Allow["Permit Access (Syscall OK)"]
-    UserCheck -->|Does Not Match| Deny["EACCES: Permission Denied"]
+**Step 2: Permission Bit Evaluation**
 
-    GroupCheck -->|Requested Read?| Allow
-    GroupCheck -->|"Requested Write (O_RDWR)?"| Deny
+```mermaid
+flowchart LR
+    Owner["Owner Bits (rw-)"] -->|"Match"| Allow["Permit Access"]
+    Owner -->|"Mismatch"| Deny["EACCES: Denied"]
 
-    OtherCheck -->|"Bits are 0 (---)"| Deny
+    Group["Group Bits (r--)"] -->|"Read Only"| Allow
+    Group -->|"Write (O_RDWR)"| Deny
+
+    Other["Others Bits (---)"] -->|"Bits 0"| Deny
 ```
 
 ### The Inode Evaluation Rule
@@ -84,19 +90,16 @@ The permissions `r`, `w`, and `x` have fundamentally different meanings dependin
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Remote Malicious Actor
-    participant Nginx as Web App Container (UID 1000)
-    participant Shared as Shared Docker Volume (/var/app/data)
-    participant DB as Postgres Container (UID 999)
+    participant App as Attacker / Web App (UID 1000)
+    participant Shared as Shared Volume (chmod 777)
+    participant DB as Postgres (UID 999)
 
-    Note over Nginx,DB: Dev ran "chmod -R 777" on volume to solve permission error!
-    Attacker->>Nginx: Exploit Web File-Upload Vulnerability
-    Nginx->>Shared: Write malicious shared object library (libtamper.so)
-    Note over Shared: Volume is world-writable (777)!
-    Attacker->>Nginx: Overwrite DB configuration file in shared volume
-    DB->>Shared: Read modified config / credentials
-    Note over DB: Postgres starts with attacker-controlled auth parameters!
-    Attacker->>DB: Connect directly to DB as superuser and exfiltrate customer PII
+    Note over App,DB: Dev ran "chmod -R 777" on shared volume
+    App->>Shared: Exploit upload & write libtamper.so
+    App->>Shared: Overwrite DB config / credentials
+    DB->>Shared: Read attacker-modified config
+    Note over DB: Postgres starts with attacker auth!
+    App->>DB: Connect as superuser & exfiltrate PII
 ```
 
 ### The Incident

@@ -17,14 +17,22 @@ When Process A `fork()`s Process B, Process B **inherits a copy** of Process A's
 
 ### Shell Startup Resolution Tree (Why `~/.bashrc` Often Doesn't Run)
 
+**Step 1: Login Shell Startup (`ssh` / `su -`)**
+
 ```mermaid
 flowchart TD
-    START["Shell Process Starts"] --> LOGIN{"Login Shell?\n(SSH interactive / su -)"}
+    START["Shell Process Starts"] --> LOGIN{"Login Shell?"}
     LOGIN -->|Yes| PROF["Reads /etc/profile -> ~/.bash_profile or ~/.profile"]
-    PROF -->|"Usually sources"| RC["~/.bashrc"]
-    LOGIN -->|No| INTER{"Interactive Non-Login?\n(New terminal tab)"}
-    INTER -->|Yes| RC
-    INTER -->|No| NON["Non-Interactive\n(cron / systemd / ssh host cmd)\nSKIPS ~/.bashrc & ~/.profile!"]
+    PROF -->|Usually sources| RC["~/.bashrc"]
+    LOGIN -->|No| NEXT["Check Interactive Flag (Step 2)"]
+```
+
+**Step 2: Non-Login & Non-Interactive Shells**
+
+```mermaid
+flowchart TD
+    INTER{"Interactive Non-Login?\n(New terminal tab)"} -->|Yes| RC["~/.bashrc"]
+    INTER -->|No| NON["Non-Interactive (cron / systemd / ssh cmd)\nSKIPS ~/.bashrc & ~/.profile"]
 ```
 
 > [!WARNING]
@@ -53,20 +61,31 @@ flowchart TD
 
 ## 2. Production War Story: The Dropped-Wi-Fi Database Migration Outage
 
+**Step 1: Interactive SSH Session Starts Migration**
+
 ```mermaid
 sequenceDiagram
-    actor Eng as Engineer (Laptop SSH)
-    participant SSHD as sshd (Remote Host)
+    actor Eng as Engineer (Laptop)
+    participant SSHD as sshd (Remote)
     participant Bash as Login Bash (PID 810)
-    participant Mig as alembic upgrade head (PID 845)
 
     Eng->>SSHD: ssh prod-db-01
-    SSHD->>Bash: Spawns PTY + Bash
-    Bash->>Mig: Runs 45-min schema migration
-    Note over Eng,SSHD: At minute 28, hotel Wi-Fi drops for 10 seconds!
-    SSHD->>Bash: TCP keepalive timeout -> sends SIGHUP to session leader!
-    Bash->>Mig: Kernel forwards SIGHUP to foreground process group
-    Mig-->>DB: Migration killed mid-DDL! Locks & partial state left behind!
+    SSHD->>Bash: Spawns PTY + Login Bash
+    Bash->>Bash: Runs 45-min alembic upgrade head (PID 845)
+    Note over Eng,SSHD: Minute 28: Hotel Wi-Fi drops for 10s
+```
+
+**Step 2: Wi-Fi Drop Triggers `SIGHUP` Cascade**
+
+```mermaid
+sequenceDiagram
+    participant SSHD as sshd (Remote)
+    participant Bash as Login Bash (PID 810)
+    participant Mig as alembic (PID 845)
+
+    SSHD->>Bash: TCP keepalive timeout -> sends SIGHUP
+    Bash->>Mig: Kernel forwards SIGHUP to foreground group
+    Note over Mig: Migration killed mid-DDL, locks left behind
 ```
 
 ### The Incident

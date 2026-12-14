@@ -13,37 +13,23 @@
 
 APT (Advanced Package Tool) is the high-level front-end that handles dependency resolution and repository fetching over HTTP/HTTPS, while `dpkg` is the low-level engine that unpacks and registers `.deb` archive binaries onto the local filesystem.
 
+**Step 1: Metadata Sync & Verification (`apt update`)**
+
 ```mermaid
 flowchart TD
-    subgraph Remote["Remote Upstream Mirrors"]
-        Repo["Canonical / Debian Package Archive\n(http://archive.ubuntu.com/ubuntu)"]
-        GPGKey["Repository GPG Public Keys\n(/etc/apt/keyrings/)"]
-    end
+    Sources["/etc/apt/sources.list & sources.list.d/"] -->|"apt update"| Repo["Upstream Archive (archive.ubuntu.com)"]
+    Repo -->|"Packages.gz"| Lists["Index Cache (/var/lib/apt/lists/*)"]
+    GPG["GPG Keys (/etc/apt/keyrings/)"] -->|"Verify Sig"| Lists
+```
 
-    subgraph Metadata["Local APT State"]
-        Sources["Repository Definitions\n(/etc/apt/sources.list & sources.list.d/)"]
-        Lists["Package Index Cache\n(/var/lib/apt/lists/*)"]
-    end
+**Step 2: Dependency Resolution & Unpacking (`apt install` & `dpkg`)**
 
-    subgraph Engine["Local Package Manager"]
-        APT["APT Engine\n(Resolves Dependency Graphs, Calculates Upgrades)"]
-        Dpkg["Dpkg Engine\n(Unpacks .deb archives, runs pre/post install scripts)"]
-        DpkgDB["Dpkg State Database\n(/var/lib/dpkg/status)"]
-    end
-
-    subgraph Targets["Target Filesystem"]
-        Bin["/usr/bin/ (Executables)"]
-        Conf["/etc/ (Default Configs)"]
-        Lib["/usr/lib/ (Shared Libraries)"]
-    end
-
-    Sources -->|"apt update (fetches Packages.gz)"| Repo
-    Repo --> Lists
-    Lists --> APT
-    GPGKey -->|Cryptographic Verification| APT
-    APT -->|"apt install (downloads .deb)"| Dpkg
-    Dpkg --> DpkgDB
-    Dpkg --> Targets
+```mermaid
+flowchart TD
+    Lists["/var/lib/apt/lists/*"] --> APT["APT Engine (Resolve deps, fetch .deb)"]
+    APT -->|"Pass .deb"| Dpkg["Dpkg Engine (Unpack, pre/post scripts)"]
+    Dpkg --> DB["/var/lib/dpkg/status"]
+    Dpkg --> Targets["/usr/bin/, /etc/, /usr/lib/"]
 ```
 
 ### The Two-Tier Package System
@@ -98,23 +84,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 ```mermaid
 sequenceDiagram
-    actor Developer as Software Engineer
-    participant CI as GitHub Actions CI Runner
-    participant Docker as Docker Daemon (BuildKit)
-    participant Mirror as Ubuntu Upstream Mirror
+    participant CI as Dev / CI Runner
+    participant Docker as Docker BuildKit
+    participant Mirror as Ubuntu Mirror
 
-    Note over CI,Docker: Dockerfile has split APT commands across separate lines:
-    Note over Docker: Line 3: RUN apt-get update (Cached 14 days ago)
-    Note over Docker: Line 7: RUN apt-get install -y libpq-dev
-    Developer->>CI: Push Git commit modifying Line 6 (adds package comment)
-    CI->>Docker: docker build -t backend:latest .
-    Note over Docker: Layer 3 (apt-get update) cache is reused from cache!
-    Note over Docker: Layer 7 (install libpq-dev) cache is invalidated!
-    Docker->>Mirror: GET /pool/main/p/postgresql/libpq-dev_16.2-1_amd64.deb
-    Note over Mirror: Upstream mirror patched to 16.2-2! 16.2-1 deleted from pool!
-    Mirror-->>Docker: HTTP 404 Not Found!
-    Note over Docker: Build exits with fatal error: Failed to fetch libpq-dev!
-    Note over CI: SEV-1: All release pipelines blocked globally!
+    Note over Docker: Line 3: apt-get update (cached 14 days ago)
+    CI->>Docker: Push comment change on Line 6 & build
+    Note over Docker: Layer 3 reused; Line 7 (install libpq-dev) invalidated!
+    Docker->>Mirror: GET libpq-dev_16.2-1_amd64.deb
+    Mirror-->>Docker: 404 Not Found (patched to 16.2-2)
+    Note over CI,Docker: Build fails - all release pipelines blocked!
 ```
 
 ### The Incident

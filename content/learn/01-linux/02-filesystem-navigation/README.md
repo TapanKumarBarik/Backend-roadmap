@@ -13,22 +13,25 @@
 
 In Linux, the filesystem is not merely a collection of files on a hard drive—it is a **Virtual File System (VFS)** abstraction. Every physical storage device, network share, virtual disk, kernel runtime interface, and memory-backed buffer is mounted seamlessly under a single root directory (`/`).
 
-```mermaid
-flowchart TD
-    Root["/ (Root Directory)"]
-    
-    Root --> bin["/bin -> /usr/bin\n(Essential binaries: ls, sh, cp)"]
-    Root --> etc["/etc\n(System-wide configuration: nginx, hosts)"]
-    Root --> home["/home\n(User workspaces: /home/asha)"]
-    Root --> var["/var\n(Variable data: logs, caches, spool)"]
-    Root --> opt["/opt\n(Add-on third-party software packages)"]
-    Root --> tmp["/tmp\n(Temporary memory/tmpfs scratch space)"]
-    Root --> proc["/proc (Virtual procfs)\n(Live Kernel & Process state memory)"]
-    Root --> sys["/sys (Virtual sysfs)\n(Kernel device & hardware controls)"]
-    Root --> dev["/dev (Virtual devtmpfs)\n(Device nodes: /dev/null, /dev/sda)"]
+**Step 1: Persistent Storage & System State Mounts**
 
-    var --> varlog["/var/log\n(syslog, nginx/, auth.log)"]
-    home --> asha["/home/asha/projects\n(Application source code)"]
+```mermaid
+flowchart LR
+    Root["/ (Root)"] --> bin["/bin -> /usr/bin (ls, sh, cp)"]
+    Root --> etc["/etc (nginx, hosts)"]
+    Root --> opt["/opt (3rd-party software)"]
+    Root --> home["/home -> /home/asha/projects"]
+    Root --> var["/var -> /var/log (syslog, nginx)"]
+```
+
+**Step 2: In-Memory Pseudo-Filesystems (Virtual VFS)**
+
+```mermaid
+flowchart LR
+    Root["/ (Root)"] --> tmp["/tmp (tmpfs scratch)"]
+    Root --> proc["/proc (procfs: Kernel & Process)"]
+    Root --> sys["/sys (sysfs: Device & Hardware)"]
+    Root --> dev["/dev (devtmpfs: /dev/null, sda)"]
 
     classDef virtual fill:#f9f,stroke:#333,stroke-width:1px;
     class proc,sys,dev,tmp virtual;
@@ -79,20 +82,15 @@ When deploying, debugging, or containerizing backend microservices, files must r
 
 ```mermaid
 sequenceDiagram
-    actor Cron as Production Cron Daemon
-    participant Script as Log Purge Script (cleanup.sh)
-    participant Kernel as Linux Kernel (VFS Syscalls)
-    participant FS as Primary System Disk (ext4 /)
+    participant Cron as Cron & cleanup.sh
+    participant Kernel as Linux Kernel (VFS)
+    participant FS as Root Disk (ext4 /)
 
-    Note over Cron,Script: cleanup.sh scheduled daily at 02:00 UTC
-    Cron->>Script: Run cleanup.sh with APP_LOGS_DIR env variable
-    Note over Script: Deployment regression: APP_LOGS_DIR is unset!
-    Script->>Script: Shell evaluates: rm -rf $APP_LOGS_DIR/
-    Note over Script: $APP_LOGS_DIR expands to empty string "" -> "rm -rf /"!
-    Script->>Kernel: unlinkat("/", ["etc", "bin", "lib", "var"], AT_REMOVEDIR)
+    Note over Cron: 02:00 UTC: APP_LOGS_DIR is unset!
+    Cron->>Cron: Expands "rm -rf $APP_LOGS_DIR/" to "rm -rf /"
+    Cron->>Kernel: unlinkat("/", ["etc", "bin", "lib", "var"])
     Kernel->>FS: Unlink inode 2 (Root directory entries)
-    Note over FS: Critical system libraries, glibc, and configs vanish!
-    Note over Kernel: Kernel panics on next page fault#59 · servers drop offline globally!
+    Note over Kernel,FS: glibc & binaries vanish - Kernel panics, nodes drop!
 ```
 
 ### The Incident

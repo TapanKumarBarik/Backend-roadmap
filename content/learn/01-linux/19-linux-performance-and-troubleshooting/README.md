@@ -20,9 +20,9 @@ Why does Linux report a 4x overload when the CPU is mostly idle? Because unlike 
 ```mermaid
 flowchart TD
     LOAD["High Load Average (uptime)"] --> VM["Run vmstat 1 5"]
-    VM -->|"r > nproc & us/sy high"| CPU["CPU Saturation -> top -H / perf"]
-    VM -->|"b high & wa > 25%"| IO["Disk / NFS I/O Bottleneck -> iostat -xz 1"]
-    VM -->|"si / so > 0"| MEM["RAM Exhaustion & Swap Thrashing -> free -h & dmesg -T | grep -i oom"]
+    VM -->|"r > nproc"| CPU["CPU Saturation\ntop -H / perf"]
+    VM -->|"b high, wa > 25%"| IO["Disk / NFS I/O\niostat -xz 1"]
+    VM -->|"si / so > 0"| MEM["RAM & Swap Thrash\nfree -h & dmesg -T"]
 ```
 
 ### Production Internals: PSI (`/proc/pressure/*`) & OOM Killer (`oom_score_adj`)
@@ -43,20 +43,32 @@ Modern Linux kernels (4.20+) expose two critical mechanisms that replace guesswo
 
 ## 2. Production War Story: The Ghost-Disk Outage (`df` 100% vs. `du` 38%)
 
+**Step 1: `rm` Unlinks File While Nginx Holds FD #7**
+
 ```mermaid
 sequenceDiagram
-    participant App as Nginx (PID 901)
-    participant Dir as Directory (/var/log/nginx)
-    participant Inode as Inode & Disk Blocks (45 GB)
     actor Ops as On-Call Engineer
+    participant Dir as /var/log/nginx
+    participant App as Nginx (PID 901)
 
-    Note over App,Inode: access.log grows to 45 GB (Disk 99% full!)
-    Ops->>Dir: Runs: sudo rm /var/log/nginx/access.log
-    Dir-->>Ops: Filename unlinked! du -sh /var/log shows 200 MB!
-    Note over App,Inode: Nginx STILL holds File Descriptor #7 open to that Inode!
-    Ops->>Inode: Runs: df -h -> STILL 99% FULL! New writes fail with ENOSPC!
-    Ops->>Inode: Runs: sudo lsof +L1 -> Sees nginx (PID 901) holding deleted 45GB FD!
-    Ops->>App: Runs: sudo systemctl reload nginx -> FD closed, 45GB freed instantly!
+    Note over Dir,App: access.log reaches 45 GB (Disk 99% full)
+    Ops->>Dir: sudo rm /var/log/nginx/access.log
+    Dir-->>Ops: Unlinked -> du -sh shows 200 MB
+    Note over App: Nginx still holds open FD #7 to inode
+```
+
+**Step 2: `lsof +L1` & Reload Frees 45 GB**
+
+```mermaid
+sequenceDiagram
+    actor Ops as On-Call Engineer
+    participant Inode as Inode & Disk (45 GB)
+    participant App as Nginx (PID 901)
+
+    Ops->>Inode: df -h -> STILL 99% full (ENOSPC)
+    Ops->>Inode: sudo lsof +L1 -> Finds deleted 45 GB FD
+    Ops->>App: sudo systemctl reload nginx
+    App-->>Inode: FD #7 closed -> 45 GB freed instantly
 ```
 
 ### The Incident

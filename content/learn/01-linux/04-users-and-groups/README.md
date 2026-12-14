@@ -13,25 +13,28 @@
 
 Every running process in Linux carries a kernel credentials structure (`struct cred`) containing multiple numeric identifiers that govern Discretionary Access Control (DAC):
 
+**Step 1: Identity Databases (`/etc`) to Kernel Credentials**
+
+```mermaid
+flowchart LR
+    subgraph Files["Identity Databases (/etc)"]
+        Passwd["/etc/passwd (UID:GID, Shell)"]
+        Shadow["/etc/shadow (Hashes, Expiry)"]
+        Group["/etc/group (GID, Members)"]
+    end
+
+    Cred["Kernel\nstruct cred"]
+
+    Passwd -.->|Login/Lookup| Cred
+    Group -.->|Login/Lookup| Cred
+```
+
+**Step 2: Process Credential Fields & Syscall Enforcement**
+
 ```mermaid
 flowchart TD
-    subgraph Files["Identity Databases (/etc)"]
-        Passwd["/etc/passwd\n(Username -> UID:GID -> Shell)"]
-        Shadow["/etc/shadow\n(Password Hashes & Expiration)"]
-        Group["/etc/group\n(Group Name -> GID -> Members)"]
-    end
-
-    subgraph KernelProcess["Kernel Process Credential (struct cred)"]
-        RUID["Real UID (RUID)\n(Who launched the process)"]
-        EUID["Effective UID (EUID)\n(Used for all DAC permission checks)"]
-        SUID["Saved UID (SUID)\n(Allows temporary privilege toggling)"]
-        GIDs["Effective GID + Supplementary GIDs\n(Array of secondary group memberships)"]
-    end
-
-    Passwd -.->|Resolved on login/lookup| KernelProcess
-    Group -.->|Resolved on login/lookup| KernelProcess
-
-    KernelProcess -->|EUID + GIDs| Syscall["Filesystem & Network Syscalls\n(open, bind, kill, setuid)"]
+    Cred["Kernel struct cred\nRUID (Launcher) | EUID (DAC Checks)\nSUID (Priv Toggle) | EGID + Supp GIDs"]
+    Cred -->|"EUID + GIDs"| Syscall["Filesystem & Network Syscalls\n(open, bind, kill, setuid)"]
 ```
 
 ### The Three UID Types in Process Context
@@ -91,20 +94,16 @@ docker:x:999:asha,devops
 
 ```mermaid
 sequenceDiagram
-    actor Attacker as Malicious Remote Client
-    participant App as API Service (Running as root in Container)
-    participant HostFS as Host Filesystem (/ mounted as volume)
-    participant Kernel as Host Linux Kernel
+    participant Attacker as Remote Attacker
+    participant App as Container App (UID 0)
+    participant Host as Host /etc & Kernel
 
-    Note over App,HostFS: Container runs as default root (UID 0) with volume mount: -v /etc:/host-etc
-    Attacker->>App: Exploit Remote Code Execution (RCE) via Payload
-    Note over App: Attacker achieves shell execution inside container!
-    App->>App: whoami -> returns 'root' (UID 0)
-    App->>HostFS: Overwrite /host-etc/shadow with known password hash
-    Note over HostFS: Host Linux Kernel sees UID 0 write to /etc/shadow!
-    Note over HostFS: Host /etc/shadow overwritten without resistance!
-    Attacker->>Kernel: SSH into Host Machine as root with injected credentials
-    Note over Attacker: Host cluster node compromised#59 · full infrastructure takeover!
+    Note over App,Host: Container runs as root (UID 0) with -v /etc:/host-etc
+    Attacker->>App: Exploit RCE payload (whoami -> root)
+    App->>Host: Overwrite /host-etc/shadow with password hash
+    Note over Host: Host Kernel sees UID 0 write to /etc/shadow!
+    Attacker->>Host: SSH into Host as root with injected password
+    Note over Attacker,Host: Host node compromised - full cluster takeover!
 ```
 
 ### The Incident

@@ -13,37 +13,24 @@
 
 In modern Linux systems, `systemd-journald` is the central telemetry hub that captures log events from kernel ring buffers, system calls, syslog daemons, and application containers:
 
+**Step 1: Log Producers & `systemd-journald` Ingestion**
+
 ```mermaid
 flowchart TD
-    subgraph Producers["Log Producers"]
-        Kernel["Linux Kernel\n(/dev/kmsg / dmesg)"]
-        SyslogApp["Legacy Syslog Apps\n(/dev/log Unix Socket)"]
-        Service["Backend Microservices\n(stdout / stderr of systemd units)"]
-    end
+    Kernel["Linux Kernel\n(/dev/kmsg)"] --> Ingest["Socket Ingestion &\nRate Limiting"]
+    SyslogApp["Syslog Apps\n(/dev/log)"] --> Ingest
+    Service["Services\n(stdout / stderr)"] --> Ingest
+    Ingest --> Index["Binary Indexing &\nMetadata (_PID, _UID, PRIORITY)"]
+```
 
-    subgraph Journald["systemd-journald Core Engine"]
-        Ingest["Socket Ingestion & Rate Limiting\n(RateLimitBurst / RateLimitIntervalSec)"]
-        Index["Binary Indexing & Structured Metadata\n(_PID, _UID, _SYSTEMD_UNIT, PRIORITY)"]
-    end
+**Step 2: Storage Sinks & Query / Forwarding Layer**
 
-    subgraph Storage["Storage Sinks"]
-        Volatile["/run/log/journal/\n(Volatile tmpfs RAM storage; lost on reboot)"]
-        Persistent["/var/log/journal/\n(Persistent binary append-only disk files)"]
-    end
-
-    subgraph Consumers["Query & Forwarding Layer"]
-        CLI["journalctl CLI\n(Fast indexed queries by unit, time, PID)"]
-        Forwarders["Telemetry Forwarders\n(Fluentbit, Vector, Datadog Agent)"]
-    end
-
-    Kernel --> Ingest
-    SyslogApp --> Ingest
-    Service --> Ingest
-    Ingest --> Index
-    Index --> Volatile
-    Index --> Persistent
-    Persistent --> CLI
-    Persistent --> Forwarders
+```mermaid
+flowchart TD
+    Index["Binary Index"] --> Volatile["/run/log/journal/\n(tmpfs RAM, volatile)"]
+    Index --> Persistent["/var/log/journal/\n(Append-only disk)"]
+    Persistent --> CLI["journalctl CLI\n(Indexed queries)"]
+    Persistent --> Forwarders["Forwarders\n(Fluentbit / Vector)"]
 ```
 
 ### Binary Storage vs. Plaintext Text Files
@@ -88,26 +75,34 @@ Journald maps all log records to RFC 5424 severity levels (0 through 7):
 
 ## 4. Production War Story: The Unbounded Journal Memory Exhaustion
 
+**Step 1: Unthrottled Log Flood Fills `tmpfs` RAM**
+
 ```mermaid
 sequenceDiagram
-    actor App as Microservice (crash loop)
-    participant Socket as /dev/log & stdout
+    actor App as Microservice
     participant Jd as systemd-journald
-    participant RAM as /run/log/journal/ (tmpfs RAM)
-    participant OOM as Linux Kernel OOM Killer
+    participant RAM as /run/log/journal/ (tmpfs)
 
-    Note over App: App enters infinite retry loop: 25,000 logs/sec printed to stdout!
-    App->>Socket: Emit 25,000 JSON error traces per second
-    Socket->>Jd: Ingest unthrottled log streams
-    Note over Jd: journald.conf has: Storage=volatile (RAM tmpfs default on cloud image)!
-    Jd->>RAM: Write indexed binary chunks to /run/log/journal/
-    Note over RAM: /run filesystem reaches 100% full capacity (2 GB exhausted)!
-    Note over Jd: Systemd cannot allocate PID tracking sockets in /run!
-    OOM->>OOM: System Out-Of-Memory! Trigger OOM-killer!
-    OOM->>App: kill -9 (App killed)
-    OOM->>Jd: kill -9 (systemd-journald killed!)
-    Note over RAM: Server locks up#59 · SSH rejects new sessions!
-    Note over App: SEV-1: Hard node reset required via cloud console!
+    Note over App: Infinite retry loop: 25,000 logs/sec to stdout
+    App->>Jd: Emit 25,000 JSON stack traces/sec
+    Note over Jd: Storage=volatile (RAM tmpfs default)
+    Jd->>RAM: Write binary chunks to /run/log/journal/
+    Note over RAM: /run reaches 100% capacity (2 GB full)
+```
+
+**Step 2: OOM Killer Terminates System Daemons**
+
+```mermaid
+sequenceDiagram
+    participant RAM as /run (tmpfs 100%)
+    participant OOM as Kernel OOM Killer
+    participant Jd as systemd-journald
+
+    Note over Jd: Cannot allocate PID sockets in /run
+    OOM->>OOM: Out-of-Memory triggered
+    OOM->>Jd: kill -9 (systemd-journald & App killed)
+    Note over RAM: SSH rejects new sessions, server locks up
+    Note over OOM: SEV-1: Hard node reset required
 ```
 
 ### The Incident

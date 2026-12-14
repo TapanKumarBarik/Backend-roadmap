@@ -13,30 +13,24 @@
 
 WSL2 is not a lightweight translation shim or an emulator; it is a **fully virtualized Linux utility environment** running a custom Microsoft-built Linux kernel atop a lightweight Hyper-V hypervisor.
 
+**Step 1: Windows Host & WSL2 Micro-VM Architecture**
+
 ```mermaid
 flowchart TD
-    subgraph Host["Windows 10/11 Physical Host"]
-        WT["Windows Terminal / PowerShell"]
-        IDE["VS Code / JetBrains (Windows GUI)"]
-        Browser["Chrome / Edge / Postman"]
-        NTFS["Windows NTFS Filesystem\nC:\\Users\\..."]
-    end
+    Host["Windows 10/11 Physical Host\nTerminal / PowerShell / VS Code / Browser\nWindows NTFS (C:\\Users\\...)"]
+    WSL2["Hyper-V Micro-VM: WSL2 Linux\nLinux Kernel (v5.15+ / v6.x) + Ubuntu Userland\nVirtual Disk (.vhdx) ext4 (/home/user/)\nBackend API / Docker / Go"]
 
-    subgraph HyperV["Hyper-V Lightweight Micro-VM"]
-        subgraph WSL2["WSL2 Linux Virtual Machine"]
-            Kernel["Linux Kernel (v5.15+ / v6.x)"]
-            Ext4["Virtual Disk (.vhdx)\next4 Filesystem (/home/user/)"]
-            Distro["Ubuntu Distribution Userland\n(glibc, systemd, apt)"]
-            App["Backend API / Docker / Node / Go / Python"]
-        end
-    end
+    Host <-->|"Hyper-V VM Boundary"| WSL2
+```
 
-    Host <-->|"Plan 9 (9P) Network Protocol\n(/mnt/c/ <--> \\\\wsl$\\Ubuntu)"| WSL2
-    Browser <-->|"Automatic Localhost Mirrored Networking\n(localhost:8000)"| App
-    IDE <-->|"VS Code WSL Server Extension\n(IPC over VS Code Server)"| Distro
-    Ext4 --- Kernel
-    Kernel --- Distro
-    Distro --- App
+**Step 2: Cross-OS Communication & Storage Paths**
+
+```mermaid
+flowchart TD
+    Browser["Windows Browser"] -->|"localhost:8000\nMirrored Net"| App["WSL2 App"]
+    IDE["VS Code (Windows)"] <-->|"VS Code Server\nIPC"| Distro["Ubuntu Userland"]
+    App <-->|"Native I/O\n(Fast)"| Ext4["ext4 (/home/user/)"]
+    Distro <-->|"Plan 9 (9P) Bridge\n(/mnt/c/ <-> \\wsl$)"| NTFS["Windows NTFS (Slow)"]
 ```
 
 ### Key Architectural Realities
@@ -91,25 +85,33 @@ A major source of developer confusion is invoking commands in the wrong context.
 
 ## 4. Production War Story: The Cross-Filesystem 9P I/O Thrashing Incident
 
+**Step 1: Missed `inotify` Event Across the 9P Bridge**
+
 ```mermaid
 sequenceDiagram
-    actor Dev as Backend Engineer
     participant IDE as VS Code (Windows)
-    participant Watcher as Webpack / Nodemon / Next.js
-    participant Kernel as Linux Kernel (WSL2)
-    participant Bridge as 9P File Protocol Bridge
-    participant NTFS as Windows Host C:\ Drive
+    participant NTFS as Windows C:\ (NTFS)
+    participant Kernel as WSL2 Kernel & Watcher
 
-    Note over Dev,NTFS: Project stored in C:\Users\Asha\dev\orders-service (/mnt/c/...)
-    Dev->>IDE: Save file: orders.controller.ts
-    IDE->>NTFS: Write file to NTFS disk
-    Watcher->>Kernel: inotify_wait() for changes
-    Note over Kernel,Bridge: Linux Kernel misses inotify event due to 9P network virtualization!
-    Note over Watcher: Watcher must fall back to recursive directory polling!
-    Watcher->>Kernel: Poll 42,000 files in node_modules/
-    Kernel->>Bridge: Send 42,000 Plan 9 network requests
-    Bridge->>NTFS: Translate to 42,000 Windows NtQueryDirectoryFile calls
-    Note over NTFS: CPU spikes to 100%, memory exhausts, build takes 28 minutes!
+    Note over IDE,Kernel: Project stored in /mnt/c/Users/Asha/dev/orders-service
+    IDE->>NTFS: Save orders.controller.ts
+    Kernel->>Kernel: Watcher calls inotify_wait()
+    Note over Kernel: 9P bridge drops NTFS change events!
+    Note over Kernel: Watcher falls back to recursive polling
+```
+
+**Step 2: Polling Storm & CPU Exhaustion**
+
+```mermaid
+sequenceDiagram
+    participant Watcher as Webpack / Nodemon
+    participant Bridge as 9P Protocol Bridge
+    participant NTFS as Windows NTFS Disk
+
+    Watcher->>Bridge: Poll 42,000 files in node_modules/
+    Bridge->>NTFS: 42,000 NtQueryDirectoryFile calls
+    NTFS-->>Bridge: Metadata responses over Hyper-V
+    Note over Watcher,NTFS: CPU spikes to 100%, build takes 28 min!
 ```
 
 ### The Incident

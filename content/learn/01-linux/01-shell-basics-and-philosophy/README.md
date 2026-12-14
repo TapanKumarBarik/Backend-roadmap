@@ -13,36 +13,26 @@
 
 When you type a command and hit `Enter`, your keystrokes traverse four distinct operating system layers before machine instructions execute:
 
+**Step 1: Terminal, Pseudo-Terminal, and Shell Parsing**
+
 ```mermaid
 flowchart TD
-    subgraph UI["1. Terminal Emulator (I/O Display)"]
-        Term["Windows Terminal / iTerm2 / Alacritty\n(Handles fonts, rendering, ANSI escape codes, keyboard events)"]
-    end
+    Term["1. Terminal Emulator\n(Windows Terminal / iTerm2 / Alacritty)\nFonts, ANSI codes, keyboard events"]
+    PTY["Pseudo-Terminal Subsystem\n(/dev/pts/X master/slave pair)"]
+    Bash["2. Shell Interpreter (Bash / Zsh / Dash)\nTokenize -> Expand -> Redirect -> PATH"]
 
-    subgraph PTY["Pseudo-Terminal Subsystem"]
-        PTYDev["/dev/pts/X (pty master/slave pair)"]
-    end
+    Term <--> PTY
+    PTY <--> Bash
+```
 
-    subgraph ShellLayer["2. Shell Interpreter (Command Language)"]
-        Bash["GNU Bash / Zsh / Dash\n(Tokenization -> Expansions -> Redirections -> PATH Lookup)"]
-    end
+**Step 2: Builtin vs. Kernel Process Execution**
 
-    subgraph OSKernel["3. Linux Kernel (Process Control)"]
-        Syscall["Syscalls: fork() -> clone() -> execve()"]
-        FD["File Descriptors: 0 (stdin), 1 (stdout), 2 (stderr)"]
-    end
-
-    subgraph Binaries["4. Executable / Builtin"]
-        Builtin["Shell Builtin (cd, exit, export)\nRuns inside parent shell process memory"]
-        Binary["ELF64 Executable (/usr/bin/curl, /bin/ls)\nRuns in dedicated child process"]
-    end
-
-    Term <--> PTYDev
-    PTYDev <--> Bash
-    Bash -->|Builtin Command| Builtin
-    Bash -->|External Binary| Syscall
-    Syscall --> Binary
-    Binary <--> FD
+```mermaid
+flowchart TD
+    Bash["Shell Interpreter"] -->|Builtin Command| Builtin["Shell Builtin (cd, exit, export)\nRuns in parent shell memory"]
+    Bash -->|External Binary| Syscall["3. Linux Kernel Syscalls\nfork() -> clone() -> execve()"]
+    Syscall --> Binary["4. ELF64 Executable\n(/usr/bin/curl, /bin/ls)\nDedicated child process"]
+    Binary <--> FD["File Descriptors\n0: stdin, 1: stdout, 2: stderr"]
 ```
 
 ### The Life of a Command Line
@@ -89,18 +79,16 @@ Never guess CLI flags in production. Use the appropriate documentation tool base
 
 ```mermaid
 sequenceDiagram
-    actor Deployer as CI/CD Deployment Runner
-    participant Bash as Shell Script (deploy.sh)
-    participant Kernel as Linux Kernel (VFS)
-    participant Disk as Production Root Filesystem (/)
+    participant Deployer as CI/CD Runner
+    participant Bash as Shell (deploy.sh)
+    participant Kernel as Kernel & Root FS (/)
 
-    Note over Deployer,Bash: deploy.sh runs: rm -rf $TARGET_DIR/*
-    Note over Bash: Configuration error: $TARGET_DIR is unset/empty!
-    Bash->>Bash: Parameter expansion: "$TARGET_DIR/*" becomes "/*"
-    Bash->>Kernel: execve("/bin/rm", ["rm", "-rf", "/bin", "/etc", "/lib", ...])
-    Kernel->>Disk: Unlink system binaries and dynamic linkers
-    Note over Disk: OS core destroyed! SSH connections drop!
-    Note over Deployer: Emergency SEV-1: Complete container/server rebuilding required
+    Note over Deployer,Bash: Runs: rm -rf $TARGET_DIR/*
+    Note over Bash: $TARGET_DIR is unset/empty!
+    Bash->>Bash: Expands "$TARGET_DIR/*" to "/*"
+    Bash->>Kernel: execve("/bin/rm", ["-rf", "/bin", "/etc", ...])
+    Kernel->>Kernel: Unlink system binaries & linkers
+    Note over Deployer,Kernel: SEV-1: OS core destroyed, SSH drops
 ```
 
 ### The Incident

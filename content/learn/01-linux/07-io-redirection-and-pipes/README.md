@@ -13,34 +13,24 @@
 
 In the Unix programming model, programs do not need to know where their inputs come from or where their outputs go. A program simply reads from File Descriptor (FD) `0` and writes to FD `1` and FD `2`. The shell manipulates these descriptors using the `dup2()` system call before invoking `execve()`.
 
+**Step 1: Producer Process to Kernel Anonymous Pipe**
+
 ```mermaid
-flowchart LR
-    subgraph Proc1["Process 1: Producer (e.g., cat /var/log/nginx.log)"]
-        FD0_1["FD 0: stdin"]
-        FD1_1["FD 1: stdout"]
-        FD2_1["FD 2: stderr"]
-    end
+flowchart TD
+    Proc1["Process 1: Producer\n(cat /var/log/nginx.log)\nFD 0: stdin | FD 1: stdout | FD 2: stderr"]
+    RingBuf["Kernel Anonymous Pipe\nCircular Ring Buffer (64 KB RAM)"]
+    DiskFile["Disk File (errors.log)"]
 
-    subgraph KernelPipe["Linux Kernel Anonymous Pipe Buffer"]
-        RingBuf["Circular Memory Ring Buffer\n(Capacity: 64 KB in RAM)"]
-    end
+    Proc1 -->|"FD 1: write()"| RingBuf
+    Proc1 -->|"FD 2: 2>"| DiskFile
+```
 
-    subgraph Proc2["Process 2: Consumer (e.g., grep ' 500 ')"]
-        FD0_2["FD 0: stdin"]
-        FD1_2["FD 1: stdout"]
-        FD2_2["FD 2: stderr"]
-    end
+**Step 2: Kernel Pipe to Consumer & Terminal Sinks**
 
-    subgraph Sinks["Destinations"]
-        Terminal["Terminal Screen / dev/pts/X"]
-        DiskFile["File on Disk (errors.log)"]
-    end
-
-    FD1_1 -->|"write()"| RingBuf
-    RingBuf -->|"read()"| FD0_2
-    FD2_1 -->|2>| DiskFile
-    FD1_2 -->|stdout| Terminal
-    FD2_2 -->|stderr| Terminal
+```mermaid
+flowchart TD
+    RingBuf["Kernel Pipe Buffer (64 KB)"] -->|"FD 0: read()"| Proc2["Process 2: Consumer\n(grep ' 500 ')"]
+    Proc2 -->|"FD 1 (stdout) & FD 2 (stderr)"| Terminal["Terminal Screen (/dev/pts/X)"]
 ```
 
 ### The Anonymous Pipe Buffer
@@ -89,26 +79,33 @@ The difference between `> file 2>&1` and `2>&1 > file` is one of the most common
 
 ## 4. Production War Story: The Silent Corrupted Backup (SIGPIPE & Missing pipefail)
 
+**Step 1: Pipe Failure & `SIGPIPE` Abort**
+
 ```mermaid
 sequenceDiagram
-    actor Cron as Production Backup Cron
     participant Script as backup.sh
-    participant Dump as pg_dump (Database Producer)
-    participant Enc as gpg (Encryption Consumer)
-    participant S3 as S3 Remote Storage
+    participant Dump as pg_dump (Producer)
+    participant Enc as gpg (Consumer)
 
-    Note over Script: backup.sh runs: pg_dump prod_db | gpg --encrypt > /backup/db.enc
-    Script->>Dump: Start dumping 500GB database
-    Dump->>Enc: Stream SQL bytes across anonymous pipe buffer
-    Note over Enc: Fatal Error: Encryption key expired or keyring locked!
-    Enc-->>Script: gpg exits with code 2 (Crash)!
-    Enc->>Dump: Closed pipe causes kernel to send SIGPIPE to pg_dump
-    Dump-->>Script: pg_dump aborts with exit code 141 (Terminated by SIGPIPE)
-    Note over Script: Shell evaluates pipeline exit status using LAST command (gpg)!
-    Note over Script: BUT script lacks "set -e" or evaluates $? incorrectly!
+    Note over Script: pg_dump prod_db | gpg --encrypt > db.enc
+    Dump->>Enc: Stream 500GB SQL over pipe
+    Note over Enc: Key expired! gpg exits with code 2
+    Enc->>Dump: Closed pipe triggers SIGPIPE
+    Dump-->>Script: pg_dump aborts (exit 141)
+```
+
+**Step 2: Silent 0-Byte Upload**
+
+```mermaid
+sequenceDiagram
+    participant Cron as Backup Cron
+    participant Script as backup.sh
+    participant S3 as S3 Storage
+
+    Note over Script: Missing pipefail & set -e - $? ignored!
     Script->>S3: aws s3 cp /backup/db.enc s3://backups/
-    Note over S3: Uploads 0-byte corrupt file! Script logs: "Backup Succeeded!"
-    Note over Cron: 3 months later: Ransomware strikes#59 · all backups found empty!
+    Note over S3: Uploads 0-byte file - logs "Succeeded!"
+    Note over Cron: 90 days later: ransomware hits, all backups empty!
 ```
 
 ### The Incident

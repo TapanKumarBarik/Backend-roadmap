@@ -13,34 +13,29 @@
 
 On modern Linux distributions, `systemd` is the first process launched by the kernel (**PID 1**). It initializes userspace, tracks hardware events, mounts filesystems, and supervises background services using **Linux Control Groups (Cgroups)**:
 
+**Step 1: Systemd Boot & Target Hierarchy**
+
 ```mermaid
 flowchart TD
-    Kernel["Linux Kernel (Boot complete)"] --> PID1["systemd (PID 1 Init System)"]
-    
-    subgraph Targets["Systemd Targets"]
-        MultiUser["multi-user.target\n(Standard non-graphical server runlevel)"]
-    end
+    Kernel["Linux Kernel (Boot)"] --> PID1["systemd (PID 1)"]
+    PID1 --> MultiUser["multi-user.target"]
+    MultiUser --> AppSlice["app-orders.service Cgroup"]
+    MultiUser --> DBASlice["postgresql.service Cgroup"]
 
-    subgraph Cgroups["Linux Kernel Cgroup Hierarchy (/sys/fs/cgroup/system.slice/)"]
-        AppSlice["app-orders.service Cgroup"]
-        DBASlice["postgresql.service Cgroup"]
-    end
+    classDef cgroup fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
+    class AppSlice,DBASlice cgroup
+```
 
-    subgraph Processes["Supervised Process Tree"]
-        MainProc["Main Application Process (PID 4021)"]
-        Child1["Worker Thread / Process (PID 4022)"]
-        Child2["Worker Thread / Process (PID 4023)"]
-    end
+**Step 2: Cgroup Process Tree (`/sys/fs/cgroup/system.slice/`)**
 
-    PID1 --> MultiUser
-    MultiUser --> AppSlice
-    MultiUser --> DBASlice
-    AppSlice --> MainProc
-    MainProc --> Child1
-    MainProc --> Child2
+```mermaid
+flowchart TD
+    AppSlice["app-orders.service Cgroup"] --> MainProc["Main Process (PID 4021)"]
+    MainProc --> Child1["Worker (PID 4022)"]
+    MainProc --> Child2["Worker (PID 4023)"]
 
-    classDef cgroup fill:#e1f5fe,stroke:#0288d1,stroke-width:2px;
-    class AppSlice,DBASlice cgroup;
+    classDef cgroup fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
+    class AppSlice cgroup
 ```
 
 ### The Cgroup Advantage Over Legacy SysVinit
@@ -109,24 +104,35 @@ WantedBy=multi-user.target
 
 ## 4. Production War Story: The CrashLoop Rate-Limit Permanent Outage
 
+**Step 1: Rapid CrashLoop Triggers Rate Limiter**
+
 ```mermaid
 sequenceDiagram
-    actor DB as Primary Database (PostgreSQL)
+    actor DB as PostgreSQL
     participant Systemd as systemd PID 1
-    participant App as Order API Service (app.service)
+    participant App as app.service
 
-    Note over DB,App: Network switch failure: DB offline for 45 seconds
+    Note over DB,App: Switch failure: DB offline for 45s
     Systemd->>App: ExecStart: order-api (Attempt 1)
     App->>DB: Dial postgres:5432 (Fails)
-    Note over App: App crashes with fatal error (Exit code 1)
-    Systemd->>App: Restart=always, RestartSec=0s -> Instant restart!
-    App->>DB: Dial postgres:5432 (Attempt 2, 3, 4, 5 fail in 0.8 seconds!)
-    Note over Systemd: Burst limit reached: 5 restarts within 10 seconds!
-    Systemd->>Systemd: Unit entered failed state: (Result: start-limit-hit)!
-    Note over Systemd: Systemd permanently stops trying to restart app.service!
-    Note over DB: 45 seconds later: Database recovers completely!
-    Note over App: Order API remains DEAD! Customer transactions fail!
-    Note over Systemd: SEV-1: Requires manual operator intervention to recover!
+    Note over App: Exits with code 1
+    Systemd->>App: RestartSec=0s -> Attempts 2-5 fail in 0.8s
+    Note over Systemd: 5 restarts in 10s hits burst limit
+```
+
+**Step 2: Permanent Outage After DB Recovers**
+
+```mermaid
+sequenceDiagram
+    actor DB as PostgreSQL
+    participant Systemd as systemd PID 1
+    participant App as app.service
+
+    Systemd->>Systemd: Unit enters failed (start-limit-hit)
+    Note over Systemd: Systemd permanently stops restarting app.service
+    Note over DB: 45s later: Database recovers
+    Note over App: Order API remains DEAD
+    Note over Systemd: SEV-1: Manual intervention required
 ```
 
 ### The Incident

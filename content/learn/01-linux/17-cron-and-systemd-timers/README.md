@@ -15,12 +15,20 @@ When `crond` wakes up every minute, it forks a minimal `/bin/sh` child process w
 
 By contrast, **`systemd` timers** separate *when* to run (`.timer`) from *how* to run (`.service`), placing every scheduled execution inside an isolated kernel Cgroup with resource limits, jitter control, and structured logging:
 
+**Step 1: Timer Trigger & Service Cgroup**
+
 ```mermaid
-flowchart LR
-    T["backup.timer\nOnCalendar=02:00\nRandomizedDelaySec=5m\nPersistent=true"] -->|"Triggers"| S["backup.service\nType=oneshot\nUser=backup\nMemoryMax=1G"]
-    S -->|"Acquires exclusive FD lock"| FL["flock -n /run/lock/backup.lock"]
-    FL -->|"Granted"| RUN["/usr/local/bin/pg_backup.sh"]
-    FL -->|"Busy (exit 0 or 1)"| SKIP["Skip overlap safely"]
+flowchart TD
+    T["backup.timer\nOnCalendar=02:00\nRandomizedDelaySec=5m\nPersistent=true"] -->|Triggers| S["backup.service\nType=oneshot, User=backup\nMemoryMax=1G"]
+    S -->|Acquires lock| FL["flock -n /run/lock/backup.lock"]
+```
+
+**Step 2: Overlap Lock & `journald` Capture**
+
+```mermaid
+flowchart TD
+    FL["flock -n /run/lock/backup.lock"] -->|Granted| RUN["/usr/local/bin/pg_backup.sh"]
+    FL -->|Busy| SKIP["Skip overlap safely"]
     RUN --> J["journald (journalctl -u backup.service)"]
 ```
 
@@ -59,19 +67,16 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    actor Cron as crond (Every 15 min)
-    participant Lock as No Lock Used!
-    participant Script as sync_warehouse.py
+    actor Cron as crond (Every 15m)
+    participant Script as sync_warehouse.py (No Lock)
     participant DB as Primary PostgreSQL
 
-    Note over Script: Normal runtime: 4 minutes
     Cron->>Script: 02:00 Tick #1 starts (PID 101)
-    Script->>DB: Heavy analytical query (table grows 10x -> takes 22 min)
-    Cron->>Script: 02:15 Tick #2 starts (PID 205) — Overlap!
-    Script->>DB: 2nd identical heavy query -> I/O wait jumps to 85%
-    Cron->>Script: 02:30 Tick #3 starts (PID 312) — Stampede!
-    DB-->>Script: Connection pool exhausted (100/100 connections)
-    Note over DB: Live API traffic fails with 503 Service Unavailable!
+    Script->>DB: Heavy query (table 10x -> takes 22 min)
+    Cron->>Script: 02:15 Tick #2 starts (PID 205) — Overlap
+    Script->>DB: 2nd identical query -> I/O wait jumps to 85%
+    Cron->>Script: 02:30 Tick #3 starts (PID 312) — Stampede
+    DB-->>Script: Pool exhausted (100/100) -> API 503
 ```
 
 ### The Incident

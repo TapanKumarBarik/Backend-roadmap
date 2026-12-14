@@ -13,31 +13,45 @@
 
 SSH (Secure Shell) utilizes asymmetric cryptography to achieve mutual authentication, encrypt all traffic, and prevent Man-in-the-Middle (MITM) attacks:
 
+**Step 1: Transport Layer & Host Key Verification**
+
 ```mermaid
 sequenceDiagram
-    actor Client as Local Workstation (~/.ssh)
-    participant KnownHosts as Local known_hosts (~/.ssh/known_hosts)
-    participant Server as Remote Linux Host (sshd)
-    participant AuthKeys as Server authorized_keys (~/.ssh/authorized_keys)
+    actor Client as Local (~/.ssh)
+    participant KnownHosts as known_hosts
+    participant Server as Remote (sshd)
 
-    Note over Client,Server: Phase 1: Transport Layer & Host Verification
     Client->>Server: TCP Handshake on Port 22
-    Server-->>Client: Send Server Host Public Key (ssh_host_ed25519_key.pub)
-    Client->>KnownHosts: Validate host key against known_hosts database!
-    Note over Client: Host authenticity confirmed (MITM protection active)
+    Server-->>Client: Send ssh_host_ed25519_key.pub
+    Client->>KnownHosts: Validate host key fingerprint
+    Note over Client: Host authenticity confirmed (MITM protection)
+```
 
-    Note over Client,Server: Phase 2: Key Exchange (Diffie-Hellman / Curve25519)
-    Client->>Server: Derive ephemeral symmetric session encryption key
-    Note over Client,Server: All subsequent wire traffic is strongly encrypted (ChaCha20 / AES-GCM)
+**Step 2: Key Exchange & Session Encryption**
 
-    Note over Client,Server: Phase 3: User Authentication
-    Client->>Server: "Authenticate as user 'asha' with public key id_ed25519.pub"
-    Server->>AuthKeys: Lookup public key in ~/.ssh/authorized_keys
-    Server-->>Client: Challenge: Encrypted random nonce challenge
-    Client->>Client: Sign challenge with local Private Key (id_ed25519)
-    Client-->>Server: Return digital signature
-    Server->>Server: Verify signature with Public Key -> MATCH!
-    Server-->>Client: Authentication Accepted! Allocate PTY Shell.
+```mermaid
+sequenceDiagram
+    actor Client as Local (~/.ssh)
+    participant Server as Remote (sshd)
+
+    Client->>Server: Curve25519 Diffie-Hellman key exchange
+    Note over Client,Server: Both derive ephemeral symmetric session key
+    Note over Client,Server: Traffic encrypted (ChaCha20 / AES-GCM)
+```
+
+**Step 3: Public-Key User Authentication**
+
+```mermaid
+sequenceDiagram
+    actor Client as Local (~/.ssh)
+    participant Server as Remote (sshd)
+    participant AuthKeys as authorized_keys
+
+    Client->>Server: Auth as 'asha' with id_ed25519.pub
+    Server->>AuthKeys: Lookup public key
+    Server-->>Client: Send encrypted random nonce challenge
+    Client-->>Server: Sign challenge with private key & return
+    Server-->>Client: Verify signature -> Auth accepted (PTY)
 ```
 
 ---
@@ -86,23 +100,33 @@ With this configuration, executing `ssh db-internal` automatically connects to t
 
 ## 4. Production War Story: The Golden Image Cloned Host Key Collision
 
+**Step 1: Golden Image Cloned Host Key**
+
 ```mermaid
 sequenceDiagram
-    actor CI as Automated CD Deployment Runner
-    participant KnownHosts as CI ~/.ssh/known_hosts
-    participant VM1 as Cloud VM 1 (IP: 10.0.1.5)
-    participant VM2 as Cloud VM 2 (IP: 10.0.1.6)
+    actor CI as CD Runner
+    participant VM1 as VM 1 (10.0.1.5)
+    participant VM2 as VM 2 (10.0.1.6)
 
-    Note over CI,VM2: Staging VM was baked into Golden AMI without deleting host keys!
-    Note over VM1,VM2: 100 cloud nodes launch sharing the EXACT SAME private host key!
-    CI->>VM1: ssh deploy@10.0.1.5 -> Success (Host key cached for 10.0.1.5)
-    Note over CI: Autoscaler terminates VM1 and launches VM2 at 10.0.1.5
+    Note over VM1,VM2: Golden AMI baked without deleting /etc/ssh/ssh_host_*
+    Note over VM1,VM2: 100 nodes share the EXACT SAME host key
+    CI->>VM1: ssh deploy@10.0.1.5 -> Host key cached
+    Note over CI: Autoscaler replaces VM1 with VM2 at 10.0.1.5
+```
+
+**Step 2: IP Reuse Triggers MITM Abort**
+
+```mermaid
+sequenceDiagram
+    actor CI as CD Runner
+    participant KnownHosts as CI known_hosts
+    participant VM2 as VM 2 (10.0.1.5)
+
     CI->>VM2: ssh deploy@10.0.1.5
-    Note over CI: DNS/IP changed, but host key is recognized under different fingerprint!
-    CI->>KnownHosts: Check fingerprint
-    Note over KnownHosts: Conflict detected! "REMOTE HOST IDENTIFICATION HAS CHANGED!"
-    CI-->>CI: OpenSSH aborts connection with Fatal Error code 255!
-    Note over CI: SEV-1: All microservice auto-scaling deployments crash!
+    CI->>KnownHosts: Check host key fingerprint
+    Note over KnownHosts: Conflict: REMOTE HOST IDENTIFICATION HAS CHANGED
+    CI-->>CI: OpenSSH aborts with Fatal Error 255
+    Note over CI: SEV-1: Auto-scaling deployments crash
 ```
 
 ### The Incident

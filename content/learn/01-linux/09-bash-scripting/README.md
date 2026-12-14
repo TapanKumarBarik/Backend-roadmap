@@ -13,35 +13,20 @@
 
 A production shell script is not a series of loosely typed commands; it is a compiled-on-the-fly program running inside an isolated child shell environment with explicit signal handling and error traps:
 
+**Step 1: Bootstrap & Input Validation**
+
 ```mermaid
 flowchart TD
-    subgraph Boot["1. Bootstrap Phase"]
-        Shebang["#!/usr/bin/env bash\n(Locates portable Bash binary)"]
-        StrictFlags["set -euo pipefail\n(Fatal errors on unsets, non-zero exits, broken pipes)"]
-        TrapSet["trap cleanup EXIT INT TERM\n(Installs unconditional resource reclamation)"]
-    end
+    Shebang["1. #!/usr/bin/env bash + set -euo pipefail\ntrap cleanup EXIT INT TERM"] --> Checks{"2. Validate Args & Env\n[ $# -ge 2 ] && [ -n '$DATABASE_URL' ]"}
+```
 
-    subgraph Validation["2. Input & Argument Validation"]
-        ArgsCheck{"Validate Arguments\n[ $# -ge 2 ]"}
-        EnvCheck{"Verify Environment\n[ -n '$DATABASE_URL' ]"}
-    end
+**Step 2: Idempotent Execution & Trap Teardown**
 
-    subgraph Execution["3. Core Idempotent Logic"]
-        Task1["Step 1: Create atomic scratch dir: mktemp -d"]
-        Task2["Step 2: Stream database migration"]
-        Task3["Step 3: Update application version state"]
-    end
-
-    subgraph ExitPhase["4. Teardown Phase"]
-        Cleanup["cleanup() Execution\n(rm -rf '$SCRATCH_DIR', release locks)"]
-        FinalExit["exit 0 (Success) / exit 1 (Failure)"]
-    end
-
-    Shebang --> StrictFlags --> TrapSet
-    TrapSet --> ArgsCheck --> EnvCheck
-    EnvCheck --> Task1 --> Task2 --> Task3
-    Task3 --> Cleanup --> FinalExit
-    Task2 -.->|Error Encountered| Cleanup
+```mermaid
+flowchart TD
+    Task1["3. mktemp -d -> Stream DB migration"] --> Task3["Update app version state"]
+    Task3 --> Cleanup["4. cleanup(): rm -rf '$SCRATCH_DIR'\nexit 0 (Success) / exit 1 (Failure)"]
+    Task1 -.->|Error| Cleanup
 ```
 
 ---
@@ -89,19 +74,15 @@ Always prefer double brackets `[[ ... ]]` over legacy POSIX single brackets `[ .
 
 ```mermaid
 sequenceDiagram
-    actor Cron as Automated Backup Rotator
-    participant Script as cleanup-backups.sh
-    participant Kernel as Linux Kernel (VFS Syscalls)
-    participant Disk as Enterprise Shared Storage (/var/backups)
+    participant Script as Cron & cleanup-backups.sh
+    participant Kernel as Linux Kernel (VFS)
+    participant Disk as Shared Storage (/var/backups)
 
-    Note over Cron,Script: cleanup-backups.sh invokes with argument: "/var/backups/tenant alpha/2024"
-    Note over Script: Developer wrote unquoted variable: rm -rf $TARGET_DIR
-    Script->>Script: Shell performs word splitting on whitespace!
-    Note over Script: Expands to: rm -rf "/var/backups/tenant" "alpha/2024"
+    Note over Script: Arg: "/var/backups/tenant alpha/2024"
+    Script->>Script: Unquoted rm -rf $TARGET_DIR splits on space!
     Script->>Kernel: unlinkat("/var/backups/tenant", AT_REMOVEDIR)
-    Kernel->>Disk: Recursively unlinks /var/backups/tenant (All tenants' files!)
-    Note over Disk: 400 customer database dumps destroyed in seconds!
-    Note over Cron: SEV-1: Emergency recovery from tape required!
+    Kernel->>Disk: Recursively unlink /var/backups/tenant
+    Note over Disk: 400 customer DB dumps destroyed - tape restore!
 ```
 
 ### The Incident

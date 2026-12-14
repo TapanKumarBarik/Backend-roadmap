@@ -13,20 +13,26 @@
 
 In Linux, every program in execution is represented as a `task_struct` inside the kernel and assigned a unique numeric **Process ID (PID)**. The operating system organizes all processes into a strict hierarchical tree rooted at **PID 1** (`systemd` on physical/VM Linux, or your entrypoint command inside Docker).
 
+**Step 1: Process Creation & Active Scheduling States**
+
 ```mermaid
 stateDiagram-v2
     [*] --> Created: fork() / clone()
-    Created --> ReadyRunning: execve() [State: R]
-    ReadyRunning --> InterruptibleSleep: Waiting for Event / Network I/O [State: S]
-    ReadyRunning --> UninterruptibleSleep: Blocked on Disk / Hardware I/O [State: D]
-    ReadyRunning --> Stopped: SIGSTOP / Ctrl+Z [State: T]
+    Created --> Running: execve() [State R]
+    Running --> Sleep_S: Wait I/O [State S]
+    Sleep_S --> Running: Event / Signal
+    Running --> Sleep_D: Disk I/O [State D]
+    Sleep_D --> Running: I/O Done (No SIGKILL)
+    Running --> Stopped: SIGSTOP [State T]
+    Stopped --> Running: SIGCONT
+```
 
-    InterruptibleSleep --> ReadyRunning: Event Occurs / Signal Received
-    UninterruptibleSleep --> ReadyRunning: Disk I/O Completes (Cannot be killed)
-    Stopped --> ReadyRunning: SIGCONT
+**Step 2: Process Termination & Zombie Reaping**
 
-    ReadyRunning --> Zombie: exit() called [State: Z]
-    Zombie --> [*]: Parent calls wait() / waitpid() (Reaped from Kernel Table)
+```mermaid
+stateDiagram-v2
+    Running --> Zombie: exit() called [State Z]
+    Zombie --> [*]: Parent wait() / waitpid()
 ```
 
 ### The Fundamental Process States
@@ -73,22 +79,18 @@ Signals are asynchronous notifications dispatched by the kernel or userspace to 
 
 ```mermaid
 sequenceDiagram
-    actor Kube as Kubernetes Kubelet
-    participant NodeApp as Node.js App (PID 1 in Container)
-    participant Worker as Worker Child Process (PID 42)
-    participant Kernel as Linux Kernel Process Table
+    participant NodeApp as Node.js (PID 1)
+    participant Worker as Worker (PID 42)
+    participant Kernel as Linux Kernel
 
-    Note over NodeApp: Dockerfile has: ENTRYPOINT ["node", "server.js"]
-    NodeApp->>Kernel: fork() -> Worker child process created (PID 42)
-    Worker->>Worker: Process image thumbnail... Done!
-    Worker->>Kernel: exit(0) -> Worker terminates!
-    Kernel->>NodeApp: Kernel sends SIGCHLD signal to PID 1
-    Note over NodeApp: Node.js standard runtime ignores SIGCHLD and lacks waitpid() loop!
-    Note over Kernel: Worker remains as Z (Zombie) in kernel task table!
-    Note over NodeApp,Worker: After 48 hours of heavy traffic, 32,768 zombies accumulate!
-    NodeApp->>Kernel: fork() -> spawn new worker
-    Kernel-->>NodeApp: EAGAIN: Resource temporarily unavailable (Kernel pid_max exhausted!)
-    Note over Kernel: Host cannot spawn processes! Node health checks fail#59 · node crashes!
+    Note over NodeApp: ENTRYPOINT ["node", "server.js"]
+    NodeApp->>Kernel: fork() creates Worker (PID 42)
+    Worker->>Kernel: exit(0) after thumbnail job
+    Kernel->>NodeApp: Sends SIGCHLD to PID 1
+    Note over NodeApp,Kernel: Node ignores SIGCHLD (no waitpid) -> Worker stays Zombie (Z)
+    Note over Kernel: 48h later: 32,768 zombies exhaust pid_max!
+    NodeApp->>Kernel: fork() new worker
+    Kernel-->>NodeApp: EAGAIN - node crashes!
 ```
 
 ### The Incident

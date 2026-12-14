@@ -13,33 +13,23 @@
 
 Linux separates physical block storage from the directory tree through three distinct layers: Block Devices, Filesystems, and Mount Points.
 
+**Step 1: Block Devices & Partitions (GPT / MBR)**
+
 ```mermaid
 flowchart TD
-    subgraph Hardware["1. Hardware / Block Device Layer"]
-        NVMe["/dev/nvme0n1 (Physical NVMe SSD)"]
-        SDA["/dev/sda (Virtual Disk / EBS Volume)"]
-    end
+    SDA["/dev/sda (Virtual Disk)"] --> SDA1["/dev/sda1 (Boot)"]
+    SDA --> SDA2["/dev/sda2 (Root)"]
+    NVMe["/dev/nvme0n1 (NVMe SSD)"]
+```
 
-    subgraph Partitions["2. Partition Table (GPT / MBR)"]
-        SDA1["/dev/sda1 (Partition 1: Boot)"]
-        SDA2["/dev/sda2 (Partition 2: Root)"]
-    end
+**Step 2: Filesystems & VFS Mount Points**
 
-    subgraph FS["3. Filesystem Driver (Superblock & Inodes)"]
-        Ext4["ext4 Filesystem (Superblock, Inode Table, Data Blocks)"]
-        XFS["XFS Filesystem (Scalable Database Storage)"]
-    end
-
-    subgraph VFS["4. Virtual File System Mount Points"]
-        RootMount["/ (Root Mount Point)"]
-        DataMount["/var/lib/postgresql (Dedicated Data Volume Mount)"]
-    end
-
-    SDA --> SDA1 & SDA2
-    SDA2 --> Ext4
-    NVMe --> XFS
-    Ext4 -->|mount /dev/sda2 /| RootMount
-    XFS -->|mount /dev/nvme0n1 /var/lib/postgresql| DataMount
+```mermaid
+flowchart TD
+    SDA2["/dev/sda2"] --> Ext4["ext4 (Superblock, Inodes, Blocks)"]
+    NVMe["/dev/nvme0n1"] --> XFS["XFS (Database Storage)"]
+    Ext4 -->|mount /dev/sda2 /| RootMount["/ (Root Mount)"]
+    XFS -->|mount /dev/nvme0n1| DataMount["/var/lib/postgresql"]
 ```
 
 ### The Inode vs. Data Block Reality
@@ -91,24 +81,34 @@ Understanding links prevents catastrophic data loss and subtle bugs in build cac
 
 ## 4. Production War Story: The Deleted-Yet-Open Log File Disk Exhaustion Outage
 
+**Step 1: Unlinking a File While Nginx Holds FD 3**
+
 ```mermaid
 sequenceDiagram
-    actor SRE as On-Call SRE Engineer
-    participant Disk as Physical Storage Volume (/var 100% Full)
-    participant Nginx as Nginx Web Server (PID 1420)
-    participant Kernel as Linux Kernel Virtual File System
+    actor SRE as On-Call SRE
+    participant Kernel as Linux VFS Kernel
+    participant Nginx as Nginx (PID 1420)
 
-    Note over Disk: Alert fires: Disk Space Critical (/var/log at 99.8%)!
-    SRE->>Disk: rm /var/log/nginx/access.log (250 GB file)
-    Disk->>Kernel: unlinkat("access.log")
-    Note over Kernel: Inode link count drops from 1 to 0!
-    Note over Kernel: BUT Nginx (PID 1420) still holds open File Descriptor (FD 3)!
-    Note over Kernel: Kernel REFUSES to deallocate data blocks while FD is open!
-    SRE->>Disk: df -h -> Still reports 100% Full!
-    Note over SRE: SRE runs du -sh /var/log -> reports only 200 MB used!
-    Note over SRE,Disk: Confusion! Where did 250 GB go?
-    Note over Disk: 15 minutes later: PostgreSQL crashes with "No space left on device"!
-    Note over SRE: Emergency SEV-1: Multi-tenant database outage!
+    Note over Kernel: Alert: /var/log at 99.8%
+    SRE->>Kernel: rm /var/log/nginx/access.log (250 GB)
+    Kernel->>Kernel: unlinkat() drops link count 1 -> 0
+    Note over Nginx,Kernel: Nginx still holds open FD 3 to inode
+    Note over Kernel: Kernel refuses to free 250 GB blocks
+```
+
+**Step 2: `df` vs `du` Mismatch & PostgreSQL Crash**
+
+```mermaid
+sequenceDiagram
+    actor SRE as On-Call SRE
+    participant Disk as /var Volume
+    participant Kernel as Linux VFS Kernel
+
+    SRE->>Disk: df -h -> Still 100% Full
+    SRE->>Kernel: du -sh /var/log -> Only 200 MB
+    Note over SRE,Disk: 250 GB hidden in unlinked open inode
+    Note over Disk: 15m later: PostgreSQL crashes (No space left)
+    Note over SRE: SEV-1: Multi-tenant database outage
 ```
 
 ### The Incident

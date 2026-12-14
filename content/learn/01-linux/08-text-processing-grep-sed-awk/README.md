@@ -13,22 +13,19 @@
 
 When an outage strikes, gigabytes of unformatted log data stream across disk and network interfaces. The Unix text processing toolchain filters noise and computes answers in a single streaming pass without loading entire files into memory:
 
-```mermaid
-flowchart LR
-    RawLogs["1. Raw Ingestion\n(/var/log/nginx/access.log\n10,000,000 lines / 2.4 GB)"]
-    
-    GrepStage["2. Filter: grep -E\nExtract HTTP 5xx errors\n(5,200 lines remain)"]
-    
-    SedStage["3. Normalize: sed -E\nMask dynamic UUIDs/IDs\n(/users/123 -> /users/:id)"]
-    
-    AwkStage["4. Aggregate: awk\nExtract endpoint & sum latency\n(Top failure groups)"]
-    
-    SortStage["5. Sort & Cap: sort | head\nRank highest error endpoints"]
+**Step 1: Ingestion, Filtering, and Normalization**
 
-    RawLogs -->|stdout pipe| GrepStage
-    GrepStage -->|stdout pipe| SedStage
-    SedStage -->|stdout pipe| AwkStage
-    AwkStage -->|stdout pipe| SortStage
+```mermaid
+flowchart TD
+    RawLogs["1. Raw Ingestion (/var/log/nginx/access.log)\n10,000,000 lines / 2.4 GB"] -->|stdout pipe| GrepStage["2. Filter: grep -E\nExtract HTTP 5xx errors (5,200 lines)"]
+    GrepStage -->|stdout pipe| SedStage["3. Normalize: sed -E\nMask UUIDs/IDs (/users/123 -> /users/:id)"]
+```
+
+**Step 2: Aggregation, Ranking, and Final Report**
+
+```mermaid
+flowchart TD
+    AwkStage["4. Aggregate: awk\nExtract endpoint & sum latency"] -->|stdout pipe| SortStage["5. Sort & Cap: sort | head\nRank highest error endpoints"]
     SortStage --> FinalReport["Actionable Incident Report\n(Under 1.2 seconds)"]
 ```
 
@@ -79,22 +76,16 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    actor Deployer as Automated CD Deployment Worker
-    participant Disk as Production Volume (99.8% Full)
-    participant Sed as sed -i Tool
-    participant Service as Production Payment API
+    participant Sed as Deployer (sed -i)
+    participant Disk as Disk (99.8% Full)
+    participant Service as Payment API
 
-    Note over Deployer,Service: sed -i updates DB connection string in app.env
-    Deployer->>Sed: sed -i 's/DB_PORT=5432/DB_PORT=5433/' /etc/app.env
-    Sed->>Disk: Create temporary file: /etc/sedXXXXXX
-    Sed->>Disk: Write updated content into /etc/sedXXXXXX
-    Note over Disk: Disk hits 100% full capacity (ENOSPC: No space left on device)!
-    Note over Sed: Write terminates prematurely#59 · temp file is incomplete!
+    Sed->>Disk: Create & write temp /etc/sedXXXXXX
+    Note over Disk: Disk hits 100% (ENOSPC) - write truncated!
     Sed->>Disk: rename("/etc/sedXXXXXX", "/etc/app.env")
-    Note over Disk: Atomic rename overwrites original app.env with truncated 0-byte file!
-    Deployer->>Service: systemctl restart payment-api
-    Service->>Disk: Read /etc/app.env -> Empty!
-    Note over Service: Service crashes in panic loop! Payment processing halts!
+    Note over Disk: Overwrites app.env with 0-byte file!
+    Sed->>Service: systemctl restart payment-api
+    Service->>Disk: Read /etc/app.env -> Empty (panic loop!)
 ```
 
 ### The Incident

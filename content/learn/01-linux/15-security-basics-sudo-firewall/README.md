@@ -13,34 +13,32 @@
 
 Securing a production Linux host requires establishing multiple concentric defensive boundaries from the external network adapter down to the kernel execution layer:
 
+**Step 1: Network Firewall Layer (Netfilter / UFW)**
+
 ```mermaid
 flowchart TD
-    External["Untrusted Public Internet / VPC Traffic"]
-    
-    subgraph Boundary1["1. Network Firewall Layer (Netfilter / UFW)"]
-        UFW["UFW Firewall Rules\n(Default: Deny all incoming packets)"]
-        PortCheck{"Is destination port explicitly allowed?\n(Port 22/tcp, 443/tcp)"}
-    end
-
-    subgraph Boundary2["2. SSH Gateway Hardening (sshd)"]
-        SSHConfig["sshd_config\n(PasswordAuthentication no\nPermitRootLogin no)"]
-        KeyCheck{"Valid Ed25519 public key in authorized_keys?"}
-    end
-
-    subgraph Boundary3["3. Process & Identity Isolation"]
-        ServiceAcct["Dedicated System Service Accounts\n(UID > 0, shell: /usr/sbin/nologin)"]
-    end
-
-    subgraph Boundary4["4. Privilege Delegation Boundary"]
-        Sudoers["/etc/sudoers & /etc/sudoers.d/\n(Scoped least-privilege commands via visudo)"]
-    end
-
-    External --> UFW --> PortCheck
-    PortCheck -->|Yes| SSHConfig --> KeyCheck
+    External["Public Internet / VPC"] --> UFW["UFW (Default: Deny incoming)"]
+    UFW --> PortCheck{"Port 22 or 443 allowed?"}
     PortCheck -->|No| Dropped["Drop Packet Silently"]
-    KeyCheck -->|Yes| ServiceAcct
-    KeyCheck -->|No| AuthFail["Authentication Denied (Logged to journald)"]
-    ServiceAcct --> Sudoers
+    PortCheck -->|Yes| Next["Forward to sshd"]
+```
+
+**Step 2: SSH Gateway Hardening (`sshd`)**
+
+```mermaid
+flowchart TD
+    In["Allowed Port 22 Traffic"] --> SSHConfig["sshd (No password, No root)"]
+    SSHConfig --> KeyCheck{"Valid Ed25519 key?"}
+    KeyCheck -->|No| AuthFail["Auth Denied (journald)"]
+    KeyCheck -->|Yes| Next["Authenticated Session"]
+```
+
+**Step 3: Process Identity & Sudoers Boundary**
+
+```mermaid
+flowchart TD
+    Auth["Authenticated Session"] --> ServiceAcct["Service Accounts (UID > 0, nologin)"]
+    ServiceAcct --> Sudoers["/etc/sudoers.d/ (Least-privilege via visudo)"]
 ```
 
 ---
@@ -89,25 +87,32 @@ UFW acts as an intuitive userspace frontend to the Linux kernel's underlying `ne
 
 ## 4. Production War Story: The Direct `/etc/sudoers` Syntax Error Lockout
 
+**Step 1: Direct Edit Corrupts `/etc/sudoers`**
+
 ```mermaid
 sequenceDiagram
-    actor Admin as SRE Administrator
-    participant Terminal as Server Terminal (SSH as user 'asha')
-    participant Nano as nano /etc/sudoers (Direct Edit)
-    participant File as /etc/sudoers File
-    participant Sudo as sudo Binary (PAM Engine)
+    actor Admin as SRE Admin
+    participant Nano as nano /etc/sudoers
+    participant File as /etc/sudoers
 
-    Note over Admin,File: Admin edits /etc/sudoers directly using standard nano editor
-    Admin->>Nano: Type rule: app-deploy ALL=(ALL) ALL: (Accidental trailing colon!)
-    Nano->>File: Write syntax-corrupted text to /etc/sudoers!
-    Admin->>Terminal: Run: sudo systemctl restart nginx
-    Terminal->>Sudo: Sudo binary initializes PAM and parses /etc/sudoers
-    Sudo->>File: Read /etc/sudoers
-    Note over Sudo: Fatal Syntax Error on line 32!
-    Sudo-->>Terminal: >>> /etc/sudoers: syntax error near line 32 <<<<br>sudo: parse error in /etc/sudoers near line 32
-    Note over Terminal: Cloud VM has Root Password disabled (Keys only)!
-    Note over Admin: Admin can NO LONGER run sudo to fix the file!
-    Note over Admin: SEV-1: Emergency VM disk detachment & rescue mount required!
+    Note over Admin,File: Admin edits /etc/sudoers directly without visudo
+    Admin->>Nano: Type rule with trailing colon typo
+    Nano->>File: Write corrupted syntax to disk
+```
+
+**Step 2: `sudo` Failsafe Locks Out All Admins**
+
+```mermaid
+sequenceDiagram
+    actor Admin as SRE Admin
+    participant Sudo as sudo (PAM)
+    participant File as /etc/sudoers
+
+    Admin->>Sudo: Run sudo systemctl restart nginx
+    Sudo->>File: Parse /etc/sudoers
+    Note over Sudo: Fatal syntax error on line 32
+    Sudo-->>Admin: parse error, no valid sudoers sources found
+    Note over Admin: Root password disabled -> SEV-1 rescue mount required
 ```
 
 ### The Incident

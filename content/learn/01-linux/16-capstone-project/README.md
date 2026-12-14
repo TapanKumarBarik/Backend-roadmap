@@ -13,37 +13,24 @@
 
 In this capstone project, you combine everything you have learned across the 16 Linux modules into an automated, production-grade telemetry watchdog daemon:
 
+**Step 1: Systemd Supervision & Runtime Identity**
+
 ```mermaid
 flowchart TD
-    subgraph HostSystem["Target Linux Production Node"]
-        Syslog["System Log Stream\n(/var/log/syslog or journald)"]
-    end
+    Unit["log-watchdog.service (Restart=on-failure, TasksMax=50)"] --> Sandbox["Sandbox (ProtectSystem=strict, PrivateTmp=true)"]
+    Sandbox --> Daemon["watchdog.sh (User: watchdog UID 996)"]
+    Daemon --> Lock["flock (/run/watchdog/watchdog.lock)"]
+```
 
-    subgraph Supervision["Systemd Supervision Layer (PID 1)"]
-        Unit["/etc/systemd/system/log-watchdog.service\n(Restart=on-failure, TasksMax=50)"]
-        Sandbox["Kernel Sandbox Controls\n(ProtectSystem=strict, PrivateTmp=true)"]
-    end
+**Step 2: Log Stream Processing & Alert Sinks**
 
-    subgraph Daemon["Watchdog Runtime Process (/opt/watchdog/watchdog.sh)"]
-        Identity["User: watchdog (UID 996)\nGroup: watchdog (GID 996)"]
-        Lock["File Lock via flock\n(/run/watchdog/watchdog.lock)"]
-        StreamEngine["Streaming Engine\n(tail -F /var/log/syslog)"]
-        Filter["Text Processing Engine\n(grep -E 'ERROR|FATAL' | awk parsing)"]
-        Counter["Sliding Window Alert Aggregator\n(Triggers when errors > 5 per minute)"]
-    end
-
-    subgraph Sinks["Alert & Storage Sinks"]
-        AlertLog["/var/log/watchdog/alerts.log\n(Mode: 0640, Owner: watchdog)"]
-        Journal["systemd-cat / journald Stream\n(Priority <3> alerts)"]
-    end
-
-    Syslog -->|Read-only stream| StreamEngine
-    Unit --> Sandbox --> Daemon
-    Identity --- Daemon
-    Lock --- Daemon
-    StreamEngine --> Filter --> Counter
-    Counter -->|Threshold breached| AlertLog
-    Counter -->|Threshold breached| Journal
+```mermaid
+flowchart TD
+    Syslog["/var/log/syslog or journald"] --> Stream["tail -F stream"]
+    Stream --> Filter["grep -E 'ERROR|FATAL' | awk"]
+    Filter --> Counter["Sliding window (> 5 errors/min)"]
+    Counter --> AlertLog["/var/log/watchdog/alerts.log (0640)"]
+    Counter --> Journal["systemd-cat / journald (<3> alerts)"]
 ```
 
 ---
@@ -93,24 +80,33 @@ TasksMax=50
 
 ## 4. Production War Story: The Unsupervised Watchdog Fork-Bomb Meltdown
 
+**Step 1: Unclocked Cron Spawns Duplicate Loops**
+
 ```mermaid
 sequenceDiagram
-    actor Cron as Crontab Entry (* * * * *)
-    participant Script as Legacy Watchdog (watchdog.sh)
-    participant Kernel as Linux Kernel Process Scheduler
-    participant Host as Production Cloud Server
+    actor Cron as Crontab (* * * * *)
+    participant Script as watchdog.sh
 
-    Note over Cron,Script: Cron triggers watchdog.sh every minute without process locking!
-    Cron->>Script: Execute watchdog.sh (Run 1: Starts background loop)
-    Note over Script: Log stream hangs waiting on pipe buffer...
-    Cron->>Script: 60s later: Execute watchdog.sh (Run 2: Starts duplicate loop)
-    Cron->>Script: 120s later: Execute watchdog.sh (Run 3: Starts duplicate loop)
-    Note over Script: Error encountered inside unquoted subshell:
-    Script->>Script: Script invokes: bash -c "$0" (Recursive spawn on error!)
-    Script->>Kernel: 15,000 child shell processes spawned in 12 seconds!
-    Kernel-->>Host: EAGAIN: Resource temporarily unavailable (pid_max exhausted!)
-    Note over Host: System locks completely! All SSH sessions terminated!
-    Note over Cron: SEV-1: Hard reboot required#59 · operations blind during outage!
+    Note over Cron,Script: Cron runs every minute without flock
+    Cron->>Script: Run 1 starts background loop
+    Note over Script: Log stream hangs on pipe buffer
+    Cron->>Script: 60s later: Run 2 starts duplicate loop
+    Cron->>Script: 120s later: Run 3 starts duplicate loop
+```
+
+**Step 2: Recursive Subshell Exhausts `pid_max`**
+
+```mermaid
+sequenceDiagram
+    participant Script as watchdog.sh
+    participant Kernel as Kernel Scheduler
+    participant Host as Production Host
+
+    Note over Script: Read error inside unquoted subshell
+    Script->>Script: Recursive bash -c "$0" on error
+    Script->>Kernel: 15,000 child processes spawned in 12s
+    Kernel-->>Host: EAGAIN (pid_max exhausted)
+    Note over Host: System locks, SSH drops -> SEV-1 hard reboot
 ```
 
 ### The Incident

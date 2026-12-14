@@ -13,32 +13,20 @@
 
 Every incoming and outgoing network packet traverses the Linux kernel's network stack before reaching application userspace:
 
+**Step 1: Userspace & Kernel Transport Layer (Layer 4)**
+
 ```mermaid
 flowchart TD
-    subgraph Userspace["Application Userspace"]
-        App["Backend API / Nginx / Go Server\n(Socket File Descriptor, Buffer)"]
-    end
+    App["Application Userspace\nBackend API / Nginx / Go (Socket FD, Buffer)"] <-->|"read() / write()"| SocketTable["Kernel Socket Table (ss / netlink)"]
+    SocketTable <--> TCP["TCP / UDP Stack\n(SYN/ACK, Congestion Control)"]
+```
 
-    subgraph KernelTransport["Kernel Transport Layer (Layer 4)"]
-        SocketTable["Kernel Socket Table\n(Listening Ports, ss / netlink)"]
-        TCP["TCP / UDP Stack\n(SYN/ACK, Congestion Control, Reassembly)"]
-    end
+**Step 2: Kernel Network (Layer 3) & Link Layer (Layer 2/1)**
 
-    subgraph KernelNetwork["Kernel Network Layer (Layer 3)"]
-        Netfilter["Netfilter / iptables / nftables\n(NAT, Firewalls, Port Forwarding)"]
-        Routing["IP Routing Table\n(ip route / Next-hop selection)"]
-    end
-
-    subgraph KernelLink["Link / Physical Layer (Layer 2 & 1)"]
-        Interfaces["Network Interfaces\n(eth0, wlan0, lo, docker0, veth)"]
-    end
-
-    App <-->|"read() / write() syscalls"| SocketTable
-    SocketTable <--> TCP
-    TCP <--> Netfilter
-    Netfilter <--> Routing
-    Routing <--> Interfaces
-    Interfaces <--> NIC["Physical Wire / Virtual Switch"]
+```mermaid
+flowchart TD
+    Netfilter["Layer 3: Netfilter / iptables / nftables\n(NAT, Firewalls, Port Forwarding)"] <--> Routing["IP Routing Table (ip route)"]
+    Routing <--> Interfaces["Layer 2/1: Network Interfaces\n(eth0, wlan0, lo, docker0, veth) <-> Wire/Switch"]
 ```
 
 ---
@@ -89,22 +77,16 @@ Understanding socket binding addresses is mandatory for container and cloud depl
 
 ```mermaid
 sequenceDiagram
-    actor Client as External API User
-    participant Ingress as Kubernetes Ingress / Nginx Proxy
-    participant Bridge as Docker Bridge Network (172.17.0.1)
-    participant Pod as Microservice Container (eth0: 172.17.0.5)
+    participant Ingress as Client & K8s Ingress
+    participant Bridge as Docker Bridge (172.17.0.1)
+    participant Pod as Pod (eth0: 172.17.0.5)
 
-    Note over Pod: Developer wrote: http.ListenAndServe("127.0.0.1:8080", nil)
-    Pod->>Pod: Local container healthcheck: curl 127.0.0.1:8080 -> 200 OK!
-    Note over Pod: Kubernetes marks Pod as "Ready" and adds to Endpoints!
-    Client->>Ingress: GET /api/v1/checkout HTTP/1.1
-    Ingress->>Bridge: Forward packet to Pod IP (172.17.0.5:8080)
-    Bridge->>Pod: Packet arrives on container eth0 interface
-    Note over Pod: Kernel drops packet! Port 8080 is bound ONLY to interface lo!
+    Note over Pod: Bound to 127.0.0.1:8080 - local probe passes (200 OK)
+    Ingress->>Bridge: GET /api/v1/checkout -> 172.17.0.5:8080
+    Bridge->>Pod: Packet arrives on container eth0
+    Note over Pod: Kernel drops packet (port bound only to lo)!
     Pod-->>Bridge: TCP RST (Connection refused)
-    Bridge-->>Ingress: 502 Bad Gateway
-    Ingress-->>Client: HTTP 502 Bad Gateway (Service Down)
-    Note over Ingress: Emergency SEV-1: All microservices unreachable externally!
+    Bridge-->>Ingress: HTTP 502 Bad Gateway (SEV-1)
 ```
 
 ### The Incident
