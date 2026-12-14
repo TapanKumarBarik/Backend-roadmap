@@ -15,6 +15,8 @@ export function mount(body) {
   let row = null;
   let sumEl = null;
   let leastEl = null;
+  let lines;
+  let state;
 
   const buttons = T.sizes.map((size) => h('button', { type: 'button', class: 'ui-btn ui-btn--sm', 'aria-pressed': String(size === k), onClick: () => change(size) }, String(size)));
   body.replaceChildren(h('div', { class: 'lec-controls' }, h('div', { class: 'lec-field' }, h('span', {}, T.choose), h('div', { class: 'lec-seg', role: 'group', 'aria-label': T.choose }, ...buttons))));
@@ -27,6 +29,10 @@ export function mount(body) {
       h('div', { class: 'ar__meters' },
         h('p', { class: 'ar__meter' }, h('span', {}, T.sum), sumEl),
         h('p', { class: 'ar__meter' }, h('span', {}, T.least), leastEl))));
+    const code = ['total = sum(a[:k])', 'best, start = total, 0', 'for i in range(k, len(a)):', '    total += a[i] - a[i-k]', '    if total < best:', '        best = total', '        start = i-k+1'];
+    lines = code.map(text => h('div', {}, text));
+    state = h('div', { class: 'sw-state' });
+    stage.querySelector('.sw').append(h('div', { class: 'sw-code', role: 'group', 'aria-label': 'Python statements executed for this window' }, ...lines), state);
   }
 
   const stepper = createStepper(body, {
@@ -36,7 +42,15 @@ export function mount(body) {
       row.mark((i) => (i >= step.start && i < step.start + k ? 'hit' : ''));
       row.pointers({ ...(step.entering != null ? { in: step.entering } : {}), ...(step.leaving != null ? { out: step.leaving } : {}) });
       sumEl.textContent = String(step.sum);
-      leastEl.textContent = String(Math.min(...run.sums.slice(0, s + 1)));
+      const best = Math.min(...run.sums.slice(0, s + 1));
+      const first = run.sums.indexOf(best);
+      leastEl.textContent = String(best);
+      lines.forEach((line, index) => {
+        const executed = s === 0 ? index < 2 : index >= 2 && (index <= 4 || first === s);
+        line.classList.toggle('sw-active', executed);
+      });
+      state.textContent = 'k = ' + k + ' · i = ' + (step.entering ?? '—') + ' · start = ' + first +
+        (s === 0 ? ' · Initialize' : first === s ? ' · New minimum' : ' · Keep earlier minimum');
     },
     caption(s) {
       const step = run.steps[s];

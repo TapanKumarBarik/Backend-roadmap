@@ -13,6 +13,21 @@
 > [!TIP]
 > **Free PDF Notes:** [Download SD-A-007.pdf](/notes/system-design/SD-A-007.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
 
+## Find the scaling bottleneck
+
+Four servers handle 250 requests per second each. Take one offline. How many servers must you provision to keep serving 1,000 requests per second through a single failure? Then increase traffic to 1,500 and see whether adding servers is enough.
+
+<!-- play: scale-out -->
+
+This model assumes even load balancing, one database query per request and immediate rejection of excess traffic. The figures are illustrative. Real systems also experience queues, retries and uneven traffic.
+
+<details>
+<summary>Check your capacity plan</summary>
+
+Five servers leave four running after a failure, just enough for 1,000 requests per second. At 1,500 requests per second the default database limit of 1,250 blocks 250 requests each second. Raise it to at least 1,500 and provision seven servers to tolerate one failure. That leaves no spare capacity after the failure.
+
+</details>
+
 ## Roadmap
 
 Horizontal scaling gives you near-infinite elasticity for compute—while shifting the real engineering challenge to connection pooling, replication lag, and write partitioning.

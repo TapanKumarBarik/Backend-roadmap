@@ -8,3 +8,8 @@
 #content .lec-play .pp { display: grid; gap: 12px; }
 #content .lec-play .pf__hint { margin: 0; font-size: 13px; color: var(--fg-muted); }
 #content .lec-play .lec-input[type='text'] { width: 12.5em; text-transform: uppercase; letter-spacing: .08em; }
+
+#content .lec-play .sw-code { width:100%; min-width:0; background:var(--bg-sunken); font:13px/1.6 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere }
+#content .lec-play .sw-code div { padding:2px 6px; border-left:3px solid transparent }
+#content .lec-play .sw-code .sw-active { background:var(--area-tint); border-color:var(--area); font-weight:700 }
+#content .lec-play .sw-state { font:600 13px/1.6 var(--mono); overflow-wrap:anywhere }

@@ -301,7 +301,12 @@ test('lecture 12: the leaders are 7, 6, 5, 1, the least window is [8, 1, 1], and
   assert.match(caption, /left to right: 7, 6, 5, 1/);
   assert.match(caption, /12 comparisons/);
   const windows = await piece(page, 'sliding-window');
+  await windows.getByRole('button', { name: /Next/ }).click();
+  assert.match(await windows.locator('.sw-state').innerText(), /i = 3.*start = 1/);
+  assert.equal(await windows.locator('.sw-active').count(), 5);
   const slid = await finish(page, windows);
+  assert.match(await windows.locator('.sw-state').innerText(), /start = 2.*Keep earlier/);
+  assert.equal(await windows.locator('.sw-active').count(), 3);
   assert.match(slid, /The least sum is 10, from the window starting at 2: \[8, 1, 1\]/);
   assert.match(slid, /3\.33/);
   await windows.getByRole('button', { name: '2', exact: true }).click();
@@ -857,5 +862,21 @@ test('a replica must cover the last write and the newest successful read', async
   await click('Reset');
   await click(/Read A/);
   assert.match(await status(), /5 entries behind/);
+  await context.close();
+});
+
+test('scaling respects app outages and a shared database limit', async () => {
+  const { context, page } = await open(390, 844);
+  const figure = await piece(page, 'scale-out');
+  const status = () => figure.getByRole('status').innerText();
+  await figure.getByRole('button', { name: 'Take one server offline' }).click();
+  assert.match(await status(), /750 served.*250 rejected/);
+  await figure.getByRole('slider', { name: 'App servers' }).press('Home');
+  assert.match(await status(), /0 served.*1000 rejected/);
+  await figure.getByRole('slider', { name: 'App servers' }).press('End');
+  await figure.getByRole('slider', { name: 'Requests/s' }).press('End');
+  assert.match(await status(), /1250 served.*1750 rejected.*database is full/);
+  await figure.getByRole('button', { name: 'Reset' }).click();
+  assert.match(await status(), /1000 served.*0 rejected/);
   await context.close();
 });
