@@ -836,3 +836,26 @@ test('lecture 25: take or leave finds 8 subsets in 15 calls for 3 items and 16 i
   assert.match(await finish(page, walk), /with 15 changes in all: one for every step\./);
   await context.close();
 });
+
+test('a replica must cover the last write and the newest successful read', async () => {
+  const { context, page } = await open(390, 844);
+  const figure = await piece(page, 'replica-read');
+  const click = (name) => figure.getByRole('button', { name }).click();
+  const status = () => figure.getByRole('status').innerText();
+  await click(/Read A/);
+  assert.match(await status(), /5 entries behind/);
+  for (let i = 0; i < 5; i++) await click(/Replay one/);
+  await click(/Read A/);
+  assert.match(await status(), /served by A at 420/);
+  await click(/Read B/);
+  await click(/Read A/);
+  assert.match(await status(), /4 entries behind/);
+  for (let i = 0; i < 4; i++) await click(/Replay one/);
+  assert.ok(await figure.getByRole('button', { name: /Replay one/ }).isDisabled());
+  await click(/Read A/);
+  assert.match(await status(), /served by A at 424/);
+  await click('Reset');
+  await click(/Read A/);
+  assert.match(await status(), /5 entries behind/);
+  await context.close();
+});

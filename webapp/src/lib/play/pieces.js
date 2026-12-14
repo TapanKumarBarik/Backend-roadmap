@@ -8,6 +8,7 @@ const divisors = () => import('./widgets/divisorScan.js');
 export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion'];
 
 export const PIECES = {
+  'replica-read': () => import('./widgets/replicaRead.js'),
   'bit-toggler': () => import('./widgets/bitToggler.js'),
   'base-converter': () => import('./widgets/baseConverter.js'),
   'xor-cancel': () => import('./widgets/xorCancel.js'),

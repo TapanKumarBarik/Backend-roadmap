@@ -15,6 +15,8 @@
 
 You save a display name. The primary confirms the write at log position 420. Two replicas on the same log have applied changes through 415 and 424. The faster replica is at 415. Where should the profile page read?
 
+<!-- play: replica-read -->
+
 <details>
 <summary>Trace the write</summary>
 

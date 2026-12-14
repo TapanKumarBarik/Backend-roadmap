@@ -3,6 +3,7 @@
 // out (a browser that runs the bundle has scripts, so it gets the piece); the pre-render step runs in plain Node and keeps it. pieces.test.js fails if a piece has no
 // sentence here, or a sentence has no piece.
 export const BLURBS = {
+  'replica-read': 'After a write at 420, read from a replica at 424. The session now needs at least 424 even when the other replica reaches 420.',
   'bit-toggler': 'Eight switches make one number. Flip them, then apply AND, OR, XOR, NOT or a shift, and watch every bit move.',
   'base-converter': 'Divide by the base again and again, keep each remainder, and read the remainders backwards: that is the number in the new base.',
   'xor-cancel': 'XOR a list of numbers one at a time. Every number that has a partner switches its bits on and off again, and only the single one is left.',
