@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cacheBudget } from './widgets/cacheBudget.js';
 import assert from 'node:assert/strict';
 import { BIT_OPS, bitsOf, valueOf, signed8, writtenAs, divisionSteps, xorSteps, mod, clockFacts, josephus, josephusEverySecond, doorPasses, divisorsOf } from './traces.js';
 import { PLAYS, isPlay } from './registry.js';
@@ -223,4 +224,19 @@ test('counting from 0 to 2ⁿ − 1 lists every subset once, in the order the le
   const four = subsetMasks(['a', 'b', 'c', 'd']);
   assert.equal(four.length, 16);
   assert.equal(new Set(four.map((r) => r.chosen.join())).size, 16, 'no subset twice');
+});
+
+test('cache budget: the minimum slider setting fits, and every lower setting overloads the database', () => {
+  for (let reads = 100; reads <= 5000; reads += 100) {
+    for (let budget = 0; budget <= 1000; budget += 25) {
+      const { target } = cacheBudget(reads, 0, budget);
+      assert.ok(Number.isInteger(target) && target >= 0 && target <= 100);
+      for (let rate = 0; rate <= 100; rate++) {
+        const result = cacheBudget(reads, rate, budget);
+        assert.equal(result.hits + result.misses, reads);
+        assert.equal(result.spare, budget - result.misses);
+        assert.equal(result.spare >= 0, rate >= target);
+      }
+    }
+  }
 });

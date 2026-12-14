@@ -4,6 +4,7 @@
 //
 // kind: "Playground" is something to poke (the answer moves as you do); "Step through" is a run of the real algorithm, one step at a time.
 export const PLAYS = {
+  'cache-budget': { kind: 'Playground', title: 'Keep the database within budget' },
   'scale-out': { kind: 'Playground', title: 'Can your service survive a server failure?' },
   'replica-read': { kind: 'Playground', title: 'Choose a replica after a write' },
   'bit-toggler': {

@@ -3,6 +3,7 @@
 // out (a browser that runs the bundle has scripts, so it gets the piece); the pre-render step runs in plain Node and keeps it. pieces.test.js fails if a piece has no
 // sentence here, or a sentence has no piece.
 export const BLURBS = {
+  'cache-budget': 'At 1,000 reads per second, an 80% hit rate sends 200 queries per second to the database. At 85% it sends 150.',
   'scale-out': 'Four servers at 250 requests per second serve 1,000 requests per second. Losing one drops capacity to 750. A shared database may impose a lower limit.',
   'replica-read': 'After a write at 420, read from a replica at 424. The session now needs at least 424 even when the other replica reaches 420.',
   'bit-toggler': 'Eight switches make one number. Flip them, then apply AND, OR, XOR, NOT or a shift, and watch every bit move.',

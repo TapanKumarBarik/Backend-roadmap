@@ -214,6 +214,7 @@ function CachePreview() {
       </dl>
       <div className="lp-card-acts">
         <a href="/tools/caching-strategies/">Try the caching lab <ArrowRightIcon /></a>
+        <a href="/system-design/07-caching/01-why-cache-and-where/#can-a-healthy-cache-still-overload-the-database">Test a DB budget</a>
         <a href={SITE_LINKS.tools.url}>All labs</a>
       </div>
     </aside>

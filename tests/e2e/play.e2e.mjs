@@ -880,3 +880,23 @@ test('scaling respects app outages and a shared database limit', async () => {
   assert.match(await status(), /1000 served.*0 rejected/);
   await context.close();
 });
+
+test('cache budget handles cold reads, restoration and a rounded threshold', async () => {
+  const { context, page } = await open(390, 844);
+  const figure = await piece(page, 'cache-budget');
+  const status = () => figure.getByRole('status').innerText();
+  const click = (name) => figure.getByRole('button', { name }).click();
+  assert.match(await status(), /50 queries.*over budget.*85%/);
+  await click('Set minimum hit rate');
+  assert.match(await status(), /Exactly at budget/);
+  await click('Bypass cache');
+  assert.match(await status(), /850 queries.*over budget/);
+  await click('Restore cache');
+  assert.match(await status(), /Exactly at budget/);
+  await figure.getByRole('slider', { name: 'Reads/s' }).press('ArrowRight');
+  await click('Set minimum hit rate');
+  assert.match(await status(), /7 queries.*to spare.*87%/);
+  await click('Reset');
+  assert.match(await status(), /50 queries.*over budget/);
+  await context.close();
+});

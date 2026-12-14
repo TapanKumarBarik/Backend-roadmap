@@ -258,3 +258,8 @@
 #content .lec-play .hs-nodes span { min-width:66px; padding:6px; background:var(--area-tint); border:1px solid var(--area); font-size:12px }
 #content .lec-play .hs-nodes b { display:block }
 #content .lec-play .hs-nodes .hs-down { background:var(--bg-sunken); border:1px dashed var(--border-strong); color:var(--fg-muted) }
+
+#content .lec-play .cache-split { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; margin:16px 0; font:13px var(--mono) }
+#content .lec-play .cache-split > div { flex:0 0 100%; height:14px; background:var(--fg-muted) }
+#content .lec-play .cache-split > div > div { height:100%; background:var(--area); border-right:2px solid var(--bg-sunken); box-sizing:border-box }
+#content .lec-play .cache-split strong { font-size:17px }

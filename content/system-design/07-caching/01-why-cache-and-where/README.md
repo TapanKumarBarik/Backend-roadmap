@@ -15,6 +15,10 @@
 
 At 1,000 reads per second, a database can spare 150 queries per second. Assume one query per miss. What hit rate keeps you within budget? Then imagine the hottest key expires while many requests are in flight.
 
+<!-- play: cache-budget -->
+
+Try **Bypass cache** to model a complete outage. Restore it, then increase traffic by one step. Can the same hit rate still protect the database? Each miss counts as one query, with no retries or request coalescing.
+
 <details>
 <summary>Check your estimate</summary>
 
