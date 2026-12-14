@@ -1,5 +1,5 @@
-// Every drawn diagram has colour that means something, and it reads in both themes: a sequence diagram's participants each in a colour of their own with
-// their messages in the colour of the sender; a flowchart's nodes by role (a data store is not coloured like a plain box); labels keep 4.5:1 on their fills.
+// Every drawn diagram has colour that means something, and it reads in both themes: a sequence diagram's participants in two alternating tones so that
+// neighbours differ, its message lines coloured; a flowchart's nodes by role (a data store is not coloured like a plain box); labels keep 4.5:1 on their fills.
 // Runs against the built site (npm run preview).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ async function open(url, scheme = 'light') {
   return { context, page, problems };
 }
 
-test('a sequence diagram gives each participant a colour, and each message the colour of its sender', async () => {
+test('a sequence diagram colours its participants so that neighbours differ, and every message line is coloured', async () => {
   const { context, page, problems } = await open(SEQUENCE);
   const seen = await page.evaluate(() => {
     const svg = document.querySelector('.mermaid-diagram svg[aria-roledescription="sequence"]');
@@ -33,15 +33,16 @@ test('a sequence diagram gives each participant a colour, and each message the c
     return { fills, lines };
   });
   assert.ok(seen.fills.length >= 3);
-  assert.equal(new Set(seen.fills).size, seen.fills.length, `one colour for each participant: ${seen.fills}`);
   assert.ok(seen.fills.every(Boolean), 'every participant is coloured');
+  // The calm palette (lib/markdown/diagramColor.js) alternates two tones, so the test is that two participants side by side are told apart.
+  seen.fills.slice(1).forEach((fill, i) => assert.notEqual(fill, seen.fills[i], `neighbouring participants differ: ${seen.fills}`));
   assert.ok(seen.lines.every(Boolean), 'every message is coloured');
   assert.deepEqual(problems.filter((p) => !/502|Failed to load resource/.test(p)), []);
   await context.close();
 
   const two = await open(TWO_WAY);
   const lines = await two.page.evaluate(() => [...document.querySelector('.mermaid-diagram svg[aria-roledescription="sequence"]').querySelectorAll('.messageLine0, .messageLine1')].map((l) => l.style.stroke));
-  assert.ok(new Set(lines.filter(Boolean)).size >= 2, `messages from different senders differ: ${lines}`);
+  assert.ok(lines.length > 0 && lines.every(Boolean), `messages in both directions are coloured: ${lines}`);
   await two.context.close();
 });
 
