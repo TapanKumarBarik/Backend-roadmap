@@ -560,7 +560,8 @@ test('the landing page is short and clear: one thing to do first, the paths, the
   assert.equal(await moving.page.locator('.lp-paths .lp-card').count(), stats.paths.filter((p) => p.flagship).length);
   assert.equal(await moving.page.locator('.lp-areas li').count(), config.content.curricula.length, 'one row for each subject');
   assert.equal(await moving.page.locator('.lp-route, .lp-incident-banner, .lp-inside').count(), 0, 'no milestone diagram, no incident banner, no feature brochure');
-  const sections = await moving.page.locator('.lp > section h2').allTextContents();
+  assert.equal(await moving.page.locator('.lp-hero .lp-panel h2').count(), 1);
+  const sections = await moving.page.locator('.lp > section:not(.lp-hero) h2').allTextContents();
   assert.ok(sections.length <= 7, `a handful of sections, not a long scroll: ${sections.join(' | ')}`);
   assert.equal(await moving.page.locator('.lp-video-acts a[href*="youtube.com/@"]').count(), 1);
   assert.equal(await moving.page.locator('.lp-video-strip .vid-card').count(), 4, 'the newest videos are shown');
