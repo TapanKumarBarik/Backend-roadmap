@@ -271,6 +271,30 @@ test('My Learning shows what was done: a quiz try appears there, and a reader wi
   await context.close();
 });
 
+test('Roadmaps opens from the phone bar and remains visible after Back and reload', async () => {
+  const { page, context, goto } = await open('/', { email: null, width: 390, height: 844, seenLanding: false });
+  await goto();
+  const roadmaps = page.locator('#destRail').getByRole('button', { name: 'Roadmaps' });
+  await roadmaps.focus();
+  await page.keyboard.press('Enter');
+  const search = page.getByRole('searchbox', { name: 'Search learning paths' });
+  await search.waitFor();
+  assert.equal(await roadmaps.getAttribute('aria-current'), 'page');
+  const filters = page.getByRole('button', { name: 'Filter by domain or level' });
+  await filters.click();
+  await page.getByRole('group', { name: 'Filter by difficulty' }).waitFor();
+  await page.getByRole('button', { name: 'Hide filters' }).click();
+  await search.fill('Production Core');
+  await page.getByRole('link', { name: 'Production Core', exact: true }).first().click();
+  await page.getByRole('heading', { name: 'Production Core', exact: true }).waitFor();
+  await page.goBack();
+  await search.waitFor();
+  await page.reload({ waitUntil: 'networkidle' });
+  await search.waitFor();
+  assert.equal(await page.locator('.explore-card:visible').count(), 17);
+  await context.close();
+});
+
 test('Explore lists the learning paths, and a path has a page of its own with what to know first and what it covers', async () => {
   const { context, page, problems, goto } = await open('/#__explore', { email: null });
   await goto();
@@ -285,7 +309,7 @@ test('Explore lists the learning paths, and a path has a page of its own with wh
   await page.getByRole('heading', { level: 3, name: 'Before you start' }).waitFor();
   await page.getByRole('heading', { level: 3, name: 'What you will cover' }).waitFor();
   await page.getByRole('heading', { level: 3, name: 'The curriculum' }).waitFor();
-  assert.equal(await mainLink(page, 'Explore').getAttribute('aria-current'), 'page', 'a path page belongs to Explore');
+  assert.equal(await mainLink(page, 'Roadmaps').getAttribute('aria-current'), 'page', 'a path page belongs to Roadmaps');
   await page.getByRole('button', { name: 'Start this path' }).waitFor();
 
   await page.evaluate(() => { history.pushState(null, '', '/paths/no-such-path/'); dispatchEvent(new PopStateEvent('popstate')); });
@@ -688,7 +712,10 @@ test('the home page leads with the new promise, sends you to the learning paths,
   await quiet.page.getByRole('heading', { level: 1, name: 'Build the engineering skills that matter.' }).waitFor();
   assert.equal(await quiet.page.getByRole('heading', { name: 'Popular this month' }).count(), 0, 'nothing is ranked on no readers');
   await quiet.page.getByRole('link', { name: new RegExp(`^${HERO.exploreLabel}`) }).click();
-  await quiet.page.locator('.xa-more > summary').click(); // the paths sit under "Guided routes"
+  await quiet.page.getByRole('heading', { level: 1, name: 'Roadmaps' }).waitFor();
+  await quiet.page.locator('.explore-card').first().waitFor();
+  await quiet.page.reload({ waitUntil: 'networkidle' });
+  await quiet.page.locator('.explore-card').first().waitFor();
   await quiet.page.getByRole('heading', { level: 2, name: 'Learning paths', exact: true }).waitFor();
   assert.equal(new URL(quiet.page.url()).pathname, '/paths/');
   await quiet.context.close();
@@ -776,7 +803,7 @@ test('Practice recommends what to take: the easiest quizzes to a new reader, and
   await context.close();
 });
 
-test('the Prep Tracker and the Interactive Labs are in the left rail (and the phone\'s More sheet), and the Daily Incident dialog lists the earlier days and opens one', async () => {
+test('the Prep Tracker and Interactive Labs are reachable on desktop and phone, and the Daily Incident dialog lists the earlier days and opens one', async () => {
   const wide = await open('/', { email: null });
   await wide.goto();
   const rail = wide.page.locator('#destRail');
@@ -805,6 +832,6 @@ test('the Prep Tracker and the Interactive Labs are in the left rail (and the ph
   await phone.page.locator('#destRail').getByRole('button', { name: 'More' }).click();
   const sheet = phone.page.getByRole('dialog', { name: 'More places' });
   assert.equal(await sheet.getByRole('link', { name: 'Prep tracker' }).getAttribute('href'), '/tracker/');
-  assert.equal(await sheet.getByRole('link', { name: 'Interactive Labs' }).getAttribute('href'), '/tools/');
+  assert.equal(await phone.page.locator('#destRail').getByRole('link', { name: 'Interactive Labs' }).getAttribute('href'), '/tools/');
   await phone.context.close();
 });

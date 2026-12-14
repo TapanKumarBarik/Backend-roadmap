@@ -88,7 +88,7 @@ const SCREENS = [
   { name: 'your articles', url: '/write/', email: 'ada@example.com' },
   { name: 'the editor', url: '/write/', email: 'ada@example.com', before: async (page) => { await page.getByRole('button', { name: 'New article' }).first().click(); await page.locator('.ProseMirror').waitFor(); } },
   { name: 'the admin dashboard', url: '/#__admin', email: OWNER_EMAIL },
-  { name: 'the learning paths', url: '/paths/', before: async (page) => { await page.locator('.xa-more > summary').click(); await page.locator('.explore-card').first().waitFor(); } },
+  { name: 'the learning paths', url: '/paths/', before: async (page) => { await page.locator('.explore-card').first().waitFor(); } },
   { name: 'a learning path', url: '/paths/backend-foundations/', before: (page) => page.getByRole('heading', { level: 3, name: 'The curriculum' }).waitFor() },
   { name: 'the topic guides', url: '/topics/', before: (page) => page.locator('.tp-card').first().waitFor() },
   { name: 'a topic guide', url: '/topics/kubernetes/', before: (page) => page.locator('.tp-stage').first().waitFor() },

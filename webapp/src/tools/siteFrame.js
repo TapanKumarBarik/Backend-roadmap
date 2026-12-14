@@ -40,14 +40,17 @@ const ICON = {
  * prefix that marks the place as the current one. Keep in step with components/layout/DestinationRail.jsx.
  */
 export const PLACES = [
-  { id: 'curriculum', label: 'Curriculum', href: '/', icon: 'curriculum', group: 'learn', primary: true, main: true },
-  { id: 'explore', label: 'Explore', href: '/#__explore', icon: 'explore', group: 'learn', primary: true, main: true },
-  { id: 'videos', label: 'Videos', href: '/videos/', icon: 'videos', group: 'learn', primary: true, match: '/videos/' },
-  { id: 'practice', label: 'Practice', href: '/practice/', icon: 'practice', group: 'learn', main: true, match: '/practice/' },
+  { id: 'curriculum', label: 'Learn', href: '/', icon: 'curriculum', group: 'learn', primary: true, main: true },
+  { id: 'roadmaps', label: 'Roadmaps', href: '/paths/', icon: 'explore', group: 'learn', primary: true, main: true },
+  { id: 'explore', label: 'Explore', href: '/#__explore', icon: 'curriculum', group: 'learn' },
+  { id: 'videos', label: 'Videos', href: '/videos/', icon: 'videos', group: 'learn', match: '/videos/' },
+  { id: 'practice', label: 'Practice', href: '/practice/', icon: 'practice', group: 'learn', main: true, primary: true, match: '/practice/' },
+  { id: 'interview', label: 'Interview', href: '/practice/mock/', icon: 'tracker', group: 'learn' },
+  { id: 'resources', label: 'Resources', href: '/#__books', icon: 'packs', group: 'learn' },
   { id: 'tracker', label: SITE_LINKS.tracker.label, href: SITE_LINKS.tracker.url, icon: 'tracker', group: 'learn', match: SITE_LINKS.tracker.url },
-  { id: 'lab', label: SITE_LINKS.tools.short, title: SITE_LINKS.tools.label, href: SITE_LINKS.tools.url, icon: 'lab', group: 'learn', match: SITE_LINKS.tools.url },
+  { id: 'lab', label: SITE_LINKS.tools.short, title: SITE_LINKS.tools.label, href: SITE_LINKS.tools.url, icon: 'lab', group: 'learn', primary: true, match: SITE_LINKS.tools.url },
   { id: 'packs', label: SITE_LINKS.studyPacks.short, title: SITE_LINKS.studyPacks.label, href: SITE_LINKS.studyPacks.url, icon: 'packs', group: 'learn', match: SITE_LINKS.studyPacks.url },
-  { id: 'blogs', label: 'Blogs', href: '/blog/', icon: 'blogs', group: 'community', primary: true, match: '/blog/' },
+  { id: 'blogs', label: 'Blogs', href: '/blog/', icon: 'blogs', group: 'community', match: '/blog/' },
   { id: 'community', label: 'Community', href: '/#__community', icon: 'community', group: 'community', main: true },
   { id: 'me', label: 'My Learning', href: '/#__me', icon: 'me', group: 'you', main: true },
   { id: 'saved', label: 'Saved', href: '/#__saved', icon: 'saved', group: 'you', user: true },
@@ -68,7 +71,7 @@ export function railGroups({ wide = false, user = null } = {}) {
 }
 
 /** The top bar's five main places, with where each goes from a page that is not the app. */
-const MAIN_HREF = { learn: '/', explore: '/#__explore', practice: '/practice/', community: '/#__community', 'my-learning': '/#__me' };
+const MAIN_HREF = { learn: '/', roadmaps: '/paths/', practice: '/practice/', community: '/#__community', 'my-learning': '/#__me' };
 export function mainLinks() {
   return MAIN_NAV.items.map((item) => ({ id: item.id, label: item.label, href: MAIN_HREF[item.id], match: item.id === 'practice' ? '/practice/' : null }));
 }

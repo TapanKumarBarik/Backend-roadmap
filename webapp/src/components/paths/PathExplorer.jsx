@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useMediaQuery } from '../../hooks/useMediaQuery.js';
 import { pathUrl } from '../../lib/appPages.js';
 import { pathProgress } from '../../lib/curriculum/learningPaths.js';
 import { formatDuration } from '../../config/paths.js';
@@ -12,6 +13,8 @@ import '../../styles/explore.css';
 // Learning paths, searchable and filterable by domain and difficulty.
 // Renders responsive 2-column cards featuring capstone milestones and direct actions.
 export default function PathExplorer({ paths, statusMap, nodeByFile, activeId, onOpenPath }) {
+  const compact = useMediaQuery('(max-width: 700px)');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState('');
   const [level, setLevel] = useState('');
@@ -31,12 +34,17 @@ export default function PathExplorer({ paths, statusMap, nodeByFile, activeId, o
             className="explore-search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search paths by skill (Kafka, Redis, SQL), role, or milestone…"
+            placeholder="Search paths or skills"
             aria-label="Search learning paths"
           />
         </div>
 
-        <div className="explore-filter-rows">
+        {compact && (
+          <button type="button" className="ui-btn" aria-expanded={filtersOpen} aria-controls="path-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+            {filtersOpen ? 'Hide filters' : 'Filter by domain or level'}{(domain || level) && ' (' + [domain, DIFFICULTY[level]].filter(Boolean).join(', ') + ')'}
+          </button>
+        )}
+        <div id="path-filters" className="explore-filter-rows" hidden={compact && !filtersOpen}>
           <div className="explore-filter-row" role="group" aria-label="Filter by domain">
             <span className="explore-filter-label">Domain:</span>
             <div className="explore-chips">

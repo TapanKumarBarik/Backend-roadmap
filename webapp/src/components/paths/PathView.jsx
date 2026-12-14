@@ -23,9 +23,9 @@ export default function PathView({ id, paths, statusMap, nodeByFile, activeId, u
   if (!path) {
     return (
       <div id="empty" className="pr-screen">
-        <button type="button" className="back-link" onClick={onBack}>← Explore</button>
+        <button type="button" className="back-link" onClick={onBack}>← Roadmaps</button>
         <h2>That path is not here</h2>
-        <p className="home-sub">It may have been renamed. The learning paths are on Explore.</p>
+        <p className="home-sub">It may have been renamed. Browse Roadmaps to find another path.</p>
       </div>
     );
   }
@@ -38,7 +38,7 @@ export default function PathView({ id, paths, statusMap, nodeByFile, activeId, u
 
   return (
     <div id="empty" className="pr-screen">
-      <button type="button" className="back-link" onClick={onBack}>← Explore</button>
+      <button type="button" className="back-link" onClick={onBack}>← Roadmaps</button>
       <p className="pr-card__meta"><span className="pr-badge">{DIFFICULTY[path.difficulty]}</span><span>{path.topic}</span></p>
       <h2>{path.title}</h2>
       <p className="pr-lead">{path.goal}</p>

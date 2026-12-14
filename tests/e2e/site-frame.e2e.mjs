@@ -41,7 +41,7 @@ test('on a narrower screen the main places move into the rail, as in the app', a
   const { context, page, goto } = await openPage(browser, '/roadmap/', { width: 1100, height: 800 });
   await goto();
   assert.equal(await page.locator('#siteMain').isVisible(), false, 'no room for the five links in the top bar');
-  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Curriculum', 'Explore', 'Videos', 'Practice', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Community', 'My Learning']);
+  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Learn', 'Roadmaps', 'Explore', 'Videos', 'Practice', 'Interview', 'Resources', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Community', 'My Learning']);
   await context.close();
 });
 
@@ -50,7 +50,7 @@ test('signed in as the admin, the rail also has Saved, Workspace and Admin', asy
   await answerApiInProcess(context, { email: OWNER_EMAIL });
   await goto();
   await page.locator('#siteRail .site-rail__label', { hasText: 'Admin' }).waitFor();
-  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Videos', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Saved', 'Workspace', 'Admin']);
+  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Explore', 'Videos', 'Interview', 'Resources', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Saved', 'Workspace', 'Admin']);
   assert.equal(await page.locator('#siteTop .site-top__signin').count(), 0, 'no Sign in button once signed in');
   assert.equal(await page.locator('#siteTop .site-top__avatar').count(), 1, 'the avatar instead');
   await context.close();
@@ -82,13 +82,13 @@ test('Ctrl K on a page that is not the app opens the search in the app', async (
 test('on a phone the rail is the bottom bar with a More sheet, and nothing is hidden under the top bar', async () => {
   const { context, page, goto } = await openPage(browser, '/roadmap/', { width: 390, height: 800 });
   await goto();
-  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Curriculum', 'Explore', 'Videos', 'Blogs', 'More']);
+  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Learn', 'Roadmaps', 'Practice', 'Labs', 'More']);
   const rail = await page.locator('#siteRail').boundingBox();
   assert.ok(rail.y > 700, 'the bar is at the bottom of the screen');
   assert.equal(await page.locator('#siteMore').isVisible(), false);
   await page.locator('#siteRail button', { hasText: 'More' }).click();
   assert.equal(await page.locator('#siteMore').isVisible(), true, 'the sheet opens');
-  assert.ok((await texts(page, '#siteMore .site-rail__label')).includes('Practice'), 'it lists what did not fit');
+  assert.ok((await texts(page, '#siteMore .site-rail__label')).includes('Resources'), 'it lists what did not fit');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#siteMore').isVisible(), false, 'Escape closes it');
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

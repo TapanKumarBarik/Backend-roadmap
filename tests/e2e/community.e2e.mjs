@@ -65,7 +65,8 @@ test('each tab opens its own screen under the address it always had, and the tab
     await content.waitFor();
     assert.equal(hashOf(page), hash);
     assert.equal(await selectedTab(page).textContent(), name);
-    assert.equal(await mainLink(page, 'Community').getAttribute('aria-current'), 'page', 'the top bar still says where you are');
+    const current = name === 'Resources' ? page.locator('#destRail').getByRole('button', { name }) : mainLink(page, 'Community');
+    assert.equal(await current.getAttribute('aria-current'), 'page', 'navigation identifies the selected section');
   }
   assert.equal(await tablist(page).getAttribute('data-kept'), 'yes', 'the tabs were not drawn again');
 

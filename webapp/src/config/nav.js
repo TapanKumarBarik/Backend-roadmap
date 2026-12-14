@@ -8,7 +8,7 @@ export const MAIN_NAV = {
   newActivity: 'new activity',
   items: [
     { id: 'learn', label: 'Learn' },
-    { id: 'explore', label: 'Explore' },
+    { id: 'roadmaps', label: 'Roadmaps' },
     { id: 'practice', label: 'Practice' },
     { id: 'community', label: 'Community' },
     { id: 'my-learning', label: 'My Learning' }

@@ -33,21 +33,22 @@ test('the rail has the app\'s places, in the app\'s order and groups', () => {
   assert.deepEqual(PLACES.map((p) => p.id).filter((id) => ['tracker', 'lab', 'packs'].includes(id)), ['tracker', 'lab', 'packs']);
   assert.deepEqual(Object.keys(GROUP_LABELS), ['learn', 'community', 'you', 'admin']);
   // The ones the phone's bottom bar keeps are the ones the app keeps.
-  const primary = [...items.matchAll(/label: '([^']+)'[^\n]*primary: true/g)].map((m) => m[1]);
+  const rows = items.split('\n').filter((line) => line.includes('group: '));
+  const primary = PLACES.filter((_, i) => rows[i].includes('primary: true')).map((p) => p.label);
   assert.deepEqual(PLACES.filter((p) => p.primary).map((p) => p.label), primary);
 });
 
 test('the top bar\'s five main places are the app\'s, and the rail leaves exactly those out when they are in the top bar', () => {
   assert.deepEqual(mainLinks().map((l) => l.label), MAIN_NAV.items.map((i) => i.label));
   const mainPlaces = PLACES.filter((p) => p.main).map((p) => p.label);
-  assert.deepEqual(mainPlaces, ['Curriculum', 'Explore', 'Practice', 'Community', 'My Learning']);
+  assert.deepEqual(mainPlaces, ['Learn', 'Roadmaps', 'Practice', 'Community', 'My Learning']);
   for (const link of mainLinks()) assert.match(link.href, /^\//, `${link.label} goes to an address on this site`);
 });
 
 test('a wide screen shows the app\'s rail: the places the top bar does not carry', () => {
   const labels = (opts) => railGroups(opts).flatMap((g) => g.items.map((p) => p.label));
-  assert.deepEqual(labels({ wide: true }), ['Videos', 'Prep tracker', 'Labs', 'Packs', 'Blogs']);
-  assert.deepEqual(labels({ wide: false }), ['Curriculum', 'Explore', 'Videos', 'Practice', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Community', 'My Learning']);
+  assert.deepEqual(labels({ wide: true }), ['Explore', 'Videos', 'Interview', 'Resources', 'Prep tracker', 'Labs', 'Packs', 'Blogs']);
+  assert.deepEqual(labels({ wide: false }), ['Learn', 'Roadmaps', 'Explore', 'Videos', 'Practice', 'Interview', 'Resources', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Community', 'My Learning']);
 });
 
 test('Saved and Workspace are for someone signed in, and Admin only for the admin', () => {
@@ -55,7 +56,7 @@ test('Saved and Workspace are for someone signed in, and Admin only for the admi
   assert.ok(!labels({ wide: true, user: null }).includes('Saved'));
   assert.deepEqual(labels({ wide: true, user: { isAdmin: false } }).slice(-3), ['Blogs', 'Saved', 'Workspace']);
   assert.ok(!labels({ wide: true, user: { isAdmin: false } }).includes('Admin'));
-  assert.deepEqual(labels({ wide: true, user: { isAdmin: true } }), ['Videos', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Saved', 'Workspace', 'Admin']);
+  assert.deepEqual(labels({ wide: true, user: { isAdmin: true } }), ['Explore', 'Videos', 'Interview', 'Resources', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Saved', 'Workspace', 'Admin']);
 });
 
 test('a place is the current one when the address is inside it', () => {

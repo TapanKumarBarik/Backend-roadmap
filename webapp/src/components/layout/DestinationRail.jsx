@@ -4,7 +4,7 @@ import { TreeIcon, StarIcon, CompassIcon, CommunityIcon, WorkspaceIcon, GearIcon
 import { SITE_LINKS } from '../../config/siteLinks.js';
 import { useMediaQuery } from '../../hooks/useMediaQuery.js';
 import { COMMUNITY_HOME } from '../../config/community.js';
-import { PRACTICE_ROUTE, ME_ROUTE } from '../../lib/appPages.js';
+import { PATH_ROUTE, PRACTICE_ROUTE, ME_ROUTE } from '../../lib/appPages.js';
 import { Dialog } from '../ui/Dialog.jsx';
 
 // The permanent left edge: where you can go, not what's in the thing
@@ -28,7 +28,7 @@ const GROUPS = [
 
 export default function DestinationRail({
   activeDest, user, isAdmin,
-  onOpenCurriculum, onOpenExplore, onOpenVideos, onOpenPractice, onOpenMe, onOpenSaved, onOpenBlogs, onOpenCommunity, onOpenWorkspace, onOpenAdmin,
+  onOpenCurriculum, onOpenRoadmaps, onOpenResources, onOpenExplore, onOpenVideos, onOpenPractice, onOpenMe, onOpenSaved, onOpenBlogs, onOpenCommunity, onOpenWorkspace, onOpenAdmin,
   hasVideos, communityBadge, mainKeys
 }) {
   const phone = useMediaQuery('(max-width: 860px)');
@@ -37,21 +37,23 @@ export default function DestinationRail({
 
   // `primary` ones stay in the phone's bottom bar; the rest go behind "More".
   const items = [
-    { key: null, label: 'Curriculum', Icon: TreeIcon, onClick: onOpenCurriculum, group: 'learn', primary: true },
-    { key: '__explore', label: 'Explore', Icon: CompassIcon, onClick: onOpenExplore, group: 'learn', primary: true },
+    { key: null, label: 'Learn', Icon: TreeIcon, onClick: onOpenCurriculum, group: 'learn', primary: true },
+    { key: PATH_ROUTE, label: 'Roadmaps', Icon: CompassIcon, onClick: onOpenRoadmaps, group: 'learn', primary: true },
+    { key: '__explore', label: 'Explore', Icon: TreeIcon, onClick: onOpenExplore, group: 'learn' },
     // The channel's videos; shown once there are some (content/videos.json).
-    { key: '__videos', label: 'Videos', Icon: YoutubeIcon, onClick: onOpenVideos, group: 'learn', primary: true, show: !!hasVideos },
-    // Practice is a place to do the work, not to read it; it sits in the phone's "More" sheet.
-    { key: PRACTICE_ROUTE, label: 'Practice', Icon: PracticeIcon, onClick: onOpenPractice, group: 'learn' },
+    { key: '__videos', label: 'Videos', Icon: YoutubeIcon, onClick: onOpenVideos, group: 'learn', show: !!hasVideos },
+    { key: PRACTICE_ROUTE, label: 'Practice', Icon: PracticeIcon, onClick: () => onOpenPractice(null), group: 'learn', primary: true },
+    { key: '__interview', label: 'Interview', Icon: TrackerIcon, onClick: () => onOpenPractice('mock'), group: 'learn' },
+    { key: '__books', label: 'Resources', Icon: BookIcon, onClick: onOpenResources, group: 'learn' },
     // Small pages of their own (not screens of the app), so these are links: the Prep Tracker, the Network Lab with its calculators, and the Azure study packs (free PDF books).
     { key: '__tracker', label: SITE_LINKS.tracker.label, Icon: TrackerIcon, href: SITE_LINKS.tracker.url, group: 'learn' },
-    { key: '__lab', label: SITE_LINKS.tools.label, Icon: LabIcon, href: SITE_LINKS.tools.url, short: SITE_LINKS.tools.short, group: 'learn' },
+    { key: '__lab', label: SITE_LINKS.tools.label, Icon: LabIcon, href: SITE_LINKS.tools.url, short: SITE_LINKS.tools.short, group: 'learn', primary: true },
     { key: '__packs', label: SITE_LINKS.studyPacks.label, Icon: BookIcon, href: SITE_LINKS.studyPacks.url, short: SITE_LINKS.studyPacks.short, group: 'learn' },
     // The community's articles, and the community itself. Community carries the "something's new" dot — someone else's post,
     // or someone else's question, is something that happens without you (same pattern as the account menu's reply badge,
     // see useCommunityActivity). The other destinations are just views onto your own state; there's nothing there to be
     // notified of.
-    { key: '__blog', label: 'Blogs', Icon: ArticleIcon, onClick: onOpenBlogs, group: 'community', primary: true },
+    { key: '__blog', label: 'Blogs', Icon: ArticleIcon, onClick: onOpenBlogs, group: 'community' },
     { key: COMMUNITY_HOME, label: 'Community', Icon: CommunityIcon, onClick: onOpenCommunity, group: 'community', badge: communityBadge },
     { key: ME_ROUTE, label: 'My Learning', Icon: MyLearningIcon, onClick: onOpenMe, group: 'you' },
     // Private to the signed-in user, like Saved — shown only once signed in,

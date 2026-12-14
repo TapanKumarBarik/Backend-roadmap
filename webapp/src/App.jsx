@@ -573,13 +573,13 @@ export default function App() {
     setStatus, handleCycleTheme, expandAll, allDirPaths, collapseAll, handleExport, handleReset]);
 
   // Where you are, for the rail and the top bar: the place a screen belongs to, null for the curriculum.
-  const activeDest = isSavedRoute ? SAVED_ROUTE : (isPathRoute || isTopicRoute) ? EXPLORE_ROUTE : isCommunityRoute ? COMMUNITY_HOME : isPageRoute ? BLOG_ROUTE : (isSpecialRoute ? path : null);
+  const activeDest = isSavedRoute ? SAVED_ROUTE : isPathRoute ? PATH_ROUTE : isTopicRoute ? EXPLORE_ROUTE : path === '__books' ? '__books' : isPracticeRoute && (heading === 'mock' || heading?.startsWith('mock/') || heading?.startsWith('interview/')) ? '__interview' : isCommunityRoute ? COMMUNITY_HOME : isPageRoute ? BLOG_ROUTE : (isSpecialRoute ? path : null);
   // The five main places (config/nav.js): links in the top bar on a wide screen, and the rail leaves them out there.
   const communityDot = communityActivity.questions.badgeVisible || communityActivity.posts.badgeVisible;
   const mainNav = useMemo(() => {
-    const places = { learn: [null, '/', handleGoHome], explore: [EXPLORE_ROUTE, routeUrl(EXPLORE_ROUTE), openExplore], practice: [PRACTICE_ROUTE, pageUrl(PRACTICE_ROUTE), () => openPractice(null)], community: [COMMUNITY_HOME, routeUrl(COMMUNITY_HOME), openCommunity], 'my-learning': [ME_ROUTE, routeUrl(ME_ROUTE), openMe] };
+    const places = { learn: [null, '/', handleGoHome], roadmaps: [PATH_ROUTE, pageUrl(PATH_ROUTE), openPathsPage], practice: [PRACTICE_ROUTE, pageUrl(PRACTICE_ROUTE), () => openPractice(null)], community: [COMMUNITY_HOME, routeUrl(COMMUNITY_HOME), openCommunity], 'my-learning': [ME_ROUTE, routeUrl(ME_ROUTE), openMe] };
     return MAIN_NAV.items.map((item) => ({ key: places[item.id][0], label: item.label, href: places[item.id][1], go: places[item.id][2], badge: item.id === 'community' && communityDot }));
-  }, [handleGoHome, openExplore, openPractice, openCommunity, openMe, communityDot]);
+  }, [handleGoHome, openPathsPage, openPractice, openCommunity, openMe, communityDot]);
   const mainKeys = useMemo(() => new Set(mainNav.map((item) => item.key)), [mainNav]);
 
   const lastViewedFile = readStored(STORAGE.lastFile) || '';
@@ -627,6 +627,8 @@ export default function App() {
           isAdmin={!!user?.isAdmin}
           onOpenCurriculum={handleGoHome}
           onOpenExplore={openExplore}
+          onOpenRoadmaps={openPathsPage}
+          onOpenResources={() => openCommunityTab('resources')}
           onOpenSaved={openSaved}
           onOpenBlogs={openBlogs}
           onOpenCommunity={openCommunity}
@@ -702,7 +704,7 @@ export default function App() {
                     initialTab={path === NOTES_ROUTE ? 'notes' : 'bookmarks'}
                   />
                 )}
-                {(isExploreRoute || (isPathRoute && !heading)) && <ExploreView allTags={tags} onOpenPalette={openPalette} paths={paths} statusMap={statusMap} nodeByFile={nodeByFile} activeId={activePath?.id} onOpenPath={openPathPage} onOpenTopic={openTopicPage} areas={areas} area={area} onPickArea={pickArea} onOpenFile={openFile} />}
+                {(isExploreRoute || (isPathRoute && !heading)) && <ExploreView directory={isPathRoute} allTags={tags} onOpenPalette={openPalette} paths={paths} statusMap={statusMap} nodeByFile={nodeByFile} activeId={activePath?.id} onOpenPath={openPathPage} onOpenTopic={openTopicPage} areas={areas} area={area} onPickArea={pickArea} onOpenFile={openFile} />}
                 {isTopicRoute && <TopicsView id={heading} nodeByFile={nodeByFile} statusMap={statusMap} onOpenTopic={openTopicPage} onBack={openTopicsPage} onOpenFile={openFile} onOpenPractice={openPractice} />}
                 {isPathRoute && !!heading && (
                   <PathView
@@ -713,7 +715,7 @@ export default function App() {
                     activeId={activePath?.id}
                     user={user}
                     onLogin={login}
-                    onBack={openExplore}
+                    onBack={openPathsPage}
                     onOpenFile={openFile}
                     onStart={startPath}
                     onOpenQuiz={(slug) => openPractice(`quiz/${slug}`)}

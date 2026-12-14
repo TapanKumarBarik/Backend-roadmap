@@ -129,12 +129,23 @@ function TrackCard({ track, statusMap, onOpenFile, tone = 0 }) {
 // Explore screen: pick an area (the same buttons as the module tree) and see its tracks with every lesson in them.
 // Learning paths, topic guides and the tag index sit below, folded away.
 export default function ExploreView({
-  allTags, onOpenPalette, paths = [], statusMap = {}, nodeByFile = {}, activeId, onOpenPath, onOpenTopic,
+  directory = false, allTags, onOpenPalette, paths = [], statusMap = {}, nodeByFile = {}, activeId, onOpenPath, onOpenTopic,
   areas = [], area = 'all', onPickArea, onOpenFile
 }) {
   const [showAll, setShowAll] = useState(false);
   const groups = useMemo(() => groupTags(allTags), [allTags]);
   const total = Object.keys(allTags).length;
+  if (directory) {
+    return (
+      <div id="empty" className="explore-screen">
+        <header className="explore-hero">
+          <h1>Roadmaps</h1>
+          <p className="explore-hero-lead">Choose a learning path by goal, topic or difficulty. Open a path to see its prerequisites and lessons.</p>
+        </header>
+        <PathExplorer paths={paths} statusMap={statusMap} nodeByFile={nodeByFile} activeId={activeId} onOpenPath={onOpenPath} />
+      </div>
+    );
+  }
   const picked = area !== 'all' ? areas.find((a) => a.id === area && a.node) : null;
 
   return (

@@ -34,7 +34,7 @@ test('the list has a card for every guide, and the tab says where you are', asyn
   assert.equal(await page.locator('.tp-card').count(), TOPICS.length);
   assert.equal(await page.title(), `Learn a topic · ${config.site.name}`);
   for (const topic of TOPICS) assert.ok(await page.locator('.tp-card', { hasText: topic.title }).count() >= 1, `${topic.title} is listed`);
-  assert.equal(await page.locator('#mainNav a.on').innerText(), 'Explore', 'topics are part of Explore');
+  assert.equal(await page.locator('#destRail .dest-btn.on .dest-label').innerText(), 'Explore', 'topics are part of Explore');
   assert.deepEqual(real(problems), []);
   await page.locator('.tp-card', { hasText: 'Docker' }).first().click();
   await page.getByRole('heading', { level: 2, name: 'Docker' }).waitFor();
