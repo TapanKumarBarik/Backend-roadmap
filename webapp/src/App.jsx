@@ -191,7 +191,9 @@ export default function App() {
   // A picked path is the default view of the tree ("All" is the library); a choice the reader makes wins, until
   // the path it refers to is gone.
   const [filterChoice, setFilterChoice] = useState(null);
-  const filter = filterChoice && !(filterChoice === 'path' && !activePath) ? filterChoice : (activePath ? 'path' : 'all');
+  // The module on which the reader pressed a filter button themselves: there "My path" stays "My path", with its note that the module is not on it.
+  const [filterPinnedAt, setFilterPinnedAt] = useState(null);
+  const pickedFilter = filterChoice && !(filterChoice === 'path' && !activePath) ? filterChoice : (activePath ? 'path' : 'all');
   const [choosingPath, setChoosingPath] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
@@ -228,6 +230,11 @@ export default function App() {
   const isPageRoute = isBlogRoute || isAuthorRoute || isWriteRoute;
   const isSpecialRoute = isAdminRoute || isSavedRoute || isExploreRoute || isCommunityRoute || isWorkspaceRoute || isVideosRoute || isDesignRoute || isPracticeRoute || isMeRoute || isProfileRoute || isCertRoute || isPathRoute || isTopicRoute || isPageRoute;
   const currentFile = !isSpecialRoute && path && fileSet.has(path) ? path : null;
+  // Opening a module that is not on the picked path (from Explore, a search, a link) shows the library around it: the tree of the path would not
+  // show where the reader is. Only a choice made on that very module keeps the path's tree (and then the note says the module is not on it).
+  const outsidePath = !!currentFile && !!activePath && !activePath.fileSet.has(currentFile);
+  const filter = pickedFilter === 'path' && outsidePath && filterPinnedAt !== currentFile ? 'all' : pickedFilter;
+  const setFilter = useCallback((key) => { setFilterChoice(key); setFilterPinnedAt(currentFile); }, [currentFile]);
   // The paths and the videos have addresses of their own (/paths/<id>/, /videos/), each served with its own <title>; keep it right.
   const listingTitle = isPathRoute ? (heading ? paths.find((p) => p.id === heading)?.title : LISTING_COPY.pathsTitle) : isVideosRoute ? LISTING_COPY.videosTitle : null;
 
@@ -656,10 +663,10 @@ export default function App() {
               openDirs={openDirs}
               onToggleDir={toggleDir}
               filter={filter}
-              onSetFilter={setFilterChoice}
+              onSetFilter={setFilter}
               counts={counts}
               pathCount={activePath ? activePath.files.length : null}
-              offPath={filter === 'path' && !!currentFile && !!activePath && !activePath.fileSet.has(currentFile)}
+              offPath={filter === 'path' && outsidePath}
               visibleFiles={visibility.visibleFiles}
               currentFile={currentFile}
               onOpenFile={openFile}
