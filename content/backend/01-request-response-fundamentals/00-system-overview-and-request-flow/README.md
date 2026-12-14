@@ -1,11 +1,30 @@
 # Module 00: System Overview and Request Flow
 
-> **Prerequisites:** Basic terminal familiarity (`curl`, `python`), conceptual understanding of containers (`learn/02-docker`, `learn/03-kubernetes`).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Aspiring Backend Engineers, Full-Stack Developers, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 01: Request & Response Fundamentals · Lesson 1 of 14** · Prerequisites: Basic terminal familiarity (`curl`, `python`), conceptual understanding of containers (`learn/02-docker`, `learn/03-kubernetes`)
 
-> [!TIP]
+> [!sixty]
+> 1. **Latency lives before your code runs.** DNS resolution, TCP 3-way handshake, TLS 1.3 negotiation, and backbone transit routinely consume 150–400 ms before line 1 of your route handler executes.
+> 2. **Client and server are connection roles, not machines.** Whoever initiates a connection is the client; whoever listens and responds is the server—so your backend is simultaneously a server to browsers and a client to databases.
+> 3. **DNS caching via TTL governs cutovers.** Every `A`/`AAAA` record carries a Time-To-Live in seconds; resolvers reuse cached IPs until TTL expires, explaining why DNS changes never propagate instantaneously.
+> 4. **Intermediaries rewrite headers and terminate TLS.** Load balancers and reverse proxies sit between users and your app, terminating TLS, masking the TCP peer IP, and forwarding origin metadata via `X-Forwarded-For` and `X-Forwarded-Proto`.
+> 5. **Backend Keep-Alive must outlast proxy idle timeout.** If your app server closes an idle pooled socket at or before the load balancer's idle timeout, in-flight requests collide with `FIN`, trigger `RST`, and return `502 Bad Gateway`.
+
+> [!NOTE]
 > **The Golden Rule of Request Flow:** Never blame your application handler for latency or silent drops until you have attributed every phase of the journey—**DNS resolution, TCP 3-way handshake, TLS handshake, network hops, and reverse-proxy routing**—because most waiting and connection failures occur long before line 1 of your code ever executes.
+
+## Roadmap
+
+Every backend debugging session—from intermittent `502 Bad Gateway` errors to slow mobile API calls—starts with knowing which box in the request path owns the failure or delay.
+
+After this lecture you will be able to:
+- Trace an HTTPS request end-to-end across URL parsing, DNS, TCP, TLS, internet hops, load balancers, reverse proxies, and application handlers.
+- Separate network setup latency (DNS + TCP + TLS) from server processing time (`TTFB`) using `curl -w` and `dig`.
+- Explain why client and server are dynamic roles and why your backend sees proxy IPs instead of end-user IPs without `X-Forwarded-For`.
+- Diagnose Keep-Alive idle-timeout race conditions that cause `502 Bad Gateway` errors behind cloud load balancers.
+
+> [!key]
+> A slow or failing HTTP request is rarely a mystery inside your application code—it is almost always attributable to a specific stage in the DNS → TCP → TLS → Proxy → Origin pipeline.
 
 ---
 
@@ -86,14 +105,18 @@ The reader who internalizes this list stops being surprised by latency ("why is 
 
 A **client** is whoever *initiates* a request. A **server** is whoever *listens* and *responds*. Your browser is a client. But your backend, when it calls a database or another API, is itself a client of *that* service. The same physical machine can be a server for one connection and a client for another, simultaneously. This is the same idea you met with containers in `learn/02-docker` talking to each other — "who dials whom" is what defines the roles, not the hardware.
 
-```
-   role: CLIENT              role: SERVER + CLIENT           role: SERVER
-  ┌───────────┐   request   ┌──────────────────┐   request  ┌───────────┐
-  │  browser  │ ──────────► │   your backend   │ ─────────► │  database │
-  │           │ ◄────────── │ (serves browser, │ ◄───────── │           │
-  └───────────┘   response  │  dials the DB)   │  response  └───────────┘
-                            └──────────────────┘
-   who initiates = client; who listens/answers = server (same box can be both)
+> [!model]
+> Think of an HTTPS request like **mailing a registered letter to a corporate headquarters**: DNS is looking up the street address, TCP is opening the mailroom door, TLS is verifying ID badges and sealing the envelope, the load balancer is the lobby receptionist routing you to an available desk, and your route handler is the specialist who finally reads the letter.
+
+> [!pitfall]
+> **Blaming application code for cold-connection latency or silent drops.** Measuring only server-side handler duration (e.g., 3 ms) hides the 200+ ms spent in DNS, TCP, and TLS setup, and checking only app logs misses requests rejected at firewalls or load balancers before reaching your process.
+
+```mermaid
+flowchart LR
+    Browser["Browser<br/>(Role: Client)"] -->|Request| Backend["Your Backend<br/>(Role: Server + Client)"]
+    Backend -->|Response| Browser
+    Backend -->|Request| DB["Database<br/>(Role: Server)"]
+    DB -->|Response| Backend
 ```
 
 The relationship is **request/response**: the client sends exactly one request and gets back exactly one response, per exchange. The server never speaks first on a plain HTTP connection — it only ever answers. (Server-initiated messaging needs WebSockets or Server-Sent Events, a later track's topic — and they still *start* with a client request.)
@@ -115,23 +138,13 @@ Between your machine and the server sit many intermediaries:
 
 When we say the request is "routed to a remote backend server, e.g. on AWS or Azure," here's the concrete stack it typically lands on inside a cloud region:
 
-```
-Internet
-   │
-   ▼
-[ Cloud region edge / public IP ]
-   │
-   ▼
-[ Load balancer ]      ← picks one healthy backend instance
-   │
-   ▼
-[ Reverse proxy: nginx / Envoy ]   ← terminates TLS, may cache/route
-   │  (plain HTTP over the internal network)
-   ▼
-[ App server: Uvicorn/Gunicorn ]   ← runs your Python/FastAPI process
-   │
-   ▼
-[ Your route handler ]  → maybe a database, cache, other services
+```mermaid
+flowchart TD
+    Internet["Internet"] --> Edge["Cloud Region Edge / Public IP"]
+    Edge --> LB["Load Balancer<br/>(picks healthy instance)"]
+    LB --> Proxy["Reverse Proxy: nginx / Envoy<br/>(terminates TLS, routes plain HTTP)"]
+    Proxy --> App["App Server: Uvicorn / Gunicorn<br/>(runs Python / FastAPI process)"]
+    App --> Handler["Route Handler<br/>(queries DB, cache, or services)"]
 ```
 
 Every layer here is a place a request can be delayed, rejected, or rewritten — and a place you'll learn to inspect. In `learn/03-kubernetes` you saw the in-cluster version of this: a Service load-balancing across Pods, an Ingress as the reverse proxy. Same shape, different words.
@@ -626,27 +639,201 @@ When a reverse proxy appends the actual peer IP to an incoming `X-Forwarded-For`
 
 </details>
 
-### Checkpoint quiz
+## Practice Labs & Active Recall
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+### In-Page Guided Labs
 
-1. Put these in the order they happen for `https://api.example.com/users`: TLS handshake, DNS resolution, TCP handshake, your route handler runs, HTTP request sent.
-2. What defines whether a given machine is acting as a "client" or a "server" for a particular connection?
-3. Your handler runs in 2ms but the browser reports 250ms for the request. Name three phases of the journey that could account for the other ~248ms.
-4. You changed which IP `api.example.com` points to an hour ago, but some users still hit the old server. What mechanism explains this, and what controls how long it lasts?
-5. Your app logs show every request coming from `10.0.0.5`, but real users are all over the world. What's going on, and where is the real client IP?
-6. A request to your server "never arrives" — nothing shows in the app logs. List three distinct places/causes along the journey that could swallow it before it reaches your code.
+> [!exercise] Lab 1: Attribute Request Latency by Phase with `curl -w`
+> **Goal:** Separate DNS lookup, TCP connect, TLS handshake, and server Time-To-First-Byte (`TTFB`) on a live HTTPS request.
+>
+> **Input:** Run `curl -w` against `https://example.com/` with a custom timing format string.
+>
+> **Expected Output:**
+> ```text
+> dns_lookup:  0.028104s
+> tcp_connect: 0.079412s
+> tls_done:    0.151883s
+> ttfb:        0.204115s
+> total:       0.205009s
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Run `curl` with inline `-w` timing variables:
+>    ```bash
+>    curl -w "dns_lookup:  %{time_namelookup}s\ntcp_connect: %{time_connect}s\ntls_done:    %{time_appconnect}s\nttfb:        %{time_starttransfer}s\ntotal:       %{time_total}s\n" -o /dev/null -s https://example.com/
+>    ```
+> 2. **Why it works:** `curl` timestamps each cumulative milestone from `t=0`. Subtracting `time_appconnect` from `time_starttransfer` isolates how long the server + network transit took to return the first response byte after TLS finished.
+>
+> </details>
+
+> [!exercise] Lab 2: Verify Client/Server Role Flip and Proxy Header Parsing
+> **Goal:** Stand up a local HTTP server, act as a client against it, and verify how `X-Forwarded-For` preserves the original client IP behind a proxy.
+>
+> **Input:** Start `python -m http.server 8000` in one terminal and send a request with a simulated proxy header using `curl`.
+>
+> **Expected Output:**
+> ```text
+> * Connected to localhost (127.0.0.1) port 8000
+> > GET / HTTP/1.1
+> > X-Forwarded-For: 203.0.113.42
+> < HTTP/1.1 200 OK
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Terminal 1: `python -m http.server 8000`
+> 2. Terminal 2:
+>    ```bash
+>    curl -v -H "X-Forwarded-For: 203.0.113.42" http://localhost:8000/ -o /dev/null
+>    ```
+> 3. **Why it works:** The TCP socket peer seen by the server is `127.0.0.1`, while the HTTP header carries the forwarded origin IP `203.0.113.42`. Behind a real ALB or nginx proxy, trusted proxy middleware reads the right-most untrusted entry rather than trusting arbitrary client headers.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+> [!exercise] Spot the Bug: Intermittent `502 Bad Gateway` Behind an AWS ALB
+> Diagnose why this Node.js / Express service behind an AWS ALB (`idle_timeout = 60s`) returns sporadic `502 Bad Gateway` errors during traffic bursts even though CPU is 10% and no app errors are logged:
+>
+> ```typescript
+> import http from 'node:http';
+>
+> const server = http.createServer((req, res) => {
+>   const clientIP = req.socket.remoteAddress;
+>   res.writeHead(200, { 'Content-Type': 'application/json' });
+>   res.end(JSON.stringify({ ok: true, clientIP }));
+> });
+>
+> // ALB idle_timeout is 60s
+> server.keepAliveTimeout = 60_000;
+> server.headersTimeout = 60_000;
+> server.listen(8080);
+> ```
+>
+> <details>
+> <summary>Show Diagnosis & Fix</summary>
+>
+> 1. **Bug 1 (Keep-Alive Race):** `server.keepAliveTimeout` (`60_000` ms) equals the ALB's `60s` idle timeout. When the ALB reuses a pooled socket at `59.99s` while Node sends `FIN` at `60.00s`, the kernel replies `RST` and the ALB returns `502 Bad Gateway`.
+> 2. **Bug 2 (`headersTimeout` <= `keepAliveTimeout`):** `headersTimeout` must be strictly greater than `keepAliveTimeout` to avoid premature header timeouts on reused sockets.
+> 3. **Bug 3 (Raw socket IP):** `req.socket.remoteAddress` logs the ALB's private IP instead of the real client IP from `X-Forwarded-For`.
+> 4. **Fix:** Set `server.keepAliveTimeout = 65_000`, `server.headersTimeout = 66_000`, and parse `X-Forwarded-For` via a trusted proxy configuration.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose traffic jumps **10x** (from 200 RPS to 2,000 RPS) across globally distributed mobile clients hitting a single-region origin without Keep-Alive reuse or edge termination:
+
+1. **Cold-Connection Handshake Storm:** Every new TCP + TLS 1.3 handshake costs 2 RTTs (~180 ms across oceans) plus asymmetric crypto CPU on the load balancer, saturating LB TLS termination before backend CPUs hit 30%.
+2. **Ephemeral Port / Connection Pool Exhaustion:** Without HTTP Keep-Alive between the reverse proxy and app servers, 2,000 RPS opens 2,000 short-lived TCP sockets/sec, exhausting `TIME_WAIT` ephemeral ports and causing `502`/`504` spikes.
+3. **Trace:** `2,000 RPS Cold Clients -> 2-RTT TCP/TLS Setup -> LB CPU Saturation + TIME_WAIT Exhaustion -> Tail Latency > 2s & 502 Errors`.
+
+### When to Use vs. When NOT to Use Reverse Proxies & Edge Termination
+
+| Scenario | Use Edge / Reverse Proxy Termination? | Better Alternative / Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Public internet API serving global users | **Yes** — offloads TLS, pools connections, hides origin topology | **Anti-pattern:** Exposing Uvicorn/Node directly on port 443 without a proxy |
+| Trusted internal microservice-to-microservice hop in a private VPC | **Optional** — mTLS sidecar (Envoy) if zero-trust is required | Plain HTTP/2 over internal VPC if network is strictly isolated and low-latency is critical |
+| Debugging raw local TCP/HTTP behavior during development | **No** — talk directly to `localhost:8000` | Bypass proxies locally so `curl -v` shows exact app behavior without proxy rewrites |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why can a 2 ms route handler still feel like a 300 ms API to a mobile user?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Because 2 ms only measures server execution. Before line 1 of the handler runs, the client pays for DNS resolution, a TCP 3-way handshake (1 RTT), a TLS handshake (1–2 RTTs), and packet transit across 12–20 internet routers plus load-balancer routing.
+   </details>
+
+2. **How do `X-Forwarded-For` and `X-Forwarded-Proto` solve proxy blindness, and what is the security trap?**
+   <details>
+   <summary>Model Answer</summary>
+
+   A reverse proxy terminates the client's TCP/TLS connection and opens a new internal plain-HTTP connection to the backend, masking the client's IP and HTTPS scheme. The proxy injects `X-Forwarded-For` and `X-Forwarded-Proto` so the app knows the origin IP and protocol. The trap is blindly trusting index `[0]` of `X-Forwarded-For`, which attackers can spoof unless you configure `trusted_hosts` / `KnownProxies`.
+   </details>
+
+3. **Why must a backend's `keepAliveTimeout` be strictly greater than the load balancer's idle timeout?**
+   <details>
+   <summary>Model Answer</summary>
+
+   If the backend closes an idle pooled socket at or before the load balancer's idle timeout, the load balancer may send a new HTTP request on that socket just as the backend sends `FIN`. The backend kernel responds with TCP `RST`, forcing the load balancer to return `502 Bad Gateway` to the client.
+   </details>
+
+---
+
+> [!cheatsheet] System Overview & Request Flow — Master Cheat Sheet
+> ### 1. End-to-End Request Pipeline
+> - **URL Parse → DNS (`A`/`AAAA`, TTL) → TCP (`SYN`/`SYN-ACK`/`ACK`) → TLS Handshake → HTTP Request → Internet Hops → LB / Reverse Proxy → App Handler → HTTP Response.**
+>
+> ### 2. Roles & Proxy Headers
+> - **Client = Initiator; Server = Listener/Responder** (one process can be both simultaneously).
+> - **`X-Forwarded-For` / `X-Forwarded-Proto`:** Preserves original client IP and TLS scheme across proxies (validate `trusted_hosts`!).
+>
+> ### 3. Production Timeout & Diagnostic Checklist
+> - [ ] Keep backend `keepAliveTimeout` strictly greater than upstream LB `idle_timeout` (e.g., `65s` vs `60s`)
+> - [ ] Run `curl -w` to separate DNS, TCP, TLS, and `TTFB` before blaming handler code
+> - [ ] Verify DNS TTL with `dig +noall +answer` during IP migrations
+> - [ ] Check firewall / port / `0.0.0.0` binding when requests never hit app logs
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk me through what happens when a user types `https://api.example.com/users` and presses Enter.**  
+> The browser parses the URL, resolves `api.example.com` to an IP via DNS (respecting TTL caching), opens a TCP connection via a 3-way handshake (`SYN`, `SYN-ACK`, `ACK`), negotiates a TLS 1.3 session to verify the server certificate and derive session keys, and sends an HTTP `GET /users` request. Packets traverse ISP and backbone routers to the cloud edge, hit a load balancer and reverse proxy (which terminates TLS and adds `X-Forwarded-For`), and reach the application server handler, which queries the database and returns `200 OK` back down the pipe.
+
+> [!interview]
+> **Your backend logs show zero errors and 3 ms p99 latency, yet users report intermittent `502 Bad Gateway` errors behind an AWS ALB. What do you check first?**  
+> Check Keep-Alive idle timeout alignment between the ALB (default 60s) and the backend server (e.g., Uvicorn's 5s default or Node's 5s/60s). If the backend closes an idle pooled connection right as the ALB dispatches a new request on it, the kernel sends TCP `RST`, causing the ALB to emit `502 Bad Gateway` before the request ever reaches app code. Raising backend `keepAliveTimeout` strictly above 60s (e.g., 65s) eliminates the race.
+
+> [!interview]
+> **How do you prove whether a 400 ms API call is caused by slow database queries or network/TLS overhead?**  
+> Measure phase-by-phase timing with `curl -w` (`time_namelookup`, `time_connect`, `time_appconnect`, `time_starttransfer`, `time_total`). Comparing `time_appconnect` (TLS complete) against `time_starttransfer` (TTFB) isolates server processing + one network RTT from DNS/TCP/TLS setup. On cold cross-region connections, setup handshakes routinely account for 250–350 ms of the 400 ms total.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question System Overview & Request Flow Quiz](/practice/quizzes/backend-rr-system-overview-and-request-flow/).
 
 <details>
-<summary>Answers</summary>
+<summary><strong>1. Put these in the order they happen for <code>https://api.example.com/users</code>: TLS handshake, DNS resolution, TCP handshake, route handler runs, HTTP request sent.</strong></summary>
 
-1. DNS resolution → TCP handshake → TLS handshake → HTTP request sent → your route handler runs. (Name resolves to IP, then a connection is opened, then secured, then the request flows, then your code runs.)
-2. The role is defined by who *initiates* the connection/request: the initiator is the client, the listener/responder is the server. The same machine can be both, for different connections, at the same time.
-3. Any three of: DNS resolution, TCP handshake round trip, TLS handshake, network transit time across many router hops (step 6), plus time in intermediaries (load balancer/proxy). The point: most of it is setup and transit, not handler execution.
-4. DNS caching: resolvers cache the old record until its TTL expires. The record's TTL (in seconds) controls how long the stale answer can linger.
-5. Your app is behind a load balancer / reverse proxy, so the immediate peer it sees is the proxy's IP (`10.0.0.5`). The real client IP is in the `X-Forwarded-For` header the proxy added.
-6. Any three of: a firewall/security group blocking the port; the wrong host/port so TCP connect fails (nothing listening); a load balancer with no healthy backends or a failing health check; a reverse proxy rejecting or misrouting it; TLS failure before any HTTP is exchanged.
+DNS resolution → TCP handshake → TLS handshake → HTTP request sent → route handler runs. (Name resolves to IP, then a byte pipe is opened, then encrypted, then the HTTP request flows, then your code runs.)
+</details>
 
+<details>
+<summary><strong>2. What defines whether a machine is acting as a "client" or a "server" for a particular connection?</strong></summary>
+
+Who *initiates* the connection/request: the initiator is the client, and the listener/responder is the server. The same machine can be a server to browsers and a client to a database at the exact same time.
+</details>
+
+<details>
+<summary><strong>3. Your handler runs in 2 ms, but the browser reports 250 ms for the request. Name three phases that could account for the other ~248 ms.</strong></summary>
+
+Any three of: DNS resolution, TCP 3-way handshake (1 RTT), TLS handshake (1–2 RTTs), internet backbone transit across router hops, or load balancer / reverse proxy routing.
+</details>
+
+<details>
+<summary><strong>4. You changed which IP <code>api.example.com</code> points to an hour ago, but some users still hit the old server. What mechanism explains this?</strong></summary>
+
+DNS caching: resolvers cache the old `A`/`AAAA` record until its TTL (Time-To-Live in seconds) expires.
+</details>
+
+<details>
+<summary><strong>5. Your app logs show every request coming from <code>10.0.0.5</code>, even though users are global. What is happening and where is the real IP?</strong></summary>
+
+Your app sits behind a load balancer or reverse proxy whose internal IP is `10.0.0.5`. The real client IP is in the `X-Forwarded-For` header (which must be parsed via trusted proxy configuration).
+</details>
+
+<details>
+<summary><strong>6. A request to your server "never arrives" in app logs. List three distinct causes along the journey.</strong></summary>
+
+Any three of: a firewall/security group dropping the port, wrong host/port causing TCP `Connection refused`, a load balancer with no healthy targets, a reverse proxy rejecting the request, or a TLS handshake failure before any HTTP is sent.
 </details>
 
 ---

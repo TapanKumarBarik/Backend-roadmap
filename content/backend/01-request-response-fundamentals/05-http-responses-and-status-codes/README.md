@@ -1,5 +1,28 @@
 # Module 05: HTTP Responses and Status Codes
 
+<!-- hero: hld -->
+**Track 01: Request & Response Fundamentals · Lesson 6 of 14** · Prerequisites: [Module 04: CORS and Preflight Requests](../04-cors-and-preflight-requests/README.md)
+
+> [!sixty]
+> 1. **Status codes are machine-readable control signals.** Proxies, CDNs, circuit breakers, and SDK retry loops branch directly on the 3-digit code (`304` hits cache, `429` backs off, `503` ejects unhealthy backends).
+> 2. **Respect the `4xx` vs. `5xx` blame boundary.** `4xx` means the client sent invalid input or lacks permission—retrying unchanged will fail again; `5xx` means server or dependency distress—retrying with exponential backoff and jitter is appropriate.
+> 3. **Never mask failures inside `200 OK`.** Returning `200 OK` with `{"error": ...}` blinds `5xx` alerts and keeps load balancers routing traffic into a failing service.
+> 4. **Use `307`/`308` instead of `301`/`302` for API redirects.** `301` and `302` allow clients to downgrade `POST` to `GET` and drop bodies, and `301` is cached indefinitely by browsers.
+> 5. **Standardize error bodies with RFC 9457 (`application/problem+json`).** Provide `type`, `title`, `status`, `detail`, and `instance` instead of ad-hoc `{ "err": "..." }` JSON shapes.
+
+## Roadmap
+
+Every proxy, SDK, and alerting rule in production depends on honest, unambiguous HTTP status codes and structured error payloads.
+
+After this lecture you will be able to:
+- Classify outcomes accurately across `1xx`–`5xx` and distinguish `401` vs. `403`, `400` vs. `422`, and `502` vs. `504`.
+- Prevent silent outages caused by `200 OK` error payloads and broken circuit-breaker metrics.
+- Choose `307` or `308` over `301`/`302` when redirecting non-idempotent API requests.
+- Implement RFC 9457 (`application/problem+json`) error responses across Go, Node.js/Express, and Python/FastAPI.
+
+> [!key]
+> HTTP status codes form the control plane of the web: `4xx` stops futile client retries, `5xx` triggers backoff and load-balancer ejection, and RFC 9457 `application/problem+json` gives callers machine-readable diagnostics without ever lying with `200 OK`.
+
 ## Why This Matters
 
 The HTTP status code is the server's three-digit executive summary of what happened on the wire. It is the primary signal consumed by every browser, API gateway, reverse proxy, CDN, SDK retry loop, and observability system (Datadog, Prometheus):
@@ -7,12 +30,18 @@ The HTTP status code is the server's three-digit executive summary of what happe
 * **The Blame Line ($4xx$ vs. $5xx$):** $4xx$ signifies a client-side mistake (invalid JSON, bad credentials)—retrying unchanged is futile. $5xx$ signifies server infrastructure distress—retrying with jitter is warranted.
 * **Observability Integrity:** If your backend returns `200 OK` with `{"error": "database down"}`, every monitoring dashboard reports green while your users experience a 100% outage.
 
-> [!TIP]
+> [!NOTE]
 > **The Golden Rule:** Never return `200 OK` for error states. Classify the outcome using standard HTTP status codes, and elaborate machine-readable error details using RFC 9457 (`application/problem+json`).
 
 ---
 
 ## The Mental Model: The Decision Flowchart
+
+> [!model]
+> Think of status codes as a **two-stage airport security checkpoint**: Phase 1 (`4xx`) rejects invalid boarding passes, missing IDs, or prohibited items at the gate before any flight work begins; Phase 2 (`2xx` / `5xx`) reports whether the flight itself succeeded or suffered a mechanical failure.
+
+> [!pitfall]
+> **Returning `200 OK` with an `errors` array or `success: false` in REST APIs.** Unlike GraphQL (which intentionally wraps partial field errors in `200 OK`), REST gateways, CDNs, and synthetic monitors treat `200` as healthy—causing CDNs to cache error responses and circuit breakers to stay closed during an outage.
 
 #### Phase 1: Request Gatekeeping (4xx)
 
@@ -50,13 +79,13 @@ flowchart LR
 
 ## 1. Quick Reference: The 5 Status Code Classes
 
-```
-1xx ── Informational   Protocol handshakes & streaming interim states (101 Switching Protocols)
-2xx ── Success         Action understood, accepted, and processed (200, 201, 204)
-3xx ── Redirection     Additional client action required (301, 304 Not Modified, 307, 308)
-4xx ── Client Error    Client sent invalid request; DO NOT retry unchanged (400, 401, 403, 404, 422, 429)
-5xx ── Server Error    Server or downstream dependency failed; SAFE to retry with backoff (500, 502, 503, 504)
-```
+| Class | Category | Meaning & Retry Rule | Common Codes |
+| :--- | :--- | :--- | :--- |
+| **`1xx`** | Informational | Protocol handshakes & interim streaming states | `100 Continue`, `101 Switching Protocols` |
+| **`2xx`** | Success | Action understood, accepted, and processed | `200 OK`, `201 Created`, `202 Accepted`, `204 No Content` |
+| **`3xx`** | Redirection | Additional client action or cache check required | `301`, `302`, `304 Not Modified`, `307`, `308` |
+| **`4xx`** | Client Error | Client sent invalid request; **do not retry unchanged** | `400`, `401`, `403`, `404`, `405`, `409`, `422`, `429` |
+| **`5xx`** | Server Error | Server or dependency failed; **safe to retry with backoff** | `500`, `502 Bad Gateway`, `503`, `504 Gateway Timeout` |
 
 ### The Standard Error Payload: RFC 9457 (Problem Details)
 Instead of inventing arbitrary error schemas like `{"err": "bad"}`, high-reliability APIs use the standardized RFC 9457 format (`Content-Type: application/problem+json`):
@@ -276,76 +305,205 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 ---
 
-## 5. Practical Hands-On Exercises
+## Practice Labs & Active Recall
 
-### Exercise 1: Extract Just the HTTP Status Code for Health Scripting
-Run this against any endpoint to extract the exact 3-digit status code without printing HTML/JSON bodies:
+### Guided Lab 1: Inspecting Status Codes & Redirect Semantics
 
-```bash
-curl -o /dev/null -s -w "%{http_code}\n" https://api.github.com/
-# Output: 200
+> [!exercise]
+> **Goal:** Distinguish `307` method-preserving redirects from `301` and extract machine-readable status codes for health scripts.
+>
+> **Inputs:**
+> ```bash
+> curl -o /dev/null -s -w "%{http_code}\n" https://api.github.com/
+> curl -s -i -X POST https://httpbin.org/status/307 -d '{"item":"book"}'
+> ```
+>
+> **Expected Output:**
+> - First command prints `200` on stdout with no body.
+> - Second command prints `HTTP/2 307` (or `HTTP/1.1 307 TEMPORARY REDIRECT`) with a `Location` header, preserving the `POST` method if `-L` is passed.
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> 1. `-o /dev/null -s` discards the response body and progress meter while `-w "%{http_code}\n"` extracts only the status code for shell assertions.
+> 2. Unlike `301`/`302`, a `307 Temporary Redirect` forbids the client from changing `POST` to `GET` when following the `Location` header. Adding `-L -v` to the second command confirms `POST` is re-sent to the target.
+> </details>
 
-curl -o /dev/null -s -w "%{http_code}\n" https://api.github.com/non-existent-route
-# Output: 404
-```
+### Guided Lab 2: Returning RFC 9457 `application/problem+json`
 
-### Exercise 2: Observe 307 vs. 301 Behavior
-Send a request that triggers a URL canonicalization redirect:
+> [!exercise]
+> **Goal:** Verify that a validation error returns `422` with `Content-Type: application/problem+json` and structured field diagnostics.
+>
+> **Inputs:** Send a syntactically valid JSON body with a semantically invalid negative quantity to the FastAPI handler from Section 4:
+> ```bash
+> curl -i -X POST http://127.0.0.1:8000/orders \
+>   -H "Content-Type: application/json" \
+>   -d '{"sku":"AB-12","quantity":-2}'
+> ```
+>
+> **Expected Output:**
+> ```http
+> HTTP/1.1 422 Unprocessable Entity
+> content-type: application/problem+json
+>
+> {"type":"https://api.example.com/errors/validation","title":"Request Validation Failed","status":422,"detail":"One or more input fields failed validation constraints.","instance":"/orders","errors":{"body.quantity":"Input should be greater than 0"}}
+> ```
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> FastAPI parses the JSON cleanly (so it is not `400 Bad Request`), triggers `RequestValidationError` on `quantity > 0`, and emits `422` with `application/problem+json` so clients can bind `errors` directly to form fields.
+> </details>
 
-```bash
-curl -s -i https://httpbin.org/status/307 -H "Origin: https://example.com"
-```
-**Look for:**
-* Status `307 Temporary Redirect`
-* `Location` header indicating target destination
+### Spot the Bug Challenge
+
+> [!exercise]
+> **Buggy Middleware:** A Node.js service wraps every database error in a catch block so the frontend "never sees an ugly HTTP error":
+> ```typescript
+> app.post('/v1/payments', async (req, res) => {
+>   try {
+>     const receipt = await chargeCard(req.body);
+>     res.status(200).json({ ok: true, receipt });
+>   } catch (err) {
+>     res.status(200).json({ ok: false, error: 'DB_TIMEOUT' });
+>   }
+> });
+> ```
+> What breaks in production with this handler, and how do you fix it?
+>
+> <details>
+> <summary><strong>Click to reveal the fix</strong></summary>
+>
+> **Bug:** Returning `200 OK` on `DB_TIMEOUT` blinds `5xx` Prometheus/Datadog alerts, prevents Envoy/ALB circuit breakers from tripping, and causes clients/CDNs to treat a failed payment as a successful HTTP response.
+>
+> **Fix:** Return `503 Service Unavailable` (with `Retry-After`) or `500 Internal Server Error` using `Content-Type: application/problem+json`:
+> ```typescript
+>   } catch (err) {
+>     res.status(503)
+>       .setHeader('Retry-After', '5')
+>       .setHeader('Content-Type', 'application/problem+json')
+>       .json({
+>         type: 'https://api.example.com/errors/service-unavailable',
+>         title: 'Payment Dependency Unavailable',
+>         status: 503,
+>         detail: 'Database timeout while recording payment. Safe to retry with backoff.'
+>       });
+>   }
+> ```
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x traffic (e.g., 5,000 -> 50,000 RPS during a flash sale), improper status codes amplify failures into a **retry storm**:
+1. **Naive `500` without `Retry-After` or backoff:** Mobile SDKs that retry `503`/`500` immediately in a tight loop multiply incoming RPS by 3x–5x against an already saturated database.
+2. **Returning `429` without `Retry-After`:** Rate-limited clients hammer the gateway milliseconds later instead of sleeping for the quota window.
+3. **Trace under load:** `Client -> ALB -> Envoy -> Payment Service (DB pool full)` -> Service returns `503` + `Retry-After: 5` -> Envoy increments `5xx` counter, trips circuit breaker at 5%, sheds excess traffic at the edge in <1 ms instead of queuing 30s timeouts (`504`).
+
+### When to Use vs. When NOT to Use
+
+| Status Code | Use When | Do NOT Use When |
+| :--- | :--- | :--- |
+| **`201 Created`** | A new resource was persisted (include `Location` header) | An async job was only queued (`202 Accepted`) or an update happened (`200`/`204`) |
+| **`307` / `308`** | Redirecting `POST`/`PUT`/`DELETE` while preserving method & body | Redirecting a standard browser page navigation where `GET` conversion is fine (`301`/`302`) |
+| **`401` vs. `403`** | `401`: missing/expired token; `403`: valid token, insufficient role | Using `401` for role failures (forces client logout loops) |
+| **`422` vs. `400`** | `422`: valid JSON, failed domain/schema rules; `400`: malformed syntax/headers | Using `400` for every field error or `200 OK` for validation failures |
+| **`502` vs. `504`** | `502`: upstream crashed/reset TCP; `504`: upstream timed out | Confusing slow DB queries (`504`) with OOM-killed containers (`502`) |
+
+### Explain Out Loud in 60s
+
+1. **Why is returning `200 OK` with `{"error": "..."}` an operational anti-pattern?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+Load balancers, circuit breakers, CDNs, and monitoring alerts read the 3-digit HTTP status code, not your JSON body. Returning `200 OK` for a database outage keeps `5xx` dashboards at 0%, prevents circuit breakers from shedding load, and may even cause caches to store error payloads.
+</details>
+
+2. **How do you decide between `400`, `401`, `403`, and `422`?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+`400` means the wire syntax is broken (invalid JSON or headers). `401` means the caller is unauthenticated (missing or expired credentials). `403` means the caller is authenticated but lacks permission. `422` means the JSON parsed cleanly, but semantic or business validation failed.
+</details>
+
+3. **What is the difference between `502 Bad Gateway` and `504 Gateway Timeout`?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+Both are proxy-level errors: `502` means the upstream backend closed the connection abruptly, crashed (e.g., OOM kill), or sent malformed HTTP bytes. `504` means the upstream accepted the connection but failed to send a response before the proxy's idle timeout expired.
+</details>
 
 ---
 
-## 6. Operational Validation Checkpoint
+## Interview questions
+
+> [!interview]
+> **An employee sends a valid, unexpired JWT to an admin endpoint they are not authorized to access. Do you return `401` or `403`?**  
+> Return `403 Forbidden`. `401 Unauthorized` means unauthenticated (missing, invalid, or expired credentials) and triggers client re-login flows; `403` means identity is verified but permissions are insufficient.
+
+> [!interview]
+> **Your ALB logs show a sudden spike of `502` and `504` errors. How do you separate the root causes?**  
+> `502 Bad Gateway` points to upstream process crashes (OOM, SIGSEGV, TCP RST) or malformed HTTP responses, whereas `504 Gateway Timeout` points to slow downstream dependencies (e.g., locked DB queries) exceeding the ALB idle timeout.
+
+> [!interview]
+> **Why should REST APIs use `307`/`308` instead of `301`/`302` when redirecting `POST` requests?**  
+> `301` and `302` historically allow clients to rewrite `POST` to `GET` and drop the request body, and `301` is cached permanently by browsers. `307` (temporary) and `308` (permanent) strictly preserve the HTTP method and payload.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Responses and Status Codes Quiz](/practice/quizzes/backend-rr-http-responses-and-status-codes/).
 
 <details>
-<summary><strong>Question 1: The Authentication vs. Authorization Mismatch</strong></summary>
+<summary><strong>1. Why should a backend never return `200 OK` with `{"success": false}` for a database failure?</strong></summary>
 
-**Scenario:** An employee calls an internal payroll endpoint: `GET /api/v1/salaries/executive`.
-The client provides a valid, unexpired Bearer JWT for user `john.doe`, but John is an intern and not in the `Executive-HR` security group.
-
-Should the server respond with `401 Unauthorized` or `403 Forbidden`?
-
-**Answer:**
-**The server MUST return `403 Forbidden`.**
-
-* `401 Unauthorized` specifically means **unauthenticated** (missing, invalid, or expired credentials). Returning `401` instructs the client SDK to dump the token and present a login screen.
-* `403 Forbidden` means **authenticated, but unauthorized** (the server knows who you are, but your role/permissions do not permit access). Re-authenticating with the same credentials will not help.
+Because proxies, circuit breakers, and `5xx` alerting rules treat `200 OK` as healthy, hiding outages and preventing load shedding.
 </details>
 
 <details>
-<summary><strong>Question 2: Diagnosing 502 vs. 504 on an AWS ALB</strong></summary>
+<summary><strong>2. Which status code should a `POST /orders` endpoint return when a resource is created?</strong></summary>
 
-**Scenario:** Your application load balancer (ALB) suddenly spikes in 5xx errors during peak traffic.
-In the ALB access logs, half the errors are logged as `502` and the other half as `504`.
-
-What is the operational difference between these two error states?
-
-**Answer:**
-* **`502 Bad Gateway`** indicates that the ALB connected to the backend container, but the container **terminated the connection abruptly** (TCP RST), crashed with an uncaught SIGSEGV/OOM, or returned malformed HTTP bytes.
-* **`504 Gateway Timeout`** indicates that the ALB connected to the backend container, but the backend **failed to respond within the ALB idle timeout limit** (e.g. 60 seconds) due to slow database queries or CPU starvation.
+`201 Created`, ideally accompanied by a `Location` header pointing to the newly created resource URI.
 </details>
 
 <details>
-<summary><strong>Question 3: Validation Error Code Selection</strong></summary>
+<summary><strong>3. What is the difference between `400 Bad Request` and `422 Unprocessable Entity`?</strong></summary>
 
-**Scenario:** A client submits a `POST /v1/users` request with the body:
-`{"email": "not-an-email", "age": -10}`
-The JSON parser parses the bytes successfully into an object, but your schema validator rejects the fields.
-
-Why should a modern API return `422 Unprocessable Entity` instead of `400 Bad Request`?
-
-**Answer:**
-* **`400 Bad Request`** indicates that the server **could not understand or parse the request** (e.g. malformed syntax, truncated bytes, invalid HTTP headers).
-* **`422 Unprocessable Entity`** (RFC 9110) indicates that the syntax is completely valid and parseable (the JSON is well-formed), but the enclosed instructions or business rules are semantically invalid. 
-
-Returning `422` allows clients to differentiate between transport/syntax corruption (`400`) and field validation errors (`422`) that can be highlighted directly in user form interfaces.
+`400` indicates malformed syntax (e.g., broken JSON), whereas `422` indicates valid syntax that failed semantic/validation rules.
 </details>
+
+<details>
+<summary><strong>4. Which redirect status code preserves both the `POST` method and body temporarily?</strong></summary>
+
+`307 Temporary Redirect` (`308` does the same permanently).
+</details>
+
+<details>
+<summary><strong>5. What `Content-Type` is standardized by RFC 9457 for machine-readable API errors?</strong></summary>
+
+`application/problem+json`.
+</details>
+
+<details>
+<summary><strong>6. Should an SDK automatically retry a `422` response? A `503` response?</strong></summary>
+
+Do not retry `422` unchanged (client input is invalid); `503` is safe to retry with exponential backoff and jitter (honoring `Retry-After` if present).
+</details>
+
+---
+
+> [!cheatsheet] HTTP Responses & Status Codes — Master Cheat Sheet
+> ### 1. Status Code Classes
+> - **1xx / 2xx:** Interim (`101`) and Success (`200`, `201 Created`, `202 Accepted`, `204 No Content`)
+> - **3xx:** Redirects (`304 Not Modified`, `307` temp method-preserving, `308` perm method-preserving)
+> - **4xx:** Client errors (`400` syntax, `401` unauthenticated, `403` forbidden, `404` missing, `422` validation, `429` rate limit)
+> - **5xx:** Server errors (`500` crash, `502` bad upstream/RST, `503` overloaded + `Retry-After`, `504` upstream timeout)
+>
+> ### 2. RFC 9457 Problem Details (`application/problem+json`)
+> - Include `type`, `title`, `status`, `detail`, `instance`, and optional field-level `errors`
+>
+> ### 3. Production Checklist
+> - [ ] Never return `200 OK` for error states
+> - [ ] Distinguish `401` (authN) from `403` (authZ) and `400` (syntax) from `422` (validation)
+> - [ ] Use `307`/`308` instead of `301`/`302` for non-`GET` redirects
+> - [ ] Emit `503` with `Retry-After` during dependency saturation so circuit breakers trip cleanly
 
 ---
 

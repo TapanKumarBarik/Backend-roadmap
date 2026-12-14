@@ -1,6 +1,29 @@
 # Module 07: HTTP/1.1 vs HTTP/2 vs HTTP/3
 
-> [!TIP]
+<!-- hero: hld -->
+**Track 01: Request & Response Fundamentals · Lesson 8 of 14** · Prerequisites: [Module 06: HTTP Caching](../06-http-caching/README.md)
+
+> [!sixty]
+> 1. **HTTP semantics never change across versions.** `GET`, `ETag`, `Cache-Control`, and `404` behave identically in HTTP/1.1, HTTP/2, and HTTP/3; only wire framing and transport change.
+> 2. **HTTP/1.1 suffers from request-level Head-of-Line (HOL) blocking.** A single TCP socket handles one request/response at a time, forcing browsers to open 6 parallel TCP connections per origin.
+> 3. **HTTP/2 multiplexes streams over one TCP connection, but hits TCP HOL blocking.** Under 2–5% cellular packet loss, a single dropped packet stalls every multiplexed stream in the OS TCP receive buffer.
+> 4. **HTTP/3 moves to QUIC over UDP to eliminate transport HOL blocking.** Streams recover lost packets independently, handshakes drop to 1-RTT (0-RTT on resume), and 64-bit Connection IDs survive Wi-Fi-to-5G IP changes.
+> 5. **Edges terminate HTTP/2 and HTTP/3; backends usually stay HTTP/1.1 or gRPC.** Proxies (Cloudflare, Envoy, ALB) speak `h2`/`h3` to browsers and forward over persistent HTTP/1.1 or gRPC pools inside the VPC.
+
+## Roadmap
+
+Understanding how HTTP/1.1, HTTP/2, and HTTP/3 behave on the wire explains why mobile apps stall on lossy networks and why edge proxies decouple client transport from backend services.
+
+After this lecture you will be able to:
+- Contrast HTTP/1.1 ASCII framing, HTTP/2 binary multiplexing + HPACK, and HTTP/3 QUIC + QPACK.
+- Diagnose why HTTP/2 can underperform HTTP/1.1 on lossy cellular links due to TCP Head-of-Line blocking.
+- Configure `Alt-Svc: h3=":443"` and UDP 443 firewall rules safely without breaking fallback.
+- Explain why frontend bundling and domain sharding became anti-patterns after HTTP/2.
+
+> [!key]
+> HTTP/2 eliminates application-layer HOL blocking via single-TCP multiplexing, while HTTP/3 (QUIC over UDP) eliminates transport-layer HOL blocking and enables IP-independent connection migration.
+
+> [!NOTE]
 > **The Golden Rule:** In production architectures, your backend application code rarely speaks HTTP/2 or HTTP/3 directly. The edge CDN or reverse proxy (Cloudflare, Envoy, AWS ALB) terminates HTTP/2 or HTTP/3 with the client and forwards requests to your internal services via HTTP/1.1 or gRPC.
 
 ## Why This Matters
@@ -15,6 +38,12 @@ What changes between versions is purely **how bytes are framed, multiplexed, and
 ---
 
 ## The Mental Model: Wire Transport Comparison
+
+> [!model]
+> Think of **HTTP/1.1** as a single-lane toll road (one car at a time), **HTTP/2** as a multi-lane highway sharing one drawbridge (if one lane drops a bolt, the whole bridge stops), and **HTTP/3 (QUIC)** as independent ferries (one ferry's delay never blocks the others).
+
+> [!pitfall]
+> **Advertising `Alt-Svc: h3=":443"` while blocking UDP port 443 in your cloud security group.** Browsers attempt QUIC over UDP 443 and stall for ~300 ms before falling back to TCP/HTTP/2, degrading p95 latency on every cold connection.
 
 ```mermaid
 flowchart LR
@@ -238,80 +267,170 @@ async def info(request: Request):
 
 ---
 
-## 5. Practical Hands-On Exercises
+## Practice Labs & Active Recall
 
-### Exercise 1: Force HTTP/1.1 vs. HTTP/2 and Inspect the Output
-Run these commands against a high-performance CDN to compare the wire handshake:
+### Guided Lab 1: Force HTTP/1.1 vs. HTTP/2 and Inspect ALPN
 
-```bash
-# 1. Force HTTP/1.1
-curl -s -v --http1.1 https://www.cloudflare.com/ 2>&1 | grep -E "(> GET|< HTTP)"
+> [!exercise]
+> **Goal:** Compare plain-text HTTP/1.1 request lines against HTTP/2 ALPN negotiation and binary pseudo-headers.
+>
+> **Inputs:**
+> ```bash
+> curl -s -v --http1.1 https://www.cloudflare.com/ 2>&1 | grep -E "(> GET|< HTTP)"
+> curl -s -v --http2 https://www.cloudflare.com/ 2>&1 | grep -iE "(using http/2|alpn|>\s:)"
+> ```
+>
+> **Expected Output:**
+> - `--http1.1` prints `> GET / HTTP/1.1` and `< HTTP/1.1 200 OK`.
+> - `--http2` prints `ALPN: server accepted h2` and `Using HTTP/2`.
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> During the TLS handshake, `curl --http2` sends `h2` in the ALPN extension. When the server accepts `h2`, `curl` switches from ASCII start lines to binary `HEADERS` frames carrying `:method`, `:path`, `:scheme`, and `:authority`.
+> </details>
 
-# 2. Prefer HTTP/2
-curl -s -v --http2 https://www.cloudflare.com/ 2>&1 | grep -iE "(using http/2|alpn|>\s:)"
-```
-**Look for:**
-* In HTTP/1.1: Text verbs (`> GET / HTTP/1.1`)
-* In HTTP/2: ALPN negotiation (`ALPN: server accepted h2`) and pseudo-headers (`> :method: GET`)
+### Guided Lab 2: Inspect `Alt-Svc` HTTP/3 Advertisement
 
-### Exercise 2: Discover HTTP/3 (Alt-Svc) Advertisements
-Inspect how major web properties advertise QUIC support:
+> [!exercise]
+> **Goal:** Verify how edge servers advertise QUIC/HTTP/3 availability over HTTP/2 responses.
+>
+> **Inputs:**
+> ```bash
+> curl -s -I https://www.google.com/ | grep -i "alt-svc"
+> ```
+>
+> **Expected Output:**
+> ```text
+> alt-svc: h3=":443"; ma=2592000
+> ```
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> `h3=":443"` advertises HTTP/3 on UDP port 443, and `ma=2592000` instructs the browser to cache that capability for 30 days (`2,592,000` seconds) so subsequent connections can race QUIC immediately.
+> </details>
 
-```bash
-curl -s -I https://www.google.com/ | grep -i "alt-svc"
-```
-**Look for:**
-`alt-svc: h3=":443"; ma=2592000` (Informs the browser: *"We support HTTP/3 on UDP port 443; cache this capability for 30 days."*)
+### Spot the Bug Challenge
+
+> [!exercise]
+> **Buggy Edge Config:** A platform team enables HTTP/3 in Nginx (`listen 443 quic reuseport; add_header Alt-Svc 'h3=":443"; ma=86400' always;`), but forgets to update their AWS Security Group, which only allows inbound `TCP 443`. What happens for mobile users, and how do you fix it?
+>
+> <details>
+> <summary><strong>Click to reveal the fix</strong></summary>
+>
+> **Bug:** Clients read `Alt-Svc: h3=":443"`, attempt a QUIC handshake over **UDP 443**, get silently dropped by the firewall, and stall ~300 ms on every new session before Happy Eyeballs falls back to TCP HTTP/2.
+>
+> **Fix:** Open inbound **UDP 443** on the edge load balancer / security group alongside TCP 443, or remove the `Alt-Svc` header until UDP 443 is reachable end-to-end.
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x mobile traffic on congested cellular networks (2–5% packet loss):
+1. **HTTP/2 TCP HOL Collapse:** Multiplexing 50+ API calls and asset fetches over a single TCP socket means a single lost TCP segment stalls all 50 streams in the kernel receive buffer until retransmission completes (often 2–3x slower than HTTP/1.1's 6 sockets).
+2. **HTTP/3 QUIC Trace:** `Mobile (4G, 3% loss) -> Edge CDN (UDP 443)` -> Packet loss on Stream 1 (video chunk) triggers QUIC retransmission for Stream 1 only; Stream 2 (JSON API) and Stream 3 (chat) are delivered to the application immediately with zero stall.
+
+### When to Use vs. When NOT to Use
+
+| Protocol | Use When | Do NOT Use When |
+| :--- | :--- | :--- |
+| **HTTP/1.1** | Internal VPC service-to-service hops behind an ALB/Envoy proxy | Public browser-facing origins serving many concurrent assets |
+| **HTTP/2** | Public APIs, gRPC, and web origins on reliable networks (fallback for HTTP/3) | Expecting per-stream independence over lossy 3G/4G cellular links |
+| **HTTP/3 (QUIC)** | Mobile-heavy, global, or lossy-network edge traffic (`Alt-Svc` + UDP 443) | Corporate networks/firewalls that block UDP 443 without fast fallback |
+
+### Explain Out Loud in 60s
+
+1. **Why can HTTP/2 be slower than HTTP/1.1 on a network with 3% packet loss?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+HTTP/2 multiplexes all streams onto a single TCP connection. Because TCP enforces strict in-order byte delivery, one dropped packet forces the OS kernel to hold back all subsequent packets for every stream until that packet is retransmitted. HTTP/1.1 opens 6 separate TCP sockets, so loss on one socket leaves the other 5 unaffected.
+</details>
+
+2. **How does HTTP/3 survive switching from home Wi-Fi to 5G cellular without dropping a download?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+TCP binds a connection to the 4-tuple (source IP, source port, dest IP, dest port), so changing IP addresses breaks the socket. QUIC identifies connections with a 64-bit Connection ID (CID) independent of IP and port, allowing the client to continue the same encrypted session from its new 5G IP.
+</details>
+
+3. **Why do backend app logs still show `HTTP/1.1` when the AWS ALB accepts `HTTP/2` from browsers?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+Reverse proxies and ALBs terminate HTTP/2 (or HTTP/3) at the public edge and open separate internal HTTP/1.1 keep-alive connections (or gRPC) to backend targets over the low-latency VPC.
+</details>
 
 ---
 
-## 6. Operational Validation Checkpoint
+## Interview questions
+
+> [!interview]
+> **What is the difference between request-level HOL blocking in HTTP/1.1 and TCP-level HOL blocking in HTTP/2?**  
+> HTTP/1.1 cannot interleave responses on one TCP connection, so Request 2 waits for Response 1 to finish. HTTP/2 interleaves frames across streams at the HTTP layer, but because all streams share one TCP socket, a single lost TCP packet stalls every stream at the kernel layer.
+
+> [!interview]
+> **How do browsers discover and upgrade to HTTP/3?**  
+> An initial HTTPS request over HTTP/2 or HTTP/1.1 returns an `Alt-Svc: h3=":443"; ma=86400` header. The browser caches that hint and races QUIC (UDP 443) on subsequent connections, falling back to TCP if UDP is blocked.
+
+> [!interview]
+> **Why did HTTP/2 make domain sharding and monolithic 8 MB JS bundles anti-patterns?**  
+> Both workarounds existed to bypass HTTP/1.1's 6-connection-per-origin limit. In HTTP/2 and HTTP/3, one connection multiplexes dozens of small files concurrently while sharing HPACK/QPACK header compression and granular cache invalidation.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [HTTP/1.1 vs HTTP/2 vs HTTP/3 & Networking Quiz](/practice/quizzes/linux-kernel-networking/).
 
 <details>
-<summary><strong>Question 1: The Lossy Network Paradox</strong></summary>
+<summary><strong>1. Which transport protocol does HTTP/3 run over?</strong></summary>
 
-**Scenario:** An engineering team migrates a high-throughput mobile application from HTTP/1.1 (with 6 parallel TCP connections) to HTTP/2 (with 1 multiplexed TCP connection). 
-
-In metropolitan areas with fiber Wi-Fi, page load times improve by 35%. However, on rural cellular networks with 3% packet loss, page load times **degraded by 20%**. 
-
-Why did HTTP/2 perform worse than HTTP/1.1 under packet loss?
-
-**Answer:**
-**Due to TCP-level Head-of-Line (HOL) blocking.**
-
-Under HTTP/1.1, the browser used 6 independent TCP connections. If a packet was lost on connection 1, only the request on connection 1 stalled; the other 5 TCP connections continued receiving packets uninterrupted.
-
-Under HTTP/2, all 50 requests were multiplexed over a **single TCP connection**. Because TCP guarantees strict in-order byte delivery, a single dropped packet forces the receiver's TCP buffer to hold back all subsequent packets for **every stream** until the lost segment is retransmitted. This makes HTTP/2 fragile on lossy networks—a problem solved only by HTTP/3's transport-level streams over QUIC/UDP.
+QUIC over UDP (typically port `443`).
 </details>
 
 <details>
-<summary><strong>Question 2: Why My Container Only Sees HTTP/1.1</strong></summary>
+<summary><strong>2. What mechanism negotiates HTTP/2 during the TLS handshake?</strong></summary>
 
-**Scenario:** You configure your AWS Application Load Balancer (ALB) to accept HTTP/2 from user browsers. Inside your Docker container running FastAPI / Go, your access logs show `HTTP/1.1` for 100% of incoming requests.
-
-Did the HTTP/2 negotiation fail?
-
-**Answer:**
-**No, this is normal and expected.**
-
-The AWS ALB terminates HTTP/2 at the public edge with the client browser. The ALB then originates a **new, internal connection** across the private AWS VPC to your backend container target group. By default, ALBs communicate with backend targets using HTTP/1.1 persistent keep-alive pools. 
-
-The client still gets full HTTP/2 multiplexing across the high-latency public internet, while your backend container enjoys simplified HTTP/1.1 parsing within the sub-millisecond local network.
+ALPN (Application-Layer Protocol Negotiation) advertising `h2`.
 </details>
 
 <details>
-<summary><strong>Question 3: Connection Migration in QUIC</strong></summary>
+<summary><strong>3. What replaces the plain-text HTTP/1.1 request line in HTTP/2 and HTTP/3?</strong></summary>
 
-**Scenario:** A user is downloading a 2GB file on their laptop connected to home Wi-Fi. They close their laptop lid, walk outside, and their laptop reconnects to their mobile 5G hotspot, changing their client IP address from `192.168.1.50` to `172.56.21.9`.
-
-What happens to an active HTTP/2 download vs. an active HTTP/3 download?
-
-**Answer:**
-* **Under HTTP/2 (TCP): The download fails immediately with a broken socket connection.**
-  TCP connections are strictly bound to the 4-tuple (`Source IP, Source Port, Dest IP, Dest Port`). Changing networks changes the Source IP, forcing the operating system to send a TCP RST and terminate the transfer.
-* **Under HTTP/3 (QUIC): The download continues seamlessly without interruption.**
-  QUIC connections are identified by a random **64-bit Connection ID (CID)** independent of IP addresses. When the client's IP changes, the client simply transmits a QUIC packet containing the existing CID from the new 5G IP. The server authenticates the packet cryptographic token and continues streaming data.
+Binary pseudo-headers: `:method`, `:path`, `:scheme`, `:authority`, and `:status`.
 </details>
+
+<details>
+<summary><strong>4. What header compression formats do HTTP/2 and HTTP/3 use respectively?</strong></summary>
+
+HTTP/2 uses **HPACK**; HTTP/3 uses **QPACK** (designed for out-of-order QUIC stream delivery).
+</details>
+
+<details>
+<summary><strong>5. Why was HTTP/2 Server Push deprecated in modern browsers?</strong></summary>
+
+It frequently wasted mobile bandwidth by pushing assets already present in the browser cache; `103 Early Hints` with `Link: rel=preload` replaced it.
+</details>
+
+<details>
+<summary><strong>6. How many round-trips does a fresh QUIC + TLS 1.3 handshake take compared to TCP + TLS 1.3?</strong></summary>
+
+1 RTT for a fresh QUIC + TLS 1.3 handshake (0 RTT on session resumption), compared to 2 RTT for TCP (1 RTT) + TLS 1.3 (1 RTT).
+</details>
+
+---
+
+> [!cheatsheet] HTTP/1.1 vs. HTTP/2 vs. HTTP/3 — Master Cheat Sheet
+> ### 1. Protocol Evolution
+> - **HTTP/1.1:** ASCII text, TCP, 1 req/conn (6 conns/origin), request-level HOL blocking
+> - **HTTP/2:** Binary frames, 1 TCP conn, ALPN `h2`, HPACK, TCP-level HOL blocking on loss
+> - **HTTP/3:** QUIC over UDP 443, `Alt-Svc: h3`, QPACK, independent streams, 1-RTT/0-RTT, 64-bit CID migration
+>
+> ### 2. Edge vs. Origin
+> - Terminate `h2`/`h3` at CDN/ALB; forward `HTTP/1.1` keep-alive or `gRPC` to internal services
+>
+> ### 3. Production Checklist
+> - [ ] Open both **TCP 443** and **UDP 443** when advertising `Alt-Svc: h3=":443"`
+> - [ ] Replace HTTP/2 Server Push with `103 Early Hints`
+> - [ ] Avoid domain sharding and monolithic JS bundles on HTTP/2+ origins
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "CORS and Preflight Requests",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/01-request-response-fundamentals/04-cors-and-preflight-requests/README.md",
+  "description": "Same-Origin Policy, Origin tuple (scheme, host, port), simple vs preflighted OPTIONS requests, credentialed CORS allowlists, Max-Age, and Vary: Origin.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three components strictly define an HTTP Origin?",
+      "options": [
+        { "id": "a", "text": "Scheme, Hostname, and Port" },
+        { "id": "b", "text": "Hostname, Path, and Query String" },
+        { "id": "c", "text": "IP Address, Method, and Cookie" },
+        { "id": "d", "text": "Scheme, Path, and Authorization Header" }
+      ],
+      "answer": ["a"],
+      "explanation": "An Origin is the tuple `(scheme, host, port)`. Differing paths do not change the origin, but differing ports, schemes, or subdomains do."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A React app at `http://localhost:3000` calls `http://localhost:8080/api/users`. Is this request cross-origin?",
+      "options": [
+        { "id": "a", "text": "No, because both use localhost" },
+        { "id": "b", "text": "Yes, because the port numbers differ (3000 vs 8080)" },
+        { "id": "c", "text": "No, because localhost is exempt from SOP" },
+        { "id": "d", "text": "Only if HTTPS is used" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the port is part of the Origin tuple, `:3000` and `:8080` are different origins and require CORS."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Who enforces CORS policies?",
+      "options": [
+        { "id": "a", "text": "The backend database" },
+        { "id": "b", "text": "The web browser's Same-Origin Policy engine" },
+        { "id": "c", "text": "The DNS resolver" },
+        { "id": "d", "text": "curl and Postman" }
+      ],
+      "answer": ["b"],
+      "explanation": "CORS is enforced by web browsers to protect user sessions; non-browser tools like `curl`, Postman, and native mobile apps ignore CORS."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Because CORS blocks untrusted websites in the browser, configuring strict CORS headers eliminates the need for authentication or authorization checks on your backend.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Attackers can bypass browsers entirely using `curl` or scripts without sending `Origin`; CORS protects browser users, not your backend API."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which of the following causes a browser to send an automatic `OPTIONS` preflight request before the real request?",
+      "options": [
+        { "id": "a", "text": "A simple `GET` request with no custom headers" },
+        { "id": "b", "text": "Sending `Content-Type: application/json`, `Authorization`, or `PUT`/`DELETE`" },
+        { "id": "c", "text": "A `POST` with `Content-Type: text/plain` and no custom headers" },
+        { "id": "d", "text": "Same-origin `GET` requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "`application/json`, `Authorization`, custom `X-*` headers, and methods like `PUT`/`DELETE` are not CORS-safelisted and trigger an `OPTIONS` preflight."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which two request headers does the browser automatically send inside a CORS preflight `OPTIONS` request?",
+      "options": [
+        { "id": "a", "text": "Host and User-Agent only" },
+        { "id": "b", "text": "Access-Control-Request-Method and Access-Control-Request-Headers" },
+        { "id": "c", "text": "Access-Control-Allow-Origin and Vary" },
+        { "id": "d", "text": "Content-Length and ETag" }
+      ],
+      "answer": ["b"],
+      "explanation": "The browser asks permission for the upcoming method and custom headers using `Access-Control-Request-Method` and `Access-Control-Request-Headers`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when an API returns `Access-Control-Allow-Origin: *` together with `Access-Control-Allow-Credentials: true`?",
+      "options": [
+        { "id": "a", "text": "Any website can read credentialed responses" },
+        { "id": "b", "text": "The browser blocks the response with a CORS error because wildcard `*` is forbidden with credentials" },
+        { "id": "c", "text": "The browser strips cookies and succeeds" },
+        { "id": "d", "text": "The server returns 403 Forbidden" }
+      ],
+      "answer": ["b"],
+      "explanation": "The CORS spec forbids `Access-Control-Allow-Origin: *` when `Access-Control-Allow-Credentials: true`; the server must return an explicit allowlisted origin."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is blindly reflecting `req.headers['origin']` into `Access-Control-Allow-Origin` alongside `Allow-Credentials: true` a critical security vulnerability?",
+      "options": [
+        { "id": "a", "text": "It breaks preflight caching" },
+        { "id": "b", "text": "Any malicious website visited by a logged-in user can read their authenticated API data cross-origin" },
+        { "id": "c", "text": "It disables HTTPS" },
+        { "id": "d", "text": "It causes DNS cache poisoning" }
+      ],
+      "answer": ["b"],
+      "explanation": "Blindly echoing any `Origin` grants every site on the internet credentialed read access to your API; you must validate `Origin` against an explicit allowlist."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which response header prevents a browser from repeating the `OPTIONS` preflight round trip before every single `POST` request?",
+      "options": [
+        { "id": "a", "text": "Access-Control-Max-Age: 86400" },
+        { "id": "b", "text": "Access-Control-Expose-Headers: *" },
+        { "id": "c", "text": "Content-Length: 0" },
+        { "id": "d", "text": "X-Frame-Options: DENY" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Access-Control-Max-Age` tells the browser how many seconds it may cache the preflight approval."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must your server include `Vary: Origin` when dynamically returning an allowlisted `Access-Control-Allow-Origin` header?",
+      "options": [
+        { "id": "a", "text": "So CDNs and shared caches key cached responses by `Origin` instead of serving Origin A's header to Origin B" },
+        { "id": "b", "text": "To tell the browser to skip preflight checks" },
+        { "id": "c", "text": "To allow wildcard `*` with credentials" },
+        { "id": "d", "text": "To encrypt the Origin header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `Vary: Origin`, a CDN can cache a response with `ACAO: https://app.example.com` and serve it to `https://admin.example.com`, causing a CORS failure."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Your API returns `X-Total-Count: 42` in its response, but browser `fetch()` JavaScript sees `response.headers.get('X-Total-Count')` as `null`. Which header fixes this?",
+      "options": [
+        { "id": "a", "text": "Access-Control-Allow-Headers: X-Total-Count" },
+        { "id": "b", "text": "Access-Control-Expose-Headers: X-Total-Count" },
+        { "id": "c", "text": "Access-Control-Request-Headers: X-Total-Count" },
+        { "id": "d", "text": "Access-Control-Max-Age: 3600" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Access-Control-Expose-Headers` whitelists non-safelisted *response* headers so browser JavaScript can read them; `Allow-Headers` is for *request* headers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A frontend team adds `X-Correlation-ID` to every `fetch()` call, and suddenly all `POST` requests fail with a CORS error while simple `GET`s still work. Why?",
+      "options": [
+        { "id": "a", "text": "X-Correlation-ID is a non-safelisted header that triggers a preflight, and the server's `Access-Control-Allow-Headers` does not list it" },
+        { "id": "b", "text": "GET requests ignore the Origin header" },
+        { "id": "c", "text": "Browsers forbid UUIDs in HTTP headers" },
+        { "id": "d", "text": "POST requests cannot carry headers in HTTP/2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding a custom request header turns requests into preflighted requests; the server must include `X-Correlation-ID` in `Access-Control-Allow-Headers`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What HTTP status code is conventionally returned for a successful CORS preflight `OPTIONS` response?",
+      "options": [
+        { "id": "a", "text": "204 No Content (or 200 OK)" },
+        { "id": "b", "text": "302 Found" },
+        { "id": "c", "text": "405 Method Not Allowed" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preflight `OPTIONS` responses carry no body and conventionally return `204 No Content` (or `200 OK`)."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Native iOS (Swift) and Android (Kotlin) apps require their bundle IDs to be added to `Access-Control-Allow-Origin` before they can call your backend API.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Native mobile apps do not run inside a browser DOM sandbox and do not enforce CORS."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `fetch('https://api.example.com/me', { credentials: 'include' })`, what does `credentials: 'include'` do?",
+      "options": [
+        { "id": "a", "text": "Tells the browser to send cookies / HTTP auth cross-origin and require `Access-Control-Allow-Credentials: true` on the response" },
+        { "id": "b", "text": "Disables preflight OPTIONS requests" },
+        { "id": "c", "text": "Forces `Access-Control-Allow-Origin: *`" },
+        { "id": "d", "text": "Skips TLS certificate verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "`credentials: 'include'` attaches cross-origin cookies/auth and instructs the browser to reject the response unless `Access-Control-Allow-Credentials: true` and an explicit `ACAO` are present."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pair of URLs is Same-Origin?",
+      "options": [
+        { "id": "a", "text": "https://example.com/a and https://example.com/b" },
+        { "id": "b", "text": "http://example.com and https://example.com" },
+        { "id": "c", "text": "https://app.example.com and https://api.example.com" },
+        { "id": "d", "text": "https://example.com:443 and https://example.com:8443" }
+      ],
+      "answer": ["a"],
+      "explanation": "`https://example.com/a` and `https://example.com/b` share the exact same scheme (`https`), host (`example.com`), and port (`443`)."
+    }
+  ]
+}

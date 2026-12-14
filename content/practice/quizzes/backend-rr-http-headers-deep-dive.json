@@ -1,0 +1,213 @@
+{
+  "title": "HTTP Headers Deep Dive",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/01-request-response-fundamentals/02-http-headers-deep-dive/README.md",
+  "description": "The 5 functional header categories, Accept/Content negotiation pairs, defense-in-depth security headers, Referer leaks, and case-insensitivity.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which are the 5 functional categories of HTTP headers?",
+      "options": [
+        { "id": "a", "text": "TCP, TLS, DNS, Proxy, and Application" },
+        { "id": "b", "text": "General, Request, Response, Representation, and Security" },
+        { "id": "c", "text": "GET, POST, PUT, PATCH, and DELETE" },
+        { "id": "d", "text": "JSON, XML, Protobuf, HTML, and Binary" }
+      ],
+      "answer": ["b"],
+      "explanation": "Grouping headers into General, Request, Response, Representation, and Security tells you immediately who sets a header and what it controls."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which category do `Content-Type`, `Content-Length`, and `Content-Encoding` belong to?",
+      "options": [
+        { "id": "a", "text": "General headers" },
+        { "id": "b", "text": "Request headers" },
+        { "id": "c", "text": "Representation headers" },
+        { "id": "d", "text": "Security headers" }
+      ],
+      "answer": ["c"],
+      "explanation": "Representation headers describe the metadata of the payload body (its media type, byte length, and compression encoding)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A client sends `Accept-Encoding: br, gzip`. Which header does the server return to indicate the payload was compressed with Brotli?",
+      "options": [
+        { "id": "a", "text": "Content-Type: br" },
+        { "id": "b", "text": "Content-Encoding: br" },
+        { "id": "c", "text": "Accept: br" },
+        { "id": "d", "text": "Transfer-Encoding: br" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Accept-Encoding` (Request) pairs with `Content-Encoding` (Representation) to negotiate payload compression."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which security header prevents browsers from MIME-sniffing an uploaded `.jpg` file containing `<script>` tags and executing it as JavaScript?",
+      "options": [
+        { "id": "a", "text": "X-Frame-Options: DENY" },
+        { "id": "b", "text": "X-Content-Type-Options: nosniff" },
+        { "id": "c", "text": "Strict-Transport-Security: max-age=31536000" },
+        { "id": "d", "text": "Referrer-Policy: no-referrer" }
+      ],
+      "answer": ["b"],
+      "explanation": "`X-Content-Type-Options: nosniff` instructs the browser to strictly respect the declared `Content-Type` rather than guessing from file bytes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which header prevents your web app from being embedded inside a malicious `<iframe>` for clickjacking attacks?",
+      "options": [
+        { "id": "a", "text": "X-Frame-Options: DENY (or CSP frame-ancestors 'none')" },
+        { "id": "b", "text": "X-Content-Type-Options: nosniff" },
+        { "id": "c", "text": "Cache-Control: no-store" },
+        { "id": "d", "text": "WWW-Authenticate: Bearer" }
+      ],
+      "answer": ["a"],
+      "explanation": "`X-Frame-Options: DENY` and CSP `frame-ancestors 'none'` forbid framing your pages, blocking UI redressing/clickjacking."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What attack does `Strict-Transport-Security: max-age=31536000; includeSubDomains` (HSTS) prevent?",
+      "options": [
+        { "id": "a", "text": "SQL injection" },
+        { "id": "b", "text": "SSL stripping / protocol downgrade to plain HTTP" },
+        { "id": "c", "text": "Buffer overflow" },
+        { "id": "d", "text": "CL.TE request smuggling" }
+      ],
+      "answer": ["b"],
+      "explanation": "HSTS forces browsers to automatically upgrade all requests to HTTPS for the specified duration, preventing downgrade attacks."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A SaaS app sends invite links like `/join?invite_token=secret123` and loads a third-party analytics script. Without `Referrer-Policy`, how does the token leak?",
+      "options": [
+        { "id": "a", "text": "The analytics script reads the server's environment variables" },
+        { "id": "b", "text": "The browser sends the full URL including `?invite_token=secret123` in the `Referer` header to the third-party domain" },
+        { "id": "c", "text": "DNS broadcasts query strings publicly" },
+        { "id": "d", "text": "TLS strips the path and only sends the query string" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a restrictive `Referrer-Policy` (like `strict-origin-when-cross-origin`), browsers can include query parameters in `Referer` headers sent to external origins."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "According to RFC 9110, HTTP header field names are case-sensitive, so `Content-Type` and `content-type` are treated as different headers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "HTTP header field names are strictly case-insensitive, and HTTP/2 and HTTP/3 require all header names to be lowercased on the wire."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `Cache-Control` setting should you apply to an authenticated `/api/account` response containing user PII?",
+      "options": [
+        { "id": "a", "text": "Cache-Control: public, max-age=3600" },
+        { "id": "b", "text": "Cache-Control: private, no-store" },
+        { "id": "c", "text": "Cache-Control: s-maxage=86400" },
+        { "id": "d", "text": "Omit Cache-Control completely" }
+      ],
+      "answer": ["b"],
+      "explanation": "`private, no-store` prevents shared CDNs and proxies from caching one user's PII and serving it to another user."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Your microservice receives `429 Too Many Requests` from an external API. Which response header tells your retry logic how long to wait?",
+      "options": [
+        { "id": "a", "text": "Retry-After" },
+        { "id": "b", "text": "Location" },
+        { "id": "c", "text": "Content-Length" },
+        { "id": "d", "text": "X-Frame-Options" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Retry-After` specifies either a delay in seconds or an HTTP timestamp indicating when the client may retry."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When an API returns `401 Unauthorized` for a missing or invalid Bearer token, which response header indicates the expected authentication scheme?",
+      "options": [
+        { "id": "a", "text": "Authorization" },
+        { "id": "b", "text": "WWW-Authenticate" },
+        { "id": "c", "text": "Set-Cookie" },
+        { "id": "d", "text": "Host" }
+      ],
+      "answer": ["b"],
+      "explanation": "`WWW-Authenticate` (e.g., `Bearer error=\"invalid_token\"`) is the standard Response header paired with `401 Unauthorized`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if an API returns `Access-Control-Allow-Origin: *` alongside `Access-Control-Allow-Credentials: true`?",
+      "options": [
+        { "id": "a", "text": "All domains can send cookies seamlessly" },
+        { "id": "b", "text": "Browsers reject the response with a CORS error" },
+        { "id": "c", "text": "The browser strips the response body and returns 204" },
+        { "id": "d", "text": "The server upgrades to HTTP/3" }
+      ],
+      "answer": ["b"],
+      "explanation": "The CORS specification forbids wildcard `*` when credentials are allowed; the server must echo an explicit allowlisted origin and `Vary: Origin`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should a server return `Vary: Accept-Encoding` when it compresses responses with `gzip` or `br`?",
+      "options": [
+        { "id": "a", "text": "To tell shared caches to store separate cached versions per encoding so uncompressed clients don't receive raw compressed bytes" },
+        { "id": "b", "text": "To disable TLS encryption" },
+        { "id": "c", "text": "To force the browser to retry with POST" },
+        { "id": "d", "text": "To hide the Server header" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Vary: Accept-Encoding` instructs CDNs/proxies to include `Accept-Encoding` in the cache key."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `Content-Security-Policy` directive restricts scripts, styles, and other resources to load only from the same origin by default?",
+      "options": [
+        { "id": "a", "text": "Content-Security-Policy: default-src 'self'" },
+        { "id": "b", "text": "Content-Security-Policy: allow-all *" },
+        { "id": "c", "text": "X-Content-Type-Options: self" },
+        { "id": "d", "text": "Referrer-Policy: self" }
+      ],
+      "answer": ["a"],
+      "explanation": "`default-src 'self'` provides a baseline XSS defense by blocking inline scripts and untrusted third-party script origins."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In `curl`, running `curl -s -D - -o /dev/null https://api.github.com/` prints only the response status line and headers without the body.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`-D -` writes response headers to stdout and `-o /dev/null` discards the body."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which header pair correctly matches client format preference with server payload format declaration?",
+      "options": [
+        { "id": "a", "text": "Accept -> Content-Type" },
+        { "id": "b", "text": "Host -> Server" },
+        { "id": "c", "text": "User-Agent -> Location" },
+        { "id": "d", "text": "Authorization -> Date" }
+      ],
+      "answer": ["a"],
+      "explanation": "The client sends `Accept: application/json` and the server declares the chosen format in `Content-Type: application/json`."
+    }
+  ]
+}

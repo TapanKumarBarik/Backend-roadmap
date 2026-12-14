@@ -1,0 +1,213 @@
+{
+  "title": "Content Negotiation and Compression",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/01-request-response-fundamentals/08-content-negotiation-and-compression/README.md",
+  "description": "Accept* headers, quality factors, Brotli/Zstd/Gzip trade-offs, Vary cache keys, and BREACH mitigation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which pair of headers negotiates the response MIME media format without changing the URL?",
+      "options": [
+        { "id": "a", "text": "Accept-Encoding and Content-Encoding" },
+        { "id": "b", "text": "Accept and Content-Type" },
+        { "id": "c", "text": "Accept-Language and Content-Language" },
+        { "id": "d", "text": "Vary and ETag" }
+      ],
+      "answer": ["b"],
+      "explanation": "The client sends Accept (e.g., application/json, text/csv;q=0.5) and the server replies with the chosen Content-Type."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What status code should a server return when it cannot produce any representation matching the client's Accept header?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "406 Not Acceptable" },
+        { "id": "c", "text": "415 Unsupported Media Type" },
+        { "id": "d", "text": "422 Unprocessable Entity" }
+      ],
+      "answer": ["b"],
+      "explanation": "406 Not Acceptable means the server cannot satisfy the client's Accept/Accept-Language constraints (whereas 415 is for an unsupported request body Content-Type)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Accept: application/json;q=1.0, text/csv;q=0.8, application/xml;q=0.0, what does q=0.0 mean for application/xml?",
+      "options": [
+        { "id": "a", "text": "Highest priority" },
+        { "id": "b", "text": "Default preference" },
+        { "id": "c", "text": "Explicitly forbidden" },
+        { "id": "d", "text": "Only accepted when compressed" }
+      ],
+      "answer": ["c"],
+      "explanation": "A quality value of q=0.0 explicitly forbids that representation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does enabling Gzip on a 21-byte JSON response {\"status\":\"ok\"} often increase the wire size to ~45 bytes?",
+      "options": [
+        { "id": "a", "text": "HTTP/2 pads all compressed frames to 64 bytes" },
+        { "id": "b", "text": "Gzip adds a 10-byte header and 8-byte CRC32/length footer, and DEFLATE cannot find repeated patterns in tiny strings" },
+        { "id": "c", "text": "Gzip base64-encodes small JSON strings" },
+        { "id": "d", "text": "TLS expands Gzip headers by 24 bytes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Gzip framing overhead outweighs any compression gain on tiny payloads, which is why proxies set gzip_min_length 1024."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when an Nginx proxy is configured with gzip_types *; and serves 4 MB JPEG images?",
+      "options": [
+        { "id": "a", "text": "JPEG size drops by 80%" },
+        { "id": "b", "text": "CPU spikes to 100% compressing already-compressed binary data, often increasing file size" },
+        { "id": "c", "text": "Browsers refuse to decode Content-Encoding: gzip on images" },
+        { "id": "d", "text": "Nginx automatically skips binary MIME types" }
+      ],
+      "answer": ["b"],
+      "explanation": "JPEG, PNG, MP4, and Zip are already entropy-compressed; re-compressing them wastes CPU and can inflate size."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which compression algorithm is best suited for pre-compressing static JS/CSS assets at build time for maximum ratio?",
+      "options": [
+        { "id": "a", "text": "Brotli (br)" },
+        { "id": "b", "text": "Deflate" },
+        { "id": "c", "text": "Identity" },
+        { "id": "d", "text": "Base64" }
+      ],
+      "answer": ["a"],
+      "explanation": "Brotli (br) achieves the highest compression ratio (~85-92% on text) and works great when pre-compressed at build time."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which compression algorithm offers ultra-fast compression speed with high ratios, making it ideal for internal microservice traffic?",
+      "options": [
+        { "id": "a", "text": "Deflate" },
+        { "id": "b", "text": "Zstandard (zstd)" },
+        { "id": "c", "text": "Brotli level 11" },
+        { "id": "d", "text": "LZMA" }
+      ],
+      "answer": ["b"],
+      "explanation": "Zstandard (zstd) delivers ~84-90% compression on JSON at much higher throughput than Brotli or Gzip."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A multi-lingual site uses Accept-Language behind a CDN, and users in London start seeing Spanish pages. Which response header is missing?",
+      "options": [
+        { "id": "a", "text": "Cache-Control: immutable" },
+        { "id": "b", "text": "Vary: Accept-Language" },
+        { "id": "c", "text": "Content-Disposition: inline" },
+        { "id": "d", "text": "Transfer-Encoding: chunked" }
+      ],
+      "answer": ["b"],
+      "explanation": "Vary: Accept-Language tells the CDN to partition its cache key by the Accept-Language request header."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Content-Encoding: gzip and Transfer-Encoding: chunked are mutually exclusive and cannot appear on the same HTTP/1.1 response.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Content-Encoding is an end-to-end representation property, while Transfer-Encoding: chunked is hop-by-hop framing; a gzipped body can be streamed in chunks."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the BREACH attack exploit to recover secrets over HTTPS?",
+      "options": [
+        { "id": "a", "text": "Weak RSA 1024-bit keys" },
+        { "id": "b", "text": "Changes in compressed response length when attacker-controlled input matches secret tokens in the same response" },
+        { "id": "c", "text": "Missing HSTS headers on HTTP/1.1" },
+        { "id": "d", "text": "Unencrypted DNS queries" }
+      ],
+      "answer": ["b"],
+      "explanation": "DEFLATE shrinks output when reflected probe text matches a secret (e.g., CSRF token) in the same compressed HTTPS body, leaking characters via ciphertext length."
+    },
+    {
+      "id": "q11",
+      "type": "multiple",
+      "text": "Which mitigations defend against the BREACH attack? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Mask CSRF tokens with per-request random nonces" },
+        { "id": "b", "text": "Disable HTTP compression on dynamic HTML pages containing secrets and user-reflected input" },
+        { "id": "c", "text": "Separate secrets from user-reflected input" },
+        { "id": "d", "text": "Switch from Gzip to Deflate" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "Deflate uses the same LZ77/Huffman mechanism as Gzip and is equally vulnerable. Masking secrets, separating reflected input, or disabling compression on those pages mitigates BREACH."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Accept-Encoding value tells a server the client wants uncompressed raw bytes?",
+      "options": [
+        { "id": "a", "text": "raw" },
+        { "id": "b", "text": "identity" },
+        { "id": "c", "text": "plain" },
+        { "id": "d", "text": "none" }
+      ],
+      "answer": ["b"],
+      "explanation": "Accept-Encoding: identity indicates no content-coding transformation (uncompressed)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is deflate generally avoided in favor of gzip in HTTP?",
+      "options": [
+        { "id": "a", "text": "Deflate only works on XML" },
+        { "id": "b", "text": "Historical zlib header vs. raw deflate stream discrepancies caused interoperability bugs" },
+        { "id": "c", "text": "Deflate requires HTTP/3" },
+        { "id": "d", "text": "Deflate does not support UTF-8" }
+      ],
+      "answer": ["b"],
+      "explanation": "Some implementations sent raw DEFLATE while others wrapped it in zlib headers, making deflate unreliable compared to gzip."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Express/FastAPI compression middleware, what is a sensible minimum payload threshold before compressing?",
+      "options": [
+        { "id": "a", "text": "0 bytes" },
+        { "id": "b", "text": "64 bytes" },
+        { "id": "c", "text": "1024 bytes (1 KB)" },
+        { "id": "d", "text": "10 MB" }
+      ],
+      "answer": ["c"],
+      "explanation": "~1 KB (1024 bytes) avoids inflating tiny responses with Gzip/Brotli header overhead and CPU cost."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using Vary: Accept-Encoding allows a CDN to cache separate compressed (br/gzip) and uncompressed copies of the same URL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Vary: Accept-Encoding instructs shared caches to include the Accept-Encoding header value in the cache key."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which MIME type SHOULD be compressed by Nginx/CDNs because it is text-based rather than binary?",
+      "options": [
+        { "id": "a", "text": "image/jpeg" },
+        { "id": "b", "text": "video/mp4" },
+        { "id": "c", "text": "image/svg+xml" },
+        { "id": "d", "text": "application/zip" }
+      ],
+      "answer": ["c"],
+      "explanation": "SVG is XML text and compresses dramatically with Gzip/Brotli, whereas JPEG, MP4, and Zip are already compressed binary formats."
+    }
+  ]
+}

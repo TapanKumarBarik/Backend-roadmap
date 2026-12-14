@@ -1,5 +1,28 @@
 # Module 09: TLS/SSL and HTTPS
 
+<!-- hero: hld -->
+**Track 01: Request & Response Fundamentals · Lesson 10 of 14** · Prerequisites: [Module 08: Content Negotiation and Compression](../08-content-negotiation-and-compression/README.md)
+
+> [!sixty]
+> 1. **HTTPS is HTTP inside an authenticated, encrypted TLS tunnel.** TLS provides confidentiality, integrity, and server authentication while keeping HTTP headers, methods, and status codes unchanged.
+> 2. **TLS 1.3 completes key agreement in 1 RTT (0 RTT on resume).** Client and server exchange `KeyShare`, `SNI`, `ALPN`, and `X.509` certificates in a single round-trip before encrypted HTTP flows.
+> 3. **Always serve `fullchain.pem`, never just the leaf `cert.pem`.** Desktop browsers often mask missing intermediates via cached certs or AIA chasing, while mobile apps, `curl`, and Go/Node clients fail immediately with `x509: unknown authority`.
+> 4. **Perfect Forward Secrecy (ECDHE) protects past traffic.** Even if a server's long-term private key is stolen years later, recorded TLS 1.3 / ECDHE sessions cannot be decrypted because ephemeral session keys are discarded after each connection.
+> 5. **Never disable certificate verification in code (`InsecureSkipVerify: true` / `curl -k`).** Disabling verification removes authentication and opens your service to trivial Man-in-the-Middle interception.
+
+## Roadmap
+
+TLS misconfigurations—missing intermediate certificates, expired 90-day certs, or disabled verification—are among the most common causes of sudden production outages.
+
+After this lecture you will be able to:
+- Trace the TLS 1.3 1-RTT handshake, `SNI` virtual-host selection, `ALPN` protocol negotiation, and `ECDHE` Perfect Forward Secrecy.
+- Diagnose and fix `x509: certificate signed by unknown authority` caused by serving `cert.pem` instead of `fullchain.pem`.
+- Enforce TLS 1.2/1.3, modern AEAD ciphers, and automated 21-day expiration alerting.
+- Inspect live certificate chains and expiration dates using `openssl s_client` and `curl`.
+
+> [!key]
+> TLS guarantees confidentiality, integrity, and identity: enforce TLS 1.3 (min 1.2) with ECDHE forward secrecy, always serve `fullchain.pem`, monitor expirations at `<21` days, and never bypass certificate verification.
+
 ## Why This Matters
 
 HTTPS is not a separate protocol from HTTP. **HTTPS is standard HTTP running inside an encrypted, authenticated cryptographic tunnel provided by TLS** (Transport Layer Security). Every HTTP header, status code, method, and JSON body discussed in modules 01–08 is preserved intact inside this tunnel.
@@ -9,12 +32,20 @@ For backend and DevOps engineers, TLS is a core operational responsibility:
 * **Certificate Chain Failures:** Misconfigured intermediate certificates or unmonitored expirations cause catastrophic downtime across mobile applications, payment webhooks, and B2B integrations.
 * **Modern Cryptographic Standards:** Deprecated protocols (SSLv3, TLS 1.0, TLS 1.1) and broken ciphers (RC4, 3DES, CBC mode) expose systems to automated compliance failures (PCI-DSS) and active network interception.
 
-> [!TIP]
+> [!NOTE]
 > **The Golden Rule:** Always enforce **TLS 1.3** as the preferred protocol (minimum TLS 1.2), require Perfect Forward Secrecy (PFS via ECDHE), and never write client code or integration tests that bypass certificate verification (`rejectUnauthorized: false` or `curl -k`).
 
 ---
 
 ## The Mental Model: The TLS 1.3 1-RTT Handshake
+
+> [!model]
+> Think of TLS as **two-step diplomatic verification before opening a sealed courier pouch**: first the server presents a passport signed by a trusted embassy (`X.509` chain), then both sides derive a one-time symmetric pad (`ECDHE`) so even stolen passports years later cannot unlock past pouches.
+
+> [!pitfall]
+> **Testing HTTPS only in Chrome after a cert renewal.** Desktop browsers cache intermediate CAs and fetch missing ones via AIA, hiding a broken `cert.pem` deployment until iOS/Android apps, webhooks, and `curl` fail in production.
+
+<!-- play: tls-handshake -->
 
 In modern TLS 1.3, the cryptographic negotiation and key agreement occur in **a single round-trip (1-RTT)** before encrypted HTTP application data begins flowing:
 
@@ -40,22 +71,10 @@ sequenceDiagram
 ### The Chain of Trust
 Servers prove their identity by presenting a **Certificate Chain** terminating at a root Certificate Authority pre-installed in the operating system or browser **Trust Store**:
 
-```
-┌────────────────────────────────────────────────────────┐
-│  Leaf Certificate (Issued to: api.example.com)         │
-│  Public Key: ECDSA 256-bit                             │
-│  Signed by: Let's Encrypt Intermediate (R3)            │
-└───────────────────────────┬────────────────────────────┘
-                            │ Verified by signature
-┌───────────────────────────▼────────────────────────────┐
-│  Intermediate CA Certificate (Let's Encrypt R3)       │
-│  Signed by: ISRG Root X1                               │
-└───────────────────────────┬────────────────────────────┘
-                            │ Verified by signature
-┌───────────────────────────▼────────────────────────────┐
-│  Root CA Certificate (ISRG Root X1)                    │
-│  Self-Signed · Permanently Trusted in OS/Browser Store │
-└────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    Leaf["Leaf Certificate<br/>Issued to: api.example.com<br/>Public Key: ECDSA 256-bit"] -->|Signed by| Inter["Intermediate CA Certificate<br/>Let's Encrypt R3"]
+    Inter -->|Signed by| Root["Root CA Certificate<br/>ISRG Root X1 (Self-Signed in OS/Browser Trust Store)"]
 ```
 
 ### Critical TLS Architectural Concepts
@@ -227,83 +246,181 @@ https.createServer(options, app).listen(8443, () => {
 
 ---
 
-## 5. Practical Hands-On Exercises
+## Practice Labs & Active Recall
 
-### Exercise 1: Inspect a Live Production Certificate Chain
-Use OpenSSL to inspect the complete certificate chain, validity dates, and issuer for any public domain:
+### Guided Lab 1: Inspect a Live Certificate Chain & Negotiated Cipher
 
-```bash
-openssl s_client -connect api.github.com:443 -servername api.github.com -showcerts </dev/null
-```
-**Look for:**
-* `Certificate chain`: The leaf certificate and intermediate signer.
-* `Verify return code: 0 (ok)`: Confirms complete cryptographic verification.
-* `Protocol : TLSv1.3`
-* `Cipher : TLS_AES_128_GCM_SHA256`
+> [!exercise]
+> **Goal:** Verify the full certificate chain, TLS protocol version, and AEAD cipher suite for a live HTTPS endpoint.
+>
+> **Inputs:**
+> ```bash
+> openssl s_client -connect api.github.com:443 -servername api.github.com -showcerts </dev/null
+> ```
+>
+> **Expected Output:**
+> - `Certificate chain` lists leaf (`0`) and intermediate (`1`) certificates.
+> - `Verify return code: 0 (ok)`
+> - `Protocol : TLSv1.3` and `Cipher : TLS_AES_128_GCM_SHA256` (or `TLS_AES_256_GCM_SHA384`).
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> Passing `-servername api.github.com` sends the TLS **SNI** extension so the server selects the matching virtual-host certificate. `Verify return code: 0 (ok)` confirms the chain validates cleanly against your local OS root trust store.
+> </details>
 
-### Exercise 2: Check Certificate Expiration Days from CLI
-Quickly verify how many days remain before an endpoint's certificate expires:
+### Guided Lab 2: Check Certificate Expiration Date via cURL
 
-```bash
-curl -v -I https://api.github.com/ 2>&1 | grep -i "expire date"
-```
+> [!exercise]
+> **Goal:** Extract the certificate's `expire date` from a TLS handshake for automated monitoring scripts.
+>
+> **Inputs:**
+> ```bash
+> curl -v -I https://api.github.com/ 2>&1 | grep -i "expire date"
+> ```
+>
+> **Expected Output:**
+> ```text
+> *  expire date: Mar  4 23:59:59 2027 GMT
+> ```
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> `curl -v` prints TLS handshake metadata to `stderr` (`2>&1` merges it for `grep`). In production, automate this check with Prometheus `blackbox_exporter` (`probe_ssl_earliest_cert_expiry`) and alert when fewer than 21 days remain.
+> </details>
+
+### Spot the Bug Challenge
+
+> [!exercise]
+> **Buggy Client & Proxy Setup:**
+> 1. An Nginx edge proxy is configured with `ssl_certificate /etc/ssl/certs/cert.pem;`. Desktop Chrome loads fine, but iOS apps fail with `x509: certificate signed by unknown authority`.
+> 2. A Go microservice developer "fixes" a staging cert error by setting `TLSClientConfig: &tls.Config{InsecureSkipVerify: true}`.
+>
+> What is wrong with both choices, and how do you fix them properly?
+>
+> <details>
+> <summary><strong>Click to reveal the fix</strong></summary>
+>
+> **Bugs:**
+> 1. `cert.pem` only contains the leaf certificate, omitting the intermediate CA (`fullchain.pem`). Mobile OSes and non-browser clients do not perform AIA chasing and reject incomplete chains.
+> 2. `InsecureSkipVerify: true` disables certificate authentication, leaving the service vulnerable to trivial Man-in-the-Middle attacks.
+>
+> **Fix:**
+> 1. Configure Nginx with `ssl_certificate /etc/letsencrypt/live/api.example.com/fullchain.pem;`.
+> 2. Remove `InsecureSkipVerify: true` and mount the internal CA into `RootCAs` (`x509.CertPool`).
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x connection churn (e.g., 50,000 new TLS handshakes/sec from mobile clients):
+1. **CPU Saturation on Asymmetric Handshakes:** Full TLS handshakes require ECDSA/RSA signing and ECDHE key exchange (~1–2 ms CPU per handshake). Without TLS session resumption, edge proxies burn CPU on handshakes instead of serving traffic.
+2. **Session Resumption & TLS Termination Trace:** `Client -> Edge Envoy/ALB (TLS 1.3 Session Ticket / 0-RTT)` -> Edge terminates TLS once using hardware-accelerated AES-GCM/X25519 and forwards requests over persistent internal connections (or mTLS pools inside a Zero-Trust mesh).
+
+### When to Use vs. When NOT to Use
+
+| TLS Feature / Practice | Use When | Do NOT Use When |
+| :--- | :--- | :--- |
+| **TLS 1.3 (min TLS 1.2)** | All public and internal HTTPS endpoints | Legacy TLS 1.0/1.1 or SSLv3 (broken & non-compliant) |
+| **`fullchain.pem`** | Every production web server, ALB, and reverse proxy | Serving `cert.pem` alone (breaks mobile/CLI clients) |
+| **mTLS (Mutual TLS)** | Zero-Trust microservice-to-microservice or B2B API authentication | Public browser traffic (users do not have client certs) |
+| **`InsecureSkipVerify` / `-k`** | Never in production or CI/CD | Any environment where MITM risk or compliance matters |
+
+### Explain Out Loud in 60s
+
+1. **Why can a site work in Chrome while failing in `curl` and iOS apps after a certificate renewal?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+The server was likely configured with `cert.pem` (leaf only) instead of `fullchain.pem` (leaf + intermediate CA). Chrome caches intermediate certificates from other sites or fetches them via AIA chasing, whereas `curl`, Go, Node, and mobile apps require the server to send the complete intermediate chain during the handshake.
+</details>
+
+2. **How does Perfect Forward Secrecy (PFS) protect recorded HTTPS traffic if a server's private key is stolen?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+With ECDHE (ephemeral Diffie-Hellman), the server's long-term private key only signs the handshake to prove identity—it never encrypts the traffic. Each connection derives unique ephemeral symmetric session keys that are wiped from RAM when the connection closes, so stolen private keys cannot decrypt past recordings.
+</details>
+
+3. **Why is SNI (Server Name Indication) required when hosting multiple HTTPS domains on one IP?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+TLS negotiation completes before any encrypted HTTP `Host` header is sent. SNI places the target hostname in plaintext inside the initial `ClientHello` so the reverse proxy knows which domain's certificate to present.
+</details>
 
 ---
 
-## 6. Operational Validation Checkpoint
+## Interview questions
+
+> [!interview]
+> **If an attacker steals your server's `privkey.pem` in 2028, can they decrypt HTTPS traffic they recorded in 2026?**  
+> No, provided the connections used Perfect Forward Secrecy (ECDHE / TLS 1.3). The long-term private key only authenticates the handshake; actual payload encryption uses ephemeral per-connection keys that are discarded immediately after the session ends.
+
+> [!interview]
+> **Why did `x509: certificate signed by unknown authority` affect mobile apps and `curl` after a cert rotation while Chrome worked?**  
+> The proxy served only the leaf certificate (`cert.pem`) instead of the full bundle (`fullchain.pem`). Chrome masked the misconfiguration via cached intermediates or AIA chasing, whereas mobile/CLI runtimes strictly require the server to send the intermediate chain.
+
+> [!interview]
+> **Why does setting `InsecureSkipVerify: true` break HTTPS security even though the wire bytes are still encrypted?**  
+> Encryption without authentication only hides bytes from passive observers—an active MITM attacker can present a self-signed certificate, terminate the client's TLS session, read/modify every token, and re-encrypt to the real server.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [TLS and HTTPS Basics Quiz](/practice/quizzes/tls-and-https-basics/).
 
 <details>
-<summary><strong>Question 1: The Danger of Bypassing Certificate Verification</strong></summary>
+<summary><strong>1. What are the three security guarantees provided by TLS?</strong></summary>
 
-**Scenario:** A junior backend developer encounters `x509: certificate signed by unknown authority` when connecting to an internal staging microservice. To make their code work, they add:
-```go
-// In Go:
-tr := &http.Transport{
-    TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-}
-```
-What vulnerability does this create, even though traffic is still technically "encrypted"?
-
-**Answer:**
-**It completely eliminates Authentication, exposing the service to trivial Man-in-the-Middle (MITM) attacks.**
-
-While traffic between the client and the recipient remains encrypted, `InsecureSkipVerify: true` instructs the client to accept **any certificate presented by anyone**. 
-
-An attacker on the internal network or a compromised DNS resolver can intercept the connection, present their own self-generated certificate, decrypt all payload data (including authentication tokens, passwords, and private records), re-encrypt it, and forward it to the real server without detection. 
-
-The correct fix is to add the internal corporate CA certificate to the application's trusted root store.
+Confidentiality (encryption), Integrity (tamper detection), and Authentication (certificate identity verification).
 </details>
 
 <details>
-<summary><strong>Question 2: Forward Secrecy Under Key Theft</strong></summary>
+<summary><strong>2. How many round-trips does a fresh TLS 1.3 handshake take before encrypted HTTP data is sent?</strong></summary>
 
-**Scenario:** An intelligence agency intercepts and stores 100 terabytes of encrypted HTTPS traffic flowing into your company's servers throughout 2026. In 2028, an intruder compromises your data center and steals the server's long-term TLS private key (`privkey.pem`).
-
-Can the attacker retroactively decrypt the recorded traffic from 2026?
-
-**Answer:**
-**No, provided the server utilized Ephemeral Diffie-Hellman cipher suites (ECDHE / DHE) providing Perfect Forward Secrecy (PFS).**
-
-Under PFS, the server's long-term private key is used **strictly for digital signature authentication** during the initial handshake, never to encrypt the payload. The actual symmetric session keys are negotiated dynamically using ephemeral (one-time) key pairs generated uniquely for each connection and discarded from memory immediately after termination. 
-
-Because the ephemeral keys were erased from RAM years earlier, possessing the long-term private key does not allow retroactive decryption of past sessions.
+1 RTT (`0`-RTT on session resumption).
 </details>
 
 <details>
-<summary><strong>Question 3: Diagnosing SNI Hostname Mismatches</strong></summary>
+<summary><strong>3. Which TLS extension lets a single IP address serve certificates for multiple hostnames?</strong></summary>
 
-**Scenario:** A reverse proxy hosts two domains on a single IP address: `alpha.com` and `beta.com`. 
-An older HTTP client connects and requests `https://beta.com/orders`, but receives a certificate for `alpha.com`, causing an SSL verification failure.
-
-What TLS extension was omitted by the client?
-
-**Answer:**
-**SNI (Server Name Indication).**
-
-Because TLS negotiation occurs **before** any HTTP request line or `Host: beta.com` header is transmitted, a server hosting multiple virtual domains has no way of knowing which certificate to present during the handshake unless the client includes the hostname inside the initial `ClientHello` packet via the SNI extension. 
-
-Clients that do not support SNI receive the server's default fallback certificate (`alpha.com`), triggering a hostname mismatch error.
+SNI (Server Name Indication) inside `ClientHello`.
 </details>
+
+<details>
+<summary><strong>4. Which file should Nginx `ssl_certificate` point to: `cert.pem` or `fullchain.pem`?</strong></summary>
+
+`fullchain.pem`, because it includes both the leaf certificate and the intermediate CA certificate(s).
+</details>
+
+<details>
+<summary><strong>5. What is Mutual TLS (mTLS) used for?</strong></summary>
+
+Authenticating both the server and the client via X.509 certificates, commonly for Zero-Trust service-to-service communication.
+</details>
+
+<details>
+<summary><strong>6. At how many days remaining should production teams alert on TLS certificate expiration?</strong></summary>
+
+Typically `< 21` days remaining (for 90-day Let's Encrypt certificates), giving ample time to fix failed automated renewals.
+</details>
+
+---
+
+> [!cheatsheet] TLS/SSL & HTTPS — Master Cheat Sheet
+> ### 1. Handshake & Extensions
+> - **TLS 1.3:** 1-RTT handshake (0-RTT resume), mandatory PFS (ECDHE), AEAD ciphers only
+> - **SNI:** Sends hostname in `ClientHello` for multi-domain routing on one IP
+> - **ALPN:** Negotiates `h2` vs. `http/1.1` during the handshake
+>
+> ### 2. Certificate Chain
+> - **Leaf Cert** -> **Intermediate CA** -> **Root CA** (in OS/browser trust store)
+> - Always configure **`fullchain.pem`**, never bare `cert.pem`
+>
+> ### 3. Production Checklist
+> - [ ] Enforce TLS 1.3 preferred / TLS 1.2 minimum
+> - [ ] Serve `fullchain.pem` and verify with `openssl s_client` (`Verify return code: 0`)
+> - [ ] Alert at `< 21` days before `NotAfter` expiration
+> - [ ] Never disable cert verification (`InsecureSkipVerify: true` / `curl -k`)
 
 ---
 

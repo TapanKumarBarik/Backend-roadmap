@@ -1,7 +1,30 @@
 # Module 02: HTTP Headers Deep Dive
 
-> [!TIP]
+<!-- hero: hld -->
+**Track 01: Request & Response Fundamentals · Lesson 3 of 14** · Prerequisites: HTTP wire framing and message structure ([Module 01](../01-http-protocol-basics/README.md))
+
+> [!sixty]
+> 1. **Group headers into 5 functional categories.** Every HTTP header belongs to General, Request, Response, Representation, or Security—identifying the category immediately tells you who sets it and what it governs.
+> 2. **Headers are case-insensitive on the wire.** RFC 9110 defines field names as case-insensitive, and HTTP/2+ forces all header names to lowercase—never write `headers["Content-Type"]` without case-insensitive lookup.
+> 3. **Negotiation pairs `Accept-*` with `Content-*`.** Clients advertise preferences (`Accept`, `Accept-Encoding`, `Accept-Language`), and servers declare the chosen representation (`Content-Type`, `Content-Encoding`, `Content-Language`) plus `Vary`.
+> 4. **Security headers stop whole classes of browser attacks.** `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy`, and `Referrer-Policy` block SSL stripping, MIME XSS, clickjacking, and token leaks.
+> 5. **Never cache authenticated responses publicly.** Always pair `Authorization` or `Set-Cookie` endpoints with `Cache-Control: private, no-store` so CDNs never leak User A's data to User B.
+
+> [!NOTE]
 > **The Golden Rule:** Don't memorize 80 random headers. Memorize the **5 functional categories**: *General, Request, Response, Representation, and Security*. Once you know the category, you immediately know who sets it and what it controls.
+
+## Roadmap
+
+HTTP headers are the control plane of every API—governing authentication, caching, compression, and browser security without touching your JSON body.
+
+After this lecture you will be able to:
+- Classify any HTTP header into General, Request, Response, Representation, or Security.
+- Pair client `Accept-*` headers with server `Content-*` headers for format, encoding, and language negotiation.
+- Configure the core defense-in-depth security headers (`HSTS`, `nosniff`, `X-Frame-Options`, `CSP`, `Referrer-Policy`).
+- Avoid production header traps such as caching PII, trusting spoofed `X-Forwarded-For`, and case-sensitive header lookups.
+
+> [!key]
+> The HTTP start line says *what* resource you want, while headers form the **control plane** that governs *how* the message is authenticated, negotiated, cached, compressed, and secured.
 
 ## Why This Matters
 
@@ -46,20 +69,22 @@ flowchart LR
 
 ---
 
+> [!model]
+> Think of HTTP headers like **customs and routing labels on an international parcel**: the payload inside the box is your JSON body, while the exterior stickers tell couriers who sent it (`Host`, `Authorization`), how it's packed (`Content-Type`, `Content-Encoding`), how long it may sit in a warehouse (`Cache-Control`), and which tamper seals apply (`HSTS`, `nosniff`).
+
+> [!pitfall]
+> **Treating header names as case-sensitive or putting secrets in URLs.** Proxies and HTTP/2 lowercase all header names (`Content-Type` becomes `content-type`), breaking naive dictionary lookups, while secret tokens in query strings leak via `Referer` headers and proxy access logs.
+
 ## 1. Quick Reference: The 5 Categories
 
-```
-  CLIENT REQUEST                             SERVER RESPONSE
-  ┌─────────────────────────────────┐        ┌─────────────────────────────────┐
-  │ GET /orders/102 HTTP/1.1        │        │ HTTP/1.1 200 OK                 │
-  │ Host: api.example.com           │ Req    │ Date: Wed, 21 Oct 2026 07:28 GMT│ Gen
-  │ Authorization: Bearer eyJ...    │ Req    │ Server: envoy                   │ Res
-  │ Accept: application/json        │ Req    │ Content-Type: application/json  │ Rep
-  │ Accept-Encoding: gzip, zstd     │ Req    │ Content-Encoding: gzip          │ Rep
-  │ Connection: keep-alive          │ Gen    │ Content-Length: 142             │ Rep
-  │                                 │        │ Strict-Transport-Security: ...  │ Sec
-  │                                 │        │ X-Content-Type-Options: nosniff │ Sec
-  └─────────────────────────────────┘        └─────────────────────────────────┘
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Client Request
+    participant Server as Server Response
+
+    Client->>Server: GET /orders/102 HTTP/1.1<br/>[Req] Host, Authorization, Accept, Accept-Encoding<br/>[Gen] Connection: keep-alive
+    Server-->>Client: HTTP/1.1 200 OK<br/>[Gen] Date | [Res] Server: envoy<br/>[Rep] Content-Type, Content-Encoding, Content-Length<br/>[Sec] Strict-Transport-Security, X-Content-Type-Options: nosniff
 ```
 
 ### The Negotiation Pair
@@ -266,6 +291,212 @@ In Node.js this works, but in another raw framework it fails because the client 
 
 **Answer:**
 The client is correct. **HTTP header field names are strictly case-insensitive** (RFC 9110). In HTTP/2 and HTTP/3, all header keys are strictly lowercased at the protocol level. Backend code must always look up headers case-insensitively.
+</details>
+
+---
+
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Audit Security & Rate-Limit Headers on a Live API
+> **Goal:** Inspect real production Response, Representation, and Security headers returned by GitHub's public API.
+>
+> **Input:** Run `curl -s -D - -o /dev/null https://api.github.com/` and categorize the returned headers.
+>
+> **Expected Output:**
+> ```http
+> HTTP/2 200
+> content-type: application/json; charset=utf-8
+> cache-control: public, max-age=60, s-maxage=60
+> x-content-type-options: nosniff
+> x-frame-options: deny
+> strict-transport-security: max-age=31536000; includeSubdomains; preload
+> x-ratelimit-remaining: 59
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Run:
+>    ```bash
+>    curl -s -D - -o /dev/null https://api.github.com/
+>    ```
+> 2. **Why it works:** `-D -` dumps response headers to stdout while `-o /dev/null` discards the JSON body. Notice how HTTP/2 lowercases every header name (`content-type`, `x-frame-options`), and each header maps cleanly to Representation (`content-type`), General (`cache-control`), Response (`x-ratelimit-remaining`), or Security (`strict-transport-security`, `x-content-type-options`, `x-frame-options`).
+>
+> </details>
+
+> [!exercise] Lab 2: Verify `Accept-Encoding` Negotiation with `curl`
+> **Goal:** Observe how sending `Accept-Encoding: gzip` changes the server's `Content-Encoding` and `Vary` response headers.
+>
+> **Input:** Request `https://example.com/` once without compression and once with `--compressed`.
+>
+> **Expected Output:**
+> ```text
+> # Without Accept-Encoding: plain response (no Content-Encoding)
+> # With Accept-Encoding: gzip:
+> < content-encoding: gzip
+> < vary: Accept-Encoding
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Run:
+>    ```bash
+>    curl -s -I -H "Accept-Encoding: gzip" https://example.com/
+>    ```
+> 2. **Why it works:** The client advertises compression support via `Accept-Encoding` (Request header), and the server responds with `Content-Encoding: gzip` (Representation header) plus `Vary: Accept-Encoding` so shared caches don't serve gzipped bytes to clients that can't decompress them.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+> [!exercise] Spot the Bug: Case-Sensitive Header Lookup & Publicly Cached PII
+> Diagnose three production bugs in this Python WSGI/ASGI-style handler:
+>
+> ```python
+> def handle_profile(headers: dict[str, str], user_id: str) -> tuple[int, dict, dict]:
+>     # 1. Check auth header
+>     auth = headers.get("Authorization", "")
+>     if not auth.startswith("Bearer "):
+>         return 401, {}, {"error": "unauthorized"}
+>
+>     # 2. Check JSON content type on HTTP/2 proxy
+>     if headers.get("Content-Type") != "application/json":
+>         return 415, {}, {"error": "unsupported media type"}
+>
+>     # 3. Return private user profile
+>     resp_headers = {
+>         "Content-Type": "application/json",
+>         "Cache-Control": "public, max-age=300",
+>     }
+>     return 200, resp_headers, {"user_id": user_id, "email": "alice@example.com"}
+> ```
+>
+> <details>
+> <summary>Show Diagnosis & Fix</summary>
+>
+> 1. **Bug 1 (Case-sensitive dict lookup):** Behind HTTP/2 or reverse proxies, header keys arrive lowercased (`authorization`, `content-type`), causing `headers.get("Authorization")` and `headers.get("Content-Type")` to fail with `401`/`415` on valid requests. Normalize keys to lowercase (or use case-insensitive header maps).
+> 2. **Bug 2 (PII leak via `Cache-Control: public`):** Returning `Cache-Control: public, max-age=300` on an authenticated endpoint lets CDNs/proxies cache Alice's email and serve it to Bob. Use `Cache-Control: private, no-store`.
+> 3. **Bug 3 (Missing security headers):** Add `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin` at the gateway or response layer.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose traffic scales **10x** (from 1,000 RPS to 10,000 RPS) behind a shared CDN while your API returns user-specific JSON without `Cache-Control: private, no-store` or `Vary: Accept-Encoding`:
+
+1. **Cross-User PII Cache Poisoning:** At 10,000 RPS, a single CDN edge POP caches User A's `/api/account` response for 60s and serves it to thousands of other authenticated users.
+2. **Compressed-Bytes Cache Corruption:** Without `Vary: Accept-Encoding`, a CDN caches a `gzip`-compressed response and serves raw binary gibberish to legacy clients/bots that didn't send `Accept-Encoding: gzip`.
+3. **Trace:** `10,000 RPS Authenticated Traffic -> Missing Cache-Control: private -> CDN Caches User A PII -> Thousands of Users Receive Wrong Account`.
+
+### When to Use vs. When NOT to Use Custom & Security Headers
+
+| Scenario | Recommended Header Strategy | Better Alternative / Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Authenticated API returning user PII or tokens | `Cache-Control: private, no-store` + `X-Content-Type-Options: nosniff` | **Anti-pattern:** `Cache-Control: public` or omitting `Cache-Control` behind a CDN |
+| Serving user-uploaded files (images, PDFs) | `X-Content-Type-Options: nosniff` + isolated sandbox domain | **Anti-pattern:** Serving uploads from your main app origin without `nosniff` |
+| Passing sensitive tokens (reset, invite, session) | `Authorization: Bearer ...` header or `POST` body + `Referrer-Policy` | **Anti-pattern:** Putting secret tokens in URL query params (`?token=...`) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What are the 5 functional categories of HTTP headers, and how do they help you debug?**
+   <details>
+   <summary>Model Answer</summary>
+
+   General (`Date`, `Connection`, `Cache-Control`), Request (`Host`, `Authorization`, `Accept`), Response (`Location`, `Set-Cookie`, `Server`), Representation (`Content-Type`, `Content-Length`, `Content-Encoding`), and Security (`HSTS`, `CSP`, `X-Frame-Options`, `nosniff`, `Referrer-Policy`). Knowing the category tells you immediately whether the client, server, or proxy owns the header and what layer it affects.
+   </details>
+
+2. **Why did a password-reset or invite token in a URL query string leak to a third-party analytics vendor?**
+   <details>
+   <summary>Model Answer</summary>
+
+   When the page loaded external scripts or images, the browser automatically attached the full current URL—including `?invite_token=...`—in the `Referer` header. Setting `Referrer-Policy: strict-origin-when-cross-origin` strips paths and query strings on cross-origin requests, and secrets should never be placed in URLs.
+   </details>
+
+3. **Why is `X-Content-Type-Options: nosniff` essential even when your server sets `Content-Type: image/jpeg`?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Without `nosniff`, browsers may inspect the file's leading bytes ("MIME sniffing"), detect `<script>` tags inside a maliciously crafted `.jpg` upload, override `image/jpeg`, and execute it as HTML/JavaScript—causing stored XSS.
+   </details>
+
+---
+
+> [!cheatsheet] HTTP Headers Deep Dive — Master Cheat Sheet
+> ### 1. The 5 Header Categories
+> - **General:** `Date`, `Connection`, `Cache-Control` (applies to message/hop behavior)
+> - **Request:** `Host`, `Authorization`, `Accept`, `Accept-Encoding`, `User-Agent`
+> - **Response:** `Server`, `Location`, `Set-Cookie`, `Retry-After`, `WWW-Authenticate`
+> - **Representation:** `Content-Type`, `Content-Length`, `Content-Encoding`, `Content-Language`
+> - **Security:** `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Content-Security-Policy`, `Referrer-Policy`
+>
+> ### 2. Negotiation Symmetry
+> - `Accept` ↔ `Content-Type` | `Accept-Encoding` ↔ `Content-Encoding` | `Accept-Language` ↔ `Content-Language` (+ `Vary`)
+>
+> ### 3. Production Header Checklist
+> - [ ] Look up all incoming HTTP headers case-insensitively (`content-type`)
+> - [ ] Set `Cache-Control: private, no-store` on authenticated/PII responses
+> - [ ] Enforce `X-Content-Type-Options: nosniff`, `HSTS`, `X-Frame-Options: DENY`, and `Referrer-Policy`
+> - [ ] Never place secrets or tokens in URL query parameters
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do `Accept-*` and `Content-*` headers work together during HTTP content negotiation?**  
+> The client sends Request headers advertising what it can parse (`Accept: application/json`, `Accept-Encoding: br, gzip`, `Accept-Language: en-US`), and the server selects the best match and declares it using Representation headers (`Content-Type: application/json`, `Content-Encoding: br`, `Content-Language: en-US`) along with `Vary` so shared caches key responses properly.
+
+> [!interview]
+> **Why should you never put a password-reset token or session ID in a URL query string, even over HTTPS?**  
+> HTTPS encrypts the URL on the wire, but the full URL is still recorded in browser history, server/proxy access logs, and—if `Referrer-Policy` is permissive—automatically sent in the `Referer` header to third-party scripts, images, and links loaded on the page.
+
+> [!interview]
+> **Your API returns `429 Too Many Requests`. Which response header tells well-behaved clients when to retry, and what security headers should every API gateway set?**  
+> `Retry-After` (either seconds like `60` or an HTTP-date) tells clients when to back off. At the gateway, set `Strict-Transport-Security` (prevent SSL stripping), `X-Content-Type-Options: nosniff` (prevent MIME-sniffing XSS), `X-Frame-Options: DENY` or CSP `frame-ancestors 'none'` (prevent clickjacking), and `Referrer-Policy: strict-origin-when-cross-origin`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Headers Deep Dive Quiz](/practice/quizzes/backend-rr-http-headers-deep-dive/).
+
+<details>
+<summary><strong>1. Which of the 5 header categories do <code>Content-Type</code>, <code>Content-Length</code>, and <code>Content-Encoding</code> belong to?</strong></summary>
+
+**Representation headers** — they describe the format, byte size, and encoding of the message body itself.
+</details>
+
+<details>
+<summary><strong>2. Why does checking <code>req.headers["Content-Type"]</code> in a raw HTTP/2 handler often return <code>undefined</code> or <code>None</code>?</strong></summary>
+
+HTTP header names are case-insensitive (RFC 9110), and HTTP/2 and HTTP/3 require all header field names to be lowercase (`content-type`).
+</details>
+
+<details>
+<summary><strong>3. Which header stops browsers from interpreting a maliciously crafted <code>avatar.jpg</code> containing <code>&lt;script&gt;</code> tags as HTML?</strong></summary>
+
+`X-Content-Type-Options: nosniff` — it forces the browser to strictly obey the declared `Content-Type` instead of MIME-sniffing the payload.
+</details>
+
+<details>
+<summary><strong>4. What header prevents a site from leaking <code>?invite_token=...</code> to third-party analytics scripts?</strong></summary>
+
+`Referrer-Policy: strict-origin-when-cross-origin` (which strips paths and query parameters on cross-origin requests), combined with never placing secrets in URLs.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>Access-Control-Allow-Origin: *</code> rejected by browsers when a request includes cookies or <code>Authorization</code> credentials?</strong></summary>
+
+CORS forbids wildcard `*` with credentials (`Access-Control-Allow-Credentials: true`); the server must echo an explicit allowlisted origin and include `Vary: Origin`.
+</details>
+
+<details>
+<summary><strong>6. What header should an API client inspect when it receives <code>429 Too Many Requests</code>?</strong></summary>
+
+`Retry-After`, which specifies how many seconds (or until which HTTP timestamp) the client should wait before retrying.
 </details>
 
 ---

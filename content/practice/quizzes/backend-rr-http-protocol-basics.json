@@ -1,0 +1,213 @@
+{
+  "title": "HTTP Protocol Basics",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/01-request-response-fundamentals/01-http-protocol-basics/README.md",
+  "description": "HTTP/1.1 wire framing, CRLF delimiters, Content-Length vs Transfer-Encoding: chunked, Host header virtual hosting, and CL.TE request smuggling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What exact byte sequence terminates the HTTP/1.1 header block and signals that the body (if any) begins next?",
+      "options": [
+        { "id": "a", "text": "\\n\\n (two line feeds)" },
+        { "id": "b", "text": "\\r\\n\\r\\n (two CRLF sequences)" },
+        { "id": "c", "text": "---END-HEADERS---" },
+        { "id": "d", "text": "\\0\\0 (two null bytes)" }
+      ],
+      "answer": ["b"],
+      "explanation": "RFC 9112 requires CRLF (`\\r\\n`) line endings and a blank line (`\\r\\n\\r\\n`) to separate headers from the message body."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the four parts of an HTTP/1.1 message in order?",
+      "options": [
+        { "id": "a", "text": "Headers -> Start Line -> Body -> Blank Line" },
+        { "id": "b", "text": "Start Line -> Headers -> Blank CRLF Line -> Optional Body" },
+        { "id": "c", "text": "Blank Line -> Start Line -> Body -> Headers" },
+        { "id": "d", "text": "Start Line -> Body -> Headers -> Blank Line" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every HTTP/1.1 request and response starts with a start line, followed by header lines, a mandatory empty CRLF line, and an optional body."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if a client sends an HTTP/1.1 request over a raw TCP socket but forgets the trailing blank CRLF line?",
+      "options": [
+        { "id": "a", "text": "The server immediately returns 200 OK" },
+        { "id": "b", "text": "The server keeps the socket open waiting for more headers until it times out (e.g., 408 Request Timeout)" },
+        { "id": "c", "text": "TCP automatically appends \\r\\n\\r\\n" },
+        { "id": "d", "text": "The server upgrades the connection to HTTP/2" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without `\\r\\n\\r\\n`, the HTTP parser cannot know the header block is finished and blocks waiting for more bytes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A client sends `Content-Length: 50` with a 28-byte JSON body `{\"event\": \"payment_success\"}`. What does the server do?",
+      "options": [
+        { "id": "a", "text": "Parses the JSON immediately and ignores the extra 22" },
+        { "id": "b", "text": "Holds the TCP socket open waiting for the remaining 22 bytes until timeout" },
+        { "id": "c", "text": "Pads the JSON with 22 spaces" },
+        { "id": "d", "text": "Switches to Transfer-Encoding: chunked automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Content-Length: 50` instructs the server to read 50 bytes after `\\r\\n\\r\\n`; receiving only 28 causes it to wait for the remaining 22 bytes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should you calculate `Content-Length` for a UTF-8 JSON string containing emojis or accented characters?",
+      "options": [
+        { "id": "a", "text": "Use string character length (e.g., Python `len(s)`)" },
+        { "id": "b", "text": "Count UTF-8 encoded bytes (e.g., `len(s.encode('utf-8'))` or `Buffer.byteLength(s)`)" },
+        { "id": "c", "text": "Multiply character count by 2" },
+        { "id": "d", "text": "Omit Content-Length whenever non-ASCII characters appear" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multi-byte UTF-8 characters take 2–4 bytes each, while `Content-Length` strictly measures octets (bytes)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is `Transfer-Encoding: chunked` preferred over `Content-Length`?",
+      "options": [
+        { "id": "a", "text": "For tiny 20-byte health-check responses" },
+        { "id": "b", "text": "When streaming responses whose total size is unknown upfront without buffering everything in RAM" },
+        { "id": "c", "text": "Whenever sending HTTP/2 requests" },
+        { "id": "d", "text": "To bypass TLS encryption" }
+      ],
+      "answer": ["b"],
+      "explanation": "Chunked transfer encoding writes incremental hex-sized chunks ending with `0\\r\\n\\r\\n`, ideal for streaming exports or generated output."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `Transfer-Encoding: chunked`, what marks the end of the chunked body?",
+      "options": [
+        { "id": "a", "text": "A chunk with size `0` followed by `\\r\\n\\r\\n`" },
+        { "id": "b", "text": "A chunk with size `-1`" },
+        { "id": "c", "text": "Closing the TCP connection without a marker" },
+        { "id": "d", "text": "The string `EOF`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A zero-length chunk (`0\\r\\n\\r\\n`) terminates a chunked HTTP/1.1 body so the Keep-Alive socket can be reused."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "According to RFC 9112, what should a server do if an incoming HTTP/1.1 request contains BOTH `Content-Length` and `Transfer-Encoding: chunked`?",
+      "options": [
+        { "id": "a", "text": "Prefer Content-Length and forward both" },
+        { "id": "b", "text": "Prefer Transfer-Encoding and strip Content-Length" },
+        { "id": "c", "text": "Reject the request with `400 Bad Request` to prevent request smuggling" },
+        { "id": "d", "text": "Return `200 OK` with an empty body" }
+      ],
+      "answer": ["c"],
+      "explanation": "Sending both CL and TE creates boundary ambiguity between proxies and backends (CL.TE / TE.CL smuggling); RFC 9112 requires rejecting it with `400`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the root cause of CL.TE HTTP Request Smuggling?",
+      "options": [
+        { "id": "a", "text": "The front-end proxy uses `Content-Length` while the back-end server uses `Transfer-Encoding` on a shared persistent connection" },
+        { "id": "b", "text": "The client uses HTTPS instead of HTTP" },
+        { "id": "c", "text": "DNS TTL is set too low" },
+        { "id": "d", "text": "The server sends `Connection: close` on every response" }
+      ],
+      "answer": ["a"],
+      "explanation": "When proxy and backend disagree on message boundaries, leftover bytes from the attacker's request remain in the backend socket buffer and get prepended to the next victim's request."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does HTTP/1.1 require the `Host` header on every request?",
+      "options": [
+        { "id": "a", "text": "To encrypt the request body" },
+        { "id": "b", "text": "To support virtual hosting, where one IP address serves many domain names" },
+        { "id": "c", "text": "To specify the client's OS and browser version" },
+        { "id": "d", "text": "To replace the TCP port number" }
+      ],
+      "answer": ["b"],
+      "explanation": "Since the HTTP start line only includes the path (`GET /users`), `Host` tells a shared IP/proxy which domain should handle the request."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "HTTP/2 and HTTP/3 eliminate text-boundary CL.TE request smuggling on internal proxy-to-origin links because they use binary length-prefixed frames.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "HTTP/2 and HTTP/3 frame messages using explicit binary frame lengths and `END_STREAM` flags rather than CRLF text parsing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `curl` command forces HTTP/1.1 and prints the raw `>` request and `<` response headers?",
+      "options": [
+        { "id": "a", "text": "curl --http1.1 -v http://example.com/" },
+        { "id": "b", "text": "curl -s -o /dev/null http://example.com/" },
+        { "id": "c", "text": "curl --silent http://example.com/" },
+        { "id": "d", "text": "curl -I --http3 http://example.com/" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--http1.1` selects HTTP/1.1 and `-v` (verbose) prints the outgoing request (`>`) and incoming response (`<`) lines."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which component appears in an HTTP/1.1 response start line (`HTTP/1.1 201 Created`) that does NOT appear in a request start line?",
+      "options": [
+        { "id": "a", "text": "The HTTP version" },
+        { "id": "b", "text": "The status code and reason phrase" },
+        { "id": "c", "text": "The request method" },
+        { "id": "d", "text": "The request target path" }
+      ],
+      "answer": ["b"],
+      "explanation": "A request start line has `Method + Path + Version`, while a response start line has `Version + Status Code + Reason Phrase`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is relying on TCP `EOF` (`Connection: close`) risky for framing HTTP responses?",
+      "options": [
+        { "id": "a", "text": "It prevents Keep-Alive socket reuse and makes a mid-stream network drop look like a complete response" },
+        { "id": "b", "text": "It forces every response to use JSON" },
+        { "id": "c", "text": "It is forbidden in HTTP/1.1" },
+        { "id": "d", "text": "It doubles the DNS TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "EOF framing destroys the TCP connection after one response and cannot distinguish a clean end-of-body from an abrupt network drop."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Because TCP delivers data as an unstructured byte stream, a single `socket.recv(4096)` call is guaranteed to return an entire HTTP request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "TCP can split a request across multiple packets or coalesce multiple requests into one read; parsers must loop and buffer up to `\\r\\n\\r\\n` and `Content-Length`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do HTTP/1.1 parsers typically decode header blocks using `latin-1` / ASCII rather than strict UTF-8?",
+      "options": [
+        { "id": "a", "text": "Because HTTP header names and status lines are defined as ASCII/ISO-8859-1 octets on the wire" },
+        { "id": "b", "text": "Because UTF-8 does not support numbers" },
+        { "id": "c", "text": "Because JSON bodies cannot use UTF-8" },
+        { "id": "d", "text": "Because CRLF does not exist in UTF-8" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 9112 specifies HTTP/1.1 header syntax in ASCII/ISO-8859-1 (`latin-1`), while bodies (such as JSON) use UTF-8."
+    }
+  ]
+}

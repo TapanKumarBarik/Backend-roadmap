@@ -1,0 +1,211 @@
+{
+  "title": "Routing Fundamentals",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/01-request-response-fundamentals/10-routing-fundamentals/README.md",
+  "description": "URL anatomy, path vs. query parameters, route shadowing, Radix Tree (Prefix Trie) O(K) lookup, typed route constraints, and modular sub-routers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What two request attributes form the primary lookup key for an HTTP API router?",
+      "options": [
+        { "id": "a", "text": "HTTP Method and URL Path" },
+        { "id": "b", "text": "URL Fragment and User-Agent header" },
+        { "id": "c", "text": "Client IP address and TLS cipher suite" },
+        { "id": "d", "text": "Content-Length and Cookie header" }
+      ],
+      "answer": ["a"],
+      "explanation": "An API router deterministically maps the tuple (HTTP Method, URL Path) to a handler function."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A frontend calls fetch('https://api.example.com/checkout#payment-step'). What path does the backend router receive?",
+      "options": [
+        { "id": "a", "text": "/checkout" },
+        { "id": "b", "text": "/checkout#payment-step" },
+        { "id": "c", "text": "/checkout?fragment=payment-step" },
+        { "id": "d", "text": "/payment-step" }
+      ],
+      "answer": ["a"],
+      "explanation": "URL fragments (#...) are strictly client-side DOM identifiers. Browsers and HTTP clients strip them before sending the HTTP request over the wire."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In RESTful API design, which URL best represents fetching a specific invoice #10294?",
+      "options": [
+        { "id": "a", "text": "GET /invoices/10294" },
+        { "id": "b", "text": "GET /invoices?id=10294" },
+        { "id": "c", "text": "GET /invoices#10294" },
+        { "id": "d", "text": "POST /getInvoiceById" }
+      ],
+      "answer": ["a"],
+      "explanation": "Path parameters designate canonical resource identity (/invoices/10294), whereas query parameters designate optional collection modifiers such as filtering or pagination."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In an order-dependent router like Express or FastAPI, you declare GET /users/{user_id} before GET /users/me. What happens when a client requests GET /users/me?",
+      "options": [
+        { "id": "a", "text": "The dynamic {user_id} route shadows /users/me and receives 'me' as user_id" },
+        { "id": "b", "text": "The router automatically promotes /users/me above /users/{user_id}" },
+        { "id": "c", "text": "The server returns 301 Moved Permanently" },
+        { "id": "d", "text": "Both handlers execute concurrently and merge their responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Order-dependent routers evaluate routes sequentially. Registering /{user_id} first captures 'me' as a path parameter, leaving /users/me unreachable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the time complexity of route resolution in a Radix Tree (Prefix Trie) router, where N is the number of routes and K is the URL path length?",
+      "options": [
+        { "id": "a", "text": "O(K), proportional only to the length of the incoming URL path" },
+        { "id": "b", "text": "O(N), scanning every registered route sequentially" },
+        { "id": "c", "text": "O(N^2), comparing every route pair" },
+        { "id": "d", "text": "O(N log N) per incoming request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Radix Trees merge shared path prefixes into tree nodes, resolving routes in O(K) time regardless of whether the service has 10 or 10,000 endpoints."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does a linear regex array router degrade CPU at 10x scale when an application grows to 2,000+ endpoints?",
+      "options": [
+        { "id": "a", "text": "Every request must scan up to N regexes sequentially before reaching the handler" },
+        { "id": "b", "text": "Regexes disable TCP keep-alive connections" },
+        { "id": "c", "text": "Linear arrays force TLS 1.3 to re-handshake on every route" },
+        { "id": "d", "text": "Linear routers strip all query parameters" }
+      ],
+      "answer": ["a"],
+      "explanation": "With O(N) linear scanning, thousands of routes mean thousands of regex evaluations per request, saturating CPU before business logic even runs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In FastAPI, what status code is returned automatically when a route defines order_id: int and a client requests /v1/orders/invalid-string?",
+      "options": [
+        { "id": "a", "text": "422 Unprocessable Entity" },
+        { "id": "b", "text": "200 OK with null" },
+        { "id": "c", "text": "304 Not Modified" },
+        { "id": "d", "text": "503 Service Unavailable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Typed path parameter constraints validate the segment before handler execution, returning 422 Unprocessable Entity on type mismatch."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which route shape is designed to match multi-segment file paths such as /assets/css/theme/dark.css?",
+      "options": [
+        { "id": "a", "text": "Catch-all wildcard (/assets/{filepath:path} or /static/{path...})" },
+        { "id": "b", "text": "Literal static (/assets/css)" },
+        { "id": "c", "text": "Single dynamic integer (/assets/{id:int})" },
+        { "id": "d", "text": "URL fragment (/assets#dark.css)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard {param} segments match only a single slash-delimited segment; catch-all wildcards match across multiple slash-delimited segments."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Go 1.22+ http.NewServeMux(), you register GET /reports/{name} first and GET /reports/annual second. What happens on GET /reports/annual?",
+      "options": [
+        { "id": "a", "text": "GET /reports/annual wins because literal static matches have higher specificity than wildcards" },
+        { "id": "b", "text": "GET /reports/{name} wins because it was registered first" },
+        { "id": "c", "text": "Go panics at runtime on every request" },
+        { "id": "d", "text": "The server returns 404 Not Found" }
+      ],
+      "answer": ["a"],
+      "explanation": "Go 1.22+ ServeMux and specificity-scored Radix routers always prefer exact static matches over parameterized wildcards regardless of registration order."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should a router return when a client sends DELETE /v1/products, where /v1/products is registered only for GET and POST?",
+      "options": [
+        { "id": "a", "text": "405 Method Not Allowed with an Allow: GET, POST header" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "500 Internal Server Error" },
+        { "id": "d", "text": "204 No Content" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the path exists in the routing table but the HTTP method is unsupported for that path, RFC 9110 specifies 405 Method Not Allowed with an Allow header."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Using query parameters for resource identity (e.g., GET /invoices?id=10294) makes nested sub-resource routing and CDN path caching more awkward than GET /invoices/10294.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Canonical path URIs cleanly support nested sub-resources like /invoices/10294/items and standard path-based caching."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Go 1.22+, you extract a dynamic path parameter declared as {id} using r.PathValue(\"id\").",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Go 1.22 added method-aware patterns and r.PathValue(name) directly to the standard library net/http.Request."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which use case belongs in a query string rather than a path parameter?",
+      "options": [
+        { "id": "a", "text": "Filtering and paginating a collection (?status=active&limit=20)" },
+        { "id": "b", "text": "Identifying a specific order (/orders/1092)" },
+        { "id": "c", "text": "Addressing a specific team member (/teams/10/members/502)" },
+        { "id": "d", "text": "Routing to a static health check (/healthz)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Query parameters express optional modifiers, filters, sorting, and pagination on a collection."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the primary benefit of modular sub-routers (such as express.Router() or FastAPI APIRouter)?",
+      "options": [
+        { "id": "a", "text": "Grouping domain endpoints under a shared prefix, middleware, and tags" },
+        { "id": "b", "text": "Bypassing TLS encryption for internal endpoints" },
+        { "id": "c", "text": "Automatically converting JSON responses into Protobuf" },
+        { "id": "d", "text": "Allowing URL fragments to be transmitted to the server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sub-routers encapsulate domain routes, shared URL prefixes (e.g., /v1/orders), and route-group middleware cleanly."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a route is defined as GET /v1/products/{id}, which incoming path will NOT match it?",
+      "options": [
+        { "id": "a", "text": "GET /v1/products/42/reviews" },
+        { "id": "b", "text": "GET /v1/products/42" },
+        { "id": "c", "text": "GET /v1/products/featured" },
+        { "id": "d", "text": "GET /v1/products/prod_abc" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single dynamic parameter {id} matches exactly one path segment, so /v1/products/42/reviews (four segments) will not match."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Validating path parameter types (such as integer or UUID) at the router level prevents malformed requests from consuming database connection pool capacity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Rejecting invalid types at the router edge with 400 or 422 stops bad traffic before handlers open database transactions."
+    }
+  ]
+}

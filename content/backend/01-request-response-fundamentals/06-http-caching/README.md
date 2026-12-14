@@ -1,5 +1,28 @@
 # Module 06: HTTP Caching
 
+<!-- hero: hld -->
+**Track 01: Request & Response Fundamentals · Lesson 7 of 14** · Prerequisites: [Module 05: HTTP Responses and Status Codes](../05-http-responses-and-status-codes/README.md)
+
+> [!sixty]
+> 1. **`no-cache` means "revalidate," not "don't cache."** Caches store the response and send `If-None-Match` / `If-Modified-Since` before reuse; only `no-store` forbids storing anything on disk or in RAM.
+> 2. **Freshness avoids the network; validation avoids the payload.** `max-age` / `s-maxage` serve hits in 0 ms locally or at the edge, while `ETag` + `304 Not Modified` shrinks revalidation responses to 0 body bytes.
+> 3. **Never put `public` on per-user or cookie-gated routes.** Shared CDNs key caches by URL (plus `Vary`), so `Cache-Control: public` on `/account` leaks one user's HTML or JSON to strangers.
+> 4. **Pair `index.html` (`no-cache`) with fingerprinted assets (`max-age=31536000, immutable`).** Users immediately pick up new deployments while static JS/CSS bundles stay cached for a full year.
+> 5. **Include `Vary: Accept-Encoding` and stampede protection.** Missing `Vary` serves gzipped bytes to plain-text clients, and sharp TTL expiry without `singleflight` or `stale-while-revalidate` triggers thundering herds.
+
+## Roadmap
+
+HTTP caching is the highest-leverage latency and database-offload mechanism on the web—when configured accurately, and a major security or stampede hazard when misconfigured.
+
+After this lecture you will be able to:
+- Separate freshness directives (`max-age`, `s-maxage`, `immutable`) from validation directives (`no-cache`, `must-revalidate`, `ETag`).
+- Prevent shared-cache data leaks on authenticated routes using `private` and `no-store`.
+- Configure `Vary` and `stale-while-revalidate` / `singleflight` to avoid cache corruption and thundering herds.
+- Implement `ETag` generation and `304 Not Modified` handling in Go, Node.js/Express, and Python/FastAPI.
+
+> [!key]
+> HTTP caching balances speed against staleness: `max-age` and `immutable` eliminate round-trips for static assets, `ETag` + `304` validates mutable resources cheaply, and `private`/`no-store` + `Vary` keep shared CDNs safe.
+
 ## Why This Matters
 
 HTTP caching is the single most powerful scalability mechanism on the internet. Properly configured caching transforms expensive backend database queries into $0\text{ms}$ local memory lookups or sub-$10\text{ms}$ edge CDN hits:
@@ -7,12 +30,20 @@ HTTP caching is the single most powerful scalability mechanism on the internet. 
 * **Security & Privacy:** Marking an authenticated user response (e.g. `/profile` or `/cart`) as `Cache-Control: public` instructs shared edge CDNs to cache that specific user's private data and serve it to complete strangers.
 * **Bandwidth & Compute Savings:** High-volume APIs (GitHub, Stripe, Cloudflare) achieve 70–90% cache hit ratios, shielding upstream databases from thundering herds.
 
-> [!TIP]
+> [!NOTE]
 > **The Golden Rule:** Remember that `no-cache` does **NOT** mean "do not cache." It means "store the response, but **revalidate** with the origin server before every reuse." To forbid caching completely, you must specify `no-store`.
 
 ---
 
 ## The Mental Model: Freshness Window vs. Conditional Validation
+
+> [!model]
+> Think of `Cache-Control` + `ETag` like a **library book with a due date and an edition stamp**: while within the due date (`max-age`), you read your local copy without calling the library; once overdue, you call with your edition stamp (`If-None-Match`) and only download a new copy if the edition changed.
+
+> [!pitfall]
+> **Using `Cache-Control: no-cache` on sensitive financial or PII endpoints.** `no-cache` still writes the response to browser disk/memory cache—it merely asks for revalidation. Always use `Cache-Control: private, no-store` for sensitive personal data.
+
+<!-- play: http-cache-revalidation -->
 
 ```mermaid
 sequenceDiagram
@@ -243,90 +274,189 @@ def get_catalog(request: Request, response: Response):
 
 ---
 
-## 5. Practical Hands-On Exercises
+## Practice Labs & Active Recall
 
-### Exercise 1: Verify 304 Bandwidth Reduction
-Run this sequence against a live API to witness bandwidth savings first-hand:
+### Guided Lab 1: Verify `304 Not Modified` Bandwidth Reduction
 
-```bash
-# 1. Fetch resource and capture the ETag header
-ETAG=$(curl -s -D - -o /dev/null https://api.github.com/ | grep -i etag | tr -d '\r' | awk '{print $2}')
-echo "Captured ETag: $ETAG"
+> [!exercise]
+> **Goal:** Capture an `ETag` from a live API and issue a conditional request to observe a zero-body `304` response.
+>
+> **Inputs:**
+> ```bash
+> ETAG=$(curl -s -D - -o /dev/null https://api.github.com/ | grep -i etag | tr -d '\r' | awk '{print $2}')
+> echo "Captured ETag: $ETAG"
+> curl -s -i -H "If-None-Match: $ETAG" https://api.github.com/ | grep -E "(HTTP/|ETag:|Content-Length:)"
+> ```
+>
+> **Expected Output:**
+> ```text
+> Captured ETag: "67a1..."
+> HTTP/2 304
+> etag: "67a1..."
+> ```
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> 1. The first request retrieves the current `ETag` header from GitHub's API.
+> 2. Passing `If-None-Match: $ETAG` tells the origin/CDN to compare hashes. Because the resource has not changed, the server returns `304 Not Modified` with 0 body bytes.
+> </details>
 
-# 2. Make conditional request with If-None-Match
-curl -s -i -H "If-None-Match: $ETAG" https://api.github.com/ | grep -E "(HTTP\/|ETag:)"
-```
-**Look for:**
-* `HTTP/2 304 Not Modified`
-* Body length is exactly **0 bytes**
+### Guided Lab 2: Compare `index.html` vs. Fingerprinted Static Bundle Caching
 
-### Exercise 2: Inspecting Cache-Control on Static vs. Dynamic Content
-Compare the caching headers of Google's homepage vs. a static asset:
+> [!exercise]
+> **Goal:** Inspect real-world `Cache-Control` headers on dynamic HTML versus content-hashed JavaScript bundles.
+>
+> **Inputs:**
+> ```bash
+> curl -s -D - -o /dev/null https://www.google.com/ | grep -i "cache-control"
+> curl -s -D - -o /dev/null https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js | grep -i "cache-control"
+> ```
+>
+> **Expected Output:**
+> - Dynamic HTML returns a short or private `Cache-Control` policy (`private, max-age=0`).
+> - The versioned JS bundle returns `public, max-age=30672000` (or `31536000, immutable`).
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> Entry-point HTML must revalidate frequently so users discover new deployments immediately, whereas versioned/hashed JS bundles can be cached for up to 1 year (`immutable`) because a code change produces a new URL.
+> </details>
 
-```bash
-# HTML: Must be dynamic or short-lived
-curl -s -D - -o /dev/null https://www.google.com/ | grep -i "cache-control"
+### Spot the Bug Challenge
 
-# Fingerprinted static JS: Cached for 1 year (immutable)
-curl -s -D - -o /dev/null https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js | grep -i "cache-control"
-```
-**Observe:** The static React library has `max-age=31536000, immutable` (365 days).
+> [!exercise]
+> **Buggy CDN Config:** An API serves JSON compressed with `gzip` when `Accept-Encoding: gzip` is present, and plain JSON otherwise. The response headers are:
+> ```http
+> HTTP/1.1 200 OK
+> Content-Type: application/json
+> Content-Encoding: gzip
+> Cache-Control: public, max-age=300
+> ```
+> Embedded IoT clients (which do not support gzip and omit `Accept-Encoding`) start crashing with JSON parse errors. What is missing and how do you fix it?
+>
+> <details>
+> <summary><strong>Click to reveal the fix</strong></summary>
+>
+> **Bug:** Missing `Vary: Accept-Encoding`. Without `Vary`, the CDN keys the cache solely by URL, so a gzipped response requested by a browser gets served to an uncompressed IoT client.
+>
+> **Fix:** Add `Vary: Accept-Encoding` to every negotiated response:
+> ```http
+> Vary: Accept-Encoding
+> ```
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x traffic (e.g., 10,000 -> 100,000 RPS on a hot `/homepage-deals` endpoint):
+1. **Cache Stampede (Thundering Herd):** When a `max-age=60` key expires sharply, thousands of concurrent cache misses punch through to PostgreSQL simultaneously, exhausting the connection pool (`504 Gateway Timeout`).
+2. **Stale-While-Revalidate + Singleflight Trace:** `10,000 Clients -> CDN (TTL expired, swr=30)` -> CDN immediately serves the stale copy to 9,999 clients in ~5 ms while coalescing (`singleflight`) 1 background revalidation request to Origin -> Origin runs 1 SQL query and refreshes the edge cache.
+
+### When to Use vs. When NOT to Use
+
+| Directive / Pattern | Use When | Do NOT Use When |
+| :--- | :--- | :--- |
+| **`public, max-age=31536000, immutable`** | Content-hashed static assets (`app.9f8b1c.js`) | Mutable URLs like `index.html` or `/api/profile` |
+| **`no-cache`** | HTML entry points or fast-changing public data that benefits from `304` | Sensitive PII/banking data that must never touch disk (`no-store`) |
+| **`private, no-store`** | Authenticated user dashboards, tokens, or payment details | Public catalog or marketing assets that should offload to CDN |
+| **`s-maxage` + `stale-while-revalidate`** | High-read public APIs where brief staleness is acceptable to prevent stampedes | Strict linearizable reads where stale data violates correctness |
+
+### Explain Out Loud in 60s
+
+1. **What is the difference between `Cache-Control: no-cache` and `Cache-Control: no-store`?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+`no-cache` allows browsers and CDNs to store the response, but requires them to revalidate with the origin (via `ETag`/`If-None-Match`) before serving it. `no-store` completely forbids storing any part of the response in memory or on disk, which is required for secrets and private account data.
+</details>
+
+2. **How do `index.html` and fingerprinted JS bundles work together in modern SPA deployments?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+`index.html` is served with `no-cache` (or `max-age=0, must-revalidate`) so browsers always check for the latest version on navigation. Its `<script>` tags point to content-hashed filenames like `main.9f8b1c.js`, which are served with `public, max-age=31536000, immutable` for 1-year zero-revalidation caching.
+</details>
+
+3. **Why is `Vary: Accept-Encoding` mandatory when caching compressed responses on a CDN?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+By default a CDN keys cached objects by URL alone. If a gzip-capable browser warms the cache first, the CDN will serve raw gzipped binary to a client that did not ask for compression unless `Vary: Accept-Encoding` tells the CDN to partition cache buckets by encoding.
+</details>
 
 ---
 
-## 6. Operational Validation Checkpoint
+## Interview questions
+
+> [!interview]
+> **An engineer sets `Cache-Control: no-cache` on a live stock-price endpoint expecting nothing to be cached. Is that accurate?**  
+> No. `no-cache` permits storing the response and forces conditional revalidation (`If-None-Match`) before reuse; if the server returns `304`, the stored copy is used. Use `no-store` to forbid storage entirely.
+
+> [!interview]
+> **How do you prevent a cache stampede when a hot CDN key with 10,000 RPS expires?**  
+> Combine `stale-while-revalidate` (so the edge serves the slightly stale copy while refreshing asynchronously in the background) with origin `singleflight` request coalescing (so only one thread recomputes the DB query per miss).
+
+> [!interview]
+> **Why did Steam's 2015 Christmas Day incident leak user account pages across sessions?**  
+> A misconfigured caching rule applied `Cache-Control: public` to an authenticated `/account/` route without varying on session identity, causing the edge cache to store one user's HTML under `/account/` and serve it to other users.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [HTTP Caching Quiz](/practice/quizzes/http-caching/).
 
 <details>
-<summary><strong>Question 1: The "no-cache" Interview Trap</strong></summary>
+<summary><strong>1. Which directive completely prevents browsers and CDNs from storing a response?</strong></summary>
 
-**Scenario:** A software engineer configures an API endpoint returning live stock prices with:
-`Cache-Control: no-cache`
-The engineer expects that no browser or proxy will ever store the response and that every single request will fetch the latest price from the database.
-
-Did the engineer configure this correctly?
-
-**Answer:**
-**No.** `no-cache` does **NOT** mean "do not cache." 
-
-`no-cache` instructs browsers and CDNs: *"You are permitted to store this response in cache, but you MUST revalidate with the server using `If-None-Match` before reusing it."* 
-
-If the database or server returns `304 Not Modified`, the client continues using the cached copy. If the engineer wanted to ensure the response is never written to disk or memory under any circumstances, the correct directive is **`Cache-Control: no-store`**.
+`Cache-Control: no-store`.
 </details>
 
 <details>
-<summary><strong>Question 2: The Missing Vary Header Disaster</strong></summary>
+<summary><strong>2. What status code and body size does a server return when `If-None-Match` matches the current `ETag`?</strong></summary>
 
-**Scenario:** A backend service supports content negotiation:
-* Desktop clients send `Accept-Encoding: gzip` $\rightarrow$ Server returns compressed JSON.
-* Embedded IoT microcontrollers send no compression headers $\rightarrow$ Server returns raw plain JSON.
-
-The service uses an upstream Cloudflare CDN edge cache. IoT clients suddenly crash with JSON parsing errors.
-
-What header was missing on the server's response?
-
-**Answer:**
-The server was missing **`Vary: Accept-Encoding`**.
-
-Without the `Vary` header, the CDN edge cache uses only the URL as the cache lookup key. When a desktop client requested the URL first, Cloudflare cached the gzipped binary payload. When the IoT client subsequently requested the same URL, Cloudflare served the cached gzipped bytes. Because the IoT device expected raw plain text, its JSON parser failed. 
-
-Adding `Vary: Accept-Encoding` forces the CDN to store separate cache buckets for gzipped and uncompressed clients.
+`304 Not Modified` with a `0`-byte body.
 </details>
 
 <details>
-<summary><strong>Question 3: Fingerprinted Assets and Immutable Caching</strong></summary>
+<summary><strong>3. Which header overrides `max-age` specifically for shared CDN caches while leaving browser TTL unchanged?</strong></summary>
 
-**Scenario:** You are deploying a Single Page Application (React/Vite). The build produces two files:
-1. `index.html`
-2. `assets/main.9f8b1c.js` (content-hashed filename)
-
-What `Cache-Control` policy should you configure for each file on your CDN?
-
-**Answer:**
-* **`index.html` $\rightarrow$ `Cache-Control: no-cache` (or `max-age=0, must-revalidate`):**
-  The entry point must never be aggressively cached. The browser must revalidate `index.html` on every visit so it immediately discovers when a new deployment points to a new JavaScript bundle hash.
-* **`assets/main.9f8b1c.js` $\rightarrow$ `Cache-Control: public, max-age=31536000, immutable`:**
-  Because the filename contains a cryptographic content hash, its contents will never change. If the code changes, a new build generates `main.4e7d2a.js`. Therefore, the current file can be safely cached on user disks and edge CDNs for 1 full year without ever revalidating.
+`s-maxage=<seconds>`.
 </details>
+
+<details>
+<summary><strong>4. Why should `immutable` only be used on fingerprinted/hashed URLs?</strong></summary>
+
+`immutable` tells the browser not to revalidate even on manual page reload during `max-age`; if the URL's content changes in place, users stay stuck on the old file.
+</details>
+
+<details>
+<summary><strong>5. What happens if a CDN caches a Brotli/gzip response without `Vary: Accept-Encoding`?</strong></summary>
+
+Clients that do not support that compression format receive unreadable compressed binary bytes.
+</details>
+
+<details>
+<summary><strong>6. How does `stale-while-revalidate=30` improve tail latency when a cache entry expires?</strong></summary>
+
+It lets the cache return the stale entry immediately in milliseconds while fetching a fresh copy asynchronously in the background.
+</details>
+
+---
+
+> [!cheatsheet] HTTP Caching — Master Cheat Sheet
+> ### 1. Core Directives
+> - **Visibility:** `public` (CDN + browser) vs. `private` (browser only)
+> - **Storage:** `no-cache` (store + revalidate) vs. `no-store` (never store)
+> - **Freshness:** `max-age=<sec>`, `s-maxage=<sec>` (CDN override), `immutable` (skip reload revalidation)
+> - **Stampede Control:** `stale-while-revalidate=<sec>` + origin `singleflight`
+>
+> ### 2. Conditional Validation
+> - `ETag` <-> `If-None-Match` -> `304 Not Modified` (0-byte body)
+> - `Last-Modified` <-> `If-Modified-Since` -> `304 Not Modified`
+>
+> ### 3. Production Checklist
+> - [ ] Set `private, no-store` on authenticated/PII endpoints
+> - [ ] Pair `index.html` (`no-cache`) with hashed bundles (`max-age=31536000, immutable`)
+> - [ ] Always emit `Vary: Accept-Encoding` on compressed responses
+> - [ ] Add `stale-while-revalidate` or `singleflight` on hot public keys
 
 ---
 

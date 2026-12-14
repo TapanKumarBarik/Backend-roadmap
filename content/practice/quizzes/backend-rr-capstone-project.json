@@ -1,0 +1,211 @@
+{
+  "title": "Production HTTP Engine Capstone",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/01-request-response-fundamentals/13-capstone-project/README.md",
+  "description": "End-to-end HTTP engine synthesis: CORS preflight, versioned routing, SHA-256 ETag 304 validation, Gzip content negotiation, UTF-8 byte Content-Length framing, and RFC 9457 errors.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does calculating `Content-Length` from `str.length` (character count) cause HTTP/1.1 clients to hang on UTF-8 payloads containing emojis or Japanese text?",
+      "options": [
+        { "id": "a", "text": "Multi-byte UTF-8 characters take 2–4 bytes, so the declared Content-Length is smaller or mismatched against transmitted bytes" },
+        { "id": "b", "text": "UTF-8 strings cannot be serialized to JSON" },
+        { "id": "c", "text": "TLS 1.3 strips all non-ASCII characters" },
+        { "id": "d", "text": "Browsers convert emojis into 304 Not Modified responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP Content-Length is a byte-level contract. Using character length instead of UTF-8 byte length causes truncation or socket hangs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "According to RFC 9110 §15.4.5, how many body bytes may a `304 Not Modified` response contain?",
+      "options": [
+        { "id": "a", "text": "0 bytes (headers only)" },
+        { "id": "b", "text": "Only the ETag hash string" },
+        { "id": "c", "text": "The full Gzip-compressed JSON payload" },
+        { "id": "d", "text": "Up to 1,024 bytes of metadata" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 304 Not Modified response must never contain a message body; sending body bytes wastes bandwidth and corrupts keep-alive framing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when an HTTP response includes both `Content-Length: 1024` and `Transfer-Encoding: chunked`?",
+      "options": [
+        { "id": "a", "text": "Reverse proxies reject it (often with 502) because RFC 9112 forbids both headers together to prevent HTTP Request Smuggling" },
+        { "id": "b", "text": "Clients sum the two lengths together" },
+        { "id": "c", "text": "The CDN automatically enables Brotli compression" },
+        { "id": "d", "text": "Browsers treat it as a 201 Created response" }
+      ],
+      "answer": ["a"],
+      "explanation": "Content-Length and Transfer-Encoding: chunked are mutually exclusive framing mechanisms; sending both creates request-smuggling ambiguity."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Go's `net/http`, what happens if you call `w.WriteHeader(http.StatusOK)` and then call `w.Header().Set(\"Content-Length\", ...)`?",
+      "options": [
+        { "id": "a", "text": "The Content-Length header change is silently ignored because headers were already flushed by WriteHeader" },
+        { "id": "b", "text": "Go automatically rewinds the TCP socket and re-sends the headers" },
+        { "id": "c", "text": "The compiler rejects the program" },
+        { "id": "d", "text": "Go converts the response into 204 No Content" }
+      ],
+      "answer": ["a"],
+      "explanation": "In net/http, all response headers (Content-Type, Content-Encoding, Content-Length, Vary) must be set before calling WriteHeader."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When compressing a JSON response with Gzip, which length must `Content-Length` report?",
+      "options": [
+        { "id": "a", "text": "The byte length of the compressed Gzip buffer" },
+        { "id": "b", "text": "The character count of the uncompressed JSON string" },
+        { "id": "c", "text": "The byte length of the uncompressed JSON slice" },
+        { "id": "d", "text": "Always 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Content-Length must match the exact number of bytes actually transmitted on the wire—the compressed Gzip byte buffer."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which `Vary` header value should a service emit when it negotiates both response format (`Accept`) and compression (`Accept-Encoding`)?",
+      "options": [
+        { "id": "a", "text": "Vary: Accept, Accept-Encoding" },
+        { "id": "b", "text": "Vary: User-Agent, Cookie" },
+        { "id": "c", "text": "Vary: Content-Length" },
+        { "id": "d", "text": "Vary: X-Frame-Options" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vary: Accept, Accept-Encoding instructs shared caches and CDNs to key cached variants by both media type and compression encoding."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What status code and header should the capstone service return when a client sends an `OPTIONS` CORS preflight request?",
+      "options": [
+        { "id": "a", "text": "204 No Content with Access-Control-Allow-* and Access-Control-Max-Age headers" },
+        { "id": "b", "text": "405 Method Not Allowed" },
+        { "id": "c", "text": "304 Not Modified with JSON body" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["a"],
+      "explanation": "CORS preflight OPTIONS requests succeed with 204 No Content and Access-Control-Allow-Origin/Methods/Headers plus Max-Age caching."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which status code should the capstone engine return when a client requests `Accept: application/xml` and the server only supports JSON and Protobuf?",
+      "options": [
+        { "id": "a", "text": "406 Not Acceptable" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "304 Not Modified" },
+        { "id": "d", "text": "201 Created" }
+      ],
+      "answer": ["a"],
+      "explanation": "406 Not Acceptable indicates the server cannot produce a representation matching the client's Accept header."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which status code and `Content-Type` does the capstone specification use when a product ID is missing or validation fails?",
+      "options": [
+        { "id": "a", "text": "404 Not Found (or 422 for invalid price/title) with Content-Type: application/problem+json (RFC 9457)" },
+        { "id": "b", "text": "200 OK with text/plain" },
+        { "id": "c", "text": "301 Moved Permanently with text/html" },
+        { "id": "d", "text": "204 No Content with application/octet-stream" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 9457 Problem Details uses application/problem+json alongside accurate 4xx status codes (404, 422)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What response status and header should be returned when a `POST /v1/products` request successfully creates a new product?",
+      "options": [
+        { "id": "a", "text": "201 Created with Location: /v1/products/{id}" },
+        { "id": "b", "text": "304 Not Modified with ETag" },
+        { "id": "c", "text": "405 Method Not Allowed" },
+        { "id": "d", "text": "200 OK with Content-Length: 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Creating a new resource returns 201 Created and a Location header pointing to the newly created canonical URI."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the two-stage capstone blueprint, which checks run in Stage 1 (Ingress) before Stage 2 (Validation & Serialization)?",
+      "options": [
+        { "id": "a", "text": "TLS + ALPN, OPTIONS CORS preflight, and Radix Router dispatch (404/405)" },
+        { "id": "b", "text": "Gzip compression and SHA-256 ETag hashing" },
+        { "id": "c", "text": "DTO serialization and Content-Length calculation" },
+        { "id": "d", "text": "If-None-Match 304 evaluation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stage 1 terminates TLS, short-circuits CORS OPTIONS preflight, and routes (Method, Path) before Stage 2 handles auth/ETags/serialization/compression."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the capstone verification matrix, sending `If-None-Match` with the exact `ETag` returned by `GET /v1/products/1` should yield `304 Not Modified`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Matching the server's strong ETag via If-None-Match triggers conditional validation and returns 304 Not Modified with 0 body bytes."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "When `POST /v1/products` receives unparseable malformed JSON, it should return `400 Bad Request`, whereas valid JSON with a negative price should return `422 Unprocessable Entity`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "400 signals syntactically malformed request bodies; 422 signals syntactically valid JSON that fails domain validation rules."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which security header prevents browsers from MIME-sniffing a JSON response as executable HTML/JavaScript?",
+      "options": [
+        { "id": "a", "text": "X-Content-Type-Options: nosniff" },
+        { "id": "b", "text": "Cache-Control: public" },
+        { "id": "c", "text": "Accept-Encoding: gzip" },
+        { "id": "d", "text": "Location: /v1/products/1" }
+      ],
+      "answer": ["a"],
+      "explanation": "X-Content-Type-Options: nosniff forces browsers to strictly honor the declared Content-Type header."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does the capstone engine compute a deterministic `ETag` for a product JSON payload?",
+      "options": [
+        { "id": "a", "text": "By hashing the serialized JSON bytes with SHA-256 and quoting the hex digest" },
+        { "id": "b", "text": "By using a random UUID on every request" },
+        { "id": "c", "text": "By copying the client's User-Agent header" },
+        { "id": "d", "text": "By returning the string length of the URL path" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hashing the serialized representation with SHA-256 produces a deterministic strong ETag that changes only when the payload changes."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "You should use `Transfer-Encoding: chunked` rather than `Content-Length` when streaming an unbounded Server-Sent Events (SSE) response whose final size is unknown.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When total response size is unknown upfront, chunked transfer encoding streams frames dynamically without needing a precomputed Content-Length."
+    }
+  ]
+}

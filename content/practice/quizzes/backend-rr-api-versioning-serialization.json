@@ -1,0 +1,211 @@
+{
+  "title": "API Versioning and Serialization",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/01-request-response-fundamentals/11-api-versioning-and-serialization/README.md",
+  "description": "API versioning strategies, DTO isolation, breaking vs. non-breaking changes, RFC 8594 Deprecation/Sunset headers, ISO 8601 UTC timestamps, and Protobuf field tag rules.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is URI path versioning (/api/v1/orders/42) usually recommended as the default for public APIs?",
+      "options": [
+        { "id": "a", "text": "It is explicit, easy to route and debug, and naturally cacheable by CDNs" },
+        { "id": "b", "text": "It automatically compresses JSON payloads with Brotli" },
+        { "id": "c", "text": "It eliminates the need for TLS certificates" },
+        { "id": "d", "text": "It allows browsers to send URL fragments to the backend" }
+      ],
+      "answer": ["a"],
+      "explanation": "URI path versioning makes the contract version immediately visible in logs, curl commands, and CDN cache keys without requiring extra Vary headers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if an unversioned API changes a JSON field from a non-null string to null for some users?",
+      "options": [
+        { "id": "a", "text": "Statically typed mobile clients expecting a non-null string can crash on launch" },
+        { "id": "b", "text": "HTTP/2 automatically converts null into an empty string" },
+        { "id": "c", "text": "The CDN rewrites the JSON schema for older clients" },
+        { "id": "d", "text": "Nothing, because nullability is never part of an API contract" }
+      ],
+      "answer": ["a"],
+      "explanation": "Altering field nullability is a breaking change for statically typed clients (Swift, Kotlin, Go, TypeScript) already deployed to users."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which change to an active /v1 JSON response is safe to ship without creating /v2?",
+      "options": [
+        { "id": "a", "text": "Adding a new optional field such as \"loyalty_tier\": \"gold\"" },
+        { "id": "b", "text": "Renaming created_date to created_at" },
+        { "id": "c", "text": "Changing order_id from an integer to a UUID string" },
+        { "id": "d", "text": "Changing a 200 OK response to 301 Moved Permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under Postel's Law and the Tolerant Reader pattern, compliant JSON clients ignore unknown new fields, making additive optional fields non-breaking."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must backend handlers map database entities to explicit Data Transfer Objects (DTOs) instead of returning ORM models directly?",
+      "options": [
+        { "id": "a", "text": "To prevent leaking sensitive columns (password_hash, mfa_secret) and decouple DB migrations from the API contract" },
+        { "id": "b", "text": "Because SQL databases cannot store UTF-8 strings" },
+        { "id": "c", "text": "Because DTOs automatically enable HTTP/3 QUIC" },
+        { "id": "d", "text": "To bypass CORS preflight checks in browsers" }
+      ],
+      "answer": ["a"],
+      "explanation": "DTOs act as a strict allowlist boundary so internal fields never leak and database refactors do not silently break API consumers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which HTTP headers follow RFC 8594 to communicate an upcoming API retirement?",
+      "options": [
+        { "id": "a", "text": "Deprecation, Sunset, and Link with rel=\"deprecation\"" },
+        { "id": "b", "text": "Cache-Control: no-store and ETag" },
+        { "id": "c", "text": "Access-Control-Max-Age and Origin" },
+        { "id": "d", "text": "Content-Encoding and Transfer-Encoding" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 8594 standardizes the Sunset (and companion Deprecation/Link) headers so clients can detect and plan for endpoint retirement."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the universal standard format for serializing timestamps in JSON APIs?",
+      "options": [
+        { "id": "a", "text": "ISO 8601 UTC (e.g., 2026-11-09T19:30:00Z)" },
+        { "id": "b", "text": "US local time (e.g., 11/09/2026 07:30 PM)" },
+        { "id": "c", "text": "Server-local timezone string without offset" },
+        { "id": "d", "text": "Human-readable relative strings like '2 hours ago'" }
+      ],
+      "answer": ["a"],
+      "explanation": "ISO 8601 UTC (RFC 3339) is unambiguous across timezones, locale-independent, and lexicographically sortable as plain text."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Protocol Buffers, a developer deletes `string email = 2;` and replaces it with `string phone = 2;`. What happens when older and newer services communicate?",
+      "options": [
+        { "id": "a", "text": "Silent data corruption: older services decode the phone number as email" },
+        { "id": "b", "text": "Protobuf automatically translates tag 2 using the field name" },
+        { "id": "c", "text": "The TCP socket refuses to open" },
+        { "id": "d", "text": "Both fields are merged into a JSON array" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protobuf transmits numeric field tags rather than field names. Reusing tag 2 causes older services to interpret phone bytes as email."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you safely retire a field in a Protocol Buffers `.proto` schema?",
+      "options": [
+        { "id": "a", "text": "Mark its tag number as reserved (e.g., reserved 2;) so it can never be reused" },
+        { "id": "b", "text": "Reassign its tag number to the next new field" },
+        { "id": "c", "text": "Renumber all subsequent fields down by 1" },
+        { "id": "d", "text": "Change the tag number to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Declaring `reserved 2;` prevents future developers or code generators from ever reusing that numeric tag."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Roughly how much wire payload reduction does Protocol Buffers achieve compared to an equivalent 50-field JSON payload?",
+      "options": [
+        { "id": "a", "text": "60–80% smaller payloads (e.g., ~420 bytes vs ~1,850 bytes)" },
+        { "id": "b", "text": "0% (binary Protobuf is the same size as JSON)" },
+        { "id": "c", "text": "Protobuf is 3x larger than JSON" },
+        { "id": "d", "text": "Exactly 5% smaller" }
+      ],
+      "answer": ["a"],
+      "explanation": "By omitting repeated string keys and encoding integers/tags compactly in binary, Protobuf typically cuts payload size by 60–80%."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If an API uses a custom header (`X-API-Version: 2026-11`) behind a CDN, what response header is required to prevent cross-version cache poisoning?",
+      "options": [
+        { "id": "a", "text": "Vary: X-API-Version" },
+        { "id": "b", "text": "ETag: \"v1\"" },
+        { "id": "c", "text": "Content-Length: 0" },
+        { "id": "d", "text": "X-Frame-Options: DENY" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `Vary: X-API-Version`, a CDN caching by URL alone could serve a v1 response to a v2 client."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Postel's Law (The Robustness Principle) states: 'Be conservative in what you send, be liberal in what you accept.'",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Servers should emit strict, predictable contracts while tolerating minor client variations such as extra unknown fields or case-insensitive headers."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In FastAPI, setting `response_model=UserV2Response` on a route filters out extra fields from the returned dictionary or ORM object before sending JSON.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "FastAPI's `response_model` validates and serializes only the fields declared on the Pydantic DTO, preventing accidental field leaks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which versioning strategy uses media types like `Accept: application/vnd.company.v2+json`?",
+      "options": [
+        { "id": "a", "text": "Accept Header (Content Negotiation)" },
+        { "id": "b", "text": "URI Path versioning" },
+        { "id": "c", "text": "Query Parameter versioning" },
+        { "id": "d", "text": "URL Fragment versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vendor media types in the `Accept` header align with RFC 9110 content negotiation while keeping resource URIs unchanged."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the main drawback of query parameter versioning (`GET /orders/42?version=2`)?",
+      "options": [
+        { "id": "a", "text": "It mixes the API contract version with resource filtering and query parameters" },
+        { "id": "b", "text": "Browsers strip query parameters before sending requests" },
+        { "id": "c", "text": "It is impossible to parse in Python or Go" },
+        { "id": "d", "text": "It forces every response to use 304 Not Modified" }
+      ],
+      "answer": ["a"],
+      "explanation": "Query parameters are meant for filtering, sorting, and pagination; mixing versioning into query strings muddies routing and cache keys."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can CI/CD pipelines catch accidental breaking API changes before they reach production?",
+      "options": [
+        { "id": "a", "text": "Run automated contract tests (Pact) or OpenAPI schema diffs on pull requests" },
+        { "id": "b", "text": "Disable unit tests on DTO mappers" },
+        { "id": "c", "text": "Remove all version prefixes from routes" },
+        { "id": "d", "text": "Return 200 OK for all invalid payloads" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenAPI schema diffs and consumer-driven contract tests (Pact) detect removed fields, type changes, and nullability breaks before merge."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "JSON serialization overhead becomes negligible compared to Protobuf when internal microservices exchange 50,000+ large payloads per second.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At high internal QPS, text-based JSON parsing consumes significant CPU and bandwidth, whereas binary Protobuf accelerates serialization by ~5x."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "CDN and Edge Caching",
+  "topic": "backend",
+  "difficulty": "intermediate",
+  "module": "backend/01-request-response-fundamentals/12-cdn-and-edge-caching/README.md",
+  "description": "Anycast BGP routing, CDN-Cache-Control vs browser max-age, Origin Shielding, stale-while-revalidate, stale-if-error, Cache-Tag invalidation, and query-string normalization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does serving a cached asset from a Sydney CDN PoP reduce latency from ~180 ms to <10 ms for a Sydney user?",
+      "options": [
+        { "id": "a", "text": "It eliminates the speed-of-light round-trip across the Pacific Ocean to a US origin" },
+        { "id": "b", "text": "CDNs disable TCP handshakes completely" },
+        { "id": "c", "text": "Edge PoPs run Postgres in the browser" },
+        { "id": "d", "text": "Anycast compresses fiber-optic cables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Network latency has a physical speed-of-light floor proportional to distance; serving from a local PoP avoids transoceanic round trips."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A site sets `Cache-Control: public, max-age=86400`. An engineer purges the CDN, but users who visited 10 minutes ago still see old content for 24 hours. Why?",
+      "options": [
+        { "id": "a", "text": "Purging the CDN does not clear private browser disk caches, which honor max-age=86400" },
+        { "id": "b", "text": "CDN purges only apply to POST requests" },
+        { "id": "c", "text": "Browsers ignore Cache-Control on GET requests" },
+        { "id": "d", "text": "The CDN automatically re-caches the old version from the user's browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "A CDN purge only clears edge PoPs. Keeping browser max-age short (e.g., 60s) and CDN-Cache-Control long (e.g., 86400s) solves this."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which header (RFC 9213) sets cache lifetime specifically for the CDN edge without extending browser cache lifetime?",
+      "options": [
+        { "id": "a", "text": "CDN-Cache-Control" },
+        { "id": "b", "text": "X-Frame-Options" },
+        { "id": "c", "text": "Content-Disposition" },
+        { "id": "d", "text": "If-None-Match" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDN-Cache-Control (or s-maxage) targets shared CDN edge caches independently of browser max-age."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What problem does Origin Shielding solve when 280 global PoPs experience a simultaneous cache miss?",
+      "options": [
+        { "id": "a", "text": "It collapses all 280 misses into a single origin request via singleflight deduplication" },
+        { "id": "b", "text": "It disables TLS encryption between the edge and origin" },
+        { "id": "c", "text": "It strips Content-Type headers from JSON responses" },
+        { "id": "d", "text": "It forces every user to connect directly to Virginia" }
+      ],
+      "answer": ["a"],
+      "explanation": "An Origin Shield acts as a central consolidation tier so hundreds of simultaneous PoP misses do not stampede the origin database."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `stale-while-revalidate=60` instruct a CDN or browser to do when a cached object expires?",
+      "options": [
+        { "id": "a", "text": "Serve the slightly stale response immediately while refreshing it asynchronously in the background" },
+        { "id": "b", "text": "Block all users until the origin database responds" },
+        { "id": "c", "text": "Return 504 Gateway Timeout on every expired key" },
+        { "id": "d", "text": "Delete the object permanently from edge RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "stale-while-revalidate hides revalidation latency from users by serving the cached copy immediately and updating asynchronously."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `stale-if-error=86400` do when the backend origin returns a 502, 503, or 504 error?",
+      "options": [
+        { "id": "a", "text": "Serves the cached edge copy for up to 24 hours instead of surfacing the 5xx outage to users" },
+        { "id": "b", "text": "Retries the origin 86,400 times in a tight loop" },
+        { "id": "c", "text": "Converts 502 responses into 201 Created" },
+        { "id": "d", "text": "Purges all Cache-Tags globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "stale-if-error provides graceful degradation during origin outages by serving stale cached responses."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did a paid ad campaign using `?utm_campaign=bf&gclid=tok_101` drop the CDN cache hit ratio from 95% to 2%?",
+      "options": [
+        { "id": "a", "text": "Every unique gclid created a distinct cache key, forcing almost every request to miss to the origin" },
+        { "id": "b", "text": "CDNs refuse to cache any URL with a question mark" },
+        { "id": "c", "text": "utm_campaign triggers a 304 Not Modified loop" },
+        { "id": "d", "text": "Ad traffic bypasses DNS resolution" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default CDN cache keys include the full query string. Stripping tracking params (utm_*, fbclid, gclid) at the edge restores cache sharing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is purging by `Cache-Tag: brand-acme` superior to issuing 15,000 individual URL purge API calls?",
+      "options": [
+        { "id": "a", "text": "It is a single O(1) atomic purge across all PoPs in <150 ms, avoiding rate limits and covering all URL variants" },
+        { "id": "b", "text": "Individual URL purges cannot invalidate HTML pages" },
+        { "id": "c", "text": "Cache-Tag also clears every user's local browser cache immediately" },
+        { "id": "d", "text": "Cache-Tag disables Origin Shielding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Surrogate keys / Cache-Tags group related responses (product pages, category lists, paginated views) for instant atomic invalidation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Anycast BGP routing protect a backend during a massive distributed DDoS attack?",
+      "options": [
+        { "id": "a", "text": "Hundreds of global PoPs announce the same IP, absorbing attack traffic locally at the nearest PoP" },
+        { "id": "b", "text": "Anycast assigns a unique IP address to every user session" },
+        { "id": "c", "text": "Anycast blocks all GET requests at the browser" },
+        { "id": "d", "text": "Anycast routes all global traffic into a single origin server" }
+      ],
+      "answer": ["a"],
+      "explanation": "BGP routes packets to the topologically closest PoP announcing that Anycast IP, distributing and absorbing volumetric traffic at the edge."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the response header `Age: 342` indicate on a CDN response?",
+      "options": [
+        { "id": "a", "text": "The cached response was generated 342 seconds ago and served from edge cache" },
+        { "id": "b", "text": "The TLS certificate expires in 342 days" },
+        { "id": "c", "text": "The origin took 342 milliseconds to respond" },
+        { "id": "d", "text": "The response will be purged in 342 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "The HTTP `Age` header reports how many seconds have elapsed since the response was generated or revalidated at the origin."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if an origin serves Gzip-compressed cacheable responses without `Vary: Accept-Encoding`?",
+      "options": [
+        { "id": "a", "text": "The CDN may serve raw Gzip bytes to a client that requested uncompressed or Brotli content" },
+        { "id": "b", "text": "The CDN automatically converts Gzip into Protobuf" },
+        { "id": "c", "text": "Browsers refuse to parse the URL path" },
+        { "id": "d", "text": "Origin Shielding stops working" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Vary: Accept-Encoding` tells shared caches to store separate variants per compression encoding."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Authenticated endpoints returning user-private data (such as account email and balance) must never use `Cache-Control: public` or `CDN-Cache-Control`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Caching user-private responses in a shared CDN PoP leaks User A's private data to other users. Use `Cache-Control: private, no-store`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "When stripping marketing parameters (`utm_*`, `gclid`) from a CDN cache key, you should also strip functional parameters like `?page=2` or `?size=10`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Stripping functional parameters like `?page=2` or `?size=10` would serve page 1 or the wrong product size from cache. Only strip tracking parameters."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `CF-Cache-Status` value on Cloudflare indicates the response was served directly from the edge cache?",
+      "options": [
+        { "id": "a", "text": "HIT" },
+        { "id": "b", "text": "MISS" },
+        { "id": "c", "text": "DYNAMIC" },
+        { "id": "d", "text": "BYPASS" }
+      ],
+      "answer": ["a"],
+      "explanation": "`CF-Cache-Status: HIT` confirms the response was served from Cloudflare's edge cache without hitting the origin."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which header is used by Fastly and Akamai for upstream reverse-proxy cache instructions and stripped before reaching the browser?",
+      "options": [
+        { "id": "a", "text": "Surrogate-Control" },
+        { "id": "b", "text": "Access-Control-Allow-Origin" },
+        { "id": "c", "text": "Strict-Transport-Security" },
+        { "id": "d", "text": "X-Content-Type-Options" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Surrogate-Control` directs upstream reverse proxies/CDNs and is stripped before forwarding the response to end-user browsers."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Running `Purge All Cache` on a 300-PoP CDN without Origin Shielding during peak traffic can trigger a self-inflicted DDoS against your origin database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "All 300 PoPs simultaneously miss cache and query the origin at once, exhausting database connection pools."
+    }
+  ]
+}

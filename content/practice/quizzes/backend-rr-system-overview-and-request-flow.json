@@ -1,0 +1,213 @@
+{
+  "title": "System Overview and Request Flow",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/01-request-response-fundamentals/00-system-overview-and-request-flow/README.md",
+  "description": "End-to-end HTTPS request journey across DNS, TCP, TLS, load balancers, reverse proxies, Keep-Alive timeouts, and latency attribution.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which sequence accurately describes the order of phases when a browser loads https://api.example.com/users on a cold connection?",
+      "options": [
+        { "id": "a", "text": "TCP handshake -> DNS resolution -> TLS handshake -> HTTP request -> route handler" },
+        { "id": "b", "text": "DNS resolution -> TCP handshake -> TLS handshake -> HTTP request -> route handler" },
+        { "id": "c", "text": "DNS resolution -> TLS handshake -> TCP handshake -> HTTP request -> route handler" },
+        { "id": "d", "text": "HTTP request -> DNS resolution -> TCP handshake -> TLS handshake -> route handler" }
+      ],
+      "answer": ["b"],
+      "explanation": "The browser must first resolve the hostname to an IP (DNS), open a byte stream to that IP (TCP 3-way handshake), secure the stream (TLS handshake), and only then send the HTTP request to reach the route handler."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What determines whether a machine is acting as a client or a server on a given network connection?",
+      "options": [
+        { "id": "a", "text": "Whether it runs in a cloud data center or on a user's laptop" },
+        { "id": "b", "text": "Whether it has a public IP address or a private IP address" },
+        { "id": "c", "text": "Who initiates the connection (client) versus who listens and responds (server)" },
+        { "id": "d", "text": "Whether it uses HTTPS or plain HTTP" }
+      ],
+      "answer": ["c"],
+      "explanation": "Client and server are connection roles, not hardware types. Your backend server acts as a server when accepting browser requests and as a client when opening a connection to PostgreSQL or Redis."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You update the DNS A record for api.example.com to a new IP, but some users still reach the old server 2 minutes later. What controls how long resolvers may keep using the old IP?",
+      "options": [
+        { "id": "a", "text": "The TCP Keep-Alive timeout on the old server" },
+        { "id": "b", "text": "The DNS record's TTL (Time-To-Live) in seconds" },
+        { "id": "c", "text": "The TLS certificate expiration date" },
+        { "id": "d", "text": "The browser's HTTP ETag header" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every DNS record includes a TTL in seconds telling recursive resolvers how long they may cache the answer before querying authoritative nameservers again."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In `curl -w` output, which timing variable marks the moment the TLS handshake has completed and the connection is ready to send HTTP?",
+      "options": [
+        { "id": "a", "text": "time_namelookup" },
+        { "id": "b", "text": "time_connect" },
+        { "id": "c", "text": "time_appconnect" },
+        { "id": "d", "text": "time_starttransfer" }
+      ],
+      "answer": ["c"],
+      "explanation": "`time_namelookup` is DNS, `time_connect` is TCP connect, `time_appconnect` is TLS/SSL handshake completion, and `time_starttransfer` is Time-To-First-Byte (TTFB)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your FastAPI service sits behind an AWS Application Load Balancer (ALB). Every request in your app logs appears to come from 10.0.1.24. Where is the original user's IP address?",
+      "options": [
+        { "id": "a", "text": "In the TCP remote socket address, which cannot be changed" },
+        { "id": "b", "text": "In the Host header" },
+        { "id": "c", "text": "In the X-Forwarded-For header added by the proxy" },
+        { "id": "d", "text": "In the User-Agent header" }
+      ],
+      "answer": ["c"],
+      "explanation": "The ALB terminates the client's TCP connection and opens a new internal connection from 10.0.1.24, appending the client's IP to `X-Forwarded-For`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is it dangerous to unconditionally trust index [0] of the `X-Forwarded-For` header for IP-based rate limiting?",
+      "options": [
+        { "id": "a", "text": "Load balancers always strip X-Forwarded-For before forwarding" },
+        { "id": "b", "text": "A client can send a forged X-Forwarded-For header, and the proxy appends the real IP at the end" },
+        { "id": "c", "text": "X-Forwarded-For only contains IPv6 addresses" },
+        { "id": "d", "text": "X-Forwarded-For is encrypted with the server's private key" }
+      ],
+      "answer": ["b"],
+      "explanation": "If an attacker sends `X-Forwarded-For: 1.2.3.4`, the proxy appends the real peer IP (`1.2.3.4, <real_ip>`). Reading index [0] trusts attacker-controlled input; you should use trusted proxy middleware."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An AWS ALB has an idle_timeout of 60 seconds, and your backend Node.js/Uvicorn server has keepAliveTimeout set to 60 seconds (or 5 seconds). What failure does this cause under load?",
+      "options": [
+        { "id": "a", "text": "404 Not Found on static assets" },
+        { "id": "b", "text": "Intermittent 502 Bad Gateway when an ALB-reused request crosses a backend TCP FIN/RST" },
+        { "id": "c", "text": "DNS NXDOMAIN errors" },
+        { "id": "d", "text": "TLS certificate mismatch errors" }
+      ],
+      "answer": ["b"],
+      "explanation": "When the ALB reuses an idle pooled socket right as the backend closes it with TCP FIN, the backend kernel replies with TCP RST, causing the ALB to abort and return `502 Bad Gateway`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "To prevent Keep-Alive race conditions behind a reverse proxy with a 60-second idle timeout, how should the backend server's Keep-Alive timeout be configured?",
+      "options": [
+        { "id": "a", "text": "Strictly less than 60s (e.g., 5s)" },
+        { "id": "b", "text": "Exactly equal to 60s" },
+        { "id": "c", "text": "Strictly greater than 60s (e.g., 65s or 120s)" },
+        { "id": "d", "text": "Disabled completely (0s)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Keeping the backend `keepAliveTimeout` strictly greater than the upstream proxy's idle timeout ensures the proxy always closes idle pooled connections cleanly first."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "On a plain HTTP/1.1 connection, the server can proactively push a message to the browser without the browser first sending a request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Plain HTTP is strictly client-initiated request/response. Server-initiated streams require WebSockets or Server-Sent Events (SSE), which still start with a client HTTP request."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "You run `curl -v --max-time 5 http://localhost:9000/` and immediately get `Connection refused`. What does this tell you?",
+      "options": [
+        { "id": "a", "text": "The route handler threw an unhandled 500 exception" },
+        { "id": "b", "text": "DNS failed to resolve localhost" },
+        { "id": "c", "text": "Nothing is listening on port 9000, so the TCP 3-way handshake failed before any HTTP was sent" },
+        { "id": "d", "text": "The TLS certificate is expired" }
+      ],
+      "answer": ["c"],
+      "explanation": "`Connection refused` occurs at Layer 4 (TCP connect) when the host's kernel rejects the `SYN` because no process is bound to that port."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which tool shows every Layer 3 router hop between your machine and a remote server along with round-trip time per hop?",
+      "options": [
+        { "id": "a", "text": "dig +short" },
+        { "id": "b", "text": "traceroute / tracert" },
+        { "id": "c", "text": "nslookup" },
+        { "id": "d", "text": "openssl s_client" }
+      ],
+      "answer": ["b"],
+      "explanation": "`traceroute` (Linux/macOS) and `tracert` (Windows) probe each hop by incrementing IP TTL values, revealing the router path and per-hop RTT."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `curl -v` output, what do lines prefixed with `>` represent?",
+      "options": [
+        { "id": "a", "text": "Diagnostic notes from curl about DNS and TLS" },
+        { "id": "b", "text": "The HTTP request headers and status line sent by curl" },
+        { "id": "c", "text": "The HTTP response headers returned by the server" },
+        { "id": "d", "text": "Kernel TCP packet retransmissions" }
+      ],
+      "answer": ["b"],
+      "explanation": "In `curl -v`, `*` indicates curl's diagnostic logs, `>` indicates outgoing request lines, and `<` indicates incoming response lines."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a typical cloud web stack, which component usually terminates external TLS and forwards plain HTTP over the internal VPC network?",
+      "options": [
+        { "id": "a", "text": "The DNS resolver" },
+        { "id": "b", "text": "The reverse proxy / load balancer (e.g., nginx, Envoy, ALB)" },
+        { "id": "c", "text": "The browser" },
+        { "id": "d", "text": "The SQL database" }
+      ],
+      "answer": ["b"],
+      "explanation": "Load balancers and reverse proxies typically terminate TLS at the edge/ingress and forward plain HTTP (or re-encrypted mTLS) to backend application servers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does NAT (Network Address Translation) on a home router do to outbound packets?",
+      "options": [
+        { "id": "a", "text": "Encrypts the HTTP body with TLS 1.3" },
+        { "id": "b", "text": "Maps private LAN IPs (e.g., 192.168.x.x) to the router's single public IP" },
+        { "id": "c", "text": "Caches DNS A records for 24 hours" },
+        { "id": "d", "text": "Converts HTTP/1.1 requests into HTTP/2 frames" }
+      ],
+      "answer": ["b"],
+      "explanation": "NAT allows multiple devices on a private local network to share one public IPv4 address when communicating with external servers."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If `dig +noall +answer example.com` returns a TTL of 278 and then 273 five seconds later, you are observing a cached DNS record counting down.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Recursive DNS resolvers decrement the remaining TTL of a cached record on each query until it hits 0 and must be refreshed from the authoritative nameserver."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A backend handler executes in 3 ms, but mobile users in another continent see 420 ms total latency on first load. What is the primary cause?",
+      "options": [
+        { "id": "a", "text": "Python's JSON serializer is taking 417 ms" },
+        { "id": "b", "text": "Multiple cross-continent round trips for DNS, TCP 3-way handshake, TLS handshake, and HTTP transit" },
+        { "id": "c", "text": "The browser's URL parser takes 400 ms" },
+        { "id": "d", "text": "The load balancer intentionally sleeps 400 ms on GET requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cold connections across continents pay multiple RTTs for TCP and TLS handshakes plus network transit before the 3 ms handler even runs."
+    }
+  ]
+}

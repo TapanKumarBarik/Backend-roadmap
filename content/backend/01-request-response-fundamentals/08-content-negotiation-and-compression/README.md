@@ -1,5 +1,28 @@
 # Module 08: Content Negotiation and Compression
 
+<!-- hero: hld -->
+**Track 01: Request & Response Fundamentals · Lesson 9 of 14** · Prerequisites: [Module 07: HTTP/1.1 vs HTTP/2 vs HTTP/3](../07-http-1-1-vs-2-vs-3/README.md)
+
+> [!sixty]
+> 1. **One URL, multiple representations.** `Accept`, `Accept-Encoding`, and `Accept-Language` (with `q`-factors) let one endpoint serve JSON, CSV, Protobuf, or localized text without duplicating routes.
+> 2. **Always emit `Vary` for every negotiated request header.** Omitting `Vary: Accept-Encoding, Accept` causes CDNs to serve gzipped binary or the wrong language/format to subsequent clients.
+> 3. **Compress text over ~1 KB; never compress binary media.** Gzip/Brotli/Zstd shrink JSON/HTML/CSV by 70–90%, but waste 100% CPU and inflate JPEGs, PNGs, MP4s, and tiny `<1 KB` payloads.
+> 4. **Choose Brotli for static assets, Zstd for internal services, Gzip as universal fallback.** Brotli (`br`) achieves the highest ratio, Zstd (`zstd`) gives ultra-fast throughput, and Gzip works everywhere.
+> 5. **Guard against BREACH on compressed HTTPS.** Never compress dynamic HTML responses that reflect user input alongside secrets (such as CSRF tokens) in the same body.
+
+## Roadmap
+
+Content negotiation and HTTP compression cut egress bandwidth by up to 90%, but misconfiguring `Vary`, compression thresholds, or binary MIME filters can melt proxy CPUs or corrupt CDN caches.
+
+After this lecture you will be able to:
+- Negotiate media types, encodings, and locales using `Accept*` headers, `q`-factors, and `406 Not Acceptable`.
+- Select between `br`, `zstd`, and `gzip` and enforce minimum payload thresholds (`>= 1024` bytes) and text-only MIME allowlists.
+- Prevent CDN cache poisoning and BREACH side-channel leaks with `Vary` headers and secret isolation.
+- Implement content negotiation and Gzip compression in Go, Node.js/Express, and Python/FastAPI.
+
+> [!key]
+> Content negotiation decouples resource identity (URI) from wire representation (`Content-Type`, `Content-Encoding`, `Content-Language`), while `Vary` keeps shared caches safe and text-only `>= 1 KB` compression protects CPU.
+
 ## Why This Matters
 
 A single backend resource (such as `/v1/reports/monthly`) rarely serves only one client type. A web dashboard requires JSON, an automated reporting pipeline requests CSV, an internal high-scale microservice expects binary Protocol Buffers, and a browser requests localized English or French.
@@ -9,12 +32,18 @@ A single backend resource (such as `/v1/reports/monthly`) rarely serves only one
 * **Localization & Multi-Tenancy:** `Accept-Language` headers allow APIs to localize notification messages, error details, and currency formatting dynamically.
 * **The `Vary` Header Invariant:** Whenever content negotiation or compression is active, omitting `Vary: Accept-Encoding, Accept` causes shared caches (CDNs) to serve compressed binary garbage or the wrong language to subsequent users.
 
-> [!TIP]
+> [!NOTE]
 > **The Golden Rule:** Always enable compression for text formats (JSON, HTML, CSS, SVG) exceeding $1\text{KB}$, **never** compress binary media (JPEG, PNG, MP4, Zip), and always pair negotiated responses with `Vary: Accept-Encoding`.
 
 ---
 
 ## The Mental Model: Content Negotiation Handshake
+
+> [!model]
+> Think of content negotiation as **ordering at an international restaurant**: the dish (`URI`) stays the same, while the client specifies language (`Accept-Language`), plating format (`Accept`), and packaging (`Accept-Encoding`), and the kitchen labels the box (`Content-Type`, `Content-Encoding`, `Vary`) so waiters never hand the wrong box to the next table.
+
+> [!pitfall]
+> **Enabling `gzip_types *` or compressing payloads under 1 KB.** Already-compressed binaries (JPEG, PNG, MP4, Zip) burn CPU without shrinking, and tiny 20-byte JSON responses actually grow larger because Gzip adds an 18-byte header/CRC32 footer.
 
 ```mermaid
 sequenceDiagram
@@ -287,84 +316,194 @@ async def get_metrics(request: Request, response: Response):
 
 ---
 
-## 5. Practical Hands-On Exercises
+## Practice Labs & Active Recall
 
-### Exercise 1: Compare Compressed vs. Uncompressed Wire Bytes
-Inspect how much compression reduces a large public JSON response:
+### Guided Lab 1: Measure Compressed vs. Uncompressed Wire Bytes
 
-```bash
-# 1. Fetch uncompressed
-curl -s -w 'Uncompressed: %{size_download} bytes\n' \
-  -H "Accept-Encoding: identity" \
-  -o /dev/null https://api.github.com/events
+> [!exercise]
+> **Goal:** Compare uncompressed (`identity`) vs. `gzip` transfer sizes against a real JSON API.
+>
+> **Inputs:**
+> ```bash
+> curl -s -w 'Uncompressed: %{size_download} bytes\n' \
+>   -H "Accept-Encoding: identity" \
+>   -o /dev/null https://api.github.com/events
+>
+> curl -s -w 'Gzipped:      %{size_download} bytes\n' \
+>   -H "Accept-Encoding: gzip" \
+>   -o /dev/null https://api.github.com/events
+> ```
+>
+> **Expected Output:**
+> ```text
+> Uncompressed: 82410 bytes
+> Gzipped:      12180 bytes
+> ```
+> *(Exact byte counts vary with live events, but Gzip typically cuts transfer size by ~80%.)*
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> `Accept-Encoding: identity` requests raw bytes, whereas `Accept-Encoding: gzip` enables compressed transfer. Notice that `curl` does not decompress automatically unless `--compressed` is passed, so `%{size_download}` reports the actual wire bytes saved.
+> </details>
 
-# 2. Fetch with Gzip compression
-curl -s -w 'Gzipped:      %{size_download} bytes\n' \
-  -H "Accept-Encoding: gzip" \
-  -o /dev/null https://api.github.com/events
-```
-**Expected Outcome:** The uncompressed response is typically ~80 KB; the gzipped transfer drops to ~12 KB (**>80% savings**).
+### Guided Lab 2: Verify `406 Not Acceptable` & `Vary` Headers
 
-### Exercise 2: Trigger `406 Not Acceptable`
-Simulate a client refusing everything except an unparseable format:
+> [!exercise]
+> **Goal:** Confirm that an API rejects unsupported `Accept` media types with `406` and advertises `Vary`.
+>
+> **Inputs:**
+> ```bash
+> curl -s -i -H "Accept: application/x-unsupported-format" https://httpbin.org/status/406 | grep "HTTP/"
+> curl -s -I -H "Accept-Encoding: gzip" https://api.github.com/ | grep -iE "(content-encoding|vary)"
+> ```
+>
+> **Expected Output:**
+> - First command returns `HTTP/1.1 406 Not Acceptable` (or `HTTP/2 406`).
+> - Second command prints `vary: Accept, Authorization, Cookie, X-GitHub-OTP`.
+>
+> <details>
+> <summary><strong>Solution & Walkthrough</strong></summary>
+>
+> When no representation satisfies the client's `Accept` header, the server returns `406 Not Acceptable` rather than silently sending an unexpected format. Any response whose body varies by request headers must include those header names in `Vary`.
+> </details>
 
-```bash
-curl -s -i -H "Accept: application/x-unsupported-format" https://httpbin.org/status/406 | grep "HTTP/"
-```
-**Look for:** `HTTP/1.1 406 Not Acceptable`
+### Spot the Bug Challenge
+
+> [!exercise]
+> **Buggy Nginx Config:** A team tries to maximize bandwidth savings on their media CDN:
+> ```nginx
+> gzip on;
+> gzip_types *;
+> gzip_min_length 0;
+> ```
+> Proxy CPU jumps to 100% and 20-byte health-check responses grow to 45 bytes. What are the two bugs, and how do you fix them?
+>
+> <details>
+> <summary><strong>Click to reveal the fix</strong></summary>
+>
+> **Bugs:**
+> 1. `gzip_types *` compresses already-compressed binary formats (JPEG, PNG, MP4, Zip), burning CPU for zero or negative savings.
+> 2. `gzip_min_length 0` compresses tiny payloads (`{"status":"ok"}`), where Gzip's 18-byte header/trailer makes the response larger.
+>
+> **Fix:** Restrict `gzip_types` to text/structured formats and set `gzip_min_length 1024;`:
+> ```nginx
+> gzip on;
+> gzip_min_length 1024;
+> gzip_types application/json application/javascript text/css text/plain text/xml image/svg+xml;
+> ```
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x API egress (e.g., 10 Gbps -> 100 Gbps of JSON and static assets):
+1. **Dynamic Brotli Level-11 Bottleneck:** Running Brotli at maximum compression (`level 11`) dynamically per request is ~10x slower than Gzip and saturates proxy CPU cores under load.
+2. **Optimal Scale Trace:** `Static Assets (CI/CD)` -> pre-compressed at build time with `br` level 11 (`.js.br`) and served at 0% CPU; `Dynamic JSON APIs` -> compressed on the fly with `gzip` (level 4–6) or `zstd` (level 3) for payloads `>= 1024` bytes with `Vary: Accept-Encoding`.
+
+### When to Use vs. When NOT to Use
+
+| Mechanism / Algorithm | Use When | Do NOT Use When |
+| :--- | :--- | :--- |
+| **Brotli (`br`)** | Pre-compressed static web assets (JS, CSS, SVG, HTML) over HTTPS | High-QPS dynamic API responses at level 11 (too CPU-expensive) |
+| **Zstandard (`zstd`)** | High-throughput internal microservices or modern clients needing fast + high ratio | Legacy clients/IoT devices that only understand `gzip` |
+| **Gzip (`gzip`)** | Universal fallback for dynamic JSON/text payloads `>= 1 KB` | Payloads `< 1 KB` or binary files (`jpg`, `png`, `mp4`, `zip`) |
+| **`Accept` + `406`** | Single resource URI serving JSON, CSV, or XML to different consumers | Public web pages where browsers send `*/*` and expect HTML |
+
+### Explain Out Loud in 60s
+
+1. **Why does compressing a 21-byte JSON payload like `{"status":"ok"}` make it larger?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+Gzip adds mandatory framing metadata—a 10-byte header and an 8-byte CRC32/length footer—and DEFLATE cannot find repeated substrings in 21 bytes. The result inflates from 21 bytes to ~45 bytes, which is why production servers set `gzip_min_length 1024`.
+</details>
+
+2. **What is the difference between `Content-Encoding` and `Transfer-Encoding`?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+`Content-Encoding` (e.g., `gzip`, `br`) is an end-to-end property of the resource representation itself and stays intact across proxies and caches. `Transfer-Encoding` (e.g., `chunked`) is a hop-by-hop wire framing mechanism between two adjacent nodes to stream a body without a known `Content-Length`.
+</details>
+
+3. **How does the BREACH attack exploit HTTP compression over HTTPS, and how do you mitigate it?**
+<details>
+<summary><strong>60-second answer</strong></summary>
+If a compressed HTTPS response contains both attacker-controlled reflected input and a secret token, the attacker can probe guesses and observe encrypted packet sizes: matching characters compress into fewer bytes. Mitigate by masking CSRF tokens with per-request random nonces or disabling compression on pages that reflect user input alongside secrets.
+</details>
 
 ---
 
-## 6. Operational Validation Checkpoint
+## Interview questions
+
+> [!interview]
+> **Why should you never configure `gzip_types *` on an Nginx or Envoy proxy?**  
+> Binary media formats (JPEG, PNG, MP4, Zip) are already entropy-compressed. Re-compressing them burns 100% CPU for zero savings and often increases payload size. Always restrict compression to text/structured MIME types (`application/json`, `text/css`, `image/svg+xml`) above 1 KB.
+
+> [!interview]
+> **A multi-lingual news site uses `Accept-Language` and deploys a CDN. Users in Madrid start seeing English pages and users in London see Spanish pages. Why?**  
+> The origin omitted `Vary: Accept-Language`. Without `Vary`, the CDN keys the cache solely by URL and serves whichever language warmed the edge cache first to all subsequent regions.
+
+> [!interview]
+> **How do `Content-Encoding` and `Transfer-Encoding: chunked` interact on the wire?**  
+> They are orthogonal: `Content-Encoding: gzip` describes how the payload bytes are compressed end-to-end, while `Transfer-Encoding: chunked` describes how those compressed bytes are framed hop-by-hop in HTTP/1.1 when the total length is not known upfront.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Content Negotiation & Compression Quiz](/practice/quizzes/backend-rr-content-negotiation-compression/).
 
 <details>
-<summary><strong>Question 1: The Negative Compression Paradox</strong></summary>
+<summary><strong>1. Which status code should a server return if it cannot produce any media type allowed by the client's `Accept` header?</strong></summary>
 
-**Scenario:** A backend service returns small user status messages:
-`{"status": "ok"}` (21 bytes).
-The developer enables Gzip on all responses. After enabling, network tracing reveals the wire payload increased from 21 bytes to 45 bytes.
-
-Why did compression make the response larger?
-
-**Answer:**
-**Because compression algorithms require header and metadata framing overhead.**
-
-The Gzip file format includes a mandatory 10-byte header, an optional filename, and an 8-byte CRC32 checksum footer. Furthermore, the DEFLATE dictionary cannot find repeated patterns in a 20-byte string. 
-
-Adding the compression overhead to a payload that cannot be compressed yields a net increase in bytes. This is why production proxies specify `gzip_min_length 1024` (do not compress payloads under 1 KB).
+`406 Not Acceptable`.
 </details>
 
 <details>
-<summary><strong>Question 2: Content-Encoding vs. Transfer-Encoding</strong></summary>
+<summary><strong>2. In `Accept: application/json;q=1.0, text/csv;q=0.5`, what does `q=0.5` mean?</strong></summary>
 
-**Scenario:** In an architecture review, an engineer suggests: *"Let's remove `Transfer-Encoding: chunked` because our API already uses `Content-Encoding: gzip`."*
-
-Is this suggestion semantically sound?
-
-**Answer:**
-**No. `Content-Encoding` and `Transfer-Encoding` solve completely orthogonal problems.**
-
-* **`Content-Encoding: gzip`** is an **end-to-end representation property**. It indicates that the underlying resource body is compressed. It is preserved across intermediate proxies and stored compressed in client caches.
-* **`Transfer-Encoding: chunked`** is a **hop-by-hop transport framing property**. It informs the next network node that the payload is being streamed in dynamic chunks without an upfront `Content-Length`. 
-
-A response can easily be both: a gzipped payload streamed dynamically over the wire via chunked transfer framing.
+A relative quality/preference weight (`0.0` to `1.0`) indicating `text/csv` is acceptable as a lower-priority fallback after `application/json`.
 </details>
 
 <details>
-<summary><strong>Question 3: Missing Vary Header in Multi-Lingual CDN</strong></summary>
+<summary><strong>3. Why do production proxies set `gzip_min_length 1024`?</strong></summary>
 
-**Scenario:** An international news portal serves content in Spanish when `Accept-Language: es` is sent, and English otherwise. 
-The team deploys a Cloudflare CDN in front of the origin. Shortly after, users in Madrid complain they are seeing English articles, while users in London complain they are seeing Spanish articles.
-
-What single response header was omitted by the backend origin?
-
-**Answer:**
-**`Vary: Accept-Language`**
-
-Without `Vary: Accept-Language`, the CDN edge cache uses only the URL path (`/news/breaking`) as the cache key. When a user in London requested the article first, Cloudflare stored the English response. When a Spanish user in Madrid requested the same URL, Cloudflare served the cached English copy. 
-
-Emitting `Vary: Accept-Language` forces the CDN to maintain independent cache entries partitioned by language preference.
+Payloads under ~1 KB gain little from DEFLATE and can actually grow larger due to Gzip's 18-byte header/CRC32 overhead.
 </details>
+
+<details>
+<summary><strong>4. Which header must accompany responses that vary by `Accept-Encoding` or `Accept-Language` behind a CDN?</strong></summary>
+
+`Vary: Accept-Encoding, Accept-Language` so the CDN partitions cache keys by those request headers.
+</details>
+
+<details>
+<summary><strong>5. Which compression algorithm is best suited for pre-compressed static assets (`app.js`, `styles.css`)?</strong></summary>
+
+Brotli (`br`), which achieves the highest compression ratio (~85–92%) when pre-compressed at build time.
+</details>
+
+<details>
+<summary><strong>6. Which security attack infers secret tokens from compressed HTTPS response lengths?</strong></summary>
+
+BREACH (Browser Reconnaissance and Exfiltration via Adaptive Compression of Hypertext).
+</details>
+
+---
+
+> [!cheatsheet] Content Negotiation & Compression — Master Cheat Sheet
+> ### 1. Paired Negotiation Headers
+> - `Accept` <-> `Content-Type` (MIME format; `q=0.0` forbids, `406` on no match)
+> - `Accept-Encoding` <-> `Content-Encoding` (`br`, `zstd`, `gzip`)
+> - `Accept-Language` <-> `Content-Language` (`en-US`, `fr`)
+>
+> ### 2. Compression Rules
+> - **Static assets:** Pre-compress with Brotli (`br`) at build time
+> - **Dynamic APIs:** Compress text/JSON `>= 1024` bytes with `gzip` or `zstd`
+> - **Never compress:** JPEG, PNG, MP4, Zip, or `< 1 KB` payloads
+>
+> ### 3. Production Checklist
+> - [ ] Emit `Vary: Accept-Encoding` (and `Accept` / `Accept-Language` when negotiated)
+> - [ ] Set `gzip_min_length 1024` and explicit text MIME types
+> - [ ] Protect dynamic pages with secrets against BREACH (mask tokens or disable compression)
 
 ---
 

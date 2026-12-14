@@ -1,0 +1,213 @@
+{
+  "title": "HTTP Responses and Status Codes",
+  "topic": "backend",
+  "difficulty": "beginner",
+  "module": "backend/01-request-response-fundamentals/05-http-responses-and-status-codes/README.md",
+  "description": "Status code semantics (2xx–5xx), redirect method preservation, RFC 9457 Problem Details, and proxy failure diagnostics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is returning 200 OK with {\"ok\": false, \"error\": \"DB_DOWN\"} dangerous in production?",
+      "options": [
+        { "id": "a", "text": "Browsers refuse to parse JSON when status is 200" },
+        { "id": "b", "text": "Circuit breakers and 5xx alerts treat 200 OK as healthy and keep routing traffic into a failing service" },
+        { "id": "c", "text": "HTTP/2 forbids JSON bodies on 200 OK responses" },
+        { "id": "d", "text": "TCP closes the socket before the body is delivered" }
+      ],
+      "answer": ["b"],
+      "explanation": "Load balancers, CDNs, and observability alerts key off the 3-digit status code. Masking errors in 200 OK blinds alerts and prevents circuit breakers from tripping."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A user sends a valid, unexpired JWT, but their role lacks permission to access GET /admin/salaries. Which status code should the server return?",
+      "options": [
+        { "id": "a", "text": "401 Unauthorized" },
+        { "id": "b", "text": "403 Forbidden" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "422 Unprocessable Entity" }
+      ],
+      "answer": ["b"],
+      "explanation": "401 means unauthenticated (missing or invalid credentials). 403 means authenticated, but unauthorized for the requested resource."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A client sends valid JSON {\"email\": \"bad\", \"qty\": -1}, and your schema validator rejects the negative quantity. Which status code best fits?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "409 Conflict" },
+        { "id": "c", "text": "422 Unprocessable Entity" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["c"],
+      "explanation": "400 is for malformed syntax (e.g., broken JSON), whereas 422 indicates syntactically valid input that fails semantic or validation constraints."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which redirect status code permanently redirects a POST endpoint while guaranteeing the client preserves the POST method and request body?",
+      "options": [
+        { "id": "a", "text": "301 Moved Permanently" },
+        { "id": "b", "text": "302 Found" },
+        { "id": "c", "text": "307 Temporary Redirect" },
+        { "id": "d", "text": "308 Permanent Redirect" }
+      ],
+      "answer": ["d"],
+      "explanation": "308 is permanent and strictly forbids changing POST to GET (unlike 301/302). 307 preserves method/body temporarily."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In AWS ALB logs, what distinguishes a 502 Bad Gateway from a 504 Gateway Timeout?",
+      "options": [
+        { "id": "a", "text": "502 means client TLS failed; 504 means DNS failed" },
+        { "id": "b", "text": "502 means the backend crashed/reset the connection or sent malformed HTTP; 504 means the backend did not respond before the idle timeout" },
+        { "id": "c", "text": "502 is retriable; 504 must never be retried" },
+        { "id": "d", "text": "502 comes from the browser; 504 comes from the database" }
+      ],
+      "answer": ["b"],
+      "explanation": "502 indicates an abrupt TCP RST, crash (OOM/SIGSEGV), or invalid HTTP from upstream. 504 indicates the upstream hung past the proxy timeout."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Content-Type is standardized by RFC 9457 (Problem Details for HTTP APIs)?",
+      "options": [
+        { "id": "a", "text": "application/error+json" },
+        { "id": "b", "text": "application/problem+json" },
+        { "id": "c", "text": "application/vnd.api+json" },
+        { "id": "d", "text": "text/plain" }
+      ],
+      "answer": ["b"],
+      "explanation": "RFC 9457 defines application/problem+json with standard fields: type, title, status, detail, and instance."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "An SDK should automatically retry a 422 Unprocessable Entity response with exponential backoff.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "4xx errors indicate a client-side issue; retrying the exact same payload will fail identically every time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which status code should POST /v1/orders return when it synchronously creates a new order resource?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "201 Created (with a Location header)" },
+        { "id": "c", "text": "204 No Content" },
+        { "id": "d", "text": "304 Not Modified" }
+      ],
+      "answer": ["b"],
+      "explanation": "201 Created signals that a new resource was persisted and pairs with a Location header pointing to the created resource."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When a backend returns 503 Service Unavailable or 429 Too Many Requests, which header tells well-behaved clients how long to wait before retrying?",
+      "options": [
+        { "id": "a", "text": "Cache-Control" },
+        { "id": "b", "text": "Retry-After" },
+        { "id": "c", "text": "Allow" },
+        { "id": "d", "text": "Location" }
+      ],
+      "answer": ["b"],
+      "explanation": "Retry-After specifies the delay in seconds (or an HTTP-date) before the client should issue a retry."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which header must accompany a 405 Method Not Allowed response according to HTTP semantics?",
+      "options": [
+        { "id": "a", "text": "WWW-Authenticate" },
+        { "id": "b", "text": "Allow" },
+        { "id": "c", "text": "ETag" },
+        { "id": "d", "text": "Content-Disposition" }
+      ],
+      "answer": ["b"],
+      "explanation": "405 Method Not Allowed should include an Allow header listing the supported HTTP methods for that target resource."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which status code is returned when a client sends a conditional GET with If-None-Match and the resource has not changed?",
+      "options": [
+        { "id": "a", "text": "204 No Content" },
+        { "id": "b", "text": "304 Not Modified" },
+        { "id": "c", "text": "307 Temporary Redirect" },
+        { "id": "d", "text": "412 Precondition Failed" }
+      ],
+      "answer": ["b"],
+      "explanation": "304 Not Modified tells the client its cached representation is still fresh and omits the response body."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Browsers cache 301 Moved Permanently responses indefinitely by default, which can make rolling back an accidental 301 difficult.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "301 is cached aggressively by browsers unless explicit Cache-Control headers override it, often persisting until the user clears cache."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which status code should a DELETE /v1/items/42 endpoint return when deletion succeeds and no response body is needed?",
+      "options": [
+        { "id": "a", "text": "201 Created" },
+        { "id": "b", "text": "202 Accepted" },
+        { "id": "c", "text": "204 No Content" },
+        { "id": "d", "text": "304 Not Modified" }
+      ],
+      "answer": ["c"],
+      "explanation": "204 No Content indicates the action succeeded and there is intentionally no message body."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which status code is appropriate when a client attempts an optimistic-locking update with a stale version number?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "409 Conflict" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["c"],
+      "explanation": "409 Conflict signals that the request could not be completed due to a conflict with the current state of the target resource."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which curl command prints only the 3-digit HTTP status code without printing the response body?",
+      "options": [
+        { "id": "a", "text": "curl -v https://api.github.com/" },
+        { "id": "b", "text": "curl -o /dev/null -s -w \"%{http_code}\\n\" https://api.github.com/" },
+        { "id": "c", "text": "curl -I https://api.github.com/" },
+        { "id": "d", "text": "curl -L https://api.github.com/" }
+      ],
+      "answer": ["b"],
+      "explanation": "-o /dev/null discards the body, -s silences progress output, and -w \"%{http_code}\\n\" prints just the status code."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which header should accompany a 401 Unauthorized response to tell the client what authentication scheme is expected?",
+      "options": [
+        { "id": "a", "text": "WWW-Authenticate" },
+        { "id": "b", "text": "Allow" },
+        { "id": "c", "text": "Location" },
+        { "id": "d", "text": "Vary" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 9110 requires 401 responses to include a WWW-Authenticate header specifying the challenge scheme (e.g., Bearer)."
+    }
+  ]
+}

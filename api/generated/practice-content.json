@@ -10583,6 +10583,4226 @@
     }
    ]
   },
+  "backend-rr-api-versioning-serialization": {
+   "title": "API Versioning and Serialization",
+   "topic": "backend",
+   "difficulty": "beginner",
+   "module": "backend/01-request-response-fundamentals/11-api-versioning-and-serialization/README.md",
+   "description": "API versioning strategies, DTO isolation, breaking vs. non-breaking changes, RFC 8594 Deprecation/Sunset headers, ISO 8601 UTC timestamps, and Protobuf field tag rules.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why is URI path versioning (/api/v1/orders/42) usually recommended as the default for public APIs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is explicit, easy to route and debug, and naturally cacheable by CDNs"
+      },
+      {
+       "id": "b",
+       "text": "It automatically compresses JSON payloads with Brotli"
+      },
+      {
+       "id": "c",
+       "text": "It eliminates the need for TLS certificates"
+      },
+      {
+       "id": "d",
+       "text": "It allows browsers to send URL fragments to the backend"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "URI path versioning makes the contract version immediately visible in logs, curl commands, and CDN cache keys without requiring extra Vary headers."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What happens if an unversioned API changes a JSON field from a non-null string to null for some users?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Statically typed mobile clients expecting a non-null string can crash on launch"
+      },
+      {
+       "id": "b",
+       "text": "HTTP/2 automatically converts null into an empty string"
+      },
+      {
+       "id": "c",
+       "text": "The CDN rewrites the JSON schema for older clients"
+      },
+      {
+       "id": "d",
+       "text": "Nothing, because nullability is never part of an API contract"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Altering field nullability is a breaking change for statically typed clients (Swift, Kotlin, Go, TypeScript) already deployed to users."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which change to an active /v1 JSON response is safe to ship without creating /v2?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Adding a new optional field such as \"loyalty_tier\": \"gold\""
+      },
+      {
+       "id": "b",
+       "text": "Renaming created_date to created_at"
+      },
+      {
+       "id": "c",
+       "text": "Changing order_id from an integer to a UUID string"
+      },
+      {
+       "id": "d",
+       "text": "Changing a 200 OK response to 301 Moved Permanently"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Under Postel's Law and the Tolerant Reader pattern, compliant JSON clients ignore unknown new fields, making additive optional fields non-breaking."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why must backend handlers map database entities to explicit Data Transfer Objects (DTOs) instead of returning ORM models directly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To prevent leaking sensitive columns (password_hash, mfa_secret) and decouple DB migrations from the API contract"
+      },
+      {
+       "id": "b",
+       "text": "Because SQL databases cannot store UTF-8 strings"
+      },
+      {
+       "id": "c",
+       "text": "Because DTOs automatically enable HTTP/3 QUIC"
+      },
+      {
+       "id": "d",
+       "text": "To bypass CORS preflight checks in browsers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "DTOs act as a strict allowlist boundary so internal fields never leak and database refactors do not silently break API consumers."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which HTTP headers follow RFC 8594 to communicate an upcoming API retirement?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deprecation, Sunset, and Link with rel=\"deprecation\""
+      },
+      {
+       "id": "b",
+       "text": "Cache-Control: no-store and ETag"
+      },
+      {
+       "id": "c",
+       "text": "Access-Control-Max-Age and Origin"
+      },
+      {
+       "id": "d",
+       "text": "Content-Encoding and Transfer-Encoding"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "RFC 8594 standardizes the Sunset (and companion Deprecation/Link) headers so clients can detect and plan for endpoint retirement."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the universal standard format for serializing timestamps in JSON APIs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "ISO 8601 UTC (e.g., 2026-11-09T19:30:00Z)"
+      },
+      {
+       "id": "b",
+       "text": "US local time (e.g., 11/09/2026 07:30 PM)"
+      },
+      {
+       "id": "c",
+       "text": "Server-local timezone string without offset"
+      },
+      {
+       "id": "d",
+       "text": "Human-readable relative strings like '2 hours ago'"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "ISO 8601 UTC (RFC 3339) is unambiguous across timezones, locale-independent, and lexicographically sortable as plain text."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In Protocol Buffers, a developer deletes `string email = 2;` and replaces it with `string phone = 2;`. What happens when older and newer services communicate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Silent data corruption: older services decode the phone number as email"
+      },
+      {
+       "id": "b",
+       "text": "Protobuf automatically translates tag 2 using the field name"
+      },
+      {
+       "id": "c",
+       "text": "The TCP socket refuses to open"
+      },
+      {
+       "id": "d",
+       "text": "Both fields are merged into a JSON array"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Protobuf transmits numeric field tags rather than field names. Reusing tag 2 causes older services to interpret phone bytes as email."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How do you safely retire a field in a Protocol Buffers `.proto` schema?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mark its tag number as reserved (e.g., reserved 2;) so it can never be reused"
+      },
+      {
+       "id": "b",
+       "text": "Reassign its tag number to the next new field"
+      },
+      {
+       "id": "c",
+       "text": "Renumber all subsequent fields down by 1"
+      },
+      {
+       "id": "d",
+       "text": "Change the tag number to 0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Declaring `reserved 2;` prevents future developers or code generators from ever reusing that numeric tag."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Roughly how much wire payload reduction does Protocol Buffers achieve compared to an equivalent 50-field JSON payload?",
+     "options": [
+      {
+       "id": "a",
+       "text": "60–80% smaller payloads (e.g., ~420 bytes vs ~1,850 bytes)"
+      },
+      {
+       "id": "b",
+       "text": "0% (binary Protobuf is the same size as JSON)"
+      },
+      {
+       "id": "c",
+       "text": "Protobuf is 3x larger than JSON"
+      },
+      {
+       "id": "d",
+       "text": "Exactly 5% smaller"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "By omitting repeated string keys and encoding integers/tags compactly in binary, Protobuf typically cuts payload size by 60–80%."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "If an API uses a custom header (`X-API-Version: 2026-11`) behind a CDN, what response header is required to prevent cross-version cache poisoning?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Vary: X-API-Version"
+      },
+      {
+       "id": "b",
+       "text": "ETag: \"v1\""
+      },
+      {
+       "id": "c",
+       "text": "Content-Length: 0"
+      },
+      {
+       "id": "d",
+       "text": "X-Frame-Options: DENY"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Without `Vary: X-API-Version`, a CDN caching by URL alone could serve a v1 response to a v2 client."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "Postel's Law (The Robustness Principle) states: 'Be conservative in what you send, be liberal in what you accept.'",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Servers should emit strict, predictable contracts while tolerating minor client variations such as extra unknown fields or case-insensitive headers."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "In FastAPI, setting `response_model=UserV2Response` on a route filters out extra fields from the returned dictionary or ORM object before sending JSON.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "FastAPI's `response_model` validates and serializes only the fields declared on the Pydantic DTO, preventing accidental field leaks."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which versioning strategy uses media types like `Accept: application/vnd.company.v2+json`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Accept Header (Content Negotiation)"
+      },
+      {
+       "id": "b",
+       "text": "URI Path versioning"
+      },
+      {
+       "id": "c",
+       "text": "Query Parameter versioning"
+      },
+      {
+       "id": "d",
+       "text": "URL Fragment versioning"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Vendor media types in the `Accept` header align with RFC 9110 content negotiation while keeping resource URIs unchanged."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the main drawback of query parameter versioning (`GET /orders/42?version=2`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It mixes the API contract version with resource filtering and query parameters"
+      },
+      {
+       "id": "b",
+       "text": "Browsers strip query parameters before sending requests"
+      },
+      {
+       "id": "c",
+       "text": "It is impossible to parse in Python or Go"
+      },
+      {
+       "id": "d",
+       "text": "It forces every response to use 304 Not Modified"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Query parameters are meant for filtering, sorting, and pagination; mixing versioning into query strings muddies routing and cache keys."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How can CI/CD pipelines catch accidental breaking API changes before they reach production?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Run automated contract tests (Pact) or OpenAPI schema diffs on pull requests"
+      },
+      {
+       "id": "b",
+       "text": "Disable unit tests on DTO mappers"
+      },
+      {
+       "id": "c",
+       "text": "Remove all version prefixes from routes"
+      },
+      {
+       "id": "d",
+       "text": "Return 200 OK for all invalid payloads"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "OpenAPI schema diffs and consumer-driven contract tests (Pact) detect removed fields, type changes, and nullability breaks before merge."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "JSON serialization overhead becomes negligible compared to Protobuf when internal microservices exchange 50,000+ large payloads per second.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "At high internal QPS, text-based JSON parsing consumes significant CPU and bandwidth, whereas binary Protobuf accelerates serialization by ~5x."
+    }
+   ]
+  },
+  "backend-rr-capstone-project": {
+   "title": "Production HTTP Engine Capstone",
+   "topic": "backend",
+   "difficulty": "intermediate",
+   "module": "backend/01-request-response-fundamentals/13-capstone-project/README.md",
+   "description": "End-to-end HTTP engine synthesis: CORS preflight, versioned routing, SHA-256 ETag 304 validation, Gzip content negotiation, UTF-8 byte Content-Length framing, and RFC 9457 errors.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why does calculating `Content-Length` from `str.length` (character count) cause HTTP/1.1 clients to hang on UTF-8 payloads containing emojis or Japanese text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Multi-byte UTF-8 characters take 2–4 bytes, so the declared Content-Length is smaller or mismatched against transmitted bytes"
+      },
+      {
+       "id": "b",
+       "text": "UTF-8 strings cannot be serialized to JSON"
+      },
+      {
+       "id": "c",
+       "text": "TLS 1.3 strips all non-ASCII characters"
+      },
+      {
+       "id": "d",
+       "text": "Browsers convert emojis into 304 Not Modified responses"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "HTTP Content-Length is a byte-level contract. Using character length instead of UTF-8 byte length causes truncation or socket hangs."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "According to RFC 9110 §15.4.5, how many body bytes may a `304 Not Modified` response contain?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0 bytes (headers only)"
+      },
+      {
+       "id": "b",
+       "text": "Only the ETag hash string"
+      },
+      {
+       "id": "c",
+       "text": "The full Gzip-compressed JSON payload"
+      },
+      {
+       "id": "d",
+       "text": "Up to 1,024 bytes of metadata"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A 304 Not Modified response must never contain a message body; sending body bytes wastes bandwidth and corrupts keep-alive framing."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What happens when an HTTP response includes both `Content-Length: 1024` and `Transfer-Encoding: chunked`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reverse proxies reject it (often with 502) because RFC 9112 forbids both headers together to prevent HTTP Request Smuggling"
+      },
+      {
+       "id": "b",
+       "text": "Clients sum the two lengths together"
+      },
+      {
+       "id": "c",
+       "text": "The CDN automatically enables Brotli compression"
+      },
+      {
+       "id": "d",
+       "text": "Browsers treat it as a 201 Created response"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Content-Length and Transfer-Encoding: chunked are mutually exclusive framing mechanisms; sending both creates request-smuggling ambiguity."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In Go's `net/http`, what happens if you call `w.WriteHeader(http.StatusOK)` and then call `w.Header().Set(\"Content-Length\", ...)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The Content-Length header change is silently ignored because headers were already flushed by WriteHeader"
+      },
+      {
+       "id": "b",
+       "text": "Go automatically rewinds the TCP socket and re-sends the headers"
+      },
+      {
+       "id": "c",
+       "text": "The compiler rejects the program"
+      },
+      {
+       "id": "d",
+       "text": "Go converts the response into 204 No Content"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "In net/http, all response headers (Content-Type, Content-Encoding, Content-Length, Vary) must be set before calling WriteHeader."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When compressing a JSON response with Gzip, which length must `Content-Length` report?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The byte length of the compressed Gzip buffer"
+      },
+      {
+       "id": "b",
+       "text": "The character count of the uncompressed JSON string"
+      },
+      {
+       "id": "c",
+       "text": "The byte length of the uncompressed JSON slice"
+      },
+      {
+       "id": "d",
+       "text": "Always 0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Content-Length must match the exact number of bytes actually transmitted on the wire—the compressed Gzip byte buffer."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which `Vary` header value should a service emit when it negotiates both response format (`Accept`) and compression (`Accept-Encoding`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Vary: Accept, Accept-Encoding"
+      },
+      {
+       "id": "b",
+       "text": "Vary: User-Agent, Cookie"
+      },
+      {
+       "id": "c",
+       "text": "Vary: Content-Length"
+      },
+      {
+       "id": "d",
+       "text": "Vary: X-Frame-Options"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Vary: Accept, Accept-Encoding instructs shared caches and CDNs to key cached variants by both media type and compression encoding."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What status code and header should the capstone service return when a client sends an `OPTIONS` CORS preflight request?",
+     "options": [
+      {
+       "id": "a",
+       "text": "204 No Content with Access-Control-Allow-* and Access-Control-Max-Age headers"
+      },
+      {
+       "id": "b",
+       "text": "405 Method Not Allowed"
+      },
+      {
+       "id": "c",
+       "text": "304 Not Modified with JSON body"
+      },
+      {
+       "id": "d",
+       "text": "500 Internal Server Error"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "CORS preflight OPTIONS requests succeed with 204 No Content and Access-Control-Allow-Origin/Methods/Headers plus Max-Age caching."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which status code should the capstone engine return when a client requests `Accept: application/xml` and the server only supports JSON and Protobuf?",
+     "options": [
+      {
+       "id": "a",
+       "text": "406 Not Acceptable"
+      },
+      {
+       "id": "b",
+       "text": "404 Not Found"
+      },
+      {
+       "id": "c",
+       "text": "304 Not Modified"
+      },
+      {
+       "id": "d",
+       "text": "201 Created"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "406 Not Acceptable indicates the server cannot produce a representation matching the client's Accept header."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which status code and `Content-Type` does the capstone specification use when a product ID is missing or validation fails?",
+     "options": [
+      {
+       "id": "a",
+       "text": "404 Not Found (or 422 for invalid price/title) with Content-Type: application/problem+json (RFC 9457)"
+      },
+      {
+       "id": "b",
+       "text": "200 OK with text/plain"
+      },
+      {
+       "id": "c",
+       "text": "301 Moved Permanently with text/html"
+      },
+      {
+       "id": "d",
+       "text": "204 No Content with application/octet-stream"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "RFC 9457 Problem Details uses application/problem+json alongside accurate 4xx status codes (404, 422)."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What response status and header should be returned when a `POST /v1/products` request successfully creates a new product?",
+     "options": [
+      {
+       "id": "a",
+       "text": "201 Created with Location: /v1/products/{id}"
+      },
+      {
+       "id": "b",
+       "text": "304 Not Modified with ETag"
+      },
+      {
+       "id": "c",
+       "text": "405 Method Not Allowed"
+      },
+      {
+       "id": "d",
+       "text": "200 OK with Content-Length: 0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Creating a new resource returns 201 Created and a Location header pointing to the newly created canonical URI."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the two-stage capstone blueprint, which checks run in Stage 1 (Ingress) before Stage 2 (Validation & Serialization)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "TLS + ALPN, OPTIONS CORS preflight, and Radix Router dispatch (404/405)"
+      },
+      {
+       "id": "b",
+       "text": "Gzip compression and SHA-256 ETag hashing"
+      },
+      {
+       "id": "c",
+       "text": "DTO serialization and Content-Length calculation"
+      },
+      {
+       "id": "d",
+       "text": "If-None-Match 304 evaluation"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Stage 1 terminates TLS, short-circuits CORS OPTIONS preflight, and routes (Method, Path) before Stage 2 handles auth/ETags/serialization/compression."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "In the capstone verification matrix, sending `If-None-Match` with the exact `ETag` returned by `GET /v1/products/1` should yield `304 Not Modified`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Matching the server's strong ETag via If-None-Match triggers conditional validation and returns 304 Not Modified with 0 body bytes."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "When `POST /v1/products` receives unparseable malformed JSON, it should return `400 Bad Request`, whereas valid JSON with a negative price should return `422 Unprocessable Entity`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "400 signals syntactically malformed request bodies; 422 signals syntactically valid JSON that fails domain validation rules."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which security header prevents browsers from MIME-sniffing a JSON response as executable HTML/JavaScript?",
+     "options": [
+      {
+       "id": "a",
+       "text": "X-Content-Type-Options: nosniff"
+      },
+      {
+       "id": "b",
+       "text": "Cache-Control: public"
+      },
+      {
+       "id": "c",
+       "text": "Accept-Encoding: gzip"
+      },
+      {
+       "id": "d",
+       "text": "Location: /v1/products/1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "X-Content-Type-Options: nosniff forces browsers to strictly honor the declared Content-Type header."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How does the capstone engine compute a deterministic `ETag` for a product JSON payload?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By hashing the serialized JSON bytes with SHA-256 and quoting the hex digest"
+      },
+      {
+       "id": "b",
+       "text": "By using a random UUID on every request"
+      },
+      {
+       "id": "c",
+       "text": "By copying the client's User-Agent header"
+      },
+      {
+       "id": "d",
+       "text": "By returning the string length of the URL path"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Hashing the serialized representation with SHA-256 produces a deterministic strong ETag that changes only when the payload changes."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "You should use `Transfer-Encoding: chunked` rather than `Content-Length` when streaming an unbounded Server-Sent Events (SSE) response whose final size is unknown.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "When total response size is unknown upfront, chunked transfer encoding streams frames dynamically without needing a precomputed Content-Length."
+    }
+   ]
+  },
+  "backend-rr-cdn-and-edge-caching": {
+   "title": "CDN and Edge Caching",
+   "topic": "backend",
+   "difficulty": "intermediate",
+   "module": "backend/01-request-response-fundamentals/12-cdn-and-edge-caching/README.md",
+   "description": "Anycast BGP routing, CDN-Cache-Control vs browser max-age, Origin Shielding, stale-while-revalidate, stale-if-error, Cache-Tag invalidation, and query-string normalization.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why does serving a cached asset from a Sydney CDN PoP reduce latency from ~180 ms to <10 ms for a Sydney user?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It eliminates the speed-of-light round-trip across the Pacific Ocean to a US origin"
+      },
+      {
+       "id": "b",
+       "text": "CDNs disable TCP handshakes completely"
+      },
+      {
+       "id": "c",
+       "text": "Edge PoPs run Postgres in the browser"
+      },
+      {
+       "id": "d",
+       "text": "Anycast compresses fiber-optic cables"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Network latency has a physical speed-of-light floor proportional to distance; serving from a local PoP avoids transoceanic round trips."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A site sets `Cache-Control: public, max-age=86400`. An engineer purges the CDN, but users who visited 10 minutes ago still see old content for 24 hours. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Purging the CDN does not clear private browser disk caches, which honor max-age=86400"
+      },
+      {
+       "id": "b",
+       "text": "CDN purges only apply to POST requests"
+      },
+      {
+       "id": "c",
+       "text": "Browsers ignore Cache-Control on GET requests"
+      },
+      {
+       "id": "d",
+       "text": "The CDN automatically re-caches the old version from the user's browser"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A CDN purge only clears edge PoPs. Keeping browser max-age short (e.g., 60s) and CDN-Cache-Control long (e.g., 86400s) solves this."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which header (RFC 9213) sets cache lifetime specifically for the CDN edge without extending browser cache lifetime?",
+     "options": [
+      {
+       "id": "a",
+       "text": "CDN-Cache-Control"
+      },
+      {
+       "id": "b",
+       "text": "X-Frame-Options"
+      },
+      {
+       "id": "c",
+       "text": "Content-Disposition"
+      },
+      {
+       "id": "d",
+       "text": "If-None-Match"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "CDN-Cache-Control (or s-maxage) targets shared CDN edge caches independently of browser max-age."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What problem does Origin Shielding solve when 280 global PoPs experience a simultaneous cache miss?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It collapses all 280 misses into a single origin request via singleflight deduplication"
+      },
+      {
+       "id": "b",
+       "text": "It disables TLS encryption between the edge and origin"
+      },
+      {
+       "id": "c",
+       "text": "It strips Content-Type headers from JSON responses"
+      },
+      {
+       "id": "d",
+       "text": "It forces every user to connect directly to Virginia"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An Origin Shield acts as a central consolidation tier so hundreds of simultaneous PoP misses do not stampede the origin database."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `stale-while-revalidate=60` instruct a CDN or browser to do when a cached object expires?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Serve the slightly stale response immediately while refreshing it asynchronously in the background"
+      },
+      {
+       "id": "b",
+       "text": "Block all users until the origin database responds"
+      },
+      {
+       "id": "c",
+       "text": "Return 504 Gateway Timeout on every expired key"
+      },
+      {
+       "id": "d",
+       "text": "Delete the object permanently from edge RAM"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "stale-while-revalidate hides revalidation latency from users by serving the cached copy immediately and updating asynchronously."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does `stale-if-error=86400` do when the backend origin returns a 502, 503, or 504 error?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Serves the cached edge copy for up to 24 hours instead of surfacing the 5xx outage to users"
+      },
+      {
+       "id": "b",
+       "text": "Retries the origin 86,400 times in a tight loop"
+      },
+      {
+       "id": "c",
+       "text": "Converts 502 responses into 201 Created"
+      },
+      {
+       "id": "d",
+       "text": "Purges all Cache-Tags globally"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "stale-if-error provides graceful degradation during origin outages by serving stale cached responses."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why did a paid ad campaign using `?utm_campaign=bf&gclid=tok_101` drop the CDN cache hit ratio from 95% to 2%?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every unique gclid created a distinct cache key, forcing almost every request to miss to the origin"
+      },
+      {
+       "id": "b",
+       "text": "CDNs refuse to cache any URL with a question mark"
+      },
+      {
+       "id": "c",
+       "text": "utm_campaign triggers a 304 Not Modified loop"
+      },
+      {
+       "id": "d",
+       "text": "Ad traffic bypasses DNS resolution"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Default CDN cache keys include the full query string. Stripping tracking params (utm_*, fbclid, gclid) at the edge restores cache sharing."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why is purging by `Cache-Tag: brand-acme` superior to issuing 15,000 individual URL purge API calls?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is a single O(1) atomic purge across all PoPs in <150 ms, avoiding rate limits and covering all URL variants"
+      },
+      {
+       "id": "b",
+       "text": "Individual URL purges cannot invalidate HTML pages"
+      },
+      {
+       "id": "c",
+       "text": "Cache-Tag also clears every user's local browser cache immediately"
+      },
+      {
+       "id": "d",
+       "text": "Cache-Tag disables Origin Shielding"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Surrogate keys / Cache-Tags group related responses (product pages, category lists, paginated views) for instant atomic invalidation."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How does Anycast BGP routing protect a backend during a massive distributed DDoS attack?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Hundreds of global PoPs announce the same IP, absorbing attack traffic locally at the nearest PoP"
+      },
+      {
+       "id": "b",
+       "text": "Anycast assigns a unique IP address to every user session"
+      },
+      {
+       "id": "c",
+       "text": "Anycast blocks all GET requests at the browser"
+      },
+      {
+       "id": "d",
+       "text": "Anycast routes all global traffic into a single origin server"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "BGP routes packets to the topologically closest PoP announcing that Anycast IP, distributing and absorbing volumetric traffic at the edge."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does the response header `Age: 342` indicate on a CDN response?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The cached response was generated 342 seconds ago and served from edge cache"
+      },
+      {
+       "id": "b",
+       "text": "The TLS certificate expires in 342 days"
+      },
+      {
+       "id": "c",
+       "text": "The origin took 342 milliseconds to respond"
+      },
+      {
+       "id": "d",
+       "text": "The response will be purged in 342 hours"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The HTTP `Age` header reports how many seconds have elapsed since the response was generated or revalidated at the origin."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What happens if an origin serves Gzip-compressed cacheable responses without `Vary: Accept-Encoding`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The CDN may serve raw Gzip bytes to a client that requested uncompressed or Brotli content"
+      },
+      {
+       "id": "b",
+       "text": "The CDN automatically converts Gzip into Protobuf"
+      },
+      {
+       "id": "c",
+       "text": "Browsers refuse to parse the URL path"
+      },
+      {
+       "id": "d",
+       "text": "Origin Shielding stops working"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`Vary: Accept-Encoding` tells shared caches to store separate variants per compression encoding."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "Authenticated endpoints returning user-private data (such as account email and balance) must never use `Cache-Control: public` or `CDN-Cache-Control`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Caching user-private responses in a shared CDN PoP leaks User A's private data to other users. Use `Cache-Control: private, no-store`."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "When stripping marketing parameters (`utm_*`, `gclid`) from a CDN cache key, you should also strip functional parameters like `?page=2` or `?size=10`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Stripping functional parameters like `?page=2` or `?size=10` would serve page 1 or the wrong product size from cache. Only strip tracking parameters."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which `CF-Cache-Status` value on Cloudflare indicates the response was served directly from the edge cache?",
+     "options": [
+      {
+       "id": "a",
+       "text": "HIT"
+      },
+      {
+       "id": "b",
+       "text": "MISS"
+      },
+      {
+       "id": "c",
+       "text": "DYNAMIC"
+      },
+      {
+       "id": "d",
+       "text": "BYPASS"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`CF-Cache-Status: HIT` confirms the response was served from Cloudflare's edge cache without hitting the origin."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which header is used by Fastly and Akamai for upstream reverse-proxy cache instructions and stripped before reaching the browser?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Surrogate-Control"
+      },
+      {
+       "id": "b",
+       "text": "Access-Control-Allow-Origin"
+      },
+      {
+       "id": "c",
+       "text": "Strict-Transport-Security"
+      },
+      {
+       "id": "d",
+       "text": "X-Content-Type-Options"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`Surrogate-Control` directs upstream reverse proxies/CDNs and is stripped before forwarding the response to end-user browsers."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "Running `Purge All Cache` on a 300-PoP CDN without Origin Shielding during peak traffic can trigger a self-inflicted DDoS against your origin database.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "All 300 PoPs simultaneously miss cache and query the origin at once, exhausting database connection pools."
+    }
+   ]
+  },
+  "backend-rr-content-negotiation-compression": {
+   "title": "Content Negotiation and Compression",
+   "topic": "backend",
+   "difficulty": "beginner",
+   "module": "backend/01-request-response-fundamentals/08-content-negotiation-and-compression/README.md",
+   "description": "Accept* headers, quality factors, Brotli/Zstd/Gzip trade-offs, Vary cache keys, and BREACH mitigation.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which pair of headers negotiates the response MIME media format without changing the URL?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Accept-Encoding and Content-Encoding"
+      },
+      {
+       "id": "b",
+       "text": "Accept and Content-Type"
+      },
+      {
+       "id": "c",
+       "text": "Accept-Language and Content-Language"
+      },
+      {
+       "id": "d",
+       "text": "Vary and ETag"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The client sends Accept (e.g., application/json, text/csv;q=0.5) and the server replies with the chosen Content-Type."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What status code should a server return when it cannot produce any representation matching the client's Accept header?",
+     "options": [
+      {
+       "id": "a",
+       "text": "400 Bad Request"
+      },
+      {
+       "id": "b",
+       "text": "406 Not Acceptable"
+      },
+      {
+       "id": "c",
+       "text": "415 Unsupported Media Type"
+      },
+      {
+       "id": "d",
+       "text": "422 Unprocessable Entity"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "406 Not Acceptable means the server cannot satisfy the client's Accept/Accept-Language constraints (whereas 415 is for an unsupported request body Content-Type)."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In Accept: application/json;q=1.0, text/csv;q=0.8, application/xml;q=0.0, what does q=0.0 mean for application/xml?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Highest priority"
+      },
+      {
+       "id": "b",
+       "text": "Default preference"
+      },
+      {
+       "id": "c",
+       "text": "Explicitly forbidden"
+      },
+      {
+       "id": "d",
+       "text": "Only accepted when compressed"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A quality value of q=0.0 explicitly forbids that representation."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why does enabling Gzip on a 21-byte JSON response {\"status\":\"ok\"} often increase the wire size to ~45 bytes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "HTTP/2 pads all compressed frames to 64 bytes"
+      },
+      {
+       "id": "b",
+       "text": "Gzip adds a 10-byte header and 8-byte CRC32/length footer, and DEFLATE cannot find repeated patterns in tiny strings"
+      },
+      {
+       "id": "c",
+       "text": "Gzip base64-encodes small JSON strings"
+      },
+      {
+       "id": "d",
+       "text": "TLS expands Gzip headers by 24 bytes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Gzip framing overhead outweighs any compression gain on tiny payloads, which is why proxies set gzip_min_length 1024."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What happens when an Nginx proxy is configured with gzip_types *; and serves 4 MB JPEG images?",
+     "options": [
+      {
+       "id": "a",
+       "text": "JPEG size drops by 80%"
+      },
+      {
+       "id": "b",
+       "text": "CPU spikes to 100% compressing already-compressed binary data, often increasing file size"
+      },
+      {
+       "id": "c",
+       "text": "Browsers refuse to decode Content-Encoding: gzip on images"
+      },
+      {
+       "id": "d",
+       "text": "Nginx automatically skips binary MIME types"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "JPEG, PNG, MP4, and Zip are already entropy-compressed; re-compressing them wastes CPU and can inflate size."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which compression algorithm is best suited for pre-compressing static JS/CSS assets at build time for maximum ratio?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Brotli (br)"
+      },
+      {
+       "id": "b",
+       "text": "Deflate"
+      },
+      {
+       "id": "c",
+       "text": "Identity"
+      },
+      {
+       "id": "d",
+       "text": "Base64"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Brotli (br) achieves the highest compression ratio (~85-92% on text) and works great when pre-compressed at build time."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which compression algorithm offers ultra-fast compression speed with high ratios, making it ideal for internal microservice traffic?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deflate"
+      },
+      {
+       "id": "b",
+       "text": "Zstandard (zstd)"
+      },
+      {
+       "id": "c",
+       "text": "Brotli level 11"
+      },
+      {
+       "id": "d",
+       "text": "LZMA"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Zstandard (zstd) delivers ~84-90% compression on JSON at much higher throughput than Brotli or Gzip."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "A multi-lingual site uses Accept-Language behind a CDN, and users in London start seeing Spanish pages. Which response header is missing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cache-Control: immutable"
+      },
+      {
+       "id": "b",
+       "text": "Vary: Accept-Language"
+      },
+      {
+       "id": "c",
+       "text": "Content-Disposition: inline"
+      },
+      {
+       "id": "d",
+       "text": "Transfer-Encoding: chunked"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Vary: Accept-Language tells the CDN to partition its cache key by the Accept-Language request header."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "Content-Encoding: gzip and Transfer-Encoding: chunked are mutually exclusive and cannot appear on the same HTTP/1.1 response.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Content-Encoding is an end-to-end representation property, while Transfer-Encoding: chunked is hop-by-hop framing; a gzipped body can be streamed in chunks."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does the BREACH attack exploit to recover secrets over HTTPS?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Weak RSA 1024-bit keys"
+      },
+      {
+       "id": "b",
+       "text": "Changes in compressed response length when attacker-controlled input matches secret tokens in the same response"
+      },
+      {
+       "id": "c",
+       "text": "Missing HSTS headers on HTTP/1.1"
+      },
+      {
+       "id": "d",
+       "text": "Unencrypted DNS queries"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "DEFLATE shrinks output when reflected probe text matches a secret (e.g., CSRF token) in the same compressed HTTPS body, leaking characters via ciphertext length."
+    },
+    {
+     "id": "q11",
+     "type": "multiple",
+     "text": "Which mitigations defend against the BREACH attack? Select all that apply.",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mask CSRF tokens with per-request random nonces"
+      },
+      {
+       "id": "b",
+       "text": "Disable HTTP compression on dynamic HTML pages containing secrets and user-reflected input"
+      },
+      {
+       "id": "c",
+       "text": "Separate secrets from user-reflected input"
+      },
+      {
+       "id": "d",
+       "text": "Switch from Gzip to Deflate"
+      }
+     ],
+     "answer": [
+      "a",
+      "b",
+      "c"
+     ],
+     "explanation": "Deflate uses the same LZ77/Huffman mechanism as Gzip and is equally vulnerable. Masking secrets, separating reflected input, or disabling compression on those pages mitigates BREACH."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which Accept-Encoding value tells a server the client wants uncompressed raw bytes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "raw"
+      },
+      {
+       "id": "b",
+       "text": "identity"
+      },
+      {
+       "id": "c",
+       "text": "plain"
+      },
+      {
+       "id": "d",
+       "text": "none"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Accept-Encoding: identity indicates no content-coding transformation (uncompressed)."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is deflate generally avoided in favor of gzip in HTTP?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Deflate only works on XML"
+      },
+      {
+       "id": "b",
+       "text": "Historical zlib header vs. raw deflate stream discrepancies caused interoperability bugs"
+      },
+      {
+       "id": "c",
+       "text": "Deflate requires HTTP/3"
+      },
+      {
+       "id": "d",
+       "text": "Deflate does not support UTF-8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Some implementations sent raw DEFLATE while others wrapped it in zlib headers, making deflate unreliable compared to gzip."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In Express/FastAPI compression middleware, what is a sensible minimum payload threshold before compressing?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0 bytes"
+      },
+      {
+       "id": "b",
+       "text": "64 bytes"
+      },
+      {
+       "id": "c",
+       "text": "1024 bytes (1 KB)"
+      },
+      {
+       "id": "d",
+       "text": "10 MB"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "~1 KB (1024 bytes) avoids inflating tiny responses with Gzip/Brotli header overhead and CPU cost."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "Using Vary: Accept-Encoding allows a CDN to cache separate compressed (br/gzip) and uncompressed copies of the same URL.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Vary: Accept-Encoding instructs shared caches to include the Accept-Encoding header value in the cache key."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which MIME type SHOULD be compressed by Nginx/CDNs because it is text-based rather than binary?",
+     "options": [
+      {
+       "id": "a",
+       "text": "image/jpeg"
+      },
+      {
+       "id": "b",
+       "text": "video/mp4"
+      },
+      {
+       "id": "c",
+       "text": "image/svg+xml"
+      },
+      {
+       "id": "d",
+       "text": "application/zip"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "SVG is XML text and compresses dramatically with Gzip/Brotli, whereas JPEG, MP4, and Zip are already compressed binary formats."
+    }
+   ]
+  },
+  "backend-rr-cors-and-preflight": {
+   "title": "CORS and Preflight Requests",
+   "topic": "backend",
+   "difficulty": "beginner",
+   "module": "backend/01-request-response-fundamentals/04-cors-and-preflight-requests/README.md",
+   "description": "Same-Origin Policy, Origin tuple (scheme, host, port), simple vs preflighted OPTIONS requests, credentialed CORS allowlists, Max-Age, and Vary: Origin.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which three components strictly define an HTTP Origin?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Scheme, Hostname, and Port"
+      },
+      {
+       "id": "b",
+       "text": "Hostname, Path, and Query String"
+      },
+      {
+       "id": "c",
+       "text": "IP Address, Method, and Cookie"
+      },
+      {
+       "id": "d",
+       "text": "Scheme, Path, and Authorization Header"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An Origin is the tuple `(scheme, host, port)`. Differing paths do not change the origin, but differing ports, schemes, or subdomains do."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A React app at `http://localhost:3000` calls `http://localhost:8080/api/users`. Is this request cross-origin?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No, because both use localhost"
+      },
+      {
+       "id": "b",
+       "text": "Yes, because the port numbers differ (3000 vs 8080)"
+      },
+      {
+       "id": "c",
+       "text": "No, because localhost is exempt from SOP"
+      },
+      {
+       "id": "d",
+       "text": "Only if HTTPS is used"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Because the port is part of the Origin tuple, `:3000` and `:8080` are different origins and require CORS."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Who enforces CORS policies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The backend database"
+      },
+      {
+       "id": "b",
+       "text": "The web browser's Same-Origin Policy engine"
+      },
+      {
+       "id": "c",
+       "text": "The DNS resolver"
+      },
+      {
+       "id": "d",
+       "text": "curl and Postman"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "CORS is enforced by web browsers to protect user sessions; non-browser tools like `curl`, Postman, and native mobile apps ignore CORS."
+    },
+    {
+     "id": "q4",
+     "type": "truefalse",
+     "text": "Because CORS blocks untrusted websites in the browser, configuring strict CORS headers eliminates the need for authentication or authorization checks on your backend.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Attackers can bypass browsers entirely using `curl` or scripts without sending `Origin`; CORS protects browser users, not your backend API."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which of the following causes a browser to send an automatic `OPTIONS` preflight request before the real request?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A simple `GET` request with no custom headers"
+      },
+      {
+       "id": "b",
+       "text": "Sending `Content-Type: application/json`, `Authorization`, or `PUT`/`DELETE`"
+      },
+      {
+       "id": "c",
+       "text": "A `POST` with `Content-Type: text/plain` and no custom headers"
+      },
+      {
+       "id": "d",
+       "text": "Same-origin `GET` requests"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`application/json`, `Authorization`, custom `X-*` headers, and methods like `PUT`/`DELETE` are not CORS-safelisted and trigger an `OPTIONS` preflight."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which two request headers does the browser automatically send inside a CORS preflight `OPTIONS` request?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Host and User-Agent only"
+      },
+      {
+       "id": "b",
+       "text": "Access-Control-Request-Method and Access-Control-Request-Headers"
+      },
+      {
+       "id": "c",
+       "text": "Access-Control-Allow-Origin and Vary"
+      },
+      {
+       "id": "d",
+       "text": "Content-Length and ETag"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The browser asks permission for the upcoming method and custom headers using `Access-Control-Request-Method` and `Access-Control-Request-Headers`."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What happens when an API returns `Access-Control-Allow-Origin: *` together with `Access-Control-Allow-Credentials: true`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Any website can read credentialed responses"
+      },
+      {
+       "id": "b",
+       "text": "The browser blocks the response with a CORS error because wildcard `*` is forbidden with credentials"
+      },
+      {
+       "id": "c",
+       "text": "The browser strips cookies and succeeds"
+      },
+      {
+       "id": "d",
+       "text": "The server returns 403 Forbidden"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The CORS spec forbids `Access-Control-Allow-Origin: *` when `Access-Control-Allow-Credentials: true`; the server must return an explicit allowlisted origin."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why is blindly reflecting `req.headers['origin']` into `Access-Control-Allow-Origin` alongside `Allow-Credentials: true` a critical security vulnerability?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It breaks preflight caching"
+      },
+      {
+       "id": "b",
+       "text": "Any malicious website visited by a logged-in user can read their authenticated API data cross-origin"
+      },
+      {
+       "id": "c",
+       "text": "It disables HTTPS"
+      },
+      {
+       "id": "d",
+       "text": "It causes DNS cache poisoning"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Blindly echoing any `Origin` grants every site on the internet credentialed read access to your API; you must validate `Origin` against an explicit allowlist."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which response header prevents a browser from repeating the `OPTIONS` preflight round trip before every single `POST` request?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Access-Control-Max-Age: 86400"
+      },
+      {
+       "id": "b",
+       "text": "Access-Control-Expose-Headers: *"
+      },
+      {
+       "id": "c",
+       "text": "Content-Length: 0"
+      },
+      {
+       "id": "d",
+       "text": "X-Frame-Options: DENY"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`Access-Control-Max-Age` tells the browser how many seconds it may cache the preflight approval."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why must your server include `Vary: Origin` when dynamically returning an allowlisted `Access-Control-Allow-Origin` header?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So CDNs and shared caches key cached responses by `Origin` instead of serving Origin A's header to Origin B"
+      },
+      {
+       "id": "b",
+       "text": "To tell the browser to skip preflight checks"
+      },
+      {
+       "id": "c",
+       "text": "To allow wildcard `*` with credentials"
+      },
+      {
+       "id": "d",
+       "text": "To encrypt the Origin header"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Without `Vary: Origin`, a CDN can cache a response with `ACAO: https://app.example.com` and serve it to `https://admin.example.com`, causing a CORS failure."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Your API returns `X-Total-Count: 42` in its response, but browser `fetch()` JavaScript sees `response.headers.get('X-Total-Count')` as `null`. Which header fixes this?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Access-Control-Allow-Headers: X-Total-Count"
+      },
+      {
+       "id": "b",
+       "text": "Access-Control-Expose-Headers: X-Total-Count"
+      },
+      {
+       "id": "c",
+       "text": "Access-Control-Request-Headers: X-Total-Count"
+      },
+      {
+       "id": "d",
+       "text": "Access-Control-Max-Age: 3600"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`Access-Control-Expose-Headers` whitelists non-safelisted *response* headers so browser JavaScript can read them; `Allow-Headers` is for *request* headers."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "A frontend team adds `X-Correlation-ID` to every `fetch()` call, and suddenly all `POST` requests fail with a CORS error while simple `GET`s still work. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "X-Correlation-ID is a non-safelisted header that triggers a preflight, and the server's `Access-Control-Allow-Headers` does not list it"
+      },
+      {
+       "id": "b",
+       "text": "GET requests ignore the Origin header"
+      },
+      {
+       "id": "c",
+       "text": "Browsers forbid UUIDs in HTTP headers"
+      },
+      {
+       "id": "d",
+       "text": "POST requests cannot carry headers in HTTP/2"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Adding a custom request header turns requests into preflighted requests; the server must include `X-Correlation-ID` in `Access-Control-Allow-Headers`."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What HTTP status code is conventionally returned for a successful CORS preflight `OPTIONS` response?",
+     "options": [
+      {
+       "id": "a",
+       "text": "204 No Content (or 200 OK)"
+      },
+      {
+       "id": "b",
+       "text": "302 Found"
+      },
+      {
+       "id": "c",
+       "text": "405 Method Not Allowed"
+      },
+      {
+       "id": "d",
+       "text": "502 Bad Gateway"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Preflight `OPTIONS` responses carry no body and conventionally return `204 No Content` (or `200 OK`)."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "Native iOS (Swift) and Android (Kotlin) apps require their bundle IDs to be added to `Access-Control-Allow-Origin` before they can call your backend API.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Native mobile apps do not run inside a browser DOM sandbox and do not enforce CORS."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "In `fetch('https://api.example.com/me', { credentials: 'include' })`, what does `credentials: 'include'` do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Tells the browser to send cookies / HTTP auth cross-origin and require `Access-Control-Allow-Credentials: true` on the response"
+      },
+      {
+       "id": "b",
+       "text": "Disables preflight OPTIONS requests"
+      },
+      {
+       "id": "c",
+       "text": "Forces `Access-Control-Allow-Origin: *`"
+      },
+      {
+       "id": "d",
+       "text": "Skips TLS certificate verification"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`credentials: 'include'` attaches cross-origin cookies/auth and instructs the browser to reject the response unless `Access-Control-Allow-Credentials: true` and an explicit `ACAO` are present."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which pair of URLs is Same-Origin?",
+     "options": [
+      {
+       "id": "a",
+       "text": "https://example.com/a and https://example.com/b"
+      },
+      {
+       "id": "b",
+       "text": "http://example.com and https://example.com"
+      },
+      {
+       "id": "c",
+       "text": "https://app.example.com and https://api.example.com"
+      },
+      {
+       "id": "d",
+       "text": "https://example.com:443 and https://example.com:8443"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`https://example.com/a` and `https://example.com/b` share the exact same scheme (`https`), host (`example.com`), and port (`443`)."
+    }
+   ]
+  },
+  "backend-rr-http-headers-deep-dive": {
+   "title": "HTTP Headers Deep Dive",
+   "topic": "backend",
+   "difficulty": "beginner",
+   "module": "backend/01-request-response-fundamentals/02-http-headers-deep-dive/README.md",
+   "description": "The 5 functional header categories, Accept/Content negotiation pairs, defense-in-depth security headers, Referer leaks, and case-insensitivity.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which are the 5 functional categories of HTTP headers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "TCP, TLS, DNS, Proxy, and Application"
+      },
+      {
+       "id": "b",
+       "text": "General, Request, Response, Representation, and Security"
+      },
+      {
+       "id": "c",
+       "text": "GET, POST, PUT, PATCH, and DELETE"
+      },
+      {
+       "id": "d",
+       "text": "JSON, XML, Protobuf, HTML, and Binary"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Grouping headers into General, Request, Response, Representation, and Security tells you immediately who sets a header and what it controls."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which category do `Content-Type`, `Content-Length`, and `Content-Encoding` belong to?",
+     "options": [
+      {
+       "id": "a",
+       "text": "General headers"
+      },
+      {
+       "id": "b",
+       "text": "Request headers"
+      },
+      {
+       "id": "c",
+       "text": "Representation headers"
+      },
+      {
+       "id": "d",
+       "text": "Security headers"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Representation headers describe the metadata of the payload body (its media type, byte length, and compression encoding)."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A client sends `Accept-Encoding: br, gzip`. Which header does the server return to indicate the payload was compressed with Brotli?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Content-Type: br"
+      },
+      {
+       "id": "b",
+       "text": "Content-Encoding: br"
+      },
+      {
+       "id": "c",
+       "text": "Accept: br"
+      },
+      {
+       "id": "d",
+       "text": "Transfer-Encoding: br"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`Accept-Encoding` (Request) pairs with `Content-Encoding` (Representation) to negotiate payload compression."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which security header prevents browsers from MIME-sniffing an uploaded `.jpg` file containing `<script>` tags and executing it as JavaScript?",
+     "options": [
+      {
+       "id": "a",
+       "text": "X-Frame-Options: DENY"
+      },
+      {
+       "id": "b",
+       "text": "X-Content-Type-Options: nosniff"
+      },
+      {
+       "id": "c",
+       "text": "Strict-Transport-Security: max-age=31536000"
+      },
+      {
+       "id": "d",
+       "text": "Referrer-Policy: no-referrer"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`X-Content-Type-Options: nosniff` instructs the browser to strictly respect the declared `Content-Type` rather than guessing from file bytes."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which header prevents your web app from being embedded inside a malicious `<iframe>` for clickjacking attacks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "X-Frame-Options: DENY (or CSP frame-ancestors 'none')"
+      },
+      {
+       "id": "b",
+       "text": "X-Content-Type-Options: nosniff"
+      },
+      {
+       "id": "c",
+       "text": "Cache-Control: no-store"
+      },
+      {
+       "id": "d",
+       "text": "WWW-Authenticate: Bearer"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`X-Frame-Options: DENY` and CSP `frame-ancestors 'none'` forbid framing your pages, blocking UI redressing/clickjacking."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What attack does `Strict-Transport-Security: max-age=31536000; includeSubDomains` (HSTS) prevent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "SQL injection"
+      },
+      {
+       "id": "b",
+       "text": "SSL stripping / protocol downgrade to plain HTTP"
+      },
+      {
+       "id": "c",
+       "text": "Buffer overflow"
+      },
+      {
+       "id": "d",
+       "text": "CL.TE request smuggling"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "HSTS forces browsers to automatically upgrade all requests to HTTPS for the specified duration, preventing downgrade attacks."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "A SaaS app sends invite links like `/join?invite_token=secret123` and loads a third-party analytics script. Without `Referrer-Policy`, how does the token leak?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The analytics script reads the server's environment variables"
+      },
+      {
+       "id": "b",
+       "text": "The browser sends the full URL including `?invite_token=secret123` in the `Referer` header to the third-party domain"
+      },
+      {
+       "id": "c",
+       "text": "DNS broadcasts query strings publicly"
+      },
+      {
+       "id": "d",
+       "text": "TLS strips the path and only sends the query string"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without a restrictive `Referrer-Policy` (like `strict-origin-when-cross-origin`), browsers can include query parameters in `Referer` headers sent to external origins."
+    },
+    {
+     "id": "q8",
+     "type": "truefalse",
+     "text": "According to RFC 9110, HTTP header field names are case-sensitive, so `Content-Type` and `content-type` are treated as different headers.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "HTTP header field names are strictly case-insensitive, and HTTP/2 and HTTP/3 require all header names to be lowercased on the wire."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which `Cache-Control` setting should you apply to an authenticated `/api/account` response containing user PII?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cache-Control: public, max-age=3600"
+      },
+      {
+       "id": "b",
+       "text": "Cache-Control: private, no-store"
+      },
+      {
+       "id": "c",
+       "text": "Cache-Control: s-maxage=86400"
+      },
+      {
+       "id": "d",
+       "text": "Omit Cache-Control completely"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`private, no-store` prevents shared CDNs and proxies from caching one user's PII and serving it to another user."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Your microservice receives `429 Too Many Requests` from an external API. Which response header tells your retry logic how long to wait?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Retry-After"
+      },
+      {
+       "id": "b",
+       "text": "Location"
+      },
+      {
+       "id": "c",
+       "text": "Content-Length"
+      },
+      {
+       "id": "d",
+       "text": "X-Frame-Options"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`Retry-After` specifies either a delay in seconds or an HTTP timestamp indicating when the client may retry."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "When an API returns `401 Unauthorized` for a missing or invalid Bearer token, which response header indicates the expected authentication scheme?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Authorization"
+      },
+      {
+       "id": "b",
+       "text": "WWW-Authenticate"
+      },
+      {
+       "id": "c",
+       "text": "Set-Cookie"
+      },
+      {
+       "id": "d",
+       "text": "Host"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`WWW-Authenticate` (e.g., `Bearer error=\"invalid_token\"`) is the standard Response header paired with `401 Unauthorized`."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What happens if an API returns `Access-Control-Allow-Origin: *` alongside `Access-Control-Allow-Credentials: true`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "All domains can send cookies seamlessly"
+      },
+      {
+       "id": "b",
+       "text": "Browsers reject the response with a CORS error"
+      },
+      {
+       "id": "c",
+       "text": "The browser strips the response body and returns 204"
+      },
+      {
+       "id": "d",
+       "text": "The server upgrades to HTTP/3"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The CORS specification forbids wildcard `*` when credentials are allowed; the server must echo an explicit allowlisted origin and `Vary: Origin`."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why should a server return `Vary: Accept-Encoding` when it compresses responses with `gzip` or `br`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To tell shared caches to store separate cached versions per encoding so uncompressed clients don't receive raw compressed bytes"
+      },
+      {
+       "id": "b",
+       "text": "To disable TLS encryption"
+      },
+      {
+       "id": "c",
+       "text": "To force the browser to retry with POST"
+      },
+      {
+       "id": "d",
+       "text": "To hide the Server header"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`Vary: Accept-Encoding` instructs CDNs/proxies to include `Accept-Encoding` in the cache key."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which `Content-Security-Policy` directive restricts scripts, styles, and other resources to load only from the same origin by default?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Content-Security-Policy: default-src 'self'"
+      },
+      {
+       "id": "b",
+       "text": "Content-Security-Policy: allow-all *"
+      },
+      {
+       "id": "c",
+       "text": "X-Content-Type-Options: self"
+      },
+      {
+       "id": "d",
+       "text": "Referrer-Policy: self"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`default-src 'self'` provides a baseline XSS defense by blocking inline scripts and untrusted third-party script origins."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "In `curl`, running `curl -s -D - -o /dev/null https://api.github.com/` prints only the response status line and headers without the body.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "`-D -` writes response headers to stdout and `-o /dev/null` discards the body."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which header pair correctly matches client format preference with server payload format declaration?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Accept -> Content-Type"
+      },
+      {
+       "id": "b",
+       "text": "Host -> Server"
+      },
+      {
+       "id": "c",
+       "text": "User-Agent -> Location"
+      },
+      {
+       "id": "d",
+       "text": "Authorization -> Date"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The client sends `Accept: application/json` and the server declares the chosen format in `Content-Type: application/json`."
+    }
+   ]
+  },
+  "backend-rr-http-protocol-basics": {
+   "title": "HTTP Protocol Basics",
+   "topic": "backend",
+   "difficulty": "beginner",
+   "module": "backend/01-request-response-fundamentals/01-http-protocol-basics/README.md",
+   "description": "HTTP/1.1 wire framing, CRLF delimiters, Content-Length vs Transfer-Encoding: chunked, Host header virtual hosting, and CL.TE request smuggling.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What exact byte sequence terminates the HTTP/1.1 header block and signals that the body (if any) begins next?",
+     "options": [
+      {
+       "id": "a",
+       "text": "\\n\\n (two line feeds)"
+      },
+      {
+       "id": "b",
+       "text": "\\r\\n\\r\\n (two CRLF sequences)"
+      },
+      {
+       "id": "c",
+       "text": "---END-HEADERS---"
+      },
+      {
+       "id": "d",
+       "text": "\\0\\0 (two null bytes)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "RFC 9112 requires CRLF (`\\r\\n`) line endings and a blank line (`\\r\\n\\r\\n`) to separate headers from the message body."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What are the four parts of an HTTP/1.1 message in order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Headers -> Start Line -> Body -> Blank Line"
+      },
+      {
+       "id": "b",
+       "text": "Start Line -> Headers -> Blank CRLF Line -> Optional Body"
+      },
+      {
+       "id": "c",
+       "text": "Blank Line -> Start Line -> Body -> Headers"
+      },
+      {
+       "id": "d",
+       "text": "Start Line -> Body -> Headers -> Blank Line"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every HTTP/1.1 request and response starts with a start line, followed by header lines, a mandatory empty CRLF line, and an optional body."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What happens if a client sends an HTTP/1.1 request over a raw TCP socket but forgets the trailing blank CRLF line?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The server immediately returns 200 OK"
+      },
+      {
+       "id": "b",
+       "text": "The server keeps the socket open waiting for more headers until it times out (e.g., 408 Request Timeout)"
+      },
+      {
+       "id": "c",
+       "text": "TCP automatically appends \\r\\n\\r\\n"
+      },
+      {
+       "id": "d",
+       "text": "The server upgrades the connection to HTTP/2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without `\\r\\n\\r\\n`, the HTTP parser cannot know the header block is finished and blocks waiting for more bytes."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A client sends `Content-Length: 50` with a 28-byte JSON body `{\"event\": \"payment_success\"}`. What does the server do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Parses the JSON immediately and ignores the extra 22"
+      },
+      {
+       "id": "b",
+       "text": "Holds the TCP socket open waiting for the remaining 22 bytes until timeout"
+      },
+      {
+       "id": "c",
+       "text": "Pads the JSON with 22 spaces"
+      },
+      {
+       "id": "d",
+       "text": "Switches to Transfer-Encoding: chunked automatically"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`Content-Length: 50` instructs the server to read 50 bytes after `\\r\\n\\r\\n`; receiving only 28 causes it to wait for the remaining 22 bytes."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How should you calculate `Content-Length` for a UTF-8 JSON string containing emojis or accented characters?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use string character length (e.g., Python `len(s)`)"
+      },
+      {
+       "id": "b",
+       "text": "Count UTF-8 encoded bytes (e.g., `len(s.encode('utf-8'))` or `Buffer.byteLength(s)`)"
+      },
+      {
+       "id": "c",
+       "text": "Multiply character count by 2"
+      },
+      {
+       "id": "d",
+       "text": "Omit Content-Length whenever non-ASCII characters appear"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Multi-byte UTF-8 characters take 2–4 bytes each, while `Content-Length` strictly measures octets (bytes)."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "When is `Transfer-Encoding: chunked` preferred over `Content-Length`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For tiny 20-byte health-check responses"
+      },
+      {
+       "id": "b",
+       "text": "When streaming responses whose total size is unknown upfront without buffering everything in RAM"
+      },
+      {
+       "id": "c",
+       "text": "Whenever sending HTTP/2 requests"
+      },
+      {
+       "id": "d",
+       "text": "To bypass TLS encryption"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Chunked transfer encoding writes incremental hex-sized chunks ending with `0\\r\\n\\r\\n`, ideal for streaming exports or generated output."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In `Transfer-Encoding: chunked`, what marks the end of the chunked body?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A chunk with size `0` followed by `\\r\\n\\r\\n`"
+      },
+      {
+       "id": "b",
+       "text": "A chunk with size `-1`"
+      },
+      {
+       "id": "c",
+       "text": "Closing the TCP connection without a marker"
+      },
+      {
+       "id": "d",
+       "text": "The string `EOF`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A zero-length chunk (`0\\r\\n\\r\\n`) terminates a chunked HTTP/1.1 body so the Keep-Alive socket can be reused."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "According to RFC 9112, what should a server do if an incoming HTTP/1.1 request contains BOTH `Content-Length` and `Transfer-Encoding: chunked`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Prefer Content-Length and forward both"
+      },
+      {
+       "id": "b",
+       "text": "Prefer Transfer-Encoding and strip Content-Length"
+      },
+      {
+       "id": "c",
+       "text": "Reject the request with `400 Bad Request` to prevent request smuggling"
+      },
+      {
+       "id": "d",
+       "text": "Return `200 OK` with an empty body"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Sending both CL and TE creates boundary ambiguity between proxies and backends (CL.TE / TE.CL smuggling); RFC 9112 requires rejecting it with `400`."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the root cause of CL.TE HTTP Request Smuggling?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The front-end proxy uses `Content-Length` while the back-end server uses `Transfer-Encoding` on a shared persistent connection"
+      },
+      {
+       "id": "b",
+       "text": "The client uses HTTPS instead of HTTP"
+      },
+      {
+       "id": "c",
+       "text": "DNS TTL is set too low"
+      },
+      {
+       "id": "d",
+       "text": "The server sends `Connection: close` on every response"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "When proxy and backend disagree on message boundaries, leftover bytes from the attacker's request remain in the backend socket buffer and get prepended to the next victim's request."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why does HTTP/1.1 require the `Host` header on every request?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To encrypt the request body"
+      },
+      {
+       "id": "b",
+       "text": "To support virtual hosting, where one IP address serves many domain names"
+      },
+      {
+       "id": "c",
+       "text": "To specify the client's OS and browser version"
+      },
+      {
+       "id": "d",
+       "text": "To replace the TCP port number"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Since the HTTP start line only includes the path (`GET /users`), `Host` tells a shared IP/proxy which domain should handle the request."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "HTTP/2 and HTTP/3 eliminate text-boundary CL.TE request smuggling on internal proxy-to-origin links because they use binary length-prefixed frames.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "HTTP/2 and HTTP/3 frame messages using explicit binary frame lengths and `END_STREAM` flags rather than CRLF text parsing."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which `curl` command forces HTTP/1.1 and prints the raw `>` request and `<` response headers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "curl --http1.1 -v http://example.com/"
+      },
+      {
+       "id": "b",
+       "text": "curl -s -o /dev/null http://example.com/"
+      },
+      {
+       "id": "c",
+       "text": "curl --silent http://example.com/"
+      },
+      {
+       "id": "d",
+       "text": "curl -I --http3 http://example.com/"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`--http1.1` selects HTTP/1.1 and `-v` (verbose) prints the outgoing request (`>`) and incoming response (`<`) lines."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which component appears in an HTTP/1.1 response start line (`HTTP/1.1 201 Created`) that does NOT appear in a request start line?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The HTTP version"
+      },
+      {
+       "id": "b",
+       "text": "The status code and reason phrase"
+      },
+      {
+       "id": "c",
+       "text": "The request method"
+      },
+      {
+       "id": "d",
+       "text": "The request target path"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A request start line has `Method + Path + Version`, while a response start line has `Version + Status Code + Reason Phrase`."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why is relying on TCP `EOF` (`Connection: close`) risky for framing HTTP responses?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It prevents Keep-Alive socket reuse and makes a mid-stream network drop look like a complete response"
+      },
+      {
+       "id": "b",
+       "text": "It forces every response to use JSON"
+      },
+      {
+       "id": "c",
+       "text": "It is forbidden in HTTP/1.1"
+      },
+      {
+       "id": "d",
+       "text": "It doubles the DNS TTL"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "EOF framing destroys the TCP connection after one response and cannot distinguish a clean end-of-body from an abrupt network drop."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "Because TCP delivers data as an unstructured byte stream, a single `socket.recv(4096)` call is guaranteed to return an entire HTTP request.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "TCP can split a request across multiple packets or coalesce multiple requests into one read; parsers must loop and buffer up to `\\r\\n\\r\\n` and `Content-Length`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why do HTTP/1.1 parsers typically decode header blocks using `latin-1` / ASCII rather than strict UTF-8?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because HTTP header names and status lines are defined as ASCII/ISO-8859-1 octets on the wire"
+      },
+      {
+       "id": "b",
+       "text": "Because UTF-8 does not support numbers"
+      },
+      {
+       "id": "c",
+       "text": "Because JSON bodies cannot use UTF-8"
+      },
+      {
+       "id": "d",
+       "text": "Because CRLF does not exist in UTF-8"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "RFC 9112 specifies HTTP/1.1 header syntax in ASCII/ISO-8859-1 (`latin-1`), while bodies (such as JSON) use UTF-8."
+    }
+   ]
+  },
+  "backend-rr-http-responses-and-status-codes": {
+   "title": "HTTP Responses and Status Codes",
+   "topic": "backend",
+   "difficulty": "beginner",
+   "module": "backend/01-request-response-fundamentals/05-http-responses-and-status-codes/README.md",
+   "description": "Status code semantics (2xx–5xx), redirect method preservation, RFC 9457 Problem Details, and proxy failure diagnostics.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why is returning 200 OK with {\"ok\": false, \"error\": \"DB_DOWN\"} dangerous in production?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Browsers refuse to parse JSON when status is 200"
+      },
+      {
+       "id": "b",
+       "text": "Circuit breakers and 5xx alerts treat 200 OK as healthy and keep routing traffic into a failing service"
+      },
+      {
+       "id": "c",
+       "text": "HTTP/2 forbids JSON bodies on 200 OK responses"
+      },
+      {
+       "id": "d",
+       "text": "TCP closes the socket before the body is delivered"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Load balancers, CDNs, and observability alerts key off the 3-digit status code. Masking errors in 200 OK blinds alerts and prevents circuit breakers from tripping."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A user sends a valid, unexpired JWT, but their role lacks permission to access GET /admin/salaries. Which status code should the server return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "401 Unauthorized"
+      },
+      {
+       "id": "b",
+       "text": "403 Forbidden"
+      },
+      {
+       "id": "c",
+       "text": "404 Not Found"
+      },
+      {
+       "id": "d",
+       "text": "422 Unprocessable Entity"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "401 means unauthenticated (missing or invalid credentials). 403 means authenticated, but unauthorized for the requested resource."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A client sends valid JSON {\"email\": \"bad\", \"qty\": -1}, and your schema validator rejects the negative quantity. Which status code best fits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "400 Bad Request"
+      },
+      {
+       "id": "b",
+       "text": "409 Conflict"
+      },
+      {
+       "id": "c",
+       "text": "422 Unprocessable Entity"
+      },
+      {
+       "id": "d",
+       "text": "500 Internal Server Error"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "400 is for malformed syntax (e.g., broken JSON), whereas 422 indicates syntactically valid input that fails semantic or validation constraints."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which redirect status code permanently redirects a POST endpoint while guaranteeing the client preserves the POST method and request body?",
+     "options": [
+      {
+       "id": "a",
+       "text": "301 Moved Permanently"
+      },
+      {
+       "id": "b",
+       "text": "302 Found"
+      },
+      {
+       "id": "c",
+       "text": "307 Temporary Redirect"
+      },
+      {
+       "id": "d",
+       "text": "308 Permanent Redirect"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "308 is permanent and strictly forbids changing POST to GET (unlike 301/302). 307 preserves method/body temporarily."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In AWS ALB logs, what distinguishes a 502 Bad Gateway from a 504 Gateway Timeout?",
+     "options": [
+      {
+       "id": "a",
+       "text": "502 means client TLS failed; 504 means DNS failed"
+      },
+      {
+       "id": "b",
+       "text": "502 means the backend crashed/reset the connection or sent malformed HTTP; 504 means the backend did not respond before the idle timeout"
+      },
+      {
+       "id": "c",
+       "text": "502 is retriable; 504 must never be retried"
+      },
+      {
+       "id": "d",
+       "text": "502 comes from the browser; 504 comes from the database"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "502 indicates an abrupt TCP RST, crash (OOM/SIGSEGV), or invalid HTTP from upstream. 504 indicates the upstream hung past the proxy timeout."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which Content-Type is standardized by RFC 9457 (Problem Details for HTTP APIs)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "application/error+json"
+      },
+      {
+       "id": "b",
+       "text": "application/problem+json"
+      },
+      {
+       "id": "c",
+       "text": "application/vnd.api+json"
+      },
+      {
+       "id": "d",
+       "text": "text/plain"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "RFC 9457 defines application/problem+json with standard fields: type, title, status, detail, and instance."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "An SDK should automatically retry a 422 Unprocessable Entity response with exponential backoff.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "4xx errors indicate a client-side issue; retrying the exact same payload will fail identically every time."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which status code should POST /v1/orders return when it synchronously creates a new order resource?",
+     "options": [
+      {
+       "id": "a",
+       "text": "200 OK"
+      },
+      {
+       "id": "b",
+       "text": "201 Created (with a Location header)"
+      },
+      {
+       "id": "c",
+       "text": "204 No Content"
+      },
+      {
+       "id": "d",
+       "text": "304 Not Modified"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "201 Created signals that a new resource was persisted and pairs with a Location header pointing to the created resource."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "When a backend returns 503 Service Unavailable or 429 Too Many Requests, which header tells well-behaved clients how long to wait before retrying?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cache-Control"
+      },
+      {
+       "id": "b",
+       "text": "Retry-After"
+      },
+      {
+       "id": "c",
+       "text": "Allow"
+      },
+      {
+       "id": "d",
+       "text": "Location"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Retry-After specifies the delay in seconds (or an HTTP-date) before the client should issue a retry."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which header must accompany a 405 Method Not Allowed response according to HTTP semantics?",
+     "options": [
+      {
+       "id": "a",
+       "text": "WWW-Authenticate"
+      },
+      {
+       "id": "b",
+       "text": "Allow"
+      },
+      {
+       "id": "c",
+       "text": "ETag"
+      },
+      {
+       "id": "d",
+       "text": "Content-Disposition"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "405 Method Not Allowed should include an Allow header listing the supported HTTP methods for that target resource."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which status code is returned when a client sends a conditional GET with If-None-Match and the resource has not changed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "204 No Content"
+      },
+      {
+       "id": "b",
+       "text": "304 Not Modified"
+      },
+      {
+       "id": "c",
+       "text": "307 Temporary Redirect"
+      },
+      {
+       "id": "d",
+       "text": "412 Precondition Failed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "304 Not Modified tells the client its cached representation is still fresh and omits the response body."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "Browsers cache 301 Moved Permanently responses indefinitely by default, which can make rolling back an accidental 301 difficult.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "301 is cached aggressively by browsers unless explicit Cache-Control headers override it, often persisting until the user clears cache."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which status code should a DELETE /v1/items/42 endpoint return when deletion succeeds and no response body is needed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "201 Created"
+      },
+      {
+       "id": "b",
+       "text": "202 Accepted"
+      },
+      {
+       "id": "c",
+       "text": "204 No Content"
+      },
+      {
+       "id": "d",
+       "text": "304 Not Modified"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "204 No Content indicates the action succeeded and there is intentionally no message body."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which status code is appropriate when a client attempts an optimistic-locking update with a stale version number?",
+     "options": [
+      {
+       "id": "a",
+       "text": "400 Bad Request"
+      },
+      {
+       "id": "b",
+       "text": "404 Not Found"
+      },
+      {
+       "id": "c",
+       "text": "409 Conflict"
+      },
+      {
+       "id": "d",
+       "text": "502 Bad Gateway"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "409 Conflict signals that the request could not be completed due to a conflict with the current state of the target resource."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which curl command prints only the 3-digit HTTP status code without printing the response body?",
+     "options": [
+      {
+       "id": "a",
+       "text": "curl -v https://api.github.com/"
+      },
+      {
+       "id": "b",
+       "text": "curl -o /dev/null -s -w \"%{http_code}\\n\" https://api.github.com/"
+      },
+      {
+       "id": "c",
+       "text": "curl -I https://api.github.com/"
+      },
+      {
+       "id": "d",
+       "text": "curl -L https://api.github.com/"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "-o /dev/null discards the body, -s silences progress output, and -w \"%{http_code}\\n\" prints just the status code."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which header should accompany a 401 Unauthorized response to tell the client what authentication scheme is expected?",
+     "options": [
+      {
+       "id": "a",
+       "text": "WWW-Authenticate"
+      },
+      {
+       "id": "b",
+       "text": "Allow"
+      },
+      {
+       "id": "c",
+       "text": "Location"
+      },
+      {
+       "id": "d",
+       "text": "Vary"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "RFC 9110 requires 401 responses to include a WWW-Authenticate header specifying the challenge scheme (e.g., Bearer)."
+    }
+   ]
+  },
+  "backend-rr-routing-fundamentals": {
+   "title": "Routing Fundamentals",
+   "topic": "backend",
+   "difficulty": "beginner",
+   "module": "backend/01-request-response-fundamentals/10-routing-fundamentals/README.md",
+   "description": "URL anatomy, path vs. query parameters, route shadowing, Radix Tree (Prefix Trie) O(K) lookup, typed route constraints, and modular sub-routers.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What two request attributes form the primary lookup key for an HTTP API router?",
+     "options": [
+      {
+       "id": "a",
+       "text": "HTTP Method and URL Path"
+      },
+      {
+       "id": "b",
+       "text": "URL Fragment and User-Agent header"
+      },
+      {
+       "id": "c",
+       "text": "Client IP address and TLS cipher suite"
+      },
+      {
+       "id": "d",
+       "text": "Content-Length and Cookie header"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An API router deterministically maps the tuple (HTTP Method, URL Path) to a handler function."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A frontend calls fetch('https://api.example.com/checkout#payment-step'). What path does the backend router receive?",
+     "options": [
+      {
+       "id": "a",
+       "text": "/checkout"
+      },
+      {
+       "id": "b",
+       "text": "/checkout#payment-step"
+      },
+      {
+       "id": "c",
+       "text": "/checkout?fragment=payment-step"
+      },
+      {
+       "id": "d",
+       "text": "/payment-step"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "URL fragments (#...) are strictly client-side DOM identifiers. Browsers and HTTP clients strip them before sending the HTTP request over the wire."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In RESTful API design, which URL best represents fetching a specific invoice #10294?",
+     "options": [
+      {
+       "id": "a",
+       "text": "GET /invoices/10294"
+      },
+      {
+       "id": "b",
+       "text": "GET /invoices?id=10294"
+      },
+      {
+       "id": "c",
+       "text": "GET /invoices#10294"
+      },
+      {
+       "id": "d",
+       "text": "POST /getInvoiceById"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Path parameters designate canonical resource identity (/invoices/10294), whereas query parameters designate optional collection modifiers such as filtering or pagination."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In an order-dependent router like Express or FastAPI, you declare GET /users/{user_id} before GET /users/me. What happens when a client requests GET /users/me?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The dynamic {user_id} route shadows /users/me and receives 'me' as user_id"
+      },
+      {
+       "id": "b",
+       "text": "The router automatically promotes /users/me above /users/{user_id}"
+      },
+      {
+       "id": "c",
+       "text": "The server returns 301 Moved Permanently"
+      },
+      {
+       "id": "d",
+       "text": "Both handlers execute concurrently and merge their responses"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Order-dependent routers evaluate routes sequentially. Registering /{user_id} first captures 'me' as a path parameter, leaving /users/me unreachable."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is the time complexity of route resolution in a Radix Tree (Prefix Trie) router, where N is the number of routes and K is the URL path length?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(K), proportional only to the length of the incoming URL path"
+      },
+      {
+       "id": "b",
+       "text": "O(N), scanning every registered route sequentially"
+      },
+      {
+       "id": "c",
+       "text": "O(N^2), comparing every route pair"
+      },
+      {
+       "id": "d",
+       "text": "O(N log N) per incoming request"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Radix Trees merge shared path prefixes into tree nodes, resolving routes in O(K) time regardless of whether the service has 10 or 10,000 endpoints."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why does a linear regex array router degrade CPU at 10x scale when an application grows to 2,000+ endpoints?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every request must scan up to N regexes sequentially before reaching the handler"
+      },
+      {
+       "id": "b",
+       "text": "Regexes disable TCP keep-alive connections"
+      },
+      {
+       "id": "c",
+       "text": "Linear arrays force TLS 1.3 to re-handshake on every route"
+      },
+      {
+       "id": "d",
+       "text": "Linear routers strip all query parameters"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With O(N) linear scanning, thousands of routes mean thousands of regex evaluations per request, saturating CPU before business logic even runs."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In FastAPI, what status code is returned automatically when a route defines order_id: int and a client requests /v1/orders/invalid-string?",
+     "options": [
+      {
+       "id": "a",
+       "text": "422 Unprocessable Entity"
+      },
+      {
+       "id": "b",
+       "text": "200 OK with null"
+      },
+      {
+       "id": "c",
+       "text": "304 Not Modified"
+      },
+      {
+       "id": "d",
+       "text": "503 Service Unavailable"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Typed path parameter constraints validate the segment before handler execution, returning 422 Unprocessable Entity on type mismatch."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which route shape is designed to match multi-segment file paths such as /assets/css/theme/dark.css?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Catch-all wildcard (/assets/{filepath:path} or /static/{path...})"
+      },
+      {
+       "id": "b",
+       "text": "Literal static (/assets/css)"
+      },
+      {
+       "id": "c",
+       "text": "Single dynamic integer (/assets/{id:int})"
+      },
+      {
+       "id": "d",
+       "text": "URL fragment (/assets#dark.css)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Standard {param} segments match only a single slash-delimited segment; catch-all wildcards match across multiple slash-delimited segments."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In Go 1.22+ http.NewServeMux(), you register GET /reports/{name} first and GET /reports/annual second. What happens on GET /reports/annual?",
+     "options": [
+      {
+       "id": "a",
+       "text": "GET /reports/annual wins because literal static matches have higher specificity than wildcards"
+      },
+      {
+       "id": "b",
+       "text": "GET /reports/{name} wins because it was registered first"
+      },
+      {
+       "id": "c",
+       "text": "Go panics at runtime on every request"
+      },
+      {
+       "id": "d",
+       "text": "The server returns 404 Not Found"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Go 1.22+ ServeMux and specificity-scored Radix routers always prefer exact static matches over parameterized wildcards regardless of registration order."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What should a router return when a client sends DELETE /v1/products, where /v1/products is registered only for GET and POST?",
+     "options": [
+      {
+       "id": "a",
+       "text": "405 Method Not Allowed with an Allow: GET, POST header"
+      },
+      {
+       "id": "b",
+       "text": "404 Not Found"
+      },
+      {
+       "id": "c",
+       "text": "500 Internal Server Error"
+      },
+      {
+       "id": "d",
+       "text": "204 No Content"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "When the path exists in the routing table but the HTTP method is unsupported for that path, RFC 9110 specifies 405 Method Not Allowed with an Allow header."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "Using query parameters for resource identity (e.g., GET /invoices?id=10294) makes nested sub-resource routing and CDN path caching more awkward than GET /invoices/10294.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Canonical path URIs cleanly support nested sub-resources like /invoices/10294/items and standard path-based caching."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "In Go 1.22+, you extract a dynamic path parameter declared as {id} using r.PathValue(\"id\").",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Go 1.22 added method-aware patterns and r.PathValue(name) directly to the standard library net/http.Request."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which use case belongs in a query string rather than a path parameter?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Filtering and paginating a collection (?status=active&limit=20)"
+      },
+      {
+       "id": "b",
+       "text": "Identifying a specific order (/orders/1092)"
+      },
+      {
+       "id": "c",
+       "text": "Addressing a specific team member (/teams/10/members/502)"
+      },
+      {
+       "id": "d",
+       "text": "Routing to a static health check (/healthz)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Query parameters express optional modifiers, filters, sorting, and pagination on a collection."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the primary benefit of modular sub-routers (such as express.Router() or FastAPI APIRouter)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Grouping domain endpoints under a shared prefix, middleware, and tags"
+      },
+      {
+       "id": "b",
+       "text": "Bypassing TLS encryption for internal endpoints"
+      },
+      {
+       "id": "c",
+       "text": "Automatically converting JSON responses into Protobuf"
+      },
+      {
+       "id": "d",
+       "text": "Allowing URL fragments to be transmitted to the server"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sub-routers encapsulate domain routes, shared URL prefixes (e.g., /v1/orders), and route-group middleware cleanly."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "If a route is defined as GET /v1/products/{id}, which incoming path will NOT match it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "GET /v1/products/42/reviews"
+      },
+      {
+       "id": "b",
+       "text": "GET /v1/products/42"
+      },
+      {
+       "id": "c",
+       "text": "GET /v1/products/featured"
+      },
+      {
+       "id": "d",
+       "text": "GET /v1/products/prod_abc"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A single dynamic parameter {id} matches exactly one path segment, so /v1/products/42/reviews (four segments) will not match."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "Validating path parameter types (such as integer or UUID) at the router level prevents malformed requests from consuming database connection pool capacity.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Rejecting invalid types at the router edge with 400 or 422 stops bad traffic before handlers open database transactions."
+    }
+   ]
+  },
+  "backend-rr-system-overview-and-request-flow": {
+   "title": "System Overview and Request Flow",
+   "topic": "backend",
+   "difficulty": "beginner",
+   "module": "backend/01-request-response-fundamentals/00-system-overview-and-request-flow/README.md",
+   "description": "End-to-end HTTPS request journey across DNS, TCP, TLS, load balancers, reverse proxies, Keep-Alive timeouts, and latency attribution.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which sequence accurately describes the order of phases when a browser loads https://api.example.com/users on a cold connection?",
+     "options": [
+      {
+       "id": "a",
+       "text": "TCP handshake -> DNS resolution -> TLS handshake -> HTTP request -> route handler"
+      },
+      {
+       "id": "b",
+       "text": "DNS resolution -> TCP handshake -> TLS handshake -> HTTP request -> route handler"
+      },
+      {
+       "id": "c",
+       "text": "DNS resolution -> TLS handshake -> TCP handshake -> HTTP request -> route handler"
+      },
+      {
+       "id": "d",
+       "text": "HTTP request -> DNS resolution -> TCP handshake -> TLS handshake -> route handler"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The browser must first resolve the hostname to an IP (DNS), open a byte stream to that IP (TCP 3-way handshake), secure the stream (TLS handshake), and only then send the HTTP request to reach the route handler."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What determines whether a machine is acting as a client or a server on a given network connection?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Whether it runs in a cloud data center or on a user's laptop"
+      },
+      {
+       "id": "b",
+       "text": "Whether it has a public IP address or a private IP address"
+      },
+      {
+       "id": "c",
+       "text": "Who initiates the connection (client) versus who listens and responds (server)"
+      },
+      {
+       "id": "d",
+       "text": "Whether it uses HTTPS or plain HTTP"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Client and server are connection roles, not hardware types. Your backend server acts as a server when accepting browser requests and as a client when opening a connection to PostgreSQL or Redis."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "You update the DNS A record for api.example.com to a new IP, but some users still reach the old server 2 minutes later. What controls how long resolvers may keep using the old IP?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The TCP Keep-Alive timeout on the old server"
+      },
+      {
+       "id": "b",
+       "text": "The DNS record's TTL (Time-To-Live) in seconds"
+      },
+      {
+       "id": "c",
+       "text": "The TLS certificate expiration date"
+      },
+      {
+       "id": "d",
+       "text": "The browser's HTTP ETag header"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every DNS record includes a TTL in seconds telling recursive resolvers how long they may cache the answer before querying authoritative nameservers again."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In `curl -w` output, which timing variable marks the moment the TLS handshake has completed and the connection is ready to send HTTP?",
+     "options": [
+      {
+       "id": "a",
+       "text": "time_namelookup"
+      },
+      {
+       "id": "b",
+       "text": "time_connect"
+      },
+      {
+       "id": "c",
+       "text": "time_appconnect"
+      },
+      {
+       "id": "d",
+       "text": "time_starttransfer"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`time_namelookup` is DNS, `time_connect` is TCP connect, `time_appconnect` is TLS/SSL handshake completion, and `time_starttransfer` is Time-To-First-Byte (TTFB)."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Your FastAPI service sits behind an AWS Application Load Balancer (ALB). Every request in your app logs appears to come from 10.0.1.24. Where is the original user's IP address?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In the TCP remote socket address, which cannot be changed"
+      },
+      {
+       "id": "b",
+       "text": "In the Host header"
+      },
+      {
+       "id": "c",
+       "text": "In the X-Forwarded-For header added by the proxy"
+      },
+      {
+       "id": "d",
+       "text": "In the User-Agent header"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The ALB terminates the client's TCP connection and opens a new internal connection from 10.0.1.24, appending the client's IP to `X-Forwarded-For`."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why is it dangerous to unconditionally trust index [0] of the `X-Forwarded-For` header for IP-based rate limiting?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Load balancers always strip X-Forwarded-For before forwarding"
+      },
+      {
+       "id": "b",
+       "text": "A client can send a forged X-Forwarded-For header, and the proxy appends the real IP at the end"
+      },
+      {
+       "id": "c",
+       "text": "X-Forwarded-For only contains IPv6 addresses"
+      },
+      {
+       "id": "d",
+       "text": "X-Forwarded-For is encrypted with the server's private key"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "If an attacker sends `X-Forwarded-For: 1.2.3.4`, the proxy appends the real peer IP (`1.2.3.4, <real_ip>`). Reading index [0] trusts attacker-controlled input; you should use trusted proxy middleware."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "An AWS ALB has an idle_timeout of 60 seconds, and your backend Node.js/Uvicorn server has keepAliveTimeout set to 60 seconds (or 5 seconds). What failure does this cause under load?",
+     "options": [
+      {
+       "id": "a",
+       "text": "404 Not Found on static assets"
+      },
+      {
+       "id": "b",
+       "text": "Intermittent 502 Bad Gateway when an ALB-reused request crosses a backend TCP FIN/RST"
+      },
+      {
+       "id": "c",
+       "text": "DNS NXDOMAIN errors"
+      },
+      {
+       "id": "d",
+       "text": "TLS certificate mismatch errors"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "When the ALB reuses an idle pooled socket right as the backend closes it with TCP FIN, the backend kernel replies with TCP RST, causing the ALB to abort and return `502 Bad Gateway`."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "To prevent Keep-Alive race conditions behind a reverse proxy with a 60-second idle timeout, how should the backend server's Keep-Alive timeout be configured?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Strictly less than 60s (e.g., 5s)"
+      },
+      {
+       "id": "b",
+       "text": "Exactly equal to 60s"
+      },
+      {
+       "id": "c",
+       "text": "Strictly greater than 60s (e.g., 65s or 120s)"
+      },
+      {
+       "id": "d",
+       "text": "Disabled completely (0s)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Keeping the backend `keepAliveTimeout` strictly greater than the upstream proxy's idle timeout ensures the proxy always closes idle pooled connections cleanly first."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "On a plain HTTP/1.1 connection, the server can proactively push a message to the browser without the browser first sending a request.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Plain HTTP is strictly client-initiated request/response. Server-initiated streams require WebSockets or Server-Sent Events (SSE), which still start with a client HTTP request."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "You run `curl -v --max-time 5 http://localhost:9000/` and immediately get `Connection refused`. What does this tell you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The route handler threw an unhandled 500 exception"
+      },
+      {
+       "id": "b",
+       "text": "DNS failed to resolve localhost"
+      },
+      {
+       "id": "c",
+       "text": "Nothing is listening on port 9000, so the TCP 3-way handshake failed before any HTTP was sent"
+      },
+      {
+       "id": "d",
+       "text": "The TLS certificate is expired"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`Connection refused` occurs at Layer 4 (TCP connect) when the host's kernel rejects the `SYN` because no process is bound to that port."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which tool shows every Layer 3 router hop between your machine and a remote server along with round-trip time per hop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "dig +short"
+      },
+      {
+       "id": "b",
+       "text": "traceroute / tracert"
+      },
+      {
+       "id": "c",
+       "text": "nslookup"
+      },
+      {
+       "id": "d",
+       "text": "openssl s_client"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`traceroute` (Linux/macOS) and `tracert` (Windows) probe each hop by incrementing IP TTL values, revealing the router path and per-hop RTT."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In `curl -v` output, what do lines prefixed with `>` represent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Diagnostic notes from curl about DNS and TLS"
+      },
+      {
+       "id": "b",
+       "text": "The HTTP request headers and status line sent by curl"
+      },
+      {
+       "id": "c",
+       "text": "The HTTP response headers returned by the server"
+      },
+      {
+       "id": "d",
+       "text": "Kernel TCP packet retransmissions"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "In `curl -v`, `*` indicates curl's diagnostic logs, `>` indicates outgoing request lines, and `<` indicates incoming response lines."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In a typical cloud web stack, which component usually terminates external TLS and forwards plain HTTP over the internal VPC network?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The DNS resolver"
+      },
+      {
+       "id": "b",
+       "text": "The reverse proxy / load balancer (e.g., nginx, Envoy, ALB)"
+      },
+      {
+       "id": "c",
+       "text": "The browser"
+      },
+      {
+       "id": "d",
+       "text": "The SQL database"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Load balancers and reverse proxies typically terminate TLS at the edge/ingress and forward plain HTTP (or re-encrypted mTLS) to backend application servers."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does NAT (Network Address Translation) on a home router do to outbound packets?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Encrypts the HTTP body with TLS 1.3"
+      },
+      {
+       "id": "b",
+       "text": "Maps private LAN IPs (e.g., 192.168.x.x) to the router's single public IP"
+      },
+      {
+       "id": "c",
+       "text": "Caches DNS A records for 24 hours"
+      },
+      {
+       "id": "d",
+       "text": "Converts HTTP/1.1 requests into HTTP/2 frames"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "NAT allows multiple devices on a private local network to share one public IPv4 address when communicating with external servers."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "If `dig +noall +answer example.com` returns a TTL of 278 and then 273 five seconds later, you are observing a cached DNS record counting down.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Recursive DNS resolvers decrement the remaining TTL of a cached record on each query until it hits 0 and must be refreshed from the authoritative nameserver."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A backend handler executes in 3 ms, but mobile users in another continent see 420 ms total latency on first load. What is the primary cause?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python's JSON serializer is taking 417 ms"
+      },
+      {
+       "id": "b",
+       "text": "Multiple cross-continent round trips for DNS, TCP 3-way handshake, TLS handshake, and HTTP transit"
+      },
+      {
+       "id": "c",
+       "text": "The browser's URL parser takes 400 ms"
+      },
+      {
+       "id": "d",
+       "text": "The load balancer intentionally sleeps 400 ms on GET requests"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Cold connections across continents pay multiple RTTs for TCP and TLS handshakes plus network transit before the 3 ms handler even runs."
+    }
+   ]
+  },
   "backpropagation-and-autograd": {
    "title": "Backpropagation, computation graphs and autograd",
    "topic": "ml",
