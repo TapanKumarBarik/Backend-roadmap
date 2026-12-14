@@ -1,0 +1,55 @@
+// Mutants for the SDE Program's track 03, lecture 27 problems (scripts/dev/problem-sources/sde-03-11-problem-solving-1.py).
+// Each is [name, text found exactly once in the solution, what it becomes]; every one must fail some test, and quickly: a mutant that only a timeout would catch is not listed.
+// Left out on purpose: comparing the window's counts before the window is full (the counts cannot be equal while the window is short, so it changes nothing).
+export default {
+  'anagrams': [
+    ['no signature: only equal words meet', '"".join(sorted(word))', 'word'],
+    ['the letters without their counts', '"".join(sorted(word))', '"".join(sorted(set(word)))'],
+    ['the length as the signature', '"".join(sorted(word))', 'str(len(word))'],
+    ['positions count from 1', 'append(i)', 'append(i + 1)'],
+    ['the last word is dropped', 'enumerate(words)', 'enumerate(words[:-1])'],
+    ['groups ordered by size', 'return list(groups.values())', 'return sorted(groups.values(), key=len)'],
+    ['groups ordered by their letters', 'return list(groups.values())', 'return [groups[k] for k in sorted(groups)]'],
+    ['positions newest first', '.append(i)', '.insert(0, i)'],
+  ],
+  'replicating-substring': [
+    ['any, not all', 'return all(', 'return any('],
+    ['the remainder is not zero', 'c % b == 0', 'c % b != 0'],
+    ['only the length is checked', 'return all(c % b == 0 for c in counts.values())', 'return len(s) % b == 0'],
+    ['only the number of different letters', 'return all(c % b == 0 for c in counts.values())', 'return len(counts) % b == 0'],
+    ['every letter counted once', 'counts[ch] = counts.get(ch, 0) + 1', 'counts[ch] = 1'],
+    ['every count at least b', 'c % b == 0', 'c >= b'],
+    ['an even count', 'c % b == 0', 'c % 2 == 0'],
+    ['b one too big', 'c % b == 0', 'c % (b + 1) == 0'],
+  ],
+  'permutations-of-a-in-b': [
+    ['the window is one too long', 'if i >= k:', 'if i > k:'],
+    ['no letter leaves the window', 'have[ord(b[i - k]) - 97] -= 1', 'pass'],
+    ['the wrong letter leaves', 'b[i - k]', 'b[i - k + 1]'],
+    ['compares one step late', 'i >= k - 1 and', 'i >= k and'],
+    ['the letters but not their counts', 'have == need', '[c > 0 for c in have] == [c > 0 for c in need]'],
+    ['the pattern is counted twice', 'need[ord(ch) - 97] += 1', 'need[ord(ch) - 97] += 2'],
+    ['each window counts twice', 'total += 1', 'total += 2'],
+    ['says only whether there is one', 'return total', 'return min(total, 1)'],
+  ],
+  'odds-removed': [
+    ['keeps the odd numbers', 'a[read] % 2 == 0', 'a[read] % 2 == 1'],
+    ['a stricter even', 'a[read] % 2 == 0', 'a[read] % 4 == 0'],
+    ['write skips a place', 'write += 1', 'write += 2'],
+    ['the first number is skipped', 'range(len(a))', 'range(1, len(a))'],
+    ['copies the number before', 'a[write] = a[read]', 'a[write] = a[read - 1]'],
+    ['one too few', 'return write', 'return write - 1'],
+    ['never moves a number', 'a[write] = a[read]', 'pass'],
+    ['only positive even numbers', 'a[read] % 2 == 0', 'a[read] > 0 and a[read] % 2 == 0'],
+  ],
+  'anagram-pairs': [
+    ['not halved', 'g * (g - 1) // 2', 'g * (g - 1)'],
+    ['squares', 'g * (g - 1) // 2', 'g * g // 2'],
+    ['one too few', 'g * (g - 1) // 2', '(g - 1) * (g - 2) // 2'],
+    ['counts the groups', 'return sum(g * (g - 1) // 2 for g in sizes.values())', 'return len(sizes)'],
+    ['the length as the signature', 'key = tuple(counts)', 'key = len(word)'],
+    ['the letters without their counts', 'counts[ord(ch) - 97] += 1', 'counts[ord(ch) - 97] = 1'],
+    ['a group is one pair', 'g * (g - 1) // 2', '(1 if g > 1 else 0)'],
+    ['the first letter as the signature', 'key = tuple(counts)', 'key = word[:1]'],
+  ],
+};

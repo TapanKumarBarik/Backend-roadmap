@@ -1,0 +1,441 @@
+{
+  "title": "Problem solving with signatures, counts and windows",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+  "description": "The six steps for a new problem, signatures that anagrams share and the groups and pairs they give, rearranging letters into equal copies from the letter counts, windows that change two counts per step and the matches counter, comparing words in a made-up alphabet with ranks, removing items in place with a read and a write position, and testing a fast solution against a brute force.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many comparisons does asking about every pair of 100 words make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10,000"
+        },
+        {
+          "id": "b",
+          "text": "9,900"
+        },
+        {
+          "id": "c",
+          "text": "4,950"
+        },
+        {
+          "id": "d",
+          "text": "100"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each word is compared with every word after it: 100 × 99 / 2 = 4,950. The 9,900 counts every pair twice, and 10,000 counts a word with itself as well."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of these can be used as a signature that all anagrams of `stressed` share and that words which are not anagrams of it do not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "its letters in sorted order, deerssst"
+        },
+        {
+          "id": "b",
+          "text": "its set of letters, derst"
+        },
+        {
+          "id": "c",
+          "text": "its length, 8"
+        },
+        {
+          "id": "d",
+          "text": "its first letter, s"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two words are anagrams exactly when their sorted letters (or their letter counts) are equal. The set of letters forgets how often each appears, and the length and first letter are shared by many words that are not anagrams."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Words are visited in order and their positions are added to a map from signature to a list. Why do the groups come out ordered by their first position?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Signatures are always sorted"
+        },
+        {
+          "id": "b",
+          "text": "The map remembers the order in which its keys were first inserted"
+        },
+        {
+          "id": "c",
+          "text": "Lists are sorted by the language"
+        },
+        {
+          "id": "d",
+          "text": "Anagrams are always next to each other"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python's dict and JavaScript's Map both iterate in insertion order, and the first word of a group inserts its signature, so the groups appear ordered by their smallest position."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Words of 5 letters over an alphabet of 5 letters are grouped by signature. At most how many different signatures are there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3,125"
+        },
+        {
+          "id": "b",
+          "text": "120"
+        },
+        {
+          "id": "c",
+          "text": "252"
+        },
+        {
+          "id": "d",
+          "text": "126"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A signature is the count of each letter, so it is a choice of 5 letters out of 5 kinds with repeats: C(9, 5) = 126. The 3,125 counts the words themselves, 5⁵."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The groups of anagrams have 4, 3 and 1 words. How many pairs of words are anagrams of each other?",
+      "options": [
+        {
+          "id": "a",
+          "text": "18"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A group of g words has g × (g − 1) / 2 pairs: 6 + 3 + 0 = 9. The 18 forgets to halve, and 8 adds up the sizes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A string has the letter counts a: 6 and b: 9. Into at most how many equal copies can its letters be rearranged?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "15"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The number of copies must divide every count, so the most is the greatest common divisor of 6 and 9, which is 3: three copies of `aabbb`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The letters of `abcabc` are to be rearranged into 3 equal copies of one string. What is the answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No: each letter appears twice, and 2 does not divide by 3"
+        },
+        {
+          "id": "b",
+          "text": "Yes: the length 6 divides by 3"
+        },
+        {
+          "id": "c",
+          "text": "Yes: `ab` written 3 times"
+        },
+        {
+          "id": "d",
+          "text": "No: there are 3 different letters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each copy would need two thirds of a letter. Checking only that the length divides by the number of copies is the trap."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A window of length 4 slides along a text. At position 10 a letter comes in. At which position is the letter that goes out?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The window holds the positions 7 to 10 after the step, so the letter at position 10 − 4 = 6 has just left. Position 7 would make the window one letter too short."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How many windows of length 3 of `abcba` are permutations of `abc`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The windows are `abc`, `bcb` and `cba`. The first and the third have one each of a, b and c; `bcb` does not."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A window method keeps `matches`, the number of letters whose count in the window is the count wanted. The window is counted when `matches` equals...",
+      "options": [
+        {
+          "id": "a",
+          "text": "the length of the window"
+        },
+        {
+          "id": "b",
+          "text": "26, the number of letters"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "the number of windows so far"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "All 26 letters must have the right count. Letters that do not appear in the pattern are right when their count is 0, so they match from the start."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Comparing all 26 counts at each of 1,000 windows takes how many comparisons of single counts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,000"
+        },
+        {
+          "id": "b",
+          "text": "2,600"
+        },
+        {
+          "id": "c",
+          "text": "260,000"
+        },
+        {
+          "id": "d",
+          "text": "26,000"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "26 for each of the 1,000 windows. Keeping `matches` and changing it for the two letters that move makes each window constant."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of these lists is NOT in dictionary order for the usual alphabet?",
+      "options": [
+        {
+          "id": "a",
+          "text": "cats, cat"
+        },
+        {
+          "id": "b",
+          "text": "cat, cats"
+        },
+        {
+          "id": "c",
+          "text": "ab, abc"
+        },
+        {
+          "id": "d",
+          "text": "x, x"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`cat` is the start of `cats`, so `cat` must come first. A list may have equal words next to each other."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In an alphabet that runs from z down to a, which of `ab` and `ba` comes first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ab"
+        },
+        {
+          "id": "b",
+          "text": "They are equal"
+        },
+        {
+          "id": "c",
+          "text": "ba"
+        },
+        {
+          "id": "d",
+          "text": "It depends on the length"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first letters differ: b comes before a in this alphabet (its rank is 24 and a's is 25), so `ba` is first."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The loop that removes each odd number while looping over the same list runs on [1, 1, 2]. What is the list afterwards?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[2]"
+        },
+        {
+          "id": "b",
+          "text": "[1, 2]"
+        },
+        {
+          "id": "c",
+          "text": "[1, 1]"
+        },
+        {
+          "id": "d",
+          "text": "[]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At place 0 it removes the first 1 and the second 1 slides into place 0; the loop moves on to place 1 and never looks at it. The odd number stays."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "`remove_odds` runs on [3, 4, 5, 6, 7, 8] with a read and a write position. What does it return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The even numbers are 4, 6 and 8, so `write` ends at 3 and the first three places hold them."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A fast solution passes all the examples in the statement. What is the most useful next step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compare it with a brute force on many small random inputs"
+        },
+        {
+          "id": "b",
+          "text": "Submit it at once"
+        },
+        {
+          "id": "c",
+          "text": "Test it only on the largest input"
+        },
+        {
+          "id": "d",
+          "text": "Rewrite it with shorter variable names"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The examples are few and chosen by the author. A brute force that is obviously right, and a generator of small inputs with the edge cases in it, find the cases that the examples miss."
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "title": "Anagrams",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+  "description": "Group the positions of the words that are anagrams of each other: give every word a signature that anagrams share, and collect the positions by signature.",
+  "related": [
+    {
+      "slug": "group-anagrams",
+      "why": "The same grouping, returning the words and not their positions."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "The question for one pair of words."
+    },
+    {
+      "slug": "anagram-pairs",
+      "why": "The same signatures, counting the pairs instead of listing the groups."
+    }
+  ],
+  "statement": "You are given a list `words` of lowercase words (a word may be empty). Two words are **anagrams** when they have the same letters the same number of times. Write `group_anagram_indices(words)` that returns the groups of **positions** of words that are anagrams of each other, as a list of lists.\n\n- Inside a group, the positions are in increasing order.\n- The groups are ordered by their smallest position.\n- Every position is in exactly one group. A word that has no anagram is a group of one.\n- `1 <= len(words) <= 50_000` and every word has up to 20 letters.\n- Comparing every pair of words is about a billion steps for the largest lists.\n\n**Examples**\n\n```python\nw = [\"listen\", \"silent\", \"enlist\", \"google\",\n     \"gogole\", \"cat\", \"act\", \"tac\", \"dog\"]\ngroup_anagram_indices(w)\n# [[0, 1, 2], [3, 4], [5, 6, 7], [8]]\ngroup_anagram_indices([\"a\", \"b\", \"a\"])\n# [[0, 2], [1]]\n```\n\nIn the first list `listen`, `silent` and `enlist` use the same letters, so their positions 0, 1 and 2 are one group.",
+  "starter": "def group_anagram_indices(words):\n    \"\"\"Return the groups of positions of anagram words.\"\"\"\n    ...\n",
+  "tests": [
+    "assert group_anagram_indices([\"listen\", \"silent\", \"enlist\", \"google\", \"gogole\", \"cat\", \"act\", \"tac\", \"dog\"]) == [[0, 1, 2], [3, 4], [5, 6, 7], [8]]",
+    "assert group_anagram_indices([\"a\", \"b\", \"a\"]) == [[0, 2], [1]]",
+    "assert group_anagram_indices([\"abc\"]) == [[0]]",
+    "assert group_anagram_indices([\"\", \"\", \"a\"]) == [[0, 1], [2]]",
+    "assert group_anagram_indices([\"ab\", \"ba\", \"ab\"]) == [[0, 1, 2]]",
+    "assert group_anagram_indices([\"aab\", \"aba\", \"abb\", \"bba\"]) == [[0, 1], [2, 3]]",
+    "assert group_anagram_indices([\"ab\", \"abb\"]) == [[0], [1]], \"the same letters are not enough: the counts matter\"",
+    "assert group_anagram_indices([\"abc\", \"abd\"]) == [[0], [1]]",
+    "assert group_anagram_indices([\"b\", \"a\"]) == [[0], [1]], \"groups are ordered by their first position, not by their letters\"",
+    "assert group_anagram_indices([\"zz\", \"a\", \"zz\", \"a\", \"az\"]) == [[0, 2], [1, 3], [4]]",
+    "def slow(words):\n    n = len(words)\n    done = [False] * n\n    found = []\n    for i in range(n):\n        if not done[i]:\n            same = [j for j in range(i, n) if sorted(words[j]) == sorted(words[i])]\n            for j in same:\n                done[j] = True\n            found.append(same)\n    return found\nseed = 3\nfor _ in range(200):\n    words = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 9):\n        word = \"\"\n        for _ in range(seed % 5):\n            seed = (seed * 75 + 74) % 65537\n            word += \"abc\"[seed % 3]\n        seed = (seed * 75 + 74) % 65537\n        words.append(word)\n    assert group_anagram_indices(words) == slow(words), f\"{words}\"\ndef by_counts(words):\n    groups = {}\n    for i, word in enumerate(words):\n        counts = [0] * 26\n        for ch in word:\n            counts[ord(ch) - 97] += 1\n        groups.setdefault(tuple(counts), []).append(i)\n    return list(groups.values())\nbig = []\nfor _ in range(20000):\n    word = \"\"\n    for _ in range(6):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abcde\"[seed % 5]\n    big.append(word)\nresult = group_anagram_indices(big)",
+    "assert result == by_counts(big)",
+    "assert sum(map(len, result)) == 20000",
+    "assert group_anagram_indices([\"ab\", \"ba\"] * 10000) == [list(range(0, 20000))]",
+    "w = [\"ba\", \"ab\"]\ngroup_anagram_indices(w)",
+    "assert w == [\"ba\", \"ab\"], \"the list is left as it was\""
+  ],
+  "hints": [
+    "Work out `[\"listen\", \"silent\", \"enlist\"]` by hand. What do the three words have in common that you could write down for each word on its own?",
+    "Give each word a **signature** that is the same for all its anagrams, for example its letters in sorted order. Then two words are anagrams exactly when their signatures are equal.",
+    "Keep a dict from a signature to the list of positions that have it. Visit the words in order, so each list is in increasing order, and a dict keeps the order in which its keys first appeared, which is the order of the groups."
+  ],
+  "solution": "def group_anagram_indices(words):\n    groups = {}\n    for i, word in enumerate(words):\n        signature = \"\".join(sorted(word))\n        groups.setdefault(signature, []).append(i)\n    return list(groups.values())\n",
+  "explanation": "**The idea.** Two words are anagrams exactly when they have the same letters with the same counts, so if every word is given a **signature** that depends only on those counts, anagrams are the words with equal signatures. The letters of the word in sorted order are such a signature: `\"listen\"` and `\"silent\"` both become `\"eilnst\"`.\n\n**Grouping.** A dict from signature to a list of positions does the rest. Visiting the words in order puts the positions of a group in increasing order, and a Python dict remembers the order in which its keys first appeared, so the groups come out ordered by their smallest position without any sorting.\n\n**Why not compare pairs.** Asking about every pair of words is `n * (n - 1) / 2` comparisons, about 1.25 billion for 50,000 words. The signatures make it one pass.\n\n**Checking it.** The tests compare the answer with the pair-by-pair method on 200 small lists, and with a different signature (the 26 letter counts) on 20,000 words.\n\n**Complexity.** O(total letters x log of the word length) for sorting each word, or O(total letters) with counts as the signature; O(n) extra memory. Mistakes to avoid: a signature that forgets the counts (a set of the letters, so `\"ab\"` and `\"abb\"` meet), and returning the groups ordered by their letters and not their first position."
+}

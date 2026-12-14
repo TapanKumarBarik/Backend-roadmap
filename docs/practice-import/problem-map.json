@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 612,
-    "exists": 148
+    "todo": 608,
+    "exists": 152
   },
   "problems": [
     {
@@ -79,8 +79,8 @@
       "companies": [],
       "description": "Group the indices of strings that are anagrams of each other.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "anagrams",
+      "status": "exists"
     },
     {
       "slug": "anti-diagonals",
@@ -981,8 +981,8 @@
       "companies": [],
       "description": "Remove the odd elements from the array (or count operations needed to remove them).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "odds-removed",
+      "status": "exists"
     },
     {
       "slug": "pair-sum-divisible-by-m",
@@ -1059,8 +1059,8 @@
       "companies": [],
       "description": "Count the substrings of B that are permutations of A (sliding window with frequency counts).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "permutations-of-a-in-b",
+      "status": "exists"
     },
     {
       "slug": "pick-from-both-sides",
@@ -1142,8 +1142,8 @@
       "companies": [],
       "description": "Check whether the string can be rearranged into B copies of the same substring.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "replicating-substring",
+      "status": "exists"
     },
     {
       "slug": "reverse-pairs",

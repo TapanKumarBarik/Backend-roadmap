@@ -1,0 +1,48 @@
+{
+  "title": "Anagram Pairs",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+  "description": "Count the pairs of words that are anagrams of each other: count the words with each signature, and a group of g words makes g * (g - 1) / 2 pairs.",
+  "related": [
+    {
+      "slug": "anagrams",
+      "why": "The same signatures, listing the groups instead of counting the pairs."
+    },
+    {
+      "slug": "group-anagrams",
+      "why": "Grouping the words by what they are made of."
+    },
+    {
+      "slug": "valid-anagram",
+      "why": "The question for one pair of words."
+    }
+  ],
+  "statement": "You are given a list `words` of lowercase words (a word may be empty). Write `count_anagram_pairs(words)` that returns how many pairs of **positions** `i < j` have `words[i]` and `words[j]` as anagrams of each other (the same letters the same number of times).\n\n- `1 <= len(words) <= 50_000` and every word has up to 20 letters.\n- Equal words are anagrams of each other, and two empty words are too.\n- There can be about 1.25 billion pairs of positions, so they cannot all be asked about.\n\n**Examples**\n\n```python\nw = [\"listen\", \"silent\", \"enlist\", \"google\",\n     \"gogole\", \"cat\", \"act\", \"tac\", \"dog\"]\ncount_anagram_pairs(w)  # 7\ncount_anagram_pairs([\"a\", \"a\", \"a\"])  # 3\ncount_anagram_pairs([\"ab\", \"cd\"])  # 0\n```\n\nThe groups are of 3, 2, 3 and 1 words, and a group of `g` words makes `g * (g - 1) / 2` pairs: 3 + 1 + 3 + 0 = 7.",
+  "starter": "def count_anagram_pairs(words):\n    \"\"\"Count the pairs of positions whose words are anagrams.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_anagram_pairs([\"listen\", \"silent\", \"enlist\", \"google\", \"gogole\", \"cat\", \"act\", \"tac\", \"dog\"]) == 7",
+    "assert count_anagram_pairs([\"a\", \"a\", \"a\"]) == 3",
+    "assert count_anagram_pairs([\"ab\", \"cd\"]) == 0",
+    "assert count_anagram_pairs([\"abc\"]) == 0",
+    "assert count_anagram_pairs([\"\", \"\"]) == 1",
+    "assert count_anagram_pairs([\"\", \"\", \"\", \"\"]) == 6",
+    "assert count_anagram_pairs([\"ab\", \"ba\", \"ab\", \"ba\"]) == 6",
+    "assert count_anagram_pairs([\"ab\", \"abb\"]) == 0, \"the counts matter\"",
+    "assert count_anagram_pairs([\"aab\", \"aba\", \"baa\", \"abb\"]) == 3",
+    "assert count_anagram_pairs([\"a\", \"b\", \"c\"]) == 0",
+    "def slow(words):\n    return sum(sorted(words[i]) == sorted(words[j]) for i in range(len(words)) for j in range(i + 1, len(words)))\nseed = 8\nfor _ in range(200):\n    words = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 10):\n        word = \"\"\n        for _ in range(seed % 5):\n            seed = (seed * 75 + 74) % 65537\n            word += \"abc\"[seed % 3]\n        seed = (seed * 75 + 74) % 65537\n        words.append(word)\n    assert count_anagram_pairs(words) == slow(words), f\"{words}\"\ndef by_sorted_groups(words):\n    sizes = {}\n    for word in words:\n        key = \"\".join(sorted(word))\n        sizes[key] = sizes.get(key, 0) + 1\n    return sum(g * (g - 1) // 2 for g in sizes.values())\nbig = []\nfor _ in range(20000):\n    word = \"\"\n    for _ in range(6):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abcde\"[seed % 5]\n    big.append(word)",
+    "assert count_anagram_pairs(big) == by_sorted_groups(big)",
+    "assert count_anagram_pairs([\"ab\"] * 50000) == 50000 * 49999 // 2",
+    "assert count_anagram_pairs([\"a\" * i for i in range(1, 20)] * 2000) == 19 * (2000 * 1999 // 2) + 0",
+    "w = [\"ba\", \"ab\"]\ncount_anagram_pairs(w)",
+    "assert w == [\"ba\", \"ab\"], \"the list is left as it was\""
+  ],
+  "hints": [
+    "For `[\"listen\", \"silent\", \"enlist\"]` count the pairs by hand: 3. For a group of 4 equal-letter words, how many pairs are there? Is there a formula in the size of the group?",
+    "Give each word a signature that all its anagrams share (its sorted letters, or its 26 letter counts). Count how many words have each signature.",
+    "A group of `g` words has `g * (g - 1) // 2` pairs: each of the `g` words pairs with the other `g - 1`, and every pair was counted twice. Add that up over the signatures. No pair is ever compared."
+  ],
+  "solution": "def count_anagram_pairs(words):\n    sizes = {}\n    for word in words:\n        counts = [0] * 26\n        for ch in word:\n            counts[ord(ch) - 97] += 1\n        key = tuple(counts)\n        sizes[key] = sizes.get(key, 0) + 1\n    return sum(g * (g - 1) // 2 for g in sizes.values())\n",
+  "explanation": "**The idea.** The pairs of anagrams are pairs inside the groups of words with the same signature, so there is no need to look at pairs at all. Count the words for each signature, and a group of `g` words has `g * (g - 1) / 2` pairs.\n\n**The signature.** Here it is the tuple of the 26 letter counts, which costs one pass over the word. The sorted letters would do as well and costs a sort for each word; either way two words have the same signature exactly when they are anagrams.\n\n**Checking it.** The tests compare the answer with asking about every pair on 200 small lists, and with a different signature (the sorted letters) on 20,000 words.\n\n**Complexity.** O(total letters) time, O(n) memory for the groups. Mistakes to avoid: `g * (g - 1)` without halving, `g * g // 2`, counting the number of groups, and a signature that ignores how many times a letter appears."
+}

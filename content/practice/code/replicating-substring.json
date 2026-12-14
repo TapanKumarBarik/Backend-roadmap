@@ -1,0 +1,56 @@
+{
+  "title": "Replicating Substring",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+  "description": "Can the letters of a string be rearranged into B copies of one string? Count the letters: it is possible exactly when every count divides by B.",
+  "related": [
+    {
+      "slug": "valid-anagram",
+      "why": "Another question that is answered by comparing letter counts."
+    },
+    {
+      "slug": "anagrams",
+      "why": "Letter counts as the thing that anagrams share."
+    },
+    {
+      "slug": "permutations-of-a-in-b",
+      "why": "Letter counts kept for a window."
+    }
+  ],
+  "statement": "You are given a string `s` of lowercase letters and a whole number `b`. Write `can_replicate(s, b)` that returns `True` when the letters of `s` can be rearranged into **`b` copies of one string** `t` (so the rearranged string is `t` written `b` times in a row), and `False` when they cannot.\n\n- `1 <= len(s) <= 10**5` and `1 <= b <= 10**5`.\n- You may rearrange the letters of `s` in any way, but you must use every letter exactly once.\n- Trying every rearrangement is far too slow: 100,000 letters have more arrangements than any computer could count.\n\n**Examples**\n\n```python\ncan_replicate(\"aabb\", 2)  # True (\"abab\")\ncan_replicate(\"aabbb\", 2)  # False\ncan_replicate(\"abcabc\", 3)  # False\ncan_replicate(\"aaaaaa\", 3)  # True (\"aa\" x 3)\n```\n\n`\"aabb\"` becomes `\"abab\"`, which is `\"ab\"` twice. In `\"aabbb\"` there are three `b` letters, and three cannot be shared between two equal copies.",
+  "starter": "def can_replicate(s, b):\n    \"\"\"True if the letters of s make b copies of one string.\"\"\"\n    ...\n",
+  "tests": [
+    "from itertools import product",
+    "assert can_replicate(\"aabb\", 2) is True",
+    "assert can_replicate(\"aabbb\", 2) is False",
+    "assert can_replicate(\"abcabc\", 3) is False",
+    "assert can_replicate(\"abcabc\", 2) is True",
+    "assert can_replicate(\"aaaaaa\", 3) is True",
+    "assert can_replicate(\"ab\", 1) is True",
+    "assert can_replicate(\"ab\", 3) is False",
+    "assert can_replicate(\"a\", 1) is True",
+    "assert can_replicate(\"a\", 2) is False",
+    "assert can_replicate(\"aabbcc\", 2) is True",
+    "assert can_replicate(\"aabbcc\", 3) is False",
+    "assert can_replicate(\"aaabbb\", 3) is True",
+    "assert can_replicate(\"abab\", 4) is False, \"four copies of a one-letter string need four a's\"",
+    "assert can_replicate(\"aaaa\", 4) is True",
+    "def by_trying_every_t(s, b):\n    n = len(s)\n    if n % b:\n        return False\n    letters = sorted(set(s))\n    return any(sorted(t * b) == sorted(s) for t in map(\"\".join, product(letters, repeat=n // b)))\nfor size in range(1, 6):\n    for letters in product(\"abc\", repeat=size):\n        text = \"\".join(letters)\n        for b in range(1, 5):\n            assert can_replicate(text, b) == by_trying_every_t(text, b), f\"{text}, {b}\"\nbig = \"ab\" * 50000\nfor b, expected in [(1, True), (2, True), (3, False), (4, True), (5, True), (6, False), (50000, True), (100000, False)]:\n    assert can_replicate(big, b) is expected, f\"ab * 50000, b = {b}\"",
+    "assert can_replicate(\"a\" * 100000, 100000) is True",
+    "assert can_replicate(\"a\" * 99999, 100000) is False",
+    "assert can_replicate(\"a\" * 99999 + \"b\", 3) is False, \"b appears once, which three copies cannot share\"",
+    "assert can_replicate(\"abcdefghijklmnopqrstuvwxyz\" * 3846, 3846) is True",
+    "assert can_replicate(\"abcdefghijklmnopqrstuvwxyz\" * 3846, 7) is False",
+    "text = \"aabb\"\ncan_replicate(text, 2)",
+    "assert text == \"aabb\"",
+    "assert isinstance(can_replicate(\"a\", 1), bool)"
+  ],
+  "hints": [
+    "Try `\"aabb\"` with `b = 2`: what string `t` written twice uses the letters? Then try `\"aabbb\"`. What stops it?",
+    "If `s` is `b` copies of `t`, then each letter appears in `s` exactly `b` times as often as in `t`. So what must be true about the count of every letter in `s`?",
+    "Every count must divide by `b`. And that is enough: take each letter `count // b` times to make `t`, and `b` copies of `t` use up `s`. Count the letters with a dict and check `count % b == 0` for all of them."
+  ],
+  "solution": "def can_replicate(s, b):\n    counts = {}\n    for ch in s:\n        counts[ch] = counts.get(ch, 0) + 1\n    return all(c % b == 0 for c in counts.values())\n",
+  "explanation": "**The idea.** Suppose the rearranged string is `t` written `b` times. Each letter then appears in it exactly `b` times as often as it does in `t`, so **every letter count of `s` is a multiple of `b`**. The other direction works too: if every count divides by `b`, let `t` hold each letter `count // b` times; writing `t` `b` times uses every letter of `s` exactly. So the answer is \"every count divides by `b`\", and the order of the letters never matters.\n\n**Length.** `len(s)` divides by `b` automatically: it is the sum of the counts, each a multiple of `b`. A `b` bigger than a count makes that count fail, so a `b` above the length is always `False`.\n\n**Checking it.** The tests compare the answer with trying every string `t` of the right length for all strings over `abc` of up to 5 letters and `b` from 1 to 4, and use long strings whose answers follow from the counts.\n\n**Complexity.** O(n) time to count, O(1) memory for 26 letters. Mistakes to avoid: checking only that the length divides by `b` (`\"abcabc\"` has length 6 and cannot be split into 3 equal copies), checking only that the number of different letters divides, and trying to build the arrangement."
+}

@@ -1,0 +1,58 @@
+{
+  "title": "Permutations of A in B",
+  "topic": "two-pointers-and-sliding-window",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+  "description": "Count the substrings of B that are permutations of A: slide a window of the length of A along B, adding the letter that enters and removing the one that leaves, and compare the letter counts.",
+  "related": [
+    {
+      "slug": "find-all-anagrams",
+      "why": "The same windows, returning where each one starts."
+    },
+    {
+      "slug": "minimum-window-substring",
+      "why": "A window with letter counts, the other way round: the shortest one that has enough."
+    },
+    {
+      "slug": "anagrams",
+      "why": "Letter counts as what anagrams have in common."
+    }
+  ],
+  "statement": "You are given two strings `a` and `b` of lowercase letters. A **permutation** of `a` is any rearrangement of its letters. Write `count_permutations(a, b)` that returns how many **substrings** of `b` (runs of neighbouring letters, counted by their position) are a permutation of `a`.\n\n- `1 <= len(a) <= 10**5` and `1 <= len(b) <= 10**5`. If `a` is longer than `b` the answer is 0.\n- Substrings are counted by position: the string `\"aa\"` has two substrings `\"a\"`, so `count_permutations(\"a\", \"aa\")` is 2.\n- Sorting every window is `O(n * k log k)`, too slow for the largest inputs.\n\n**Examples**\n\n```python\ncount_permutations(\"abc\", \"abcbacabc\")  # 5\ncount_permutations(\"aa\", \"aaaa\")  # 3\ncount_permutations(\"ab\", \"ba\")  # 1\ncount_permutations(\"abc\", \"ab\")  # 0\n```\n\nIn `\"abcbacabc\"` the windows of length 3 are `abc`, `bcb`, `cba`, `bac`, `aca`, `cab` and `abc`; all but `bcb` and `aca` are permutations of `\"abc\"`.",
+  "starter": "def count_permutations(a, b):\n    \"\"\"Count the substrings of b that are permutations of a.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_permutations(\"abc\", \"abcbacabc\") == 5",
+    "assert count_permutations(\"aa\", \"aaaa\") == 3",
+    "assert count_permutations(\"ab\", \"ba\") == 1",
+    "assert count_permutations(\"abc\", \"ab\") == 0",
+    "assert count_permutations(\"a\", \"aa\") == 2",
+    "assert count_permutations(\"a\", \"b\") == 0",
+    "assert count_permutations(\"ab\", \"abab\") == 3",
+    "assert count_permutations(\"aab\", \"abaab\") == 3",
+    "assert count_permutations(\"abc\", \"abc\") == 1",
+    "assert count_permutations(\"abc\", \"abd\") == 0",
+    "assert count_permutations(\"aab\", \"aabb\") == 1",
+    "assert count_permutations(\"ab\", \"aabb\") == 1, \"the counts must match, not just the letters\"",
+    "assert count_permutations(\"abcd\", \"dcbaabcd\") == 2",
+    "assert count_permutations(\"z\", \"zzzz\") == 4",
+    "def by_sorting(a, b):\n    k = len(a)\n    return sum(sorted(b[i:i + k]) == sorted(a) for i in range(len(b) - k + 1))\nseed = 5\nfor _ in range(300):\n    pattern = \"\"\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 4):\n        seed = (seed * 75 + 74) % 65537\n        pattern += \"abc\"[seed % 3]\n    text = \"\"\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        text += \"abc\"[seed % 3]\n    assert count_permutations(pattern, text) == by_sorting(pattern, text), f\"{pattern!r}, {text!r}\"\nletters = []\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    letters.append(\"abcd\"[seed % 4])\nbig = \"\".join(letters)\nexpected = by_sorting(\"abca\", big[:3000])",
+    "assert count_permutations(\"abca\", big[:3000]) == expected",
+    "def by_matches(a, b):\n    k = len(a)\n    need = [0] * 26\n    have = [0] * 26\n    for ch in a:\n        need[ord(ch) - 97] += 1\n    matches = need.count(0)\n    total = 0\n    for i, ch in enumerate(b):\n        moves = [(ord(ch) - 97, 1)] + ([(ord(b[i - k]) - 97, -1)] if i >= k else [])\n        for c, delta in moves:\n            matches -= have[c] == need[c]\n            have[c] += delta\n            matches += have[c] == need[c]\n        if i >= k - 1 and matches == 26:\n            total += 1\n    return total",
+    "assert count_permutations(\"abca\", big) == by_matches(\"abca\", big)",
+    "assert count_permutations(\"abcd\", big) == by_matches(\"abcd\", big)",
+    "assert count_permutations(\"a\", \"a\" * 100000) == 100000",
+    "assert count_permutations(\"a\" * 50000, \"a\" * 100000) == 50001",
+    "assert count_permutations(\"ab\", \"ab\" * 50000) == 99999",
+    "assert count_permutations(\"a\" * 100000, \"a\" * 99999) == 0",
+    "assert count_permutations(\"abcdefghijklmnopqrstuvwxyz\", \"abcdefghijklmnopqrstuvwxyz\" * 3846) == 3846 * 26 - 25",
+    "text = \"abcbac\"\ncount_permutations(\"abc\", text)",
+    "assert text == \"abcbac\""
+  ],
+  "hints": [
+    "Write the windows of length `len(a)` of `\"abcbacabc\"` and mark which are permutations of `\"abc\"`. What would you do for each window to decide, and how much of the work is repeated from one window to the next?",
+    "Two windows next to each other differ by one letter coming in on the right and one going out on the left. Keep an array of 26 counts for the window and change two of them at every step.",
+    "A window is a permutation of `a` exactly when its 26 counts equal the 26 counts of `a`. Compare the two arrays (a list compares equal in one go in Python) once the window is full, that is from position `len(a) - 1` on."
+  ],
+  "solution": "def count_permutations(a, b):\n    k = len(a)\n    need = [0] * 26\n    have = [0] * 26\n    for ch in a:\n        need[ord(ch) - 97] += 1\n    total = 0\n    for i, ch in enumerate(b):\n        have[ord(ch) - 97] += 1                 # the letter that comes in\n        if i >= k:\n            have[ord(b[i - k]) - 97] -= 1       # the letter that goes out\n        if i >= k - 1 and have == need:\n            total += 1\n    return total\n",
+  "explanation": "**The idea.** A window of `b` is a permutation of `a` exactly when it has the same letters the same number of times, that is, the same 26 counts. Sorting each window finds that out but costs `k log k` for each of up to `n` windows. Neighbouring windows are almost the same: one letter enters and one leaves, so **keep the counts and change two of them** at each step.\n\n**The loop.** For each position `i` of `b`, add `b[i]` to `have`. Once `i >= k` the window already had `k` letters, so the letter at `i - k` leaves. From `i = k - 1` on the window is full, and a full window counts when `have == need`.\n\n**A faster comparison.** Comparing 26 numbers at every step is `26 n`. To make it constant, keep `matches`, the number of letters whose counts agree, and change it only for the two letters that move: the window counts when `matches` is 26.\n\n**Checking it.** The tests compare the answer with sorting every window on 300 small cases and on the start of a 3,000-letter text, and use long strings with answers that follow from the counts.\n\n**Complexity.** O(26 n) time and O(1) memory (O(n) with the `matches` version). Mistakes to avoid: letting the window grow to `k + 1`, forgetting to remove the outgoing letter, starting to compare before the window is full, and comparing only which letters appear and not how often."
+}

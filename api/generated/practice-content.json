@@ -74649,6 +74649,447 @@
     }
    ]
   },
+  "problem-solving-signatures-counts-and-windows": {
+   "title": "Problem solving with signatures, counts and windows",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+   "description": "The six steps for a new problem, signatures that anagrams share and the groups and pairs they give, rearranging letters into equal copies from the letter counts, windows that change two counts per step and the matches counter, comparing words in a made-up alphabet with ranks, removing items in place with a read and a write position, and testing a fast solution against a brute force.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many comparisons does asking about every pair of 100 words make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10,000"
+      },
+      {
+       "id": "b",
+       "text": "9,900"
+      },
+      {
+       "id": "c",
+       "text": "4,950"
+      },
+      {
+       "id": "d",
+       "text": "100"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Each word is compared with every word after it: 100 × 99 / 2 = 4,950. The 9,900 counts every pair twice, and 10,000 counts a word with itself as well."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which of these can be used as a signature that all anagrams of `stressed` share and that words which are not anagrams of it do not?",
+     "options": [
+      {
+       "id": "a",
+       "text": "its letters in sorted order, deerssst"
+      },
+      {
+       "id": "b",
+       "text": "its set of letters, derst"
+      },
+      {
+       "id": "c",
+       "text": "its length, 8"
+      },
+      {
+       "id": "d",
+       "text": "its first letter, s"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Two words are anagrams exactly when their sorted letters (or their letter counts) are equal. The set of letters forgets how often each appears, and the length and first letter are shared by many words that are not anagrams."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Words are visited in order and their positions are added to a map from signature to a list. Why do the groups come out ordered by their first position?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Signatures are always sorted"
+      },
+      {
+       "id": "b",
+       "text": "The map remembers the order in which its keys were first inserted"
+      },
+      {
+       "id": "c",
+       "text": "Lists are sorted by the language"
+      },
+      {
+       "id": "d",
+       "text": "Anagrams are always next to each other"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Python's dict and JavaScript's Map both iterate in insertion order, and the first word of a group inserts its signature, so the groups appear ordered by their smallest position."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Words of 5 letters over an alphabet of 5 letters are grouped by signature. At most how many different signatures are there?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3,125"
+      },
+      {
+       "id": "b",
+       "text": "120"
+      },
+      {
+       "id": "c",
+       "text": "252"
+      },
+      {
+       "id": "d",
+       "text": "126"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A signature is the count of each letter, so it is a choice of 5 letters out of 5 kinds with repeats: C(9, 5) = 126. The 3,125 counts the words themselves, 5⁵."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "The groups of anagrams have 4, 3 and 1 words. How many pairs of words are anagrams of each other?",
+     "options": [
+      {
+       "id": "a",
+       "text": "18"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A group of g words has g × (g − 1) / 2 pairs: 6 + 3 + 0 = 9. The 18 forgets to halve, and 8 adds up the sizes."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A string has the letter counts a: 6 and b: 9. Into at most how many equal copies can its letters be rearranged?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "15"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The number of copies must divide every count, so the most is the greatest common divisor of 6 and 9, which is 3: three copies of `aabbb`."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "The letters of `abcabc` are to be rearranged into 3 equal copies of one string. What is the answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No: each letter appears twice, and 2 does not divide by 3"
+      },
+      {
+       "id": "b",
+       "text": "Yes: the length 6 divides by 3"
+      },
+      {
+       "id": "c",
+       "text": "Yes: `ab` written 3 times"
+      },
+      {
+       "id": "d",
+       "text": "No: there are 3 different letters"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each copy would need two thirds of a letter. Checking only that the length divides by the number of copies is the trap."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "A window of length 4 slides along a text. At position 10 a letter comes in. At which position is the letter that goes out?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The window holds the positions 7 to 10 after the step, so the letter at position 10 − 4 = 6 has just left. Position 7 would make the window one letter too short."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How many windows of length 3 of `abcba` are permutations of `abc`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The windows are `abc`, `bcb` and `cba`. The first and the third have one each of a, b and c; `bcb` does not."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "A window method keeps `matches`, the number of letters whose count in the window is the count wanted. The window is counted when `matches` equals...",
+     "options": [
+      {
+       "id": "a",
+       "text": "the length of the window"
+      },
+      {
+       "id": "b",
+       "text": "26, the number of letters"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "the number of windows so far"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "All 26 letters must have the right count. Letters that do not appear in the pattern are right when their count is 0, so they match from the start."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Comparing all 26 counts at each of 1,000 windows takes how many comparisons of single counts?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1,000"
+      },
+      {
+       "id": "b",
+       "text": "2,600"
+      },
+      {
+       "id": "c",
+       "text": "260,000"
+      },
+      {
+       "id": "d",
+       "text": "26,000"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "26 for each of the 1,000 windows. Keeping `matches` and changing it for the two letters that move makes each window constant."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which of these lists is NOT in dictionary order for the usual alphabet?",
+     "options": [
+      {
+       "id": "a",
+       "text": "cats, cat"
+      },
+      {
+       "id": "b",
+       "text": "cat, cats"
+      },
+      {
+       "id": "c",
+       "text": "ab, abc"
+      },
+      {
+       "id": "d",
+       "text": "x, x"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`cat` is the start of `cats`, so `cat` must come first. A list may have equal words next to each other."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In an alphabet that runs from z down to a, which of `ab` and `ba` comes first?",
+     "options": [
+      {
+       "id": "a",
+       "text": "ab"
+      },
+      {
+       "id": "b",
+       "text": "They are equal"
+      },
+      {
+       "id": "c",
+       "text": "ba"
+      },
+      {
+       "id": "d",
+       "text": "It depends on the length"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The first letters differ: b comes before a in this alphabet (its rank is 24 and a's is 25), so `ba` is first."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "The loop that removes each odd number while looping over the same list runs on [1, 1, 2]. What is the list afterwards?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[2]"
+      },
+      {
+       "id": "b",
+       "text": "[1, 2]"
+      },
+      {
+       "id": "c",
+       "text": "[1, 1]"
+      },
+      {
+       "id": "d",
+       "text": "[]"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "At place 0 it removes the first 1 and the second 1 slides into place 0; the loop moves on to place 1 and never looks at it. The odd number stays."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "`remove_odds` runs on [3, 4, 5, 6, 7, 8] with a read and a write position. What does it return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The even numbers are 4, 6 and 8, so `write` ends at 3 and the first three places hold them."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A fast solution passes all the examples in the statement. What is the most useful next step?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Compare it with a brute force on many small random inputs"
+      },
+      {
+       "id": "b",
+       "text": "Submit it at once"
+      },
+      {
+       "id": "c",
+       "text": "Test it only on the largest input"
+      },
+      {
+       "id": "d",
+       "text": "Rewrite it with shorter variable names"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The examples are few and chosen by the author. A brute force that is obviously right, and a generator of small inputs with the edge cases in it, find the cases that the examples miss."
+    }
+   ]
+  },
   "production-devops-and-deployment": {
    "title": "Production DevOps, deployment strategies, and SRE",
    "topic": "devops",
@@ -91578,6 +92019,102 @@
    ],
    "solution": "def count_vowel_substrings(text):\n    n = len(text)\n    total = 0\n    for i, c in enumerate(text):\n        if c in \"aeiouAEIOU\":\n            total += n - i\n    return total % 10003\n",
    "explanation": "**The idea.** A substring is a start place and an end place. Whether it starts with a vowel depends only on its start, and for a start at place `i` the end can be any place from `i` to `n - 1`: `n - i` choices. So every vowel at place `i` adds `n - i`, and nothing needs listing.\n\n**Counting by place.** Equal texts at different places are different substrings (`ana` twice in `banana`), which is what \"start place and end place\" gives for free. A text of n characters has n(n + 1) / 2 substrings in all.\n\n**The modulo.** The total can reach about 5 × 10⁹, which does not fit a 32-bit integer, so the original problem asks for the remainder after dividing by 10003. Python's integers are unbounded, so one `% 10003` at the end gives the same result as taking it at every step.\n\n**Complexity.** One pass: O(n) time, O(1) memory. Listing every substring is O(n²) substrings, each looked at in O(1).\n\n**Where it is used.** Counting the places a pattern can start or end, which is how many string and array counting problems are shaped.\n\n**Mistakes to avoid.** Counting the substrings that *end* with a vowel (`i + 1` for each vowel). Counting the vowels instead of the substrings. Missing the capital vowels. Treating `y` as a vowel. Forgetting the modulo."
+  },
+  "anagram-pairs": {
+   "title": "Anagram Pairs",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+   "description": "Count the pairs of words that are anagrams of each other: count the words with each signature, and a group of g words makes g * (g - 1) / 2 pairs.",
+   "related": [
+    {
+     "slug": "anagrams",
+     "why": "The same signatures, listing the groups instead of counting the pairs."
+    },
+    {
+     "slug": "group-anagrams",
+     "why": "Grouping the words by what they are made of."
+    },
+    {
+     "slug": "valid-anagram",
+     "why": "The question for one pair of words."
+    }
+   ],
+   "statement": "You are given a list `words` of lowercase words (a word may be empty). Write `count_anagram_pairs(words)` that returns how many pairs of **positions** `i < j` have `words[i]` and `words[j]` as anagrams of each other (the same letters the same number of times).\n\n- `1 <= len(words) <= 50_000` and every word has up to 20 letters.\n- Equal words are anagrams of each other, and two empty words are too.\n- There can be about 1.25 billion pairs of positions, so they cannot all be asked about.\n\n**Examples**\n\n```python\nw = [\"listen\", \"silent\", \"enlist\", \"google\",\n     \"gogole\", \"cat\", \"act\", \"tac\", \"dog\"]\ncount_anagram_pairs(w)  # 7\ncount_anagram_pairs([\"a\", \"a\", \"a\"])  # 3\ncount_anagram_pairs([\"ab\", \"cd\"])  # 0\n```\n\nThe groups are of 3, 2, 3 and 1 words, and a group of `g` words makes `g * (g - 1) / 2` pairs: 3 + 1 + 3 + 0 = 7.",
+   "starter": "def count_anagram_pairs(words):\n    \"\"\"Count the pairs of positions whose words are anagrams.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_anagram_pairs([\"listen\", \"silent\", \"enlist\", \"google\", \"gogole\", \"cat\", \"act\", \"tac\", \"dog\"]) == 7",
+    "assert count_anagram_pairs([\"a\", \"a\", \"a\"]) == 3",
+    "assert count_anagram_pairs([\"ab\", \"cd\"]) == 0",
+    "assert count_anagram_pairs([\"abc\"]) == 0",
+    "assert count_anagram_pairs([\"\", \"\"]) == 1",
+    "assert count_anagram_pairs([\"\", \"\", \"\", \"\"]) == 6",
+    "assert count_anagram_pairs([\"ab\", \"ba\", \"ab\", \"ba\"]) == 6",
+    "assert count_anagram_pairs([\"ab\", \"abb\"]) == 0, \"the counts matter\"",
+    "assert count_anagram_pairs([\"aab\", \"aba\", \"baa\", \"abb\"]) == 3",
+    "assert count_anagram_pairs([\"a\", \"b\", \"c\"]) == 0",
+    "def slow(words):\n    return sum(sorted(words[i]) == sorted(words[j]) for i in range(len(words)) for j in range(i + 1, len(words)))\nseed = 8\nfor _ in range(200):\n    words = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 10):\n        word = \"\"\n        for _ in range(seed % 5):\n            seed = (seed * 75 + 74) % 65537\n            word += \"abc\"[seed % 3]\n        seed = (seed * 75 + 74) % 65537\n        words.append(word)\n    assert count_anagram_pairs(words) == slow(words), f\"{words}\"\ndef by_sorted_groups(words):\n    sizes = {}\n    for word in words:\n        key = \"\".join(sorted(word))\n        sizes[key] = sizes.get(key, 0) + 1\n    return sum(g * (g - 1) // 2 for g in sizes.values())\nbig = []\nfor _ in range(20000):\n    word = \"\"\n    for _ in range(6):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abcde\"[seed % 5]\n    big.append(word)",
+    "assert count_anagram_pairs(big) == by_sorted_groups(big)",
+    "assert count_anagram_pairs([\"ab\"] * 50000) == 50000 * 49999 // 2",
+    "assert count_anagram_pairs([\"a\" * i for i in range(1, 20)] * 2000) == 19 * (2000 * 1999 // 2) + 0",
+    "w = [\"ba\", \"ab\"]\ncount_anagram_pairs(w)",
+    "assert w == [\"ba\", \"ab\"], \"the list is left as it was\""
+   ],
+   "hints": [
+    "For `[\"listen\", \"silent\", \"enlist\"]` count the pairs by hand: 3. For a group of 4 equal-letter words, how many pairs are there? Is there a formula in the size of the group?",
+    "Give each word a signature that all its anagrams share (its sorted letters, or its 26 letter counts). Count how many words have each signature.",
+    "A group of `g` words has `g * (g - 1) // 2` pairs: each of the `g` words pairs with the other `g - 1`, and every pair was counted twice. Add that up over the signatures. No pair is ever compared."
+   ],
+   "solution": "def count_anagram_pairs(words):\n    sizes = {}\n    for word in words:\n        counts = [0] * 26\n        for ch in word:\n            counts[ord(ch) - 97] += 1\n        key = tuple(counts)\n        sizes[key] = sizes.get(key, 0) + 1\n    return sum(g * (g - 1) // 2 for g in sizes.values())\n",
+   "explanation": "**The idea.** The pairs of anagrams are pairs inside the groups of words with the same signature, so there is no need to look at pairs at all. Count the words for each signature, and a group of `g` words has `g * (g - 1) / 2` pairs.\n\n**The signature.** Here it is the tuple of the 26 letter counts, which costs one pass over the word. The sorted letters would do as well and costs a sort for each word; either way two words have the same signature exactly when they are anagrams.\n\n**Checking it.** The tests compare the answer with asking about every pair on 200 small lists, and with a different signature (the sorted letters) on 20,000 words.\n\n**Complexity.** O(total letters) time, O(n) memory for the groups. Mistakes to avoid: `g * (g - 1)` without halving, `g * g // 2`, counting the number of groups, and a signature that ignores how many times a letter appears."
+  },
+  "anagrams": {
+   "title": "Anagrams",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+   "description": "Group the positions of the words that are anagrams of each other: give every word a signature that anagrams share, and collect the positions by signature.",
+   "related": [
+    {
+     "slug": "group-anagrams",
+     "why": "The same grouping, returning the words and not their positions."
+    },
+    {
+     "slug": "valid-anagram",
+     "why": "The question for one pair of words."
+    },
+    {
+     "slug": "anagram-pairs",
+     "why": "The same signatures, counting the pairs instead of listing the groups."
+    }
+   ],
+   "statement": "You are given a list `words` of lowercase words (a word may be empty). Two words are **anagrams** when they have the same letters the same number of times. Write `group_anagram_indices(words)` that returns the groups of **positions** of words that are anagrams of each other, as a list of lists.\n\n- Inside a group, the positions are in increasing order.\n- The groups are ordered by their smallest position.\n- Every position is in exactly one group. A word that has no anagram is a group of one.\n- `1 <= len(words) <= 50_000` and every word has up to 20 letters.\n- Comparing every pair of words is about a billion steps for the largest lists.\n\n**Examples**\n\n```python\nw = [\"listen\", \"silent\", \"enlist\", \"google\",\n     \"gogole\", \"cat\", \"act\", \"tac\", \"dog\"]\ngroup_anagram_indices(w)\n# [[0, 1, 2], [3, 4], [5, 6, 7], [8]]\ngroup_anagram_indices([\"a\", \"b\", \"a\"])\n# [[0, 2], [1]]\n```\n\nIn the first list `listen`, `silent` and `enlist` use the same letters, so their positions 0, 1 and 2 are one group.",
+   "starter": "def group_anagram_indices(words):\n    \"\"\"Return the groups of positions of anagram words.\"\"\"\n    ...\n",
+   "tests": [
+    "assert group_anagram_indices([\"listen\", \"silent\", \"enlist\", \"google\", \"gogole\", \"cat\", \"act\", \"tac\", \"dog\"]) == [[0, 1, 2], [3, 4], [5, 6, 7], [8]]",
+    "assert group_anagram_indices([\"a\", \"b\", \"a\"]) == [[0, 2], [1]]",
+    "assert group_anagram_indices([\"abc\"]) == [[0]]",
+    "assert group_anagram_indices([\"\", \"\", \"a\"]) == [[0, 1], [2]]",
+    "assert group_anagram_indices([\"ab\", \"ba\", \"ab\"]) == [[0, 1, 2]]",
+    "assert group_anagram_indices([\"aab\", \"aba\", \"abb\", \"bba\"]) == [[0, 1], [2, 3]]",
+    "assert group_anagram_indices([\"ab\", \"abb\"]) == [[0], [1]], \"the same letters are not enough: the counts matter\"",
+    "assert group_anagram_indices([\"abc\", \"abd\"]) == [[0], [1]]",
+    "assert group_anagram_indices([\"b\", \"a\"]) == [[0], [1]], \"groups are ordered by their first position, not by their letters\"",
+    "assert group_anagram_indices([\"zz\", \"a\", \"zz\", \"a\", \"az\"]) == [[0, 2], [1, 3], [4]]",
+    "def slow(words):\n    n = len(words)\n    done = [False] * n\n    found = []\n    for i in range(n):\n        if not done[i]:\n            same = [j for j in range(i, n) if sorted(words[j]) == sorted(words[i])]\n            for j in same:\n                done[j] = True\n            found.append(same)\n    return found\nseed = 3\nfor _ in range(200):\n    words = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 9):\n        word = \"\"\n        for _ in range(seed % 5):\n            seed = (seed * 75 + 74) % 65537\n            word += \"abc\"[seed % 3]\n        seed = (seed * 75 + 74) % 65537\n        words.append(word)\n    assert group_anagram_indices(words) == slow(words), f\"{words}\"\ndef by_counts(words):\n    groups = {}\n    for i, word in enumerate(words):\n        counts = [0] * 26\n        for ch in word:\n            counts[ord(ch) - 97] += 1\n        groups.setdefault(tuple(counts), []).append(i)\n    return list(groups.values())\nbig = []\nfor _ in range(20000):\n    word = \"\"\n    for _ in range(6):\n        seed = (seed * 75 + 74) % 65537\n        word += \"abcde\"[seed % 5]\n    big.append(word)\nresult = group_anagram_indices(big)",
+    "assert result == by_counts(big)",
+    "assert sum(map(len, result)) == 20000",
+    "assert group_anagram_indices([\"ab\", \"ba\"] * 10000) == [list(range(0, 20000))]",
+    "w = [\"ba\", \"ab\"]\ngroup_anagram_indices(w)",
+    "assert w == [\"ba\", \"ab\"], \"the list is left as it was\""
+   ],
+   "hints": [
+    "Work out `[\"listen\", \"silent\", \"enlist\"]` by hand. What do the three words have in common that you could write down for each word on its own?",
+    "Give each word a **signature** that is the same for all its anagrams, for example its letters in sorted order. Then two words are anagrams exactly when their signatures are equal.",
+    "Keep a dict from a signature to the list of positions that have it. Visit the words in order, so each list is in increasing order, and a dict keeps the order in which its keys first appeared, which is the order of the groups."
+   ],
+   "solution": "def group_anagram_indices(words):\n    groups = {}\n    for i, word in enumerate(words):\n        signature = \"\".join(sorted(word))\n        groups.setdefault(signature, []).append(i)\n    return list(groups.values())\n",
+   "explanation": "**The idea.** Two words are anagrams exactly when they have the same letters with the same counts, so if every word is given a **signature** that depends only on those counts, anagrams are the words with equal signatures. The letters of the word in sorted order are such a signature: `\"listen\"` and `\"silent\"` both become `\"eilnst\"`.\n\n**Grouping.** A dict from signature to a list of positions does the rest. Visiting the words in order puts the positions of a group in increasing order, and a Python dict remembers the order in which its keys first appeared, so the groups come out ordered by their smallest position without any sorting.\n\n**Why not compare pairs.** Asking about every pair of words is `n * (n - 1) / 2` comparisons, about 1.25 billion for 50,000 words. The signatures make it one pass.\n\n**Checking it.** The tests compare the answer with the pair-by-pair method on 200 small lists, and with a different signature (the 26 letter counts) on 20,000 words.\n\n**Complexity.** O(total letters x log of the word length) for sorting each word, or O(total letters) with counts as the signature; O(n) extra memory. Mistakes to avoid: a signature that forgets the counts (a set of the letters, so `\"ab\"` and `\"abb\"` meet), and returning the groups ordered by their letters and not their first position."
   },
   "another-sequence-problem": {
    "title": "Another sequence problem",
@@ -108658,6 +109195,66 @@
    "solution": "def longest_odd_even(a):\n    runs = 1\n    for i in range(1, len(a)):\n        if a[i] % 2 != a[i - 1] % 2:      # the parity changes: a new run\n            runs += 1\n    return runs\n",
    "explanation": "**The idea.** In an alternating subsequence no two chosen numbers next to each other have the same parity. If the list has a run of numbers of the same parity, at most one of them can be chosen. So the answer cannot be more than the number of runs, and it is exactly that: choose one number from each run, and the parities alternate because neighbouring runs have different parities.\n\n**Counting runs.** There is 1 run to begin with, and a new run starts at every position whose parity differs from the one before. For `[3, 5, 8, 6, 7, 2, 1]` the parities change at 8, 7, 2 and 1: 4 changes, 5 runs.\n\n**Checking it.** The tests compare the answer with trying every subsequence on 120 small lists with negative numbers, and with a different method on 100,000 numbers: the longest alternating subsequence ending in an odd number and the longest ending in an even one, each updated as the numbers are read.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: starting `runs` at 0, comparing each number with the first one and not the one before, and treating a negative odd number as even (in some languages `-3 % 2` is `-1`; here `!=` between the two remainders still works, but `== 1` would not)."
   },
+  "odds-removed": {
+   "title": "Odds Removed",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+   "description": "Take the odd numbers out of a list in place, keeping the even numbers in order at the front: one pass with a read position and a write position, no second list.",
+   "related": [
+    {
+     "slug": "move-zeroes",
+     "why": "The same read and write positions, moving the zeros to the back."
+    },
+    {
+     "slug": "even-odd-elements",
+     "why": "Another list question about the parity of each number."
+    },
+    {
+     "slug": "odd-even-subsequences",
+     "why": "A different question about parity: the longest subsequence that alternates."
+    }
+   ],
+   "statement": "You are given a list `a` of integers. Write `remove_odds(a)` that removes the odd numbers **in place**: when it returns, the first `k` places of `a` hold the even numbers, in their original order, and `k` is what the function returns. What is in `a` after the first `k` places does not matter.\n\n- `0 <= len(a) <= 200_000` and `-10**9 <= a[i] <= 10**9`. Zero and negative even numbers are even; `-3` is odd.\n- Do **not** make a second list of the answer. Use `O(1)` extra memory.\n- Removing numbers from the list inside a loop over the same list skips numbers: do not do that.\n\n**Examples**\n\n```python\na = [4, 7, 2, 9, 9, 6, 1, 8]\nk = remove_odds(a)\n# k == 4 and a[:k] == [4, 2, 6, 8]\nb = [1, 3, 5]\nremove_odds(b)  # 0\n```\n\nFor the first list the even numbers are 4, 2, 6 and 8, so `k` is 4 and they fill the first four places.",
+   "starter": "def remove_odds(a):\n    \"\"\"Move the even numbers to the front of a; return how many.\"\"\"\n    ...\n",
+   "tests": [
+    "a = [4, 7, 2, 9, 9, 6, 1, 8]\nk = remove_odds(a)",
+    "assert k == 4",
+    "assert a[:k] == [4, 2, 6, 8]",
+    "b = [1, 3, 5]",
+    "assert remove_odds(b) == 0",
+    "c = [2, 4, 6]",
+    "assert remove_odds(c) == 3 and c == [2, 4, 6]",
+    "d = []",
+    "assert remove_odds(d) == 0",
+    "e = [0]",
+    "assert remove_odds(e) == 1 and e[:1] == [0]",
+    "f = [-3, -2, -1, 0, 1, 2]\nk = remove_odds(f)",
+    "assert k == 3 and f[:k] == [-2, 0, 2]",
+    "g = [1, 2, 3, 4, 5, 6, 7, 8]\nk = remove_odds(g)",
+    "assert k == 4 and g[:k] == [2, 4, 6, 8]",
+    "h = [10**9, -10**9, 10**9 - 1, -10**9 + 1]\nk = remove_odds(h)",
+    "assert k == 2 and h[:k] == [10**9, -10**9]",
+    "i = [3, 3, 2]\nk = remove_odds(i)",
+    "assert k == 1 and i[:1] == [2]",
+    "same = [2, 3, 4]\nalias = same\nremove_odds(same)",
+    "assert alias is same and alias[:2] == [2, 4], \"the list itself is changed\"",
+    "seed = 7\nfor _ in range(500):\n    numbers = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 41 - 20)\n    expected = [v for v in numbers if v % 2 == 0]\n    k = remove_odds(numbers)\n    assert k == len(expected) and numbers[:k] == expected, f\"{numbers}\"\nbig = list(range(1, 200001))\nk = remove_odds(big)",
+    "assert k == 100000 and big[0] == 2 and big[k - 1] == 200000",
+    "assert big[:k] == list(range(2, 200001, 2))",
+    "allodd = [1] * 200000",
+    "assert remove_odds(allodd) == 0",
+    "alleven = [2] * 200000",
+    "assert remove_odds(alleven) == 200000"
+   ],
+   "hints": [
+    "Work out `[4, 7, 2, 9]` by hand. Which numbers stay, and where do they have to end up? Can you fill the front of the same list as you go?",
+    "Use two positions. `read` visits every number. `write` is the place where the next number that stays has to go, and it only moves when a number stays. It never gets ahead of `read`, so you never overwrite a number you still need.",
+    "For each `read`, if `a[read]` is even, copy it to `a[write]` and add 1 to `write`. At the end `write` is the number of even numbers, and the first `write` places hold them in order."
+   ],
+   "solution": "def remove_odds(a):\n    write = 0\n    for read in range(len(a)):\n        if a[read] % 2 == 0:\n            a[write] = a[read]\n            write += 1\n    return write\n",
+   "explanation": "**The idea.** Walk along the list with `read`. Keep a second position `write`, the place where the next number that stays must go. A number that stays is copied to `a[write]`, and `write` moves on; a number that goes is simply not copied. `write` is never ahead of `read`, so the copy never overwrites a number that has not been looked at yet. At the end the first `write` places hold the even numbers in their original order and `write` is how many there are.\n\n**Why not remove inside the loop.** Deleting an element from a list while looping over it shifts the rest one place left, and the loop moves on past the number that slid into the removed place. For `[1, 3, 5, 2, 4]` that loop removes the 1 and the 5 and leaves `[3, 2, 4]`. The write position never deletes anything while it reads.\n\n**Even numbers.** `a[read] % 2 == 0` is right for negative numbers too (`-4 % 2` is 0 and `-3 % 2` is 1 in Python), and `0` is even.\n\n**Checking it.** The tests compare the first `k` places with a list of the even numbers for 500 small lists, check that the same list object is changed, and run 200,000 numbers.\n\n**Complexity.** O(n) time, O(1) extra memory. Mistakes to avoid: building a second list, `list.remove` or `pop(0)` in a loop (each is O(n), so O(n squared) in all), returning the list instead of the count, and letting `write` start at 1."
+  },
   "oop-abstract-payment": {
    "title": "Abstract Payment Methods",
    "topic": "oop-and-classes",
@@ -110398,6 +110995,64 @@
    "solution": "def permutations(nums):\n    result = []\n    chosen = []\n    used = [False] * len(nums)\n\n    def build():\n        if len(chosen) == len(nums):\n            result.append(chosen[:])           # every position is filled: store a copy, chosen keeps changing\n            return\n        for i in range(len(nums)):\n            if not used[i]:\n                used[i] = True                 # choose nums[i] for the next position\n                chosen.append(nums[i])\n                build()                        # fill the remaining positions\n                chosen.pop()                   # un-choose, so the next number can take this position\n                used[i] = False\n\n    build()\n    return result\n",
    "explanation": "**The idea.** Fill the positions one at a time. For each position, try every number that has not been used yet: **choose** it, **explore** by filling the remaining positions, then **un-choose** it so the next number can have the position. When every position is filled you have one permutation.\n\n**Tracking what is used.** A `used` list with one flag per index tells you in O(1) which numbers are still free. Set the flag before the recursive call and clear it after. Testing `nums[i] in chosen` also works, but it is slower.\n\n**Copy before you store,** exactly as in Subsets: `chosen[:]`, not `chosen`.\n\n**Subsets versus permutations.** In Subsets the order does not matter, so you only ever move forward through the list. Here order is the whole point, so every position may take any unused number, starting from the beginning of the list again.\n\n**Complexity.** There are n! permutations and copying each costs O(n), so O(n · n!) time and space. The output size is the lower bound. For the empty list the loop does nothing and the empty arrangement is stored once.\n\n**Follow-up.** If the numbers can repeat, sort them first and skip a number equal to the previous one when that previous one is still unused at this position."
   },
+  "permutations-of-a-in-b": {
+   "title": "Permutations of A in B",
+   "topic": "two-pointers-and-sliding-window",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+   "description": "Count the substrings of B that are permutations of A: slide a window of the length of A along B, adding the letter that enters and removing the one that leaves, and compare the letter counts.",
+   "related": [
+    {
+     "slug": "find-all-anagrams",
+     "why": "The same windows, returning where each one starts."
+    },
+    {
+     "slug": "minimum-window-substring",
+     "why": "A window with letter counts, the other way round: the shortest one that has enough."
+    },
+    {
+     "slug": "anagrams",
+     "why": "Letter counts as what anagrams have in common."
+    }
+   ],
+   "statement": "You are given two strings `a` and `b` of lowercase letters. A **permutation** of `a` is any rearrangement of its letters. Write `count_permutations(a, b)` that returns how many **substrings** of `b` (runs of neighbouring letters, counted by their position) are a permutation of `a`.\n\n- `1 <= len(a) <= 10**5` and `1 <= len(b) <= 10**5`. If `a` is longer than `b` the answer is 0.\n- Substrings are counted by position: the string `\"aa\"` has two substrings `\"a\"`, so `count_permutations(\"a\", \"aa\")` is 2.\n- Sorting every window is `O(n * k log k)`, too slow for the largest inputs.\n\n**Examples**\n\n```python\ncount_permutations(\"abc\", \"abcbacabc\")  # 5\ncount_permutations(\"aa\", \"aaaa\")  # 3\ncount_permutations(\"ab\", \"ba\")  # 1\ncount_permutations(\"abc\", \"ab\")  # 0\n```\n\nIn `\"abcbacabc\"` the windows of length 3 are `abc`, `bcb`, `cba`, `bac`, `aca`, `cab` and `abc`; all but `bcb` and `aca` are permutations of `\"abc\"`.",
+   "starter": "def count_permutations(a, b):\n    \"\"\"Count the substrings of b that are permutations of a.\"\"\"\n    ...\n",
+   "tests": [
+    "assert count_permutations(\"abc\", \"abcbacabc\") == 5",
+    "assert count_permutations(\"aa\", \"aaaa\") == 3",
+    "assert count_permutations(\"ab\", \"ba\") == 1",
+    "assert count_permutations(\"abc\", \"ab\") == 0",
+    "assert count_permutations(\"a\", \"aa\") == 2",
+    "assert count_permutations(\"a\", \"b\") == 0",
+    "assert count_permutations(\"ab\", \"abab\") == 3",
+    "assert count_permutations(\"aab\", \"abaab\") == 3",
+    "assert count_permutations(\"abc\", \"abc\") == 1",
+    "assert count_permutations(\"abc\", \"abd\") == 0",
+    "assert count_permutations(\"aab\", \"aabb\") == 1",
+    "assert count_permutations(\"ab\", \"aabb\") == 1, \"the counts must match, not just the letters\"",
+    "assert count_permutations(\"abcd\", \"dcbaabcd\") == 2",
+    "assert count_permutations(\"z\", \"zzzz\") == 4",
+    "def by_sorting(a, b):\n    k = len(a)\n    return sum(sorted(b[i:i + k]) == sorted(a) for i in range(len(b) - k + 1))\nseed = 5\nfor _ in range(300):\n    pattern = \"\"\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 4):\n        seed = (seed * 75 + 74) % 65537\n        pattern += \"abc\"[seed % 3]\n    text = \"\"\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        text += \"abc\"[seed % 3]\n    assert count_permutations(pattern, text) == by_sorting(pattern, text), f\"{pattern!r}, {text!r}\"\nletters = []\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    letters.append(\"abcd\"[seed % 4])\nbig = \"\".join(letters)\nexpected = by_sorting(\"abca\", big[:3000])",
+    "assert count_permutations(\"abca\", big[:3000]) == expected",
+    "def by_matches(a, b):\n    k = len(a)\n    need = [0] * 26\n    have = [0] * 26\n    for ch in a:\n        need[ord(ch) - 97] += 1\n    matches = need.count(0)\n    total = 0\n    for i, ch in enumerate(b):\n        moves = [(ord(ch) - 97, 1)] + ([(ord(b[i - k]) - 97, -1)] if i >= k else [])\n        for c, delta in moves:\n            matches -= have[c] == need[c]\n            have[c] += delta\n            matches += have[c] == need[c]\n        if i >= k - 1 and matches == 26:\n            total += 1\n    return total",
+    "assert count_permutations(\"abca\", big) == by_matches(\"abca\", big)",
+    "assert count_permutations(\"abcd\", big) == by_matches(\"abcd\", big)",
+    "assert count_permutations(\"a\", \"a\" * 100000) == 100000",
+    "assert count_permutations(\"a\" * 50000, \"a\" * 100000) == 50001",
+    "assert count_permutations(\"ab\", \"ab\" * 50000) == 99999",
+    "assert count_permutations(\"a\" * 100000, \"a\" * 99999) == 0",
+    "assert count_permutations(\"abcdefghijklmnopqrstuvwxyz\", \"abcdefghijklmnopqrstuvwxyz\" * 3846) == 3846 * 26 - 25",
+    "text = \"abcbac\"\ncount_permutations(\"abc\", text)",
+    "assert text == \"abcbac\""
+   ],
+   "hints": [
+    "Write the windows of length `len(a)` of `\"abcbacabc\"` and mark which are permutations of `\"abc\"`. What would you do for each window to decide, and how much of the work is repeated from one window to the next?",
+    "Two windows next to each other differ by one letter coming in on the right and one going out on the left. Keep an array of 26 counts for the window and change two of them at every step.",
+    "A window is a permutation of `a` exactly when its 26 counts equal the 26 counts of `a`. Compare the two arrays (a list compares equal in one go in Python) once the window is full, that is from position `len(a) - 1` on."
+   ],
+   "solution": "def count_permutations(a, b):\n    k = len(a)\n    need = [0] * 26\n    have = [0] * 26\n    for ch in a:\n        need[ord(ch) - 97] += 1\n    total = 0\n    for i, ch in enumerate(b):\n        have[ord(ch) - 97] += 1                 # the letter that comes in\n        if i >= k:\n            have[ord(b[i - k]) - 97] -= 1       # the letter that goes out\n        if i >= k - 1 and have == need:\n            total += 1\n    return total\n",
+   "explanation": "**The idea.** A window of `b` is a permutation of `a` exactly when it has the same letters the same number of times, that is, the same 26 counts. Sorting each window finds that out but costs `k log k` for each of up to `n` windows. Neighbouring windows are almost the same: one letter enters and one leaves, so **keep the counts and change two of them** at each step.\n\n**The loop.** For each position `i` of `b`, add `b[i]` to `have`. Once `i >= k` the window already had `k` letters, so the letter at `i - k` leaves. From `i = k - 1` on the window is full, and a full window counts when `have == need`.\n\n**A faster comparison.** Comparing 26 numbers at every step is `26 n`. To make it constant, keep `matches`, the number of letters whose counts agree, and change it only for the two letters that move: the window counts when `matches` is 26.\n\n**Checking it.** The tests compare the answer with sorting every window on 300 small cases and on the start of a 3,000-letter text, and use long strings with answers that follow from the counts.\n\n**Complexity.** O(26 n) time and O(1) memory (O(n) with the `matches` version). Mistakes to avoid: letting the window grow to `k + 1`, forgetting to remove the outgoing letter, starting to compare before the window is full, and comparing only which letters appear and not how often."
+  },
   "phi-accrual-failure-detector": {
    "title": "Phi Accrual Adaptive Failure Detector",
    "topic": "distributed-systems",
@@ -111953,6 +112608,62 @@
    ],
    "solution": "SELECT c.name, COUNT(*) AS paid_orders\nFROM customers AS c\nJOIN orders AS o ON o.customer_id = c.id\nWHERE o.status = 'paid'\nGROUP BY c.id, c.name\nHAVING COUNT(*) >= 2\nORDER BY paid_orders DESC, c.name;\n",
    "explanation": "**The idea.** First keep the rows you want to count (`WHERE status = 'paid'`), then group by customer, then keep the groups that are big enough (`HAVING COUNT(*) >= 2`). The order of the clauses is the order of the work: `WHERE`, `GROUP BY`, `HAVING`, `SELECT`, `ORDER BY`.\n\n**Usual mistakes.** Putting the count condition in `WHERE` (an aggregate cannot be used there: the groups do not exist yet); counting all orders and filtering `paid` afterwards; forgetting that a customer with only one paid order and several cancelled ones must not appear."
+  },
+  "replicating-substring": {
+   "title": "Replicating Substring",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+   "description": "Can the letters of a string be rearranged into B copies of one string? Count the letters: it is possible exactly when every count divides by B.",
+   "related": [
+    {
+     "slug": "valid-anagram",
+     "why": "Another question that is answered by comparing letter counts."
+    },
+    {
+     "slug": "anagrams",
+     "why": "Letter counts as the thing that anagrams share."
+    },
+    {
+     "slug": "permutations-of-a-in-b",
+     "why": "Letter counts kept for a window."
+    }
+   ],
+   "statement": "You are given a string `s` of lowercase letters and a whole number `b`. Write `can_replicate(s, b)` that returns `True` when the letters of `s` can be rearranged into **`b` copies of one string** `t` (so the rearranged string is `t` written `b` times in a row), and `False` when they cannot.\n\n- `1 <= len(s) <= 10**5` and `1 <= b <= 10**5`.\n- You may rearrange the letters of `s` in any way, but you must use every letter exactly once.\n- Trying every rearrangement is far too slow: 100,000 letters have more arrangements than any computer could count.\n\n**Examples**\n\n```python\ncan_replicate(\"aabb\", 2)  # True (\"abab\")\ncan_replicate(\"aabbb\", 2)  # False\ncan_replicate(\"abcabc\", 3)  # False\ncan_replicate(\"aaaaaa\", 3)  # True (\"aa\" x 3)\n```\n\n`\"aabb\"` becomes `\"abab\"`, which is `\"ab\"` twice. In `\"aabbb\"` there are three `b` letters, and three cannot be shared between two equal copies.",
+   "starter": "def can_replicate(s, b):\n    \"\"\"True if the letters of s make b copies of one string.\"\"\"\n    ...\n",
+   "tests": [
+    "from itertools import product",
+    "assert can_replicate(\"aabb\", 2) is True",
+    "assert can_replicate(\"aabbb\", 2) is False",
+    "assert can_replicate(\"abcabc\", 3) is False",
+    "assert can_replicate(\"abcabc\", 2) is True",
+    "assert can_replicate(\"aaaaaa\", 3) is True",
+    "assert can_replicate(\"ab\", 1) is True",
+    "assert can_replicate(\"ab\", 3) is False",
+    "assert can_replicate(\"a\", 1) is True",
+    "assert can_replicate(\"a\", 2) is False",
+    "assert can_replicate(\"aabbcc\", 2) is True",
+    "assert can_replicate(\"aabbcc\", 3) is False",
+    "assert can_replicate(\"aaabbb\", 3) is True",
+    "assert can_replicate(\"abab\", 4) is False, \"four copies of a one-letter string need four a's\"",
+    "assert can_replicate(\"aaaa\", 4) is True",
+    "def by_trying_every_t(s, b):\n    n = len(s)\n    if n % b:\n        return False\n    letters = sorted(set(s))\n    return any(sorted(t * b) == sorted(s) for t in map(\"\".join, product(letters, repeat=n // b)))\nfor size in range(1, 6):\n    for letters in product(\"abc\", repeat=size):\n        text = \"\".join(letters)\n        for b in range(1, 5):\n            assert can_replicate(text, b) == by_trying_every_t(text, b), f\"{text}, {b}\"\nbig = \"ab\" * 50000\nfor b, expected in [(1, True), (2, True), (3, False), (4, True), (5, True), (6, False), (50000, True), (100000, False)]:\n    assert can_replicate(big, b) is expected, f\"ab * 50000, b = {b}\"",
+    "assert can_replicate(\"a\" * 100000, 100000) is True",
+    "assert can_replicate(\"a\" * 99999, 100000) is False",
+    "assert can_replicate(\"a\" * 99999 + \"b\", 3) is False, \"b appears once, which three copies cannot share\"",
+    "assert can_replicate(\"abcdefghijklmnopqrstuvwxyz\" * 3846, 3846) is True",
+    "assert can_replicate(\"abcdefghijklmnopqrstuvwxyz\" * 3846, 7) is False",
+    "text = \"aabb\"\ncan_replicate(text, 2)",
+    "assert text == \"aabb\"",
+    "assert isinstance(can_replicate(\"a\", 1), bool)"
+   ],
+   "hints": [
+    "Try `\"aabb\"` with `b = 2`: what string `t` written twice uses the letters? Then try `\"aabbb\"`. What stops it?",
+    "If `s` is `b` copies of `t`, then each letter appears in `s` exactly `b` times as often as in `t`. So what must be true about the count of every letter in `s`?",
+    "Every count must divide by `b`. And that is enough: take each letter `count // b` times to make `t`, and `b` copies of `t` use up `s`. Count the letters with a dict and check `count % b == 0` for all of them."
+   ],
+   "solution": "def can_replicate(s, b):\n    counts = {}\n    for ch in s:\n        counts[ch] = counts.get(ch, 0) + 1\n    return all(c % b == 0 for c in counts.values())\n",
+   "explanation": "**The idea.** Suppose the rearranged string is `t` written `b` times. Each letter then appears in it exactly `b` times as often as it does in `t`, so **every letter count of `s` is a multiple of `b`**. The other direction works too: if every count divides by `b`, let `t` hold each letter `count // b` times; writing `t` `b` times uses every letter of `s` exactly. So the answer is \"every count divides by `b`\", and the order of the letters never matters.\n\n**Length.** `len(s)` divides by `b` automatically: it is the sum of the counts, each a multiple of `b`. A `b` bigger than a count makes that count fail, so a `b` above the length is always `False`.\n\n**Checking it.** The tests compare the answer with trying every string `t` of the right length for all strings over `abc` of up to 5 letters and `b` from 1 to 4, and use long strings whose answers follow from the counts.\n\n**Complexity.** O(n) time to count, O(1) memory for 26 letters. Mistakes to avoid: checking only that the length divides by `b` (`\"abcabc\"` has length 6 and cannot be split into 3 equal copies), checking only that the number of different letters divides, and trying to build the arrangement."
   },
   "retry-with-backoff": {
    "title": "Retry with Exponential Backoff",

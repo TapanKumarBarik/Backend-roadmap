@@ -1,0 +1,60 @@
+{
+  "title": "Odds Removed",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/11-problem-solving-1/README.md",
+  "description": "Take the odd numbers out of a list in place, keeping the even numbers in order at the front: one pass with a read position and a write position, no second list.",
+  "related": [
+    {
+      "slug": "move-zeroes",
+      "why": "The same read and write positions, moving the zeros to the back."
+    },
+    {
+      "slug": "even-odd-elements",
+      "why": "Another list question about the parity of each number."
+    },
+    {
+      "slug": "odd-even-subsequences",
+      "why": "A different question about parity: the longest subsequence that alternates."
+    }
+  ],
+  "statement": "You are given a list `a` of integers. Write `remove_odds(a)` that removes the odd numbers **in place**: when it returns, the first `k` places of `a` hold the even numbers, in their original order, and `k` is what the function returns. What is in `a` after the first `k` places does not matter.\n\n- `0 <= len(a) <= 200_000` and `-10**9 <= a[i] <= 10**9`. Zero and negative even numbers are even; `-3` is odd.\n- Do **not** make a second list of the answer. Use `O(1)` extra memory.\n- Removing numbers from the list inside a loop over the same list skips numbers: do not do that.\n\n**Examples**\n\n```python\na = [4, 7, 2, 9, 9, 6, 1, 8]\nk = remove_odds(a)\n# k == 4 and a[:k] == [4, 2, 6, 8]\nb = [1, 3, 5]\nremove_odds(b)  # 0\n```\n\nFor the first list the even numbers are 4, 2, 6 and 8, so `k` is 4 and they fill the first four places.",
+  "starter": "def remove_odds(a):\n    \"\"\"Move the even numbers to the front of a; return how many.\"\"\"\n    ...\n",
+  "tests": [
+    "a = [4, 7, 2, 9, 9, 6, 1, 8]\nk = remove_odds(a)",
+    "assert k == 4",
+    "assert a[:k] == [4, 2, 6, 8]",
+    "b = [1, 3, 5]",
+    "assert remove_odds(b) == 0",
+    "c = [2, 4, 6]",
+    "assert remove_odds(c) == 3 and c == [2, 4, 6]",
+    "d = []",
+    "assert remove_odds(d) == 0",
+    "e = [0]",
+    "assert remove_odds(e) == 1 and e[:1] == [0]",
+    "f = [-3, -2, -1, 0, 1, 2]\nk = remove_odds(f)",
+    "assert k == 3 and f[:k] == [-2, 0, 2]",
+    "g = [1, 2, 3, 4, 5, 6, 7, 8]\nk = remove_odds(g)",
+    "assert k == 4 and g[:k] == [2, 4, 6, 8]",
+    "h = [10**9, -10**9, 10**9 - 1, -10**9 + 1]\nk = remove_odds(h)",
+    "assert k == 2 and h[:k] == [10**9, -10**9]",
+    "i = [3, 3, 2]\nk = remove_odds(i)",
+    "assert k == 1 and i[:1] == [2]",
+    "same = [2, 3, 4]\nalias = same\nremove_odds(same)",
+    "assert alias is same and alias[:2] == [2, 4], \"the list itself is changed\"",
+    "seed = 7\nfor _ in range(500):\n    numbers = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 41 - 20)\n    expected = [v for v in numbers if v % 2 == 0]\n    k = remove_odds(numbers)\n    assert k == len(expected) and numbers[:k] == expected, f\"{numbers}\"\nbig = list(range(1, 200001))\nk = remove_odds(big)",
+    "assert k == 100000 and big[0] == 2 and big[k - 1] == 200000",
+    "assert big[:k] == list(range(2, 200001, 2))",
+    "allodd = [1] * 200000",
+    "assert remove_odds(allodd) == 0",
+    "alleven = [2] * 200000",
+    "assert remove_odds(alleven) == 200000"
+  ],
+  "hints": [
+    "Work out `[4, 7, 2, 9]` by hand. Which numbers stay, and where do they have to end up? Can you fill the front of the same list as you go?",
+    "Use two positions. `read` visits every number. `write` is the place where the next number that stays has to go, and it only moves when a number stays. It never gets ahead of `read`, so you never overwrite a number you still need.",
+    "For each `read`, if `a[read]` is even, copy it to `a[write]` and add 1 to `write`. At the end `write` is the number of even numbers, and the first `write` places hold them in order."
+  ],
+  "solution": "def remove_odds(a):\n    write = 0\n    for read in range(len(a)):\n        if a[read] % 2 == 0:\n            a[write] = a[read]\n            write += 1\n    return write\n",
+  "explanation": "**The idea.** Walk along the list with `read`. Keep a second position `write`, the place where the next number that stays must go. A number that stays is copied to `a[write]`, and `write` moves on; a number that goes is simply not copied. `write` is never ahead of `read`, so the copy never overwrites a number that has not been looked at yet. At the end the first `write` places hold the even numbers in their original order and `write` is how many there are.\n\n**Why not remove inside the loop.** Deleting an element from a list while looping over it shifts the rest one place left, and the loop moves on past the number that slid into the removed place. For `[1, 3, 5, 2, 4]` that loop removes the 1 and the 5 and leaves `[3, 2, 4]`. The write position never deletes anything while it reads.\n\n**Even numbers.** `a[read] % 2 == 0` is right for negative numbers too (`-4 % 2` is 0 and `-3 % 2` is 1 in Python), and `0` is even.\n\n**Checking it.** The tests compare the first `k` places with a list of the even numbers for 500 small lists, check that the same list object is changed, and run 200,000 numbers.\n\n**Complexity.** O(n) time, O(1) extra memory. Mistakes to avoid: building a second list, `list.remove` or `pop(0)` in a loop (each is O(n), so O(n squared) in all), returning the list instead of the count, and letting `write` start at 1."
+}
