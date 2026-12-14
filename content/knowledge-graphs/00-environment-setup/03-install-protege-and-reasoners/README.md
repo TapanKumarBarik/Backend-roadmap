@@ -252,6 +252,135 @@ print("Subclasses of Agent:", [str(x).split("#")[-1] for x in list_subclasses(g,
 
 ---
 
+## Practice Labs & Active Recall
+
+### Reasoner Inference & Consistency Pipeline
+
+```mermaid
+flowchart LR
+  TBOX["TBox Axioms<br/>(:Researcher ⊑ :Agent)"] --> MERGE["Ontology Graph<br/>(00-smoke-test.ttl)"]
+  ABOX["ABox Facts<br/>(oa:ada a :Researcher)"] --> MERGE
+  MERGE --> HER["HermiT Reasoner"]
+  HER -->|"Consistent"| INF["Inferred Triples<br/>(oa:ada a :Agent)"]
+  HER -->|"Contradiction"| EXP["Explanation Tree<br/>(Unsatisfiable Class)"]
+```
+
+*Caption: HermiT combines TBox schema axioms and ABox instance assertions to infer implicit types or surface minimal contradiction explanations.*
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Infer Implicit `rdf:type` via HermiT Realization
+> **Goal:** Observe how an OWL 2 reasoner infers a superclass type (`:Agent`) on an individual (`oa:ada`) even when only the subclass (`:Researcher`) was asserted in Turtle.
+>
+> **Input:** `ontologies/00-smoke-test.ttl` where `oa:ada a :Researcher .` and `:Researcher rdfs:subClassOf :Agent .` (no explicit `oa:ada a :Agent` triple).
+>
+> **Expected Output:**
+> - **Before Reasoner:** `rdflib` sees only `oa:ada rdf:type :Researcher`.
+> - **After HermiT + Export Inferred:** `oa:ada` is classified under both `:Researcher` and `:Agent` (and `owl:Thing`).
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Open `ontologies/00-smoke-test.ttl` in Protégé `5.6.9`.
+> 2. Select **Reasoner → HermiT** and click **Reasoner → Start reasoner** (`Ctrl+R` / `Cmd+R`).
+> 3. Inspect `oa:ada` under **Entities → Individuals**; in the **Types** pane, `:Agent` appears in yellow/inferred highlight.
+> 4. **File → Export inferred axioms as ontology...** (choose Turtle) to materialize `oa:ada a :Agent .` if a downstream tool without a reasoner needs it.
+> 5. **Why it works:** By the `rdfs:subClassOf` axiom, every instance of `:Researcher` is logically an instance of `:Agent`. `rdflib` alone is a parser/store—it does not run OWL 2 DL entailment unless you materialize inferences or attach a reasoner.
+>
+> </details>
+
+> [!exercise] Lab 2: Domain/Range Inference vs. Disjointness Contradiction
+> **Goal:** See the difference between **open-world inference** (domain/range adds types) and **logical contradiction** (disjointness fails consistency).
+>
+> **Input:** Add `:Agent owl:disjointWith :Work .` and assert `oa:paper_1 :authored oa:paper_2 .` (where `:authored` has `rdfs:domain :Agent`).
+>
+> **Expected Output:**
+> ```text
+> HermiT: InconsistentOntologyException
+> Explanation: oa:paper_1 a :JournalArticle -> :Work, AND oa:paper_1 :authored ... -> :Agent, AND :Agent owl:disjointWith :Work.
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. In `00-smoke-test.ttl`, add:
+>    ```turtle
+>    :Agent owl:disjointWith :Work .
+>    oa:paper_1 :authored oa:paper_1 .
+>    ```
+> 2. Click **Reasoner → Synchronize reasoner**.
+> 3. Protégé turns red and flags an inconsistent ontology; click **?** to view the minimal justification.
+> 4. **Why it works:** Under OWL's **Open-World Assumption**, `rdfs:domain :Agent` does *not* validate like SQL—it *infers* `oa:paper_1 a :Agent`. Only because `:Agent` and `:Work` are declared `owl:disjointWith` does HermiT detect the contradiction.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose why this Python `rdflib` script prints `[]` for subclasses of `:Agent` even though `00-smoke-test.ttl` is valid:
+
+```python
+from rdflib import Graph, Namespace, RDFS
+
+g = Graph().parse("ontologies/00-smoke-test.ttl", format="turtle")
+ONTO = Namespace("https://kg.example.org/openalex/ontology")
+
+subs = [str(s) for s in g.subjects(RDFS.subClassOf, ONTO.Agent)]
+print("Subclasses:", subs)
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug (Missing `#` in `Namespace`):** `00-smoke-test.ttl` defines `@prefix : <https://kg.example.org/openalex/ontology#> .`, so the class IRI is `.../ontology#Agent`. Without the trailing `#`, `ONTO.Agent` resolves to `https://kg.example.org/openalex/ontologyAgent`, which matches zero triples!
+2. **Fix:** Add `#` to the namespace URI:
+   ```python
+   ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+   ```
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose your ontology grows from **50 classes** to **50,000+ classes** (e.g., full OpenAlex Topic/Concept hierarchy or SNOMED-scale taxonomy) and **1,000,000 individuals**:
+
+1. **HermiT Hypertableau Timeout on Deep Disjunctions:** Full OWL 2 DL reasoning (`SROIQ(D)`) has worst-case **N2ExpTime** complexity. At 50k+ classes with heavy `owl:unionOf` / cardinality restrictions, HermiT can exhaust JVM heap (`OutOfMemoryError`) or take minutes per `Synchronize reasoner`.
+2. **In-Memory `rdflib.Graph.parse()` Bottleneck:** Parsing 1M+ triples in pure Python `rdflib` consumes ~1–2 GB RAM and takes tens of seconds on every script invocation.
+3. **Trace:** `50k OWL Classes + Complex Axioms -> HermiT Tableau Branching -> JVM Heap Exhaustion (or 10x Latency) -> Switch to ELK (OWL 2 EL) + Materialize into TDB2`.
+
+### When to Use vs. When NOT to Use Protégé & OWL 2 Reasoners
+
+| Scenario | Use Protégé + OWL 2 Reasoner? | Better Alternative / Anti-Pattern |
+| :--- | :--- | :--- |
+| Designing shared domain vocabularies, class hierarchies, and catching logical contradictions | **Yes** — HermiT/Pellet acts as a static type checker | **Anti-pattern:** Editing raw `.owl` (RDF/XML) by hand |
+| Large biomedical/topic taxonomies (50k+ classes) | **Yes, with ELK** (polynomial-time OWL 2 EL) | **Anti-pattern:** Running full OWL 2 DL HermiT on 100k+ classes |
+| Closed-world data quality checks ("every `Work` must have a `title`") | **No** — OWL assumes Open World (missing != error) | Use **SHACL** (`pyshacl`, Module 7) |
+| High-throughput OLTP graph queries & pathfinding | **No** | Use **Neo4j** (LPG) or **Fuseki/Oxigraph** (SPARQL) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why doesn't `rdfs:domain :Agent` on `:authored` reject a `Work` that `:authored` another `Work` unless you also add `owl:disjointWith`?**
+   <details>
+   <summary>Model Answer</summary>
+
+   OWL uses the Open-World Assumption and treats `rdfs:domain` as an **inference rule**, not a validation constraint. Without `owl:disjointWith`, the reasoner simply infers that the `Work` is *also* an `:Agent`. Adding `:Agent owl:disjointWith :Work` turns that inference into a detectable contradiction.
+   </details>
+
+2. **What is the difference between Consistency, Classification, and Realization?**
+   <details>
+   <summary>Model Answer</summary>
+
+   **Consistency** checks whether any axioms contradict each other; **Classification** computes the full inferred `rdfs:subClassOf` hierarchy across classes; **Realization** computes the most specific (and inherited) classes each individual belongs to.
+   </details>
+
+3. **Why does this course standardize on `.ttl` (Turtle) instead of `.owl` (RDF/XML)?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Turtle is compact, human-readable, and produces clean line-by-line Git diffs, whereas RDF/XML is verbose and causes noisy merge conflicts.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

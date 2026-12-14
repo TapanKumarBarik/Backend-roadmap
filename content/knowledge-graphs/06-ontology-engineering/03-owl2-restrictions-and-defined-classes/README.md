@@ -198,6 +198,151 @@ Under the Open-World Assumption (Module 7.1), a missing triple means *"unknown,"
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Authoring an `owl:equivalentClass` Defined Class**
+>
+> Given `:Work`, `:Grant`, and `:fundedBy` (`ObjectProperty`), write an OWL 2 defined class `:FundedWork` in Turtle that automatically classifies any `:Work` with at least one `:fundedBy` link to a `:Grant`. Test it mentally against `oa:w1 a :Work ; :fundedBy oa:g1` and `oa:w2 a :Work` (no grant).
+>
+> **Expected Classification:**
+> ```text
+> oa:w1 -> :FundedWork (Inferred!)
+> oa:w2 -> NOT classified as :FundedWork
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```turtle
+> :FundedWork a owl:Class ;
+>     owl:equivalentClass [
+>         a owl:Class ;
+>         owl:intersectionOf (
+>             :Work
+>             [ a owl:Restriction ;
+>               owl:onProperty :fundedBy ;
+>               owl:someValuesFrom :Grant ]
+>         )
+>     ] .
+> ```
+>
+> **Why it works:** `owl:equivalentClass` provides necessary *and sufficient* conditions ($\equiv$), and `owl:someValuesFrom` ($\exists$) requires at least one `:fundedBy` edge to a `:Grant`. `oa:w2` has none, so it is not classified as `:FundedWork`.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Catching Cross-Type ETL Bugs with `owl:AllDisjointClasses`**
+>
+> Given:
+> ```turtle
+> [ a owl:AllDisjointClasses ; owl:members ( :Work :Author :Grant ) ] .
+> oa:x1 a :Work, :Grant .
+> ```
+> What does an OWL 2 DL reasoner (e.g., HermiT) report when classifying this graph, and why?
+>
+> **Expected Output:**
+> ```text
+> Ontology INCONSISTENT (oa:x1 cannot be both :Work and :Grant)
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> `owl:AllDisjointClasses` asserts that `:Work ⊓ :Grant ≡ ⊥` (their intersection is empty). Because `oa:x1` is typed as both `:Work` and `:Grant`, the reasoner immediately flags an inconsistency—catching ETL multi-typing bugs before they corrupt downstream queries.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+An engineer wrote this defined class for `:FundedWork` using `owl:allValuesFrom`, expecting only works with grants to be classified—but every unfunded paper in the graph was classified as `:FundedWork`!
+
+```turtle
+:FundedWork a owl:Class ;
+    owl:equivalentClass [
+        a owl:Class ;
+        owl:intersectionOf (
+            :Work
+            [ a owl:Restriction ;
+              owl:onProperty :fundedBy ;
+              owl:allValuesFrom :Grant ]
+        )
+    ] .
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```turtle
+:FundedWork a owl:Class ;
+    owl:equivalentClass [
+        a owl:Class ;
+        owl:intersectionOf (
+            :Work
+            [ a owl:Restriction ;
+              owl:onProperty :fundedBy ;
+              owl:someValuesFrom :Grant ]
+            # Optional closure axiom if all funders must be Grants:
+            [ a owl:Restriction ;
+              owl:onProperty :fundedBy ;
+              owl:allValuesFrom :Grant ]
+        )
+    ] .
+```
+
+**Root cause:** Under OWA, `owl:allValuesFrom :Grant` ($\forall$) means *"if any `:fundedBy` edge exists, its target must be a `:Grant`."* A paper with **zero** `:fundedBy` edges has no counterexamples and satisfies `allValuesFrom` **vacuously**. Always pair `allValuesFrom` with `someValuesFrom` (or `minQualifiedCardinality 1`) when existence is required.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale, sprinkling complex `owl:equivalentClass` definitions with `owl:unionOf` (`OR`) and nested `allValuesFrom` restrictions across thousands of classes forces OWL 2 DL tableaux reasoners into **exponential $2^k$ case-splitting**.
+
+```mermaid
+flowchart LR
+  DEF["Defined Class with<br/>unionOf (A or B or C)"] -->|"HermiT Tableaux"| FORK["Forks 3 Parallel Worlds<br/>per Individual"]
+  FORK -->|"10k classes x 1M works"| OOM["Exponential Branching -> Timeout"]
+```
+
+**Execution Trace:**
+1. Reasoner checks whether each `:Work` satisfies `owl:unionOf` in a defined class.
+2. Each disjunction forks a new branch in the tableaux completion graph.
+3. With 1,000+ disjunctive axioms, memory and runtime explode exponentially.
+4. **Fix:** Keep defined classes in `owl:intersectionOf` + `owl:someValuesFrom` (OWL 2 EL-friendly) or materialize simple rules in OWL 2 RL.
+
+### When to Use vs. When NOT to Use
+
+| Construct | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`owl:equivalentClass`** | Necessary-and-sufficient automatic classification | One-way taxonomy inheritance (`rdfs:subClassOf`) | Using `rdfs:subClassOf` when you wanted the reasoner to classify instances |
+| **`owl:someValuesFrom`** | Requiring at least 1 relationship (`∃`) | Restricting *all* targets without allowing other types | Confusing `someValuesFrom` with `allValuesFrom` |
+| **`owl:allValuesFrom`** | Closure axioms paired with `someValuesFrom` | Standalone existence checks | Using `allValuesFrom` alone (vacuous truth classifies 0-edge nodes!) |
+| **`owl:AllDisjointClasses`** | Enforcing mutual exclusion (`:Work`, `:Author`, `:Grant`) | Overlapping roles (`:Author` vs `:Reviewer`) | Leaving core entity types non-disjoint |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What is the difference between a primitive class (`rdfs:subClassOf`) and a defined class (`owl:equivalentClass`)?**
+   <details>
+   <summary>Model Answer</summary>
+   A primitive class (`rdfs:subClassOf`, $\sqsubseteq$) states only *necessary* conditions (one-way: if `x` is a `JournalArticle`, it is a `Work`). A defined class (`owl:equivalentClass`, $\equiv$) states *necessary and sufficient* conditions (two-way), allowing a reasoner to automatically classify any individual meeting the criteria.
+   </details>
+
+2. **Why does `owl:allValuesFrom` suffer from the "vacuous truth" trap?**
+   <details>
+   <summary>Model Answer</summary>
+   Universal quantification ($\forall$) says *"for every `:fundedBy` edge `x` has, the target is a `:Grant`."* If `x` has zero `:fundedBy` edges, there are no counterexamples, so the condition is vacuously true and `x` gets classified unless you also require `owl:someValuesFrom` or `minQualifiedCardinality 1`.
+   </details>
+
+3. **What is a Closure Axiom and why do you need it under OWA?**
+   <details>
+   <summary>Model Answer</summary>
+   Saying a `MargheritaPizza` has `someValuesFrom Mozzarella` and `someValuesFrom Tomato` does not forbid anchovies under the Open-World Assumption. Adding a Closure Axiom (`allValuesFrom (Mozzarella or Tomato)`) closes the property so no other topping types are permitted.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

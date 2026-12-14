@@ -221,6 +221,115 @@ For each community compute its three most frequent `:Topic` nodes (a Cypher aggr
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: WCC Sanity Check Before PageRank
+> [!exercise]
+> **Goal:** Run Weakly Connected Components (`gds.wcc.stats`) on a projected citation graph, detect an ingestion fragmentation bug, and then run `gds.pageRank.stats` (`NATURAL`) to verify convergence (`didConverge: true`).
+>
+> **Concrete Input:**
+> - Projected graph `cit`: `45,000` `:Work` nodes.
+> - `wcc.stats` returns `componentCount: 41,200` (almost every node is isolated!).
+>
+> **Expected Output:**
+> - Halt ranking! Diagnose missing `:CITES` edges in ETL before trusting PageRank.
+> - After fixing `:CITES` load (`componentCount: 12`, largest component `94%`), run `gds.pageRank.stats` -> `didConverge: true`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> CALL gds.wcc.stats('cit') YIELD componentCount, componentDistribution;
+> // Verify largest component covers most of the graph before running PageRank:
+> CALL gds.pageRank.stats('cit', {maxIterations: 20, dampingFactor: 0.85})
+> YIELD didConverge, ranIterations, centralityDistribution;
+> ```
+> **Why it works:** PageRank on a disconnected graph of 41,200 singletons produces uniform baseline scores (`0.15`) that look plausible on a small sample but reflect broken ingestion, not citation influence.
+>
+> </details>
+
+### Lab 2: Deterministic Leiden Communities + Topic Naming
+> [!exercise]
+> **Goal:** Run `gds.leiden.write` on an `UNDIRECTED` projection with `randomSeed: 42`, verify `modularity > 0.3`, and label each numeric `communityId` by its top `:Topic` via plain Cypher.
+>
+> **Concrete Input:**
+> - Projection `cit_undir` (`CITES` with `orientation: 'UNDIRECTED'`).
+>
+> **Expected Output:**
+> - `communityCount >= 2`, `modularity > 0.3`, and a Cypher summary mapping `communityId -> top_topic` (e.g., `17 -> "Graph Neural Networks"`).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> CALL gds.leiden.write('cit_undir', {
+>   writeProperty: 'communityId',
+>   randomSeed: 42
+> }) YIELD communityCount, modularity;
+>
+> MATCH (w:Work)-[:HAS_TOPIC]->(t:Topic)
+> WHERE w.communityId IS NOT NULL
+> WITH w.communityId AS cid, t.name AS topic, count(*) AS cnt
+> ORDER BY cid, cnt DESC
+> RETURN cid, collect(topic)[0] AS label, sum(cnt) AS works;
+> ```
+> **Why it works:** Leiden guarantees well-connected communities (fixing Louvain's disconnected-cluster edge case), `randomSeed` makes runs reproducible, and mapping `communityId` to its dominant `:Topic` gives humans stable, meaningful labels.
+>
+> </details>
+
+### Spot the Bug: Directed Louvain & Raw Citation Ranking
+> [!exercise]
+> **Find the 2 bugs** in this analytics script:
+> ```cypher
+> CALL gds.graph.project('cit_nat', 'Work', 'CITES'); // default NATURAL (directed)
+> CALL gds.louvain.write('cit_nat', {writeProperty: 'comm'});
+> ```
+> And in the API:
+> ```cypher
+> // "Most influential papers"
+> MATCH (w:Work)<-[r:CITES]-() RETURN w.title, count(r) AS score ORDER BY score DESC LIMIT 10;
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (Louvain on `NATURAL` directed projection):** Community detection (Louvain/Leiden) optimizes undirected modularity; running on a directed `NATURAL` projection ignores incoming/outgoing symmetry and produces fragmented or invalid communities. **Fix:** Project `CITES` with `orientation: 'UNDIRECTED'` and prefer `gds.leiden` with `randomSeed`.
+> 2. **Bug 2 (Raw citation count for influence):** A 2009 survey with 9,000 trivial citations outranks a 2023 breakthrough cited by the top 5 seminal papers. **Fix:** Precompute `gds.pageRank.write` and `ORDER BY w.pagerank DESC`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale ($N = 10\text{M}$ nodes, $E = 150\text{M}$ edges):
+- **Exact Betweenness Centrality timeout:** Exact shortest-paths betweenness is $O(N \cdot E) \approx 1.5 \times 10^{15}$ operations—taking **days** on 10M nodes!
+- **Instability of numeric `communityId`:** Re-running Leiden after adding 50k new papers shifts numeric IDs (`17` becomes `402`), breaking hardcoded dashboard filters.
+- **Production trace:** Use `samplingSize: 1000` for Betweenness (<30 s), run PageRank (20 iterations, ~18 s) and Leiden (`UNDIRECTED`, ~25 s) on a secondary, and match new communities to previous ones by **Jaccard overlap** of member IDs or top `:Topic` labels.
+
+```mermaid
+flowchart LR
+    WCC["1. WCC Sanity Check<br/>(componentCount OK?)"] --> PR["2. PageRank (NATURAL)<br/>(didConverge == true)"]
+    WCC --> LEI["3. Leiden (UNDIRECTED)<br/>(modularity > 0.3)"]
+    PR --> WR["4. Write Props<br/>(Serve Plain Cypher)"]
+    LEI --> WR
+```
+
+### When to Use vs. When NOT to Use Centrality & Community Detection
+| Question / Scenario | Algorithm to Use | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| **"Which papers are most influential?"** | **PageRank** (`NATURAL`) | Don't use raw in-degree if citer prestige matters. |
+| **"Which node bridges two research fields?"** | **Betweenness** (with `samplingSize` at scale) | Don't run exact all-pairs Betweenness on >100k nodes. |
+| **"Which papers form tight clusters?"** | **Leiden** (`UNDIRECTED`, `randomSeed`) | Don't treat numeric `communityId` as a permanent ID across runs. |
+| **"Is our ingestion graph connected?"** | **WCC** first | Don't skip WCC and tune PageRank on a broken, disconnected graph. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why should you run Weakly Connected Components (WCC) before PageRank or Leiden?**
+   <details><summary>Model Answer</summary>WCC immediately reveals ingestion or projection bugs—if `componentCount` is nearly equal to your node count, your edges didn't load properly and downstream centrality or community scores are meaningless.</details>
+2. **Why is Leiden preferred over Louvain, and what modularity score signals real structure?**
+   <details><summary>Model Answer</summary>Louvain can occasionally produce internally disconnected communities; Leiden adds a refinement phase guaranteeing well-connected clusters. Modularity >0.3 generally indicates meaningful community structure above random noise.</details>
+3. **Why shouldn't downstream APIs hardcode `w.communityId = 17`?**
+   <details><summary>Model Answer</summary>Numeric `communityId`s are arbitrary cluster labels assigned per run and can shift as the graph grows; instead, name communities by their top `:Topic` or match across runs using Jaccard overlap.</details>
+
+---
+
 ## Quiz
 
 1. PageRank differs from raw citation count because:

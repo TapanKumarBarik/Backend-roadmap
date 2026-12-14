@@ -217,6 +217,181 @@ ORDER BY DESC(?cites)
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Author Work Count with `HAVING` and `GROUP_CONCAT(DISTINCT ...)`**
+>
+> Given this input Turtle graph:
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+> @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+>
+> oa:A1 foaf:name "Ada Lovelace"@en .
+> oa:A2 foaf:name "Grace Hopper"@en .
+> oa:W1 dcterms:creator oa:A1 ; schema:datePublished 2024 .
+> oa:W2 dcterms:creator oa:A1 ; schema:datePublished 2024 .
+> oa:W3 dcterms:creator oa:A1 ; schema:datePublished 2025 .
+> oa:W4 dcterms:creator oa:A2 ; schema:datePublished 2025 .
+> ```
+> Write a `SELECT` query that returns each author with `>= 2` works, their distinct work count, and a deduplicated comma-separated list of publication years.
+>
+> **Expected Output:**
+> ```text
+> Ada Lovelace | 3 | 2024, 2025
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX schema: <https://schema.org/>
+> PREFIX dcterms: <http://purl.org/dc/terms/>
+> PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+>
+> SELECT ?name (COUNT(DISTINCT ?w) AS ?works) (GROUP_CONCAT(DISTINCT STR(?yr); separator=", ") AS ?years)
+> WHERE {
+>   ?w dcterms:creator ?a ;
+>      schema:datePublished ?yr .
+>   ?a foaf:name ?name .
+> }
+> GROUP BY ?a ?name
+> HAVING (COUNT(DISTINCT ?w) >= 2)
+> ORDER BY DESC(?works)
+> ```
+>
+> **Why it works:** `GROUP BY ?a ?name` satisfies SPARQL's strict projection rule, `HAVING` filters groups *after* aggregation (excluding Grace Hopper with 1 work), and `DISTINCT STR(?yr)` prevents `"2024, 2024, 2025"`.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Bottom-Up Top-1 Subquery Before Label Joins**
+>
+> Using the same input graph, write a nested `SELECT` subquery that finds the single top author IRI (`LIMIT 1`) *first*, and only joins `foaf:name` in the outer query.
+>
+> **Expected Output:**
+> ```text
+> Ada Lovelace | 3
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX dcterms: <http://purl.org/dc/terms/>
+> PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+>
+> SELECT ?name ?works
+> WHERE {
+>   {
+>     SELECT ?a (COUNT(DISTINCT ?w) AS ?works)
+>     WHERE { ?w dcterms:creator ?a . }
+>     GROUP BY ?a
+>     ORDER BY DESC(?works)
+>     LIMIT 1
+>   }
+>   ?a foaf:name ?name .
+> }
+> ```
+>
+> **Why it works:** SPARQL evaluates the inner `SELECT` bottom-up first, reducing the candidate set to 1 author IRI (`oa:A1`) before the outer query touches `foaf:name`.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+An engineer wrote this leaderboard query, but it fails with a syntax error and would also inflate counts if a paper had multiple topics:
+
+```sparql
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+
+SELECT ?name (COUNT(?w) AS ?works)
+WHERE {
+  ?w dcterms:creator ?a ;
+     dcterms:subject ?topic .
+  ?a foaf:name ?name .
+  FILTER(COUNT(?w) >= 5)
+}
+GROUP BY ?a
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```sparql
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+
+SELECT ?name (COUNT(DISTINCT ?w) AS ?works)
+WHERE {
+  ?w dcterms:creator ?a ;
+     dcterms:subject ?topic .
+  ?a foaf:name ?name .
+}
+GROUP BY ?a ?name
+HAVING (COUNT(DISTINCT ?w) >= 5)
+```
+
+**Root cause (3 bugs):**
+1. `?name` is projected in `SELECT` without appearing in `GROUP BY ?a ?name`.
+2. `COUNT(?w) >= 5` cannot sit inside `WHERE` (which filters pre-aggregation triples); it must move to `HAVING`.
+3. `COUNT(?w)` without `DISTINCT` double-counts every work that has multiple `dcterms:subject` triples.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale (50M+ triples), joining heavy display literals (`foaf:name`, `schema:abstract`, `skos:prefLabel`) *before* `GROUP BY` and `LIMIT 10` forces the engine to materialize and sort millions of wide intermediate rows only to discard 99.99% of them.
+
+```mermaid
+flowchart LR
+  FLAT["Flat Query: Join 500k Authors + Labels + Topics"] --> SORT["Sort 12M Wide Rows"]
+  SORT --> SLICE["LIMIT 10 (Discards 99.999%)"]
+  SUB["Inner Subquery: GROUP BY ?a -> LIMIT 10"] --> TEN["Only 10 Author IRIs"]
+  TEN --> JOIN["Outer Query: Join foaf:name for 10 rows"]
+```
+
+**Execution Trace:**
+1. Flat query expands `(author, work, topic, label)` across 500k authors into 12M rows.
+2. Hash-aggregation and `ORDER BY` spill to disk (~45s latency).
+3. **Fix:** Push `COUNT(DISTINCT ?w)`, `GROUP BY ?a`, `ORDER BY DESC(?works)`, and `LIMIT 10` into an inner `SELECT` subquery so the outer label join only runs on 10 IRIs.
+
+### When to Use vs. When NOT to Use
+
+| Construct | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`GROUP BY`** | Explicit aggregation over keys | Expecting implicit grouping like Cypher | Projecting `?name` in `SELECT` without listing it in `GROUP BY` |
+| **`HAVING`** | Filtering aggregated groups (`COUNT`, `SUM`, `AVG`) | Filtering individual triples before grouping | Putting `COUNT(?x) >= 2` inside `WHERE` |
+| **`GROUP_CONCAT`** | Compact comma-separated display lists | Passing structured lists to downstream code without parsing | Omitting `DISTINCT` when multi-valued joins fan out |
+| **Nested `SELECT`** | Top-$N$ leaderboards before joining heavy labels | Simple 1-table counts with no extra joins | Joining all labels/descriptions *outside* `LIMIT` in a flat query |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why does SPARQL require every non-aggregated `SELECT` variable to appear in `GROUP BY`?**
+   <details>
+   <summary>Model Answer</summary>
+   SPARQL evaluates `GROUP BY` before `SELECT` projections. Once rows are collapsed into one group per key, any variable not in `GROUP BY` has no single defined value per group unless aggregated with `COUNT`, `SAMPLE`, or `GROUP_CONCAT`.
+   </details>
+
+2. **What is the difference between `WHERE` and `HAVING`?**
+   <details>
+   <summary>Model Answer</summary>
+   `WHERE` filters individual triple-pattern solutions *before* grouping, whereas `HAVING` filters whole groups *after* `GROUP BY` and aggregate functions have been computed.
+   </details>
+
+3. **Why do nested `SELECT` subqueries speed up Top-$N$ queries?**
+   <details>
+   <summary>Model Answer</summary>
+   SPARQL evaluates subqueries bottom-up first. Computing `GROUP BY`, `ORDER BY`, and `LIMIT N` inside the inner `SELECT` shrinks the intermediate result to $N$ IRIs before the outer query joins expensive labels or optional metadata.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

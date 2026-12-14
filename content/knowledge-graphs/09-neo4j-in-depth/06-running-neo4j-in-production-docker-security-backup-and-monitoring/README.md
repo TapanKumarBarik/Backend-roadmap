@@ -287,6 +287,119 @@ Create a role `reporting` with `GRANT ACCESS`, `GRANT MATCH {*}` on nodes and re
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: Docker Env-Var Mapping & Persistent Volume Audit
+> [!exercise]
+> **Goal:** Translate Neo4j memory/TLS settings into `docker-compose.yml` `NEO4J_*` environment variables (`.` -> `_`, `_` -> `__`) and verify `/data` and `/backups` survive `docker compose down && docker compose up -d`.
+>
+> **Concrete Input:**
+> - Settings: `server.memory.heap.max_size=8g`, `server.memory.pagecache.size=24g`, `server.bolt.tls_level=REQUIRED`
+>
+> **Expected Output:**
+> ```yaml
+> environment:
+>   NEO4J_server_memory_heap_max__size: "8g"
+>   NEO4J_server_memory_pagecache_size: "24g"
+>   NEO4J_server_bolt_tls__level: "REQUIRED"
+> volumes:
+>   - neo4j_data:/data
+>   - ./backups:/backups
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```bash
+> docker compose down
+> docker compose up -d
+> # Verify data persisted on named volume and config applied:
+> docker compose exec neo4j cypher-shell -u neo4j -p "$NEO4J_PASS" "SHOW SETTINGS YIELD name, value WHERE name CONTAINS 'pagecache' RETURN name, value;"
+> ```
+> **Why it works:** Neo4j's Docker entrypoint decodes `__` back to `_` and `_` back to `.`; omitting the double underscore silently ignores the setting and falls back to defaults! Named volumes decouple `/data` from container lifecycles.
+>
+> </details>
+
+### Lab 2: Offline Dump & Monthly Scratch Restore Drill
+> [!exercise]
+> **Goal:** Perform a Community-edition offline dump of the `neo4j` database into `/backups`, then restore it into a separate scratch container and assert node/relationship counts match.
+>
+> **Concrete Input:**
+> - Live DB: `neo4j` (`125,000` `:Work` nodes, `840,000` `:CITES` edges).
+>
+> **Expected Output:**
+> - `neo4j-admin database dump neo4j --to-path=/backups` creates `neo4j.dump` off-host.
+> - Scratch restore (`neo4j-admin database load neo4j --from-path=/backups --overwrite-destination=true`) passes `MATCH (w:Work) RETURN count(w)` = `125,000`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```bash
+> # 1. Stop live Community container (or use Enterprise online backup)
+> docker compose stop neo4j
+> docker compose run --rm neo4j neo4j-admin database dump neo4j --to-path=/backups
+> docker compose start neo4j
+>
+> # 2. Restore into scratch volume to prove recoverability:
+> docker run --rm -v scratch_data:/data -v ./backups:/backups neo4j:5 \
+>   neo4j-admin database load neo4j --from-path=/backups --overwrite-destination=true
+> ```
+> **Why it works:** A backup stored inside the container's ephemeral disk dies with the container, and an untested dump often fails on database-name mismatch or permissions during an outage. Monthly scratch drills verify RTO and data integrity.
+>
+> </details>
+
+### Spot the Bug: Ephemeral `/data` & Misnamed Env Var
+> [!exercise]
+> **Find the 2 production bugs** in this `docker-compose.yml` snippet:
+> ```yaml
+> services:
+>   neo4j:
+>     image: neo4j:5
+>     ports: ["7474:7474", "7687:7687"]
+>     environment:
+>       NEO4J_AUTH: "neo4j/neo4j"
+>       NEO4J_server_memory_pagecache_size: "32g"
+>       NEO4J_server_memory_heap_max_size: "8g"
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (No `/data` volume + public `7474` + default `neo4j/neo4j`):** Recreating the container wipes the entire database! Exposing `7474` on `0.0.0.0` exposes Neo4j Browser to the internet, and `neo4j/neo4j` is rejected/insecure. **Fix:** Mount `/data` to a named/persistent volume, bind `7474` to `127.0.0.1` (or disable HTTP), use secrets for `NEO4J_AUTH`, and create least-privilege RBAC users.
+> 2. **Bug 2 (`NEO4J_server_memory_heap_max_size` single underscore):** Missing double underscore `__` for `max_size`! Neo4j ignores it and uses default heap. **Fix:** `NEO4J_server_memory_heap_max__size: "8g"`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale (200 GB Neo4j store):
+- **Community offline `dump` downtime:** Stopping the database to dump 200 GB to disk takes `~25–40 minutes` of full outage every night!
+- **Unmonitored disk & long transactions:** Transaction logs (`neostore.transaction.db.*`) grow rapidly under heavy writes; hitting `<5%` free disk corrupts/halts Neo4j, while one runaway `MATCH (n) DETACH DELETE n` holds locks and blocks all traffic.
+- **Production trace:** Switch to **Enterprise online `backup`** (incremental/differential with zero downtime), set `db.transaction.timeout=30s`, configure log retention (`server.tx_log.rotation.retention_policy=2 days`), and alert on `pagecache hit ratio < 98%`, `GC pause > 1s`, and `disk free < 20%`.
+
+```mermaid
+flowchart LR
+    MON["Metrics: HitRatio <98%<br/>GC >1s, Disk <20%"] -->|"Alert"| OPS["On-Call / Triage<br/>(SHOW TRANSACTIONS)"]
+    DB["Live Neo4j (/data Volume)"] -->|"Online/Scheduled"| BKP["Off-Host Bucket<br/>(/backups)"]
+    BKP -->|"Monthly Drill"| SCR["Scratch Container<br/>(Verify Count + RTO)"]
+```
+
+### When to Use vs. When NOT to Use Production Hardening Patterns
+| Scenario | Action | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Any persistent Neo4j deployment** | **Mount `/data` on named volume + off-host backups** | Never store `/data` or backups inside the container's ephemeral layer. |
+| **Multi-service access** | **Per-service least-privilege RBAC roles + TLS (`neo4j+s://`)** | Never share the `neo4j` superuser password across apps. |
+| **Exposing Neo4j Browser (`7474`) on public `0.0.0.0`** | **No (anti-pattern)** | Keep `7474` private/SSH-tunneled and restrict `7687` to private subnets. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **What is the Neo4j Docker environment variable escaping rule?**
+   <details><summary>Model Answer</summary>Prefix with `NEO4J_`, convert every dot `.` to a single underscore `_`, and convert every literal underscore `_` to a double underscore `__` (e.g., `server.memory.heap.max_size` becomes `NEO4J_server_memory_heap_max__size`).</details>
+2. **What is the difference between Community and Enterprise backups, and why is a monthly restore drill mandatory?**
+   <details><summary>Model Answer</summary>Community uses offline `neo4j-admin database dump` (requires stopping the DB), while Enterprise supports online full/differential `backup`. A monthly restore drill into a scratch volume proves the backup is readable, names the right DB, and establishes real recovery time.</details>
+3. **Which four production signals fail first before a Neo4j outage?**
+   <details><summary>Model Answer</summary>Page-cache hit ratio dropping below 98%, JVM GC pauses exceeding 1 second, long-running/blocked transactions in `SHOW TRANSACTIONS`, and disk free space dropping below 20%.</details>
+
+---
+
 ## Quiz
 
 1. How do you set `server.memory.heap.max_size` in the Docker image?

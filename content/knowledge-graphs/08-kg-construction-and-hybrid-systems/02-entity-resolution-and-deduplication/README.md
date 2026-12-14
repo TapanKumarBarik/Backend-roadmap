@@ -249,6 +249,135 @@ Use **compound or multi-pass blocking**:
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: Multi-Pass Blocking & Deterministic Winner Selection
+> [!exercise]
+> **Goal:** Group 4 raw author records using Pass 1 (`orcid`) and Pass 2 (`surname + first_initial`) so candidate pairs are generated without $O(N^2)$ comparisons, then pick the canonical IRI deterministically.
+>
+> **Concrete Input:**
+> ```python
+> records = [
+>     {"iri": "cr:A9", "name": "Ada Lovelace", "orcid": "0000-0002-1825-0097", "inst": "Univ of London"},
+>     {"iri": "oa:A1", "name": "A. Lovelace", "orcid": None, "inst": "University of London"},
+>     {"iri": "hr:A4", "name": "Ada Lovelace", "orcid": "0000-0002-1825-0097", "inst": "Univ of London"},
+>     {"iri": "oa:A88", "name": "Alan Turing", "orcid": "0000-0001-0000-0001", "inst": "Cambridge"},
+> ]
+> ```
+>
+> **Expected Output:**
+> - Block `lovelace_a`: `["cr:A9", "oa:A1", "hr:A4"]` (3 pairs checked instead of 6 all-pairs; `oa:A88` never compared against Lovelace)
+> - Canonical IRI for Lovelace cluster: `cr:A9` (or `oa:A1` if OpenAlex ID outranks Crossref in your precedence rule—must be deterministic regardless of input order!)
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from collections import defaultdict
+>
+> def block_records(recs):
+>     blocks = defaultdict(list)
+>     for r in recs:
+>         parts = r["name"].lower().replace(".", "").split()
+>         key = f"{parts[-1]}_{parts[0][0]}"
+>         blocks[key].append(r)
+>     return blocks
+>
+> PRIORITY = {"oa:": 0, "cr:": 1, "hr:": 2}
+> def pick_canonical(cluster):
+>     return min(cluster, key=lambda r: (0 if r["orcid"] else 1, PRIORITY.get(r["iri"][:3], 9), r["iri"]))
+> ```
+> **Why it works:** Blocking on `surname + first_initial` catches `oa:A1` even though it lacks an ORCID, while `pick_canonical` uses a total order (`has_orcid`, source prefix rank, lexicographical IRI) so shuffling the input list never changes the canonical IRI.
+>
+> </details>
+
+### Lab 2: Canonical Triple Rewriting Without `owl:sameAs` Chains
+> [!exercise]
+> **Goal:** Rewrite an RDF graph using `{alias_iri -> canonical_iri}` so all `:authored` triples point to `oa:A1`, and record `cr:A9` as provenance (`prov:wasDerivedFrom`) instead of `owl:sameAs`.
+>
+> **Concrete Input:**
+> ```turtle
+> cr:A9 a :Author ; rdfs:label "Ada Lovelace" .
+> oa:W1 :authoredBy cr:A9 .
+> ```
+>
+> **Expected Output:**
+> ```turtle
+> oa:A1 a :Author ; rdfs:label "Ada Lovelace" ; prov:wasDerivedFrom cr:A9 .
+> oa:W1 :authoredBy oa:A1 .
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> def rewrite_canonical(g: Graph, alias_map: dict) -> Graph:
+>     out = Graph()
+>     for s, p, o in g:
+>         s2 = alias_map.get(s, s)
+>         o2 = alias_map.get(o, o)
+>         out.add((s2, p, o2))
+>     for alias, canon in alias_map.items():
+>         if alias != canon:
+>             out.add((canon, PROV.wasDerivedFrom, alias))
+>     return out
+> ```
+> **Why it works:** Rewriting subjects and objects in ETL eliminates runtime `owl:sameAs*` property-path joins and avoids transitive mega-clusters, while `prov:wasDerivedFrom` preserves full auditability.
+>
+> </details>
+
+### Spot the Bug: Transitive `owl:sameAs` Mega-Cluster
+> [!exercise]
+> **Find the bug** in this entity-resolution rule:
+> ```python
+> if name_similarity(a, b) >= 0.72:
+>     g.add((a.iri, OWL.sameAs, b.iri))
+> ```
+> Assume `a = "J. Smith (MIT)"`, `b = "J. Smith (MIT & Stanford)"`, and `c = "J. Smith (Stanford)"`. What happens when an OWL reasoner runs?
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> **Bug:** `owl:sameAs` is **transitive and symmetric**. Even if `a` and `c` have similarity `0.40`, `a owl:sameAs b` + `b owl:sameAs c` forces the reasoner to merge `a`, `b`, and `c` into one mega-entity—collapsing hundreds of distinct `"J. Smith"` researchers and triggering `owl:FunctionalProperty` contradictions.
+>
+> **Fix:** Raise the auto-merge threshold (e.g., `>= 0.92` with shared affiliation/ORCID), route `0.72–0.91` to human/LLM review, and use **Canonical IRI Merging** internally (or `skos:closeMatch` for uncertain external links) instead of `owl:sameAs`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale ($N = 2,000,000$ author records):
+- **Naive all-pairs:** $\frac{N(N-1)}{2} \approx 2 \times 10^{12}$ comparisons. At 1M comparisons/sec, that takes **~23 days** on 1 core.
+- **Single-key coarse blocking (`surname` only):** Common surnames like `"Li"` or `"Smith"` can hold 40,000 records in one block ($40,000^2 / 2 = 8 \times 10^8$ comparisons in a single skewed block!).
+- **Compound blocking trace (`surname + first_initial + country/year`):** Average block size drops to ~15 records (~105 pairs/block). Across 130,000 blocks, total comparisons drop to **~13.6M** (~14 seconds in Python, or <2 seconds across 8 workers).
+
+```mermaid
+flowchart LR
+    N["2M Authors"] --> P1["Pass 1: Exact ORCID<br/>(O(N) Hash Join)"]
+    N --> P2["Pass 2: Surname + Initial + Inst<br/>(Max Block <= 50)"]
+    P1 --> S["Score Pairs (~13.6M)"]
+    P2 --> S
+    S -->|">= 0.92"| M["Canonical IRI Rewrite"]
+    S -->|"0.75 - 0.91"| R["Review Queue"]
+```
+
+### When to Use vs. When NOT to Use This Pattern
+| Scenario | Use Canonical IRI Merging? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Internal multi-source KG ETL (OpenAlex + Crossref + HR)** | **Yes** | Eliminates duplicate nodes and `owl:sameAs*` query overhead. |
+| **Linking to external LOD hubs (Wikidata, DBpedia)** | **No (use `skos:exactMatch`)** | External graphs carry conflicting OWL axioms; `skos:exactMatch` links concepts safely without merging ABoxes. |
+| **Low-confidence fuzzy matches (`0.70–0.85`)** | **No (anti-pattern)** | Auto-merging borderline pairs corrupts graphs permanently; send to a review queue first. |
+| **Single authoritative source with enforced unique IDs** | **No** | ER adds unnecessary compute when no cross-source duplicates exist. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why does `owl:sameAs` cause catastrophic false merges in large KGs?**
+   <details><summary>Model Answer</summary>`owl:sameAs` is transitive and symmetric under OWL semantics, so a single false-positive link between two clusters chains hundreds of unrelated entities into one mega-node and breaks functional properties.</details>
+2. **Why isn't blocking on `surname` alone sufficient at 2M-node scale?**
+   <details><summary>Model Answer</summary>Skewed blocks for common surnames like `Smith` or `Wang` still contain tens of thousands of records, recreating an $O(B^2)$ bottleneck inside those hot blocks.</details>
+3. **Why must canonical IRI winner selection be deterministic?**
+   <details><summary>Model Answer</summary>If winner selection depends on input order or dict iteration, incremental runs pick different canonical IRIs for the same cluster and re-fragment the graph.</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

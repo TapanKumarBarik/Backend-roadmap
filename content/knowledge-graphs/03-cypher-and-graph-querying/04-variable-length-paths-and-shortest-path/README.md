@@ -288,6 +288,127 @@ RETURN length(p) / 2 AS coauthor_hops
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Bounded Variable-Length Taxonomy Rollup**
+> Starting from `:Topic {name: 'Graph Neural Networks'}`, traverse up `:SUBTOPIC_OF*1..4` to find all ancestor `:Topic` nodes along with their hop distance (`length(p)`), returning each unique ancestor once.
+>
+> **Expected Output:**
+> ```text
+> ancestor: 'Machine Learning' | hops: 1
+> ancestor: 'Computer Science' | hops: 2
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH p = (:Topic {name: 'Graph Neural Networks'})-[:SUBTOPIC_OF*1..4]->(ancestor:Topic)
+RETURN ancestor.name AS ancestor, min(length(p)) AS hops
+ORDER BY hops ASC, ancestor ASC;
+```
+
+**Why it works:** Bounding the traversal with `*1..4` prevents runaway scans on deep or cyclic graphs, and `min(length(p))` collapses multiple paths to the same ancestor into its shortest hop count.
+
+</details>
+
+> [!exercise] **Lab 2: Bounded `shortestPath()` Between Two Works**
+> Find the shortest directed citation path (up to 6 hops) from `:Work {openalex_id: 'W_NEW'}` to `:Work {openalex_id: 'W_FOUNDATION'}` via `:CITES*1..6`, returning the path length and ordered list of `openalex_id`s along the path.
+>
+> **Expected Output:**
+> ```text
+> hops: 3 | path_ids: ['W_NEW', 'W_MID_1', 'W_MID_2', 'W_FOUNDATION']
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (src:Work {openalex_id: 'W_NEW'}),
+      (dst:Work {openalex_id: 'W_FOUNDATION'})
+MATCH p = shortestPath((src)-[:CITES*1..6]->(dst))
+RETURN length(p) AS hops,
+       [n IN nodes(p) | n.openalex_id] AS path_ids;
+```
+
+**Why it works:** `shortestPath()` uses bidirectional BFS between `src` and `dst`, stopping as soon as the two search frontiers meet. Capping at `*1..6` protects latency when two papers are disconnected or far apart.
+
+</details>
+
+### Spot the Bug Challenge
+
+A developer wrote this query to find all papers reachable within 3 citation hops of a seed paper:
+
+```cypher
+MATCH (seed:Work {openalex_id: 'W_SEED'})-[:CITES*]-(other:Work)
+RETURN other.openalex_id, other.title;
+```
+
+Identify **two** critical performance/correctness bugs in this pattern.
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Unbounded `*` without a max hop:** `[:CITES*]` has no upper bound, allowing the traversal to explore the entire connected component of the citation graph until OOM or timeout.
+2. **Undirected `-[...]-` and missing `DISTINCT`:** Traversing both incoming and outgoing `:CITES` edges explodes the branching factor exponentially, and without `DISTINCT`, the same `other` paper is returned once per distinct path.
+
+```cypher
+MATCH (seed:Work {openalex_id: 'W_SEED'})-[:CITES*1..3]->(other:Work)
+RETURN DISTINCT other.openalex_id, other.title;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+With an average out-degree of **25 citations/paper**, an unbounded or undirected `[:CITES*1..5]` traversal explores $25^5 \approx \mathbf{9.7\text{ million}}$ paths (~20M+ DB hits) from a single seed!
+- **Bounded directed `[:CITES*1..3]`** visits at most $25^3 \approx 15,625$ paths (~30k DB hits).
+- **`shortestPath((src)-[:CITES*1..6]->(dst))`** uses bidirectional BFS, meeting at depth 3 from both sides: $2 \times 25^3 \approx \mathbf{31,250}$ edges instead of $25^6 \approx \mathbf{244\text{ million}}$!
+
+```mermaid
+flowchart LR
+    A["NodeUniqueIndexSeek src &amp; dst (~4 db hits)"] --> B["ShortestPath Bidirectional BFS (*1..6)"]
+    B --> C["Projection length(p), nodes(p) ids"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Path Pattern | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **`-[:REL*1..k]->` (bounded)** | Shallow reachability, DAG rollups, 1–4 hop neighborhoods | Unbounded `*` or `*1..10` on dense graphs (exponential blowup) |
+| **`shortestPath((a)-[:R*1..6]->(b))`** | Minimum-hop connection between two known endpoints | Running `allShortestPaths()` across millions of pairs without a hop cap |
+| **`RETURN DISTINCT target`** | Unique reachable nodes regardless of path count | Returning raw `p` paths when you only need endpoint IDs (wastes memory tracking every path) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why is an unbounded `[*]` relationship pattern almost never safe in production?**
+<details>
+<summary>Show Model Answer</summary>
+
+In a connected graph with branching factor $b$ and depth $d$, path count grows as $O(b^d)$. Without an upper bound like `*1..4`, a single query can traverse the entire connected component, exhausting memory and timing out the database.
+
+</details>
+
+2. **How does `shortestPath()` avoid exploring $b^6$ paths on a 6-hop query?**
+<details>
+<summary>Show Model Answer</summary>
+
+`shortestPath()` runs a bidirectional breadth-first search from both the source and destination simultaneously. Instead of expanding $b^d$ from one end, it expands $b^{d/2}$ from each end until the frontiers intersect, cutting work by orders of magnitude.
+
+</details>
+
+3. **Why does Neo4j's relationship-uniqueness rule still allow exponential path counts on bounded traversals?**
+<details>
+<summary>Show Model Answer</summary>
+
+Cypher guarantees that no single *relationship* is traversed twice within the same path, which prevents infinite loops. However, in dense graphs there are still exponentially many *distinct* paths between nodes (especially with undirected edges), so you still need tight hop caps and `DISTINCT` when you only want unique nodes.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

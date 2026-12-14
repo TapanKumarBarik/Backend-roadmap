@@ -223,6 +223,181 @@ SELECT DISTINCT ?targetTitle WHERE {
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Inclusive SKOS Rollup with Sequence + Zero-or-More (`/`, `*`)**
+>
+> Given this input Turtle graph:
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+> @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+>
+> oa:W1 dcterms:subject oa:T_RAG .
+> oa:T_RAG skos:prefLabel "GraphRAG"@en ; skos:broader oa:T_KG .
+> oa:T_KG  skos:prefLabel "Knowledge Graphs"@en ; skos:broader oa:T_CS .
+> oa:T_CS  skos:prefLabel "Computer Science"@en .
+> ```
+> Write a `SELECT` query anchored on `oa:W1` that returns all ancestor topic labels including `"GraphRAG"` itself (`0` hops up `skos:broader`).
+>
+> **Expected Output:**
+> ```text
+> Computer Science
+> GraphRAG
+> Knowledge Graphs
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX oa: <https://kg.example.org/openalex/>
+> PREFIX dcterms: <http://purl.org/dc/terms/>
+> PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+>
+> SELECT DISTINCT ?label
+> WHERE {
+>   oa:W1 dcterms:subject/skos:broader* ?topic .
+>   ?topic skos:prefLabel ?label .
+> }
+> ORDER BY ?label
+> ```
+>
+> **Why it works:** `dcterms:subject/skos:broader*` walks 1 `dcterms:subject` edge to `oa:T_RAG` and then `0` or more `skos:broader` edges, matching `oa:T_RAG` (0 hops), `oa:T_KG` (1 hop), and `oa:T_CS` (2 hops).
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Inverse Citation Lookup with `^`**
+>
+> Given:
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+>
+> oa:W1 dcterms:title "Foundational KG"@en .
+> oa:W2 dcterms:title "Follow-up A"@en ; schema:citation oa:W1 .
+> oa:W3 dcterms:title "Follow-up B"@en ; schema:citation oa:W2 .
+> ```
+> Write a `SELECT` query starting from `oa:W1` that finds all direct and indirect citing works (`1+` hops backwards) and returns their titles.
+>
+> **Expected Output:**
+> ```text
+> Follow-up A
+> Follow-up B
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX oa: <https://kg.example.org/openalex/>
+> PREFIX schema: <https://schema.org/>
+> PREFIX dcterms: <http://purl.org/dc/terms/>
+>
+> SELECT DISTINCT ?citerTitle
+> WHERE {
+>   oa:W1 (^schema:citation)+ ?citer .
+>   ?citer dcterms:title ?citerTitle .
+> }
+> ORDER BY ?citerTitle
+> ```
+>
+> **Why it works:** `^schema:citation` reverses the edge direction, and `(+)` traverses 1 or more incoming citation hops from `oa:W1` to `oa:W2` (1 hop) and `oa:W3` (2 hops).
+>
+> </details>
+
+### Spot the Bug Challenge
+
+An engineer wanted to find all works reachable from `oa:W1` via `dcterms:subject` followed by either `skos:broader` or `skos:related`, and also run a global citation reachability check, but the query both mis-parses the path and times out:
+
+```sparql
+PREFIX oa: <https://kg.example.org/openalex/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX schema: <https://schema.org/>
+
+SELECT ?topic ?a ?b
+WHERE {
+  oa:W1 dcterms:subject/skos:broader|skos:related ?topic .
+  ?a schema:citation* ?b .
+}
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```sparql
+PREFIX oa: <https://kg.example.org/openalex/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+PREFIX schema: <https://schema.org/>
+
+SELECT ?topic ?b
+WHERE {
+  oa:W1 dcterms:subject/(skos:broader|skos:related) ?topic .
+  VALUES ?a { oa:W1 }
+  ?a schema:citation* ?b .
+}
+```
+
+**Root cause (2 bugs):**
+1. **Operator precedence:** `/` binds tighter than `|`, so `dcterms:subject/skos:broader|skos:related` parsed as `(dcterms:subject/skos:broader)|skos:related` instead of `dcterms:subject/(skos:broader|skos:related)`.
+2. **Unbounded `*` explosion:** `?a schema:citation* ?b` has both endpoints unbound, forcing all-pairs reachability across the entire graph ($O(V \cdot E)$).
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale on a 10M-edge citation or taxonomy graph, running an **unanchored `*` or `+` property path** (`?x schema:citation* ?y`) triggers an $O(V \cdot E)$ transitive closure across every node—and cycles in real-world citation/SKOS graphs multiply work unless the engine tracks visited nodes efficiently.
+
+```mermaid
+flowchart TD
+  UNB["?x schema:citation* ?y<br/>(Both ends unbound)"] -->|"1M nodes x avg degree 10"| EXP["All-Pairs BFS/DFS<br/>O(V * E) Timeout / OOM"]
+  ANC["VALUES ?x { oa:W1 }<br/>oa:W1 schema:citation* ?y"] -->|"Single source"| FAST["Bounded Subgraph<br/>Touches ~50 nodes"]
+```
+
+**Execution Trace:**
+1. Engine sees `?x schema:citation* ?y` with no bound subject or object.
+2. It starts a traversal from every node in the graph (including `0`-hop self-pairs for every literal and entity).
+3. Memory and CPU spike until the endpoint's query timeout kills the request.
+4. **Fix:** Always anchor at least one endpoint with `VALUES` or a concrete IRI before `+` or `*`.
+
+### When to Use vs. When NOT to Use
+
+| Pattern | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`skos:broader*`** | Inclusive taxonomy rollups (0+ hops) | When you must exclude the starting node itself | Using `skos:broader+` when direct-topic matches should be counted |
+| **`^predicate`** | Traversing incoming edges without storing duplicate inverses | When you need edge attributes on the relationship itself | Writing custom ETL to duplicate every edge in reverse just for queries |
+| **`p+` / `p*`** | Anchored reachability in trees/DAGs | Computing shortest path length or returning intermediate nodes | Unbound `?a p* ?b` or expecting SPARQL 1.1 to bind a path variable `p` |
+| **`a/(b\|c)`** | Grouping alternative predicates after a sequence step | Unparenthesized `a/b\|c` | Assuming `\|` binds tighter than `/` |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What is the difference between SPARQL 1.1 property paths and Cypher variable-length paths?**
+   <details>
+   <summary>Model Answer</summary>
+   SPARQL 1.1 property paths compute *endpoint reachability*—they return pairs `(start, end)` without exposing intermediate nodes, edges, or `length(p)`. Cypher's `p = (a)-[*1..4]->(b)` binds a full path object `p` that you can inspect and measure.
+   </details>
+
+2. **When do you use `skos:broader*` vs. `skos:broader+`?**
+   <details>
+   <summary>Model Answer</summary>
+   `skos:broader*` matches 0 or more hops, so it includes the starting concept itself (ideal for inclusive topic rollups). `skos:broader+` requires at least 1 hop, excluding the starting concept.
+   </details>
+
+3. **Why is `?a p* ?b` dangerous without `VALUES` or a concrete IRI?**
+   <details>
+   <summary>Model Answer</summary>
+   With both endpoints unbound, the engine must evaluate transitive reachability starting from every node in the graph—turning a localized $O(E_{\text{local}})$ traversal into an $O(V \cdot E)$ full-graph explosion.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

@@ -179,6 +179,155 @@ def validate_work(doc: dict) -> None:
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Enforcing Uniqueness & Inspecting the Query Plan**
+> Create a uniqueness constraint on `:Work(openalex_id)` and a range index on `:Work(publication_year)`. Then run `EXPLAIN` on a lookup by `openalex_id` to verify Neo4j chooses `NodeUniqueIndexSeek` instead of `NodeByLabelScan`.
+>
+> **Expected Output:**
+> ```text
+> Operator: NodeUniqueIndexSeek | Index: :Work(openalex_id)
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+CREATE CONSTRAINT work_openalex_id_unique IF NOT EXISTS
+FOR (w:Work) REQUIRE w.openalex_id IS UNIQUE;
+
+CREATE INDEX work_pub_year_idx IF NOT EXISTS
+FOR (w:Work) REQUIRE w.publication_year IS NOT NULL;
+```
+
+Wait—to create a range index on `publication_year` (Community & Enterprise):
+
+```cypher
+CREATE RANGE INDEX work_pub_year_idx IF NOT EXISTS
+FOR (w:Work) REQUIRE (w.publication_year);
+
+EXPLAIN
+MATCH (w:Work {openalex_id: 'W2741809807'})
+RETURN w.title;
+```
+
+**Why it works:** Every `UNIQUE` constraint automatically creates a backing unique range index. `EXPLAIN` confirms the planner uses `NodeUniqueIndexSeek` ($O(\log N)$ lookup) rather than scanning all `:Work` nodes.
+
+</details>
+
+> [!exercise] **Lab 2: Replacing Fragile `id()` with Stable Business Keys in Python**
+> Write a Python function using `driver.execute_query` that fetches a `:Work` by `openalex_id` and returns both its `elementId(w)` (for internal debugging only) and `w.openalex_id` (for external APIs).
+>
+> **Expected Output:**
+> ```text
+> external_id: 'W2741809807' | internal_element_id: '4:...:0'
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```python
+records, _, _ = driver.execute_query(
+    """
+    MATCH (w:Work {openalex_id: $wid})
+    RETURN w.openalex_id AS external_id, elementId(w) AS internal_element_id
+    """,
+    wid="W2741809807",
+    database_="neo4j",
+)
+row = records[0]
+print(f"external_id: {row['external_id']!r} | internal_element_id: {row['internal_element_id']!r}")
+```
+
+**Why it works:** Neo4j's internal `id()` (deprecated in 5.x) and `elementId()` can be recycled after node deletion or change across backup/restore/cluster migrations. Storing and indexing an immutable domain key (`openalex_id`) guarantees stable external references.
+
+</details>
+
+### Spot the Bug Challenge
+
+A developer added an index on `:Work(title)` and wondered why this query still performed a full `NodeByLabelScan` in `PROFILE`:
+
+```cypher
+CREATE INDEX work_title_idx IF NOT EXISTS
+FOR (w:Work) REQUIRE (w.title);
+
+PROFILE
+MATCH (w:Work)
+WHERE toLower(w.title) CONTAINS 'transformer'
+RETURN w.openalex_id, w.title;
+```
+
+Why did the planner ignore `work_title_idx`?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Function wrapping & `CONTAINS` on a Range Index:** Wrapping `w.title` in `toLower(...)` prevents a standard range index from being used, and range indexes only accelerate `=`, `<`, `>`, `STARTS WITH`, or `IN`—not arbitrary substring `CONTAINS` (unless using a `TEXT` index on exact case, or a `FULLTEXT` index for case-insensitive token search).
+2. **Fix:** Use a `FULLTEXT` index for case-insensitive keyword search, or store a normalized lowercase property with a `TEXT` index if substring matching is required.
+
+```cypher
+CREATE FULLTEXT INDEX work_title_ft IF NOT EXISTS
+FOR (w:Work) ON EACH [w.title];
+
+PROFILE
+CALL db.index.fulltext.queryNodes('work_title_ft', 'transformer')
+YIELD node AS w, score
+RETURN w.openalex_id, w.title, score;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+Suppose `:Work` grows from 100k to **10M nodes**, and an ETL job runs `MERGE (w:Work {openalex_id: $id})` **without** a `UNIQUE` constraint:
+- **Without `UNIQUE` constraint:** Concurrent workers both miss the node before either commits, creating **duplicate `:Work` nodes**. Worse, each `MERGE` falls back to `NodeByLabelScan` (**~10M DB hits per row**), collapsing ingestion throughput to single-digit rows/sec.
+- **With `UNIQUE` constraint:** Each `MERGE` executes `NodeUniqueIndexSeek` (**~2 DB hits**) and acquires an index-entry lock on `openalex_id`, preventing duplicates even under concurrent writes.
+
+```mermaid
+flowchart LR
+    A["NodeUniqueIndexSeek :Work(openalex_id) (~2 db hits)"] --> B["Lock Index Key (prevents race)"]
+    B --> C["Merge/Create Node (0 duplicates)"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Index / Constraint | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **`UNIQUE` constraint** | Natural/external primary keys (`Work.openalex_id`, `Author.orcid`) | High-cardinality mutable fields like `display_name` where collisions are valid |
+| **`RANGE` index** | Equality, range (`publication_year >= 2020`), `STARTS WITH` | Substring `CONTAINS` or `ENDS WITH` on large text fields |
+| **`TEXT` / `FULLTEXT` index** | Substring `CONTAINS` (`TEXT`) or tokenized keyword search (`FULLTEXT`) | Exact ID lookups (use `UNIQUE` range index instead) |
+| **`elementId(n)`** | Ephemeral cursor/debug handles within a single session | Persisting in external SQL DBs, URLs, or API responses |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why is a `UNIQUE` constraint mandatory—not optional—for `MERGE` keys in production?**
+<details>
+<summary>Show Model Answer</summary>
+
+Without a `UNIQUE` constraint, two concurrent transactions running `MERGE (w:Work {openalex_id: 'W1'})` can both check the index, see no node, and both create `'W1'`, corrupting the graph with duplicates. A `UNIQUE` constraint places a lock on the key in the index during `MERGE`, serializing concurrent creates for the same ID.
+
+</details>
+
+2. **Why does Neo4j only use indexes for starting points rather than every hop in a traversal?**
+<details>
+<summary>Show Model Answer</summary>
+
+Indexes locate the initial anchor nodes in $O(\log N)$. Once at a node, Neo4j switches to index-free adjacency—chasing direct physical relationship pointers in $O(1)$ per hop—which is orders of magnitude faster than doing repeated $O(\log N)$ index lookups at every step.
+
+</details>
+
+3. **When does `WHERE toLower(n.prop) = 'foo'` bypass an index, and how do you fix it?**
+<details>
+<summary>Show Model Answer</summary>
+
+Applying a function like `toLower()` to an indexed property prevents the planner from matching the raw indexed values in a range index. You fix it by storing a pre-lowercased property (e.g., `title_lower`) and indexing that, or by using a `FULLTEXT` index for case-insensitive search.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

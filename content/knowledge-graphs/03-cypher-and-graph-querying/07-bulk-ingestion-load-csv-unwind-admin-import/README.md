@@ -234,6 +234,144 @@ Using `MATCH` (instead of `MERGE`) for `ref:Work` ensures we only link citations
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Batched `UNWIND` Node Ingestion in Python**
+> Write a Python function `ingest_works_batch(driver, batch)` that takes a list of dicts `[{"id": "W_1", "title": "Graph ETL", "year": 2025}, ...]` and upserts `:Work` nodes in a single parameterized `UNWIND $rows AS row` transaction, returning the number of `nodes_created` from `summary.counters`.
+>
+> **Expected Output:**
+> ```text
+> nodes_created: 2
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```python
+def ingest_works_batch(driver, batch: list[dict]) -> int:
+    _, summary, _ = driver.execute_query(
+        """
+        UNWIND $rows AS row
+        WITH row WHERE row.id IS NOT NULL
+        MERGE (w:Work {openalex_id: row.id})
+        ON CREATE SET w.title = row.title, w.publication_year = row.year
+        ON MATCH SET w.title = row.title, w.publication_year = row.year
+        """,
+        rows=batch,
+        database_="neo4j",
+    )
+    return summary.counters.nodes_created
+```
+
+**Why it works:** Sending 1,000–5,000 rows in one `UNWIND $rows` call amortizes network round-trips, query planning, and transaction commit overhead across the entire batch instead of paying it per row.
+
+</details>
+
+> [!exercise] **Lab 2: Two-Pass Ingestion for `:CITES` Without Stub Nodes**
+> Assume all `:Work` nodes were loaded in Pass 1. Write the Pass 2 `UNWIND $edges AS e` Cypher query (`e = {"src": "W_1", "dst": "W_2"}`) that creates `:CITES` edges using `MATCH` on both endpoints so missing external target IDs are skipped rather than turned into empty stub `:Work` nodes.
+>
+> **Expected Output:**
+> ```text
+> relationships_created: 1
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+UNWIND $edges AS e
+MATCH (src:Work {openalex_id: e.src})
+MATCH (dst:Work {openalex_id: e.dst})
+MERGE (src)-[:CITES]->(dst);
+```
+
+**Why it works:** Using `MATCH` instead of `MERGE` for `src` and `dst` in Pass 2 ensures that if `e.dst` is outside our ingested corpus, the row is safely dropped instead of polluting the graph with property-less stub nodes.
+
+</details>
+
+### Spot the Bug Challenge
+
+A developer loaded 500k rows with `LOAD CSV` in one giant transaction and also used `MERGE` for `:CITES` targets:
+
+```cypher
+LOAD CSV WITH HEADERS FROM 'file:///citations.csv' AS row
+MERGE (src:Work {openalex_id: row.src_id})
+MERGE (dst:Work {openalex_id: row.dst_id})
+MERGE (src)-[:CITES]->(dst);
+```
+
+What are the **two** critical production bugs in this script?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Single monolithic transaction (OOM):** Loading 500k rows without `CALL { ... } IN TRANSACTIONS OF 1000 ROWS` buffers the entire transaction state in Neo4j's heap, causing `OutOfMemoryError` or massive GC stalls.
+2. **Stub node creation via `MERGE (dst)`:** If `row.dst_id` wasn't in the primary works file, `MERGE` silently creates an empty `:Work` stub node with no `title` or `publication_year`. Use `MATCH` for Pass 2 edge loading.
+
+```cypher
+LOAD CSV WITH HEADERS FROM 'file:///citations.csv' AS row
+CALL {
+  WITH row
+  MATCH (src:Work {openalex_id: row.src_id})
+  MATCH (dst:Work {openalex_id: row.dst_id})
+  MERGE (src)-[:CITES]->(dst)
+} IN TRANSACTIONS OF 1000 ROWS;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+Scaling from **50k** to **50M edges**:
+- **Row-by-row Python `execute_query`:** 50M network round-trips at ~0.5 ms each = **~7 hours** just in network latency.
+- **Unchunked `UNWIND` of 50M rows:** Exhausts transaction heap and crashes.
+- **Chunked `UNWIND` (2,000 rows/tx) or `CALL { ... } IN TRANSACTIONS OF 2000 ROWS`:** Reduces round-trips to **25,000 batches** (~50–150k edges/sec with `UNIQUE` constraints), and `neo4j-admin database import` loads **100M+ records offline in minutes** by writing store files directly without transaction logs.
+
+```mermaid
+flowchart LR
+    A["Python/CSV Chunks (2,000 rows/batch)"] --> B["UNWIND $rows / IN TRANSACTIONS"]
+    B --> C["NodeUniqueIndexSeek (~2 db hits/row)"]
+    C --> D["Batch Commit (bounded heap)"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Ingestion Method | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **`UNWIND $rows` (1k–5k/batch)** | Online/incremental Python ETL into a live Neo4j database | Passing 1M rows in one `UNWIND` without chunking (heap OOM) |
+| **`LOAD CSV` + `IN TRANSACTIONS`** | Ad-hoc tabular imports from Neo4j `import/` directory | Huge 100M+ initial loads when offline `neo4j-admin` is available |
+| **`neo4j-admin database import`** | Cold-start bulk load of tens/hundreds of millions of records into a new DB | Incremental updates or upserts into an already-running production DB |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why is `UNWIND $rows` in batches of 1,000–5,000 rows dramatically faster than calling `execute_query` per record?**
+<details>
+<summary>Show Model Answer</summary>
+
+Per-record calls pay Bolt network round-trip latency, query parsing/caching lookup, and transaction log `fsync` overhead on every single row. Batching 1,000–5,000 rows with `UNWIND` amortizes all of that overhead across thousands of rows while still keeping transaction memory bounded.
+
+</details>
+
+2. **Why do we load nodes in Pass 1 and relationships in Pass 2 using `MATCH`?**
+<details>
+<summary>Show Model Answer</summary>
+
+Loading nodes first lets us batch and deduplicate each label cleanly. In Pass 2, using `MATCH` on both endpoints avoids creating empty stub nodes for dangling references and allows us to sort or partition edge batches to minimize lock contention.
+
+</details>
+
+3. **When should you choose `neo4j-admin database import` over Cypher `UNWIND` or `LOAD CSV`?**
+<details>
+<summary>Show Model Answer</summary>
+
+Choose `neo4j-admin database import` for initial cold-start loads of tens of millions to billions of nodes and edges into a brand-new offline database, because it bypasses Cypher execution and transaction logging to write Neo4j's binary store files directly at maximum disk speed.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

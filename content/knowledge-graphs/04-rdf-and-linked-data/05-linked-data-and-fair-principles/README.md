@@ -220,6 +220,173 @@ FAIR does **not** mean "publicly open"—the **A** stands for *Accessible under 
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Upgrade a 3-Star JSON Record to 5-Star FAIR Linked Data**
+>
+> **Input (3-Star JSON):**
+> ```json
+> {
+>   "work_id": "W1",
+>   "title": "FAIR Knowledge Graphs",
+>   "institution": "MIT"
+> }
+> ```
+>
+> **Task:** Express this record in Turtle with persistent `https://` IRIs, `dcterms:license` (`CC0 1.0`), `schema:ScholarlyArticle`, and an outbound 5-Star link to Wikidata (`Q49108`) for MIT.
+>
+> **Expected Output:**
+> ```text
+> Valid Turtle passing all 5 checks in `fair_audit()` (score = 5/5).
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+> @prefix owl: <http://www.w3.org/2002/07/owl#> .
+> @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+>
+> oa:W1 a schema:ScholarlyArticle ;
+>       dcterms:title "FAIR Knowledge Graphs"@en ;
+>       schema:sourceOrganization oa:I136199984 ;
+>       dcterms:license <https://creativecommons.org/publicdomain/zero/1.0/> ;
+>       rdfs:seeAlso <https://openalex.org/W1> .
+>
+> oa:I136199984 a schema:Organization ;
+>               schema:name "MIT"@en ;
+>               owl:sameAs <https://www.wikidata.org/entity/Q49108> .
+> ```
+>
+> **Why it works:** Replacing local IDs (`"W1"`, `"MIT"`) with dereferenceable `https://` IRIs and standard vocabularies achieves 4-Star; adding `owl:sameAs`/`rdfs:seeAlso` to Wikidata/OpenAlex achieves 5-Star; and `dcterms:license` satisfies FAIR **R**eusable.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Run an Automated FAIR Audit Check in Python (`rdflib`)**
+>
+> **Input:** A Turtle graph missing `dcterms:license` on `oa:W2`.
+>
+> **Task:** Write a Python check using `rdflib` that flags any `schema:ScholarlyArticle` lacking a `dcterms:license` or lacking an outbound `rdfs:seeAlso`/`owl:sameAs` link.
+>
+> **Expected Output:**
+> ```text
+> Missing license: ['https://kg.example.org/openalex/W2']
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph, Namespace
+> from rdflib.namespace import DCTERMS, OWL, RDF, RDFS
+>
+> SCHEMA = Namespace("https://schema.org/")
+>
+> def audit_works(g: Graph) -> list[str]:
+>     missing_license = []
+>     for w in g.subjects(RDF.type, SCHEMA.ScholarlyArticle):
+>         if not any(g.triples((w, DCTERMS.license, None))):
+>             missing_license.append(str(w))
+>     return missing_license
+> ```
+>
+> **Why it works:** Checking `g.subjects(RDF.type, SCHEMA.ScholarlyArticle)` against `DCTERMS.license` enforces **R**eusable compliance automatically in CI before publishing dumps or SPARQL endpoints.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+Identify the two Linked Data / FAIR anti-patterns in this Turtle snippet:
+
+```turtle
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix schema: <https://schema.org/> .
+
+<urn:local:inst:mit> a schema:Organization ;
+    schema:name "MIT" ;
+    owl:sameAs <https://www.wikidata.org/entity/Q49111> . # Q49111 = Cambridge, MA (city), NOT MIT (Q49108)!
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Non-Dereferenceable `urn:local:` IRI:** `urn:local:inst:mit` violates Linked Data Rule #2 (use HTTP(S) IRIs so clients can look up entities over standard HTTP).
+2. **Incorrect `owl:sameAs` Identity Merge:** Linking MIT (`Organization`) via `owl:sameAs` to Cambridge, MA (`City`, `Q49111`) causes OWL reasoners to merge a university and a municipality into one entity, producing logical contradictions.
+
+**Fixed Turtle:**
+```turtle
+@prefix oa: <https://kg.example.org/openalex/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix schema: <https://schema.org/> .
+
+oa:I136199984 a schema:Organization ;
+    schema:name "Massachusetts Institute of Technology"@en ;
+    owl:sameAs <https://www.wikidata.org/entity/Q49108> ;
+    rdfs:seeAlso <https://www.wikidata.org/entity/Q49111> .
+```
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (**50M entities** linked across **10 external authority datasets**), careless `owl:sameAs` assertions create **sameAs chains and equivalence-class blowups** where one bad link merges thousands of unrelated entities under OWL reasoning.
+
+```mermaid
+flowchart LR
+  BAD["Bad owl:sameAs (MIT -> City of Cambridge)"] -->|"OWL Reasoning"| MERGE["Equivalence Class Explosion (University + City + Schools)"]
+  GOOD["Strict owl:sameAs (Q49108) + skos:exactMatch / rdfs:seeAlso"] -->|"Safe Federation"| CLEAN["Clean Cross-Graph Joins without Contradictions"]
+```
+
+- **1x (100 links):** A single wrong `owl:sameAs` affects one record.
+- **10x (10M links with transitive `owl:sameAs` closure):** One polluted bridge node collapses entire subgraphs (e.g., merging 5,000 authors named "J. Smith" into one entity). Audit `owl:sameAs` strictly and prefer `skos:exactMatch` or `rdfs:seeAlso` for approximate links.
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Practice | When to Use | When NOT to Use (Anti-Pattern) |
+| :--- | :--- | :--- |
+| **`owl:sameAs`** | Strict 1-to-1 real-world identity (`oa:I136199984` = `wd:Q49108`) | Never use for "related" or "similar" entities (e.g., city vs. university) |
+| **`rdfs:seeAlso` / `skos:exactMatch`** | Cross-references, softer topic alignments, related web records | Don't expect OWL reasoners to merge properties across `rdfs:seeAlso` |
+| **Internal `https://` IRIs + OAuth2** | Private enterprise FAIR Knowledge Graphs | Don't skip FAIR just because the KG isn't public (`A` allows authz) |
+| **`dcterms:license` (`CC0 1.0`)** | Every dataset/Named Graph or published work | Never leave licensing buried only in a PDF README |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What are Tim Berners-Lee's 4 Rules of Linked Data?**
+   <details>
+   <summary>Model Answer</summary>
+   (1) Use IRIs as names for things; (2) use HTTP(S) IRIs so people and software can look them up; (3) return useful RDF/SPARQL information when an IRI is looked up; and (4) include links to other IRIs (like Wikidata, ORCID, or ROR) so consumers can discover more context.
+   </details>
+
+2. **Why can a private, authenticated enterprise Knowledge Graph still be 100% FAIR?**
+   <details>
+   <summary>Model Answer</summary>
+   In FAIR, **Accessible** does not mean "public on the open internet"—it means retrievable via standard protocols (HTTPS, SPARQL, content negotiation) under well-defined authentication and authorization. As long as it uses persistent IRIs (F), standard vocabularies (I), and explicit internal usage/license policies (R), it is FAIR.
+   </details>
+
+3. **Why is `owl:sameAs` dangerous for approximate matches, and what should you use instead?**
+   <details>
+   <summary>Model Answer</summary>
+   `owl:sameAs` asserts strict logical identity, meaning an OWL reasoner merges every property of both entities—so one wrong link between a city and a university causes cascading contradictions. Use `owl:sameAs` only for exact 1-to-1 identity, and `skos:exactMatch`, `skos:closeMatch`, or `rdfs:seeAlso` for softer links.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

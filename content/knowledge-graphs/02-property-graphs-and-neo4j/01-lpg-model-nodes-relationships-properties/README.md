@@ -201,6 +201,154 @@ driver.execute_query(
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Multi-Label Nodes & Relationship Properties**
+> Create a `:Work:Preprint` node (`openalex_id: 'W_LAB_1'`, `title: 'Graph Index Basics'`, `publication_year: 2025`), an `:Author` node (`openalex_id: 'A_LAB_1'`, `display_name: 'Ada Lovelace'`), and an `:AUTHORED {position: 'first', is_corresponding: true}` edge, then return the author's name, labels on the work, and authorship position.
+>
+> **Expected Output:**
+> ```text
+> author_name: 'Ada Lovelace' | work_labels: ['Work', 'Preprint'] | position: 'first'
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+CREATE (w:Work:Preprint {
+  openalex_id: 'W_LAB_1',
+  title: 'Graph Index Basics',
+  publication_year: 2025
+})
+CREATE (a:Author {openalex_id: 'A_LAB_1', display_name: 'Ada Lovelace'})
+CREATE (a)-[:AUTHORED {position: 'first', is_corresponding: true}]->(w)
+RETURN a.display_name AS author_name, labels(w) AS work_labels, 'first' AS position;
+```
+
+Or in a single read-after-write `MATCH`:
+
+```cypher
+MATCH (a:Author {openalex_id: 'A_LAB_1'})-[r:AUTHORED]->(w:Work {openalex_id: 'W_LAB_1'})
+RETURN a.display_name AS author_name, labels(w) AS work_labels, r.position AS position;
+```
+
+**Why it works:** Neo4j nodes store an arbitrary set of labels (`:Work:Preprint`), while `r:AUTHORED` holds pair-specific metadata (`position`, `is_corresponding`) directly on the relationship record instead of polluting `:Author` or `:Work`.
+
+</details>
+
+> [!exercise] **Lab 2: Safe Node Removal with `DETACH DELETE` in Python**
+> Given the graph from Lab 1, delete `W_LAB_1` cleanly using the Neo4j Python driver (`driver.execute_query`) and verify zero remaining nodes with `openalex_id = 'W_LAB_1'`.
+>
+> **Expected Output:**
+> ```text
+> remaining_nodes: 0
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```python
+driver.execute_query(
+    "MATCH (w:Work {openalex_id: $wid}) DETACH DELETE w",
+    wid="W_LAB_1",
+    database_="neo4j",
+)
+records, _, _ = driver.execute_query(
+    "MATCH (w:Work {openalex_id: $wid}) RETURN count(w) AS remaining_nodes",
+    wid="W_LAB_1",
+    database_="neo4j",
+)
+print(f"remaining_nodes: {records[0]['remaining_nodes']}")
+```
+
+**Why it works:** Plain `DELETE w` throws `ConstraintValidationFailed` if `w` still has an incoming `:AUTHORED` relationship. `DETACH DELETE w` atomically removes all incident relationships before deleting the node record.
+
+</details>
+
+### Spot the Bug Challenge
+
+A teammate wrote this Cypher snippet to store a paper's venue metadata directly on `:Work` and then delete the paper:
+
+```cypher
+CREATE (w:Work {
+  openalex_id: 'W_BUG_1',
+  title: 'Broken Nested Map',
+  venue: {name: 'NeurIPS', issn: '1049-5258'}
+});
+
+MATCH (w:Work {openalex_id: 'W_BUG_1'})
+DELETE w;
+```
+
+Identify **both** bugs before opening the fix.
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Nested map property (`venue: {...}`):** Neo4j LPG properties only allow primitives (`STRING`, `INTEGER`, `FLOAT`, `BOOLEAN`, temporal/spatial) or homogeneous lists of primitives. Storing a nested map fails with `CypherTypeError`. Promote `:Source` to its own node connected via `:PUBLISHED_IN`.
+2. **Unsafe `DELETE w`:** If `w` has any relationships (such as `:PUBLISHED_IN`), `DELETE w` fails at runtime. Use `DETACH DELETE w` (or delete incident edges first).
+
+```cypher
+CREATE (s:Source {source_id: 'S_NEURIPS', name: 'NeurIPS', issn: '1049-5258'})
+CREATE (w:Work {openalex_id: 'W_BUG_1', title: 'Fixed Node Model'})
+CREATE (w)-[:PUBLISHED_IN]->(s);
+
+MATCH (w:Work {openalex_id: 'W_BUG_1'})
+DETACH DELETE w;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+Suppose your graph grows from 100k works to **10M works** and **80M `:AUTHORED` edges**, and you store `venue_name` as a string property on `:Work` instead of a `:Source` node:
+- **Without a `:Source` node:** Finding all papers in `'NeurIPS'` requires an `AllNodesScan` or a property index lookup touching **10M `:Work` records** (e.g., `NodeByLabelScan` ≈ 10,000,001 DB hits without an index), and renaming `'NeurIPS'` forces updating **50,000+ `:Work` properties** under write locks.
+- **With a `:Source` node:** `NodeIndexSeek` on `:Source(name)` costs **~2 DB hits**, followed by `Expand(All)` over `(s)<-[:PUBLISHED_IN]-(w)` touching only the **~50k matching works** (~50,002 DB hits total).
+
+```mermaid
+flowchart LR
+    A["NodeIndexSeek :Source(name) (~2 db hits)"] --> B["Expand(All) &lt;-[:PUBLISHED_IN]- (~50k db hits)"]
+    B --> C["Projection w.title (0 extra hops)"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Decision | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **Multi-label node (`:Work:Preprint`)** | Entity naturally belongs to overlapping classifications you filter on independently | Creating one label per property value (e.g., `:Year2024`, `:Year2025` label explosion) |
+| **Relationship property (`[:AUTHORED {position}]`)** | Fact belongs strictly to the pair `(Author, Work)` and has no further relationships | Storing a list of all co-authors or nested JSON blobs inside a single edge property |
+| **`DETACH DELETE n`** | Removing a node and its incident edges during cleanup or test teardown | Calling `DETACH DELETE` on a supernode with millions of edges in one transaction (causes OOM; batch edge deletes first) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why can a Neo4j node have multiple labels while a relationship has exactly one type?**
+<details>
+<summary>Show Model Answer</summary>
+
+A node represents an entity that can play multiple roles simultaneously (e.g., `:Work` and `:Preprint`), and Neo4j stores a compact label set per node for fast `NodeByLabelScan` filtering. A relationship represents a single specific directed fact between two nodes; requiring exactly one type (`:AUTHORED`, `:CITES`) keeps fixed-size relationship records dense in memory so pointer-chasing (`Expand`) stays $O(1)$ per edge without scanning variable-length type lists.
+
+</details>
+
+2. **How do you decide whether a datum belongs on a node property, a relationship property, or a new node?**
+<details>
+<summary>Show Model Answer</summary>
+
+Put scalar attributes that describe a single entity and are not shared/linked further on the node property. Put facts that describe the interaction between exactly two nodes (like authorship `position` or `citation_context`) on the relationship property. Promote a concept to its own node whenever it is shared by many entities, has its own attributes (like a `:Source` with `issn` and `type`), or participates in relationships of its own.
+
+</details>
+
+3. **Why does `DELETE n` fail on connected nodes, and what happens internally when you run `DETACH DELETE n`?**
+<details>
+<summary>Show Model Answer</summary>
+
+In an LPG, relationships cannot dangle without both start and end nodes, so Neo4j rejects `DELETE n` if any incident edge exists. `DETACH DELETE n` first traverses the node's relationship chain, deletes every connected relationship record (updating the neighbor nodes' adjacency pointers), and only then deletes the node record itself.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

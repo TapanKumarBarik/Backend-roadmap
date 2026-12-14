@@ -256,6 +256,101 @@ Use a `neo4j://` URI, pass `database_="openalex"`, send the GDS job to a seconda
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: 5-Stage "Definition of Done" Build Gate
+> [!exercise]
+> **Goal:** Run the 5 automated verification assertions for the OpenAlex Neo4j build: (1) `SHOW CONSTRAINTS`, (2) idempotent double-load count check, (3) GDS `modularity > 0.3`, (4) `PROFILE` `IndexSeek`, and (5) health check.
+>
+> **Concrete Input:**
+> - OpenAlex slice: `1,000` `:Work` nodes, `4,500` `:CITES` edges.
+>
+> **Expected Output:**
+> - `load_count_1 == load_count_2`
+> - `leiden.modularity > 0.3` and `communityCount >= 2`
+> - `PROFILE MATCH (w:Work {id: $id}) RETURN w` plan contains `NodeUniqueIndexSeek` (0 `NodeByLabelScan`).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> # Stage 2: Idempotency assertion
+> c1 = count_nodes_and_rels(driver)
+> load_openalex_slice(driver, rows)
+> c2 = count_nodes_and_rels(driver)
+> assert c1 == c2, f"Non-idempotent load: {c1} != {c2}"
+>
+> # Stage 4: Plan assertion
+> summary = driver.execute_query("PROFILE MATCH (w:Work {id: $id}) RETURN w", id="W1001").summary
+> assert "NodeUniqueIndexSeek" in str(summary.profile), "Missing index seek!"
+> ```
+> **Why it works:** Encoding each stage's "definition of done" as a loud-failing Python assertion catches missing constraints, `CREATE`-instead-of-`MERGE` bugs, and label scans before they reach 2M+ nodes in production.
+>
+> </details>
+
+### Lab 2: Pre-Deploy Incident Simulation (Label Scan + Un-Gated GDS)
+> [!exercise]
+> **Goal:** Diagnose why a build that passed on 500 laptop rows timed out in staging at 2M rows, and fix both regressions.
+>
+> **Concrete Input:**
+> - Staging log: `GET /works/W1001` took `3.8 s` (`dbHits: 2,000,000`); nightly GDS job failed with `OutOfMemoryError`.
+>
+> **Expected Output:**
+> - `CREATE CONSTRAINT work_id` restores `dbHits` from `2,000,000` to `2` (`<2 ms`).
+> - Adding `gds.graph.project.estimate` + `gds.graph.drop` in `finally` prevents GDS OOM.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> - **Fix 1:** Missing `UNIQUE` constraint on `:Work(id)` caused a full `NodeByLabelScan` at 2M nodes (invisible on 500 rows!).
+> - **Fix 2:** Estimating projection RAM and dropping projections in `finally` prevents heap exhaustion across scheduled runs.
+>
+> </details>
+
+### Spot the Bug: The "Works on 500 Rows" Pipeline
+> [!exercise]
+> **Find the 2 bugs** in this build script:
+> ```python
+> def stage2_load(driver, rows):
+>     driver.execute_query("UNWIND $rows AS r CREATE (w:Work {id: r.id, updated: datetime()})", rows=rows)
+>
+> def stage3_analytics(driver):
+>     driver.execute_query("CALL gds.graph.project('g', 'Work', 'CITES')")
+>     driver.execute_query("CALL gds.pageRank.write('g', {writeProperty: 'pr'})")
+>     # no drop, no convergence check
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (`CREATE` instead of `MERGE` + `UNIQUE` constraint):** Running `stage2_load` twice doubles every `:Work` node. **Fix:** Create `CONSTRAINT work_id FOR (w:Work) REQUIRE w.id IS UNIQUE` in Stage 1, and use `MERGE (w:Work {id: r.id}) SET w.updated = datetime()`.
+> 2. **Bug 2 (No `.estimate()`, no `didConverge` check, no `gds.graph.drop`):** Leaks projection RAM on every run and could promote unconverged PageRank scores. **Fix:** Run `.estimate()`, assert `didConverge == True`, and call `gds.graph.drop('g', false)` in `finally`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale (`20M` `:Work` nodes, `250M` `:CITES` edges):
+- **Unindexed `MERGE`:** `20M` label scans = ~10 hours and locked heap; **with `UNIQUE` constraint**, `20M` rows in `2,000`-row `UNWIND` batches load in ~6 minutes.
+- **Unverified `PROFILE`:** A single `NodeByLabelScan` on `20M` nodes costs `~20M` dbHits (`~4–8 s` per request), collapsing API throughput at 50 req/s.
+- **End-to-end 10x trace:** Stage 1 (`UNIQUE` constraints) -> Stage 2 (`UNWIND` + `MERGE`, ~6 min) -> Stage 3 (secondary GDS `.estimate()` + `PageRank`/`Leiden` + `drop()`, ~45 s) -> Stage 4 (`PROFILE` `IndexSeek` <3 ms) -> Stage 5 (`pagecache >98%` + monthly restore drill).
+
+### When to Use vs. When NOT to Use the Full 5-Stage Build Gate
+| Scenario | Use Full 5-Stage Gate? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Production Neo4j service or shared KG** | **Yes** | Catches schema, idempotency, analytics, and query-plan regressions in CI/staging. |
+| **One-off exploratory notebook on 500 static rows** | **No** | Skip cluster/restore-drill overhead while still keeping `UNIQUE` constraints + `MERGE`. |
+| **Deploying without `PROFILE` or restore drills ("it worked locally")** | **No (anti-pattern)** | Label scans and unreadable backups only surface under production scale or outages. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why do bugs like `CREATE` instead of `MERGE` or missing indexes hide on 500-row laptop tests?**
+   <details><summary>Model Answer</summary>On 500 rows, a full `NodeByLabelScan` takes <1 ms and a single run doesn't show duplicate nodes; at 2M+ nodes or on retries, label scans time out and `CREATE` doubles the graph.</details>
+2. **What are the 5 stages of a production Neo4j build and one loud check for each?**
+   <details><summary>Model Answer</summary>1) Schema (`SHOW CONSTRAINTS`), 2) Load (`counts(run2) == counts(run1)`), 3) Analytics (`didConverge == True`, `modularity > 0.3`), 4) Serving (`NodeUniqueIndexSeek` in `PROFILE`), and 5) Operations (`pagecache >98%` + scratch restore drill).</details>
+3. **Why should GDS analytics and operational health checks be treated as part of the build rather than an afterthought?**
+   <details><summary>Model Answer</summary>An unmeasured analytics job can OOM or evict the serving page cache, and an untested backup can leave you unrecoverable during an incident—verifying them in the build pipeline prevents production surprises.</details>
+
+---
+
 ## Quiz
 
 1. Why does the load use `MERGE` on a uniquely constrained key?

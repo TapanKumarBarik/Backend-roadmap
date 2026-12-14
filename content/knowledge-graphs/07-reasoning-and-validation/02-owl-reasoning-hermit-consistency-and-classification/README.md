@@ -312,6 +312,132 @@ Adding `oa:w1 a :Agent .` causes `assert not clash` to raise an `AssertionError`
 
 ---
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Prove Unsatisfiability by Contradiction
+> [!exercise]
+> **Goal:** Trace why `:ConferencePaper` becomes `owl:Nothing` (red in Protégé) under HermiT, and write the minimal fix.
+>
+> **Input (Turtle):**
+> ```turtle
+> @prefix :    <https://kg.example.org/openalex/ontology#> .
+> @prefix owl: <http://www.w3.org/2002/07/owl#> .
+> @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+>
+> [] a owl:AllDisjointClasses ; owl:members ( :Work :Event :Agent ) .
+> :ConferencePaper rdfs:subClassOf :Work, :Event .
+> ```
+>
+> **Expected Output:**
+> - `:ConferencePaper` is unsatisfiable (`owl:Nothing`) with a 3-axiom justification.
+> - Adding `oa:cp1 a :ConferencePaper .` makes the entire graph inconsistent.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> **HermiT's Proof:** Suppose $x \in \text{ConferencePaper}$. Then $x \in \text{Work}$ and $x \in \text{Event}$. Since $\text{Work} \cap \text{Event} = \emptyset$ (`owl:AllDisjointClasses`), every branch hits a clash, so $\text{ConferencePaper} \equiv \bot$ (`owl:Nothing`).
+>
+> **Fix:** A conference paper is a `:Work` presented *at* an `:Event`—remove `rdfs:subClassOf :Event` and link them via an object property `:presentedAt` (domain `:Work`, range `:Event`).
+>
+> </details>
+
+### Guided Lab 2: Materialize Inferred Triples into a Separate Named Graph
+> [!exercise]
+> **Goal:** Extend the Python materializer from Section 4 so inferred `:FundedWork` and `:authoredBy` triples are written into a **separate** `inferred_g` (`rdflib.Graph`), leaving `raw_g` untouched.
+>
+> **Input:** `raw_g` containing `oa:alice :authored oa:w1` and `oa:w1 a :Work ; :fundedBy oa:g1` (`oa:g1 a :Grant`).
+>
+> **Expected Output:**
+> - `raw_g` triple count stays unchanged.
+> - `inferred_g` contains `(oa:w1, :authoredBy, oa:alice)` and `(oa:w1, rdf:type, :FundedWork)`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph, Namespace, RDF, OWL
+>
+> ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+> inferred_g = Graph()
+>
+> for inv_p, _, p in raw_g.triples((None, OWL.inverseOf, None)):
+>     for s, _, o in raw_g.triples((None, p, None)):
+>         inferred_g.add((o, inv_p, s))
+>
+> for w in raw_g.subjects(RDF.type, ONTO.Work):
+>     if any((gr, RDF.type, ONTO.Grant) in raw_g for gr in raw_g.objects(w, ONTO.fundedBy)):
+>         inferred_g.add((w, RDF.type, ONTO.FundedWork))
+>
+> print(f"Raw: {len(raw_g)} | Inferred: {len(inferred_g)}")
+> ```
+>
+> **Why it works:** Writing inferences to `inferred_g` (mapped to `oa:graph/inferred` in Fuseki) lets you drop and recompute inferences cleanly whenever the TBox changes without corrupting raw provenance.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** The Python disjointness guard from Section 4 passes with 0 errors on the data below, even though `:JournalArticle` is a subclass of `:Work` and `:Work owl:disjointWith :Agent`:
+> ```turtle
+> :JournalArticle rdfs:subClassOf :Work .
+> :Work owl:disjointWith :Agent .
+> oa:w1 a :JournalArticle, :Agent .
+> ```
+> Why did `set(g.subjects(RDF.type, c1)) & set(g.subjects(RDF.type, c2))` miss the contradiction?
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> **Bug:** `oa:w1` is typed as `:JournalArticle`, not directly as `:Work`. Without running `rdfs:subClassOf` closure first, `g.subjects(RDF.type, ONTO.Work)` is empty!
+>
+> **Fix:** Materialize `rdfs:subClassOf*` transitive types first (or run `owlrl.DeductiveClosure(owlrl.RDFS_Semantics).expand(g)`) before checking `OWL.disjointWith` intersections.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (50 classes, 1k triples):** HermiT classifies TBox + ABox in ~200 ms.
+- **At 10x–100x (500+ classes with cyclic existential restrictions or 100k+ ABox individuals):**
+  - **HermiT Tableau Blowup:** Heavy OWL 2 DL constructs (`owl:maxCardinality`, `owl:unionOf`, cyclic `someValuesFrom` chains) cause exponential branching in hypertableau expansion—turning a 200 ms check into **minutes or OOM**.
+  - **Query-time reasoning:** Running HermiT on every SPARQL query adds >5 s latency per user request.
+- **Trace:** `Complex DL TBox + 100k ABox` -> `Query-time HermiT` -> `Hypertableau branching explosion` -> `>5s latency / OOM`.
+- **Fix:** Run HermiT **only on the TBox** in CI/Protégé (fast, deterministic), and materialize **OWL 2 RL** rules into `oa:graph/inferred` during ETL.
+
+```mermaid
+flowchart LR
+    CI["CI / Protégé: HermiT on TBox Only"] -->|"0 owl:Nothing classes"| ETL["ETL: Materialize OWL 2 RL into oa:graph/inferred"]
+    ETL --> SPARQL["Live SPARQL Queries (<10ms)"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use HermiT vs. ETL Materialization? | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Verifying TBox has zero `owl:Nothing` classes on PRs | **HermiT (design-time / CI)** | Skipping reasoner checks until production data arrives |
+| Computing `:FundedWork` and `:authoredBy` for 1M triples | **ETL Materialization (OWL 2 RL)** | Running HermiT on every live SPARQL `SELECT` |
+| Catching missing `:title` or bad DOI regexes | **Neither — use SHACL (Lesson 7.3)** | Expecting HermiT to validate closed-world completeness |
+| Storing inferred triples in a triple store | **Dedicated Named Graph (`oa:graph/inferred`)** | Mixing inferred triples into the raw source Named Graph |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **What is the difference between an unsatisfiable class and an inconsistent ontology?**
+   <details>
+   <summary>Model Answer</summary>
+   An unsatisfiable class (`owl:Nothing`) is a TBox defect where a class's axioms contradict each other so it can have zero members; the ontology stays consistent until an instance is added to it. An inconsistent ontology occurs when an ABox individual violates TBox axioms, making the entire graph logically contradictory.
+   </details>
+2. **How does HermiT prove a class is unsatisfiable, and how do you debug it in Protégé?**
+   <details>
+   <summary>Model Answer</summary>
+   HermiT uses hypertableau proof by contradiction: it assumes a hypothetical individual $x \in C$ and expands axioms until every branch hits a clash (like $\text{Work} \cap \text{Agent} = \emptyset$). In Protégé, click the `?` Explanation button next to the red class to view the minimal 2–3 conflicting axioms.
+   </details>
+3. **Why do production KGs split reasoning into CI-time HermiT and ETL-time materialization?**
+   <details>
+   <summary>Model Answer</summary>
+   HermiT on the small TBox in CI proves there are zero `owl:Nothing` defects in milliseconds, while materializing OWL 2 RL rules into a dedicated Named Graph during ETL keeps live SPARQL queries sub-10 ms.
+   </details>
+
+---
+
 ## Next Lesson
 In [Lesson 7.3: SHACL Fundamentals (Shapes, Targets & Constraints)](../03-shacl-fundamentals-shapes-and-constraints/README.md), we switch from Open-World reasoning to **Closed-World validation** with W3C SHACL.
 

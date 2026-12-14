@@ -171,6 +171,147 @@ print(canonical)  # [('oa:ada', 'authored', 'oa:paper_1')]
 
 ---
 
+## Practice Labs & Active Recall
+
+### TBox Reasoning vs. ABox Ingestion Pipeline
+
+```mermaid
+flowchart LR
+  TTL["ontologies/schema.ttl<br/>(TBox: Small, Versioned)"] --> ENG["Reasoner / Query Engine"]
+  ETL["data/openalex_slice.jsonl<br/>(ABox: Large, Continuous)"] --> ENG
+  ENG --> OUT["Materialized / Inferred View<br/>(oa:ada a :Researcher, :Agent)"]
+```
+
+*Caption: Keeping the small, versioned TBox separate from high-volume ABox ETL lets engines combine schema rules with instance facts cleanly.*
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Multi-Parent TBox Inference (`rdfs:subClassOf` DAG)
+> **Goal:** Upgrade `infer_all_types()` in `src/m1_tbox_abox.py` to support **multiple** superclasses per class (e.g., `Researcher` is a subclass of both `Agent` and `Person`) and verify cycle safety.
+>
+> **Input:** `TBOX_PARENTS = {"Researcher": ["Agent", "Person"], "Agent": ["Thing"], "Person": ["Thing"]}` and `ABOX_TYPES = {"oa:ada": {"Researcher"}}`.
+>
+> **Expected Output:**
+> ```text
+> oa:ada inferred types: ['Agent', 'Person', 'Researcher', 'Thing']
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Change `TBOX_SUBCLASS` values from `str` to `list[str]`:
+>    ```python
+>    TBOX_PARENTS = {
+>        "Researcher": ["Agent", "Person"],
+>        "Agent": ["Thing"],
+>        "Person": ["Thing"],
+>    }
+>    ABOX_TYPES = {"oa:ada": {"Researcher"}}
+>
+>    def infer_all_types(entity: str) -> set[str]:
+>        types = set(ABOX_TYPES.get(entity, set()))
+>        queue = list(types)
+>        while queue:
+>            cls = queue.pop()
+>            for parent in TBOX_PARENTS.get(cls, []):
+>                if parent not in types:
+>                    types.add(parent)
+>                    queue.append(parent)
+>        return types
+>    ```
+> 2. **Why it works:** Checking `if parent not in types:` guarantees termination even in diamond hierarchies (`Agent` and `Person` both pointing to `Thing`) or accidental cycles.
+>
+> </details>
+
+> [!exercise] Lab 2: Unify Two Incompatible JSON Payloads Using Explicit TBox Mapping
+> **Goal:** Merge two external records—one using `"creator"` and one using `"writtenBy"`—into canonical `:authored` triples using a TBox property-equivalence map.
+>
+> **Input:**
+> - Source 1: `("oa:ada", "creator", "oa:paper_1")`
+> - Source 2: `("oa:bo", "writtenBy", "oa:paper_2")`
+>
+> **Expected Output:**
+> ```text
+> [('oa:ada', 'https://kg.example.org/openalex/ontology#authored', 'oa:paper_1'),
+>  ('oa:bo', 'https://kg.example.org/openalex/ontology#authored', 'oa:paper_2')]
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Map local JSON keys to canonical TBox IRIs:
+>    ```python
+>    ONTO = "https://kg.example.org/openalex/ontology#"
+>    PROP_MAP = {"creator": f"{ONTO}authored", "writtenBy": f"{ONTO}authored"}
+>    raw = [("oa:ada", "creator", "oa:paper_1"), ("oa:bo", "writtenBy", "oa:paper_2")]
+>    unified = [(s, PROP_MAP.get(p, p), o) for s, p, o in raw]
+>    ```
+> 2. **Why it works:** Binding ambiguous local keys to a shared TBox IRI eliminates downstream query branching (`WHERE p = 'creator' OR p = 'writtenBy'`).
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose what is wrong with this Knowledge Graph loader that mixes TBox and ABox updates on every incoming record:
+
+```python
+def ingest_record(record: dict, tx) -> None:
+    label = record["type"]  # e.g. "JournalArticle" or user-supplied "journal_article"
+    tx.run(f"MERGE (n:{label} {{id: $id}})", id=record["id"])
+    # Also tries to dynamically add a new subclass rule per row without validation
+    tx.run("MERGE (c:Class {name: $c}) MERGE (p:Class {name: 'Work'}) MERGE (c)-[:SUBCLASS_OF]->(p)", c=label)
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug 1 (Uncontrolled TBox mutation from raw ABox input):** Every typo in `record["type"]` (`"journal_article"`, `"JournalArticle"`, `"Article"`) silently creates a brand-new TBox class node and Neo4j label!
+2. **Bug 2 (Cypher injection via dynamic label):** Interpolating `record["type"]` directly into `:{label}` allows Cypher injection if input is untrusted.
+3. **Fix:** Validate `record["type"]` against an allowlisted, versioned TBox vocabulary (or SHACL shape) *before* ingesting ABox nodes, and keep TBox definitions in `ontologies/*.ttl` under Git review.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose your ABox grows **10x** from **100k entities** to **1M+ entities** (10M+ triples) across 5 data sources without TBox/ABox separation or canonical IRIs:
+
+1. **Predicate & Label Proliferation:** 5 teams invent 5 synonym keys (`creator`, `author`, `writtenBy`, `authored_by`, `lead_author`). Every SPARQL/Cypher query must now union 5 patterns, and GraphRAG text-to-Cypher LLMs guess the wrong predicate 40% of the time.
+2. **Materialization Bloat:** If you naively materialize every inferred `owl:Thing` and ancestor `rdf:type` triple into the ABox for 1M entities × 5 ancestors, you add **5M extra triples** to every bulk load.
+3. **Trace:** `5 Sources + Implicit Keys -> 5x Predicate Variants -> Fragile Queries & LLM Hallucinations -> Fix with Versioned TBox + Canonical IRIs`.
+
+### When to Use vs. When NOT to Use Formal TBox/ABox Separation
+
+| Scenario | Use Explicit TBox + ABox? | Better Alternative / Anti-Pattern |
+| :--- | :--- | :--- |
+| Multi-source KG integration, shared domain semantics, GraphRAG | **Yes** — versioned TBox in `ontologies/`, ABox in `data/` | **Anti-pattern:** Letting raw ETL invent new classes/predicates per row |
+| Single-service internal prototype with 1 table and 0 external consumers | **Keep it lightweight** (simple Python dataclass/SQL table) | Full OWL TBox ceremony is overkill |
+| Closed-world validation ("every `Work` must have a `title`") | **Use SHACL alongside TBox** | **Anti-pattern:** Expecting OWL TBox `rdfs:domain` to reject missing fields |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **How do TBox and ABox differ in purpose, size, and change frequency?**
+   <details>
+   <summary>Model Answer</summary>
+
+   The **TBox** is the small, versioned schema/rulebook (classes, properties, subclass axioms) that changes deliberately via releases. The **ABox** is the large, continuously updated set of instance facts (`oa:ada a :Researcher`) ingested by ETL pipelines.
+   </details>
+
+2. **Why is `"creator"` in JSON considered *implicit* semantics, and how do Knowledge Graphs make it *explicit*?**
+   <details>
+   <summary>Model Answer</summary>
+
+   `"creator"` in JSON is just an ambiguous string key whose meaning lives in developer memory. A KG binds it to a global IRI (like `dcterms:creator` or `:authored`) with declared domain, range, and equivalence axioms so any tool can merge it unambiguously.
+   </details>
+
+3. **What happens if you let ABox ETL pipelines dynamically mint new TBox classes from uncleaned strings?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Typos and casing variants (`"JournalArticle"`, `"journal_article"`) pollute the schema with duplicate classes and labels, breaking queries and LLM Cypher generation.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

@@ -234,6 +234,132 @@ Every `:Author` and `:Editor` is now entailed to be a `:Contributor` using pure 
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Choosing the Right OWL 2 Profile (`EL`, `QL`, or `RL`)**
+>
+> Match each production scenario to the exact OWL 2 Profile (`EL`, `QL`, or `RL`) and state why:
+> 1. Classifying a 350,000-class biomedical taxonomy using `owl:someValuesFrom` and `owl:intersectionOf`.
+> 2. Querying a 500M-row PostgreSQL database with SPARQL via virtual query rewriting (`Ontop`), without copying data into a triple store.
+> 3. Materializing `rdfs:subClassOf`, `owl:inverseOf`, `owl:SymmetricProperty`, and `owl:TransitiveProperty` in a Python/`rdflib` or Fuseki ETL pipeline.
+>
+> **Expected Output:**
+> ```text
+> 1. OWL 2 EL (PTIME TBox classification with ELK)
+> 2. OWL 2 QL (AC0 SPARQL-to-SQL rewriting)
+> 3. OWL 2 RL (PTIME Horn-rule ABox materialization)
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> 1. **OWL 2 EL** keeps existential restrictions (`someValuesFrom`) and intersections (`intersectionOf`) while banning `unionOf`/`allValuesFrom`, enabling polynomial-time TBox classification (ELK).
+> 2. **OWL 2 QL** bans `TransitiveProperty` and RHS existentials so SPARQL queries can be unfolded into flat SQL `JOIN`s (`AC0` data complexity) over relational tables.
+> 3. **OWL 2 RL** restricts axioms to `IF -> THEN` Horn rules, making forward-chaining materialization fast and deterministic in triple stores and Python.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Auditing an Ontology for OWL 2 RL Compliance**
+>
+> Inspect this Turtle snippet and identify which single axiom breaks **OWL 2 RL** compliance:
+> ```turtle
+> :JournalArticle rdfs:subClassOf :Work .
+> :authoredBy owl:inverseOf :authored .
+> :cites a owl:TransitiveProperty .
+> :Creator owl:equivalentClass [ owl:unionOf ( :Author :Organization ) ] .
+> ```
+>
+> **Expected Output:**
+> ```text
+> Violating axiom: :Creator owl:equivalentClass [ owl:unionOf ( :Author :Organization ) ]
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> `owl:unionOf` in an `owl:equivalentClass` (or on the right-hand side of `rdfs:subClassOf`) is **disallowed in OWL 2 RL** because `OR` cannot be expressed as a deterministic `IF -> THEN` Horn rule without branching. Replace it with two subclass axioms (`:Author rdfs:subClassOf :Creator . :Organization rdfs:subClassOf :Creator .`).
+>
+> </details>
+
+### Spot the Bug Challenge
+
+A team built a virtual Knowledge Graph (OBDA with Ontop) over PostgreSQL using **OWL 2 QL**, but Ontop refused to start with an unsupported-axiom error:
+
+```turtle
+:Author rdfs:subClassOf :Agent .
+:locatedIn a owl:ObjectProperty, owl:TransitiveProperty .
+:PaperWithGrant owl:equivalentClass [
+  a owl:Restriction ;
+  owl:onProperty :fundedBy ;
+  owl:someValuesFrom :Grant
+] .
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```turtle
+# OWL 2 QL allows subClassOf and someValuesFrom on the LEFT-hand side,
+# but BANS TransitiveProperty (cannot be rewritten to flat SQL)
+# and BANS someValuesFrom on the RIGHT-hand side of equivalence/subclass.
+:Author rdfs:subClassOf :Agent .
+:GrantPaper rdfs:subClassOf :Work .
+```
+
+**Root cause:** **OWL 2 QL** forbids `owl:TransitiveProperty` (flat SQL without recursive CTEs cannot express arbitrary transitivity) and restricts `owl:someValuesFrom` with a filler class on the right-hand side. If you need transitivity, either materialize it in **OWL 2 RL** or model fixed-depth joins in SQL.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale, running a full **OWL 2 DL** tableaux reasoner (N2EXPTIME-complete) on an ontology containing `owl:unionOf` and `owl:complementOf` causes **exponential branching**, whereas **OWL 2 RL** runs in polynomial time via deterministic Horn rules.
+
+```mermaid
+flowchart LR
+  DL["OWL 2 DL (1,000 unionOf rules)"] -->|"Tableaux 2^1000 branches"| CRASH["64GB OOM / 45m CI Timeout"]
+  RL["OWL 2 RL (Horn Rules)"] -->|"Fixed-point passes"| FAST["18s Linear-Feel Materialization"]
+```
+
+**Execution Trace:**
+1. Nightly CI runs HermiT on 40,000 classes + 12M triples with scattered `owl:unionOf` axioms.
+2. Tableaux reasoner forks parallel worlds for disjunctions; JVM heap hits 64 GB and times out at 45 minutes.
+3. **Fix:** Refactor `owl:unionOf` into `subClassOf` hierarchies (`Author ⊑ Creator`, `Org ⊑ Creator`) and run OWL 2 RL forward-chaining in 18 seconds.
+
+### When to Use vs. When NOT to Use
+
+| Profile | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **OWL 2 EL** | 100k+ class TBox taxonomies (SNOMED CT, ChEBI) | When you need `owl:allValuesFrom` or `owl:unionOf` | Running HermiT instead of ELK on a pure EL ontology |
+| **OWL 2 QL** | Virtual SPARQL-to-SQL over existing Postgres/Oracle | Graphs requiring `TransitiveProperty` chains | Dropping `TransitiveProperty` into an Ontop QL mapping |
+| **OWL 2 RL** | Triple stores (Fuseki/GraphDB) & Python ETL materialization | Complex existential-on-RHS class definitions | Leaking `owl:unionOf` into an RL ontology without CI checks |
+| **Full OWL 2 DL** | Small, high-expressivity domain models (<1k classes) | 100k+ class hierarchies or 100M+ triple pipelines | Using `unionOf`/`complementOf` everywhere in production ETL |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why is full OWL 2 DL N2EXPTIME-complete, and what causes the exponential slowdown?**
+   <details>
+   <summary>Model Answer</summary>
+   Disjunction (`owl:unionOf`, `OR`) and negation (`owl:complementOf`, `NOT`) force tableaux reasoners to fork parallel worlds and test each branch for consistency. With $k$ disjunctions, the search space can grow as $2^k$.
+   </details>
+
+2. **How do you choose between `EL`, `QL`, and `RL`?**
+   <details>
+   <summary>Model Answer</summary>
+   Choose `EL` for massive class hierarchies using `someValuesFrom` and `intersectionOf`; choose `QL` for virtual SPARQL-to-SQL query rewriting over relational databases; choose `RL` for rule-based `IF -> THEN` materialization in triple stores and Python pipelines.
+   </details>
+
+3. **Why does OWL 2 QL ban `owl:TransitiveProperty`?**
+   <details>
+   <summary>Model Answer</summary>
+   OWL 2 QL is designed so any SPARQL query can be rewritten into a flat union of conjunctive SQL queries (`AC0` data complexity). Arbitrary transitive closure cannot be expressed as a flat, bounded-depth SQL `JOIN`.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

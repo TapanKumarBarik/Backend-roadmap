@@ -329,6 +329,143 @@ sh:property [
 
 ---
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Enforce Mutually Exclusive Agent Types with `sh:xone`
+> [!exercise]
+> **Goal:** Write a SHACL shape targeting `:Agent` that requires every `:Agent` to be **either** a `:Researcher` **or** an `:Institution` (never both, never neither) using `sh:xone`.
+>
+> **Input (Failing Data):**
+> ```turtle
+> @prefix :   <https://kg.example.org/openalex/ontology#> .
+> @prefix oa: <https://kg.example.org/openalex/> .
+>
+> oa:hybrid_bad a :Agent, :Researcher, :Institution .
+> oa:empty_bad  a :Agent .
+> oa:good_res   a :Agent, :Researcher .
+> ```
+>
+> **Expected Output:**
+> - `oa:hybrid_bad` and `oa:empty_bad` fail (`XoneConstraintComponent`); `oa:good_res` passes.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```turtle
+> :AgentRoleShape a sh:NodeShape ;
+>     sh:targetClass :Agent ;
+>     sh:xone (
+>         [ sh:class :Researcher ]
+>         [ sh:class :Institution ]
+>     ) .
+> ```
+>
+> **Why it works:** `sh:xone` succeeds if and only if **exactly one** shape in the RDF list matches the focus node—catching both dual-typed entities and untyped `:Agent` records.
+>
+> </details>
+
+### Guided Lab 2: Write a `sh:sparql` Rule Checking Co-Author Self-Loops
+> [!exercise]
+> **Goal:** Add a `sh:sparql` constraint on `:ResearcherShape` that flags a `sh:Violation` whenever a researcher has `:coauthoredWith` pointing to themselves (`oa:alice :coauthoredWith oa:alice`).
+>
+> **Input (Failing Data):**
+> ```turtle
+> oa:alice a :Researcher ; :coauthoredWith oa:alice .
+> ```
+>
+> **Expected Output:**
+> - `Conforms: False` with `SPARQLConstraintComponent` violation on `oa:alice`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```turtle
+> :ResearcherShape a sh:NodeShape ;
+>     sh:targetClass :Researcher ;
+>     sh:sparql [
+>         a sh:SPARQLConstraint ;
+>         sh:message "A researcher cannot co-author with themselves." ;
+>         sh:prefixes [
+>             sh:declare [ sh:prefix "" ; sh:namespace "https://kg.example.org/openalex/ontology#" ]
+>         ] ;
+>         sh:select """
+>             SELECT $this WHERE {
+>                 $this :coauthoredWith $this .
+>             }
+>         """ ;
+>     ] .
+> ```
+>
+> **Why it works:** Any row returned by `SELECT $this` triggers a violation. Declaring `sh:prefixes` inside `sh:sparql` ensures `:coauthoredWith` resolves cleanly inside `sh:select`.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** A team enables `sh:closed true` on `:GrantShape` and adds a `sh:sparql` date check, but (1) every valid `:Grant` fails on `rdf:type`, and (2) `pyshacl` throws a SPARQL parse error on `:startYear`:
+> ```turtle
+> :GrantShape a sh:NodeShape ;
+>     sh:targetClass :Grant ;
+>     sh:closed true ;
+>     sh:property [ sh:path :startYear ] ;
+>     sh:property [ sh:path :endYear ] ;
+>     sh:sparql [
+>         sh:select "SELECT $this WHERE { $this :startYear ?s ; :endYear ?e . FILTER(?e < ?s) }"
+>     ] .
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Missing `sh:ignoredProperties ( rdf:type )`:** `sh:closed true` rejects `rdf:type :Grant` unless `rdf:type` is explicitly whitelisted in `sh:ignoredProperties`.
+> 2. **Missing `sh:prefixes`:** Top-level `@prefix` declarations in the `.ttl` file are not inherited inside `sh:select`. Add `sh:prefixes [ sh:declare [ sh:prefix "" ; sh:namespace "https://kg.example.org/openalex/ontology#" ] ]`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (1,000 triples):** `sh:sparql` executes in ~40 ms.
+- **At 10x–100x (100,000+ triples):**
+  - **Per-focus-node `sh:sparql` cost:** `pyshacl` executes the embedded SPARQL `SELECT` against each focus node in Python (`rdflib`), turning simple comparisons (`?end < ?start`) into **10–40 s** scans when 50,000 `:Grant` nodes are validated.
+  - **`sh:closed true` on shared production graphs:** Rejects valid enrichment predicates (`prov:wasDerivedFrom`, `skos:exactMatch`) added by downstream jobs.
+- **Trace:** `50k focus nodes` -> `50k Python rdflib SPARQL evaluations` -> `Linear/quadratic slowdown` -> `ETL pipeline bottleneck`.
+- **Fix:** Replace simple `sh:sparql` comparisons with built-in **`sh:lessThanOrEquals`** (native Core SHACL, much faster), run bulk cross-field audits as a single set-based SPARQL query in Fuseki, and scope `sh:closed true` to strict staging/LLM ingestion shapes.
+
+```mermaid
+flowchart LR
+    RULE["Cross-Field Rule"] -->|"Simple: ?start <= ?end"| CORE["sh:lessThanOrEquals (Fast Core SHACL)"]
+    RULE -->|"Multi-hop / Complex"| SQ["sh:sparql or Fuseki Bulk SPARQL Audit"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Feature | Use When... | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| **`sh:closed true`** | Guarding strict LLM extraction or staging payloads against typo predicates | Enabling `sh:closed true` on shared multi-source graphs without `sh:ignoredProperties` |
+| **`sh:lessThan` / `sh:lessThanOrEquals`** | Comparing two direct properties on the same node (`startYear <= endYear`) | Writing verbose `sh:sparql` for a 2-field comparison |
+| **`sh:sparql`** | Multi-hop graph patterns, self-loop checks, or arithmetic rules | Forgetting `sh:prefixes` inside the `sh:sparql` block |
+| **`sh:xone` / `sh:or`** | Mutually exclusive subtypes (`Researcher` vs. `Institution`) or alternative IDs | Hardcoding `if/elif` type checks in Python outside SHACL |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why does adding `sh:closed true` without `sh:ignoredProperties ( rdf:type )` break every valid node?**
+   <details>
+   <summary>Model Answer</summary>
+   `sh:closed true` rejects every predicate on the focus node not listed in `sh:property` or `sh:ignoredProperties`—including the node's own `rdf:type` triple. Always whitelist `rdf:type` (and `rdfs:label` if used).
+   </details>
+2. **How does `sh:sparql` signal a pass vs. a violation, and why is `sh:prefixes` required?**
+   <details>
+   <summary>Model Answer</summary>
+   In `sh:sparql`, each row returned by `SELECT $this ...` represents a `sh:Violation`; returning 0 rows means the focus node passed. `sh:prefixes` is required because top-level Turtle `@prefix` declarations are not inherited inside the `sh:select` string.
+   </details>
+3. **When should you prefer `sh:lessThanOrEquals` over `sh:sparql`?**
+   <details>
+   <summary>Model Answer</summary>
+   Prefer `sh:lessThan` or `sh:lessThanOrEquals` whenever comparing two direct properties on the same node (`:startYear` vs. `:endYear`)—it is faster, declarative Core SHACL without `sh:prefixes` boilerplate.
+   </details>
+
+---
+
 ## Next Lesson
 In [Lesson 7.6: ShEx (Shape Expressions) Overview](../06-shex-shape-expressions-overview/README.md) `[Niche/Interoperability]`, we compare **SHACL** against **ShEx**, the grammar-style validation language used by Wikidata and FHIR.
 

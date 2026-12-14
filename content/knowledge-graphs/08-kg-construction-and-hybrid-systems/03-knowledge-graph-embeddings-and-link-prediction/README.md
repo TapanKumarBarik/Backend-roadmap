@@ -243,6 +243,114 @@ If a KGE model predicts `oa:w1 :fundedBy oa:grant_99` with high confidence, what
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: Filtered vs. Unfiltered MRR Evaluation
+> [!exercise]
+> **Goal:** Compute **Raw** vs. **Filtered** Reciprocal Rank for a held-out test triple `(W1, :cites, W4)` when the model scores all candidate tails `[W2, W3, W4, W5]` and `(W1, :cites, W2)` + `(W1, :cites, W3)` already exist in the training set.
+>
+> **Concrete Input:**
+> ```python
+> scores = {"W2": 0.95, "W3": 0.91, "W4": 0.88, "W5": 0.40}
+> known_true_tails = {"W2", "W3"}  # already in train/valid
+> target_tail = "W4"
+> ```
+>
+> **Expected Output:**
+> - **Raw Rank** of `W4`: `3` -> Raw MRR = `1/3 = 0.333` (unfairly penalized by known triples!)
+> - **Filtered Rank** of `W4` (excluding `W2`, `W3`): `1` -> Filtered MRR = `1/1 = 1.000`
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> def filtered_rank(scores: dict, known_true: set, target: str) -> tuple[int, int]:
+>     ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
+>     raw_rank = next(i for i, (k, _) in enumerate(ranked, 1) if k == target)
+>     filtered = [(k, s) for k, s in ranked if k not in known_true or k == target]
+>     filt_rank = next(i for i, (k, _) in enumerate(filtered, 1) if k == target)
+>     return raw_rank, filt_rank
+> ```
+> **Why it works:** A well-trained KGE *should* score already-known training triples highly. Filtering out known true triples (except the target) measures whether the model ranks the *novel* test triple ahead of false negatives/corrupted candidates.
+>
+> </details>
+
+### Lab 2: SHACL Type-Gating KGE Candidate Predictions
+> [!exercise]
+> **Goal:** Filter raw KGE `:cites` predictions so type-invalid triples (e.g., paper citing an `:Author`) are rejected before writing to `oa:graph/kge_candidates`.
+>
+> **Concrete Input:**
+> ```python
+> candidates = [
+>     ("W10", "cites", "A50", 0.96),   # A50 is :Author (invalid!)
+>     ("W10", "cites", "W99", 0.92),   # W99 is :Work (valid!)
+> ]
+> ```
+>
+> **Expected Output:**
+> - `("W10", "cites", "A50")` rejected by `sh:class :Work`
+> - `("W10", "cites", "W99")` promoted to `oa:graph/kge_candidates` with `prov:wasGeneratedBy` + score `0.92`
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> # Validate each candidate triple against CiteShape (sh:path :cites ; sh:class :Work)
+> # along with entity rdf:type triples from the KG before inserting into kge_candidates.
+> ```
+> **Why it works:** KGEs operate in continuous $\mathbb{R}^d$ without hard schema constraints; pairing them with SHACL `sh:class` guarantees zero type-violating predictions enter even the candidate Named Graph.
+>
+> </details>
+
+### Spot the Bug: TransE 1-to-N & Symmetric Collapse
+> [!exercise]
+> **Find the bug** in choosing **TransE** ($\mathbf{h} + \mathbf{r} \approx \mathbf{t}$) for these two OpenAlex relations:
+> 1. `(:AuthorA, :coauthoredWith, :AuthorB)` and `(:AuthorB, :coauthoredWith, :AuthorA)`
+> 2. `(:AuthorA, :authored, :Work1)`, `(:AuthorA, :authored, :Work2)`, ..., `(:AuthorA, :authored, :Work50)`
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> **Bug:**
+> 1. For symmetric `:coauthoredWith`, $\mathbf{a} + \mathbf{r} = \mathbf{b}$ and $\mathbf{b} + \mathbf{r} = \mathbf{a}$ imply $2\mathbf{r} = \mathbf{0} \implies \mathbf{r} = \mathbf{0}$ and $\mathbf{a} = \mathbf{b}$, collapsing co-authors into identical vectors!
+> 2. For 1-to-N `:authored`, $\mathbf{a} + \mathbf{r} \approx \mathbf{w}_1 \approx \mathbf{w}_2 \dots \approx \mathbf{w}_{50}$ forces all 50 distinct papers to collapse near the same point.
+>
+> **Fix:** Use **RotatE** (complex-space rotation $\mathbf{t} \approx \mathbf{h} \circ \mathbf{r}$ with $|r_i|=1$, where $r_i = \pm 1$ models symmetry without $\mathbf{r}=\mathbf{0}$) or **ComplEx**, and evaluate with Filtered MRR.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale ($N = 10\text{M}$ entities, $d = 256$ float32 dimensions):
+- **Embedding table RAM:** $10^7 \times 256 \times 4\text{ bytes} \approx 10.24\text{ GB}$ just for entity vectors (plus Adam optimizer states: $2\times$ more $\approx 30\text{ GB}$ during training).
+- **Naive all-tail scoring at inference:** Scoring 1 head against all $10\text{M}$ tails for 1,000 queries = $10^{10}$ dot products (~40+ seconds/batch).
+- **ANN + type-filtered trace:** Pre-index entity embeddings in an ANN index (FAISS/HNSW) partitioned by `rdf:type` (`:Work`, `:Author`). Top-50 candidate retrieval drops from $O(N)$ to $O(\log N)$ (<5 ms/query), followed by SHACL validation on only the top 50 candidates.
+
+```mermaid
+flowchart LR
+    KGE["RotatE Embeddings<br/>(10M x 256d = 10.2 GB)"] --> ANN["Type-Filtered ANN<br/>(Top-50 in <5 ms)"]
+    ANN --> SH["SHACL Gate<br/>(sh:class :Work)"]
+    SH -->|"Pass"| CG["oa:graph/kge_candidates<br/>(+ prov:wasGeneratedBy)"]
+    SH -->|"Fail"| DROP["Discard Invalid"]
+```
+
+### When to Use vs. When NOT to Use This Pattern
+| Scenario | Use KGE Link Prediction? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Predicting missing citations or latent collaborations** | **Yes (RotatE/ComplEx)** | Captures multi-hop structural similarity that explicit rules miss. |
+| **Enforcing hard business rules ("Every Work needs a DOI")** | **No (use SHACL)** | KGEs are probabilistic and cannot guarantee 100% constraint compliance. |
+| **Cold-start nodes with 0 edges** | **No (anti-pattern)** | Pure structural KGEs have no neighborhood signal for isolated nodes; use text/feature embeddings instead. |
+| **Writing raw top-K predictions directly into production Default Graph** | **No (anti-pattern)** | Pollutes ground-truth queries with unverified statistical guesses; isolate in `kge_candidates`. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why does TransE collapse on symmetric relations like `:coauthoredWith`?**
+   <details><summary>Model Answer</summary>TransE models relations as vector translations $\mathbf{h}+\mathbf{r}=\mathbf{t}$; symmetry requires $\mathbf{h}+\mathbf{r}=\mathbf{t}$ and $\mathbf{t}+\mathbf{r}=\mathbf{h}$, forcing $\mathbf{r}=\mathbf{0}$ and $\mathbf{h}=\mathbf{t}$.</details>
+2. **Why must KGE evaluation always use Filtered MRR instead of Raw MRR?**
+   <details><summary>Model Answer</summary>Raw MRR penalizes the model when it ranks already-known training or validation triples above the held-out test triple; Filtered MRR removes known true triples before computing rank.</details>
+3. **How do you safely store KGE predictions without corrupting ground-truth GraphRAG answers?**
+   <details><summary>Model Answer</summary>Filter candidates with SHACL type checks (`sh:class`) and write them into an isolated candidate Named Graph (`oa:graph/kge_candidates`) with `PROV-O` metadata and confidence scores.</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

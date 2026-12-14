@@ -247,6 +247,113 @@ List the 3 automated checks that should run on every Pull Request touching `onto
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: `PROV-O` Named Graph Stamping & 1-Second Rollback
+> [!exercise]
+> **Goal:** Load a batch of triples into a dedicated `ConjunctiveGraph` Named Graph (`oa:graph/batch_2026_12_01`), stamp it with `PROV-O` metadata, and execute a targeted `DROP GRAPH` rollback without touching `oa:graph/batch_2026_11_30`.
+>
+> **Concrete Input:**
+> - Good batch: `oa:graph/batch_2026_11_30` (2 triples)
+> - Bad LLM batch: `oa:graph/batch_2026_12_01` (400k hallucinated triples)
+>
+> **Expected Output:**
+> - `DROP GRAPH <https://kg.example.org/openalex/graph/batch_2026_12_01>` removes 100% of the bad batch in ~1 second while `batch_2026_11_30` remains intact.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import ConjunctiveGraph, URIRef, Literal
+> from rdflib.namespace import PROV, XSD
+>
+> cg = ConjunctiveGraph()
+> batch_uri = URIRef("https://kg.example.org/openalex/graph/batch_2026_12_01")
+> cg.get_context(batch_uri).add((OA.W1, ONTO.fundedBy, OA.BadGrant))
+> # Stamp provenance in the metadata/default graph
+> cg.add((batch_uri, PROV.wasGeneratedBy, URIRef("https://kg.example.org/run/llm_v3")))
+> cg.add((batch_uri, PROV.generatedAtTime, Literal("2026-12-01T02:00:00Z", datatype=XSD.dateTime)))
+>
+> # 1-second rollback:
+> cg.remove_context(cg.get_context(batch_uri))
+> ```
+> **Why it works:** Named Graph isolation turns every batch into an addressable container; `PROV-O` tells you *which* script/LLM run produced it, and `DROP GRAPH` / `remove_context` rolls it back without restoring a full database backup.
+>
+> </details>
+
+### Lab 2: Automated `.ttl` PR CI Gate
+> [!exercise]
+> **Goal:** Write a CI check function that fails a Pull Request if (a) Turtle syntax is invalid, (b) any `:Class` or `:Property` lacks `rdfs:label`, or (c) `pyshacl` fails on the golden regression fixture.
+>
+> **Concrete Input:**
+> - PR adds `:Preprint a owl:Class .` (missing `rdfs:label`!)
+>
+> **Expected Output:**
+> - CI exits non-zero with: `Missing rdfs:label on :Preprint`
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> def ci_gate(ont_path: str, shapes_path: str, golden_path: str):
+>     ont = Graph().parse(ont_path, format="turtle")
+>     for s in ont.subjects(RDF.type, OWL.Class):
+>         assert ont.value(s, RDFS.label) is not None, f"Missing rdfs:label on {s}"
+>     conforms, _, text = validate(Graph().parse(golden_path, format="turtle"),
+>                                  shacl_graph=Graph().parse(shapes_path, format="turtle"),
+>                                  ont_graph=ont, inference="rdfs")
+>     assert conforms, f"Golden SHACL regression failed:\n{text}"
+> ```
+> **Why it works:** Catching syntax, missing labels, and SHACL regressions in CI prevents broken `.ttl` edits from silently degrading GraphRAG or breaking downstream SPARQL queries.
+>
+> </details>
+
+### Spot the Bug: Breaking Ontology Deletion & Default-Graph Dump
+> [!exercise]
+> **Find the 2 operational bugs** in this release plan:
+> 1. Developer deletes `:LegacyGrant` from `openalex-ontology.ttl` and renames it to `:ResearchGrant`.
+> 2. ETL loads all nightly OpenAlex + LLM batches directly into Fuseki's Default Graph (`INSERT DATA { ... }`).
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (In-place deletion):** Downstream BI dashboards querying `:LegacyGrant` silently return 0 rows (`HTTP 200`) with no error. **Fix:** Keep `:LegacyGrant`, mark it `owl:deprecated true` with `rdfs:comment "Use :ResearchGrant; retiring in v3.0"`, and bump `owl:versionIRI`.
+> 2. **Bug 2 (Default-Graph mixing):** If one LLM batch is corrupt, you cannot isolate or delete its triples without a 6-hour full backup restore. **Fix:** Load each batch into its own `PROV-O`-stamped Named Graph (`oa:graph/batch_<id>`) for 1-second `DROP GRAPH` rollback.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale (3,650 daily batches over 10 years, 100M+ quads):
+- **Unbounded Named Graph sprawl:** Creating 10,000+ tiny Named Graphs slows down `GRAPH ?g` cross-graph SPARQL scans and Fuseki TDB2 quad-index lookups.
+- **Full-graph CI validation timeout:** Running `pyshacl` over a 10M-triple dump in GitHub Actions times out (>30 min) and OOMs 7 GB runners.
+- **Production trace:** Compact daily Named Graphs into monthly archive Named Graphs (`oa:graph/2026_12`) after a 30-day rollback window (<500 active graphs -> <10 ms `GRAPH` overhead), and run CI gates against a curated 500-triple golden regression fixture (~1.2 seconds).
+
+```mermaid
+flowchart LR
+    PR["Ontology PR"] --> CI["CI Gate: Parse + Label Audit + Golden pyshacl (~1.2 s)"]
+    CI -->|"Pass"| STG["Stage Named Graph + PROV-O"]
+    STG -->|"Verify"| PROD["Live Swap"]
+    PROD -->|"Bad Batch?"| DROP["DROP GRAPH (1 s Rollback)"]
+```
+
+### When to Use vs. When NOT to Use This Pattern
+| Scenario | Use Named Graphs + `PROV-O` + Deprecation? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Multi-source / LLM-augmented production KG** | **Yes** | Enables 1-second batch rollback and full auditability per model/script version. |
+| **Shared ontology consumed by 5+ downstream teams** | **Yes** | `owl:deprecated true` + `owl:versionIRI` prevents silent `HTTP 200` empty-query breakages. |
+| **Creating a separate Named Graph for every single triple/row** | **No (anti-pattern)** | Millions of 1-triple Named Graphs bloat quad indexes; group at batch/source granularity. |
+| **Throwaway local hackathon script** | **No** | Default graph is fine when no rollback or lineage is needed. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why should you never delete an ontology class or property in place?**
+   <details><summary>Model Answer</summary>Downstream SPARQL/Cypher queries referencing the old IRI don't throw syntax errors—they silently return empty results with HTTP 200. Marking it `owl:deprecated true` with a migration comment gives consumers a safe grace period.</details>
+2. **How do Named Graphs + `PROV-O` turn a 6-hour restore into a 1-second rollback?**
+   <details><summary>Model Answer</summary>Each ETL or LLM batch is isolated in its own Named Graph (`oa:graph/batch_id`) with `prov:wasGeneratedBy` and `prov:generatedAtTime` metadata, so a faulty batch can be removed cleanly via a single `DROP GRAPH` command.</details>
+3. **What three checks belong in an ontology Pull Request CI gate?**
+   <details><summary>Model Answer</summary>Strict `rdflib` Turtle syntax parsing, metadata/competency-question audits (e.g., every class/property has `rdfs:label`), and `pyshacl` regression validation against a golden test graph.</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

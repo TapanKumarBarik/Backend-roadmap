@@ -174,6 +174,162 @@ WHERE {
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Deterministic `CONSTRUCT` Schema Projection**
+>
+> Given this input Turtle graph:
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+>
+> oa:W1 a schema:ScholarlyArticle ;
+>     dcterms:title "GraphRAG in Production"@en ;
+>     schema:datePublished 2025 .
+> oa:W2 a schema:ScholarlyArticle ;
+>     dcterms:title "Legacy Indexing"@en ;
+>     schema:datePublished 2018 .
+> ```
+> Write a `CONSTRUCT` query that emits only `oa:W1` (published `>= 2024`) using `schema:headline` instead of `dcterms:title`, plus `schema:datePublished`.
+>
+> **Expected Output (Turtle):**
+> ```turtle
+> oa:W1 schema:headline "GraphRAG in Production"@en ;
+>     schema:datePublished 2025 .
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX oa: <https://kg.example.org/openalex/>
+> PREFIX schema: <https://schema.org/>
+> PREFIX dcterms: <http://purl.org/dc/terms/>
+>
+> CONSTRUCT {
+>   ?w schema:headline ?title ;
+>      schema:datePublished ?year .
+> }
+> WHERE {
+>   ?w a schema:ScholarlyArticle ;
+>      dcterms:title ?title ;
+>      schema:datePublished ?year .
+>   FILTER(?year >= 2024)
+> }
+> ```
+>
+> **Why it works:** `CONSTRUCT` evaluates `WHERE` to bind `?w`, `?title`, and `?year`, then instantiates the template triples for each surviving binding—emitting a clean, deterministic RDF graph without mutating the source dataset.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Fast `ASK` Precondition Gate**
+>
+> Using the same input graph (`oa:W1` in `2025`, `oa:W2` in `2018`), write an `ASK` query to check whether *any* `schema:ScholarlyArticle` was published before `2020`.
+>
+> **Expected Output:**
+> ```text
+> true
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX schema: <https://schema.org/>
+>
+> ASK {
+>   ?w a schema:ScholarlyArticle ;
+>      schema:datePublished ?year .
+>   FILTER(?year < 2020)
+> }
+> ```
+>
+> **Why it works:** `ASK` short-circuits as soon as `oa:W2` (`2018 < 2020`) satisfies the pattern, returning a single boolean `true` without materializing or sorting result rows.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+An API team wrote this query to return a deterministic subgraph for a downstream GraphRAG service, but switching from Apache Jena Fuseki to another triple store broke their JSON-LD parser because blank-node depth and incoming edges changed:
+
+```sparql
+PREFIX oa: <https://kg.example.org/openalex/>
+DESCRIBE oa:W1
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```sparql
+PREFIX oa: <https://kg.example.org/openalex/>
+PREFIX schema: <https://schema.org/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+
+CONSTRUCT {
+  oa:W1 ?p ?o .
+}
+WHERE {
+  oa:W1 ?p ?o .
+}
+```
+
+**Root cause:** The W3C SPARQL 1.1 specification leaves `DESCRIBE` implementation-defined (some engines return 1-hop outgoing triples, others include Concise Bounded Descriptions or incoming edges). Replacing `DESCRIBE` with an explicit `CONSTRUCT` template guarantees identical triples across every triple store.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale (10M+ triples), using `SELECT *` without `LIMIT` or relying on `DESCRIBE` for API payloads causes **unbounded memory and network serialization spikes**: `DESCRIBE` on a high-degree hub node (e.g., an institution or journal with 200,000 incoming citations) can expand into a multi-megabyte Concise Bounded Description.
+
+```mermaid
+flowchart LR
+  HUB["Hub Node (200k edges)"] -->|"DESCRIBE oa:Hub"| EXP["Unbounded CBD Expansion<br/>(200k+ triples)"]
+  EXP --> OOM["API Timeout / Memory Spike"]
+  HUB -->|"CONSTRUCT { oa:Hub dcterms:title ?t }"| BND["Bounded Subgraph<br/>(Exact 1-hop contract)"]
+```
+
+**Execution Trace:**
+1. Client sends `DESCRIBE oa:MIT` expecting a 5-triple summary.
+2. Triple store's CBD algorithm walks outgoing triples *and* blank-node closures (or incoming links on some engines).
+3. Serialization balloons from 500 bytes to 40+ MB, exhausting worker memory.
+4. **Fix:** Replace `DESCRIBE` with explicit `CONSTRUCT` + `LIMIT` and use `ASK` for existence checks.
+
+### When to Use vs. When NOT to Use
+
+| Query Form | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`SELECT`** | Tabular analytics, pagination (`ORDER BY` + `LIMIT`), ID/label extraction | When downstream needs RDF triples for another graph store | Using `SELECT *` without `LIMIT` on large graphs |
+| **`CONSTRUCT`** | Schema translation, GraphRAG subgraph slicing, deterministic API payloads | Simple boolean checks or scalar counts | Using `DESCRIBE` instead of `CONSTRUCT` in strict API contracts |
+| **`ASK`** | CI data-presence gates, pre-flight existence checks | Counting matches or retrieving entity IRIs | Running `SELECT (COUNT(*) AS ?n)` just to check `> 0` |
+| **`DESCRIBE`** | Interactive ad-hoc debugging in a SPARQL workbench | Production service-to-service contracts | Assuming `DESCRIBE` returns identical shapes across Fuseki, GraphDB, and Neptune |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why does SPARQL have `CONSTRUCT` when SQL only has `SELECT`?**
+   <details>
+   <summary>Model Answer</summary>
+   SQL operates on relations (tables) and always outputs tables. SPARQL operates on RDF graphs and preserves graph closure: `CONSTRUCT` takes an RDF graph as input and produces a new RDF graph as output, enabling schema translation, vocabulary mapping, and subgraph extraction without flattening to rows.
+   </details>
+
+2. **Why is `ASK` faster than `SELECT (COUNT(?w) AS ?c)` for an existence check?**
+   <details>
+   <summary>Model Answer</summary>
+   `ASK` can short-circuit and return `true` the instant the engine finds the first matching solution, whereas `COUNT` must scan and tally every matching binding across the entire graph.
+   </details>
+
+3. **What is the hidden production risk of `DESCRIBE <uri>`?**
+   <details>
+   <summary>Model Answer</summary>
+   The W3C SPARQL specification does not standardize what triples `DESCRIBE` must return. Different triple stores return different neighborhoods (1-hop outgoing, Concise Bounded Descriptions, or incoming links), making `DESCRIBE` non-portable for API contracts.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

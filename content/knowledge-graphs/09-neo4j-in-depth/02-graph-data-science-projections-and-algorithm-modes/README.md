@@ -249,6 +249,114 @@ Use the Cypher aggregation form shown above: `MATCH (a:Author)-[:AUTHORED]->(:Wo
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: Memory-Estimated Native Projection + `mutate` -> `write` Pipeline
+> [!exercise]
+> **Goal:** Estimate RAM for projecting `:Work` nodes and `:CITES` relationships, run `gds.pageRank.mutate` inside the projection, inspect `stats`, and persist `pagerank` with `gds.graph.nodeProperties.write` before dropping the graph.
+>
+> **Concrete Input:**
+> - Graph: `2M` `:Work` nodes, `25M` `:CITES` relationships (`NATURAL` orientation).
+>
+> **Expected Output:**
+> - `gds.graph.project.estimate` reports `requiredMemory` (e.g., `~1.1 GiB`) before allocating.
+> - `pagerank` is written to `:Work.pagerank` in Neo4j; `gds.graph.drop('citations')` frees 100% of projection RAM.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> CALL gds.graph.project.estimate('Work', 'CITES')
+> YIELD requiredMemory, bytesMax;
+>
+> CALL gds.graph.project('citations', 'Work', 'CITES');
+> CALL gds.pageRank.mutate('citations', {mutateProperty: 'pagerank'});
+> CALL gds.graph.nodeProperties.write('citations', ['pagerank']);
+> CALL gds.graph.drop('citations');
+> ```
+> **Why it works:** Running `.estimate()` first prevents OOMing a live server. Using `mutate` keeps intermediate results in the in-memory projection (zero store writes), and `drop()` in cleanup guarantees no leaked RAM.
+>
+> </details>
+
+### Lab 2: Cypher Projection for Virtual Co-Authorship & Mode Selection
+> [!exercise]
+> **Goal:** Project a virtual `CO_AUTHORED` undirected graph from `(:Author)-[:AUTHORED]->(:Work)<-[:AUTHORED]-(:Author)` using a Cypher projection, and explain why `stats` should run before `write`.
+>
+> **Concrete Input:**
+> - Source pattern: `(a1:Author)-[:AUTHORED]->(:Work)<-[:AUTHORED]-(a2:Author)` where `id(a1) < id(a2)`
+>
+> **Expected Output:**
+> - Projected graph `coauth` with `UNDIRECTED` virtual edges; `gds.louvain.stats('coauth')` returns `communityCount` and `modularity` without mutating the database.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> MATCH (a1:Author)-[:AUTHORED]->(:Work)<-[:AUTHORED]-(a2:Author)
+> WHERE elementId(a1) < elementId(a2)
+> WITH gds.graph.project('coauth', a1, a2, {
+>   sourceNodeLabels: labels(a1),
+>   targetNodeLabels: labels(a2),
+>   relationshipType: 'CO_AUTHORED'
+> }, {undirectedRelationshipTypes: ['CO_AUTHORED']}) AS g
+> RETURN g.graphName, g.nodeCount, g.relationshipCount;
+> ```
+> **Why it works:** Cypher projections materialize derived relationships (`CO_AUTHORED`) in memory without writing them to disk, and running `stats` first validates convergence/modularity before overwriting production node properties.
+>
+> </details>
+
+### Spot the Bug: GDS Projection OOM & Leaked Graph Catalog
+> [!exercise]
+> **Find the 2 bugs** in this production GDS job:
+> ```python
+> def run_nightly_gds(driver):
+>     # Graph has 20M nodes total, but we only need :Work and :CITES
+>     driver.execute_query("CALL gds.graph.project('full', '*', '*')")
+>     driver.execute_query("CALL gds.louvain.write('full', {writeProperty: 'comm'})")
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (`'*', '*'` wildcard projection + no `.estimate()` + wrong orientation):** Projecting every label and relationship type wastes gigabytes of heap and can OOM the instance; also `Louvain` requires an `UNDIRECTED` projection. **Fix:** Run `gds.graph.project.estimate('Work', 'CITES')`, project only `['Work']` and `{CITES: {orientation: 'UNDIRECTED'}}`.
+> 2. **Bug 2 (Missing `gds.graph.drop('full')`):** The projection stays pinned in JVM heap until server restart, causing subsequent nightly runs to fail or OOM. **Fix:** Always call `gds.graph.drop($name, false)` in a `try ... finally` block.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale ($N = 20\text{M}$ nodes, $E = 250\text{M}$ relationships):
+- **GDS in-memory projection RAM formula (rule of thumb):**
+  $$\text{RAM} \approx (N \times 32\text{ B}) + (E \times 16\text{ B}) + \text{properties} + \text{algorithm working state}$$
+  For `UNDIRECTED` (doubles edges to $500\text{M}$): $(20\text{M} \times 32\text{ B}) + (500\text{M} \times 16\text{ B}) \approx 0.64\text{ GB} + 8.0\text{ GB} \approx 8.64\text{ GB}$ just for topology, plus ~6–10 GB for PageRank/Louvain working arrays -> **~18–20 GB JVM heap** needed!
+- **Running on a 16 GB primary:** Triggers immediate `OutOfMemoryError` and evicts traffic.
+- **Production trace:** Run `.estimate()` first, project only needed labels/types on a dedicated **read secondary** with `32 GB` heap, chain `mutate` steps in memory, `write` final properties, and `drop()` immediately.
+
+```mermaid
+flowchart LR
+    EST["1. .estimate()<br/>(~18 GB needed)"] -->|"Fits Heap"| PROJ["2. Project ('Work', 'CITES')<br/>on Secondary"]
+    PROJ --> MUT["3. .mutate()<br/>(In-Memory Chain)"]
+    MUT --> WR["4. .write()<br/>(Persist Final Props)"]
+    WR --> DROP["5. finally: gds.graph.drop()"]
+```
+
+### When to Use vs. When NOT to Use GDS Projections
+| Scenario | Use GDS Projection? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Global iterative algorithms (PageRank, Louvain, FastRP)** | **Yes** | Compressed in-memory CSR avoids millions of page-cache/disk lookups. |
+| **Chaining multiple algorithms before persisting** | **Yes (`mutate` -> `write`)** | Zero disk writes until the final validated property is ready. |
+| **Calling `gds.graph.project` per HTTP user request** | **No (anti-pattern)** | Projections take seconds and GBs of RAM; precompute on a schedule and serve via Cypher. |
+| **Point-lookup 1–2 hop queries ("Who wrote paper X?")** | **No** | Plain Cypher with an index seek is sub-millisecond and needs zero extra RAM. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **What are the 4 GDS execution modes and when do you use each?**
+   <details><summary>Model Answer</summary>`stats` returns summary metrics without writing (great for sanity checks), `stream` returns per-node rows to the client, `mutate` writes results into the in-memory projection for chaining, and `write` persists properties back to the Neo4j store.</details>
+2. **When do you choose a native projection vs. a Cypher projection?**
+   <details><summary>Model Answer</summary>Use native projections for maximum speed when projecting existing node labels and relationship types directly; use Cypher projections when you need filtered subgraphs or virtual derived edges like `CO_AUTHORED`.</details>
+3. **Why must you always run `.estimate()` and `gds.graph.drop()` in production?**
+   <details><summary>Model Answer</summary>`.estimate()` verifies the projection fits in available JVM heap before allocating, and `gds.graph.drop()` in a `finally` block prevents orphaned projections from leaking RAM until OOM.</details>
+
+---
+
 ## Quiz
 
 1. What is a GDS projection?

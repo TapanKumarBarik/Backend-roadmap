@@ -144,6 +144,152 @@ if __name__ == "__main__":
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Fix `OPTIONAL MATCH` Count Inflation with `COUNT { ... }`**
+>
+> **Input Graph & Buggy Query:**
+> ```cypher
+> CREATE (w:Work {openalex_id: 'W1', title: 'GraphRAG'})
+> CREATE (c1:Work {openalex_id: 'W2'}), (c2:Work {openalex_id: 'W3'})
+> CREATE (a1:Author {name: 'Ada'}), (a2:Author {name: 'Grace'}), (a3:Author {name: 'Alan'})
+> CREATE (c1)-[:CITES]->(w), (c2)-[:CITES]->(w)
+> CREATE (a1)-[:AUTHORED]->(w), (a2)-[:AUTHORED]->(w), (a3)-[:AUTHORED]->(w);
+>
+> // Buggy: returns citation_count = 6 instead of 2!
+> MATCH (w:Work {openalex_id: 'W1'})
+> OPTIONAL MATCH (w)<-[:CITES]-(c:Work)
+> OPTIONAL MATCH (w)<-[:AUTHORED]-(a:Author)
+> RETURN w.title, count(c) AS citation_count, count(a) AS author_count;
+> ```
+>
+> **Task:** Rewrite the query using inline `COUNT { ... }` subqueries so both counts are exact.
+>
+> **Expected Output:**
+> ```text
+> w.title = 'GraphRAG', citation_count = 2, author_count = 3
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> MATCH (w:Work {openalex_id: 'W1'})
+> RETURN w.title,
+>        COUNT { (w)<-[:CITES]-(:Work) } AS citation_count,
+>        COUNT { (w)<-[:AUTHORED]-(:Author) } AS author_count;
+> ```
+>
+> **Why it works:** Chaining two `OPTIONAL MATCH` clauses creates a $2 \times 3 = 6$ row Cartesian cross-product before `count()` runs. Inline `COUNT { ... }` subqueries evaluate per `w` row without multiplying the working table.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Idempotent `UNWIND` Batch Upsert with Immutable-Key `MERGE`**
+>
+> **Input Parameter (`$rows`):**
+> ```json
+> [
+>   {"oid": "W100", "title": "Cypher Tuning", "year": 2025},
+>   {"oid": "W100", "title": "Cypher Tuning (2nd Ed.)", "year": 2026}
+> ]
+> ```
+>
+> **Task:** Write an idempotent `UNWIND` Cypher statement that creates `W100` once and updates `title` and `year` on the second row without throwing `ConstraintValidationFailed`.
+>
+> **Expected Output:**
+> ```text
+> 1 :Work node with openalex_id = 'W100', title = 'Cypher Tuning (2nd Ed.)', year = 2026
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> UNWIND $rows AS row
+> MERGE (w:Work {openalex_id: row.oid})
+> ON CREATE SET w.title = row.title, w.year = row.year, w.created_at = timestamp()
+> ON MATCH SET w.title = row.title, w.year = row.year, w.updated_at = timestamp()
+> RETURN w.openalex_id AS oid, w.title AS title, w.year AS year;
+> ```
+>
+> **Why it works:** `MERGE` matches *only* on the immutable unique key `openalex_id`. Putting mutable `title` inside `MERGE` would fail to match the second row and attempt to `CREATE` a duplicate `W100`, colliding with the `UNIQUE` constraint.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+Spot the three Module 3 production bugs in this ETL snippet:
+
+```cypher
+UNWIND $all_100k_rows AS row
+MERGE (w:Work {openalex_id: row.oid, title: row.title})
+WITH w, row
+MATCH (w)-[:CITES*]->(cited:Work)
+WHERE toLower(cited.title) = 'attention is all you need'
+RETURN w.openalex_id, count(cited);
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Mutable Property in `MERGE`:** Including `title: row.title` inside `MERGE` causes `ConstraintValidationFailed` whenever a paper's title is corrected upstream.
+2. **Unbounded `[:CITES*]` + 100k-row `UNWIND`:** Passing 100,000 rows in one transaction risks JVM heap OOM, and unbounded `[:CITES*]` can traverse cycles indefinitely.
+3. **Index-Defeating `toLower(cited.title)`:** Wrapping `cited.title` in `toLower()` forces a `NodeByLabelScan` instead of `NodeIndexSeek`.
+
+**Fixed Approach:** Chunk `$rows` to `200–1,000` rows for `MERGE (w:Work {openalex_id: row.oid}) ON CREATE SET ... ON MATCH SET ...`, bound paths to `[:CITES*1..4]`, and filter on an indexed `cited.title_lower = 'attention is all you need'`.
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (**5M `:Work` nodes**, **50M `:CITES` edges**), skipping `PROFILE` verification in CI lets two silent regressions compound:
+- **1x (500k works):** A missing `Work.openalex_id` constraint triggers `NodeByLabelScan` (~1M `DbHits`, ~400 ms—barely noticed in dev).
+- **10x (5M works):** `NodeByLabelScan` hits ~10M `DbHits` per lookup (~4.5s each); combined with an unchunked 500k-row `UNWIND`, Neo4j's transaction memory spikes past 4 GB and triggers `OutOfMemoryError`.
+- **With Module 3 invariants (`NodeUniqueIndexSeek` + 500-row `UNWIND`):** Entry lookup stays at **1–2 `DbHits`** (~1 ms) and write heap stays flat at **<200 MB**.
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Pattern | When to Use | When NOT to Use (Anti-Pattern) |
+| :--- | :--- | :--- |
+| **`MERGE` on natural key** | Idempotent live ETL (`UNWIND` 200–1,000 rows) | Never put mutable fields (`title`, `updated_at`) inside `MERGE { ... }` |
+| **`COUNT { ... }` subquery** | Counting relationships without row multiplication | Don't use `OPTIONAL MATCH` chains before `count()` |
+| **`neo4j-admin database import`** | Initial offline billion-edge load into empty self-hosted DB | Never use on a running Aura Free or live production DB |
+| **`PROFILE` in Python CI** | Asserting `NodeUniqueIndexSeek` on read queries | Never run `PROFILE` on unrolled-back `DELETE`/`MERGE` in prod |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why must `MERGE` contain only immutable keys, and where do mutable attributes go?**
+   <details>
+   <summary>Model Answer</summary>
+   `MERGE` performs an exact match on all properties inside `{...}`. If a mutable property like `title` changes, `MERGE` fails to find the existing node and tries to `CREATE` a new node with the same `openalex_id`, crashing with `ConstraintValidationFailed`. Put only the immutable key in `MERGE` and update mutable fields in `ON CREATE SET` / `ON MATCH SET`.
+   </details>
+
+2. **How do you size `UNWIND` batches for live Python ETL, and why do both 1-row and 1M-row transactions fail?**
+   <details>
+   <summary>Model Answer</summary>
+   Batch `UNWIND $rows AS row` into 200–1,000 rows per transaction. 1-row transactions pay a Bolt network round-trip and Raft/WAL commit per row, crushing throughput; 1M-row transactions buffer all locks and mutations in JVM heap until `COMMIT`, causing OOM crashes.
+   </details>
+
+3. **What three checks does `src/verify_module_3.py` perform to certify Module 3 readiness?**
+   <details>
+   <summary>Model Answer</summary>
+   It verifies that `src/load_neo4j_openalex.py` exists, confirms `:Work` nodes are loaded in Neo4j, and runs `PROFILE` on a `Work.openalex_id` lookup to assert `NodeUniqueIndexSeek` is present and `NodeByLabelScan` is absent.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

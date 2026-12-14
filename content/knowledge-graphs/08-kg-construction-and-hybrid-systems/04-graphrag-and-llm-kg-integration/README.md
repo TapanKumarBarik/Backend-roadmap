@@ -63,6 +63,8 @@ flowchart TD
     SHACL -->|"conforms == False<br/>(Feed Error Back)"| EXT
 ```
 
+<!-- play: kg-graphrag-pipeline -->
+
 ### Vector-Only RAG vs. GraphRAG (Read Side)
 
 | Dimension | **Vector-Only RAG** | **GraphRAG (Hybrid Vector + KG)** |
@@ -222,6 +224,115 @@ LLMs are very good at fixing specific, structured constraint errors (*"fundedBy 
 Pydantic validates the local JSON syntax of a single LLM tool call at the API boundary, but cannot enforce graph-wide semantics. An OWL 2 ontology + SHACL (`pyshacl`) gate validates the ledger state—enforcing predicate allowlists, IRI class targets, disjointness, and cross-entity consistency—and feeds structured violations back to the agent before committing writes.
 
 </details>
+
+---
+
+## Practice Labs & Active Recall
+
+### Lab 1: Hybrid GraphRAG 2-Hop Retrieval vs. Vector-Only RAG
+> [!exercise]
+> **Goal:** Given a user query *"Which MIT researchers co-authored 2024 papers funded by NSF?"*, write a parameterized read-only Cypher query that traverses the 2-hop subgraph (`Institution <-[:AFFILIATED_WITH]- Author -[:AUTHORED]-> Work -[:FUNDED_BY]-> Grant`) and returns deterministic provenance (`work.doi`, `author.orcid`).
+>
+> **Concrete Input:**
+> - Graph nodes: `(:Institution {id: "MIT"})`, `(:Author {id: "A1", name: "Ada Lovelace"})`, `(:Work {id: "W1001", year: 2024, doi: "10.1000/a"})`, `(:Grant {funder: "NSF", id: "G42"})`
+>
+> **Expected Output:**
+> ```json
+> [{"author": "Ada Lovelace", "work_id": "W1001", "doi": "10.1000/a", "grant": "G42"}]
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> MATCH (i:Institution {id: $inst})<-[:AFFILIATED_WITH]-(a:Author)-[:AUTHORED]->(w:Work)-[:FUNDED_BY]->(g:Grant {funder: $funder})
+> WHERE w.year = $year
+> RETURN a.name AS author, w.id AS work_id, w.doi AS doi, g.id AS grant
+> ORDER BY w.id
+> LIMIT 25
+> ```
+> **Why it works:** Vector-only RAG embeds the question and retrieves isolated chunks mentioning `"MIT"` or `"NSF"`, missing the join across `Author -> Work -> Grant`. The GraphRAG traversal resolves the exact multi-hop intersection in 1 query with verifiable DOIs.
+>
+> </details>
+
+### Lab 2: Neurosymbolic Self-Correction Loop with `pyshacl`
+> [!exercise]
+> **Goal:** Run an LLM extraction payload through `check_agent_output(g)` where the agent drifts on Attempt 1 (using `:wrote_paper` and literal `"NSF"`), extract the `SH.ValidationResult` strings, and verify Attempt 2 passes `sh:closed true` + `sh:nodeKind sh:IRI`.
+>
+> **Concrete Input (Attempt 1):**
+> ```turtle
+> oa:W9002 a :JournalArticle ; :title "GraphRAG Ops" ; :wrote_paper oa:A1 ; :fundedBy "NSF" .
+> ```
+>
+> **Expected Output:**
+> - Attempt 1: `conforms=False`, 2 feedback messages (`:wrote_paper` blocked by `sh:closed true`; `"NSF"` blocked by `sh:nodeKind sh:IRI` / `sh:class :Grant`)
+> - Attempt 2 (after agent replaces `:wrote_paper` -> `:authoredBy` or `:Authorship`, and `"NSF"` -> `oa:G_NSF_42 a :Grant`): `conforms=True, errors=[]`
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> # Attempt 1 fails because :WorkShape sets sh:closed true (rejecting :wrote_paper)
+> # and :fundedBy requires sh:nodeKind sh:IRI + sh:class :Grant (rejecting "NSF").
+> # Returning `errors` to the LLM lets it rewrite the JSON/RDF tool call to match the ontology.
+> ```
+> **Why it works:** Pydantic only checks local JSON types (`str`, `int`), whereas `pyshacl` + `ont_graph` enforces ledger-wide predicate allowlists and IRI class targets before any triple mutates the KG.
+>
+> </details>
+
+### Spot the Bug: Vector-Only RAG Missing 2nd Hop & Unbounded Text-to-Cypher
+> [!exercise]
+> **Find the 2 bugs** in this GraphRAG endpoint:
+> ```python
+> def answer_question(user_q: str, driver):
+>     cypher = llm.generate(f"Write Cypher to answer: {user_q}")
+>     # Bug 1: executes directly on read-write admin driver with no validation!
+>     records, _, _ = driver.execute_query(cypher)
+>     # Bug 2: dumps all raw records into prompt without hop/row cap
+>     return llm.generate(f"Answer {user_q} using {records}")
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (Unvalidated read-write Text-to-Cypher):** A prompt-injected or buggy query can run `MATCH (n) DETACH DELETE n` or trigger an unbounded Cartesian scan. **Fix:** Run on a **read-only** Neo4j user/routing (`RoutingControl.READ`), validate all labels/relationship types against an ontology allowlist, and enforce `LIMIT` + transaction timeout.
+> 2. **Bug 2 (Unbounded context stuffing):** Dumping 500+ raw records into the LLM prompt triggers lost-in-the-middle hallucinations and token-limit errors. **Fix:** Cap retrieval to compact 1–2 hop neighborhoods (top-25 ranked paths) with explicit provenance IDs.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale (5M works, 25M triples, 200 concurrent GraphRAG users):
+- **Unbounded 3-hop `MATCH` explosion:** A single unindexed or hub-node 3-hop Cypher query on a paper with 5,000 citations can expand $5,000 \times 50 = 250,000$ paths, saturating Neo4j heap and timing out at >10 seconds.
+- **LLM retry storm on SHACL errors:** If 50 extraction workers each retry 5 times on complex SHACL failures, LLM token cost and latency spike 5x.
+- **Production trace:** Vector ANN pre-filters to top-10 seed nodes (<12 ms) -> bounded 1–2 hop Cypher with `LIMIT 25` and 2s timeout (<25 ms) -> compact 1,200-token context to LLM (~600 ms). On the write path, capping SHACL self-correction at 2 retries routes persistent failures to `dead_letter.ttl` (<3% rate).
+
+```mermaid
+sequenceDiagram
+    participant U as User / Agent
+    participant V as Vector Index (Top-10)
+    participant G as Read-Only Neo4j (<=2 Hops)
+    participant L as LLM + pyshacl Gate
+    U->>V: Embed question (<12 ms)
+    V-->>G: Seed IRIs (oa:W1001...)
+    G-->>L: Compact subgraph (LIMIT 25, <25 ms)
+    L-->>U: Grounded answer + DOIs
+```
+
+### When to Use vs. When NOT to Use This Pattern
+| Scenario | Use GraphRAG + SHACL Gate? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Multi-hop questions & exact aggregations (`COUNT`, intersections)** | **Yes** | Subgraph traversals + Cypher/SPARQL eliminate counting hallucinations. |
+| **Autonomous LLM-to-KG extraction pipelines** | **Yes** | `pyshacl` (`sh:closed true`) catches predicate drift and string-for-IRI bugs. |
+| **Purely unstructured document Q&A ("Summarize this PDF")** | **No** | Standard Vector RAG is simpler and faster when no entity/relation joins are needed. |
+| **Write-enabled Text-to-Cypher exposed to untrusted user prompts** | **No (anti-pattern)** | Prompt injection can execute `DETACH DELETE`; always use read-only roles + allowlists. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **What does "Pydantic at the door, Ontology at the ledger" mean?**
+   <details><summary>Model Answer</summary>Pydantic validates the local JSON syntax of a single LLM tool call, while OWL 2 + SHACL (`pyshacl`) validates graph-wide semantics—closed predicate allowlists, IRI class targets, and disjointness—before mutating the KG.</details>
+2. **Why does Vector-Only RAG fail on "How many 2024 papers by MIT authors cite `oa:W1001`?"**
+   <details><summary>Model Answer</summary>Top-$k$ vector retrieval only fetches a fixed slice of similar text chunks; it cannot perform global `COUNT` aggregations or exact multi-hop joins across `Author -> Work -> Citation`.</details>
+3. **What are the three mandatory guardrails for Text-to-Cypher in production?**
+   <details><summary>Model Answer</summary>Execute on a read-only database role, validate every label and relationship type against an ontology allowlist, and enforce query timeouts plus `LIMIT` bounds.</details>
 
 ---
 

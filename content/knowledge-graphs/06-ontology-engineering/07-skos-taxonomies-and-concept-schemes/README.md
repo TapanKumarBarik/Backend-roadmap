@@ -344,6 +344,148 @@ Associative, non-hierarchical "see also" links between concepts (e.g., `Artifici
 
 ---
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Build & Query a Synonym-Aware SKOS Concept
+> [!exercise]
+> **Goal:** Author a valid SKOS concept `oa:concept_T42` (`"Graph Neural Networks"@en`, synonym `"GNN"@en`, typo `"Graph Nueral Networks"@en`) under `oa:field_ai` in `oa:OpenAlexTopicScheme`, and write a SPARQL query that finds it when searching `"GNN"`.
+>
+> **Input (Turtle):**
+> ```turtle
+> @prefix oa:   <https://kg.example.org/openalex/> .
+> @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+>
+> oa:OpenAlexTopicScheme a skos:ConceptScheme .
+> oa:field_ai a skos:Concept ; skos:inScheme oa:OpenAlexTopicScheme ; skos:prefLabel "Artificial Intelligence"@en .
+> ```
+>
+> **Expected Output:**
+> - SPARQL returns `oa:concept_T42` with canonical label `"Graph Neural Networks"@en` when matching `"GNN"@en`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> **SKOS Turtle:**
+> ```turtle
+> oa:concept_T42 a skos:Concept ;
+>     skos:inScheme oa:OpenAlexTopicScheme ;
+>     skos:broader oa:field_ai ;
+>     skos:prefLabel "Graph Neural Networks"@en ;
+>     skos:altLabel "GNN"@en ;
+>     skos:hiddenLabel "Graph Nueral Networks"@en .
+> ```
+>
+> **SPARQL Query:**
+> ```sparql
+> PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+> SELECT ?concept ?canonical WHERE {
+>     ?concept a skos:Concept ;
+>              (skos:prefLabel|skos:altLabel|skos:hiddenLabel) "GNN"@en ;
+>              skos:prefLabel ?canonical .
+>     FILTER(LANG(?canonical) = "en")
+> }
+> ```
+>
+> **Why it works:** Keeping one `skos:prefLabel` per language satisfies SKOS integrity while `(skos:prefLabel|skos:altLabel|skos:hiddenLabel)` lets search match acronyms and typos and still return the canonical UI label.
+>
+> </details>
+
+### Guided Lab 2: Enforce SKOS Integrity in Python (`rdflib 7.6.0`)
+> [!exercise]
+> **Goal:** Write a Python check that fails if any `skos:Concept` is missing `skos:inScheme` or has more than one `skos:prefLabel` in the same language.
+>
+> **Input:** `skos_graph` parsed from `ontologies/openalex-topics-skos.ttl`.
+>
+> **Expected Output:**
+> - Raises `AssertionError` on any concept missing `skos:inScheme` or having duplicate `@en` `skos:prefLabel`s; prints `[PASS]` otherwise.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph, RDF
+> from rdflib.namespace import SKOS
+>
+> def audit_skos(g: Graph) -> None:
+>     for c in g.subjects(RDF.type, SKOS.Concept):
+>         assert (c, SKOS.inScheme, None) in g, f"{c} missing skos:inScheme"
+>         langs = [lbl.language for lbl in g.objects(c, SKOS.prefLabel)]
+>         assert len(langs) == len(set(langs)), f"Duplicate prefLabel lang on {c}: {langs}"
+>     print("[PASS] All SKOS concepts have inScheme and unique prefLabel per language.")
+> ```
+>
+> **Why it works:** Checking `len(langs) == len(set(langs))` catches multiple `skos:prefLabel` values sharing the same language tag (e.g., two `"@en"` labels) in $O(L)$ per concept.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** A developer writes this SPARQL query to fetch all papers under `"Physical Sciences"` (`oa:concept_D3`), including papers tagged with leaf topic `oa:concept_T10001` (`"Knowledge Graphs"` -> `skos:broader` `oa:concept_F17` -> `skos:broader` `oa:concept_D3`), but it returns **0 results**:
+> ```sparql
+> PREFIX oa:   <https://kg.example.org/openalex/>
+> PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+> PREFIX :     <https://kg.example.org/openalex/ontology#>
+>
+> SELECT ?work ?topic WHERE {
+>     ?work :hasTopic ?topic .
+>     ?topic skos:broader oa:concept_D3 .
+> }
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> **Bug:** `skos:broader` is **not** transitive by default, so `?topic skos:broader oa:concept_D3` only matches direct children (`oa:concept_F17`), missing grandchild leaf topics (`oa:concept_T10001`).
+>
+> **Fix:** Use the SPARQL 1.1 `+` property path (`skos:broader+`):
+> ```sparql
+> ?topic skos:broader+ oa:concept_D3 .
+> ```
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (450 concepts):** Modeling topics as `owl:Class` vs. `skos:Concept` looks similar in small demos.
+- **At 10x–100x (4,500–45,000 OpenAlex/MeSH concepts):**
+  - **If modeled as `owl:Class`:** TBox classification in HermiT balloons from milliseconds to minutes/OOM, and every new topic requires a schema PR.
+  - **If modeled as `skos:Concept`:** Concepts live as ABox data rows; `rdflib` parses 4,500 concepts in ~100 ms, and `skos:broader+` over a shallow 3-level tree (`Domain -> Field -> Topic`) stays fast. (Note: deep cyclic `skos:broader+` graphs of 50k+ nodes can slow unindexed property paths—keep hierarchies acyclic and bounded.)
+
+```mermaid
+flowchart LR
+    T["4,500+ Topics"] -->|"Bad: owl:Class"| OWL["TBox Bloat -> HermiT Tableau Blowup"]
+    T -->|"Good: skos:Concept"| SKOS["ABox Taxonomy -> Fast skos:broader+ Queries"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use SKOS (`skos:Concept`)? | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| 4,500+ evolving research topics, tags, or thesauri | **Yes** | Declaring every topic as an `owl:Class` subclass |
+| Synonym-aware search (`prefLabel`, `altLabel`, `hiddenLabel`) | **Yes** | Cramming acronyms into `rdfs:label` or multiple `prefLabel@en` |
+| Core structural domain entities (`:Work`, `:Researcher`, `:Grant`) | **No (use `owl:Class`)** | Modeling structural tables/entities as `skos:Concept` |
+| Strict *is-a* logical inheritance for OWL reasoning | **No (use `rdfs:subClassOf`)** | Expecting `skos:broader` to infer `rdf:type` membership |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why shouldn't 4,500 OpenAlex topics be modeled as `owl:Class` subclasses?**
+   <details>
+   <summary>Model Answer</summary>
+   Turning thousands of evolving subject tags into `owl:Class`es bloats the TBox, slows OWL reasoners, mixes schema with data, and lacks SKOS's built-in `prefLabel`/`altLabel`/`hiddenLabel` synonym model. Model them as data-level `skos:Concept` instances inside a `skos:ConceptScheme`.
+   </details>
+2. **What is the difference between `skos:prefLabel`, `skos:altLabel`, and `skos:hiddenLabel`?**
+   <details>
+   <summary>Model Answer</summary>
+   `skos:prefLabel` is the single canonical display name per language tag; `skos:altLabel` holds synonyms and acronyms (`"ML"@en`); `skos:hiddenLabel` holds common typos or legacy terms indexed for search without being shown in the UI.
+   </details>
+3. **Why does `skos:broader` miss grandchild topics in SPARQL, and how do you fix it?**
+   <details>
+   <summary>Model Answer</summary>
+   `skos:broader` is not transitive by default—it only traverses one hop. Use the SPARQL 1.1 property path `skos:broader+` (or `skos:broaderTransitive`) to match arbitrary ancestor depths.
+   </details>
+
+---
+
 ## Next Lesson
 In [Lesson 6.8: Module 6 Review & Quiz](../08-module-6-review-and-quiz/README.md), we tie together RDFS, OWL 2 axioms, defined classes, profiles, Protégé, ODPs, and SKOS, and verify your Module 6 Guided Project milestone!
 

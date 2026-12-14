@@ -175,6 +175,174 @@ if __name__ == "__main__":
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: End-to-End `CONSTRUCT` Subgraph Extraction for GraphRAG**
+>
+> Given:
+> ```turtle
+> @prefix oa: <https://openalex.org/> .
+> @prefix onto: <https://example.org/openalex/onto#> .
+> @prefix schema: <https://schema.org/> .
+>
+> oa:W1 a onto:Work ; schema:name "GraphRAG Survey" ; onto:year 2024 .
+> oa:W2 a onto:Work ; schema:name "SHACL in Prod" ; onto:year 2023 ; schema:citation oa:W1 .
+> ```
+> Write a `CONSTRUCT` query anchored on `VALUES ?w { oa:W1 }` that materializes `oa:W1`'s name plus any incoming `^schema:citation` citing work IRIs using `onto:citedBy`.
+>
+> **Expected Output (Turtle):**
+> ```turtle
+> oa:W1 schema:name "GraphRAG Survey" ;
+>     onto:citedBy oa:W2 .
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX oa: <https://openalex.org/>
+> PREFIX onto: <https://example.org/openalex/onto#>
+> PREFIX schema: <https://schema.org/>
+>
+> CONSTRUCT {
+>   ?w schema:name ?name ;
+>      onto:citedBy ?citer .
+> }
+> WHERE {
+>   VALUES ?w { oa:W1 }
+>   ?w schema:name ?name .
+>   OPTIONAL { ?w ^schema:citation ?citer . }
+> }
+> ```
+>
+> **Why it works:** `VALUES` anchors the lookup, `OPTIONAL` preserves `?w` even if it has zero citations, and `^schema:citation` reverses the citation edge cleanly inside `CONSTRUCT`.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Top Cited Works with Inner Subquery + `HAVING`**
+>
+> Using the same input graph, write a `SELECT` query that counts distinct incoming citations (`^schema:citation`) per work, keeps only works with `>= 1` citation via `HAVING`, and orders descending.
+>
+> **Expected Output:**
+> ```text
+> GraphRAG Survey | 1
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX onto: <https://example.org/openalex/onto#>
+> PREFIX schema: <https://schema.org/>
+>
+> SELECT ?name ?inCitations
+> WHERE {
+>   {
+>     SELECT ?w (COUNT(DISTINCT ?citer) AS ?inCitations)
+>     WHERE {
+>       ?w a onto:Work ;
+>          ^schema:citation ?citer .
+>     }
+>     GROUP BY ?w
+>     HAVING (COUNT(DISTINCT ?citer) >= 1)
+>     ORDER BY DESC(?inCitations)
+>     LIMIT 10
+>   }
+>   ?w schema:name ?name .
+> }
+> ```
+>
+> **Why it works:** The inner subquery aggregates and filters with `HAVING` before joining `schema:name` in the outer query.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+This review query combines `OPTIONAL`, property paths, and `GROUP BY`, yet silently drops uncited works and fails to parse:
+
+```sparql
+PREFIX onto: <https://example.org/openalex/onto#>
+PREFIX schema: <https://schema.org/>
+
+SELECT ?name (COUNT(?citer) AS ?cites)
+WHERE {
+  ?w a onto:Work ; schema:name ?name .
+  OPTIONAL { ?w ^schema:citation ?citer . }
+  FILTER(?year >= 2023)
+  OPTIONAL { ?w onto:year ?year . }
+}
+GROUP BY ?w
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```sparql
+PREFIX onto: <https://example.org/openalex/onto#>
+PREFIX schema: <https://schema.org/>
+
+SELECT ?name (COUNT(DISTINCT ?citer) AS ?cites)
+WHERE {
+  ?w a onto:Work ; schema:name ?name .
+  OPTIONAL { ?w ^schema:citation ?citer . }
+  OPTIONAL {
+    ?w onto:year ?year .
+    FILTER(?year >= 2023)
+  }
+}
+GROUP BY ?w ?name
+```
+
+**Root cause (3 bugs):**
+1. `?name` is missing from `GROUP BY ?w ?name`.
+2. `FILTER(?year >= 2023)` ran *outside* `OPTIONAL { ?w onto:year ?year }`, dropping works without a year.
+3. `COUNT(?citer)` without `DISTINCT` inflates counts if another multi-valued `OPTIONAL` fans out rows.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale, combining **unanchored `*` property paths**, **outer `OPTIONAL` label joins before `LIMIT`**, and **unbounded `SERVICE` calls** compounds into catastrophic latency:
+1. Unanchored `?w schema:citation* ?anc` scans $O(V \cdot E)$ pairs.
+2. Unsliced `OPTIONAL` joins multiply intermediate rows before `LIMIT 10`.
+3. Unbounded `SERVICE` without `VALUES` or `SILENT` triggers Wikidata `429/504` and crashes the entire pipeline.
+4. **Fix:** Anchor paths with `VALUES`, push `GROUP BY`/`LIMIT` into inner subqueries, and cache remote `SERVICE` enrichments locally.
+
+### When to Use vs. When NOT to Use
+
+| Module 5 Tool | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`CONSTRUCT`** | Deterministic RDF ETL & GraphRAG slicing | Tabular leaderboards or boolean checks | Using `DESCRIBE` in strict API contracts |
+| **`OPTIONAL` + `BIND`** | Sparse attributes with `COALESCE` defaults | Normalizing two predicates (`UNION`) | Putting `FILTER` outside `OPTIONAL` |
+| **Property Paths (`*`, `^`)** | Anchored hierarchy rollups & reverse edges | Shortest-path length or unanchored all-pairs | Running `?a p* ?b` with both ends unbound |
+| **Inner `SELECT` + `VALUES`** | Top-$N$ analytics & indexed IRI batches | Tiny 10-triple unit fixtures | `FILTER(STR(?x) IN (...))` or flat `GROUP BY` before `LIMIT` |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Walk through the 4-step SPARQL debugging funnel when a query returns 0 rows or times out.**
+   <details>
+   <summary>Model Answer</summary>
+   (1) Verify `PREFIX` IRIs (`/` vs `#`), (2) check `OPTIONAL` + `FILTER` scoping so missing optional triples aren't dropped, (3) check `GROUP BY` / `HAVING` placement for syntax/logic errors, and (4) anchor `*`/`+` paths with `VALUES` and wrap remote calls in `SERVICE SILENT`.
+   </details>
+
+2. **How do `VALUES`, inner `SELECT` subqueries, and `CONSTRUCT` work together in a GraphRAG retrieval pipeline?**
+   <details>
+   <summary>Model Answer</summary>
+   `VALUES` injects the vector-search candidate IRIs using the IRI index; an inner `SELECT` ranks or caps top-$N$ neighbors; and `CONSTRUCT` emits a clean, deterministic RDF subgraph for prompt context.
+   </details>
+
+3. **Why is `COUNT(DISTINCT ?x)` almost always safer than `COUNT(?x)` in SPARQL?**
+   <details>
+   <summary>Model Answer</summary>
+   Multi-valued RDF properties (multiple authors, topics, or `OPTIONAL` joins) multiply intermediate solution rows. `COUNT(DISTINCT ?x)` ensures each entity is counted once rather than once per join combination.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

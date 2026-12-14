@@ -307,6 +307,140 @@ RETURN a.name, [x IN works WHERE x.publication_year >= 2024 | x.title] AS recent
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Author Impact Summary with `WITH` Pipeline Scoping**
+> For each `:Author` who has authored at least 2 `:Work` nodes, compute `work_count` and `total_citations` (`sum(coalesce(w.cited_by_count, 0))`), then return the top 5 authors sorted by `total_citations DESC`.
+>
+> **Expected Output:**
+> ```text
+> author: 'Ada Lovelace' | work_count: 3 | total_citations: 142
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (a:Author)-[:AUTHORED]->(w:Work)
+WITH a,
+     count(DISTINCT w) AS work_count,
+     sum(coalesce(w.cited_by_count, 0)) AS total_citations
+WHERE work_count >= 2
+RETURN a.display_name AS author,
+       work_count,
+       total_citations
+ORDER BY total_citations DESC, a.openalex_id ASC
+LIMIT 5;
+```
+
+**Why it works:** `WITH` acts as a pipeline boundary that groups by `a` (the non-aggregated expression) and materializes `work_count` so `WHERE work_count >= 2` can filter on the aggregated value (like SQL `HAVING`).
+
+</details>
+
+> [!exercise] **Lab 2: Bounded `collect()` Slice for Top Papers per Topic**
+> For each `:Topic`, collect up to the top 3 most-cited `:Work` titles (`ORDER BY w.cited_by_count DESC` before `collect()`), avoiding unbounded list growth.
+>
+> **Expected Output:**
+> ```text
+> topic: 'Graph Databases' | top_titles: ['Cypher Internals', 'LPG Design', 'Index-Free Adjacency']
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (t:Topic)<-[:HAS_TOPIC]-(w:Work)
+WITH t, w
+ORDER BY w.cited_by_count DESC, w.openalex_id ASC
+WITH t, collect(w.title)[0..3] AS top_titles
+RETURN t.name AS topic, top_titles
+ORDER BY topic ASC;
+```
+
+**Why it works:** Sorting `(t, w)` in a `WITH` stage before `collect(w.title)` guarantees deterministic list order, and `[0..3]` slices the list to at most 3 titles per topic.
+
+</details>
+
+### Spot the Bug Challenge
+
+A developer tried to count both works and topics per author in one `MATCH` and got inflated numbers:
+
+```cypher
+MATCH (a:Author)-[:AUTHORED]->(w:Work)-[:HAS_TOPIC]->(t:Topic)
+RETURN a.display_name,
+       count(w) AS work_count,
+       sum(w.cited_by_count) AS total_citations;
+```
+
+Why are `work_count` and `total_citations` both wrong?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Multiplicative row inflation from `(w)-[:HAS_TOPIC]->(t)`:** If a paper has 4 topics, that single `:Work` appears 4 times in the intermediate stream, so `count(w)` counts it 4 times and `sum(w.cited_by_count)` multiplies its citations by 4!
+2. **Fix:** Aggregate `(a)-[:AUTHORED]->(w)` in a `WITH` stage *before* expanding to `:Topic`, or use `count(DISTINCT w)` when you don't need `sum()` over `w`.
+
+```cypher
+MATCH (a:Author)-[:AUTHORED]->(w:Work)
+WITH a,
+     count(DISTINCT w) AS work_count,
+     sum(coalesce(w.cited_by_count, 0)) AS total_citations
+RETURN a.display_name, work_count, total_citations;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+Suppose `:Topic` grows to **500k works per topic** and a query runs `WITH t, collect(w) AS all_works`:
+- **Unbounded `collect(w)`:** `EagerAggregation` buffers **500k full `Node` objects** per topic in JVM heap, triggering GC pauses or `MemoryPoolOutOfMemoryError`.
+- **Stage-by-stage `WITH` + `LIMIT` / `COUNT { ... }`:** Using `WITH` early or `COUNT { (t)<-[:HAS_TOPIC]-(:Work) }` reads degree metadata in **1 DB hit** without buffering nodes.
+
+```mermaid
+flowchart LR
+    A["NodeByLabelScan :Author (~50k db hits)"] --> B["Expand(All) -[:AUTHORED]-> (~200k db hits)"]
+    B --> C["EagerAggregation WITH a, count(DISTINCT w), sum(...)"]
+    C --> D["Filter work_count >= 2 &amp; TopN LIMIT 5"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Aggregation / `WITH` Pattern | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **`WITH a, count(DISTINCT w)`** | Grouping and filtering on aggregates (`HAVING` equivalent) | Dropping needed variables across `WITH` (variables not listed in `WITH` go out of scope) |
+| **`WITH ... ORDER BY` before `collect()`** | Small bounded top-K lists (`[0..10]`) per group | Unbounded `collect(n)` on supernodes (causes JVM heap OOM) |
+| **`sum(coalesce(x, 0))` / `count(w)`** | Safe totals when some properties may be `null` | `count(*)` when you meant `count(w)` (`count(*)` counts `null` rows from `OPTIONAL MATCH`) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **How does `WITH` determine the `GROUP BY` key in Cypher?**
+<details>
+<summary>Show Model Answer</summary>
+
+Cypher has no explicit `GROUP BY` keyword. Instead, every non-aggregated expression in a `WITH` or `RETURN` clause automatically becomes the grouping key for all aggregation functions (`count`, `sum`, `collect`, `avg`) in that same clause.
+
+</details>
+
+2. **Why does `count(*)` behave differently from `count(w)` after an `OPTIONAL MATCH`?**
+<details>
+<summary>Show Model Answer</summary>
+
+`count(*)` counts all rows in the stream, including rows where optional variables are `null`—so an author with zero works still yields `1`! `count(w)` skips `null` values of `w`, accurately returning `0` when no work matched.
+
+</details>
+
+3. **Why must you watch out for `sum(w.cited_by_count)` after joining `w` to another many-valued relationship like `:HAS_TOPIC`?**
+<details>
+<summary>Show Model Answer</summary>
+
+Expanding `w` to `t:Topic` duplicates the `w` row once per topic. `sum(w.cited_by_count)` then adds the paper's citations multiple times. Always aggregate `sum()` before expanding to another 1-to-many branch.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

@@ -313,6 +313,147 @@ oa:nature owl:differentFrom oa:science .
 
 ---
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Observe OWA vs. CWA on the Same `:JournalArticle`
+> [!exercise]
+> **Goal:** Run `pyshacl` on an untitled `:JournalArticle` and verify why OWL accepts it while SHACL flags a `MinCountConstraintComponent` violation.
+>
+> **Input (Turtle):**
+> ```turtle
+> @prefix :   <https://kg.example.org/openalex/ontology#> .
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix sh: <http://www.w3.org/ns/shacl#> .
+>
+> oa:paper_42 a :JournalArticle .
+>
+> :ArticleShape a sh:NodeShape ;
+>     sh:targetClass :JournalArticle ;
+>     sh:property [ sh:path :title ; sh:minCount 1 ; sh:message "Missing :title" ] .
+> ```
+>
+> **Expected Output:**
+> ```text
+> Conforms: False | Violation: Missing :title on oa:paper_42
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph
+> from pyshacl import validate
+>
+> conforms, _, report = validate(
+>     Graph().parse(data=data_ttl, format="turtle"),
+>     shacl_graph=Graph().parse(data=shapes_ttl, format="turtle"),
+> )
+> assert not conforms
+> print(report)
+> ```
+>
+> **Why it works:** OWL treats a missing `:title` as *unknown* (OWA), whereas SHACL evaluates `sh:minCount 1` against the closed graph in hand (CWA) and immediately emits `sh:Violation`.
+>
+> </details>
+
+### Guided Lab 2: Trigger & Block a Non-UNA `owl:sameAs` Merge
+> [!exercise]
+> **Goal:** Given `:primaryGrant a owl:FunctionalProperty` and `oa:paper_1 :primaryGrant oa:grant_A, oa:grant_B`, add (1) the OWL axiom that exposes the conflict and (2) the SHACL constraint that rejects it at ingest.
+>
+> **Input (Turtle):**
+> ```turtle
+> @prefix :   <https://kg.example.org/openalex/ontology#> .
+> @prefix oa: <https://kg.example.org/openalex/> .
+>
+> oa:paper_1 :primaryGrant oa:grant_A, oa:grant_B .
+> ```
+>
+> **Expected Output:**
+> - OWL with `owl:differentFrom`: **Inconsistent** (instead of silent `owl:sameAs`).
+> - SHACL with `sh:maxCount 1`: **`conforms = False`** (`MaxCountConstraintComponent`).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```turtle
+> # 1. OWL (exposes conflict instead of silent merge)
+> oa:grant_A owl:differentFrom oa:grant_B .
+>
+> # 2. SHACL (CWA ingest gate)
+> :PaperGrantShape a sh:NodeShape ;
+>     sh:targetSubjectsOf :primaryGrant ;
+>     sh:property [ sh:path :primaryGrant ; sh:maxCount 1 ] .
+> ```
+>
+> **Why it works:** Under Non-UNA, OWL merges `oa:grant_A` and `oa:grant_B` via `owl:sameAs` unless `owl:differentFrom` forbids it. SHACL uses UNA by default, so two distinct IRIs immediately violate `sh:maxCount 1`.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** A team adds `owl:minCardinality 1` on `:title` in `openalex-ontology.ttl` and skips SHACL, expecting their CI pipeline to reject untitled papers. Why does `oa:paper_bad a :JournalArticle .` pass HermiT with **0 errors**?
+> ```turtle
+> :JournalArticle rdfs:subClassOf [
+>     a owl:Restriction ;
+>     owl:onProperty :title ;
+>     owl:minCardinality 1
+> ] .
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> **Bug:** Under OWA, `owl:minCardinality 1` means *"every `:JournalArticle` has a `:title` somewhere in the universe"*—not *"reject this file if `:title` is absent."*
+>
+> **Fix:** Keep OWL for inference and add a SHACL shape (`sh:minCount 1` on `:title`) executed via `pyshacl` at the ETL/CI gate.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (1,000 triples):** Running `pyshacl` with `inference="owlrl"` on every batch hides OWA/CWA boundaries and finishes in ~200 ms.
+- **At 10x–100x (100,000+ triples):**
+  - **Non-UNA `owl:sameAs` explosion:** If a functional property bug triggers `owl:sameAs` merges across 10,000 entities, OWL 2 RL `sameAs` closure squares the number of inferred triples ($O(N^2)$ clique), blowing up memory and query latency.
+  - **Calling `pyshacl(..., inference="owlrl")` per request:** Takes **multiple seconds to tens of seconds** on 100k triples.
+- **Trace:** `FunctionalProperty bug` -> `Silent owl:sameAs clique` -> `OWL-RL materialization O(N^2)` -> `Memory spike & slow SHACL gate`.
+- **Fix:** Gate incoming batches with SHACL (`sh:maxCount 1`, `inference="rdfs"` or `"none"`) *before* OWL materialization so bad multi-valued functional links never enter the inference engine.
+
+```mermaid
+flowchart LR
+    ING["Raw Batch (100k triples)"] -->|"1. CWA Gate (UNA)"| SH["SHACL sh:minCount / sh:maxCount"]
+    SH -->|"Fail"| DLQ["Quarantine (dead_letter.ttl)"]
+    SH -->|"Pass"| OWL["2. OWL/RL Materialization (OWA)"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Use Case | Use **OWA (OWL)** or **CWA (SHACL)**? | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Rejecting missing required fields (`:title`, `:hasDOI`) | **CWA (SHACL `sh:minCount 1`)** | Using `owl:minCardinality 1` as a validator |
+| Inferring `:FundedWork` or `owl:inverseOf` links | **OWA (OWL / RL rules)** | Hardcoding inference `if/else` trees in Python |
+| Preventing silent `owl:sameAs` merges on functional properties | **CWA (SHACL `sh:maxCount 1`) + `owl:AllDifferent`** | Assuming distinct IRIs mean distinct entities in OWL |
+| Integrating partial records from 3 external sources | **OWA (OWL)** | Failing queries just because an optional source field is absent |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why does `owl:minCardinality 1` on `:title` never reject an untitled `:JournalArticle`?**
+   <details>
+   <summary>Model Answer</summary>
+   OWL uses the Open World Assumption (OWA): a missing triple means *unknown*, not *false*. The reasoner assumes a `:title` exists somewhere else on the Web and reports the graph as consistent.
+   </details>
+2. **What is the Non-Unique Name Assumption (Non-UNA), and how can it corrupt data silently?**
+   <details>
+   <summary>Model Answer</summary>
+   In OWL, two distinct IRIs (`oa:grant_A`, `oa:grant_B`) can refer to the same real-world entity unless `owl:differentFrom` is declared. On an `owl:FunctionalProperty`, two different IRIs cause OWL to silently infer `oa:grant_A owl:sameAs oa:grant_B` instead of raising an error.
+   </details>
+3. **How do OWL and SHACL divide responsibilities in a production Knowledge Graph?**
+   <details>
+   <summary>Model Answer</summary>
+   SHACL runs at the closed-world ingestion gate to reject missing fields, bad datatypes, and excess cardinalities (`sh:minCount`, `sh:maxCount`), while OWL/RDFS runs on clean data to materialize inferred types and inverse links.
+   </details>
+
+---
+
 ## Next Lesson
 In [Lesson 7.2: OWL Reasoning in Practice (HermiT, Consistency & Classification)](../02-owl-reasoning-hermit-consistency-and-classification/README.md), we run **HermiT** to catch unsatisfiable classes, debug logical contradictions, and materialize inferred triples.
 

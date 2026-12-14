@@ -250,6 +250,174 @@ WHERE {
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Query Across Default Graph Provenance & Named Graph Facts**
+>
+> **Input (`Dataset` in TriG):**
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix onto: <https://kg.example.org/openalex/ontology#> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+>
+> oa:graph/openalex dcterms:license <https://creativecommons.org/publicdomain/zero/1.0/> .
+> oa:graph/nlp-v1   dcterms:license <https://example.org/internal-experimental> .
+>
+> oa:graph/openalex {
+>   oa:W1 onto:hasTopic oa:T_KG .
+> }
+> oa:graph/nlp-v1 {
+>   oa:W1 onto:hasTopic oa:T_Astrophysics .
+> }
+> ```
+>
+> **Task:** Parse the TriG string into an `rdflib.Dataset` and run a SPARQL query that returns `?topic` **only** from Named Graphs licensed under CC0 (`<https://creativecommons.org/publicdomain/zero/1.0/>`).
+>
+> **Expected Output:**
+> ```text
+> topic = https://kg.example.org/openalex/T_KG  (T_Astrophysics is excluded!)
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Dataset
+>
+> ds = Dataset()
+> ds.parse(data=TRIG_DATA, format="trig")
+> q = """
+> PREFIX onto: <https://kg.example.org/openalex/ontology#>
+> PREFIX dcterms: <http://purl.org/dc/terms/>
+> SELECT ?topic WHERE {
+>   ?g dcterms:license <https://creativecommons.org/publicdomain/zero/1.0/> .
+>   GRAPH ?g {
+>     ?w onto:hasTopic ?topic .
+>   }
+> }
+> """
+> print([str(r.topic) for r in ds.query(q)])
+> ```
+>
+> **Why it works:** The Default Graph acts as a catalog mapping each Graph IRI `?g` to its `dcterms:license`. Binding `?g` in the Default Graph and passing `?g` into `GRAPH ?g { ... }` restricts triple matching exclusively to CC0-licensed Named Graphs.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Stream Quads as N-Quads & Perform Atomic Graph Rollback**
+>
+> **Input:** The `Dataset` from Lab 1 (`oa:graph/openalex` + `oa:graph/nlp-v1`).
+>
+> **Task:** Serialize the dataset to `nquads`, verify each Named Graph line has 4 terms, then atomically drop `oa:graph/nlp-v1` using SPARQL Update (`DROP GRAPH`) or `ds.remove_graph(...)`.
+>
+> **Expected Output:**
+> ```text
+> Before: 5 quads (2 default + 2 named) -> After DROP GRAPH: 3 quads remaining
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import URIRef
+>
+> nq = ds.serialize(format="nquads")
+> print("N-Quads lines:", len([ln for ln in nq.splitlines() if ln.strip()]))
+> ds.update("DROP GRAPH <https://kg.example.org/openalex/graph/nlp-v1>")
+> print("Remaining quads:", len(ds))
+> ```
+>
+> **Why it works:** `DROP GRAPH <...>` removes all quads sharing that 4th Graph IRI component in one operation without scanning or rewriting triples in `oa:graph/openalex` or the Default Graph.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+Why does this `rdflib` export script silently lose all Named Graph provenance, and why does the subsequent SPARQL query return `0` rows?
+
+```python
+from rdflib import Dataset, URIRef, Namespace
+
+OA = Namespace("https://kg.example.org/openalex/")
+ds = Dataset()
+ds.graph(OA["graph/openalex"]).add((OA["W1"], OA["title"], OA["Demo"]))
+
+# Bug 1: Exporting Dataset to Turtle
+ttl = ds.serialize(format="turtle")
+
+# Bug 2: Querying Named Graph data without GRAPH ?g in Fuseki/Oxigraph
+q = "SELECT ?s ?o WHERE { ?s <https://kg.example.org/openalex/title> ?o }"
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Serializing a `Dataset` as `"turtle"`:** Turtle only supports a single unnamed graph and drops Named Graph IRIs. Always serialize a `Dataset` with `format="trig"` (human-readable) or `format="nquads"` (streaming).
+2. **Missing `GRAPH ?g { ... }` in SPARQL:** When data is loaded into Named Graphs and `unionDefaultGraph` is off, `WHERE { ?s ?p ?o }` queries only the empty Default Graph and returns 0 rows. Wrap the pattern in `GRAPH ?g { ... }`.
+
+**Fixed Code:**
+```python
+trig = ds.serialize(format="trig")
+q = "SELECT ?g ?s ?o WHERE { GRAPH ?g { ?s <https://kg.example.org/openalex/title> ?o } }"
+```
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (**50M quads** across **10,000+ micro-graphs** vs. **5 coarse Named Graphs**), minting one Named Graph per triple or per document (`oa:graph/work_W1`, `oa:graph/work_W2`, ...) destroys triple-store query performance.
+
+```mermaid
+flowchart TD
+  BAD["Anti-Pattern: 10M 1-Triple Named Graphs"] -->|"GRAPH ?g { ... }"| IDX["Graph Index Bloat -> Slow GSPO/GPOS Scans"]
+  GOOD["Best Practice: 5-20 Source/Batch Named Graphs"] -->|"DROP GRAPH nlp-v1"| FAST["O(1) Graph Lookup + Instant Batch Rollback"]
+```
+
+- **1x (5 Named Graphs, 5M quads):** `DROP GRAPH <.../nlp-v1>` completes in <1s; `GRAPH ?g` hits a tiny graph-directory index.
+- **10x (10M 1-triple Named Graphs, 10M quads):** Triple store maintains 10M graph entries in its `GSPO`/`GPOS` quad indexes; wildcard `GRAPH ?g` queries degrade by orders of magnitude. Keep Named Graphs coarse-grained (by source, tenant, or batch).
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use Named Graphs `(S, P, O, G)`? | Better Alternative / Anti-Pattern Warning |
+| :--- | :--- | :--- |
+| **TBox (`ontology`) vs. ABox (`openalex`) isolation** | **Yes** | Don't mix schema & instance triples in one default graph |
+| **Atomic rollback of an LLM/NLP extraction batch** | **Yes** (`DROP GRAPH`) | Don't run slow surgical `DELETE WHERE` across mixed sources |
+| **Per-edge confidence score (`0.92` vs `0.41`)** | **No** (Use **RDF 1.2** `rdf:reifies`) | Anti-pattern: minting 1 Named Graph per edge bloats quad indexes |
+| **Single-graph ontology authored in Git** | **No** (Use **Turtle** `.ttl`) | Don't use TriG/N-Quads when you only have one graph |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What is the structural difference between an RDF Graph and an RDF Dataset?**
+   <details>
+   <summary>Model Answer</summary>
+   An RDF Graph is a single set of `(S, P, O)` triples, serialized as Turtle or N-Triples. An RDF Dataset contains one unnamed Default Graph plus zero or more Named Graphs identified by Graph IRIs—turning triples into `(S, P, O, G)` quads serialized as TriG or N-Quads.
+   </details>
+
+2. **Why is separating TBox and ABox into distinct Named Graphs a production best practice?**
+   <details>
+   <summary>Model Answer</summary>
+   Keeping ontology definitions (`graph/ontology`) separate from millions of instance facts (`graph/openalex`) lets you upgrade, validate, or reload the schema atomically with `DROP GRAPH` without touching or re-ingesting the ABox data.
+   </details>
+
+3. **Why did `SELECT * WHERE { ?s ?p ?o }` return zero rows right after loading a `.trig` file into Fuseki or Oxigraph?**
+   <details>
+   <summary>Model Answer</summary>
+   Because TriG blocks (`GRAPH <iri> { ... }`) place triples into Named Graphs rather than the Default Graph. Unless `unionDefaultGraph` is enabled on the store, plain `WHERE` patterns only inspect the Default Graph—you must wrap the pattern in `GRAPH ?g { ... }`.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

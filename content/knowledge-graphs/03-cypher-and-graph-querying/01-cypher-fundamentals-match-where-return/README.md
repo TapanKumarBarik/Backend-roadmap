@@ -184,6 +184,143 @@ WHERE w.publication_year >= $min_year
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Parameterized `MATCH`, `WHERE`, `ORDER BY`, `LIMIT`**
+> Query `:Work` nodes published in `publication_year >= $min_year` whose `title` starts with `'Graph'`, returning `openalex_id`, `title`, and `publication_year`, sorted newest-first with `openalex_id` as a deterministic tiebreaker, limited to 5 rows.
+>
+> **Expected Output:**
+> ```text
+> openalex_id: 'W_31_2' | title: 'Graph Indexing' | publication_year: 2025
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (w:Work)
+WHERE w.publication_year >= $min_year
+  AND w.title STARTS WITH 'Graph'
+RETURN w.openalex_id AS openalex_id,
+       w.title AS title,
+       w.publication_year AS publication_year
+ORDER BY w.publication_year DESC, w.openalex_id ASC
+LIMIT 5;
+```
+
+**Why it works:** Using `$min_year` enables Neo4j query plan caching and prevents Cypher injection. Adding `w.openalex_id ASC` after `w.publication_year DESC` ensures pagination never shuffles or skips tied rows across requests.
+
+</details>
+
+> [!exercise] **Lab 2: Safe Python Parameter Passing & Projection**
+> Using `driver.execute_query` in Python, run a parameterized lookup for an `:Author` (`$aid = 'A_31'`) and their authored `:Work` titles, returning a list of `(title, year)` tuples without returning raw `Node` objects.
+>
+> **Expected Output:**
+> ```text
+> [('Graph Indexing', 2025), ('Cypher Basics', 2024)]
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```python
+records, _, _ = driver.execute_query(
+    """
+    MATCH (a:Author {openalex_id: $aid})-[:AUTHORED]->(w:Work)
+    RETURN w.title AS title, w.publication_year AS year
+    ORDER BY year DESC, w.openalex_id ASC
+    """,
+    aid="A_31",
+    database_="neo4j",
+)
+results = [(r["title"], r["year"]) for r in records]
+print(results)
+```
+
+**Why it works:** Projecting scalar properties (`w.title`, `w.publication_year`) instead of `RETURN a, w` avoids serializing unused properties, internal element IDs, and label sets over Bolt.
+
+</details>
+
+### Spot the Bug Challenge
+
+A developer wrote this paginated endpoint query:
+
+```cypher
+MATCH (w:Work)
+WHERE w.publication_year >= 2020
+RETURN w.openalex_id, w.title
+SKIP 20 LIMIT 10;
+```
+
+What is wrong with this query in production?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Missing `ORDER BY` before `SKIP` / `LIMIT`:** Without `ORDER BY`, Neo4j returns rows in arbitrary storage/index scan order, which can change between runs or after concurrent writes—causing duplicate or skipped items across pages.
+2. **Hardcoded literal (`2020`) instead of `$min_year`:** Forces separate query plan compilations for every year value.
+
+```cypher
+MATCH (w:Work)
+WHERE w.publication_year >= $min_year
+RETURN w.openalex_id AS openalex_id, w.title AS title
+ORDER BY w.publication_year DESC, w.openalex_id ASC
+SKIP $skip LIMIT $limit;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+Suppose `:Work` grows from 50k to **5M nodes**, and a query does `MATCH (w:Work) WHERE w.title CONTAINS 'Graph' RETURN w`:
+- **Unindexed scan:** `NodeByLabelScan` reads all **5M `:Work` nodes** (~5,000,001 DB hits) and filters every string in memory, plus returning `w` ships all properties over the network.
+- **Indexed selective anchor + projection:** `NodeIndexSeek` on `:Work(openalex_id)` or `:Work(publication_year)` hits **~2–500 DB hits**, and `TopN` (`ORDER BY ... LIMIT 10`) keeps only a 10-row heap in memory instead of sorting all rows.
+
+```mermaid
+flowchart LR
+    A["NodeIndexSeekByRange :Work(publication_year) (~200 db hits)"] --> B["Filter w.title STARTS WITH 'Graph'"]
+    B --> C["TopN ORDER BY ... LIMIT 5 (heap size 5)"]
+    C --> D["Projection openalex_id, title"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Cypher Clause / Pattern | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **Parameterized `$param` queries** | Every production query from Python/backend services | String-interpolated `f"WHERE w.year = {year}"` (Cypher injection + plan cache thrashing) |
+| **`ORDER BY ... LIMIT` with unique tiebreaker** | Any paginated list or top-N API response | `SKIP`/`LIMIT` without `ORDER BY` (non-deterministic pages) |
+| **Scalar property projection (`RETURN w.title`)** | API responses, tables, and aggregations | `RETURN *` or `RETURN n` on wide nodes with large text/embedding properties |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **In what logical order does Cypher evaluate `MATCH`, `WHERE`, `RETURN`, `ORDER BY`, `SKIP`, and `LIMIT`?**
+<details>
+<summary>Show Model Answer</summary>
+
+`MATCH` binds graph patterns, `WHERE` filters those bindings, `RETURN` projects the output columns (and aliases), `ORDER BY` sorts the projected rows, and `SKIP`/`LIMIT` slice the sorted stream. Because `ORDER BY` runs after `RETURN`, it can reference aliases defined in `RETURN`.
+
+</details>
+
+2. **Why does `LIMIT 10` without `ORDER BY` break pagination?**
+<details>
+<summary>Show Model Answer</summary>
+
+Without `ORDER BY`, Neo4j makes no guarantee about row ordering—storage compaction, index updates, or parallel workers can yield rows in a different order on page 2 than on page 1. Always include `ORDER BY` ending with a unique tiebreaker like `w.openalex_id`.
+
+</details>
+
+3. **Why is returning full node objects (`RETURN w`) discouraged in production APIs?**
+<details>
+<summary>Show Model Answer</summary>
+
+Returning `w` forces Neo4j to deserialize and send every property on the node (including large abstracts or arrays) over the network. Projecting only the needed fields (`w.openalex_id, w.title`) reduces I/O, memory, and serialization overhead.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

@@ -233,6 +233,102 @@ Each job holds a write lock on its first node and waits for the other. Neo4j abo
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: Memory Sizing & Page-Cache Hit Ratio Audit
+> [!exercise]
+> **Goal:** Size `heap.initial_size`, `heap.max_size`, and `pagecache.size` for a 64 GB RAM server hosting a 38 GB Neo4j store (expected to grow to 45 GB), and compute the page-cache hit ratio from JMX/metrics counters.
+>
+> **Concrete Input:**
+> - Server RAM: `64 GB`, Store + Indexes on disk: `38 GB` (target +20% growth = `45.6 GB`)
+> - Metrics snapshot: `pageCacheHits = 98,420,000`, `pageCachePageFaults = 1,580,000`
+>
+> **Expected Output:**
+> - `server.memory.heap.initial_size=8g`
+> - `server.memory.heap.max_size=8g`
+> - `server.memory.pagecache.size=46g` (leaves ~10 GB for OS/kernel)
+> - Hit ratio: `98,420,000 / (98,420,000 + 1,580,000) = 98.42%` (healthy, >98% target)
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```ini
+> server.memory.heap.initial_size=8g
+> server.memory.heap.max_size=8g
+> server.memory.pagecache.size=46g
+> ```
+> **Why it works:** Setting `initial_size == max_size` avoids dynamic JVM heap resizing pauses, keeping the heap at 8 GB prevents multi-second GC stop-the-world freezes, and sizing the page cache to `46g` keeps the entire active store + index pages in RAM so index-free adjacency stays $O(1)$ in memory rather than faulting to SSD.
+>
+> </details>
+
+### Lab 2: Preventing Deadlocks with Consistent Lock Ordering
+> [!exercise]
+> **Goal:** Fix a concurrent citation-update workload where Transaction A locks `W1` then `W2` while Transaction B locks `W2` then `W1`, causing `Neo.TransientError.Transaction.DeadlockDetected`.
+>
+> **Concrete Input:**
+> - Edge batch: `[("W2", "W1"), ("W1", "W2")]` running across 8 concurrent worker threads.
+>
+> **Expected Output:**
+> - Zero deadlocks by sorting lock targets (`min(src, dst)` before `max(src, dst)`) + wrapping in `execute_write` for automatic transient retries.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> // Always acquire node locks in canonical ID order before updating relationships:
+> WITH CASE WHEN $a < $b THEN [$a, $b] ELSE [$b, $a] END AS ordered
+> MATCH (n1:Work {id: ordered[0]}), (n2:Work {id: ordered[1]})
+> SET n1.touch = timestamp(), n2.touch = timestamp()
+> ```
+> **Why it works:** Deadlocks require a circular wait (`A -> B` and `B -> A`). Canonical ordering breaks the cycle so all threads acquire locks in the same global order.
+>
+> </details>
+
+### Spot the Bug: Starved Page Cache & Label-Scan Entry
+> [!exercise]
+> **Find the 2 performance bugs** on a 64 GB Neo4j server with a 50 GB graph:
+> ```ini
+> server.memory.heap.initial_size=4g
+> server.memory.heap.max_size=48g
+> server.memory.pagecache.size=8g
+> ```
+> ```cypher
+> MATCH (w:Work)-[:CITES]->(ref:Work)
+> WHERE w.doi = "10.1000/xyz"   // no index on :Work(doi)
+> RETURN ref.title
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (`heap.max_size=48g`, `pagecache=8g`, mismatched `initial`/`max`):** Only 8 GB of a 50 GB store fits in page cache, causing ~84% page faults (SSD reads on every hop), while a 48 GB heap causes long GC freezes. **Fix:** `heap.initial_size=8g`, `heap.max_size=8g`, `pagecache.size=48g` (or `50g` if OS allows).
+> 2. **Bug 2 (Unindexed `w.doi`):** Without a `UNIQUE` constraint or index on `:Work(doi)`, Neo4j performs an $O(N)$ `NodeByLabelScan` across all `:Work` nodes before ever using index-free adjacency. **Fix:** `CREATE CONSTRAINT work_doi FOR (w:Work) REQUIRE w.doi IS UNIQUE`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale (100M nodes, 500M relationships, ~120 GB store on a 64 GB server):
+- **Page-cache thrashing:** Working set exceeds 48 GB page cache; hit ratio drops from `99.2%` to `78%`. At `0.15 ms` per NVMe random read, a 3-hop traversal touching 800 relationships with a 22% fault rate incurs $176 \times 0.15\text{ ms} \approx 26.4\text{ ms}$ of raw disk I/O *per query* (vs. `<1 ms` in RAM), collapsing throughput under concurrency.
+- **Unbatched 500k-row transaction:** Holds all locks and transaction state in JVM heap -> `OutOfMemoryError` or 15s GC pause.
+- **Production trace:** Scale RAM to >=128 GB (`pagecache=96g`, `heap=12g`) or offload analytics to a secondary, and batch bulk writes with `CALL { ... } IN TRANSACTIONS OF 2000 ROWS` so heap stays flat (<200 MB/batch) and WAL checkpoints stay smooth.
+
+### When to Use vs. When NOT to Use Deep Memory/Storage Tuning
+| Scenario | Tune Heap/PageCache & Lock Order? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Production Neo4j >10 GB store or high-concurrency writes** | **Yes** | Prevents page-cache thrashing, GC pauses, and `DeadlockDetected` storms. |
+| **Giving 75% of server RAM to JVM Heap ("more heap = faster")** | **No (anti-pattern)** | Starves the off-heap page cache and triggers multi-second JVM GC pauses. |
+| **Small <500 MB dev/CI container** | **No** | Default modest settings (`heap=1g`, `pagecache=1g`) are plenty; focus on indexes first. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why is index-free adjacency $O(1)$ per hop, and when does it lose that advantage?**
+   <details><summary>Model Answer</summary>Each node record stores direct pointers to its doubly linked relationship chain, so hop cost depends only on node degree—not total graph size. It loses that advantage when the page cache misses (pointer follows become SSD reads) or when a query starts with a label scan instead of an index seek.</details>
+2. **Why does Neo4j want a modest, fixed JVM heap (`initial == max`) and a large page cache?**
+   <details><summary>Model Answer</summary>The page cache holds the graph store and indexes off-heap for fast traversals, while the JVM heap only holds active query/transaction state; keeping heap modest (4–16 GB) and fixed avoids GC stop-the-world pauses and dynamic resizing.</details>
+3. **How do the Write-Ahead Log (WAL) and checkpoints work together?**
+   <details><summary>Model Answer</summary>Commits append sequentially and flush to the transaction log for durability, dirty pages stay in the page cache for speed, and background checkpoints periodically flush dirty pages to store files to bound crash-recovery replay time.</details>
+
+---
+
 ## Quiz
 
 1. What does index-free adjacency mean?

@@ -212,6 +212,173 @@ SELECT ?w ?yr ?title ?author WHERE {
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Replace `FILTER(STR(?w) IN (...))` with Indexed `VALUES`**
+>
+> Given this input Turtle graph:
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+>
+> oa:W1 a schema:ScholarlyArticle ; dcterms:title "GraphRAG"@en .
+> oa:W2 a schema:ScholarlyArticle ; dcterms:title "SPARQL Tuning"@en .
+> oa:W3 a schema:ScholarlyArticle ; dcterms:title "SHACL Gates"@en .
+> ```
+> Rewrite the slow `FILTER(STR(?w) IN ("https://kg.example.org/openalex/W1", "https://kg.example.org/openalex/W3"))` lookup using `VALUES` so the triple store uses its IRI dictionary index.
+>
+> **Expected Output:**
+> ```text
+> oa:W1 | GraphRAG
+> oa:W3 | SHACL Gates
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX oa: <https://kg.example.org/openalex/>
+> PREFIX dcterms: <http://purl.org/dc/terms/>
+>
+> SELECT ?w ?title
+> WHERE {
+>   VALUES ?w { oa:W1 oa:W3 }
+>   ?w dcterms:title ?title .
+> }
+> ORDER BY ?w
+> ```
+>
+> **Why it works:** `VALUES ?w { oa:W1 oa:W3 }` binds native IRIs directly, allowing `SPO`/`OSP` B+Tree index seeks instead of scanning every work and casting IRIs with `STR(?w)`.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Eliminate a Disconnected Cartesian Product**
+>
+> Given `oa:W1` and `oa:W2` as `schema:ScholarlyArticle` and `oa:A1` as `foaf:Person`, you want the total count of works and total count of authors in one row without multiplying $2 \times 1$ rows. Write a query using independent scalar subqueries.
+>
+> **Expected Output:**
+> ```text
+> totalWorks=2 | totalAuthors=1
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX schema: <https://schema.org/>
+> PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+>
+> SELECT ?totalWorks ?totalAuthors
+> WHERE {
+>   { SELECT (COUNT(DISTINCT ?w) AS ?totalWorks) WHERE { ?w a schema:ScholarlyArticle . } }
+>   { SELECT (COUNT(DISTINCT ?a) AS ?totalAuthors) WHERE { ?a a foaf:Person . } }
+> }
+> ```
+>
+> **Why it works:** Each inner subquery collapses to **1 row** before the outer query joins them ($1 \times 1 = 1$ row), completely avoiding an $N \times M$ Cartesian product between works and authors.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+A dashboard query for counting works and authors together timed out on 10M triples and returned wrong counts:
+
+```sparql
+PREFIX schema: <https://schema.org/>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+
+SELECT (COUNT(?w) AS ?works) (COUNT(?a) AS ?authors)
+WHERE {
+  ?w a schema:ScholarlyArticle ;
+     dcterms:title ?t .
+  ?a a foaf:Person ;
+     foaf:name ?n .
+  FILTER(STR(?w) = "https://kg.example.org/openalex/W1")
+}
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```sparql
+PREFIX oa: <https://kg.example.org/openalex/>
+PREFIX schema: <https://schema.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+
+SELECT ?works ?authors
+WHERE {
+  {
+    SELECT (COUNT(DISTINCT ?w) AS ?works)
+    WHERE { VALUES ?w { oa:W1 } ?w a schema:ScholarlyArticle . }
+  }
+  {
+    SELECT (COUNT(DISTINCT ?a) AS ?authors)
+    WHERE { ?a a foaf:Person . }
+  }
+}
+```
+
+**Root cause (2 bugs):**
+1. **Cartesian product:** `?w` and `?a` share no connecting variable, multiplying every matching work by every `foaf:Person` ($N \times M$).
+2. **Index bypass:** `FILTER(STR(?w) = ...)` forces a full scan instead of an indexed `VALUES ?w { oa:W1 }` lookup.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale, disconnected triple patterns (`?w a schema:ScholarlyArticle . ?a a foaf:Person .`) or `FILTER(STR(?w) IN (...))` turn sub-10ms queries into **multi-second OOM/CPU spikes** because $N \times M$ intermediate bindings explode quadratically.
+
+```mermaid
+flowchart LR
+  W["100k Works"] --> CART["Disconnected Join<br/>100k x 50k = 5B Rows"]
+  A["50k Authors"] --> CART
+  CART --> TIMEOUT["CPU / Memory Exhaustion"]
+  SUB1["Subquery 1: 1 row"] --> SAFE["1 x 1 = 1 Row (ms)"]
+  SUB2["Subquery 2: 1 row"] --> SAFE
+```
+
+**Execution Trace:**
+1. Engine binds 100k works, then joins 50k unrelated authors with no shared variable.
+2. Intermediate join cardinality hits $5 \times 10^9$ rows before `COUNT` runs.
+3. **Fix:** Connect triple patterns with a shared predicate, or isolate independent counts into separate 1-row `SELECT` subqueries.
+
+### When to Use vs. When NOT to Use
+
+| Technique | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`VALUES ?x { ... }`** | Binding a known list of IRIs or literals | Range checks (`?yr >= 2024`) | `FILTER(STR(?x) IN (...))` bypassing IRI indexes |
+| **Selectivity-first `WHERE`** | Ordering concrete IRIs before `rdf:type` scans | When relying blindly on naive query planners | Starting `WHERE` with `?s ?p ?o` or `?s rdf:type ?c` |
+| **Scalar Subqueries** | Combining two independent global counts | Patterns that actually share a join variable | Leaving disconnected patterns in the same `WHERE` block (Cartesian product) |
+| **Full-text index (`jena:text`)** | Substring/keyword search over millions of literals | Exact IRI or integer equality | Running `FILTER(REGEX(?t, "graph", "i"))` across all literals |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why is `VALUES ?w { oa:W1 oa:W2 }` orders of magnitude faster than `FILTER(STR(?w) IN (...))`?**
+   <details>
+   <summary>Model Answer</summary>
+   Triple stores index IRIs in a dictionary and B+Tree (`SPO`/`POS`/`OSP`). `VALUES` binds native IRIs so the engine performs $O(\log N)$ index seeks. `STR(?w)` casts IRIs to strings per row, blinding the IRI index and forcing an $O(N)$ full scan.
+   </details>
+
+2. **How do Cartesian products happen in SPARQL, and how do you spot them?**
+   <details>
+   <summary>Model Answer</summary>
+   A Cartesian product happens when two triple-pattern groups inside `WHERE` share no connecting variable (e.g., `?w a :Work` and `?a a :Person` with no link between `?w` and `?a`). You spot them by checking the variable-connectivity graph of `WHERE`.
+   </details>
+
+3. **Why should `OPTIONAL` label joins be placed outside an inner `LIMIT` subquery?**
+   <details>
+   <summary>Model Answer</summary>
+   If `OPTIONAL` joins run before `LIMIT 10`, the engine fetches optional labels for hundreds of thousands of rows that will be thrown away. Running `ORDER BY` + `LIMIT 10` in an inner subquery restricts the `OPTIONAL` joins to just 10 rows.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

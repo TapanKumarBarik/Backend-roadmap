@@ -154,6 +154,155 @@ if __name__ == "__main__":
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Round-Trip `data/openalex_slice.ttl` to N-Triples & JSON-LD with `@type: @id`**
+>
+> **Input (Turtle Sample):**
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+>
+> oa:work/W1 a schema:ScholarlyArticle ;
+>     dcterms:title "Module 4 Review"@en ;
+>     schema:citation oa:work/W2 ;
+>     dcterms:license <https://creativecommons.org/publicdomain/zero/1.0/> .
+> ```
+>
+> **Task:** Parse this Turtle in `rdflib`, serialize to `nt` and `json-ld` (with `"citation": {"@id": "schema:citation", "@type": "@id"}`), re-parse the JSON-LD, and assert `len(g_back) == len(g)` and that `oa:work/W2` is a `URIRef`.
+>
+> **Expected Output:**
+> ```text
+> Triple count preserved (4 == 4), and schema:citation object is URIRef('https://kg.example.org/openalex/work/W2').
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph, Namespace, URIRef
+>
+> SCHEMA = Namespace("https://schema.org/")
+> CONTEXT = {
+>     "dcterms": "http://purl.org/dc/terms/",
+>     "schema": "https://schema.org/",
+>     "citation": {"@id": "schema:citation", "@type": "@id"},
+>     "license": {"@id": "dcterms:license", "@type": "@id"},
+> }
+>
+> g = Graph().parse(data=TTL, format="turtle")
+> jld = g.serialize(format="json-ld", context=CONTEXT)
+> g_back = Graph().parse(data=jld, format="json-ld")
+> assert len(g_back) == len(g)
+> cited = next(g_back.objects(predicate=SCHEMA.citation))
+> assert isinstance(cited, URIRef)
+> ```
+>
+> **Why it works:** Declaring `"@type": "@id"` on `citation` and `license` preserves `URIRef` identity across JSON-LD serialization so `g_back` is isomorphic to `g`.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Build a Pre-Flight RDF Quality Gate (Zero `Literal` Subjects & Zero `BNode`s)**
+>
+> **Input:** An `rdflib.Graph` loaded from `data/openalex_slice.ttl`.
+>
+> **Task:** Write a validation check that fails if any `Literal` appears in `g.subjects()` or any `BNode` appears in `g.subjects()` for core entities.
+>
+> **Expected Output:**
+> ```text
+> [OK] 0 Literal subjects, 0 BNode subjects.
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import BNode, Literal
+>
+> bad_lit = [s for s in g.subjects() if isinstance(s, Literal)]
+> bad_bn = [s for s in g.subjects() if isinstance(s, BNode)]
+> assert not bad_lit, f"Invalid Literal subjects: {bad_lit[:3]}"
+> assert not bad_bn, f"Unexpected BNode subjects: {bad_bn[:3]}"
+> ```
+>
+> **Why it works:** Catching `Literal` subjects prevents triple-store load errors, and catching `BNode` subjects ensures every core entity uses a deterministic, mergeable `https://` IRI.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+Spot the three Module 4 bugs in this export pipeline:
+
+```python
+from rdflib import Dataset, Literal, Namespace
+
+OA = Namespace("https://kg.example.org/openalex/")
+ds = Dataset()
+g_data = ds.graph(OA["graph/openalex"])
+g_data.add((Literal("GraphRAG Survey"), OA["hasTopic"], OA["T_KG"]))  # Bug 1
+ds.serialize(destination="out.ttl", format="turtle")                  # Bug 2
+# Bug 3: No dcterms:license triple anywhere in ds!
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Literal in Subject Position:** `Literal("GraphRAG Survey")` is invalid as a Subject in RDF—use `OA["work/W1"]` as Subject and `DCTERMS.title` for the title literal.
+2. **Serializing `Dataset` as `"turtle"`:** Exporting `ds` as `"turtle"` drops the Named Graph IRI `oa:graph/openalex`. Use `format="trig"` or `format="nquads"`.
+3. **Missing `dcterms:license`:** Without a machine-readable license IRI, the dataset fails the **R**eusable pillar of FAIR.
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (**50M triples** in `data/openalex_slice`), loading the entire graph into a single in-memory `rdflib.Graph()` and serializing as Turtle hits Python memory limits (~15–25 GB RAM) and blocks parallel downstream consumers:
+- **1x (50k triples):** `rdflib.Graph()` + `.ttl` parses and serializes in <1 second.
+- **10x (50M triples):** Stream line-by-line to **N-Triples** (`.nt`) or **N-Quads** (`.nq`) and bulk-load into a dedicated triple store (Apache Jena Fuseki or Oxigraph) rather than holding 50M `rdflib` Python objects in RAM.
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Choice | When to Use | When NOT to Use (Anti-Pattern) |
+| :--- | :--- | :--- |
+| **Turtle (`.ttl`)** | Ontologies, Git-versioned schemas, `data/openalex_slice.ttl` (<1M triples) | Don't use `.ttl` for Named Graphs or 50M-triple Spark splits |
+| **TriG (`.trig`) / N-Quads (`.nq`)** | Multi-graph Datasets (`graph/ontology` + `graph/openalex`) | Don't serialize `Dataset` objects with `format="turtle"` |
+| **JSON-LD (`.jsonld`)** | REST APIs, web SEO, LLM/JS JSON consumers | Never omit `"@type": "@id"` for link keys in `@context` |
+| **RDF 1.2 (`rdf:reifies` / `{| ... |}`)** | Per-edge confidence or `validFrom`/`validTo` | Don't use per-edge reification for batch-level provenance |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **How do you choose between Turtle, N-Triples, TriG, N-Quads, and JSON-LD for a given workload?**
+   <details>
+   <summary>Model Answer</summary>
+   First check if you need Named Graph IRIs: if yes, use TriG for human-readable files or N-Quads for streaming ETL. For single-graph data, use Turtle for ontologies and Git diffs, N-Triples for parallel line-by-line streaming, and JSON-LD (with `"@type": "@id"`) for REST APIs and web clients.
+   </details>
+
+2. **What four invariants does `src/verify_module_4.py` enforce before Module 5?**
+   <details>
+   <summary>Model Answer</summary>
+   It verifies that `data/openalex_slice.ttl` parses cleanly in `rdflib`, contains zero `Literal` subjects, includes required `dcterms:license`, `skos:broader`, and `schema:citation` triples, and round-trips cleanly to N-Triples and JSON-LD.
+   </details>
+
+3. **How do Named Graphs, RDF 1.2, and `PROV-O` complement each other in an enterprise Knowledge Graph?**
+   <details>
+   <summary>Model Answer</summary>
+   Named Graphs partition data by source, TBox/ABox, or batch for atomic `DROP GRAPH` rollbacks; `PROV-O` records structured lineage (`prov:wasDerivedFrom`, `prov:wasGeneratedBy`) to upstream APIs and ETL runs; and RDF 1.2 attaches fine-grained per-edge confidence or temporal bounds—including unasserted LLM claims via `rdf:reifies`.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

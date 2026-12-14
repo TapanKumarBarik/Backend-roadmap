@@ -272,6 +272,165 @@ driver.execute_query(
 
 ---
 
+## Practice Labs & Active Recall
+
+### Query Execution & Constraint Flow
+
+```mermaid
+sequenceDiagram
+  participant Py as Python (neo4j 6.x)
+  participant Bolt as Bolt Pool (7687)
+  participant Eng as Neo4j 5.x Engine
+  Py->>Bolt: execute_query(MERGE + $oid, database_="neo4j")
+  Bolt->>Eng: Lookup unique index on :Work(openalex_id)
+  alt Node exists
+    Eng-->>Py: Match node (nodes_created = 0)
+  else New node
+    Eng-->>Py: Create node + ON CREATE SET (nodes_created = 1)
+  end
+```
+
+*Caption: Parameterized `MERGE` backed by a uniqueness constraint performs an O(1) index lookup before creating or matching the node.*
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Verify Parameterized `MERGE` Idempotency
+> **Goal:** Prove that running the same constrained `MERGE` twice creates exactly 1 node on the first execution and 0 nodes on the second.
+>
+> **Input:** Run `driver.execute_query(...)` twice with `oid="W_LAB_001"` and `title="Idempotency Lab"` after creating `work_id_unique`.
+>
+> **Expected Output:**
+> ```text
+> Run 1: nodes_created=1, title='Idempotency Lab'
+> Run 2: nodes_created=0, title='Idempotency Lab'
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Ensure the uniqueness constraint exists first (`CREATE CONSTRAINT work_id_unique IF NOT EXISTS FOR (w:Work) REQUIRE w.openalex_id IS UNIQUE`).
+> 2. Execute:
+>    ```python
+>    cypher = """
+>    MERGE (w:Work {openalex_id: $oid})
+>    ON CREATE SET w.title = $title
+>    RETURN w.title AS title
+>    """
+>    for run in (1, 2):
+>        records, summary, _ = driver.execute_query(
+>            cypher, oid="W_LAB_001", title="Idempotency Lab", database_="neo4j"
+>        )
+>        print(f"Run {run}: nodes_created={summary.counters.nodes_created}, title={records[0]['title']!r}")
+>    ```
+> 3. **Why it works:** The uniqueness constraint creates a backing index and acquires a lock on the key `W_LAB_001`, guaranteeing that concurrent or repeated `MERGE` calls never insert duplicate `Work` nodes.
+>
+> </details>
+
+> [!exercise] Lab 2: Inspect Bolt & Plugin Capabilities Across Editions
+> **Goal:** Write a capability probe that reports whether your Neo4j instance supports APOC and GDS (distinguishing local Docker/Desktop from Aura Free).
+>
+> **Input:** Execute `RETURN apoc.version() AS apoc` and `RETURN gds.version() AS gds` inside separate `try/except` blocks.
+>
+> **Expected Output:**
+> ```text
+> Local Docker/Desktop: apoc=5.x.x, gds=2.x.x
+> Aura Free:            apoc=5.x.x (Core), gds=UNAVAILABLE (use NetworkX fallback)
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Run each procedure in its own `try/except Neo4jError` block:
+>    ```python
+>    from neo4j.exceptions import Neo4jError
+>
+>    for name, q in [("APOC", "RETURN apoc.version() AS v"), ("GDS", "RETURN gds.version() AS v")]:
+>        try:
+>            recs, _, _ = driver.execute_query(q, database_="neo4j")
+>            print(f"{name}: {recs[0]['v']}")
+>        except Neo4jError as err:
+>            print(f"{name}: UNAVAILABLE ({err.code})")
+>    ```
+> 2. **Why it works:** Detecting plugin availability at runtime lets your pipeline automatically switch from `gds.*` procedures to NetworkX fallbacks on Aura Free without crashing mid-job.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Identify the **three** production bugs in this Neo4j loader snippet:
+
+```python
+from neo4j import GraphDatabase
+
+driver = GraphDatabase.driver("bolt://my-aura-id.databases.neo4j.io:7687", auth=("neo4j", "hardcoded123"))
+
+def upsert_work(oid: str, title: str) -> None:
+    query = f"MERGE (w:Work {{openalex_id: '{oid}'}}) SET w.title = '{title}'"
+    driver.execute_query(query)
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug 1 (Wrong URI scheme for Aura):** Aura requires `neo4j+s://...` (TLS + routing), not `bolt://`.
+2. **Bug 2 (Hardcoded secret):** Password is in source code instead of `os.environ["NEO4J_PASSWORD"]` via `.env`.
+3. **Bug 3 (Cypher injection & plan-cache miss):** Using an f-string breaks if `title` contains an apostrophe (`'`), opens Cypher injection, and forces Neo4j to recompile a new query plan on every call.
+4. **Fix:**
+   ```python
+   driver.execute_query(
+       "MERGE (w:Work {openalex_id: $oid}) SET w.title = $title",
+       oid=oid,
+       title=title,
+       database_="neo4j",
+   )
+   ```
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose you load **10x** more papers (**1,000,000 `Work` nodes**) **without** a uniqueness constraint on `:Work(openalex_id)`:
+
+1. **Without Constraint:** Every `MERGE (w:Work {openalex_id: $oid})` performs a `NodeByLabelScan` across all existing `:Work` nodes.
+   - At **100k nodes**, 100k `MERGE`s scan ~5 billion node checks (~50k avg × 100k) -> minutes.
+   - At **1M nodes** (10x), 1M `MERGE`s scan **~500 billion** node checks (`O(N^2)`) -> hours/timeouts, plus concurrent writers create duplicate `:Work` nodes!
+2. **With Uniqueness Constraint:** Each `MERGE` does an `O(1)` / `O(log N)` unique index seek (~20 operations per row) -> **~20M** operations total, completing in seconds with zero duplicates.
+3. **Trace:** `No Constraint -> NodeByLabelScan per MERGE -> O(N^2) CPU & Page-Cache Thrash -> Timeouts + Duplicate Nodes`.
+
+### When to Use vs. When NOT to Use Neo4j (LPG)
+
+| Scenario | Use Neo4j? | Better Alternative / Anti-Pattern |
+| :--- | :--- | :--- |
+| 3–6 hop neighborhood traversals, fraud rings, citation paths | **Yes** — index-free adjacency | **Anti-pattern:** Deep `WITH RECURSIVE` SQL joins |
+| Storing edge attributes (`year`, `weight`, `role`) directly on relationships | **Yes** — native relationship properties | N/A |
+| Wide-column petabyte aggregations (`SUM`/`AVG` over 10B rows) | **No** | Use DuckDB, Parquet, Spark, or BigQuery |
+| Formal OWL 2 open-world logical entailment & W3C SHACL contracts | **No** (alone) | Use RDF/OWL/SHACL (Modules 4–7) or bridge with `n10s` |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What is index-free adjacency and why does it matter for multi-hop queries?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Each node in Neo4j stores direct physical pointers to its adjacent relationships on disk. Following an edge is a pointer dereference rather than a global B-Tree index lookup, so per-hop traversal cost depends on the node's local degree rather than total database size.
+   </details>
+
+2. **Why must `MERGE` always be paired with a uniqueness constraint and `$parameters`?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Without a uniqueness constraint, `MERGE` falls back to scanning all nodes with that label (`O(N^2)` for bulk loads) and can create duplicates under concurrency. `$parameters` prevent Cypher injection and allow Neo4j to reuse compiled query execution plans.
+   </details>
+
+3. **How do local Docker/Desktop Neo4j and Neo4j Aura Free differ in plugin support?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Local Docker (`neo4j:5-community`) and Desktop can run both full APOC and Graph Data Science (GDS). Aura Free includes APOC Core only and excludes GDS—so GDS lessons provide pure-Python NetworkX fallbacks for Aura Free users.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

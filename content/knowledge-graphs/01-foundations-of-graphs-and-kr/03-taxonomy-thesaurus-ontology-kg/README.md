@@ -169,6 +169,149 @@ Given `"Ada Lovelace authored 'Notes on the Analytical Engine', which is a Journ
 
 ---
 
+## Practice Labs & Active Recall
+
+### Query Resolution Across the Semantic Spectrum
+
+```mermaid
+flowchart LR
+  Q["User Query:<br/>'GraphRAG'"] --> TH["SKOS Thesaurus<br/>altLabel -> 'Knowledge Graphs'"]
+  TH --> TX["Taxonomy<br/>broader -> 'AI' -> 'CS'"]
+  TX --> KG["KG Instance Lookup<br/>Works tagged in subtree"]
+```
+
+*Caption: A thesaurus resolves synonyms first, the taxonomy rolls up/down the hierarchy, and the Knowledge Graph retrieves matching entity instances.*
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Build a Polyhierarchy Taxonomy Rollup (`broader` DAG)
+> **Goal:** Extend `src/m1_semantic_spectrum.py` so a concept can have **multiple** parents (a SKOS polyhierarchy DAG, not just a single-parent dict), and compute all unique ancestors without infinite loops.
+>
+> **Input:** `"Knowledge Graphs"` has parents `["Artificial Intelligence", "Databases"]`, both of which have parent `["Computer Science"]`.
+>
+> **Expected Output:**
+> ```text
+> Ancestors of 'GraphRAG': ['Knowledge Graphs', 'Artificial Intelligence', 'Databases', 'Computer Science']
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Replace `TAXONOMY_PARENT: dict[str, str]` with `dict[str, list[str]]` and run BFS with a `visited` set:
+>    ```python
+>    from collections import deque
+>
+>    BROADER = {
+>        "Knowledge Graphs": ["Artificial Intelligence", "Databases"],
+>        "Artificial Intelligence": ["Computer Science"],
+>        "Databases": ["Computer Science"],
+>    }
+>    SYNONYMS = {"GraphRAG": "Knowledge Graphs", "KG": "Knowledge Graphs"}
+>
+>    def all_ancestors(term: str) -> list[str]:
+>        start = SYNONYMS.get(term, term)
+>        visited = {start}
+>        order = [start]
+>        q = deque([start])
+>        while q:
+>            cur = q.popleft()
+>            for parent in BROADER.get(cur, []):
+>                if parent not in visited:
+>                    visited.add(parent)
+>                    order.append(parent)
+>                    q.append(parent)
+>        return order
+>    ```
+> 2. **Why it works:** Real SKOS taxonomies are DAGs (diamond shapes), so BFS + `visited` avoids duplicating `"Computer Science"` or looping on accidental `broader` cycles.
+>
+> </details>
+
+> [!exercise] Lab 2: Classify & Upgrade a Toy Tagging System
+> **Goal:** Given a messy tag list `["AI", "Artificial Intelligence", "ML", "Machine Learning", "Deep Learning"]`, design the minimal Semantic Spectrum upgrade that fixes search recall.
+>
+> **Input:** 5 unlinked string tags on blog posts.
+>
+> **Expected Output:**
+> - **Controlled Vocabulary + SKOS Thesaurus:** Canonical `prefLabel` (`"Artificial Intelligence"`, `"Machine Learning"`, `"Deep Learning"`), `altLabel` (`"AI"`, `"ML"`), and `broader` (`Deep Learning -> Machine Learning -> Artificial Intelligence`).
+> - **No OWL 2 Ontology needed** unless you also need formal class disjointness or property cardinality reasoning.
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Map abbreviations (`"AI"`, `"ML"`) as `skos:altLabel` synonyms, not separate categories.
+> 2. Connect `"Deep Learning" skos:broader "Machine Learning" skos:broader "Artificial Intelligence"`.
+> 3. **Why it works:** Staying at the **SKOS Thesaurus** tier solves synonym recall and hierarchical facet filtering in days, avoiding months of unnecessary OWL 2 ontology engineering.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose what goes wrong in this synonym + taxonomy resolver when someone adds a reciprocal `related` or accidental cycle:
+
+```python
+PARENTS = {
+    "Knowledge Graphs": "Semantic Web",
+    "Semantic Web": "Knowledge Graphs",  # Accidental cycle in messy data
+}
+
+def resolve_chain(term: str) -> list[str]:
+    chain = [term]
+    while term in PARENTS:
+        term = PARENTS[term]
+        chain.append(term)
+    return chain
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug (Infinite loop + unbounded memory):** `while term in PARENTS:` has no `seen` / `visited` set. On any cycle (`Knowledge Graphs <-> Semantic Web`), `chain` grows forever until Python runs out of memory!
+2. **Fix:** Maintain `seen = {term}` and stop (or raise a cycle-validation error) if `nxt in seen`.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose your enterprise taxonomy grows **10x** from **500 concepts** to **5,000+ concepts** (e.g., OpenAlex's ~4,500 Topics across 4 levels) and **10x more teams** tag content:
+
+1. **Uncontrolled Flat Tags (No Spectrum Discipline):** Without `prefLabel`/`altLabel` canonicalization, `"LLM"`, `"LLMs"`, `"Large Language Model"`, and `"large-language-models"` splinter into 4+ separate buckets—cutting search recall by 50–75% and breaking analytics rollups.
+2. **Premature Heavy OWL 2 Ontology:** Conversely, modeling 5,000 topics as full OWL 2 DL classes with complex restrictions when you only need `skos:broader` / `skos:altLabel` slows reasoners and blocks domain experts from editing simple SKOS concepts.
+3. **Trace:** `10x Teams + No SKOS altLabel -> 4x Synonym Fragmentation -> Broken Facet Counts & Low Search Recall`.
+
+### When to Use vs. When NOT to Use Each Spectrum Tier
+
+| Tier | Use When... | Anti-Pattern / Do NOT Use When... |
+| :--- | :--- | :--- |
+| **Controlled Vocabulary** | Fixed codes (ISO countries, currencies, status enums) | You need parent-child rollups or synonyms |
+| **Taxonomy / SKOS Thesaurus** | Search facets, synonym expansion (`altLabel`), multi-parent topic trees | You need formal logical inference (`owl:disjointWith`, cardinality) |
+| **OWL 2 Ontology** | Cross-org data integration, automated consistency & class inference | **Anti-pattern:** Using OWL 2 just for simple product categories |
+| **Knowledge Graph** | Combining schema/semantics with populated entity & edge facts | **Anti-pattern:** Calling an unlinked bag of string tags a "KG" |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What is the difference between a Taxonomy and a SKOS Thesaurus?**
+   <details>
+   <summary>Model Answer</summary>
+
+   A **Taxonomy** organizes canonical terms into parent-child (`broader`/`narrower`) hierarchies. A **SKOS Thesaurus** adds synonym mappings (`altLabel`), definitions, and cross-branch associative links (`related`) so queries for `"KG"` or `"GraphRAG"` resolve to `"Knowledge Graphs"`.
+   </details>
+
+2. **How do an Ontology and a Knowledge Graph relate to each other?**
+   <details>
+   <summary>Model Answer</summary>
+
+   An **Ontology** is the formal blueprint (classes, properties, domains/ranges, and logical axioms—the TBox), while a **Knowledge Graph** pairs that blueprint with populated real-world entities and relationships (the ABox).
+   </details>
+
+3. **Why should you start at the lowest point on the Semantic Spectrum that solves your problem?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Higher expressivity (OWL 2 DL) adds modeling complexity, governance overhead, and reasoning cost. If a controlled vocabulary or SKOS thesaurus already answers your competency questions, shipping it avoids months of over-engineering.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

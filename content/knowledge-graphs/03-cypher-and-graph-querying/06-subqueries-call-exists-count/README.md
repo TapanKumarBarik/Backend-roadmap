@@ -307,6 +307,157 @@ RETURN title, relation
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Top-K Per Group with Correlated `CALL { ... }`**
+> For each `:Topic` (`name IN ['Graph Databases', 'Distributed Systems']`), use a correlated `CALL (t) { ... }` (or `CALL { WITH t ... }`) subquery to return its top 2 most-cited `:Work` titles without letting one topic's limit cut off another topic's works.
+>
+> **Expected Output:**
+> ```text
+> topic: 'Distributed Systems' | title: 'Paxos Made Simple' | cites: 900
+> topic: 'Graph Databases'     | title: 'Cypher Internals'  | cites: 320
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (t:Topic)
+WHERE t.name IN ['Graph Databases', 'Distributed Systems']
+CALL {
+  WITH t
+  MATCH (t)<-[:HAS_TOPIC]-(w:Work)
+  RETURN w.title AS title, w.cited_by_count AS cites
+  ORDER BY w.cited_by_count DESC, w.openalex_id ASC
+  LIMIT 2
+}
+RETURN t.name AS topic, title, cites
+ORDER BY topic ASC, cites DESC;
+```
+
+**Why it works:** A top-level `LIMIT 2` would return only 2 rows total across all topics. Isolating `ORDER BY ... LIMIT 2` inside `CALL { WITH t ... }` executes the limit *per topic row*.
+
+</details>
+
+> [!exercise] **Lab 2: Inline `EXISTS { ... }` and `COUNT { ... }` Predicates**
+> Find `:Author` nodes who have at least 1 `:Work` published in `2024` or later (`EXISTS { ... }`), and return each author's name alongside their total `:Work` count using `COUNT { ... }`—without any `OPTIONAL MATCH` or `GROUP BY` aggregation.
+>
+> **Expected Output:**
+> ```text
+> author: 'Ada Lovelace' | total_works: 4
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (a:Author)
+WHERE EXISTS {
+  MATCH (a)-[:AUTHORED]->(w:Work)
+  WHERE w.publication_year >= 2024
+}
+RETURN a.display_name AS author,
+       COUNT { (a)-[:AUTHORED]->(:Work) } AS total_works
+ORDER BY total_works DESC, author ASC;
+```
+
+**Why it works:** `EXISTS { ... }` short-circuits as soon as it finds the first 2024+ paper, and `COUNT { ... }` computes the degree per author in isolation without multiplying outer rows or requiring a `WITH` grouping boundary.
+
+</details>
+
+### Spot the Bug Challenge
+
+A developer tried to combine cited and citing works in a `CALL` subquery using `UNION`, and Neo4j rejected it with a syntax/type error:
+
+```cypher
+MATCH (w:Work {openalex_id: 'W_1'})
+CALL {
+  WITH w
+  MATCH (w)-[:CITES]->(cited:Work)
+  RETURN cited.openalex_id AS neighbor_id
+  UNION
+  WITH w
+  MATCH (citing:Work)-[:CITES]->(w)
+  RETURN citing.openalex_id AS other_id
+}
+RETURN neighbor_id;
+```
+
+What are the **two** bugs in this `CALL { ... UNION ... }` subquery?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Mismatched `RETURN` column names in `UNION`:** Branch 1 returns `neighbor_id` while Branch 2 returns `other_id`. Every `UNION` branch must return identical column aliases.
+2. **Missing `WITH w` inside the second `UNION` branch? Wait—in Cypher `CALL { WITH w ... UNION WITH w ... }`, `WITH w` is valid in both branches, OR `CALL (w) { ... }` in Neo4j 5.23+:** The fatal error here is the mismatched alias `other_id` vs `neighbor_id` (plus `RETURN neighbor_id` outside `CALL` can't see `other_id`).
+
+```cypher
+MATCH (w:Work {openalex_id: 'W_1'})
+CALL {
+  WITH w
+  MATCH (w)-[:CITES]->(cited:Work)
+  RETURN cited.openalex_id AS neighbor_id
+  UNION
+  WITH w
+  MATCH (citing:Work)-[:CITES]->(w)
+  RETURN citing.openalex_id AS neighbor_id
+}
+RETURN neighbor_id;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+Suppose `:Author` grows to **2M nodes** and you check "authors with >= 1 paper since 2024" using `OPTIONAL MATCH (a)-[:AUTHORED]->(w:Work)` + `collect(w)`:
+- **`OPTIONAL MATCH` + `collect(w)`:** Materializes and buffers **all works** for every author (e.g., 20M+ intermediate rows and ~40M+ DB hits).
+- **`WHERE EXISTS { (a)-[:AUTHORED]->(w:Work) WHERE w.publication_year >= 2024 }`:** `SemiApply` stops on the **first matching edge** per author—cutting DB hits by **5–10x** and keeping memory flat.
+
+```mermaid
+flowchart LR
+    A["NodeByLabelScan :Author"] --> B["SemiApply EXISTS (a)-[:AUTHORED]->(w) WHERE w.year >= 2024"]
+    B --> C["GetDegree / COUNT (a)-[:AUTHORED]->(:Work) (~1 db hit/author)"]
+    C --> D["Projection author, total_works"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Subquery / Expression | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **`CALL { WITH x ... LIMIT k }`** | Per-row top-K, isolated mutations (`IN TRANSACTIONS`), or `UNION` branches | Wrapping a simple 1-hop `MATCH` that doesn't need per-row scoping or `LIMIT` |
+| **`EXISTS { ... }`** | Checking whether at least one complex pattern/filter matches | Using `COUNT { ... } > 0` when you only need existence (`EXISTS` short-circuits; `COUNT` counts all) |
+| **`COUNT { ... }`** | Getting a scalar degree/count without `OPTIONAL MATCH` row multiplication | Counting huge supernode neighborhoods repeatedly inside a hot unindexed loop |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why is `WHERE EXISTS { ... }` faster than `WHERE COUNT { ... } > 0`?**
+<details>
+<summary>Show Model Answer</summary>
+
+`EXISTS { ... }` short-circuits immediately on the very first matching path, whereas `COUNT { ... } > 0` may have to scan and count all matching paths before comparing the total to zero.
+
+</details>
+
+2. **How do you compute "top 3 papers per topic" in Cypher without letting `LIMIT 3` truncate the whole query?**
+<details>
+<summary>Show Model Answer</summary>
+
+Use a correlated `CALL { WITH t ... ORDER BY ... LIMIT 3 }` subquery. The subquery executes once per outer `t:Topic` row, so `LIMIT 3` applies independently to each topic rather than globally.
+
+</details>
+
+3. **What rule must all branches of a `UNION` inside `CALL { ... }` obey?**
+<details>
+<summary>Show Model Answer</summary>
+
+Every branch of a `UNION` (or `UNION ALL`) must return the exact same number of columns with identical column names/aliases, and in `CALL { WITH x ... }`, each branch must import the correlated outer variables cleanly.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

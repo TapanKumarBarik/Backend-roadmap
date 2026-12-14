@@ -170,6 +170,159 @@ Use `argparse` (`--strict`) and `sys.exit(1)` inside the `except` blocks when `a
 
 ---
 
+## Practice Labs & Active Recall
+
+### Unified Health-Check Execution Flow
+
+```mermaid
+sequenceDiagram
+  participant CLI as python src/health_check.py
+  participant Env as .env + .venv
+  participant Neo as Neo4j (Bolt 7687)
+  participant Fus as Fuseki (HTTP 3030)
+  CLI->>Env: load_dotenv() + importlib checks
+  CLI->>Neo: verify_connectivity()
+  Neo-->>CLI: OK / AuthError
+  CLI->>Fus: POST ASK { ?s ?p ?o }
+  Fus-->>CLI: 200 OK / ConnectionError
+```
+
+*Caption: `health_check.py` validates local `.venv` packages, `.env` secrets, Neo4j Bolt connectivity, and Fuseki SPARQL availability in one pass.*
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Verify Bounded `requirements.txt` & Detect Driver Conflicts
+> **Goal:** Confirm that your `.venv` has only the official `neo4j` 6.x driver (never legacy `neo4j-driver`) and all 6 pinned libraries satisfy their bounds.
+>
+> **Input:** Run `pip list` and a Python version-check snippet inside `.venv`.
+>
+> **Expected Output:**
+> ```text
+> neo4j 6.x.x (OK)
+> rdflib 7.6.x (OK)
+> pyshacl 0.40.x (OK)
+> No legacy neo4j-driver conflict detected.
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Check installed distributions with `importlib.metadata`:
+>    ```python
+>    import importlib.metadata as meta
+>
+>    for pkg in ("neo4j", "rdflib", "pyshacl", "httpx", "python-dotenv", "networkx"):
+>        print(pkg, meta.version(pkg))
+>
+>    try:
+>        v = meta.version("neo4j-driver")
+>        raise RuntimeError(f"Conflict! Uninstall legacy neo4j-driver ({v})")
+>    except meta.PackageNotFoundError:
+>        print("No legacy neo4j-driver conflict detected.")
+>    ```
+> 2. **Why it works:** Both `neo4j` and `neo4j-driver` install into the same `neo4j` import namespace; `importlib.metadata` detects the conflicting distribution name even when `import neo4j` appears to succeed.
+>
+> </details>
+
+> [!exercise] Lab 2: Add `--strict` CI Mode to `health_check.py`
+> **Goal:** Make `health_check.py` exit with status code `1` when any required service is unreachable in CI, while staying non-fatal in local dev.
+>
+> **Input:** `python src/health_check.py --strict` with Fuseki stopped.
+>
+> **Expected Output:**
+> ```text
+> SKIP/WARN Fuseki not reachable at http://localhost:3030/kg/sparql: ...
+> Exit code: 1
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Parse `--strict` with `argparse` and track a `failures: list[str]` list:
+>    ```python
+>    import argparse
+>    import sys
+>
+>    parser = argparse.ArgumentParser()
+>    parser.add_argument("--strict", action="store_true")
+>    args = parser.parse_args()
+>
+>    failures = []
+>    # Append to failures inside check_neo4j() / check_fuseki() on error
+>    if args.strict and failures:
+>        sys.exit(1)
+>    ```
+> 2. **Why it works:** Local learners who choose Neo4j-only or Aura-only can run `health_check.py` without `--strict`, while CI pipelines pass `--strict` to fail fast on broken containers.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Identify the **two** security/reproducibility bugs in this setup script:
+
+```python
+# setup_check.py
+import os
+from neo4j import GraphDatabase
+
+# Forgot load_dotenv()
+URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+PASS = os.getenv("NEO4J_PASSWORD", "kgcoursepassword")
+
+with GraphDatabase.driver(URI, auth=("neo4j", PASS)) as d:
+    d.verify_connectivity()
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug 1 (Missing `load_dotenv()`):** Without calling `load_dotenv()`, `.env` values are never loaded into `os.environ`—so the script silently falls back to defaults even when `.env` points to Aura Free.
+2. **Bug 2 (Hardcoded fallback password):** Providing `"kgcoursepassword"` as a default masks missing `.env` configuration and encourages default credentials in source control.
+3. **Fix:** Call `load_dotenv()` at startup and use `os.environ["NEO4J_PASSWORD"]` (fail loudly if unset).
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose your team grows from **1 developer** to **10+ developers + CI runners** without bounded `requirements.txt` or `.gitignore`:
+
+1. **Unpinned Major-Version Drift:** `pip install neo4j rdflib` without `<7.0` / `<8.0` pulls a future breaking major release on one developer's laptop or CI runner, breaking `driver.execute_query()` or `pyshacl` APIs while working on yours.
+2. **Leaked `.env` in Git History:** One `git add -A` without `.env` in `.gitignore` pushes Aura credentials to a shared repo, requiring immediate password rotation and `git filter-repo` cleanup.
+3. **Trace:** `Unpinned requirements.txt + Missing .gitignore -> CI Pulls Breaking Major Version + .env Committed -> Broken Builds + Rotated Secrets`.
+
+### When to Use vs. When NOT to Use `requirements.txt` + `.venv`
+
+| Scenario | Use `.venv` + Bounded `requirements.txt`? | Better Alternative / Anti-Pattern |
+| :--- | :--- | :--- |
+| Course & multi-service KG projects (`neo4j`, `rdflib`, `pyshacl`) | **Yes** — isolates C-extensions and pins major bounds | **Anti-pattern:** `pip install` into system/global Python |
+| Multi-platform production builds needing exact transitive hashes | **Use lockfile** (`uv.lock` / `poetry.lock` / `pip-compile`) | `requirements.txt` alone only pins top-level bounds |
+| Installing `neo4j-driver` alongside `neo4j` | **Never** — causes namespace collision | Keep only `neo4j>=6.0,<7.0` |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why do we write `neo4j>=6.0,<7.0` instead of `neo4j` or `neo4j==6.0.0`?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Unpinned `neo4j` risks pulling a breaking `7.0` release later, while exact `==6.0.0` blocks bug fixes and security patches. Bounded Semantic Versioning (`>=6.0,<7.0`) accepts safe minor/patch updates while blocking breaking major changes.
+   </details>
+
+2. **Why is `networkx` in `requirements.txt` if we already have Neo4j?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Neo4j Aura Free includes APOC Core but excludes the Graph Data Science (GDS) plugin. `networkx` lets Aura Free learners run PageRank, Louvain/greedy modularity, and centrality algorithms locally in Python on exported subgraphs.
+   </details>
+
+3. **What happens if both `neo4j` and `neo4j-driver` are installed in the same `.venv`?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Both packages write to the `neo4j` import namespace, causing import shadowing and unpredictable driver behavior. Only the official `neo4j` package (`6.x`) should be installed.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

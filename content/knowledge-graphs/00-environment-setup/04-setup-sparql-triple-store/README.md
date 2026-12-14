@@ -187,6 +187,167 @@ print("Uploaded:", r.status_code)
 
 ---
 
+## Practice Labs & Active Recall
+
+### SPARQL HTTP Request/Response Lifecycle
+
+```mermaid
+sequenceDiagram
+  participant Py as Python (httpx)
+  participant HTTP as Fuseki HTTP Endpoint (/kg)
+  participant TDB as TDB2 B+Tree Indexes
+  Py->>HTTP: POST /kg/data (Content-Type: text/turtle)
+  HTTP->>TDB: Write & index triples (SPO, POS, OSP)
+  HTTP-->>Py: 200 OK / 201 Created
+  Py->>HTTP: POST /kg/sparql (Accept: application/sparql-results+json)
+  HTTP->>TDB: Index-backed BGP evaluation
+  TDB-->>Py: JSON {results: {bindings: [...]}}
+```
+
+*Caption: Fuseki separates graph ingestion (`/kg/data`) from SPARQL querying (`/kg/sparql`) over standard HTTP, backed by TDB2 disk indexes.*
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Programmatic Turtle Upload & `ASK` Verification
+> **Goal:** Upload `ontologies/00-smoke-test.ttl` to Fuseki over HTTP without using the Web UI, then verify the triple count with `SELECT`.
+>
+> **Input:** `ontologies/00-smoke-test.ttl` posted to `http://localhost:3030/kg/data`.
+>
+> **Expected Output:**
+> ```text
+> Upload status: 200 (or 201)
+> Total triples in /kg: 14
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Post the `.ttl` file to the Graph Store Protocol endpoint (`/kg/data`):
+>    ```python
+>    from pathlib import Path
+>    import httpx
+>
+>    ttl = Path("ontologies/00-smoke-test.ttl").read_bytes()
+>    up = httpx.post(
+>        "http://localhost:3030/kg/data",
+>        content=ttl,
+>        headers={"Content-Type": "text/turtle"},
+>        timeout=10.0,
+>    )
+>    up.raise_for_status()
+>    print("Upload status:", up.status_code)
+>
+>    res = httpx.post(
+>        "http://localhost:3030/kg/sparql",
+>        data={"query": "SELECT (COUNT(*) AS ?total) WHERE { ?s ?p ?o }"},
+>        headers={"Accept": "application/sparql-results+json"},
+>        timeout=10.0,
+>    )
+>    res.raise_for_status()
+>    print("Total triples in /kg:", res.json()["results"]["bindings"][0]["total"]["value"])
+>    ```
+> 2. **Why it works:** Fuseki implements the W3C SPARQL 1.1 Graph Store HTTP Protocol on `/data`, letting ETL scripts automate dataset refreshes cleanly in CI.
+>
+> </details>
+
+> [!exercise] Lab 2: Prove Persistence (`--mem` vs. `--loc=data/tdb2`)
+> **Goal:** Verify that `--loc=data/tdb2` survives a server restart while `--mem` does not.
+>
+> **Input:** Start Fuseki with `--loc=./data/tdb2 /kg`, upload `00-smoke-test.ttl`, stop the server (`Ctrl+C`), restart with `--loc=./data/tdb2 /kg`, and run `ASK { ?s ?p ?o }`.
+>
+> **Expected Output:**
+> ```text
+> ASK result after restart: True
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Launch persistent Fuseki: `./fuseki-server --loc=./data/tdb2 /kg`.
+> 2. Upload `00-smoke-test.ttl` using Lab 1.
+> 3. Stop Fuseki (`Ctrl+C`) and re-run `./fuseki-server --loc=./data/tdb2 /kg`.
+> 4. Query `ASK { ?s ?p ?o }` -> `resp.json()["boolean"]` is `True`.
+> 5. **Why it works:** TDB2 flushes transactional B+Tree index files (`SPO`, `POS`, `OSP`) to `./data/tdb2`, whereas `--mem` stores triples only in JVM RAM.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Find the **two** bugs in this Python Fuseki query helper:
+
+```python
+import httpx
+
+def run_sparql(query: str) -> list[dict]:
+    resp = httpx.post(
+        "http://localhost:3030/kg/sparql",
+        json={"query": query},
+    )
+    return resp.json()["results"]["bindings"]
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug 1 (Wrong request body encoding):** `json={"query": query}` sends `Content-Type: application/json`, which SPARQL 1.1 endpoints reject (`415 Unsupported Media Type` or `400`). SPARQL POST expects `data={"query": query}` (`application/x-www-form-urlencoded`) or raw `application/sparql-query`.
+2. **Bug 2 (Missing `Accept` header & `raise_for_status()`):** Without `Accept: application/sparql-results+json`, Fuseki may return XML, causing `resp.json()` to raise `JSONDecodeError`.
+3. **Fix:**
+   ```python
+   resp = httpx.post(
+       "http://localhost:3030/kg/sparql",
+       data={"query": query},
+       headers={"Accept": "application/sparql-results+json"},
+       timeout=10.0,
+   )
+   resp.raise_for_status()
+   return resp.json()["results"]["bindings"]
+   ```
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose your RDF graph grows **10x** from **500k triples** to **5M+ triples** (or **50M triples**) and 20 concurrent clients query it:
+
+1. **Re-parsing `.ttl` in `rdflib` on every request:** At 500k triples, `Graph().parse()` takes ~8s and ~800 MB RAM. At 5M triples (10x), every worker process spends **~80s** and **~8 GB RAM** just parsing before answering a single query—OOMing containers.
+2. **`--mem` Fuseki at 10x:** Everything sits in JVM heap; if `-Xmx` is 2 GB and 5M triples + query buffers exceed heap, Fuseki hits GC thrashing and `OutOfMemoryError`.
+3. **With TDB2 (`--loc=data/tdb2`):** TDB2 memory-maps B+Tree index pages from disk, keeping query latency in milliseconds even at 50M+ triples.
+4. **Trace:** `10x Triples (5M) -> In-Memory Parse / --mem -> JVM/Python OOM -> Switch to TDB2 (--loc=...) + HTTP SPARQL`.
+
+### When to Use vs. When NOT to Use a Triple Store (Fuseki / Oxigraph)
+
+| Scenario | Use a Triple Store? | Better Alternative / Anti-Pattern |
+| :--- | :--- | :--- |
+| Multi-client HTTP SPARQL queries over 100k–100M+ RDF triples | **Yes** — TDB2 B+Tree indexes + HTTP endpoint | **Anti-pattern:** Re-parsing `.ttl` in `rdflib` per request |
+| Ephemeral CI tests or tiny `<10k` triple scripts | **No** (server overkill) | Use in-memory `rdflib` or embedded `pyoxigraph` |
+| Edge-property-heavy traversals & GDS centrality (PageRank/Louvain) | **No** | Use **Neo4j** (LPG) |
+| Production deployment with `--mem` flag | **Never** | Always use `--loc=...` (TDB2) for persistence |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **How does a Triple Store like Fuseki TDB2 differ from `rdflib`?**
+   <details>
+   <summary>Model Answer</summary>
+
+   `rdflib` is an in-memory Python library that parses `.ttl` files into RAM per process—great for small scripts and unit tests. Fuseki with TDB2 is a persistent, multi-client HTTP server that indexes triples on disk in B+Trees (`SPO`, `POS`, `OSP`) so millions of triples can be queried in milliseconds without re-parsing.
+   </details>
+
+2. **What is the difference between `/kg/data` and `/kg/sparql` in Fuseki?**
+   <details>
+   <summary>Model Answer</summary>
+
+   `/kg/data` is the Graph Store HTTP Protocol endpoint used to upload/replace RDF graphs (e.g., `POST`ing `text/turtle`), while `/kg/sparql` is the SPARQL query endpoint used to execute `SELECT`, `ASK`, `CONSTRUCT`, or `DESCRIBE` queries.
+   </details>
+
+3. **Why must you set `Accept: application/sparql-results+json` when querying Fuseki from Python?**
+   <details>
+   <summary>Model Answer</summary>
+
+   By default, SPARQL endpoints may return XML (`application/sparql-results+xml`) or plain text. Setting `Accept: application/sparql-results+json` forces Fuseki to return structured JSON with `results.bindings` that `httpx` can parse via `resp.json()`.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

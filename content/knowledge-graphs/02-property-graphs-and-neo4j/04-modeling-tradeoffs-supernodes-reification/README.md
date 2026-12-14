@@ -199,6 +199,131 @@ DELETE r
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Reifying `:AUTHORED` into `:Authorship`**
+> Given `(:Author {openalex_id: 'A_1'})-[:AUTHORED {position: 'first'}]->(:Work {openalex_id: 'W_1'})` and `(:Institution {openalex_id: 'I_1', display_name: 'MIT'})`, refactor this into a reified `:Authorship` node (`authorship_id: 'W_1_A_1'`, `position: 'first'`) linked via `:HAS_AUTHORSHIP`, `:BY_AUTHOR`, and `:AT_INSTITUTION`.
+>
+> **Expected Output:**
+> ```text
+> author: 'A_1' | work: 'W_1' | institution: 'MIT' | position: 'first'
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (a:Author {openalex_id: 'A_1'})-[r:AUTHORED]->(w:Work {openalex_id: 'W_1'})
+MATCH (i:Institution {openalex_id: 'I_1'})
+MERGE (au:Authorship {authorship_id: w.openalex_id + '_' + a.openalex_id})
+SET au.position = r.position
+MERGE (w)-[:HAS_AUTHORSHIP]->(au)
+MERGE (au)-[:BY_AUTHOR]->(a)
+MERGE (au)-[:AT_INSTITUTION]->(i)
+RETURN a.openalex_id AS author, w.openalex_id AS work, i.display_name AS institution, au.position AS position;
+```
+
+**Why it works:** A direct binary edge `[:AUTHORED]` cannot link a third entity (`:Institution`) to that specific paper-author pair. Reifying `:Authorship` turns the n-ary fact `(Work, Author, Institution, position)` into a clean first-class node.
+
+</details>
+
+> [!exercise] **Lab 2: Mitigating a Supernode with Directional & Typed Buckets**
+> Suppose `:Country {code: 'US'}` is a supernode with 5M incoming `:LOCATED_IN` edges from `:Institution` and `:Work`. Write a query that counts US institutions without traversing `:Work` edges, and explain why separating relationship types (or bucketing) prevents supernode stalls.
+>
+> **Expected Output:**
+> ```text
+> us_institutions: <count>
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (c:Country {code: 'US'})<-[:INSTITUTION_IN]-(i:Institution)
+RETURN count(i) AS us_institutions;
+```
+
+Or using `COUNT { ... }` on Neo4j 5:
+
+```cypher
+MATCH (c:Country {code: 'US'})
+RETURN COUNT { (c)<-[:INSTITUTION_IN]-(:Institution) } AS us_institutions;
+```
+
+**Why it works:** Neo4j stores relationship chains grouped by `(type, direction)` on dense nodes. Using a distinct relationship type `:INSTITUTION_IN` instead of overloading `:LOCATED_IN` lets Neo4j read only the institution degree/chain without scanning millions of `:Work` edges.
+
+</details>
+
+### Spot the Bug Challenge
+
+An engineer tried to find all papers an author wrote while affiliated with `'Stanford'` using direct edges:
+
+```cypher
+MATCH (a:Author)-[:AUTHORED]->(w:Work),
+      (a)-[:AFFILIATED_WITH]->(i:Institution {display_name: 'Stanford'})
+RETURN w.title, w.publication_year;
+```
+
+Why does this query return **wrong results** for authors who changed jobs over their career?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Missing temporal/paper binding:** `(a)-[:AFFILIATED_WITH]->(i)` is attached to the `:Author` globally, not to the specific `:Work`. If the author worked at MIT in 2018 and moved to Stanford in 2023, this query falsely attributes their 2018 MIT papers to Stanford.
+2. **Fix:** Traverse through the reified `:Authorship` node so the institution is bound to the exact `(Author, Work)` event.
+
+```cypher
+MATCH (a:Author)-[:BY_AUTHOR]-(au:Authorship)-[:AT_INSTITUTION]->(i:Institution {display_name: 'Stanford'})
+MATCH (w:Work)-[:HAS_AUTHORSHIP]->(au)
+RETURN w.title, w.publication_year;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+Consider a supernode `:Topic {name: 'Machine Learning'}` with **5,000,000** incoming `:HAS_TOPIC` edges:
+- **Naive bidirectional or untyped traversal** `(t)-[]-(n)-[]-(m)` fans out through all **5M edges** (~5,000,000+ DB hits per hop), blowing up memory and latency.
+- **Selective start + degree check:** Starting from the selective side `(w:Work {openalex_id: 'W1'})-[:HAS_TOPIC]->(t:Topic)` hits only **~3 edges**, and filtering by `COUNT { (t)<-[:HAS_TOPIC]-(:Work) }` or `size()`/degree metadata reads the node's precomputed relationship-type count in **O(1)** (**~1 DB hit**).
+
+### When to Use vs. When NOT to Use
+
+| Pattern | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **Reified intermediate node (`:Authorship`)** | Relationship connects 3+ entities (n-ary fact) or needs its own outgoing edges/lifecycle | Reifying every simple binary edge (`:CITES` -> `:CitationNode`), which doubles hop counts unnecessarily |
+| **Specific relationship types (`:INSTITUTION_IN` vs `:WORK_IN`)** | A hub node connects to multiple distinct entity types with skewed cardinalities | Overloading one generic `:RELATED_TO` type across the entire graph |
+| **Bucketed/time-sliced hubs (`:YearMonth`)** | Supernodes with >100k–1M edges where queries target recent slices | Leaving unbounded edges on one global `:EventLog` node |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What is a supernode in Neo4j, and why does it degrade graph query performance?**
+<details>
+<summary>Show Model Answer</summary>
+
+A supernode is a node with a disproportionately high degree (hundreds of thousands or millions of incident relationships). When a traversal lands on a supernode without selective filters, `Expand` must fan out across all its edges, causing massive DB hits, memory pressure, and slow tail latencies.
+
+</details>
+
+2. **When should you reify a relationship into an intermediate node, and what is the tradeoff?**
+<details>
+<summary>Show Model Answer</summary>
+
+Reify a relationship into an intermediate node (like `:Authorship`) when a fact involves three or more entities (Author, Work, Institution) or when the relationship itself needs outgoing edges or independent constraints. The tradeoff is one extra hop per traversal and slightly more node/edge records on disk.
+
+</details>
+
+3. **How does Neo4j's dense-node storage format help when a supernode has multiple relationship types?**
+<details>
+<summary>Show Model Answer</summary>
+
+Once a node crosses the dense-node threshold (default 50 relationships), Neo4j groups its relationships by `(type, direction)`. Queries that specify an exact type and direction can jump straight to that bucket and even read its degree in $O(1)$ without scanning unrelated edge types.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

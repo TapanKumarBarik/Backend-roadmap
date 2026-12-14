@@ -175,6 +175,157 @@ Map `work["id"]`, `work["title"]`, `[a["author"]["id"] for a in work["authorship
 
 ---
 
+## Practice Labs & Active Recall
+
+### Cursor Pagination & Streaming ETL Flow
+
+```mermaid
+sequenceDiagram
+  participant Py as fetch_openalex.py
+  participant API as OpenAlex /works API
+  participant Disk as data/openalex_slice.jsonl
+  Py->>API: GET ?per-page=100&cursor=*
+  API-->>Py: results[0..99] + meta.next_cursor
+  Py->>Py: reconstruct_abstract(abstract_inverted_index)
+  Py->>Disk: Append 100 JSON lines (streaming)
+  Py->>API: GET ?per-page=100&cursor=<next_cursor>
+  API-->>Py: results[100..199] + next_cursor=null
+```
+
+*Caption: Cursor pagination streams pages deterministically to JSON Lines without holding the full dataset in memory or hitting page-offset limits.*
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Reconstruct & Verify `abstract_inverted_index`
+> **Goal:** Implement and unit-test `reconstruct_abstract()` on a non-contiguous inverted index (including repeated words and `None` input).
+>
+> **Input:**
+> ```python
+> inv = {"Knowledge": [0], "graphs": [1, 4], "connect": [2], "real": [3], "entities.": [5]}
+> ```
+>
+> **Expected Output:**
+> ```text
+> 'Knowledge graphs connect real graphs entities.'
+> ''  # when input is None or {}
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Run `reconstruct_abstract(inv)` and assert both cases:
+>    ```python
+>    assert reconstruct_abstract(inv) == "Knowledge graphs connect real graphs entities."
+>    assert reconstruct_abstract(None) == ""
+>    assert reconstruct_abstract({}) == ""
+>    ```
+> 2. **Why it works:** Each token maps to a list of zero-based integer positions. Building `{pos: token}` and iterating `sorted(words)` restores exact word order in `O(T log T)` time, while guarding `None` prevents `AttributeError` on works lacking abstracts.
+>
+> </details>
+
+> [!exercise] Lab 2: Stream-Count Topics Without Loading Full JSON into RAM
+> **Goal:** Stream `data/openalex_slice.jsonl` line-by-line to compute the top 5 `primary_topic.display_name` values with constant memory.
+>
+> **Input:** `data/openalex_slice.jsonl` (200+ lines).
+>
+> **Expected Output:**
+> ```text
+> Top 5 primary topics:
+>   Knowledge Graph ... : 42
+>   Semantic Web ...    : 18
+>   ...
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Stream with `open()` + `Counter` instead of `read_text().splitlines()`:
+>    ```python
+>    import json
+>    from collections import Counter
+>    from pathlib import Path
+>
+>    counts: Counter[str] = Counter()
+>    with Path("data/openalex_slice.jsonl").open("r", encoding="utf-8") as fh:
+>        for line in fh:
+>            work = json.loads(line)
+>            name = (work.get("primary_topic") or {}).get("display_name")
+>            if name:
+>                counts[name] += 1
+>
+>    for topic, n in counts.most_common(5):
+>        print(f"  {topic}: {n}")
+>    ```
+> 2. **Why it works:** Iterating over a file handle reads one line at a time (`O(1)` memory for the file), so the exact same code works on a 200-line slice or a 2M-line dump.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose the **two** bugs in this OpenAlex fetcher snippet:
+
+```python
+import json, httpx
+
+results = []
+for page in range(1, 200):
+    r = httpx.get("https://api.openalex.org/works", params={"per-page": 100, "page": page})
+    results.extend(r.json()["results"])
+
+with open("data/openalex_slice.json", "w") as f:
+    json.dump(results, f)
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug 1 (Page-offset cap at 10,000):** `page=101..200` with `per-page=100` exceeds OpenAlex's 10,000-result offset limit and returns HTTP `400` or empty results. Use `cursor=*` and `meta.next_cursor`.
+2. **Bug 2 (Unbounded RAM & non-streaming `.json` array):** Accumulating all pages in `results = []` and dumping a single `.json` array defeats streaming ETL and misses `reconstruct_abstract()`.
+3. **Fix:** Stream each page directly to `.jsonl` using `cursor=*` -> `meta.next_cursor`, reconstructing `abstract_text` per work.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose you scale from **5,000 works (~25 MB `.jsonl`)** to **50,000+ works (~250 MB `.jsonl`)** or **500,000 works (~2.5 GB)**:
+
+1. **Using `json.load()` on a monolithic `.json` array or `read_text().splitlines()`:** Loading a 2.5 GB `.json` array into Python `dict` objects inflates memory **5–8x** (~15–20 GB RAM), crashing standard laptops and CI runners with `MemoryError` / OOM-kill.
+2. **Using `page=` pagination:** Fails completely past work #10,000.
+3. **Trace:** `500k Works -> Single JSON Array in RAM (15 GB+) -> OOM Kill -> Switch to .jsonl Line Streaming + Cursor Pagination`.
+
+### When to Use vs. When NOT to Use Local `.jsonl` Slices
+
+| Scenario | Use Local `.jsonl` Slice? | Better Alternative / Anti-Pattern |
+| :--- | :--- | :--- |
+| Reproducible KG development, offline tests, and CI pipelines | **Yes** — deterministic, fast, `O(1)` streaming | **Anti-pattern:** Hitting live REST APIs inside unit tests |
+| Columnar analytics (`GROUP BY` over 50M rows) | **No** | Convert to **Parquet** + **DuckDB** |
+| Real-time live-updating dashboard | **No** | Query live API / incremental CDC stream |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why is `.jsonl` superior to a `.json` array for Knowledge Graph ETL?**
+   <details>
+   <summary>Model Answer</summary>
+
+   A `.json` array must be parsed as one giant structure in RAM, whereas `.jsonl` stores one independent JSON object per line—letting ETL scripts stream, filter, and load records line-by-line in constant memory.
+   </details>
+
+2. **Why does OpenAlex require `cursor=*` instead of `page=` for slices larger than 10,000 works?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Offset-based `page=` pagination degrades on deep offsets and is hard-capped at 10,000 results in OpenAlex. Cursor pagination (`cursor=*` -> `meta.next_cursor`) is stateless and scales cleanly across any slice size without duplicates or gaps.
+   </details>
+
+3. **How does the Domain Adapter pattern let Track B/C/D learners reuse every lesson?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Every domain dataset (OpenAlex, MusicBrainz, Open Food Facts, or BYOD) normalizes into `{id, title, agents, topics, abstract}`, so the same Neo4j constraints, RDF/SHACL shapes, GDS metrics, and GraphRAG pipeline apply unchanged.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

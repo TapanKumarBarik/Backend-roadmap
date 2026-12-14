@@ -271,6 +271,151 @@ Store only the canonical direction (`:authored`) in your source ETL to avoid dri
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Inferring Symmetric & Inverse Edges Without Duplicating ETL**
+>
+> Given this input Turtle graph:
+> ```turtle
+> @prefix onto: <https://kg.example.org/openalex/ontology#> .
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix owl: <http://www.w3.org/2002/07/owl#> .
+>
+> onto:authoredBy owl:inverseOf onto:authored .
+> onto:coauthoredWith a owl:SymmetricProperty .
+>
+> oa:ada onto:authored oa:W1 ;
+>        onto:coauthoredWith oa:charles .
+> ```
+> List the two new triples an OWL 2 RL reasoner derives from these facts.
+>
+> **Expected Output (Inferred Triples):**
+> ```turtle
+> oa:W1 onto:authoredBy oa:ada .
+> oa:charles onto:coauthoredWith oa:ada .
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> - `owl:inverseOf` rule (`prp-inv2`): `(oa:ada, onto:authored, oa:W1)` entails `(oa:W1, onto:authoredBy, oa:ada)`.
+> - `owl:SymmetricProperty` rule (`prp-symp`): `(oa:ada, onto:coauthoredWith, oa:charles)` entails `(oa:charles, onto:coauthoredWith, oa:ada)`.
+>
+> **Why it works:** You store each edge once in ETL and let the ontology supply the mirror/reverse edges deterministically.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Entity Resolution via `owl:InverseFunctionalProperty` vs. Literal Conflict**
+>
+> Given:
+> ```turtle
+> @prefix onto: <https://kg.example.org/openalex/ontology#> .
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix owl: <http://www.w3.org/2002/07/owl#> .
+>
+> onto:hasORCIDRecord a owl:ObjectProperty, owl:InverseFunctionalProperty .
+> onto:hasDOI a owl:DatatypeProperty, owl:FunctionalProperty .
+>
+> oa:ada_1 onto:hasORCIDRecord <https://orcid.org/0000-0001-0000-0001> .
+> oa:ada_2 onto:hasORCIDRecord <https://orcid.org/0000-0001-0000-0001> .
+> oa:W1 onto:hasDOI "10.1000/a", "10.1000/b" .
+> ```
+> What does an OWL 2 reasoner conclude for `oa:ada_1`/`oa:ada_2` and for `oa:W1`?
+>
+> **Expected Output:**
+> ```text
+> 1. oa:ada_1 owl:sameAs oa:ada_2 (Entity Resolution!)
+> 2. oa:W1 -> INCONSISTENT ("10.1000/a" != "10.1000/b" on Functional DatatypeProperty)
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> 1. Because `onto:hasORCIDRecord` is `InverseFunctionalProperty`, at most one subject can point to the same ORCID IRI—so OWL infers `oa:ada_1 owl:sameAs oa:ada_2`.
+> 2. Because `onto:hasDOI` is a `FunctionalProperty` and `"10.1000/a"` and `"10.1000/b"` are distinct `xsd:string` literals (which cannot be `owl:sameAs`), `oa:W1` triggers an immediate logical inconsistency.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+An ontology author tried to make a `DatatypeProperty` symmetric and combined `TransitiveProperty` with `FunctionalProperty` on `:locatedIn`, causing Protégé/HermiT to reject the ontology as non-OWL-2-DL:
+
+```turtle
+:hasTag a owl:DatatypeProperty, owl:SymmetricProperty .
+:locatedIn a owl:ObjectProperty, owl:TransitiveProperty, owl:FunctionalProperty .
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```turtle
+# 1. DatatypeProperties can ONLY be Functional (literals cannot be RDF subjects)
+:hasTag a owl:DatatypeProperty .
+
+# 2. Never combine TransitiveProperty and FunctionalProperty (undecidable in OWL 2 DL)
+:locatedIn a owl:ObjectProperty, owl:TransitiveProperty .
+# If you need a single direct parent, model a separate non-transitive :directlyLocatedIn
+:directlyLocatedIn rdfs:subPropertyOf :locatedIn ;
+                   a owl:FunctionalProperty .
+```
+
+**Root cause (2 bugs):**
+1. Literals cannot appear in the subject position of an RDF triple, so `owl:DatatypeProperty` can never be `Symmetric`, `Transitive`, `InverseOf`, or `InverseFunctional`.
+2. Combining `TransitiveProperty` and `FunctionalProperty` on the same property violates OWL 2 DL's global regularity restrictions and makes reasoning undecidable.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale, an unguarded `owl:FunctionalProperty` on an `ObjectProperty` (or `InverseFunctionalProperty`) without `owl:AllDifferent` can trigger a **cascading `owl:sameAs` clique explosion**—merging thousands of distinct entities into one giant equivalence class.
+
+```mermaid
+flowchart LR
+  BAD["Dirty ETL: 500 papers share<br/>1 placeholder ORCID IRI"] -->|"InverseFunctionalProperty"| SAME["500 x 500 = 250k<br/>owl:sameAs Triples"]
+  SAME -->|"All properties copy across clique"| BLOW["Graph Corruption &amp; Slow Closure"]
+```
+
+**Execution Trace:**
+1. ETL bug assigns a default/placeholder ORCID IRI to 500 distinct authors.
+2. `InverseFunctionalProperty` infers `owl:sameAs` between all 500 authors ($O(N^2)$ pairs).
+3. Every name, work, and affiliation copies across all 500 entities, corrupting analytics.
+4. **Fix:** Assert `owl:AllDifferent` on curated cohorts and validate uniqueness at ingestion with SHACL `sh:maxCount 1` before reasoning.
+
+### When to Use vs. When NOT to Use
+
+| OWL 2 Axiom | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`owl:inverseOf`** | Querying edges in both directions from 1 canonical ETL write | `DatatypeProperty` (literals can't be subjects) | Writing duplicate `:authored` + `:authoredBy` in ETL |
+| **`owl:SymmetricProperty`** | Mutual relationships (`:coauthoredWith`) | Directed hierarchies (`:cites`, `:parentOf`) | Using `SymmetricProperty` on a `DatatypeProperty` |
+| **`owl:TransitiveProperty`** | Hierarchies & containment (`:locatedIn`) | Also declaring `FunctionalProperty` on the same property | Combining `TransitiveProperty` + `FunctionalProperty` (undecidable!) |
+| **`owl:FunctionalProperty`** | Single-valued attributes (`:hasDOI`) or entity merging | Expecting hard rejection of two IRIs without `owl:differentFrom` | Using `InverseFunctionalProperty` on literals instead of `owl:hasKey` |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why can `owl:DatatypeProperty` never be `Symmetric` or `InverseOf`?**
+   <details>
+   <summary>Model Answer</summary>
+   In RDF, literals (`"2025"`, `"10.1000/a"`) are only allowed in the object position—they can never be the subject of a triple. Since `Symmetric` and `InverseOf` flip `(s, p, o)` into `(o, p, s)`, they only work on `owl:ObjectProperty`.
+   </details>
+
+2. **Under OWL's Non-Unique Name Assumption, what happens when a `Functional` `ObjectProperty` has two different IRIs?**
+   <details>
+   <summary>Model Answer</summary>
+   Instead of throwing an error, OWL assumes the two IRIs refer to the same real-world entity and infers `iri1 owl:sameAs iri2`—unless `owl:differentFrom` or `owl:AllDifferent` was asserted, which then triggers an inconsistency.
+   </details>
+
+3. **Why is `owl:TransitiveProperty` + `owl:FunctionalProperty` banned in OWL 2 DL?**
+   <details>
+   <summary>Model Answer</summary>
+   Combining transitivity with cardinality/functionality constraints on the same property breaks the tree-model property of Description Logic tableaux algorithms, making reasoning undecidable in OWL 2 DL.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

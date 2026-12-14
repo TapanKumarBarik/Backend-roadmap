@@ -237,6 +237,107 @@ The embeddings already used the test edges as neighbours, so the model can read 
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: FastRP (`mutate`) + KNN (`write`) Precomputation
+> [!exercise]
+> **Goal:** Generate 128-dimensional FastRP embeddings in memory (`mutate`), materialize top-5 `SIMILAR_TO` edges (`write`) with KNN, and query recommendations via plain Cypher.
+>
+> **Concrete Input:**
+> - Projected graph `papers` (`Work`, `CITES` `UNDIRECTED`).
+>
+> **Expected Output:**
+> - `SIMILAR_TO` edges with `score` property persisted in Neo4j; live Cypher query returns top-5 related papers in `<5 ms`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> CALL gds.fastRP.mutate('papers', {
+>   embeddingDimension: 128,
+>   randomSeed: 42,
+>   mutateProperty: 'fastrp'
+> });
+> CALL gds.knn.write('papers', {
+>   nodeProperties: ['fastrp'],
+>   topK: 5,
+>   writeRelationshipType: 'SIMILAR_TO',
+>   writeProperty: 'score'
+> });
+> // Live serving query (plain Cypher, zero GDS):
+> MATCH (w:Work {id: $id})-[r:SIMILAR_TO]->(rec:Work)
+> RETURN rec.title, r.score ORDER BY r.score DESC;
+> ```
+> **Why it works:** FastRP summarizes 1-hop and 2-hop neighborhoods into a 128-d vector without slow neural training, KNN materializes top-5 edges once in batch, and live APIs stay fast and decoupled from GDS.
+>
+> </details>
+
+### Lab 2: Leak-Free Link Prediction Split
+> [!exercise]
+> **Goal:** Design a train/test split for predicting missing `:CITES` edges so FastRP embeddings never leak held-out test edges.
+>
+> **Concrete Input:**
+> - `100,000` `:CITES` edges; `80%` train, `20%` test.
+>
+> **Expected Output:**
+> - `gds.alpha.pipeline.linkPrediction` (or manual split) hides the `20%` test edges *before* computing FastRP/Node Similarity features.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> // Wrong: compute FastRP on full graph, then split edges 80/20.
+> // Right: project ONLY train edges -> compute FastRP -> score (train + negative) -> evaluate on held-out test edges.
+> ```
+> **Why it works:** If test edges are present when FastRP runs, the embedding vectors directly encode the test neighbors—inflating validation AUC to ~0.99 while failing completely on truly unseen future citations.
+>
+> </details>
+
+### Spot the Bug: Data Leakage & Supernode Explosion
+> [!exercise]
+> **Find the 2 bugs** in this similarity/link-prediction workflow:
+> 1. Engineer runs `gds.fastRP.mutate('full_graph', ...)` on all `:CITES` edges, *then* splits `:CITES` 80/20 to train a link-prediction classifier.
+> 2. Engineer runs `gds.nodeSimilarity.write` on `(Author)-[:AFFILIATED_WITH]->(Institution)` where `"Unknown Institution"` has 180,000 connected authors.
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (Test-edge data leakage):** Computing FastRP before hiding test edges leaks the target links into the node embeddings. **Fix:** Split/hide test edges *first* (or use GDS's built-in `splitRelationships` in the Link Prediction pipeline) before generating embeddings.
+> 2. **Bug 2 (Supernode $O(D^2)$ blowup):** `"Unknown Institution"` creates $\frac{180,000^2}{2} \approx 1.62 \times 10^{10}$ candidate pairs in Node Similarity, hanging or OOMing the server. **Fix:** Filter out sentinel/supernodes (`degreeCutoff` or Cypher projection `WHERE inst.id <> 'UNKNOWN'`) before running Node Similarity.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale ($N = 10\text{M}$ nodes, $d = 128$ float32 FastRP embeddings):
+- **FastRP vector memory:** $10^7 \times 128 \times 4\text{ bytes} \approx 5.12\text{ GB}$ just for node properties in the projection.
+- **Brute-force KNN:** $O(N^2)$ pairwise cosine similarity = $5 \times 10^{13}$ comparisons (impossible!).
+- **Production trace:** GDS KNN uses **NN-Descent** (approximate nearest neighbors, ~$O(N \log N)$), finishing 10M × 128-d top-5 KNN in ~2–4 minutes on 16 cores; writing `topK: 5` creates 50M `SIMILAR_TO` edges served by plain Cypher in `<3 ms`.
+
+```mermaid
+flowchart LR
+    SPLIT["1. Hide 20% Test Edges<br/>(Zero Leakage)"] --> FRP["2. FastRP.mutate (128d)<br/>(~5.1 GB for 10M nodes)"]
+    FRP --> KNN["3. KNN.write (NN-Descent)<br/>(topK=5 SIMILAR_TO)"]
+    KNN --> CYP["4. Live Cypher Serve<br/>(<3 ms, Zero GDS)"]
+```
+
+### When to Use vs. When NOT to Use Graph Similarity & Embeddings
+| Scenario | Use FastRP + KNN / Node Similarity? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **"Related papers" combining structure + neighborhood** | **Yes** | Captures co-citation circles and filters out isolated duplicate-abstract spam. |
+| **Cold-start papers with 0 citations/authors** | **No (blend text embeddings)** | Pure structural embeddings have no signal for disconnected nodes. |
+| **Running GDS FastRP/KNN on every user page load** | **No (anti-pattern)** | Ties API latency to batch graph algorithms; precompute `SIMILAR_TO` on a schedule. |
+| **Including uncleaned supernodes (`"Unknown"`) in Node Similarity** | **No (anti-pattern)** | Triggers $O(D^2)$ pair explosions; filter supernodes out of the projection. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why do graph signals (Node Similarity / FastRP) beat abstract-only text embeddings for "Related Papers"?**
+   <details><summary>Model Answer</summary>Text embeddings only measure wording similarity, so they can recommend retracted or duplicate-abstract papers and miss methods papers using different terminology; graph signals capture shared citations and 2-hop neighborhood structure.</details>
+2. **What is data leakage in link prediction and how do you prevent it?**
+   <details><summary>Model Answer</summary>Data leakage happens when held-out test edges are still present in the graph while FastRP or topological features are computed, letting the model read the test answers. Prevent it by hiding test edges *before* computing embeddings.</details>
+3. **Why should live APIs query precomputed `SIMILAR_TO` edges instead of calling GDS at request time?**
+   <details><summary>Model Answer</summary>GDS algorithms require in-memory projections and heavy batch CPU/RAM; precomputing `topK` `SIMILAR_TO` edges via `knn.write` lets live APIs serve recommendations in milliseconds using plain Cypher.</details>
+
+---
+
 ## Quiz
 
 1. Jaccard similarity of sets $A$ and $B$ is:

@@ -315,6 +315,135 @@ sh:property [
 
 ---
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Translate a Wikidata-Style ShExC Shape to SHACL
+> [!exercise]
+> **Goal:** Translate the ShExC `:AuthorShape` below into an equivalent SHACL `sh:NodeShape` in Turtle.
+>
+> **Input (ShExC):**
+> ```shex
+> PREFIX :    <https://kg.example.org/openalex/ontology#>
+> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+>
+> :AuthorShape {
+>   a [ :Researcher ] ;
+>   :fullName xsd:string 1 ;
+>   :orcid /^0000-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$/ ? ;
+>   :affiliatedWith @:InstShape +
+> }
+> ```
+>
+> **Expected Output:** Equivalent SHACL `:AuthorShape` with `sh:minCount`/`sh:maxCount`, `sh:pattern`, and `sh:node :InstShape`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```turtle
+> :AuthorShape a sh:NodeShape ;
+>     sh:targetClass :Researcher ;
+>     sh:property [ sh:path :fullName ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+>     sh:property [ sh:path :orcid ; sh:maxCount 1 ; sh:pattern "^0000-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$" ] ;
+>     sh:property [ sh:path :affiliatedWith ; sh:minCount 1 ; sh:node :InstShape ] .
+> ```
+>
+> **Why it works:** `1` maps to `minCount 1 ; maxCount 1`, `?` maps to `maxCount 1`, `+` maps to `minCount 1`, regex literals map to `sh:pattern` (with `^...$` anchors), and `@:InstShape` maps to `sh:node :InstShape`.
+>
+> </details>
+
+### Guided Lab 2: Extend the Python ShEx-to-SHACL Translator for `@ShapeRef`
+> [!exercise]
+> **Goal:** Extend the Python translator in Section 4 so a field tuple `(prop, None, "+", ONTO.GrantShape)` emits `sh:node ONTO.GrantShape` instead of `sh:datatype`.
+>
+> **Input:** `shex_fields = [(ONTO.title, XSD.string, "+", None), (ONTO.fundedBy, None, "*", ONTO.GrantShape)]`
+>
+> **Expected Output:** `shapes` graph contains `(b, SH.node, ONTO.GrantShape)` for `:fundedBy`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> for prop, dtype, card, shape_ref in shex_fields:
+>     min_c, max_c = SHEX_TO_SHACL[card]
+>     b = BNode()
+>     shapes.add((shape_uri, SH.property, b))
+>     shapes.add((b, SH.path, prop))
+>     if dtype is not None:
+>         shapes.add((b, SH.datatype, dtype))
+>     if shape_ref is not None:
+>         shapes.add((b, SH.node, shape_ref))
+>     if min_c:
+>         shapes.add((b, SH.minCount, Literal(min_c)))
+>     if max_c is not None:
+>         shapes.add((b, SH.maxCount, Literal(max_c)))
+> ```
+>
+> **Why it works:** Handling literal `dtype` and object `shape_ref` (`SH.node`) uniformly in one loop keeps the ShEx-to-SHACL mapper clean without duplicating property-shape creation.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** A developer pastes a ShExC snippet directly into `shapes/openalex-shapes.ttl` and adds a cyclic reference between `:WorkShape` and `:AuthorShape`:
+> ```shex
+> # Inside shapes/openalex-shapes.ttl:
+> :WorkShape { :authoredBy @:AuthorShape + }
+> :AuthorShape { :authored @:WorkShape * }
+> ```
+> What are the **two** issues here (one syntax, one validation semantics)?
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **File format / syntax crash:** ShExC is *not* Turtle—`rdflib.Graph().parse(..., format="turtle")` will immediately raise a syntax error. Keep `.shex` files separate from `.ttl` files.
+> 2. **Cyclic shape recursion (`:WorkShape <-> :AuthorShape`):** Mutual recursion in ShEx (or `sh:node` in SHACL) requires a cycle-aware / stratified validator (like `pyshex` or `pyshacl` with recursion tracking) and can cause infinite loops or ambiguity in naive custom translators. Keep translated shapes acyclic where possible or guard recursion depth.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (10 shapes, 1k triples):** Manual or scripted ShEx-to-SHACL translation takes <50 ms.
+- **At 10x–100x (400+ HL7 FHIR or Wikidata EntitySchemas, 100k+ triples):**
+  - **Naive `@ShapeRef` recursion:** Deeply nested or cyclic shapes (`Patient -> Observation -> Practitioner -> Organization -> ...`) cause exponential backtracking in unmemoized ShEx partition matchers and slow `sh:node` traversals in `pyshacl`.
+  - **Manual translation drift:** Hand-maintaining SHACL copies of 400 upstream FHIR ShEx schemas breaks every time FHIR updates a version.
+- **Trace:** `400+ Cyclic ShEx Schemas` -> `Unmemoized partition matching / manual drift` -> `Backtracking blowup or silent schema mismatch`.
+- **Fix:** Automate ShExJ/ShExC-to-SHACL translation in CI, flatten deep `@ShapeRef` chains into independent `sh:targetClass` `NodeShape`s where possible, and validate per-entity micro-batches.
+
+```mermaid
+flowchart LR
+    EXT["Upstream Wikidata / FHIR (.shex)"] -->|"Automated CI Mapper"| SHACL["Internal SHACL (.ttl)"]
+    SHACL -->|"Flat sh:targetClass Shapes"| PY["pyshacl Micro-Batch Gate"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use **ShEx** or **SHACL**? | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Internal enterprise KG in Python (`rdflib` + `pyshacl`) / Fuseki | **SHACL** (W3C Rec, native RDF, `sh:sparql`) | Adopting ShEx internally when your stack is already `rdflib`/`pyshacl` |
+| Consuming or aligning with **Wikidata `EntitySchema`** or **HL7 FHIR RDF** | **ShEx** (read/map ShExC) | Reverse-engineering 400 FHIR rules from prose instead of reading `.shex` |
+| Cross-field arithmetic or date comparisons (`endYear >= startYear`) | **SHACL (`sh:sparql` / `sh:lessThanOrEquals`)** | Writing custom host-language ShEx semantic actions |
+| Storing shapes in the same `.ttl` file as your OWL ontology | **SHACL** (valid Turtle) | Pasting ShExC `{ ... }` syntax into `.ttl` files |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **How do SHACL and ShEx differ in mental model and syntax?**
+   <details>
+   <summary>Model Answer</summary>
+   SHACL is a W3C Recommendation using a constraint-based model written in RDF/Turtle with built-in `sh:sparql`. ShEx is a grammar-based schema language using a compact TypeScript/regex-like DSL (`ShExC`) that describes the shape of a node's neighborhood.
+   </details>
+2. **How do the ShExC operators `+`, `?`, `*`, `1`, and `@:GrantShape` map to SHACL?**
+   <details>
+   <summary>Model Answer</summary>
+   `+` maps to `sh:minCount 1`, `?` to `sh:maxCount 1`, `*` to unbounded, `1` to `minCount 1 ; maxCount 1`, and `@:GrantShape` maps to `sh:node :GrantShape`.
+   </details>
+3. **When should you use SHACL vs. ShEx in production?**
+   <details>
+   <summary>Model Answer</summary>
+   Standardize internal enterprise KGs on SHACL (`pyshacl`) for W3C support, native Turtle storage, and `sh:sparql`, while using ShEx literacy (or automated ShEx-to-SHACL mapping) to interoperate with Wikidata and HL7 FHIR.
+   </details>
+
+---
+
 ## Next Lesson
 In [Lesson 7.7: Module 7 Review & Quiz](../07-module-7-review-and-quiz/README.md), we synthesize OWA vs. CWA, HermiT reasoning, and SHACL validation, and verify your Module 7 Guided Project milestone!
 

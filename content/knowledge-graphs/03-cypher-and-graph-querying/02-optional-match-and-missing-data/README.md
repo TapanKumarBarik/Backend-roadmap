@@ -280,6 +280,137 @@ RETURN count(w) AS untagged_works
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Scoped `OPTIONAL MATCH` with `COALESCE`**
+> Match `:Work` nodes (`openalex_id IN ['W_1', 'W_2']`) and optionally their `:Source` via `:PUBLISHED_IN`. Return `w.openalex_id` and `source_name`, defaulting to `'Unpublished'` when no `:Source` exists.
+>
+> **Expected Output:**
+> ```text
+> openalex_id: 'W_1' | source_name: 'NeurIPS'
+> openalex_id: 'W_2' | source_name: 'Unpublished'
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (w:Work)
+WHERE w.openalex_id IN ['W_1', 'W_2']
+OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)
+RETURN w.openalex_id AS openalex_id,
+       coalesce(s.display_name, 'Unpublished') AS source_name
+ORDER BY w.openalex_id ASC;
+```
+
+**Why it works:** `OPTIONAL MATCH` preserves the `:Work` row with `s = null` when `:PUBLISHED_IN` is absent, and `coalesce(s.display_name, 'Unpublished')` replaces `null` cleanly at projection time.
+
+</details>
+
+> [!exercise] **Lab 2: Filtering Inside `OPTIONAL MATCH` Without Dropping Rows**
+> Match all `:Author` nodes for work `'W_1'`, and optionally match their `:Institution` **only if** `i.country_code = 'US'`, without dropping non-US authors from the result.
+>
+> **Expected Output:**
+> ```text
+> author: 'A_1' | us_institution: 'MIT'
+> author: 'A_2' | us_institution: null
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (w:Work {openalex_id: 'W_1'})<-[:AUTHORED]-(a:Author)
+OPTIONAL MATCH (a)-[:AFFILIATED_WITH]->(i:Institution)
+WHERE i.country_code = 'US'
+RETURN a.display_name AS author,
+       i.display_name AS us_institution
+ORDER BY author ASC;
+```
+
+**Why it works:** Putting `WHERE i.country_code = 'US'` immediately after `OPTIONAL MATCH` scopes the filter to the optional pattern. Non-US authors keep their row with `i = null`, whereas placing that filter after a subsequent `MATCH` or `WITH` would turn it into an inner-join filter and drop them.
+
+</details>
+
+### Spot the Bug Challenge
+
+A developer wrote this query to find all works and their open-access sources, expecting works without a source to still appear:
+
+```cypher
+MATCH (w:Work)
+OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)
+WITH w, s
+WHERE s.is_oa = true
+RETURN w.openalex_id, s.display_name;
+```
+
+Why did works without a `:Source` disappear from the output?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Unscoped `WHERE` after `WITH`:** After `WITH w, s`, `WHERE s.is_oa = true` applies to the entire pipeline. When `s` is `null`, `null.is_oa = true` evaluates to `null` (falsy), so Neo4j drops the row—silently converting the `OPTIONAL MATCH` into an inner `MATCH`.
+2. **Fix:** Move `WHERE s.is_oa = true` directly onto the `OPTIONAL MATCH` clause (or explicitly allow `s IS NULL` if you want missing-source works too).
+
+```cypher
+MATCH (w:Work)
+OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)
+WHERE s.is_oa = true
+RETURN w.openalex_id, s.display_name;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+Chaining **4+ `OPTIONAL MATCH` clauses** in a single query without aggregating between them creates a **multiplicative Cartesian fan-out**: if a `:Work` has 10 authors, 8 topics, 20 citations, and 5 funders, `10 × 8 × 20 × 5 = 8,000` intermediate rows are generated *per work* (~80,000+ DB hits/work). At **100k works**, that's **800M intermediate rows** and OOM.
+- **Fix:** Aggregate or use `COLLECT { ... }` / `COUNT { ... }` per branch so each work stays **1 row** (~45 DB hits/work).
+
+```mermaid
+flowchart LR
+    A["NodeIndexSeek :Work (~2 db hits)"] --> B["OptionalExpand(All) -[:PUBLISHED_IN]-> (~2 db hits)"]
+    B --> C["Filter s.is_oa = true (scoped to OptionalExpand)"]
+    C --> D["Projection coalesce(s.display_name, 'Unpublished')"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Pattern | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **`OPTIONAL MATCH` + `WHERE` (immediately attached)** | Preserving left-side rows when right-side pattern or filter may be missing | Placing `WHERE s.prop = ...` after a `WITH` (silently turns into inner join) |
+| **`x IS NULL` / `x IS NOT NULL`** | Testing for missing nodes, edges, or properties | Writing `x = null` or `x <> null` (always evaluates to `null` in three-valued logic) |
+| **Chained `OPTIONAL MATCH` + `collect(DISTINCT ...)`** | Small 1–2 optional branches on a single entity | 3+ unaggregated `OPTIONAL MATCH` fan-outs (multiplicative row explosion) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why does `WHERE n.prop = null` never match anything in Cypher?**
+<details>
+<summary>Show Model Answer</summary>
+
+Cypher uses SQL-style three-valued logic (`true`, `false`, `null`). Any comparison with `null` using `=` or `<>` yields `null` (unknown), and `WHERE` only keeps rows where the predicate evaluates strictly to `true`. You must always use `IS NULL` or `IS NOT NULL`.
+
+</details>
+
+2. **How does `OPTIONAL MATCH` differ from `MATCH` when a pattern fails to bind?**
+<details>
+<summary>Show Model Answer</summary>
+
+`MATCH` acts like an inner join—if any part of the pattern doesn't exist, the row is discarded. `OPTIONAL MATCH` acts like a SQL `LEFT OUTER JOIN`—it preserves the existing bindings from earlier clauses and binds any unmatched variables in the optional pattern to `null`.
+
+</details>
+
+3. **Why is chaining multiple `OPTIONAL MATCH` clauses before `RETURN` dangerous?**
+<details>
+<summary>Show Model Answer</summary>
+
+Each `OPTIONAL MATCH` multiplies the current row cardinality by the number of matches in that branch. Chaining three branches with 10 matches each turns 1 node into 1,000 rows, inflating `count()` results and memory usage unless you aggregate or use `COLLECT { ... }` subqueries per branch.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

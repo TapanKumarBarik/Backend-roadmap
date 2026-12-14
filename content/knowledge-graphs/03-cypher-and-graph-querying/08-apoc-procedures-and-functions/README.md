@@ -217,6 +217,166 @@ CALL {
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Deduplicate `:Author` Nodes with `apoc.refactor.mergeNodes`**
+>
+> **Input Graph:**
+> ```cypher
+> CREATE (a1:Author {openalex_id: 'A1', name: 'Ada Lovelace', h_index: 12})
+> CREATE (a2:Author {openalex_id: 'A1_DUP', name: 'A. Lovelace', orcid: '0000-0001-0000-0001'})
+> CREATE (w1:Work {openalex_id: 'W1', title: 'Analytical Engine Notes'})
+> CREATE (w2:Work {openalex_id: 'W2', title: 'Symbolic Logic'})
+> CREATE (a1)-[:AUTHORED]->(w1)
+> CREATE (a2)-[:AUTHORED]->(w2);
+> ```
+>
+> **Task:** Merge `a2` into `a1` using `apoc.refactor.mergeNodes` so that `a1` keeps `'Ada Lovelace'` as `name`, gains `orcid`, and owns both `:AUTHORED` edges.
+>
+> **Expected Output:**
+> ```text
+> a1.name = 'Ada Lovelace', a1.orcid = '0000-0001-0000-0001', authored_count = 2
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> MATCH (keep:Author {openalex_id: 'A1'}), (dup:Author {openalex_id: 'A1_DUP'})
+> CALL apoc.refactor.mergeNodes([keep, dup], {
+>   properties: {name: 'discard', `.*`: 'combine'},
+>   mergeRels: true
+> }) YIELD node
+> RETURN node.name AS name, node.orcid AS orcid, COUNT { (node)-[:AUTHORED]->(:Work) } AS authored_count;
+> ```
+>
+> **Why it works:** `apoc.refactor.mergeNodes` treats the first node in `[keep, dup]` as the surviving node. `properties: {name: 'discard', '.*': 'combine'}` keeps `keep.name` while merging non-conflicting properties like `orcid`, and `mergeRels: true` atomically rewires `a2`'s `:AUTHORED` edge onto `a1` before deleting `a2`.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Normalize Dirty Titles & Deduplicate Topic Lists with `apoc.text` and `apoc.coll`**
+>
+> **Input Data:**
+> ```cypher
+> CREATE (:Work {openalex_id: 'W10', title: '  Graph-RAG & Knowledge Graphs!  ', raw_tags: ['KG', 'AI', 'KG', 'GraphRAG', 'AI']});
+> ```
+>
+> **Task:** Use `apoc.periodic.iterate` (or `CALL { ... } IN TRANSACTIONS`) with `apoc.text.clean` and `apoc.coll.toSet` to set `w.title_clean` and `w.unique_tags`, yielding `batches`, `total`, and `errorMessages`.
+>
+> **Expected Output:**
+> ```text
+> batches: 1, total: 1, errorMessages: {}
+> w.title_clean = 'graphragknowledgegraphs', w.unique_tags = ['KG', 'AI', 'GraphRAG']
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> CALL apoc.periodic.iterate(
+>   "MATCH (w:Work) WHERE w.title_clean IS NULL RETURN w",
+>   "SET w.title_clean = apoc.text.clean(w.title), w.unique_tags = apoc.coll.toSet(w.raw_tags)",
+>   {batchSize: 500, parallel: false}
+> ) YIELD batches, total, errorMessages
+> RETURN batches, total, errorMessages;
+> ```
+>
+> **Why it works:** `apoc.text.clean` strips whitespace, punctuation, and lowercases the title for deterministic fuzzy-matching keys, while `apoc.coll.toSet` removes list duplicates in-place. Wrapping the update in `apoc.periodic.iterate` bounds transaction heap memory regardless of total `:Work` count.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+Find the two bugs in this production relationship-backfill job:
+
+```cypher
+CALL apoc.periodic.iterate(
+  "MATCH (w:Work) RETURN w",
+  "MATCH (t:Topic {name: w.primary_topic_name})
+   MERGE (w)-[:HAS_TOPIC]->(t)",
+  {batchSize: 10000, parallel: true}
+) YIELD batches, total
+RETURN batches, total
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Deadlock & Heap Spike (`parallel: true`, `batchSize: 10000`):** Creating `:HAS_TOPIC` relationships acquires write locks on *both* `w` and popular hub `t` (`Topic`) nodes. With `parallel: true`, concurrent workers lock shared `:Topic` hubs in opposite orders, triggering `DeadlockDetected` transient errors, while `batchSize: 10000` buffers excessive locks in heap.
+2. **Swallowed Failures (Missing `errorMessages`):** Not yielding `errorMessages` hides inner batch failures (for example, deadlocks or missing nodes) while the outer `CALL` still returns `batches` and `total`.
+
+**Fixed Query:**
+```cypher
+CALL apoc.periodic.iterate(
+  "MATCH (w:Work) WHERE w.primary_topic_name IS NOT NULL RETURN w",
+  "MATCH (t:Topic {name: w.primary_topic_name})
+   MERGE (w)-[:HAS_TOPIC]->(t)",
+  {batchSize: 500, parallel: false, retries: 3}
+) YIELD batches, total, errorMessages
+RETURN batches, total, errorMessages
+```
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (e.g., **20M `:Work` nodes** and **80M `:CITES` edges**), a single unbatched `MATCH (w:Work) SET w.title_lower = toLower(w.title)` buffers 20M lock records and property-store deltas in JVM heap before `COMMIT`, causing GC thrashing and `OutOfMemoryError`. Conversely, setting `apoc.periodic.iterate` with `batchSize: 50` pays 400,000 separate transaction commits, saturating the transaction log.
+
+```mermaid
+flowchart LR
+  IN["Outer Query: 20M Works"] -->|"Stream Batches (500 rows)"| W1["Tx 1: Lock + Write 500 -> Commit & Free Heap"]
+  W1 --> W2["Tx 2: Lock + Write 500 -> Commit & Free Heap"]
+  W2 --> ERR{"errorMessages empty?"}
+  ERR -->|"Yes"| DONE["Flat Heap (<200 MB), 0 Deadlocks"]
+  ERR -->|"No"| FAIL["Fail Fast & Inspect Failed Batch"]
+```
+
+- **1x (200k works, `batchSize: 500, parallel: false`):** 400 mini-transactions, ~150 MB steady heap, ~4 seconds total.
+- **10x (20M works, `batchSize: 1000, parallel: false`):** 20,000 mini-transactions, ~180 MB steady heap (flat!), ~6 minutes total with zero OOM risk.
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use `apoc.periodic.iterate` / APOC Core? | Better Alternative / Anti-Pattern Warning |
+| :--- | :--- | :--- |
+| **Chunked property updates or deletes on Neo4j 5+** | Optional (prefer native) | Use native `CALL { ... } IN TRANSACTIONS OF 500 ROWS` for zero plugin dependency |
+| **Merging duplicate entities with edge transfer** | **Yes** (`apoc.refactor.mergeNodes`) | Anti-pattern: manually copying relationships in Cypher (misses edge types/properties) |
+| **Parallel relationship writes to shared hubs** | **No** (`parallel: true` deadlocks) | Set `parallel: false` or shard outer query by disjoint hub keys |
+| **Aura Free / managed DB needing JDBC/triggers** | **No** (APOC Extended unavailable) | Stream via Python (`neo4j` driver) + `UNWIND` instead of `apoc.load.jdbc` |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why does `apoc.periodic.iterate` require `YIELD errorMessages` even when the outer `CALL` succeeds?**
+   <details>
+   <summary>Model Answer</summary>
+   Because `apoc.periodic.iterate` executes each inner batch in its own independent transaction and catches inner exceptions into the `errorMessages` map rather than aborting the outer procedure. If you omit `YIELD errorMessages` and assert it is empty, partial batch failures go completely unnoticed.
+   </details>
+
+2. **Why is `parallel: true` safe for disjoint node property updates (`SET w.title_lower = ...`) but dangerous for `MERGE (w)-[:HAS_TOPIC]->(t)`?**
+   <details>
+   <summary>Model Answer</summary>
+   Updating a property on distinct `:Work` nodes only locks each individual `:Work` node. Creating or deleting a relationship locks *both* endpoint nodes—so multiple worker threads writing edges to the same popular `:Topic` hub acquire locks in conflicting orders and trigger `DeadlockDetected` errors.
+   </details>
+
+3. **How do you decide between APOC Core, APOC Extended, and native `CALL { ... } IN TRANSACTIONS`?**
+   <details>
+   <summary>Model Answer</summary>
+   Use native `CALL { ... } IN TRANSACTIONS OF N ROWS` on Neo4j 5+ for simple chunked writes with no plugin dependency. Use APOC Core (available on Community, Docker, and Aura Free) for specialized utilities like `apoc.refactor.mergeNodes`, `apoc.text.*`, and `apoc.coll.*`. Never rely on APOC Extended (`apoc.load.jdbc`, triggers) if you target Aura Free.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

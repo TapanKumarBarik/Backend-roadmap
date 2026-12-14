@@ -210,6 +210,184 @@ _:claim1 rdf:reifies <<( oa:W1 onto:cites oa:W2 )>> ;
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Separate Asserted Ground Truth (`{| ... |}`) from Unasserted Claims (`rdf:reifies`)**
+>
+> **Input (Turtle 1.2):**
+> ```turtle
+> @prefix oa:   <https://kg.example.org/openalex/> .
+> @prefix onto: <https://kg.example.org/openalex/ontology#> .
+> @prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+>
+> # Verified fact
+> oa:W1 onto:hasTopic oa:T_KG {| onto:score 0.95 |} .
+>
+> # Unverified LLM candidate
+> oa:claim_1 rdf:reifies <<( oa:W1 onto:hasTopic oa:T_Quantum )>> ;
+>            onto:score 0.31 .
+> ```
+>
+> **Task:** Trace what a standard ground-truth SPARQL query `SELECT ?t WHERE { oa:W1 onto:hasTopic ?t }` returns vs. an audit query inspecting `rdf:reifies`.
+>
+> **Expected Output:**
+> ```text
+> Ground-truth query: ?t = oa:T_KG only (oa:T_Quantum is NOT returned!)
+> Audit query:        ?claim = oa:claim_1, ?t = oa:T_Quantum, ?score = 0.31
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```sparql
+> # Ground-truth query (clean!)
+> SELECT ?t WHERE { oa:W1 onto:hasTopic ?t }
+>
+> # Audit query for unasserted LLM claims
+> SELECT ?claim ?t ?score WHERE {
+>   ?claim rdf:reifies <<( oa:W1 onto:hasTopic ?t )>> ;
+>          onto:score ?score .
+> }
+> ```
+>
+> **Why it works:** Turtle 1.2 `{| ... |}` both asserts `oa:W1 onto:hasTopic oa:T_KG` and attaches an annotation, whereas `rdf:reifies <<( ... )>>` alone only quotes the triple term without asserting it into the active graph.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Portable Reifier Pattern in `rdflib` for Temporal Validity**
+>
+> **Input:** An affiliation edge `oa:A1 onto:affiliatedWith oa:MIT` valid from `2020-01-01` to `2024-12-31`.
+>
+> **Task:** Model this edge and its temporal bounds in `rdflib` using an explicit reifier IRI (`oa:claim/A1_MIT_2020`) and query affiliations active in `2022`.
+>
+> **Expected Output:**
+> ```text
+> Active in 2022: oa:A1 -> oa:MIT (2020-01-01 to 2024-12-31)
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph, Literal, Namespace, RDF, XSD
+>
+> OA = Namespace("https://kg.example.org/openalex/")
+> ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+>
+> g = Graph()
+> g.add((OA["A1"], ONTO.affiliatedWith, OA["MIT"]))
+> r = OA["claim/A1_MIT_2020"]
+> g.add((r, RDF.type, ONTO.StatementMetadata))
+> g.add((r, ONTO.subject, OA["A1"]))
+> g.add((r, ONTO.predicate, ONTO.affiliatedWith))
+> g.add((r, ONTO.object, OA["MIT"]))
+> g.add((r, ONTO.validFrom, Literal("2020-01-01", datatype=XSD.date)))
+> g.add((r, ONTO.validTo, Literal("2024-12-31", datatype=XSD.date)))
+>
+> q = """
+> PREFIX onto: <https://kg.example.org/openalex/ontology#>
+> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+> SELECT ?a ?inst WHERE {
+>   ?a onto:affiliatedWith ?inst .
+>   ?r onto:subject ?a ; onto:predicate onto:affiliatedWith ; onto:object ?inst ;
+>      onto:validFrom ?from ; onto:validTo ?to .
+>   FILTER(?from <= "2022-06-01"^^xsd:date && ?to >= "2022-06-01"^^xsd:date)
+> }
+> """
+> print(list(g.query(q)))
+> ```
+>
+> **Why it works:** Binding `validFrom`/`validTo` to the statement reifier (not the `Author` or `Institution` node) preserves exact per-affiliation dates even when an author has multiple affiliations across time.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+What two bugs break this RDF 1.2 pipeline?
+
+```turtle
+@prefix oa:   <https://kg.example.org/openalex/> .
+@prefix onto: <https://kg.example.org/openalex/ontology#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+
+# Bug 1: Expecting this to appear in `SELECT ?t WHERE { oa:W1 onto:hasTopic ?t }`
+oa:claim_9 rdf:reifies <<( oa:W1 onto:hasTopic oa:T_KG )>> ;
+           onto:score 0.96 .
+
+# Bug 2: Attaching edge confidence directly to the Work node
+oa:W1 onto:edgeConfidence 0.96 .
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Unasserted `rdf:reifies` Trap:** `oa:claim_9 rdf:reifies <<( oa:W1 onto:hasTopic oa:T_KG )>>` does *not* assert `oa:W1 onto:hasTopic oa:T_KG`. Standard queries for `?w onto:hasTopic ?t` return 0 rows. Use `{| onto:score 0.96 |}` (or assert the base triple explicitly) for verified facts.
+2. **Node-Level Property Ambiguity:** Putting `onto:edgeConfidence` on `oa:W1` makes it impossible to know *which* of `W1`'s 20 edges has `0.96` confidence. Always attach statement metadata to the reifier.
+
+**Fixed Turtle 1.2:**
+```turtle
+oa:W1 onto:hasTopic oa:T_KG {| onto:score 0.96 |} .
+```
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (**100M edges**), using legacy RDF 1.1 `rdf:Statement` reification for batch-level provenance (e.g., `"from OpenAlex 2026 dump"`) explodes graph size by **4x–5x** (400M–500M extra triples), whereas Named Graphs add **1 triple per batch**.
+
+```mermaid
+flowchart LR
+  E["100M Edges Needing Metadata"] -->|"Batch-level (source/license)"| NG["Named Graph: 100M quads + 1 metadata triple"]
+  E -->|"Legacy RDF 1.1 Reification"| R11["500M+ triples (4x index & RAM bloat)"]
+  E -->|"RDF 1.2 Triple Terms (per-edge score)"| R12["Compact Triple Terms + Targeted Reifiers"]
+```
+
+- **1x (1M edges):** Legacy reification adds 4M triples—annoying but fits in RAM.
+- **10x (100M edges):** Legacy reification adds 400M triples, blowing up triple-store indexes. Reserve RDF 1.2 for **per-edge** metadata (`confidence`, `validFrom`), and use **Named Graphs** for batch/source metadata.
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Metadata Granularity | Use RDF 1.2 (`rdf:reifies` / `{| ... |}`)? | Better Alternative / Anti-Pattern Warning |
+| :--- | :--- | :--- |
+| **Per-edge LLM confidence or `validFrom`/`validTo`** | **Yes** | Never attach edge confidence directly to a subject node |
+| **Unverified / disputed LLM claims** | **Yes** (`rdf:reifies <<( ... )>>`) | Don't assert low-confidence claims directly into ground truth |
+| **Batch/source license & atomic rollback** | **No** (Use **Named Graphs**) | Anti-pattern: reifying 50M triples just to record their source file |
+| **RDF 1.1-only Python/store parser** | **No** (Use explicit reifier IRIs) | Don't send `<<(` or `{| ... |}` to parsers lacking RDF 1.2 CR support |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What is the semantic difference between `rdf:reifies <<( s p o )>>` and Turtle 1.2 `{| ... |}`?**
+   <details>
+   <summary>Model Answer</summary>
+   `_:r rdf:reifies <<( s p o )>>` creates a reifier pointing to a quoted triple term *without* asserting `(s, p, o)` as true in the graph—ideal for unverified or low-confidence LLM claims. Turtle 1.2 `s p o {| ... |}` is syntactic sugar that *both* asserts `(s, p, o)` as ground truth *and* attaches the annotation to an implicit reifier.
+   </details>
+
+2. **How do you decide between Named Graphs and RDF 1.2 for provenance?**
+   <details>
+   <summary>Model Answer</summary>
+   Use Named Graphs for coarse-grained metadata shared across an entire source, ingestion batch, or tenant (like `dcterms:license` or atomic `DROP GRAPH` rollbacks) at zero per-edge cost. Use RDF 1.2 for fine-grained metadata that varies per individual edge, such as confidence scores or temporal validity windows.
+   </details>
+
+3. **Why is RDF 1.2 superior to legacy RDF 1.1 `rdf:Statement` reification?**
+   <details>
+   <summary>Model Answer</summary>
+   Legacy RDF 1.1 reification requires 4 verbose triples (`rdf:type rdf:Statement`, `rdf:subject`, `rdf:predicate`, `rdf:object`) for every annotated edge and is painful to query. RDF 1.2 introduces first-class triple terms (`<<( s p o )>>`) and concise `{| ... |}` annotations while cleanly separating asserted facts from unasserted claims.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

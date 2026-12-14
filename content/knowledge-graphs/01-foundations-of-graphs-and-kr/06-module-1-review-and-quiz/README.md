@@ -150,6 +150,116 @@ if __name__ == "__main__":
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Run `verify_module_1.py` & Catch a Dirty Citation Cycle
+> **Goal:** Run `src/verify_module_1.py` against your `schemas/ADR-01.md`, then test how `verify_citation_digraph()` reacts when a dirty preprint cycle `("W1", "W3")` is added.
+>
+> **Input:** `schemas/ADR-01.md` present, plus adding `("W1", "W3")` to the test `nx.DiGraph`.
+>
+> **Expected Output:**
+> ```text
+> [OK] Verified schemas/ADR-01.md
+> [OK] Citation digraph metrics & DAG check passed
+> [OK] TBox (subClassOf) and ABox (instance rdf:type) verified
+> # After adding ("W1", "W3"):
+> AssertionError: Clean citation graph should be a DAG
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Publish `schemas/ADR-01.md` with `Base IRI`, `ABox`, and `TBox` sections, then run `python src/verify_module_1.py`.
+> 2. Temporarily add `("W1", "W3")` to `g.add_edges_from([...])` -> `nx.is_directed_acyclic_graph(g)` flips to `False` because `W3 -> W1 -> W3` is a cycle.
+> 3. **Why it works:** Checking `nx.is_directed_acyclic_graph(g)` in CI catches cyclic metadata early before downstream topological sorts or infinite traversals break.
+>
+> </details>
+
+> [!exercise] Lab 2: Verify `in_degree` vs. `out_degree` Semantics on OpenAlex
+> **Goal:** Query the `nx.DiGraph` in `verify_module_1.py` to confirm which paper is most *cited* (`in_degree`) vs. which paper *cites* the most references (`out_degree`).
+>
+> **Input:** `("W2", "W1"), ("W3", "W1"), ("W3", "W2")` where `(citing)-[:CITES]->(cited)`.
+>
+> **Expected Output:**
+> ```text
+> Most cited (max in_degree):  W1 (2)
+> Longest ref list (max out_degree): W3 (2)
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Print `max(g.in_degree, key=lambda x: x[1])` and `max(g.out_degree, key=lambda x: x[1])`.
+> 2. **Why it works:** Arrow direction determines metric meaning: in `(Paper)-[:CITES]->(Target)`, incoming edges count citations *received* (`in_degree`), while outgoing edges count references *made* (`out_degree`).
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose the **two** bugs in this `verify_module_1` check:
+
+```python
+import networkx as nx
+
+def check_citations(edges: list[tuple[str, str]]) -> None:
+    g = nx.Graph()
+    g.add_edges_from(edges)
+    print("W1 citations received:", g.degree("W1"))
+    assert nx.is_directed_acyclic_graph(g)
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug 1 (`nx.Graph()` instead of `nx.DiGraph()`):** An undirected `nx.Graph()` erases arrow direction, so `g.degree("W1")` mixes citations *received* with references *made*.
+2. **Bug 2 (`is_directed_acyclic_graph` raises `NetworkXNotImplemented`):** Calling a directed-only algorithm on an undirected `nx.Graph()` crashes at runtime!
+3. **Fix:** Use `g = nx.DiGraph()` and `g.in_degree("W1")`.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose you move into Modules 2–7 and scale your OpenAlex graph **10x** (from **10k works** to **100k+ works / 1M+ edges**) without locking in `ADR-01.md` invariants first:
+
+1. **Reversed Edge Direction in Production:** If half the ETL scripts write `(Citing)-[:CITES]->(Cited)` and half write `(Cited)-[:CITED_BY]->(Citing)`, `in_degree` citation rankings are corrupted across 1M+ edges and require a full graph rewrite.
+2. **Blurred TBox/ABox Boundaries:** Without `ADR-01.md` separating `ontologies/` (TBox) from `data/` (ABox), 10x more entities produce unvalidated label sprawl and conflicting IRIs.
+3. **Trace:** `Missing ADR-01 Contract -> Mixed Edge Directions + Blurred TBox/ABox -> Corrupted Centrality & Broken SHACL Gates`.
+
+### When to Use vs. When NOT to Use `ADR-01` + `verify_module_1.py`
+
+| Practice | Use When... | Anti-Pattern / When NOT to Use |
+| :--- | :--- | :--- |
+| **Publishing `ADR-01.md`** | Starting any multi-module or team KG project | **Anti-pattern:** Writing Cypher/OWL schemas before agreeing on Base IRI, entity roles, and edge direction |
+| **DAG Check (`is_directed_acyclic_graph`)** | Validating strict hierarchies or clean citation timelines | **Anti-pattern:** Assuming real-world citation/taxonomy data is cycle-free without checking |
+| **Polyglot Gate (SQL vs. LPG vs. RDF)** | Every new dataset or feature request | **Anti-pattern:** Forcing flat logs into a KG |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What are the two architectural gates you must pass before writing Neo4j or OWL code?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Gate 1 asks whether 2–6+ hop traversals, cross-silo integration, or formal semantics justify a KG over PostgreSQL/TimescaleDB. Gate 2 asks whether you need fast operational traversal (Neo4j LPG), formal reasoning/global IRIs (RDF/OWL/SHACL), or both.
+   </details>
+
+2. **Why does `schemas/ADR-01.md` matter before Module 2?**
+   <details>
+   <summary>Model Answer</summary>
+
+   `ADR-01.md` locks in your dataset license, Base/Ontology IRIs, core ABox entities and edge directions, SKOS taxonomy layers, and TBox rules so your Neo4j schema and OWL ontology stay aligned.
+   </details>
+
+3. **How do you distinguish `in_degree` from `out_degree` in a citation graph?**
+   <details>
+   <summary>Model Answer</summary>
+
+   In `(PaperA)-[:CITES]->(PaperB)`, `in_degree` measures citations *received* (popularity/impact), whereas `out_degree` measures references *made* (bibliography length).
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

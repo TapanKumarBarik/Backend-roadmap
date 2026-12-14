@@ -207,6 +207,150 @@ RETURN a.title, b.title
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Rewrite Legacy Label & Path Filters Using GQL Syntax (Neo4j 5.23+)**
+>
+> **Input Query (Classic Cypher):**
+> ```cypher
+> MATCH (w:Work)-[:CITES*1..3]->(target:Work)
+> WHERE NOT target:Retracted AND (target:OpenAccess OR target:Preprint)
+>   AND w.openalex_id = 'W1'
+> RETURN DISTINCT target.title;
+> ```
+>
+> **Task:** Rewrite this query using ISO GQL inline boolean label expressions (`&`, `|`, `!`) and GQL quantified relationship syntax (`->{1,3}`).
+>
+> **Expected Output:**
+> ```text
+> Identical distinct `target.title` rows with a single inline pattern expression.
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> MATCH (w:Work {openalex_id: 'W1'})-[:CITES]->{1,3}(target:Work&!Retracted&(OpenAccess|Preprint))
+> RETURN DISTINCT target.title;
+> ```
+>
+> **Why it works:** GQL label expressions (`&` for AND, `|` for OR, `!` for NOT) evaluate label predicates inline during traversal rather than in a separate post-filter step, and `-[:CITES]->{1,3}` is the standardized ISO GQL bounded quantifier replacing legacy `*1..3`.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Multi-Node Quantified Path Pattern (QPP) for Co-Authorship Hops**
+>
+> **Input Graph:**
+> ```cypher
+> CREATE (a1:Author {name: 'Ada'})-[:AUTHORED]->(w1:Work {title: 'P1'})<-[:AUTHORED]-(a2:Author {name: 'Grace'})
+> CREATE (a2)-[:AUTHORED]->(w2:Work {title: 'P2'})<-[:AUTHORED]-(a3:Author {name: 'Alan'});
+> ```
+>
+> **Task:** Write a GQL Quantified Path Pattern (`((...)){1,2}`) that finds all co-author collaborators 1 to 2 paper-hops away from `'Ada'` without returning `'Ada'` herself.
+>
+> **Expected Output:**
+> ```text
+> collaborator: 'Grace', 'Alan'
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> MATCH (start:Author {name: 'Ada'})
+>       ((:Author)-[:AUTHORED]->(:Work)<-[:AUTHORED]-(:Author)){1,2}
+>       (collab:Author)
+> WHERE collab <> start
+> RETURN DISTINCT collab.name AS collaborator;
+> ```
+>
+> **Why it works:** Unlike classic `[:AUTHORED*1..4]` (which cannot enforce the alternating `Author -> Work <- Author` direction), a GQL Quantified Path Pattern repeats an entire multi-node subpattern 1 to 2 times, guaranteeing every hop passes through a shared `:Work`.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+Find the two compatibility and syntax bugs in this Neo4j 5.23+ query:
+
+```cypher
+MATCH (w:Work {openalex_id: 'W1'})-[:CITES*1..2]->{1,2}(c:Work)
+SET c.flagged = true
+RETURN FINISH;
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Mixed Quantifier Syntax (`*1..2` + `->{1,2}`):** Combining legacy Cypher `*1..2` and GQL `->{1,2}` on the same relationship pattern is a syntax error.
+2. **Invalid `RETURN FINISH`:** `FINISH` is a standalone terminating clause replacing `RETURN` for write-only queries—you never write `RETURN FINISH`.
+
+**Fixed Query:**
+```cypher
+MATCH (w:Work {openalex_id: 'W1'})-[:CITES]->{1,2}(c:Work)
+SET c.flagged = true
+FINISH;
+```
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (e.g., **10M `:Work` nodes** with an average out-degree of 25 citations), an unbounded or overly deep Quantified Path Pattern `((:Work)-[:CITES]->(:Work)){1,6}` fans out exponentially ($25^6 \approx 2.4 \times 10^8$ candidate paths) unless constrained by `ANY SHORTEST` or tight hop bounds.
+
+```mermaid
+flowchart LR
+  S["Start: (w:Work {openalex_id: 'W1'})"] -->|"Hop 1: 25 Works"| H1["25 paths"]
+  H1 -->|"Hop 2: x25"| H2["625 paths"]
+  H2 -->|"Hop 4 (Unselective)"| H4["~390,000 paths (Memory Spike)"]
+  S -->|"GQL ANY SHORTEST"| SH["Pruned BFS: <1,000 paths, fast exit"]
+```
+
+- **1x (1M works, `{1,2}`):** ~625 paths evaluated, <5 ms.
+- **10x (10M works, `{1,6}` without `ANY SHORTEST`):** Hundreds of millions of paths; switching to `MATCH ANY SHORTEST (w)-[:CITES]->{1,6}(target)` or bounding `{1,3}` keeps traversal bounded.
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use ISO GQL / Modern Cypher 5.23+? | Better Alternative / Anti-Pattern Warning |
+| :--- | :--- | :--- |
+| **Multi-node repeating patterns (`Author -> Work <- Author`)** | **Yes** (Quantified Path Patterns) | Classic `[:REL*1..4]` cannot enforce alternating node/edge types |
+| **Write-only Cypher scripts with no result table** | **Yes** (`FINISH`) | Don't write `RETURN count(*)` just to satisfy old syntax |
+| **Read-only pattern matching over existing Postgres/SQL tables** | **No** (Evaluate `SQL/PGQ`) | Anti-pattern: standing up a separate graph DB when `GRAPH_TABLE` suffices |
+| **Frontend HTTP/JSON API schema for React clients** | **No** (Use **GraphQL**) | Never confuse **ISO GQL** (DB query language) with **GraphQL** (API layer) |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **How is ISO GQL (`ISO/IEC 39075:2024`) different from GraphQL and SPARQL?**
+   <details>
+   <summary>Model Answer</summary>
+   ISO GQL (`ISO/IEC 39075:2024`) is the international database query language standard for Labeled Property Graphs, shaped heavily by Cypher. GraphQL is an application-level HTTP API query language for fetching JSON trees, and SPARQL is the W3C query language for RDF triple/quad graphs.
+   </details>
+
+2. **What can a GQL Quantified Path Pattern (QPP) express that classic `[:CITES*1..4]` cannot?**
+   <details>
+   <summary>Model Answer</summary>
+   Classic `*1..4` only repeats a single relationship type. A GQL QPP can repeat an entire multi-node, multi-edge subpattern with inline label expressions and `WHERE` filters—such as `((:Author)-[:AUTHORED]->(:Work)<-[:AUTHORED]-(:Author)){1,3}`—and combine with `ANY SHORTEST`.
+   </details>
+
+3. **When should an architect choose `SQL/PGQ` instead of deploying a dedicated GQL/Cypher database?**
+   <details>
+   <summary>Model Answer</summary>
+   When the source of truth already lives in a relational database and the workload only needs read-only `GRAPH_TABLE` pattern matching (part of `SQL:2023`), `SQL/PGQ` avoids ETL duplication and operational overhead. Deploy a dedicated GQL/Neo4j engine when you need deep recursive traversals, graph-native writes, or APOC/GDS algorithms.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

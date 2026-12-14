@@ -247,6 +247,125 @@ On a cluster, a user posts a comment, is redirected to a page that reads from a 
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: Process-Wide Driver + Idempotent `execute_write`
+> [!exercise]
+> **Goal:** Refactor a FastAPI repository function so it reuses a single process-wide `Driver`, uses parameterised `MERGE` inside `execute_write`, and maps `ServiceUnavailable` to HTTP 503 instead of returning `[]`.
+>
+> **Concrete Input:**
+> - Request payload: `{"src": "W1001", "dst": "W2002"}`
+> - Simulated transient network drop right after primary commit ACK.
+>
+> **Expected Output:**
+> - Driver retries `add_citation` automatically; `MERGE` on `(:Work {id: $src})-[:CITES]->(:Work {id: $dst})` produces **1** edge (0 duplicates).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> def _merge_citation(tx, src: str, dst: str):
+>     tx.run(
+>         "MATCH (a:Work {id: $src}), (b:Work {id: $dst}) "
+>         "MERGE (a)-[:CITES]->(b)",
+>         src=src, dst=dst,
+>     )
+>
+> def add_citation(driver, src: str, dst: str):
+>     try:
+>         with driver.session(database="neo4j") as session:
+>             session.execute_write(_merge_citation, src, dst)
+>     except ServiceUnavailable as exc:
+>         raise HTTPException(status_code=503, detail="Graph database unavailable") from exc
+> ```
+> **Why it works:** One `Driver` owns the connection pool and routing table; `execute_write` retries `TransientError`s safely because `MERGE` is idempotent, and `$src`/`$dst` parameters enable query plan caching and block Cypher injection.
+>
+> </details>
+
+### Lab 2: Causal Consistency with Bookmarks (`read-your-writes`)
+> [!exercise]
+> **Goal:** Guarantee that an immediate `GET /works/{id}` routed to a cluster secondary sees the citation just written by `POST /citations`.
+>
+> **Concrete Input:**
+> - Cluster: 3 primaries + 2 secondaries via `neo4j://cluster.example.com:7687`.
+> - Replication lag to Secondary 2: `120 ms`.
+>
+> **Expected Output:**
+> - Read session receives the write session's bookmark (`b1`), waits `~120 ms` for Secondary 2 to reach `b1`, and returns the newly written citation (zero stale reads).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> with driver.session(database="neo4j") as write_sess:
+>     write_sess.execute_write(_merge_citation, "W1001", "W2002")
+>     bookmarks = write_sess.last_bookmarks()
+>
+> with driver.session(database="neo4j", bookmarks=bookmarks) as read_sess:
+>     rows = read_sess.execute_read(_get_citations, "W1001")
+> ```
+> (Or pass a shared `driver.execute_query(..., bookmark_manager=...)` across related requests.)
+> **Why it works:** Passing `bookmarks` forces the receiving secondary to wait until its Raft transaction log has applied at least transaction `b1` before executing the read.
+>
+> </details>
+
+### Spot the Bug: Bookmark-less Stale Read & Side Effects in `execute_write`
+> [!exercise]
+> **Find the 2 bugs** in this cluster service code:
+> ```python
+> def create_and_notify(driver, work_id: str):
+>     def _tx(tx):
+>         tx.run(f"CREATE (w:Work {{id: '{work_id}'}})")
+>         requests.post("https://hooks.slack.com/notify", json={"id": work_id})
+>     with driver.session() as s:
+>         s.execute_write(_tx)
+>     # Immediate follow-up read in a fresh session with NO bookmark:
+>     return driver.execute_query("MATCH (w:Work {id: $id}) RETURN w", id=work_id, routing_="r")
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (String interpolation + non-idempotent `CREATE` + external HTTP call inside `execute_write`):** f-string interpolation risks Cypher injection and prevents plan caching; on a network blip, `execute_write` retries `_tx`, creating duplicate nodes and firing the Slack webhook twice! **Fix:** Use `$work_id` parameter, `MERGE` with a `UNIQUE` constraint, and send webhooks *after* `execute_write` returns.
+> 2. **Bug 2 (Bookmark-less read-after-write on a cluster):** `routing_="r"` can hit a secondary that hasn't replicated the write yet, returning `[]` (stale read). **Fix:** Pass `bookmarks` (or share a `BookmarkManager`) between the write and follow-up read.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale (`500 req/s` across 8 FastAPI workers):
+- **Per-request `GraphDatabase.driver()`:** 500 TCP + TLS + auth handshakes/sec = 4,000+ sockets in `TIME_WAIT`, exhausting Neo4j's Bolt thread pool in <60 seconds and spiking p95 latency from `12 ms` to `180+ ms`.
+- **Single-driver-per-process trace:** 8 workers × 1 driver each (pool size 50) = max 400 pooled Bolt connections; warm queries reuse connections in `<2 ms` with zero handshake overhead, and `neo4j://` refreshes the routing table automatically every ~300 s or on leader change.
+
+```mermaid
+sequenceDiagram
+    participant App as FastAPI Worker
+    participant L as Primary Leader
+    participant F as Secondary Follower
+    App->>L: execute_write (MERGE)
+    L-->>App: Commit OK + Bookmark b1
+    App->>F: execute_read (bookmarks=[b1])
+    Note over F: Wait <=120 ms until log >= b1
+    F-->>App: Fresh Result (Read-Your-Writes)
+```
+
+### When to Use vs. When NOT to Use Driver Patterns
+| Scenario | Pattern to Use | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Web API / microservice** | **1 `Driver` per process + `execute_read`/`execute_write`** | Reuses Bolt pool + routing table; retries transient errors automatically. |
+| **Immediate read after user write on a cluster** | **Pass `bookmarks` / `BookmarkManager`** | Guarantees causal read-your-writes on secondaries. |
+| **Bulk 1M-row backfill (`CALL { } IN TRANSACTIONS`)** | **`session.run` (auto-commit)** | Managed transactions (`execute_write`) forbid `IN TRANSACTIONS` sub-commits. |
+| **Sending emails/webhooks inside `execute_write`** | **No (anti-pattern)** | Retries will fire external side effects multiple times. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why should you create one `GraphDatabase.driver` per process, yet one `Session` per unit of work?**
+   <details><summary>Model Answer</summary>The `Driver` is thread-safe and owns the expensive connection pool and cluster routing table, whereas a `Session` is lightweight, not thread-safe, and tracks causal bookmarks for a single logical unit of work.</details>
+2. **Why must functions passed to `execute_write` be idempotent with no external side effects?**
+   <details><summary>Model Answer</summary>If a transient error or dropped ACK occurs after commit, the driver automatically retries the transaction function; `MERGE` on a constrained key prevents duplicates, and keeping side effects outside avoids double-firing webhooks.</details>
+3. **How do bookmarks solve stale reads on a Neo4j cluster without forcing all reads onto the leader?**
+   <details><summary>Model Answer</summary>After a write commits, the server returns a bookmark token (`b1`); passing `b1` to a subsequent read session lets any secondary serve the read as soon as its replication log reaches `b1`.</details>
+
+---
+
 ## Quiz
 
 1. How many drivers should a process create?

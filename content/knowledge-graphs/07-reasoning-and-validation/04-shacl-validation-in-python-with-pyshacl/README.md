@@ -306,6 +306,135 @@ It inspects `SH.resultSeverity` on each `SH.ValidationResult`: `SH.Warning` entr
 
 ---
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Catch Subclass Violations with `ont_graph` + `inference="rdfs"`
+> [!exercise]
+> **Goal:** Reproduce the silent subclass bypass when `ont_graph` is omitted, then fix it by passing `ont_graph` and `inference="rdfs"` to `validate_kg()`.
+>
+> **Input (Turtle):**
+> ```turtle
+> # ont_ttl:  :JournalArticle rdfs:subClassOf :Work .
+> # data_ttl: oa:art_99 a :JournalArticle .   # missing :title!
+> # shapes:   :WorkShape sh:targetClass :Work ; sh:property [ sh:path :title ; sh:minCount 1 ] .
+> ```
+>
+> **Expected Output:**
+> - Without `ont_graph`: `Conforms: True` (silent bypass!).
+> - With `ont_graph` + `inference="rdfs"`: `Conforms: False`, `Violations: 1`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> ok_naive, _, _ = validate(data_g, shacl_graph=shapes_g)
+> print("Naive:", ok_naive)  # True (BUG!)
+>
+> ok_fixed, errs, _ = validate_kg(data_g, shapes_g, ont_graph=ont_g, inference="rdfs")
+> print("With ont_graph:", ok_fixed, len(errs))  # False, 1
+> ```
+>
+> **Why it works:** Passing `ont_graph` with `inference="rdfs"` expands `oa:art_99 a :JournalArticle` to `oa:art_99 a :Work` before SHACL evaluates `sh:targetClass :Work`.
+>
+> </details>
+
+### Guided Lab 2: Cascade Quarantine to Prevent Dangling `:Authorship` Links
+> [!exercise]
+> **Goal:** Extend `split_valid_and_quarantine()` so that if `oa:art_bad` is quarantined, any `oa:authorship_1` triple pointing `:forWork oa:art_bad` is *also* quarantined instead of leaving a dangling reference in `clean_g`.
+>
+> **Input:** `data_g` with `oa:art_bad` (quarantined) and `oa:authorship_1 :forWork oa:art_bad`.
+>
+> **Expected Output:**
+> - `clean_g` has 0 triples referencing `oa:art_bad`.
+> - `dead_g` contains both `oa:art_bad` and `oa:authorship_1`.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph, URIRef
+>
+> def split_cascading(data_graph: Graph, violations: list[dict[str, str]]) -> tuple[Graph, Graph]:
+>     bad_nodes = {URIRef(v["focus_node"]) for v in violations if v["focus_node"]}
+>     # Cascade to subjects that point to a bad_node
+>     cascaded = {s for s, _, o in data_graph if o in bad_nodes}
+>     all_bad = bad_nodes | cascaded
+>     clean_g, dead_g = Graph(), Graph()
+>     for s, p, o in data_graph:
+>         (dead_g if s in all_bad or o in all_bad else clean_g).add((s, p, o))
+>     return clean_g, dead_g
+> ```
+>
+> **Why it works:** Collecting `cascaded` subjects whose object `o in bad_nodes` and routing `s in all_bad or o in all_bad` to `dead_g` guarantees zero dangling `:forWork` or `:contributor` links in `clean_g`.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** A CI job runs `pyshacl` on a batch with 50 broken `:Work` nodes, but the Slack alert only ever reports **1** error, and the raw `data_graph` unexpectedly gains `rdfs:subClassOf` inferred triples afterward:
+> ```python
+> conforms, results_g, _ = validate(
+>     data_g,
+>     shacl_graph=shapes_g,
+>     ont_graph=ont_g,
+>     inference="rdfs",
+>     abort_on_first=True,
+>     inplace=True,
+> )
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **`abort_on_first=True` -> `False`:** Stopping on the first violation hides the other 49 broken nodes, preventing full dead-letter quarantine in one pass.
+> 2. **`inplace=True` -> `False`:** `inplace=True` mutates `data_g` with RDFS inferred triples, polluting raw input files.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (10,000 triples):** `inference="none"` takes ~50 ms; `inference="rdfs"` takes ~150 ms.
+- **At 10x–100x (100,000+ triples in `data_graph`):**
+  - **`inference="owlrl"`:** Expands full OWL 2 RL rules in Python, taking **tens of seconds** and spiking RAM.
+  - **Single-pass 100k-triple `pyshacl`:** Even with `inference="rdfs"`, validating 100k triples in one `rdflib.Graph` takes ~15–30 s; in a synchronous API handler, that causes request timeouts.
+- **Trace:** `100k triples + inference="owlrl"` -> `Python rule expansion` -> `Multi-second latency & RAM spike` -> `API/CI timeout`.
+- **Fix:** Materialize OWL 2 RL upstream during ETL, validate in micro-batches (500–2,000 entities) with `inference="rdfs"` (or `"none"` if pre-materialized), and run `meta_shacl=True` only when `shapes/*.ttl` changes in CI.
+
+```mermaid
+flowchart LR
+    B100["100k Triples"] -->|"inference='owlrl' in API"| TMO["Multi-Second Timeout"]
+    B100 -->|"2k Micro-Batches + inference='rdfs'"| OK["Bounded ~150ms/batch + Dead-Letter Split"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Recommended `pyshacl` Config | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Production ETL batch with subclassed types (`:JournalArticle`) | `ont_graph=onto, inference="rdfs", abort_on_first=False, inplace=False` | Calling `validate(data_g, shacl_graph=shapes_g)` without `ont_graph` |
+| Hot API endpoint on already-materialized triples | `inference="none"` on small entity payload | Running `inference="owlrl"` on 100k triples per request |
+| CI PR check when `shapes/openalex-shapes.ttl` is edited | `meta_shacl=True` | Merging malformed SHACL shapes without meta-SHACL validation |
+| Batch with 1 corrupt record out of 500 | `split_valid_and_quarantine()` -> `dead_letter.ttl` | Failing all 499 valid records on `conforms == False` |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why does omitting `ont_graph` cause `:JournalArticle` instances to bypass `:WorkShape`?**
+   <details>
+   <summary>Model Answer</summary>
+   Incoming ABox batches usually only state `oa:art_1 a :JournalArticle`, while `:JournalArticle rdfs:subClassOf :Work` lives in the TBox ontology. Without `ont_graph` and `inference="rdfs"`, `pyshacl` never infers `oa:art_1 a :Work` and skips `:WorkShape`.
+   </details>
+2. **How do you quarantine 1 bad paper without dropping 499 valid papers in an ETL batch?**
+   <details>
+   <summary>Model Answer</summary>
+   Set `abort_on_first=False`, parse `SH.ValidationResult` nodes from `results_graph` to collect failing `SH.focusNode` IRIs (plus cascading references), route their triples to `dead_letter.ttl`, and load the clean subgraph into Fuseki.
+   </details>
+3. **When should you choose `inference="none"`, `"rdfs"`, or `"owlrl"` in `pyshacl`?**
+   <details>
+   <summary>Model Answer</summary>
+   Use `"rdfs"` (~150 ms on 10k triples) as the production default with `ont_graph`, `"none"` (~50 ms) when inferences were already materialized upstream, and reserve `"owlrl"` for small/medium CI batches rather than hot paths.
+   </details>
+
+---
+
 ## Next Lesson
 In [Lesson 7.5: Advanced SHACL (`sh:sparql`, Closed Shapes & Property Paths)](../05-shacl-sparql-constraints-and-advanced-rules/README.md), we tackle cross-field business rules (`endYear >= startYear`), closed shapes (`sh:closed true`), and logical combinations (`sh:or`, `sh:xone`).
 

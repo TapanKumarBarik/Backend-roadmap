@@ -196,6 +196,163 @@ With `work_year_idx`, the plan uses `NodeIndexSeek` with $O(\log N)$ `dbHits` in
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Eliminate `NodeByLabelScan` on Case-Insensitive Author Search**
+>
+> **Input Graph & Query:**
+> ```cypher
+> CREATE CONSTRAINT author_oid IF NOT EXISTS FOR (a:Author) REQUIRE a.openalex_id IS UNIQUE;
+> CREATE INDEX author_name IF NOT EXISTS FOR (a:Author) ON (a.name);
+> CREATE (:Author {openalex_id: 'A1', name: 'Ada Lovelace'});
+>
+> EXPLAIN MATCH (a:Author) WHERE toLower(a.name) = 'ada lovelace' RETURN a;
+> ```
+>
+> **Task:** Explain why `EXPLAIN` still shows `NodeByLabelScan`, add a pre-normalized property + index, and verify `NodeIndexSeek` with `PROFILE`.
+>
+> **Expected Output:**
+> ```text
+> Before: NodeByLabelScan@neo4j -> Filter (scans all :Author nodes)
+> After:  NodeIndexSeek@neo4j (dbHits=2, rows=1)
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> CREATE INDEX author_name_lower IF NOT EXISTS FOR (a:Author) ON (a.name_lower);
+> MATCH (a:Author {openalex_id: 'A1'}) SET a.name_lower = toLower(a.name);
+> PROFILE MATCH (a:Author) WHERE a.name_lower = 'ada lovelace' RETURN a;
+> ```
+>
+> **Why it works:** A range index stores raw `a.name` values, so wrapping `a.name` in `toLower(...)` makes the predicate opaque to the index. Storing and indexing `a.name_lower` lets the planner jump directly via `NodeIndexSeek` in $O(\log N)$ time.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Fix `CartesianProduct` Between Disconnected Patterns**
+>
+> **Input Query:**
+> ```cypher
+> EXPLAIN
+> MATCH (a:Author), (w:Work)
+> WHERE a.openalex_id = 'A1' AND w.publication_year = 2025
+>   AND (a)-[:AUTHORED]->(w)
+> RETURN a.name, w.title;
+> ```
+>
+> **Task:** Rewrite the query so the planner uses `NodeUniqueIndexSeek` on `a` followed by `Expand(All)` instead of `CartesianProduct`, and confirm with `PROFILE`.
+>
+> **Expected Output:**
+> ```text
+> Plan leaf: NodeUniqueIndexSeek (a:Author) -> Expand(All) (a)-[:AUTHORED]->(w) -> Filter (w.publication_year = 2025)
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> PROFILE
+> MATCH (a:Author {openalex_id: 'A1'})-[:AUTHORED]->(w:Work)
+> WHERE w.publication_year = 2025
+> RETURN a.name, w.title;
+> ```
+>
+> **Why it works:** Comma-separated `MATCH (a:Author), (w:Work)` invites the planner to consider a `CartesianProduct` ($N \times M$) when `w` has a separate filter. Writing a single connected pattern anchors the plan on the unique `Author` lookup and traverses only `a`'s authored works.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+Why is this `PROFILE` check dangerous in production, and what second performance bug hides inside the query?
+
+```cypher
+PROFILE
+MATCH (w:Work)
+WHERE toLower(w.title) CONTAINS 'graph'
+CREATE (log:AuditLog {work_id: w.openalex_id, ts: timestamp()})
+RETURN count(log);
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Production Mutation Bug (`PROFILE` executes writes!):** Unlike `EXPLAIN`, `PROFILE` *actually runs* the query and commits all `:AuditLog` nodes to the database. Always use `EXPLAIN` for dry-running write plans.
+2. **Plan Bugs (`NodeByLabelScan` + `Eager`):** `toLower(w.title) CONTAINS 'graph'` forces a full `NodeByLabelScan` over every `:Work` node, and matching `:Work` while creating nodes in the same query can force an `Eager` operator if read/write labels overlap or pipeline state must be isolated.
+
+**Fixed Approach:**
+```cypher
+// 1. Create a Full-Text Index for substring/token search
+CREATE FULLTEXT INDEX work_title_ft IF NOT EXISTS FOR (w:Work) ON EACH [w.title];
+
+// 2. Dry-run with EXPLAIN (never PROFILE) on writes, and batch with IN TRANSACTIONS
+EXPLAIN
+CALL db.index.fulltext.queryNodes('work_title_ft', 'graph') YIELD node AS w
+CALL {
+  WITH w
+  CREATE (:AuditLog {work_id: w.openalex_id, ts: timestamp()})
+} IN TRANSACTIONS OF 500 ROWS;
+```
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (**1.5M `:Author` nodes** -> **15M `:Author` nodes**), a `NodeByLabelScan` caused by `WHERE toLower(a.name) = 'ada'` does not degrade gracefully—`DbHits` scales linearly with total label cardinality.
+
+```mermaid
+flowchart TD
+  Q["Query: toLower(a.name) = 'ada'"] -->|"1.5M Authors"| SCAN1["NodeByLabelScan: ~3.0M DbHits (~6.4s)"]
+  Q -->|"15M Authors (10x)"| SCAN2["NodeByLabelScan: ~30.0M DbHits (Timeout / CPU 100%)"]
+  FIX["Fix: Indexed a.name_lower"] -->|"15M Authors (10x)"| SEEK["NodeIndexSeek: ~14 DbHits (<4ms)"]
+```
+
+- **1x (1.5M authors):** `NodeByLabelScan` = ~3,000,000 `DbHits` (label check + `name` property read per node); `NodeIndexSeek` = ~12 `DbHits`.
+- **10x (15M authors):** `NodeByLabelScan` = ~30,000,000 `DbHits` (queries time out); `NodeIndexSeek` = ~14 `DbHits` ($O(\log N)$ B-tree depth grows by only ~3–4 tree levels).
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use `EXPLAIN` or `PROFILE`? | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| **Inspecting a `DELETE`, `MERGE`, or `SET` query** | **`EXPLAIN`** only | Never run `PROFILE` on live writes—it commits mutations |
+| **Measuring actual `DbHits` & `Rows` on a read** | **`PROFILE`** | Never trust `EXPLAIN` estimated rows alone on skewed hub nodes |
+| **CI regression test for critical endpoints** | **`PROFILE`** via `summary.profile` | Don't ship without asserting `NodeUniqueIndexSeek` / no `NodeByLabelScan` |
+| **Case-insensitive `CONTAINS` search** | **Full-Text Index** + `PROFILE` | Don't wrap `WHERE toLower(x.prop)` on a range index |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What is the difference between `EXPLAIN` and `PROFILE`, and when is `PROFILE` unsafe?**
+   <details>
+   <summary>Model Answer</summary>
+   `EXPLAIN` compiles the query and returns the estimated operator tree without executing it, making it safe for `CREATE`, `MERGE`, and `DELETE`. `PROFILE` actually executes the query and records exact `Rows` and `DbHits` per operator—so running `PROFILE` on a write statement mutates production data unless wrapped in a rolled-back transaction.
+   </details>
+
+2. **Why does Neo4j insert an `Eager` operator, and how do you eliminate it?**
+   <details>
+   <summary>Model Answer</summary>
+   Neo4j inserts `Eager` to guarantee snapshot isolation so a query cannot read its own mid-query writes in a feedback loop. `Eager` buffers 100% of upstream rows in JVM heap before downstream writes begin, risking OOM on millions of rows. You eliminate it by separating reads and writes into distinct queries or batching with `CALL { ... } IN TRANSACTIONS`.
+   </details>
+
+3. **How do you read a Neo4j execution plan tree, and what are the top three red-flag operators?**
+   <details>
+   <summary>Model Answer</summary>
+   Read execution plans bottom-up from the leaf operators to `ProduceResults`. The top three red flags are `NodeByLabelScan` (missing index or function-wrapped property), `CartesianProduct` (disconnected `MATCH` patterns multiplying rows), and `Eager` (full in-memory materialization).
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

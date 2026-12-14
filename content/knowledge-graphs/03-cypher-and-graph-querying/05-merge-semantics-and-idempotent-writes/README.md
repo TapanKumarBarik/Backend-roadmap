@@ -180,6 +180,8 @@ Run 2 -> nodes_created=0, cites=12
 Edge link -> rels_created=1
 ```
 
+<!-- play: kg-merge-idempotency -->
+
 ---
 
 ## Production Anti-Patterns
@@ -319,6 +321,148 @@ assert s2.counters.nodes_created == 0
 > - [ ] All `MERGE` node clauses specify only the immutable unique ID
 > - [ ] Relationships are merged in a separate `MERGE` after their endpoint nodes
 > - [ ] Re-running the loader yields `nodes_created = 0` and `relationships_created = 0`
+
+---
+
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Idempotent Node + Edge `MERGE` with `ON CREATE` / `ON MATCH`**
+> Write a Cypher statement that merges `:Author {openalex_id: $aid}` and `:Work {openalex_id: $wid}` separately, sets `w.created_at = timestamp()` only on creation and `w.updated_at = timestamp()` on match, and then merges `(a)-[:AUTHORED {position: $pos}]->(w)` safely. Re-running with the same parameters must create 0 new nodes or relationships.
+>
+> **Expected Output:**
+> ```text
+> Run 1: nodes_created = 2, relationships_created = 1
+> Run 2: nodes_created = 0, relationships_created = 0
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MERGE (a:Author {openalex_id: $aid})
+ON CREATE SET a.display_name = $author_name, a.created_at = timestamp()
+ON MATCH SET a.display_name = $author_name, a.updated_at = timestamp()
+
+MERGE (w:Work {openalex_id: $wid})
+ON CREATE SET w.title = $title, w.created_at = timestamp()
+ON MATCH SET w.title = $title, w.updated_at = timestamp()
+
+MERGE (a)-[r:AUTHORED]->(w)
+ON CREATE SET r.position = $pos
+ON MATCH SET r.position = $pos;
+```
+
+**Why it works:** Putting only the immutable unique key (`openalex_id`) inside `MERGE { ... }` ensures `MERGE` always finds the existing node even when `title` or `position` changes. Merging `a` and `w` before `(a)-[r:AUTHORED]->(w)` prevents the full-pattern trap.
+
+</details>
+
+> [!exercise] **Lab 2: Null-Safe Batch `MERGE` Guard in Python**
+> Given a batch `rows = [{"aid": "A_1", "wid": "W_1"}, {"aid": None, "wid": "W_2"}]`, write a parameterized `UNWIND` query via `driver.execute_query` that skips rows with `NULL` keys instead of raising `SemanticError: Cannot merge the following node because of null property value`.
+>
+> **Expected Output:**
+> ```text
+> merged_edges: 1
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```python
+rows = [{"aid": "A_1", "wid": "W_1"}, {"aid": None, "wid": "W_2"}]
+records, summary, _ = driver.execute_query(
+    """
+    UNWIND $rows AS row
+    WITH row WHERE row.aid IS NOT NULL AND row.wid IS NOT NULL
+    MERGE (a:Author {openalex_id: row.aid})
+    MERGE (w:Work {openalex_id: row.wid})
+    MERGE (a)-[:AUTHORED]->(w)
+    RETURN count(*) AS merged_edges
+    """,
+    rows=rows,
+    database_="neo4j",
+)
+print(f"merged_edges: {records[0]['merged_edges']}")
+```
+
+**Why it works:** Neo4j forbids `MERGE` on a `null` key property. Filtering `WHERE row.aid IS NOT NULL AND row.wid IS NOT NULL` right after `UNWIND` drops malformed records before `MERGE` executes.
+
+</details>
+
+### Spot the Bug Challenge
+
+An ingestion script ran this Cypher on every retry and crashed with `ConstraintValidationFailed` on the second run:
+
+```cypher
+MERGE (w:Work {openalex_id: $wid, cited_by_count: $cites})
+MERGE (a:Author {openalex_id: $aid})
+MERGE (a)-[:AUTHORED]->(w);
+```
+
+And a second script for an edge wrote:
+
+```cypher
+MERGE (a:Author {openalex_id: $aid})-[:AUTHORED]->(w:Work {openalex_id: $wid});
+```
+
+Why do **both** scripts fail or create duplicates?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Mutable property `cited_by_count` inside `MERGE`:** When `cited_by_count` updates from `10` to `11`, `MERGE (w:Work {openalex_id: $wid, cited_by_count: 11})` fails to match the existing node (which has `10`), tries to create a *new* `:Work` with the same `openalex_id`, and crashes on the `UNIQUE` constraint (or creates a duplicate if no constraint exists!).
+2. **Full-pattern `MERGE (a)-[:AUTHORED]->(w)`:** If `a` and `w` already exist in the graph without `:AUTHORED`, `MERGE` treats the *entire pattern* as missing and attempts to create brand-new `a` and `w` nodes!
+3. **Fix:** Put only the immutable key in `MERGE`, update mutable fields in `ON CREATE SET` / `ON MATCH SET`, and `MERGE` nodes separately before the relationship.
+
+```cypher
+MERGE (w:Work {openalex_id: $wid})
+SET w.cited_by_count = $cites
+MERGE (a:Author {openalex_id: $aid})
+MERGE (a)-[:AUTHORED]->(w);
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+When **16 concurrent worker threads** run `MERGE` on overlapping `:Author` or `:Topic` nodes at **10M+ edges**:
+- **Without `UNIQUE` constraints:** Concurrent `MERGE` calls race past `NodeByLabelScan` (**~10M DB hits/row**) and create **thousands of duplicate nodes**.
+- **With `UNIQUE` constraints + unsorted batches:** Two workers merging `(A1, W1)` and `(W1, A1)` or overlapping `:Topic` hubs in different orders contend on **index/node write locks**, causing `TransientError: DeadlockDetected`. Sorting batch keys (`ORDER BY` / deterministic ID order) and batching 1k–5k rows per transaction eliminates lock-order deadlocks and keeps `NodeUniqueIndexSeek` at **~2 DB hits/node**.
+
+### When to Use vs. When NOT to Use
+
+| Write Clause | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **`MERGE (n:Label {key: $id})`** | Idempotent upserts on a unique natural key backed by `IS UNIQUE` | Putting mutable attributes (`title`, `cited_by_count`) inside `{ ... }` |
+| **Separate node `MERGE` then edge `MERGE`** | Connecting entities that may already exist independently | Single-clause `MERGE (a)-[:R]->(b)` when `a` or `b` already exist |
+| **`CREATE` (instead of `MERGE`)** | Initial bulk load into an empty DB with guaranteed-unique pre-deduped data | Retryable incremental ETL pipelines (causes duplicate nodes on retry) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why does putting a mutable property like `cited_by_count` inside `MERGE` break idempotency?**
+<details>
+<summary>Show Model Answer</summary>
+
+`MERGE` performs a get-or-create on the *exact* combination of label and properties inside `{ ... }`. If `cited_by_count` changes, the pattern no longer matches the existing node, so `MERGE` tries to create a second node with the same `openalex_id`—either violating the `UNIQUE` constraint or silently creating duplicates.
+
+</details>
+
+2. **Explain the "Full-Pattern `MERGE` Trap" with `(a)-[:AUTHORED]->(w)`.**
+<details>
+<summary>Show Model Answer</summary>
+
+`MERGE` is all-or-nothing for the pattern in a single clause. If `a` and `w` already exist separately in the graph, `(a)-[:AUTHORED]->(w)` does not exist as a whole, so `MERGE` tries to create *new* `a` and `w` nodes along with the edge. Always `MERGE` `a` and `w` individually first, then `MERGE (a)-[:AUTHORED]->(w)`.
+
+</details>
+
+3. **How do `ON CREATE SET` and `ON MATCH SET` differ?**
+<details>
+<summary>Show Model Answer</summary>
+
+`ON CREATE SET` executes only when `MERGE` actually inserts a new node or relationship (ideal for `created_at` or initial defaults). `ON MATCH SET` executes only when the pattern already existed (ideal for `updated_at` or incrementing counters). A plain `SET` after `MERGE` runs in both cases.
+
+</details>
 
 ---
 

@@ -145,6 +145,8 @@ W2 | Graph Preprint (Undated) | Pre-2023 or Unknown | None
 W3 | Legacy Graph Paper | Pre-2023 or Unknown | None
 ```
 
+<!-- play: kg-sparql-optional -->
+
 ---
 
 ## Production Anti-Patterns
@@ -213,6 +215,185 @@ SELECT ?w ?title WHERE {
 3. **Provide clean defaults with `BIND(COALESCE(...))`** at the outer level so downstream APIs and RAG prompts receive deterministic display values instead of `None`.
 
 </details>
+
+---
+
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Preserve Missing Years with Scoped `OPTIONAL` + `BIND(COALESCE(...))`**
+>
+> Given this input Turtle graph:
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+>
+> oa:W1 dcterms:title "GraphRAG"@en ; schema:datePublished 2025 .
+> oa:W2 dcterms:title "Undated Preprint"@en .
+> oa:W3 dcterms:title "Old Paper"@en ; schema:datePublished 2018 .
+> ```
+> Write a `SELECT` query that returns all three works, keeps `?yr` only when `?yr >= 2023`, and binds `?status` to `STR(?yr)` if present or `"Archive/Unknown"` otherwise.
+>
+> **Expected Output:**
+> ```text
+> W1 | 2025
+> W2 | Archive/Unknown
+> W3 | Archive/Unknown
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX dcterms: <http://purl.org/dc/terms/>
+> PREFIX schema: <https://schema.org/>
+>
+> SELECT ?w ?status
+> WHERE {
+>   ?w dcterms:title ?t .
+>   OPTIONAL {
+>     ?w schema:datePublished ?yr .
+>     FILTER(?yr >= 2023)
+>   }
+>   BIND(COALESCE(STR(?yr), "Archive/Unknown") AS ?status)
+> }
+> ORDER BY ?w
+> ```
+>
+> **Why it works:** Putting `FILTER(?yr >= 2023)` *inside* `OPTIONAL { ... }` filters only the optional right-hand match. Both `oa:W2` (no date) and `oa:W3` (2018) survive with `?yr` unbound, so `COALESCE` falls back to `"Archive/Unknown"`.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Normalize Heterogeneous Predicates with `UNION` + `LANGMATCHES`**
+>
+> Given:
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> @prefix dcterms: <http://purl.org/dc/terms/> .
+>
+> oa:W1 dcterms:title "Knowledge Graphs"@en, "Graphes de connaissances"@fr .
+> oa:W2 schema:name "SPARQL Guide"@en .
+> ```
+> Write a `SELECT` query using `UNION` that extracts only the English title/name for each work.
+>
+> **Expected Output:**
+> ```text
+> W1 | Knowledge Graphs
+> W2 | SPARQL Guide
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX dcterms: <http://purl.org/dc/terms/>
+> PREFIX schema: <https://schema.org/>
+>
+> SELECT ?w ?title
+> WHERE {
+>   { ?w dcterms:title ?title . }
+>   UNION
+>   { ?w schema:name ?title . }
+>   FILTER(LANGMATCHES(LANG(?title), "en"))
+> }
+> ORDER BY ?w
+> ```
+>
+> **Why it works:** `UNION` merges bindings from both predicates into a single `?title` variable, and `LANGMATCHES(LANG(?title), "en")` cleanly filters out `"Graphes de connaissances"@fr` (and handles regional tags like `en-US` too).
+>
+> </details>
+
+### Spot the Bug Challenge
+
+A developer wrote this query to list every paper along with its optional 2024+ publication year and a fallback label, but it crashes with a parse error and drops undated papers:
+
+```sparql
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX schema: <https://schema.org/>
+
+SELECT ?w ?yr
+WHERE {
+  ?w dcterms:title ?t .
+  OPTIONAL { ?w schema:datePublished ?yr . }
+  FILTER(?yr >= 2024)
+  BIND(COALESCE(STR(?yr), "Unknown") AS ?yr)
+}
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```sparql
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX schema: <https://schema.org/>
+
+SELECT ?w ?displayYr
+WHERE {
+  ?w dcterms:title ?t .
+  OPTIONAL {
+    ?w schema:datePublished ?yr .
+    FILTER(?yr >= 2024)
+  }
+  BIND(COALESCE(STR(?yr), "Unknown") AS ?displayYr)
+}
+```
+
+**Root cause (2 bugs):**
+1. `FILTER(?yr >= 2024)` was placed *outside* `OPTIONAL`, evaluating `unbound >= 2024` as false and dropping undated papers.
+2. `BIND(... AS ?yr)` attempted to rebind `?yr`, which is already in scope from `OPTIONAL`, causing a SPARQL syntax/scope error.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale, chaining 5+ `OPTIONAL` blocks on dense or multi-valued properties (e.g., authors, affiliations, topics, funders) creates **multiplicative left-join fan-out** and prevents the query planner from reordering joins freely.
+
+```mermaid
+flowchart LR
+  W["100k Works"] --> O1["OPTIONAL Author (x3)"]
+  O1 --> O2["OPTIONAL Topic (x4)"]
+  O2 --> O3["OPTIONAL Funder (x2)"]
+  O3 --> BLOW["2.4M Intermediate Rows<br/>Before LIMIT / FILTER"]
+```
+
+**Execution Trace:**
+1. Each `OPTIONAL` acts as a left-outer join that must preserve unmatched left rows, restricting join-reordering optimizations.
+2. A paper with 3 authors × 4 topics × 2 funders fans out into 24 intermediate rows *per paper*.
+3. **Fix:** Keep `OPTIONAL` only for genuinely sparse fields, and push `ORDER BY` + `LIMIT` into an inner `SELECT` subquery before joining optional display fields.
+
+### When to Use vs. When NOT to Use
+
+| Construct | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`OPTIONAL`** | Genuinely sparse/nullable properties | Required properties or normalizing 2 predicates | Chaining 5+ `OPTIONAL`s for dense fields or placing `FILTER` outside `OPTIONAL` |
+| **`UNION`** | Heterogeneous schemas (`dcterms:title` vs `schema:name`) | Combining optional attributes that belong on the same row | Replacing `UNION` with multiple `OPTIONAL`s + `FILTER(BOUND(?a) \|\| BOUND(?b))` |
+| **`BIND`** | Computing derived columns (`COALESCE`, `STR`, `CONCAT`) | Rebinding an already-bound variable in the same scope | `BIND(COALESCE(?x, "N/A") AS ?x)` |
+| **`FILTER NOT EXISTS`** | Checking absence of a relationship pattern | Simple value comparisons | Negating with `OPTIONAL` + `FILTER(!BOUND(?x))` when `FILTER NOT EXISTS` is clearer |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why does `FILTER(?yr >= 2020)` outside `OPTIONAL` drop rows where `?yr` is missing?**
+   <details>
+   <summary>Model Answer</summary>
+   `OPTIONAL` is a left outer join that leaves `?yr` unbound when no triple matches. Outside `OPTIONAL`, `FILTER(?yr >= 2020)` evaluates `unbound >= 2020`, which is a type error in SPARQL's 3-valued logic and is treated as `false`, silently discarding the row.
+   </details>
+
+2. **When should you choose `UNION` over `OPTIONAL`?**
+   <details>
+   <summary>Model Answer</summary>
+   Use `UNION` when a single logical attribute can be stored under two different predicates (e.g., `dcterms:title` or `schema:name`) and you want both bound into the same `?title` variable. Use `OPTIONAL` when a property may simply be absent.
+   </details>
+
+3. **Why does SPARQL forbid `BIND(COALESCE(?x, "none") AS ?x)`?**
+   <details>
+   <summary>Model Answer</summary>
+   SPARQL variables are immutable within a solution mapping—`BIND` cannot overwrite an existing variable that is already in scope in the same `{ ... }` group graph pattern. You must bind to a fresh variable name such as `?displayX`.
+   </details>
 
 ---
 

@@ -287,6 +287,110 @@ When should you prefer **SHACL** over **ShEx**?
 ## Summary
 - You can now combine **OWL 2 inference** with **SHACL (`pyshacl`) closed-world validation** to build trustworthy, production-grade Knowledge Graphs.
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: End-to-End Dual-Layer Gate (OWL Inference + SHACL Validation)
+> [!exercise]
+> **Goal:** Combine `verify_module_7()`'s `ont_graph` + `inference="rdfs"` gate with a `sh:closed true` check so that both an untitled `:JournalArticle` *and* a `:JournalArticle` with a typo predicate (`:titel`) are rejected.
+>
+> **Input (Failing Data):**
+> ```turtle
+> @prefix oa:   <https://openalex.org/> .
+> @prefix onto: <https://example.org/openalex/onto#> .
+>
+> oa:W_TYPO a onto:JournalArticle ; onto:title "Valid Title" ; onto:titel "Typo" .
+> ```
+>
+> **Expected Output:**
+> - `conforms = False` (`ClosedConstraintComponent` on `onto:titel`).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```turtle
+> onto:WorkShape a sh:NodeShape ;
+>     sh:targetClass onto:Work ;
+>     sh:closed true ;
+>     sh:ignoredProperties ( rdf:type ) ;
+>     sh:property [ sh:path onto:title ; sh:minCount 1 ; sh:datatype xsd:string ] .
+> ```
+>
+> **Why it works:** `ont_graph` + `inference="rdfs"` lets `:WorkShape` target `oa:W_TYPO` (`:JournalArticle -> :Work`), and `sh:closed true` with `sh:ignoredProperties ( rdf:type )` catches `onto:titel` while allowing `rdf:type`.
+>
+> </details>
+
+### Guided Lab 2: Debug & Fix a Failing `verify_module_7()` Pipeline
+> [!exercise]
+> **Goal:** Given a `verify_module_7()` run where `INVALID_DATA` (`oa:W_BAD a onto:JournalArticle .`) unexpectedly returns `conforms_bad == True`, diagnose the two possible root causes and verify the fix.
+>
+> **Expected Output:** `conforms_bad == False` and `AssertionError` no longer triggers.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> **Two Root Causes:**
+> 1. `ont_graph=onto` or `inference="rdfs"` was omitted from `pyshacl.validate(...)`, so `oa:W_BAD` was never inferred as `onto:Work`.
+> 2. `onto:WorkShape` used `sh:severity sh:Warning` on `sh:minCount 1` instead of `sh:Violation`, leaving `conforms_bad == True`.
+>
+> **Fix:** Pass `ont_graph=onto, inference="rdfs"` and ensure required fields use default `sh:Violation`.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** A production pipeline has **three** silent failures at once:
+> 1. HermiT reports `Consistent` on `oa:W_EMPTY a onto:JournalArticle .` (missing `:title`).
+> 2. Adding `sh:closed true` to `onto:WorkShape` rejects every valid `:Work`.
+> 3. `pyshacl.validate(data_g, shacl_graph=shapes_g)` passes `oa:W_EMPTY` anyway.
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **OWA:** HermiT never rejects missing fields under OWA—use SHACL `sh:minCount 1`.
+> 2. **Closed shape:** Add `sh:ignoredProperties ( rdf:type )` to `onto:WorkShape` so `rdf:type` is allowed.
+> 3. **Missing `ont_graph`:** Pass `ont_graph=onto, inference="rdfs"` to `pyshacl.validate()` so `:JournalArticle` subclasses are targeted by `:WorkShape`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (1,000 triples):** Running HermiT + `pyshacl(..., inference="owlrl")` in one script finishes in <1 s.
+- **At 10x–100x (100,000+ triples):**
+  - Running `pyshacl` with `inference="owlrl"` on 100k triples takes **tens of seconds** and high RAM.
+  - Running HermiT at SPARQL query time causes **>5 s user latency**.
+  - Failing an entire 100k-triple batch on `conforms == False` drops 99,900 valid records because of 100 bad ones.
+- **Trace:** `100k triples` -> `owlrl in pyshacl / all-or-nothing gate` -> `Timeout + blocked clean data`.
+- **Fix:** (1) Run HermiT only on the TBox in CI; (2) materialize OWL 2 RL into `oa:graph/inferred` during ETL; (3) run `pyshacl` in 1k–2k-triple micro-batches with `ont_graph` + `inference="rdfs"` (or `"none"` post-materialization) and `split_valid_and_quarantine()` to `dead_letter.ttl`.
+
+### When to Use vs. When NOT to Use
+
+| Tool / Pattern | Use When... | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| **HermiT (OWL 2 DL)** | CI / Protégé TBox checks (`owl:Nothing` unsatisfiable classes) | Running HermiT on live SPARQL queries or expecting it to catch missing `:title` |
+| **OWL 2 RL Materialization** | Pre-computing `:FundedWork` and `:authoredBy` into `oa:graph/inferred` | Mixing inferred triples into the raw source Named Graph |
+| **SHACL (`pyshacl` + `ont_graph`)** | Closed-world ETL/CI quality gates + `dead_letter.ttl` quarantine | Omitting `ont_graph` when shapes target superclasses (`:Work`) |
+| **ShEx (`ShExC`)** | Reading/mapping Wikidata `EntitySchema` or HL7 FHIR RDF | Mixing ShExC syntax into `.ttl` files |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Summarize the division of labor between OWL and SHACL in one minute.**
+   <details>
+   <summary>Model Answer</summary>
+   OWL operates under OWA and Non-UNA to check TBox consistency and infer new facts (`:FundedWork`, `:authoredBy`), whereas SHACL operates under CWA and UNA as the strict data-quality gate (`sh:minCount`, `sh:datatype`, `sh:closed`, `sh:sparql`) that quarantines bad `focusNode`s before production load.
+   </details>
+2. **Why can an untitled `:JournalArticle` pass `pyshacl.validate(data_g, shacl_graph=shapes_g)` even when `:WorkShape` has `sh:minCount 1` on `:title`?**
+   <details>
+   <summary>Model Answer</summary>
+   `:WorkShape` targets `:Work`. Without passing `ont_graph=onto` and `inference="rdfs"`, `pyshacl` doesn't know `:JournalArticle rdfs:subClassOf :Work` and silently skips `:JournalArticle` instances.
+   </details>
+3. **What are the two biggest gotchas with `sh:closed true` and `sh:sparql`?**
+   <details>
+   <summary>Model Answer</summary>
+   Forgetting `sh:ignoredProperties ( rdf:type )` on `sh:closed true` causes every valid node's `rdf:type` triple to fail, and forgetting `sh:prefixes` inside `sh:sparql` causes a SPARQL parse error because top-level Turtle prefixes aren't inherited.
+   </details>
+
+---
+
 ## Next Lesson
 In **Module 8 — Knowledge Graph Construction & Hybrid Systems** ([Lesson 8.1: End-to-End ETL Pipelines (Unstructured Text & Structured APIs to KG)](../../08-kg-construction-and-hybrid-systems/01-end-to-end-etl-pipelines/README.md)), we connect Python, Neo4j, Fuseki, and LLM/GraphRAG extraction into a complete production architecture!
 

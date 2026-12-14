@@ -170,6 +170,119 @@ if __name__ == "__main__":
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Run `verify_module_0.py` & Simulate a Broken Stage
+> **Goal:** Execute the full Module 0 verification gate, then intentionally break one stage (e.g., wrong `NEO4J_PASSWORD` or stopped Fuseki) to practice deterministic bottom-up triage.
+>
+> **Input:** Run `python src/verify_module_0.py` twice: once with valid `.env`, once with `NEO4J_PASSWORD=wrong` in the shell.
+>
+> **Expected Output:**
+> ```text
+> [OK] Python 3.12.x
+> [OK] All 6 directories present ...
+> [OK] neo4j==6.x.x ...
+> # With wrong password:
+> neo4j.exceptions.AuthError: The client is unauthorized due to authentication failure.
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Run `python src/verify_module_0.py` from `kg-course/` root.
+> 2. Temporarily override `NEO4J_PASSWORD=wrong python src/verify_module_0.py` (or `$env:NEO4J_PASSWORD="wrong"; python src/verify_module_0.py` in PowerShell).
+> 3. Observe that Stage 1 (Python), Stage 2 (directories), and Stage 3 (packages) all pass `[OK]` before Stage 4 (`AuthError`) fails—pinpointing the exact layer.
+> 4. **Why it works:** Ordered bottom-up checks isolate OS/Python issues from network/auth issues so you never waste time reinstalling packages when the real problem is a typo in `.env`.
+>
+> </details>
+
+> [!exercise] Lab 2: Audit `.gitignore` & `.ttl` Hygiene Before Your First Commit
+> **Goal:** Verify that no secrets (`.env`), virtual environments (`.venv/`), or noisy RDF/XML (`.owl`) files are tracked by Git.
+>
+> **Input:** Run `git status --short` and check `ontologies/` file extensions.
+>
+> **Expected Output:**
+> ```text
+> # No .env, no .venv/, no *.owl files appear in git status
+> ontologies/00-smoke-test.ttl
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Run `git check-ignore -v .env .venv` -> confirms both match `.gitignore`.
+> 2. Verify all ontology files in `ontologies/` end with `.ttl` (Turtle), not `.owl`.
+> 3. **Why it works:** Catching `.env` or `.venv/` before `git add` prevents credential leaks and multi-hundred-megabyte commits.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose why `verify_module_0.py` passes `check_packages()` on a developer's machine but fails immediately in `check_live_endpoints()` with `ServiceUnavailable` against Aura Free:
+
+```python
+import os
+from neo4j import GraphDatabase
+
+uri = os.getenv("NEO4J_URI", "bolt://localhost:7687")
+user = os.getenv("NEO4J_USER", "neo4j")
+password = os.getenv("NEO4J_PASSWORD", "")
+# .env exists in kg-course/ with NEO4J_URI=neo4j+s://abc.databases.neo4j.io
+with GraphDatabase.driver(uri, auth=(user, password)) as driver:
+    driver.verify_connectivity()
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug (Missing `load_dotenv()`):** `os.getenv("NEO4J_URI", ...)` reads process environment variables, not `.env` files! Without `from dotenv import load_dotenv; load_dotenv()`, `uri` silently defaults to `bolt://localhost:7687` and `password` defaults to `""`.
+2. **Fix:** Call `load_dotenv()` at the top of `verify_module_0.py` before reading `os.getenv(...)`.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose a cohort of **10+ engineers** shares the `kg-course` repository without a single-command verification gate (`verify_module_0.py`) or `.env` hygiene:
+
+1. **Silent Environment Drift:** Half the team runs Python `3.10` or `neo4j 5.x` while the other half runs `3.12` + `neo4j 6.x`. Bugs appear only on certain laptops, wasting hours in "works on my machine" debugging.
+2. **Port & Credential Collisions:** Unchecked `bolt://localhost:7687` defaults silently write test data to the wrong local/Aura database.
+3. **Trace:** `No Startup Gate -> Python/Driver Drift + Missing .env -> Silent Fallback to localhost -> Corrupted Local DB & Flaky CI`.
+
+### When to Use vs. When NOT to Use `verify_module_0.py`
+
+| Scenario | Run `verify_module_0.py`? | Better Alternative / Anti-Pattern |
+| :--- | :--- | :--- |
+| Onboarding a new machine, fresh `.venv`, or CI container | **Yes** — validates all 4 layers in <3s | **Anti-pattern:** Reinstalling packages blindly on error |
+| Tight inner-loop unit test for a single pure-Python function | **No** (too broad) | Run `pytest tests/test_unit.py` |
+| Production readiness check | **Extend it** with `--strict` non-zero exit codes | Never ignore `[WARN]` in production CI |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **In what order should you triage a failing Module 0 health check?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Bottom-up in 4 stages: (1) Python `3.12+` and active `.venv`, (2) pinned package versions via `importlib.metadata`, (3) `.env` credentials and Neo4j Bolt (`:7687`), and (4) Fuseki (`:3030/kg/sparql`) and `data/openalex_slice.jsonl`.
+   </details>
+
+2. **Why is `.env` + `.gitignore` non-negotiable from Lesson 0.2 onward?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Database passwords and Aura URIs must never enter Git history. Keeping them in `.env` (listed in `.gitignore`) separates code from secrets and lets each environment (local Docker vs. Aura Free) configure its own URI.
+   </details>
+
+3. **How do the two tracks in Module 0 connect to the rest of the course?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Neo4j (`6.x`) handles Labeled Property Graph modeling, Cypher, and GDS (Modules 2–3, 9), while Protégé + `rdflib` + `pyshacl` + Fuseki handle RDF, SPARQL, OWL 2, and SHACL (Modules 4–7). Both converge in Module 8 (`n10s`, `PROV-O`) and Module 10 (GraphRAG).
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

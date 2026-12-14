@@ -311,6 +311,141 @@ Match two `:Authorship` nodes `?a1` and `?a2` sharing the same `:forWork ?work`,
 
 ---
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Model & Query an N-ary `:Authorship` ODP
+> [!exercise]
+> **Goal:** Model *"Bob was 2nd author (not corresponding) on `oa:paperY` while affiliated with `oa:stanford`"* using the `:Authorship` N-ary ODP, and query all authors of `oa:paperY` ordered by `:authorPosition`.
+>
+> **Input (Turtle):**
+> ```turtle
+> @prefix :     <https://kg.example.org/openalex/ontology#> .
+> @prefix oa:   <https://kg.example.org/openalex/> .
+> @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+>
+> oa:bob a :Researcher ; rdfs:label "Bob Lee" .
+> oa:stanford a :Institution ; rdfs:label "Stanford" .
+> oa:paperY a :Work ; :title "SHACL at Scale" .
+> ```
+>
+> **Expected Output:**
+> ```text
+> #2 Bob Lee (Stanford) -> SHACL at Scale
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> **Added Turtle:**
+> ```turtle
+> oa:authorship_2 a :Authorship ;
+>     :contributor oa:bob ;
+>     :forWork oa:paperY ;
+>     :withAffiliation oa:stanford ;
+>     :authorPosition 2 ;
+>     :isCorresponding false .
+> ```
+>
+> **SPARQL Query:**
+> ```sparql
+> PREFIX : <https://kg.example.org/openalex/ontology#>
+> PREFIX oa: <https://kg.example.org/openalex/>
+> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+>
+> SELECT ?pos ?name ?inst ?title WHERE {
+>     ?auth a :Authorship ;
+>           :forWork oa:paperY ;
+>           :forWork/:title ?title ;
+>           :contributor/rdfs:label ?name ;
+>           :withAffiliation/rdfs:label ?inst ;
+>           :authorPosition ?pos .
+> } ORDER BY ?pos
+> ```
+>
+> **Why it works:** Promoting the authorship event to `oa:authorship_2` binds Bob, `oa:paperY`, Stanford, and position `2` in one subgraph without mutating `oa:bob` globally.
+>
+> </details>
+
+### Guided Lab 2: Choose Between RDF-star, N-ary ODP, and Upper Ontologies
+> [!exercise]
+> **Goal:** Given three modeling requirements, select the right pattern (`RDF-star`, `N-ary ODP`, or `Schema.org` / `BFO`) and write the 2-line justification.
+>
+> **Inputs:**
+> 1. Record `confidence: 0.92` and `sourceURL` on an LLM-extracted triple `oa:alice :affiliatedWith oa:mit`.
+> 2. Record *"Alice was Lead Investigator on Grant G1 from 2023 to 2026 with 40% effort."*
+> 3. Publish scholarly article metadata for Google Dataset Search & GraphRAG.
+>
+> **Expected Output:**
+> - Case 1 -> RDF-star
+> - Case 2 -> N-ary ODP (`:GrantRole` / `:Participation`)
+> - Case 3 -> `Schema.org` (`schema:ScholarlyArticle`)
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> 1. **RDF-star:** Statement-level provenance/confidence on a single binary triple (`<< oa:alice :affiliatedWith oa:mit >> :confidence 0.92`).
+> 2. **N-ary ODP:** Connects 3+ entities/attributes (`Researcher`, `Grant`, `role`, `startYear`, `endYear`, `effortPct`) that need SHACL/OWL validation.
+> 3. **Schema.org:** Lightweight industry vocabulary understood by search engines and LLM agents without BFO's philosophical overhead.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** An engineer models author affiliations directly on `:Researcher` to avoid creating `:Authorship` nodes, and forgets `owl:FunctionalProperty` on `:forWork` when later adding `:Authorship`:
+> ```turtle
+> oa:alice :affiliatedWith oa:mit, oa:stanford .
+> oa:paperX :authoredBy oa:alice ; :authorPosition 1 .
+> oa:paperY :authoredBy oa:alice ; :authorPosition 3 .
+> ```
+> Why does a query for *"Alice's affiliation on `oa:paperX`"* return a Cartesian cross-product (`MIT` AND `Stanford` for both papers)?
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> **Bug:** `:affiliatedWith` is attached to `oa:alice` instead of the paper-specific `:Authorship` node, and `:authorPosition` is attached to `:Work` instead of the `(Researcher, Work)` pair.
+>
+> **Fix:** Reify each contribution into an `:Authorship` node with `:contributor`, `:forWork`, and `:authorPosition` declared as `owl:FunctionalProperty`, and hang `:withAffiliation` off `:Authorship`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (1,000 works, ~3,000 `:Authorship` nodes):** 2-hop SPARQL property paths (`?auth :contributor/rdfs:label ?name`) execute in <5 ms.
+- **At 10x–100x (100k works, ~400k `:Authorship` nodes = ~2M extra triples):**
+  - Reifying every binary relation (even ones without attributes) multiplies triple count by 4–5x and adds a join hop to every author query.
+  - Importing a full Upper Ontology (e.g., BFO + DOLCE) adds hundreds of abstract classes and deep `rdfs:subClassOf` chains, slowing HermiT classification from milliseconds to minutes.
+- **Trace:** `Naive reification of all links` -> `5x triple blowup` -> `Extra join per SPARQL query` -> `Higher memory & slower graph traversals`.
+- **Fix:** Reify *only* relationships that carry attributes or connect 3+ entities (`:Authorship`), keep simple binary links (`:coauthoredWith`) as direct triples, and align selectively to `Schema.org`/`PROV-O`/`SKOS` instead of importing full BFO.
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use N-ary ODP / Upper Ontology? | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Relationship has role, rank, date, or 3+ participants (`:Authorship`) | **Yes (N-ary ODP)** | Attaching `:authorPosition` or paper-specific `:affiliatedWith` directly to `:Researcher` |
+| Single-triple provenance/confidence score (`confidence 0.92`) | **No (use RDF-star)** | Creating full reified classes for every provenance annotation |
+| Enterprise, search, or GraphRAG KG vocabulary alignment | **Yes (`Schema.org`, `SKOS`, `PROV-O`)** | Importing all of `BFO` or `DOLCE` into a startup KG |
+| Regulated biomedical/defense cross-ontology integration | **Yes (`BFO`) `[Academic/Niche]`** | Inventing ad-hoc philosophical top-level classes from scratch |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why do binary RDF triples break down for `:Authorship`, and how does the Agent-Role ODP fix it?**
+   <details>
+   <summary>Model Answer</summary>
+   An RDF triple has only subject, predicate, and object, so it cannot attach `authorPosition` or paper-specific `withAffiliation` to `oa:alice :authored oa:paperX`. The Agent-Role ODP promotes the contribution into an `:Authorship` node linking `:contributor`, `:forWork`, `:withAffiliation`, and `:authorPosition`.
+   </details>
+2. **Why should `:contributor`, `:forWork`, and `:authorPosition` on `:Authorship` be `owl:FunctionalProperty`?**
+   <details>
+   <summary>Model Answer</summary>
+   Making them functional guarantees each `:Authorship` record refers to at most one `:Researcher`, one `:Work`, and one integer position, preventing one node from accidentally mixing two papers or two authors.
+   </details>
+3. **When do you pick `Schema.org` + `PROV-O` over `BFO` or `DOLCE`?**
+   <details>
+   <summary>Model Answer</summary>
+   Pick `Schema.org`, `SKOS`, and `PROV-O` for 90% of industry KGs because they have low learning curves and direct tool/LLM support. Reserve `BFO`/`DOLCE` for strict scientific or defense interoperability where foundational `Continuant`/`Occurrent` alignment is mandated.
+   </details>
+
+---
+
 ## Next Lesson
 In [Lesson 6.7: SKOS Taxonomies & Concept Schemes](../07-skos-taxonomies-and-concept-schemes/README.md), we build controlled vocabularies and hierarchical topic trees using **SKOS**, and generate `ontologies/openalex-topics-skos.ttl` from our OpenAlex slice in Python!
 

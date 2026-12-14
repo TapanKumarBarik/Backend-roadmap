@@ -170,6 +170,178 @@ def mint_iri(kind: str, raw_id: str) -> URIRef:
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Merge Two Independent RDF Graphs via Shared IRIs**
+>
+> **Input (`g1` and `g2` in Turtle):**
+> ```turtle
+> # Graph 1 (Bibliographic Feed)
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> oa:W1 a schema:ScholarlyArticle ;
+>       schema:name "GraphRAG Survey"@en ;
+>       schema:author oa:A1 .
+>
+> # Graph 2 (ORCID Feed)
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+> oa:W1 schema:name "GraphRAG Survey"@en .
+> oa:A1 a schema:Person ;
+>       schema:name "Ada Lovelace"@en .
+> ```
+>
+> **Task:** Parse both Turtle snippets into `g1` and `g2` in `rdflib`, compute `merged = g1 + g2`, and verify the exact triple count.
+>
+> **Expected Output:**
+> ```text
+> len(g1) = 3, len(g2) = 3, len(g1 + g2) = 5 (duplicate oa:W1 schema:name deduplicated!)
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph
+>
+> g1 = Graph().parse(data=TTL_1, format="turtle")
+> g2 = Graph().parse(data=TTL_2, format="turtle")
+> merged = g1 + g2
+> assert len(merged) == 5
+> ```
+>
+> **Why it works:** An RDF graph is a mathematical **set** of `(Subject, Predicate, Object)` triples, not a list. Because both graphs share the exact IRIs `oa:W1` and `oa:A1`, the identical `schema:name` triple collapses into one and `oa:A1` links seamlessly without join keys.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Replace Fragile Blank Nodes with Deterministic Minted IRIs**
+>
+> **Input (Blank Node Anti-Pattern):**
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+>
+> oa:W1 schema:author [ a schema:Person ; schema:name "Ada Lovelace"@en ] .
+> ```
+>
+> **Task:** Rewrite this Turtle snippet using a deterministic IRI `oa:author/A1` so re-importing from a second feed merges cleanly instead of creating duplicate blank nodes.
+>
+> **Expected Output:**
+> ```text
+> Two separate imports produce 1 oa:author/A1 node (3 triples total), not 2 distinct blank nodes.
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+>
+> oa:W1 schema:author oa:author/A1 .
+> oa:author/A1 a schema:Person ;
+>              schema:name "Ada Lovelace"@en .
+> ```
+>
+> **Why it works:** `[ ... ]` creates an anonymous Blank Node (`_:b0`) scoped only to that parse run. Minting a deterministic IRI (`oa:author/A1`) gives the author a global identity that deduplicates across every future import.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+Spot the three RDF 1.1 syntax and modeling bugs in this Turtle snippet:
+
+```turtle
+@prefix oa: <https://kg.example.org/openalex/> .
+@prefix schema: <https://schema.org/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+"GraphRAG Survey"@en schema:author oa:A1 .
+oa:W1 _:hasYear "2025"^^xsd:integer .
+oa:W1 schema:author [ schema:name "Ada Lovelace"@en ] .
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Literal as Subject:** `"GraphRAG Survey"@en` cannot sit in the Subject position—only IRIs or Blank Nodes are valid Subjects.
+2. **Blank Node as Predicate:** `_:hasYear` is invalid in the Predicate position—Predicates must always be IRIs (`schema:datePublished`).
+3. **Anonymous Blank Node for Core Entity:** `[ schema:name "Ada Lovelace"@en ]` creates a non-mergeable `BNode` for an author; mint `oa:A1` instead.
+
+**Fixed Turtle:**
+```turtle
+@prefix oa: <https://kg.example.org/openalex/> .
+@prefix schema: <https://schema.org/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+oa:W1 schema:name "GraphRAG Survey"@en ;
+      schema:datePublished "2025"^^xsd:integer ;
+      schema:author oa:A1 .
+
+oa:A1 schema:name "Ada Lovelace"@en .
+```
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (**50M triples** across **100 daily incremental imports**), using Blank Nodes (`BNode()`) for `:Authorship` or `:Author` records breaks idempotency and forces expensive **blank-node skolemization** or graph isomorphism checks.
+
+```mermaid
+flowchart LR
+  R1["Import Run 1"] -->|"BNode()"| B1["_:b0 (Ada)"]
+  R2["Import Run 2"] -->|"BNode()"| B2["_:b1 (Ada Duplicate!)"]
+  R1 -->|"Minted IRI"| I1["oa:author/A1"]
+  R2 -->|"Minted IRI"| I1
+  I1 --> SET["Set Union: 1 Node, 0 Duplicates"]
+```
+
+- **1x (1 import, 500k nodes):** Blank nodes look harmless in a single-file demo.
+- **10x (100 re-imports, 50M triples):** Every re-import spawns brand-new `_:bN` IDs; `len(g)` balloons 10x–100x with orphan duplicates because RDF set union cannot equate two differently scoped blank nodes. Switching to deterministic IRIs keeps `len(g)` flat on re-runs.
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Modeling Choice | When to Use | When NOT to Use (Anti-Pattern) |
+| :--- | :--- | :--- |
+| **Minted HTTP(S) IRIs (`oa:work/W1`)** | All core domain entities (`Work`, `Author`, `Topic`, `Authorship`) | Never use local auto-increment IDs or `BNode()` for mergeable entities |
+| **Blank Nodes (`_:b0` / `[ ... ]`)** | Anonymous local structures (e.g., OWL class restrictions, transient lists) | Never use for entities referenced across files or updated in future ETL runs |
+| **Typed Literals (`"2025"^^xsd:integer`)** | Numbers, dates, booleans used in sorting or range `FILTER`s | Never store numbers/dates as untyped strings (`"2025"`) |
+| **Language-Tagged Literals (`"Paper"@en`)** | Human-readable titles, labels, abstracts | Never attach both `@lang` and `^^xsd:string` to the same literal (invalid in RDF 1.1) |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why can a Literal never appear in the Subject or Predicate position of an RDF triple?**
+   <details>
+   <summary>Model Answer</summary>
+   RDF models a graph of named resources (IRIs) and anonymous nodes (Blank Nodes) connected by globally defined relationships (Predicate IRIs). A Literal is a raw value leaf (like `"2025"` or `"Ada"@en`) without independent graph identity, so it can only sit in the Object position.
+   </details>
+
+2. **Why is `g1 + g2` in RDFLib a true set union, and what breaks that property?**
+   <details>
+   <summary>Model Answer</summary>
+   An RDF graph is a mathematical set of `(S, P, O)` triples, so identical triples with the same IRIs and literals automatically deduplicate when combined. Blank Nodes break clean merging across files because `_:b0` in `g1` is treated as a distinct node from `_:b0` in `g2`, creating duplicate subgraphs instead of merging them.
+   </details>
+
+3. **When do you use a typed literal (`^^xsd:integer`) vs. a language-tagged literal (`@en`)?**
+   <details>
+   <summary>Model Answer</summary>
+   Use typed literals (`xsd:integer`, `xsd:decimal`, `xsd:date`, `xsd:boolean`) when machines need to sort, compare, or aggregate values numerically. Use language-tagged literals (`@en`, `@fr`) for human text so multilingual labels can be filtered by language in SPARQL (`LANG(?name) = "en"`).
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

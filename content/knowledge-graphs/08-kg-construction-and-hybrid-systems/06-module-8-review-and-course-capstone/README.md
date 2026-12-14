@@ -241,6 +241,91 @@ What is the cleanest way to support instant rollback of a bad ETL batch in an RD
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: End-to-End Capstone Verification Gate
+> [!exercise]
+> **Goal:** Run a 3-record OpenAlex slice through the complete Module 8 pipeline (Deterministic IRI -> `pyshacl` + `ont_graph` quarantine -> `PROV-O` Named Graph load) and verify idempotency across 2 consecutive runs.
+>
+> **Concrete Input:**
+> - 2 valid works (`W1001`, `W1002`) + 1 invalid work (`W9999`, missing `:title`)
+>
+> **Expected Output:**
+> - Run 1: `oa:graph/batch_1` has 2 valid works, `dead_letter.ttl` has `W9999`, `prov:wasGeneratedBy` is stamped.
+> - Run 2 (retry): Triple count in `oa:graph/batch_1` is **identical** to Run 1 (0 duplicates).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> # Verify idempotency by running the pipeline twice into the same Named Graph:
+> count_run1 = len(cg.get_context(batch_uri))
+> run_pipeline(slice_records, cg, batch_uri)
+> count_run2 = len(cg.get_context(batch_uri))
+> assert count_run1 == count_run2, "Pipeline is not idempotent!"
+> ```
+> **Why it works:** Deterministic IRIs ensure `Graph.add()` is a set-union no-op on retries, while per-record `pyshacl` + `ont_graph` isolates `W9999` without blocking `W1001` and `W1002`.
+>
+> </details>
+
+### Lab 2: Cross-Layer Incident Triage Drill
+> [!exercise]
+> **Goal:** Given a production alert (*"GraphRAG suddenly returns 2x citations for `oa:W1001` and cites an `:Author` as a `:Work`"*), trace which two Module 8 guardrails were bypassed and write the remediation steps.
+>
+> **Concrete Input:**
+> - Symptom 1: Every paper's citation count doubled after a 2:00 AM Airflow retry.
+> - Symptom 2: `oa:W1001 :cites oa:A5001` appeared in `default` graph after a KGE batch.
+>
+> **Expected Output:**
+> 1. Symptom 1 -> `uuid4()`/`BNode()` or missing Neo4j `UNIQUE` constraint (8.1).
+> 2. Symptom 2 -> Raw KGE predictions injected without SHACL `sh:class :Work` gate or `kge_candidates` Named Graph isolation (8.3/8.5).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> - **Immediate rollback:** `DROP GRAPH <oa:graph/kge_batch_...>` (1-second recovery).
+> - **Permanent fix:** Switch to deterministic IRIs + `UNIQUE` constraints (`8.1`), gate KGE outputs with `pyshacl` `sh:class :Work` (`8.3`), and isolate predictions in `oa:graph/kge_candidates` (`8.5`).
+>
+> </details>
+
+### Spot the Bug: The Un-Gated Capstone Pipeline
+> [!exercise]
+> **Find the 2 architectural bugs** in this capstone architecture:
+> ```text
+> OpenAlex JSON -> LLM Extractor (Pydantic only) -> Fuseki Default Graph -> GraphRAG (read-write Cypher)
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (Pydantic-only writes to Default Graph):** LLM predicate drift (`:wrote_paper`) and raw strings (`"NSF"`) bypass Pydantic and pollute the Default Graph with no `DROP GRAPH` rollback. **Fix:** Add a `pyshacl` + `ont_graph` ledger gate with self-correction (`8.4`) and write to `PROV-O`-stamped Named Graphs (`8.5`).
+> 2. **Bug 2 (Read-write GraphRAG endpoint):** Exposes the graph to prompt-injected `DETACH DELETE`. **Fix:** Switch GraphRAG to a read-only endpoint with ontology allowlists, `LIMIT`, and timeouts.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale (10M works, 100M+ triples, concurrent ER + KGE + GraphRAG):
+- **All-pairs ER + unchunked SHACL:** $O(N^2)$ ER hangs for days, and whole-graph `pyshacl` OOMs at >32 GB RAM.
+- **Unbounded GraphRAG + Default Graph locks:** Multi-hop queries without `LIMIT` stall reads while un-isolated batch loads block rollbacks.
+- **End-to-end 10x trace:** Compound blocking ER (~14s for 2M authors) -> 500-record chunked `pyshacl` (~180 ms/chunk) -> `PROV-O` Named Graph + Neo4j `UNWIND` (`UNIQUE` index) -> RotatE + type-filtered ANN (<5 ms) -> GraphRAG top-10 vector + 2-hop read-only Cypher (<40 ms p95).
+
+### When to Use vs. When NOT to Use the Full Hybrid Stack
+| Scenario | Use Full Hybrid Stack (RDF + Neo4j + KGE + GraphRAG)? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Enterprise/scientific KG needing formal validation, lineage, and AI Q&A** | **Yes** | Combines OWL/SHACL/`PROV-O` rigor with Neo4j speed and GraphRAG/KGE intelligence. |
+| **Small single-team app with simple relational tables** | **No (anti-pattern)** | Operating dual stores, SHACL CI, and KGE pipelines for 10k rows is massive over-engineering. |
+| **Read-only static dashboard with no LLM writes or entity merging** | **No** | Skip the LLM self-correction loop and ER pipeline; use a single store with clean ETL. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **How do the "Symbolic Hemisphere" and "Neural/Scale Hemisphere" complement each other in Module 8?**
+   <details><summary>Model Answer</summary>The Symbolic Hemisphere (OWL 2, SHACL, SPARQL, `PROV-O`) enforces hard data contracts, provenance, and exact logic, while the Neural/Scale Hemisphere (Neo4j, KGEs, GraphRAG) delivers fast traversals, latent link discovery, and natural-language interfaces.</details>
+2. **Walk through what happens when a single malformed record enters the capstone ETL pipeline.**
+   <details><summary>Model Answer</summary>Per-record/chunk `pyshacl` validation with `ont_graph` catches the violation, logs the `SH.ValidationResult`, routes the record to `dead_letter.ttl`, and lets all valid records load cleanly into the `PROV-O`-stamped Named Graph and Neo4j.</details>
+3. **Why must Entity Resolution happen *before* KGE training and GraphRAG serving?**
+   <details><summary>Model Answer</summary>Duplicate nodes fragment citation counts, split co-authorship paths for GraphRAG, and dilute structural neighborhoods for KGE embeddings—canonicalizing first ensures every metric and vector reflects the true entity.</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

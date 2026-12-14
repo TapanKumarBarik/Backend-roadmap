@@ -198,6 +198,161 @@ assert len(g_dates) == 1
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Fix a Broken JSON-LD `@context` So Links Parse as `URIRef`s**
+>
+> **Input JSON-LD:**
+> ```json
+> {
+>   "@context": {
+>     "schema": "https://schema.org/",
+>     "name": "schema:name",
+>     "author": "schema:author"
+>   },
+>   "@id": "https://kg.example.org/openalex/W1",
+>   "@type": "schema:ScholarlyArticle",
+>   "name": "GraphRAG Survey",
+>   "author": "https://kg.example.org/openalex/A1"
+> }
+> ```
+>
+> **Task:** Parse this JSON-LD in `rdflib`, observe that the object of `schema:author` is a `Literal` instead of a `URIRef`, then fix `@context` so it parses as a `URIRef` graph edge.
+>
+> **Expected Output:**
+> ```text
+> Before: isinstance(obj, Literal) == True
+> After:  isinstance(obj, URIRef) == True
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> Update `"author"` in `@context` to:
+> ```json
+> "author": {"@id": "schema:author", "@type": "@id"}
+> ```
+>
+> **Why it works:** Without `"@type": "@id"`, JSON-LD treats any JSON string value as a plain `xsd:string` Literal. Adding `"@type": "@id"` instructs the JSON-LD processor to coerce the string into an IRI (`URIRef`), enabling graph joins to `oa:A1`.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Stream-Deduplicate N-Triples Using Line-Oriented Processing**
+>
+> **Input (Turtle with `;` and `,` shortcuts):**
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix schema: <https://schema.org/> .
+>
+> oa:W1 schema:keywords "AI", "KG" ;
+>       schema:author oa:A1 .
+> ```
+>
+> **Task:** Serialize this graph to N-Triples (`format="nt"`), split by newline, and verify that every non-empty line is a standalone `<S> <P> <O> .` statement that can be parsed independently.
+>
+> **Expected Output:**
+> ```text
+> 3 self-contained N-Triples lines; parsing line 0 alone yields Graph of length 1.
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph
+>
+> g = Graph().parse(data=TTL, format="turtle")
+> lines = [ln for ln in g.serialize(format="nt").splitlines() if ln.strip()]
+> assert len(lines) == 3
+> g_single = Graph().parse(data=lines[0], format="nt")
+> assert len(g_single) == 1
+> ```
+>
+> **Why it works:** N-Triples expands all `@prefix` aliases and `;`/`,` shortcuts into full `<IRI>` statements on every line. Because there is zero cross-line state, any line or chunk of lines is valid RDF on its own.
+>
+> </details>
+
+---
+
+### Spot the Bug Challenge
+
+Find the two bugs in this Turtle + Spark ETL pipeline:
+
+```python
+# 1. Turtle file with invalid ; / , punctuation
+TTL = """
+@prefix oa: <https://kg.example.org/openalex/> .
+@prefix schema: <https://schema.org/> .
+oa:W1 schema:keywords "AI" ; "KG" .
+"""
+
+# 2. Parallel Spark ingestion splitting a 40 GB .ttl file by 64 MB byte chunks
+rdd = spark.sparkContext.textFile("s3://bucket/openalex_250m.ttl")
+rdd.mapPartitions(lambda lines: Graph().parse(data="\n".join(lines), format="turtle"))
+```
+
+<details>
+<summary>Show Bug Analysis & Fix</summary>
+
+1. **Turtle `;` vs `,` Bug:** `schema:keywords "AI" ; "KG" .` uses `;` (which expects a *new predicate* for the same subject), causing a syntax error on `"KG"`. Use `,` to repeat the *same subject and predicate*: `schema:keywords "AI", "KG" .`.
+2. **Byte-Splitting Turtle in Spark:** Splitting a `.ttl` file across partitions strips `@prefix` headers from partitions 1..N and cuts multi-line `;` blocks in half. Export to **N-Triples** (`.nt`) or **N-Quads** (`.nq`) before `textFile(...)` partitioning.
+
+</details>
+
+---
+
+### What Breaks at 10x Scale? & Trace
+
+At **10x scale** (**250M triples**, **40 GB**), parsing a single monolithic Turtle or JSON-LD file requires buffering prefix tables, `@context` resolution, or subject blocks in memory—hitting OOM or single-core bottlenecks.
+
+```mermaid
+flowchart LR
+  SRC["250M Triples"] -->|"Export as .ttl (40 GB)"| SP1["Spark Byte-Split -> Missing @prefix & Broken ';' Blocks (CRASH)"]
+  SRC -->|"Export as .nt (Streaming)"| SP2["Spark Line-Split (10,000 chunks) -> Lock-Free Parallel Parse (11 min)"]
+```
+
+- **1x (1M triples, ~150 MB `.ttl`):** Single-process `rdflib` parses in a few seconds.
+- **10x (250M triples, ~40 GB `.nt`):** Streaming **N-Triples** + `sort -u` or parallel Spark partitions scales linearly across workers with constant per-worker RAM.
+
+---
+
+### When to Use vs. When NOT to Use
+
+| Format | When to Use | When NOT to Use (Anti-Pattern) |
+| :--- | :--- | :--- |
+| **Turtle (`.ttl`)** | Ontologies, schemas, Git diffs, human authoring | Never byte-split `.ttl` across parallel Spark/Hadoop workers |
+| **N-Triples (`.nt`)** | Multi-million-line ETL, `grep`, `sort -u`, Spark | Don't hand-edit `.nt` in Git (noisy full IRIs) |
+| **JSON-LD (`.jsonld`)** | REST APIs, `schema.org` SEO, JS/Python apps | Never omit `"@type": "@id"` for link properties in `@context` |
+| **RDF/XML (`.rdf`)** | Legacy enterprise XML integration only | Don't choose RDF/XML for new APIs or LLM pipelines |
+
+---
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why is N-Triples safe for Spark byte-splitting and `sort -u` while Turtle is not?**
+   <details>
+   <summary>Model Answer</summary>
+   Turtle relies on file-header `@prefix` declarations and multi-line `;`/`,` continuations, so splitting a `.ttl` file mid-stream breaks syntax and loses prefixes. N-Triples writes one self-contained `<S> <P> <O> .` triple per line with full IRIs, making every line independently parseable and deduplicable.
+   </details>
+
+2. **What happens in JSON-LD if you forget `"@type": "@id"` on a relationship property in `@context`?**
+   <details>
+   <summary>Model Answer</summary>
+   The JSON string value (e.g., `"https://kg.example.org/openalex/A1"`) is parsed as a plain `xsd:string` Literal instead of a `URIRef` node link, silently breaking graph traversals and entity joins.
+   </details>
+
+3. **In Turtle, what is the exact difference between `.` , `;`, and `,`?**
+   <details>
+   <summary>Model Answer</summary>
+   `.` ends the entire triple statement; `;` keeps the same Subject and starts a new Predicate + Object; and `,` keeps both the same Subject and Predicate and lists another Object.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

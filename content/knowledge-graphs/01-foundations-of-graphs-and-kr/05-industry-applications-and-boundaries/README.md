@@ -225,6 +225,128 @@ Design a 2-tier architecture for a hospital app that stores patient vitals in Po
 
 ---
 
+## Practice Labs & Active Recall
+
+### Polyglot Persistence Architecture
+
+```mermaid
+flowchart LR
+  APP["Backend API / GraphRAG"] -->|"ACID Orders & Ledgers"| PG["PostgreSQL"]
+  APP -->|"1-Second Telemetry"| TS["TimescaleDB / ClickHouse"]
+  APP -->|"2–6 Hop Entity Subgraph"| KG["Neo4j / RDF KG"]
+  PG -.->|"Sync Core Entities"| KG
+```
+
+*Caption: Polyglot persistence keeps ACID transactions in PostgreSQL and high-volume telemetry in TimescaleDB while syncing only connected entity subgraphs into the Knowledge Graph.*
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Score & Route Workloads with `evaluate_kg_fit()`
+> **Goal:** Run `evaluate_kg_fit()` on two new borderline workloads—(1) an **Enterprise Data Catalog** and (2) an **Append-Only Clickstream Log**—and verify how the score changes when `multi_hop` flips.
+>
+> **Input:**
+> - Workload A: `multi_hop=True, multiple_silos=True, needs_taxonomy_or_rules=True, purely_timeseries=False`
+> - Workload B: `multi_hop=False, multiple_silos=False, needs_taxonomy_or_rules=False, purely_timeseries=True`
+>
+> **Expected Output:**
+> ```text
+> Enterprise Data Catalog -> Strong KG fit (score=3/3): proceed with Property Graph (Neo4j).
+> Clickstream Event Log   -> Skip KG: use a time-series or columnar SQL database (e.g., TimescaleDB).
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Add both `WorkloadProfile` entries to `src/m1_kg_fit_check.py` and run `python src/m1_kg_fit_check.py`.
+> 2. **Why it works:** The data catalog connects tables, pipelines, dashboards, and owners across silos (3/3), whereas clickstream logs are flat append-only events where `purely_timeseries=True` short-circuits immediately to TimescaleDB/ClickHouse.
+>
+> </details>
+
+> [!exercise] Lab 2: Design a Polyglot Split for an IoT Fleet + Maintenance KG
+> **Goal:** Separate a logistics system's data into **TimescaleDB** (telemetry) vs. **Knowledge Graph** (connected entities) so dashboard queries stay `<50 ms` while root-cause blast-radius queries work.
+>
+> **Input:** Entities/events: `Truck`, `Route`, `Warehouse`, `Part`, `Supplier`, `1Hz_GPS_Ping`, `1Hz_Temp_Reading`.
+>
+> **Expected Output:**
+> - **TimescaleDB / ClickHouse:** `1Hz_GPS_Ping`, `1Hz_Temp_Reading` (keyed by `truck_id, ts`).
+> - **Knowledge Graph:** `Truck`, `Route`, `Warehouse`, `Part`, `Supplier` + threshold-alert summary nodes (`AlertEvent`).
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Keep raw 1 Hz readings out of the KG—store them in hypertables/columnar partitions.
+> 2. Emit only anomalous `AlertEvent` summaries into the KG linked to `(Truck)-[:HAS_PART]->(Part)-[:SUPPLIED_BY]->(Supplier)`.
+> 3. **Why it works:** You get 40 ms time-series aggregations in TimescaleDB *and* 10 ms multi-hop supplier-defect blast-radius queries in the KG without 4.2-billion-triple bloat.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose the architectural/logic bug in this workload router:
+
+```python
+def route_workload(multi_hop: bool, multiple_silos: bool, purely_timeseries: bool, needs_owl: bool) -> str:
+    if needs_owl:
+        return "RDF / OWL / SHACL"
+    if multi_hop or multiple_silos:
+        return "Neo4j Property Graph"
+    if purely_timeseries:
+        return "TimescaleDB"
+    return "PostgreSQL"
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug 1 (`purely_timeseries` checked too late):** If a telemetry system pulls data from 2 IoT gateways (`multiple_silos=True, purely_timeseries=True, multi_hop=False`), `if multi_hop or multiple_silos:` triggers *first* and routes 1-second sensor ticks into Neo4j!
+2. **Bug 2 (Low threshold):** `multiple_silos=True` alone without `multi_hop` or taxonomy rules often just needs a warehouse/ETL join in PostgreSQL/DuckDB, not a full graph database.
+3. **Fix:** Check `if purely_timeseries and not multi_hop:` *first*, and require `score >= 2` (out of `multi_hop`, `multiple_silos`, `needs_taxonomy_or_rules`) before recommending a KG.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose you ignore the telemetry boundary and store **1-second IoT sensor readings** as RDF triples or Neo4j nodes, scaling **10x** from **100 trucks** to **1,000 trucks** over 90 days:
+
+- 1,000 trucks × 86,400 sec/day × 90 days = **7.77 billion readings**.
+- At ~5 triples per reading = **38.8 billion triples** (instead of ~4B).
+- **What breaks:** Triple-store/Neo4j index memory overflows, ingestion falls behind real-time, and a simple `"6-hour average temperature for Truck 42"` query scans millions of timestamp edges—degrading from **40 ms** in TimescaleDB to **minutes/timeouts** and **12x+ storage cost**.
+- **Trace:** `1,000 Trucks × 1 Hz Telemetry in KG -> 38.8B Triples -> Index/Page-Cache Exhaustion -> 12x Storage Cost & Minute-Long Dashboards`.
+
+### When to Use vs. When NOT to Use a Knowledge Graph
+
+| Workload | Use a Knowledge Graph? | Better Alternative / Anti-Pattern |
+| :--- | :--- | :--- |
+| 2–6+ hop fraud rings, citation paths, supply-chain blast radius | **Yes** (Neo4j LPG or RDF) | **Anti-pattern:** 6-hop `WITH RECURSIVE` SQL joins |
+| Cross-silo entity resolution + formal clinical/regulatory rules | **Yes** (RDF/OWL/SHACL) | **Anti-pattern:** 500-class speculative ontology before data |
+| 1-second IoT telemetry, clickstream logs, CPU metrics | **No** | Use **TimescaleDB** or **ClickHouse** |
+| ACID payment ledgers, invoices, 0–1 hop CRUD | **No** | Use **PostgreSQL** (keep polyglot boundary) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What are the three signals that justify building a Knowledge Graph?**
+   <details>
+   <summary>Model Answer</summary>
+
+   (1) **Multi-hop query depth** ($\ge 2$ hops like fraud rings, blast radius, or citation paths), (2) **cross-silo integration** requiring entity resolution across 3+ messy sources, and (3) **explicit semantics/provenance** (taxonomies, inheritance, or grounded GraphRAG citations).
+   </details>
+
+2. **Why did storing 1-second IoT sensor ticks in RDF fail in the cold-chain case study?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Every 1-second reading created multiple triples, ballooning to billions of triples (12x storage) and turning a 40 ms TimescaleDB time-window aggregation into an 18-second graph scan.
+   </details>
+
+3. **What is polyglot persistence, and how do you pitch it to a stakeholder who wants to put everything in Neo4j?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Polyglot persistence matches each workload to its best engine: keep ACID orders/ledgers in PostgreSQL and raw metrics in TimescaleDB, and sync only the connected entity-relationship subgraph into Neo4j/RDF for multi-hop reasoning and GraphRAG.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

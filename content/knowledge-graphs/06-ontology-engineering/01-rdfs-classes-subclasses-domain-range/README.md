@@ -222,6 +222,160 @@ Given `:fundedLeadAuthored rdfs:subPropertyOf :authored`, `:authored rdfs:domain
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Multi-Hop RDFS Closure (`subPropertyOf` → `domain`/`range` → `subClassOf`)**
+>
+> Given this input Turtle graph:
+> ```turtle
+> @prefix onto: <https://kg.example.org/openalex/ontology#> .
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+>
+> onto:JournalArticle rdfs:subClassOf onto:Work .
+> onto:Author rdfs:subClassOf onto:Agent .
+> onto:leadAuthored rdfs:subPropertyOf onto:authored .
+> onto:authored rdfs:domain onto:Author ; rdfs:range onto:Work .
+>
+> oa:ada onto:leadAuthored oa:W1 .
+> oa:W1 a onto:JournalArticle .
+> ```
+> List all new `rdf:type` and `onto:authored` triples inferred after running fixed-point RDFS closure.
+>
+> **Expected Output (Inferred Triples):**
+> ```turtle
+> oa:ada onto:authored oa:W1 .
+> oa:ada a onto:Author, onto:Agent .
+> oa:W1 a onto:Work .
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> **Pass 1:**
+> - Rule `rdfs7` (`subPropertyOf`): `oa:ada onto:leadAuthored oa:W1` entails `oa:ada onto:authored oa:W1`.
+> - Rule `rdfs9` (`subClassOf`): `oa:W1 a onto:JournalArticle` entails `oa:W1 a onto:Work`.
+>
+> **Pass 2:**
+> - Rule `rdfs2` (`domain`): `oa:ada onto:authored oa:W1` entails `oa:ada a onto:Author`.
+>
+> **Pass 3:**
+> - Rule `rdfs9` (`subClassOf`): `oa:ada a onto:Author` entails `oa:ada a onto:Agent`.
+>
+> **Why it works:** RDFS rules chain across passes—a single pass would miss `oa:ada a onto:Agent` because `oa:ada a onto:Author` wasn't known until Pass 2.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Safe Shared Predicate Modeling Without Domain Pollution**
+>
+> You want both `onto:Author` and `onto:Work` to carry `onto:displayLabel` without forcing every entity into `onto:Author ∩ onto:Work`. Write the corrected Turtle TBox + instance triples.
+>
+> **Expected Output (Consistent Types):**
+> ```text
+> oa:ada a onto:Author (NOT onto:Work)
+> oa:W1  a onto:Work   (NOT onto:Author)
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```turtle
+> @prefix onto: <https://kg.example.org/openalex/ontology#> .
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+> @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+>
+> onto:displayLabel a rdf:Property ;
+>     rdfs:range rdfs:Literal .
+>
+> oa:ada a onto:Author ; onto:displayLabel "Ada Lovelace" .
+> oa:W1  a onto:Work   ; onto:displayLabel "GraphRAG Survey" .
+> ```
+>
+> **Why it works:** Leaving `rdfs:domain` off shared properties like `onto:displayLabel` (or using `rdfs:label` / `dcterms:title`) avoids intersecting `onto:Author` and `onto:Work`. Use SHACL shapes when you need write-time validation.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+A team added `rdfs:domain` rules hoping to restrict `onto:name` to Authors OR Institutions, and to reject string years on `onto:pubYear`. Instead, every query for `?x a onto:Author` returned Universities, and `"twenty-twenty-five"` was accepted silently:
+
+```turtle
+onto:name rdfs:domain onto:Author .
+onto:name rdfs:domain onto:Institution .
+onto:pubYear rdfs:range xsd:integer .
+
+oa:MIT onto:name "MIT" .
+oa:W1 onto:pubYear "twenty-twenty-five" .
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```turtle
+# 1. Remove multiple rdfs:domain declarations from shared predicates
+onto:name a rdf:Property ; rdfs:range rdfs:Literal .
+
+# 2. Validate datatypes and allowed classes at ingestion with SHACL (Module 7),
+#    rather than expecting RDFS to reject bad triples.
+```
+
+**Root cause (2 bugs):**
+1. Multiple `rdfs:domain` statements mean **intersection (`AND`)**, not `OR`—so `oa:MIT` was inferred as *both* `onto:Institution` and `onto:Author`.
+2. `rdfs:range xsd:integer` is an inference hint, not a closed-world datatype validator; RDFS never rejects `"twenty-twenty-five"`.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale (5M+ triples), attaching a single accidental `rdfs:domain` to a high-frequency predicate like `dcterms:title` or `onto:name` causes **graph-wide type pollution** during materialization—turning 100k `Author` queries into 5M-row scans.
+
+```mermaid
+flowchart TD
+  D["onto:name rdfs:domain onto:Author, onto:Work"] -->|"1M works + 500k authors"| INF["RDFS Closure Materializes<br/>1.5M triples of (?x a onto:Author)"]
+  INF --> POLL["Every Work Pollutes Author Queries"]
+```
+
+**Execution Trace:**
+1. ETL ingests 1M works with `onto:name`.
+2. Reasoner applies `rdfs2` (`domain`) to every `onto:name` triple.
+3. 1M new `(?work, rdf:type, onto:Author)` triples are materialized, corrupting author analytics and inflating index size.
+4. **Fix:** Keep shared predicates domain-free and enforce type/datatype constraints with SHACL.
+
+### When to Use vs. When NOT to Use
+
+| RDFS Feature | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`rdfs:subClassOf`** | Clean, transitive `is-a` class taxonomies | Modeling part-whole (`hasPart`) relationships | Confusing `rdfs:subClassOf` with `rdf:type` |
+| **`rdfs:subPropertyOf`** | Rolling up specialized edges (`leadAuthored` → `authored`) | Unrelated predicates with different semantics | Single-pass materialization that misses multi-hop chains |
+| **`rdfs:domain` / `range`** | Inferring missing types on dedicated domain predicates | Write-time validation or `OR` union typing | Multiple `rdfs:domain` triples expecting `OR`, or polluting `schema:name` |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why is RDFS described as a "detective" rather than a "club bouncer"?**
+   <details>
+   <summary>Model Answer</summary>
+   A bouncer (like SQL `CHECK` or SHACL) rejects invalid data at write time. RDFS is a detective: when it sees `oa:ada onto:authored oa:W1` and `onto:authored rdfs:domain onto:Author`, it *infers* `oa:ada a onto:Author` instead of rejecting the triple.
+   </details>
+
+2. **Why do two `rdfs:domain` triples on the same property mean `AND` instead of `OR`?**
+   <details>
+   <summary>Model Answer</summary>
+   Each `rdfs:domain` axiom asserts a subset rule ($\text{Subjects}(p) \subseteq C_1$ and $\text{Subjects}(p) \subseteq C_2$). Because both axioms hold simultaneously, any subject using $p$ must belong to their intersection $C_1 \cap C_2$.
+   </details>
+
+3. **Why does RDFS closure require a fixed-point (`while changed`) loop?**
+   <details>
+   <summary>Model Answer</summary>
+   Inference rules chain together: `rdfs:subPropertyOf` can produce a new predicate triple, which triggers `rdfs:domain`, which produces an `rdf:type` triple, which then triggers `rdfs:subClassOf`. A single pass misses downstream deductions.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

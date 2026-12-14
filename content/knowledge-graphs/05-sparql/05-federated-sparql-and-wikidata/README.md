@@ -231,6 +231,181 @@ cache.serialize(destination="data/wikidata_cache.ttl", format="turtle")
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise]
+> **Lab 1: Bounded `VALUES` + `SERVICE SILENT` Federation**
+>
+> Given this local Turtle graph:
+> ```turtle
+> @prefix oa: <https://kg.example.org/openalex/> .
+> @prefix owl: <http://www.w3.org/2002/07/owl#> .
+> @prefix schema: <https://schema.org/> .
+>
+> oa:I1 schema:name "MIT"@en ; owl:sameAs <http://www.wikidata.org/entity/Q49108> .
+> oa:I2 schema:name "Oxford"@en ; owl:sameAs <http://www.wikidata.org/entity/Q34433> .
+> ```
+> Write a federated SPARQL query that binds at most 2 local institutions first, then queries `https://query.wikidata.org/sparql` with `SERVICE SILENT` to fetch each institution's optional inception date (`wdt:P571`).
+>
+> **Expected Output (when Wikidata is reachable):**
+> ```text
+> oa:I1 | "MIT"@en | "1861-04-10T00:00:00Z"^^xsd:dateTime
+> oa:I2 | "Oxford"@en | "1096-01-01T00:00:00Z"^^xsd:dateTime
+> ```
+> *(If Wikidata times out, `SERVICE SILENT` still returns `oa:I1` and `oa:I2` with `?founded` unbound.)*
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX owl: <http://www.w3.org/2002/07/owl#>
+> PREFIX schema: <https://schema.org/>
+> PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+>
+> SELECT ?inst ?name ?founded
+> WHERE {
+>   {
+>     SELECT ?inst ?name ?wd
+>     WHERE {
+>       ?inst schema:name ?name ;
+>             owl:sameAs ?wd .
+>     }
+>     LIMIT 2
+>   }
+>   SERVICE SILENT <https://query.wikidata.org/sparql> {
+>     OPTIONAL { ?wd wdt:P571 ?founded . }
+>   }
+> }
+> ```
+>
+> **Why it works:** The inner `SELECT ... LIMIT 2` binds `?wd` locally before `SERVICE` executes, and `SERVICE SILENT` acts as a circuit breaker so local rows still return if Wikidata is unreachable.
+>
+> </details>
+
+> [!exercise]
+> **Lab 2: Polite Wikidata Batch Lookup with `VALUES`**
+>
+> Write a direct Wikidata SPARQL query using `VALUES` for `wd:Q49108` (MIT) and `wd:Q34433` (Oxford) that returns their English `rdfs:label` and ROR ID (`wdt:P6782`, optional).
+>
+> **Expected Output:**
+> ```text
+> Q49108 | Massachusetts Institute of Technology | 042nb2s44
+> Q34433 | University of Oxford | 052gg0110
+> ```
+>
+> <details>
+> <summary>Solution &amp; Why It Works</summary>
+>
+> ```sparql
+> PREFIX wd: <http://www.wikidata.org/entity/>
+> PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+>
+> SELECT ?inst ?label ?ror
+> WHERE {
+>   VALUES ?inst { wd:Q49108 wd:Q34433 }
+>   ?inst rdfs:label ?label .
+>   FILTER(LANG(?label) = "en")
+>   OPTIONAL { ?inst wdt:P6782 ?ror . }
+> }
+> ```
+>
+> **Why it works:** `VALUES` restricts Wikidata's query planner to just two exact entity IRIs instead of scanning all items with `rdfs:label`, keeping execution under 50 ms.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+A production service ran this federated query to enrich local institutions, but it triggered `HTTP 429/504` from Wikidata and crashed the entire endpoint whenever Wikidata hiccuped:
+
+```sparql
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+
+SELECT ?localInst ?country
+WHERE {
+  SERVICE <https://query.wikidata.org/sparql> {
+    ?wdEntity wdt:P17 ?country .
+  }
+  ?localInst owl:sameAs ?wdEntity .
+}
+```
+
+<details>
+<summary>Fix &amp; Root Cause</summary>
+
+```sparql
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+
+SELECT ?localInst ?country
+WHERE {
+  {
+    SELECT ?localInst ?wdEntity
+    WHERE { ?localInst owl:sameAs ?wdEntity . }
+    LIMIT 20
+  }
+  SERVICE SILENT <https://query.wikidata.org/sparql> {
+    ?wdEntity wdt:P17 ?country .
+  }
+}
+```
+
+**Root cause (2 bugs):**
+1. `SERVICE` ran *before* `?wdEntity` was bound locally, asking Wikidata to stream every entity with a country (`wdt:P17`) on Earth.
+2. Omitting `SILENT` meant any remote `429`/`504` error aborted the entire local query.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+At 10x scale (10,000+ institutions), issuing live `SERVICE` queries per user request—or passing 10,000 IRIs in a single `SERVICE` call—hits **HTTP URL length limits, Wikidata's 60-second query timeout, and `429 Too Many Requests` rate limits**.
+
+```mermaid
+flowchart LR
+  REQ["10k Local Institutions"] -->|"Unbatched SERVICE"| WD["Wikidata Endpoint<br/>(60s timeout / HTTP 429)"]
+  WD -->|"504 Crash"| FAIL["Local Query Fails"]
+  REQ -->|"Offline Batch + User-Agent"| CACHE["data/wikidata_cache.ttl<br/>(Local Named Graph)"]
+  CACHE -->|"0ms Local Join"| OK["100% Resilient Query"]
+```
+
+**Execution Trace:**
+1. User traffic triggers 50 concurrent queries, each sending `SERVICE` with unbound or large `VALUES` lists.
+2. Wikidata throttles the IP (`HTTP 429`) or drops connections (`504`).
+3. **Fix:** Batch-enrich into a local Turtle cache (`data/wikidata_cache.ttl` or Named Graph) on a schedule with a descriptive `User-Agent`, and join locally in production.
+
+### When to Use vs. When NOT to Use
+
+| Pattern | When to Use | When NOT to Use | Anti-Pattern |
+| :--- | :--- | :--- | :--- |
+| **`SERVICE SILENT`** | Low-volume, bounded (`LIMIT 10–50`) live enrichments | High-QPS user-facing endpoints | Calling `SERVICE` without `SILENT` or before binding local IRIs |
+| **`VALUES` + Batch HTTP** | Periodic enrichment jobs (`httpx` + `User-Agent`) | Unbounded full-table dumps | Omitting `User-Agent` (triggers HTTP 403/429 on Wikidata) |
+| **Local `.ttl` Cache / Named Graph** | Production GraphRAG & offline-reproducible CI | Real-time second-by-second stock/weather data | Relying on live public endpoints during CI tests |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why must you bind `?wdEntity` locally before entering a `SERVICE` block?**
+   <details>
+   <summary>Model Answer</summary>
+   If `?wdEntity` is unbound when `SERVICE` is evaluated, the remote endpoint has to evaluate the remote pattern globally and stream potentially millions of bindings back over HTTP, causing timeouts and rate-limit bans.
+   </details>
+
+2. **What does `SERVICE SILENT` do, and why is it essential in production?**
+   <details>
+   <summary>Model Answer</summary>
+   `SERVICE SILENT` acts as a circuit breaker: if the remote SPARQL endpoint returns an HTTP error or times out, the `SERVICE` block yields an empty/unbound solution instead of crashing the entire local query.
+   </details>
+
+3. **Why should production systems cache Wikidata enrichments locally instead of federating on every request?**
+   <details>
+   <summary>Model Answer</summary>
+   Public endpoints enforce strict rate limits and 60s timeouts. Caching enriched triples in a local `.ttl` file or Named Graph gives sub-millisecond local joins, zero external downtime exposure, and deterministic offline tests.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

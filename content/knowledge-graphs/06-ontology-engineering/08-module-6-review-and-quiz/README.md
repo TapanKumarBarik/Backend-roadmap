@@ -279,6 +279,130 @@ Verify that you have both schema artifacts ready for **Module 7 (Reasoning, Infe
 ## Summary
 - You now know how to design, formalize, and audit an OWL 2 ontology (`ontologies/openalex-ontology.ttl`) and a SKOS taxonomy (`ontologies/openalex-topics-skos.ttl`) backed by Competency Questions and Ontology Design Patterns.
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Choose the Construct & Write the Turtle
+> [!exercise]
+> **Goal:** Apply the Ontology Modeling Decision Flow (Section 2) to model these three requirements in one coherent Turtle snippet:
+> 1. A `:ReviewArticle` is a `:Work` (disjoint from `:Agent`).
+> 2. A `:HighImpactWork` is any `:Work` with `:citationCount` $\ge 100$ (or for OWL 2 RL, any `:Work` with `:hasEditorialReview some :Review`).
+> 3. `"Knowledge Representation"` (`KR`) is a research topic under `"Artificial Intelligence"`.
+>
+> **Expected Output:** Valid Turtle separating OWL TBox (`:ReviewArticle`, `:HighImpactWork`) from SKOS (`skos:Concept`).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```turtle
+> @prefix onto: <https://example.org/openalex/onto#> .
+> @prefix oa:   <https://openalex.org/> .
+> @prefix owl:  <http://www.w3.org/2002/07/owl#> .
+> @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+> @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+>
+> # 1. Structural subclass (OWL TBox)
+> onto:ReviewArticle a owl:Class ; rdfs:subClassOf onto:Work .
+>
+> # 2. Defined class for auto-classification (OWL TBox)
+> onto:HighImpactWork a owl:Class ;
+>     owl:equivalentClass [
+>         a owl:Class ;
+>         owl:intersectionOf (
+>             onto:Work
+>             [ a owl:Restriction ; owl:onProperty onto:hasEditorialReview ; owl:someValuesFrom onto:Review ]
+>         )
+>     ] .
+>
+> # 3. Evolving topic tag (SKOS ABox)
+> oa:T_KR a skos:Concept ;
+>     skos:inScheme oa:OpenAlexTopicScheme ;
+>     skos:broader oa:T_AI ;
+>     skos:prefLabel "Knowledge Representation"@en ;
+>     skos:altLabel "KR"@en .
+> ```
+>
+> **Why it works:** Structural types use `rdfs:subClassOf`, auto-classified types use `owl:equivalentClass`, and subject tags use `skos:Concept`.
+>
+> </details>
+
+### Guided Lab 2: Extend `verify_module_6()` with a Defined-Class Check
+> [!exercise]
+> **Goal:** Add a check to `verify_module_6()` ensuring `:FundedWork` is not merely a `rdfs:subClassOf` restriction, but actually carries `owl:equivalentClass`.
+>
+> **Input:** `onto` graph from `ontologies/openalex-ontology.ttl`.
+>
+> **Expected Output:** Passes when `owl:equivalentClass` is present on `onto:FundedWork`; raises `AssertionError` if only `rdfs:subClassOf` is used.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Namespace, OWL
+>
+> ONTO = Namespace("https://example.org/openalex/onto#")
+> assert (ONTO.FundedWork, OWL.equivalentClass, None) in onto, (
+>     "FundedWork must use owl:equivalentClass (iff) for automatic classification"
+> )
+> ```
+>
+> **Why it works:** `rdfs:subClassOf` alone only states a necessary condition; checking `OWL.equivalentClass` guarantees the reasoner can infer `:FundedWork` from `:fundedBy`.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** `verify_module_6()` fails with `AssertionError: Duplicate skos:prefLabel language on https://openalex.org/T_ML: ['en', 'en']`, AND HermiT reports `:Agent` and `:Work` can overlap on `oa:x` when `:createdBy` is used:
+> ```turtle
+> onto:createdBy rdfs:domain onto:Work ; rdfs:domain onto:Agent .
+> oa:T_ML a skos:Concept ; skos:prefLabel "Machine Learning"@en, "ML"@en .
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Domain intersection bug:** Multiple `rdfs:domain` triples mean `AND` (`:Work` AND `:Agent`), causing a disjointness clash. Replace with a single `rdfs:domain [ owl:unionOf ( onto:Work onto:Agent ) ]` or omit `rdfs:domain`.
+> 2. **SKOS `prefLabel` bug:** Move `"ML"@en` to `skos:altLabel "ML"@en` so `oa:T_ML` has only one `skos:prefLabel` per language tag.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (~15 OWL classes, ~50 SKOS concepts):** `verify_module_6()` and HermiT finish in <200 ms.
+- **At 10x–100x (50,000 SKOS concepts + 500k ABox triples):**
+  - If someone accidentally merges `openalex-topics-skos.ttl` (50k concepts) as `owl:Class`es into `openalex-ontology.ttl`, HermiT TBox classification blows up exponentially.
+  - Loading 500k ABox triples into `rdflib.Graph()` in memory for `verify_module_6()` consumes >1 GB RAM and several seconds just to parse Turtle.
+- **Trace:** `Mix ABox/SKOS into TBox` -> `HermiT classifies 50k classes` -> `CI timeout / OOM`.
+- **Fix:** Keep `verify_module_6()` scoped strictly to the TBox (`openalex-ontology.ttl`) and SKOS (`openalex-topics-skos.ttl`), separate from ABox instance dumps (`data/*.ttl`), and choose **OWL 2 EL/RL** profiles when scaling beyond a few hundred classes.
+
+### When to Use vs. When NOT to Use
+
+| Modeling Choice | Use When... | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| **`owl:equivalentClass`** | You want HermiT/RL to auto-classify instances (`:FundedWork`) | Using `rdfs:subClassOf` and wondering why instances aren't classified |
+| **N-ary ODP (`:Authorship`)** | A link carries role, position, date, or 3+ entities | Attaching paper-specific attributes directly to `:Researcher` |
+| **`skos:Concept`** | Evolving taxonomies, tags, and synonyms (`prefLabel`/`altLabel`) | Modeling 4,500+ topics as `owl:Class` subclasses |
+| **RDFS/OWL alone** | Inferring types, inverses, and checking TBox consistency | Expecting OWL to reject missing `:title` fields (use SHACL in Module 7) |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **How do you decide in 10 seconds whether a new concept is `owl:Class`, an N-ary ODP, or `skos:Concept`?**
+   <details>
+   <summary>Model Answer</summary>
+   Subject tags or evolving taxonomy terms go in `skos:Concept`; relationships carrying role, rank, or time attributes go in an N-ary ODP (`:Authorship`); structural entity types go in `owl:Class` (with `owl:equivalentClass` if auto-classified, or `rdfs:subClassOf` + `owl:AllDisjointClasses`).
+   </details>
+2. **Why did `:FundedWork` fail to classify `oa:W1001` when written with `rdfs:subClassOf` instead of `owl:equivalentClass`?**
+   <details>
+   <summary>Model Answer</summary>
+   `rdfs:subClassOf` only states a one-way necessary condition (`FundedWork => Work and fundedBy some Grant`). `owl:equivalentClass` states necessary and sufficient (`iff`) conditions, letting the reasoner infer `:FundedWork` from `:fundedBy`.
+   </details>
+3. **What two structural checks does `verify_module_6()` enforce before you move to Module 7?**
+   <details>
+   <summary>Model Answer</summary>
+   It verifies the OWL TBox has `owl:AllDisjointClasses`, an `owl:SymmetricProperty` or `owl:inverseOf`, and an `owl:equivalentClass` defined class, and verifies the SKOS file has a `skos:ConceptScheme`, `skos:broader` links, and at most one `skos:prefLabel` per language per concept.
+   </details>
+
+---
+
 ## Next Lesson
 In **Module 7 — Reasoning, Inference & Validation** ([Lesson 7.1: Open World Assumption (OWA) vs. Closed World Assumption (CWA)](../../07-reasoning-and-validation/01-open-world-vs-closed-world-assumption/README.md)), we uncover why OWL reasoners sometimes *refuse* to raise an error on missing data—and how **SHACL (`pyshacl`)** closes the world to enforce strict data quality!
 

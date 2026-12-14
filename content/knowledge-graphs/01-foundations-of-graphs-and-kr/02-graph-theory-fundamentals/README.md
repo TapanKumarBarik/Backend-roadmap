@@ -519,6 +519,137 @@ This prints `None`, the function's answer for "cannot be coloured".
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Verify the Handshake Rule & Bipartite Projection in Python
+> **Goal:** Compute $\sum_v \deg(v)$ on `EDGES` to verify $\sum_v \deg(v) = 2|E|$, then project the bipartite `AUTHORED` graph onto an undirected co-authorship graph.
+>
+> **Input:** `EDGES` (5 directed edges) and `AUTHORED = [("Ada", "W1"), ("Ada", "W2"), ("Bo", "W2"), ("Cy", "W2")]`.
+>
+> **Expected Output:**
+> ```text
+> Sum of degrees: 10 == 2 * 5 (Handshake OK)
+> Co-author pairs: {('Ada', 'Bo'), ('Ada', 'Cy'), ('Bo', 'Cy')}
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Verify handshake rule on `compute_degrees(EDGES)`:
+>    ```python
+>    deg = compute_degrees(EDGES)
+>    total_deg = sum(d["in"] + d["out"] for d in deg.values())
+>    assert total_deg == 2 * len(EDGES)
+>    print(f"Sum of degrees: {total_deg} == 2 * {len(EDGES)} (Handshake OK)")
+>    ```
+> 2. Project `AUTHORED` onto co-authors:
+>    ```python
+>    from collections import defaultdict
+>    by_work = defaultdict(list)
+>    for author, work in [("Ada", "W1"), ("Ada", "W2"), ("Bo", "W2"), ("Cy", "W2")]:
+>        by_work[work].append(author)
+>    pairs = {tuple(sorted((u, v))) for auths in by_work.values() for i, u in enumerate(auths) for v in auths[i+1:]}
+>    print("Co-author pairs:", pairs)
+>    ```
+> 3. **Why it works:** Every edge contributes 1 to `out-degree` and 1 to `in-degree`, so total degree always equals $2|E|$. Projecting a bipartite graph links two nodes in partition A whenever they share a neighbor in partition B.
+>
+> </details>
+
+> [!exercise] Lab 2: Detect Cycles & Check Graph Density Before Running Traversal
+> **Goal:** Run `has_cycle()` and compute directed density $D = |E| / (n(n-1))$ on a citation graph before and after adding a dirty back-edge `("W3", "W2")`.
+>
+> **Input:** `EDGES` (6 nodes, 5 edges) vs. `EDGES + [("W3", "W2")]`.
+>
+> **Expected Output:**
+> ```text
+> Before: has_cycle=False, directed_density=0.167
+> After:  has_cycle=True,  directed_density=0.200
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Run `has_cycle(EDGES)` -> `False` (it's a DAG).
+> 2. Add `("W3", "W2")` -> `W2 -> W1 -> W3 -> W2` forms a 3-cycle, so `has_cycle(...)` returns `True`.
+> 3. **Why it works:** Real citation datasets occasionally contain simultaneous-preprint cycles; checking `has_cycle` tells you whether topological sort is valid or whether `visited` guards are mandatory.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose why this bipartite `two_colour` check crashes or returns the wrong answer on disconnected graphs:
+
+```python
+from collections import deque
+
+def is_bipartite(adj: dict[str, list[str]], start: str) -> bool:
+    colour = {start: 0}
+    q = deque([start])
+    while q:
+        u = q.popleft()
+        for v in adj.get(u, []):
+            if v not in colour:
+                colour[v] = 1 - colour[u]
+                q.append(v)
+            elif colour[v] == colour[u]:
+                return False
+    return True
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug (Only checks the connected component of `start`):** If the graph has two disconnected components—e.g. `Ada - W1` (bipartite) and `X - Y - Z - X` (an odd cycle in component 2)—calling `is_bipartite(adj, "Ada")` returns `True` because it never visits component 2!
+2. **Fix:** Loop over **every** node `n` in `adj` and start a BFS whenever `n not in colour`.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose your bipartite `(:Author)-[:AUTHORED]->(:Work)` graph grows **10x**, and a single mega-consortium paper (e.g., CERN/ATLAS with **3,000 co-authors**) is projected into a co-authorship graph:
+
+1. **Bipartite Projection Explosion (`O(k^2)`):**
+   - A normal paper with 4 authors creates $\binom{4}{2} = 6$ co-author edges.
+   - A 3,000-author paper creates $\binom{3000}{2} = \mathbf{4,498,500}$ co-author edges from **one single node**!
+   - Across 10x papers, dense mega-papers turn a sparse graph into a near-complete clique locally, blowing up memory and causing 2-hop traversals to fan out across millions of edges.
+2. **Dense Adjacency Matrix (`O(|V|^2)`):** At 100k nodes (10x of 10k), an adjacency matrix needs $10^{10}$ entries (**~80 GB** for 64-bit ints) vs. **<50 MB** for a sparse adjacency list.
+3. **Trace:** `1 Mega-Paper (3,000 Authors) -> Naive Bipartite Projection -> 4.5M Clique Edges -> Supernode Fan-Out & OOM`.
+
+### When to Use vs. When NOT to Use Graph Representations & Projections
+
+| Structure / Technique | Use When... | Anti-Pattern / When NOT to Use |
+| :--- | :--- | :--- |
+| **Sparse Adjacency List** | Real-world KGs ($|E| \ll |V|^2$) | **Anti-pattern:** Allocating a $|V| \times |V|$ matrix for 100k+ nodes |
+| **DAG Assumption** | Provenance, strict timelines, dependency trees | **Anti-pattern:** Omitting `visited` sets on real citation/web graphs |
+| **Bipartite Projection** | Small-degree collaborations ($k < 50$) | **Anti-pattern:** Unfiltered projection of 3,000-author mega-papers (keep the `Work` hub node instead) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **What is the Handshake Rule and how is it useful for debugging?**
+   <details>
+   <summary>Model Answer</summary>
+
+   $\sum_v \deg(v) = 2|E|$ (and $\sum \deg^- = \sum \deg^+ = |E|$ in directed graphs) because every edge has two endpoints. If your computed degree sum is odd or doesn't equal $2|E|$, you have a counting or self-loop bug.
+   </details>
+
+2. **How do Trees, DAGs, and Bipartite graphs differ?**
+   <details>
+   <summary>Model Answer</summary>
+
+   A **Tree** is connected, acyclic, and gives each non-root node one parent ($n-1$ edges). A **DAG** is directed and acyclic but allows multiple parents (like SKOS polyhierarchies). A **Bipartite graph** splits nodes into two disjoint sets with edges only between them (no odd cycles).
+   </details>
+
+3. **Why is a naive bipartite projection dangerous at scale?**
+   <details>
+   <summary>Model Answer</summary>
+
+   A single hub node with degree $k$ generates $k(k-1)/2$ projected edges—so one 3,000-author paper explodes into 4.5 million co-author edges, turning a sparse graph dense and creating supernodes.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

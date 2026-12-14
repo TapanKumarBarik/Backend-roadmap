@@ -162,6 +162,141 @@ if __name__ == "__main__":
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: End-to-End Schema Verification Query**
+> Write a single Cypher query against the finalized OpenAlex v1 schema that verifies a `:Work` (`openalex_id: 'W_REVIEW_1'`) is reachable through `:Authorship` -> `:Author`, `:HAS_TOPIC` -> `:Topic`, and `:PUBLISHED_IN` -> `:Source` in one projection.
+>
+> **Expected Output:**
+> ```text
+> work_id: 'W_REVIEW_1' | authors: ['Ada Lovelace'] | topics: ['Graph Theory'] | source: 'JMLR'
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (w:Work {openalex_id: 'W_REVIEW_1'})
+OPTIONAL MATCH (w)-[:HAS_AUTHORSHIP]->(:Authorship)-[:BY_AUTHOR]->(a:Author)
+OPTIONAL MATCH (w)-[:HAS_TOPIC]->(t:Topic)
+OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)
+RETURN w.openalex_id AS work_id,
+       collect(DISTINCT a.display_name) AS authors,
+       collect(DISTINCT t.name) AS topics,
+       s.display_name AS source;
+```
+
+**Why it works:** Using `OPTIONAL MATCH` for each branch ensures a missing topic or source does not drop the `:Work` row, and `collect(DISTINCT ...)` prevents multiplicative cross-product duplication between authors and topics.
+
+</details>
+
+> [!exercise] **Lab 2: Auditing Constraints & Indexes via `SHOW CONSTRAINTS`**
+> Run a Cypher metadata check in Python (`driver.execute_query`) to list all active constraints and verify that `:Work(openalex_id)`, `:Author(openalex_id)`, and `:Authorship(authorship_id)` each have a `UNIQUENESS` constraint.
+>
+> **Expected Output:**
+> ```text
+> missing_constraints: []
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```python
+records, _, _ = driver.execute_query(
+    "SHOW CONSTRAINTS YIELD labelsOrTypes, properties, type RETURN labelsOrTypes, properties, type",
+    database_="neo4j",
+)
+existing = {
+    (tuple(r["labelsOrTypes"]), tuple(r["properties"]), r["type"])
+    for r in records
+}
+required = [
+    (("Work",), ("openalex_id",), "UNIQUENESS"),
+    (("Author",), ("openalex_id",), "UNIQUENESS"),
+    (("Authorship",), ("authorship_id",), "UNIQUENESS"),
+]
+missing = [req for req in required if req not in existing]
+print(f"missing_constraints: {missing}")
+```
+
+**Why it works:** `SHOW CONSTRAINTS` queries Neo4j's live schema catalog directly, giving an automated pre-flight check before any bulk `MERGE` pipeline starts.
+
+</details>
+
+### Spot the Bug Challenge
+
+A reviewer spotted this schema setup script before bulk ingestion:
+
+```cypher
+CREATE INDEX work_id_idx IF NOT EXISTS FOR (w:Work) REQUIRE (w.openalex_id);
+
+MATCH (w:Work)
+WHERE id(w) = 42
+RETURN w.title;
+```
+
+What are the two architectural bugs in this snippet?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **Plain `INDEX` instead of `UNIQUE` constraint on `openalex_id`:** A plain range index does not prevent duplicate `:Work` nodes during concurrent `MERGE` writes. Use `CREATE CONSTRAINT ... IS UNIQUE`.
+2. **Relying on internal `id(w) = 42`:** Internal node IDs are deprecated in Neo4j 5.x and can be recycled after deletion or restore. Always query by the immutable business key (`w.openalex_id`).
+
+```cypher
+CREATE CONSTRAINT work_openalex_id_unique IF NOT EXISTS
+FOR (w:Work) REQUIRE w.openalex_id IS UNIQUE;
+
+MATCH (w:Work {openalex_id: $openalex_id})
+RETURN w.title;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+If you scale OpenAlex from **10k works** to **10M works** without `UNIQUENESS` constraints and without reifying `:Authorship`:
+- `MERGE` on unindexed keys degrades from ~2 ms to **multi-second `NodeByLabelScan`s** (~10M DB hits/row) and produces duplicate nodes under concurrency.
+- Career-level `:AFFILIATED_WITH` edges on `:Author` cannot answer historical institution-per-paper queries without scanning/filtering external logs, whereas `(:Work)-[:HAS_AUTHORSHIP]->(:Authorship)-[:AT_INSTITUTION]->(:Institution)` answers it in **3 constant-time pointer hops** (~5–20 DB hits per paper).
+
+### When to Use vs. When NOT to Use
+
+| Module 2 Pattern | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **LPG Node + Edge + Property** | Connected domain queries (multi-hop citations, co-authorship, taxonomy rollups) | Purely tabular append-only logs with zero entity relationships |
+| **Reified `:Authorship`** | Paper-specific author + institution + position facts | Simple binary links with no third entity or independent edges |
+| **`UNIQUE` constraint** | Every node merge key in ETL pipelines | High-churn non-unique attributes like `title` |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Walk through the 4-step workflow for turning domain requirements into an OpenAlex Neo4j schema.**
+<details>
+<summary>Show Model Answer</summary>
+
+First, list the Competency Questions the graph must answer. Second, extract entities into `PascalCase` nodes and verbs into `UPPER_SNAKE_CASE` directed relationships, promoting shared concepts (`:Topic`, `:Source`) and n-ary facts (`:Authorship`) to nodes. Third, attach scalar attributes to nodes/edges and forbid nested maps. Fourth, add `UNIQUE` constraints on all merge keys and range/fulltext indexes on filter properties.
+
+</details>
+
+2. **Why is storing both `:CITES` and `:CITED_BY` an anti-pattern in Neo4j?**
+<details>
+<summary>Show Model Answer</summary>
+
+Neo4j stores physical pointers in both directions for every single relationship, so `<-[:CITES]-` traverses in the same $O(1)$ per-hop time as `-[:CITES]->`. Maintaining a second inverse edge doubles storage and risks inconsistent state if one edge fails to write.
+
+</details>
+
+3. **How do you protect a graph against both duplicate entities and supernode bottlenecks before loading data?**
+<details>
+<summary>Show Model Answer</summary>
+
+Enforce `UNIQUE` constraints on every node's immutable external ID so `MERGE` locks keys and avoids duplicates. For supernodes, separate relationship types by target entity, avoid generic catch-all edges, and start queries from the selective side of the pattern.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

@@ -234,6 +234,108 @@ A product needs: survive one zone failure, a nightly 2-hour GDS job, and an EU r
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: Raft Quorum Sizing & Topology Design
+> [!exercise]
+> **Goal:** Design a Neo4j cluster topology for a 200 req/s read API + nightly PageRank job that survives 1 primary failure with zero downtime and isolates analytics from API reads.
+>
+> **Concrete Input:**
+> - Available nodes: `5` servers in one region (`3` primaries, `2` secondaries).
+>
+> **Expected Output:**
+> - `CREATE DATABASE openalex TOPOLOGY 3 PRIMARIES 2 SECONDARIES`
+> - Quorum = $\lfloor 3/2 \rfloor + 1 = 2$ (survives 1 primary failure).
+> - App writes/reads use `neo4j://`; nightly GDS PageRank is pinned to a secondary.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```cypher
+> CREATE DATABASE openalex TOPOLOGY 3 PRIMARIES 2 SECONDARIES;
+> SHOW DATABASE openalex YIELD name, role, writer, currentStatus;
+> ```
+> **Why it works:** 3 primaries give Raft quorum = 2 (tolerates 1 node loss), while 2 secondaries absorb read scale-out and heavy GDS projections without evicting hot API pages from the leader's page cache.
+>
+> </details>
+
+### Lab 2: Failover Routing & Bookmark Recovery
+> [!exercise]
+> **Goal:** Trace what happens in the Python driver (`neo4j://`) when the current Raft leader crashes mid-request, and verify how managed transactions recover.
+>
+> **Concrete Input:**
+> - Primary 1 (Leader) crashes at `t = 0s`.
+> - App calls `session.execute_write(add_citation, "W1", "W2")`.
+>
+> **Expected Output:**
+> - Primaries 2 & 3 elect a new leader (quorum = 2).
+> - Driver receives `NotALeader` / `ServiceUnavailable`, invalidates its routing table, discovers the new leader via `neo4j://`, and retries `add_citation` automatically.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> # Using neo4j:// (not bolt://) + execute_write ensures automatic routing-table refresh:
+> driver = GraphDatabase.driver("neo4j://cluster.internal:7687", auth=(user, pw))
+> with driver.session(database="openalex") as s:
+>     s.execute_write(_merge_citation, "W1", "W2")
+> ```
+> **Why it works:** `bolt://` pins to a single host and fails hard if that host loses leadership; `neo4j://` fetches cluster topology and re-routes writes to the newly elected leader.
+>
+> </details>
+
+### Spot the Bug: 2-Primary Cluster & `bolt://` URI
+> [!exercise]
+> **Find the 2 cluster bugs** in this deployment:
+> 1. Ops team deploys `TOPOLOGY 2 PRIMARIES` to "save money on a 3rd server while still having HA."
+> 2. App connects with `bolt://primary-1.internal:7687` instead of `neo4j://`.
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (`2 PRIMARIES`):** Raft quorum is $\lfloor 2/2 \rfloor + 1 = 2$. Losing *either* primary leaves 1 vote (<2), halting **all** writes! A 2-primary cluster actually has *worse* availability than 1 server. **Fix:** Always use an odd number of primaries (`3 PRIMARIES`, quorum = 2, tolerates 1 failure).
+> 2. **Bug 2 (`bolt://` URI):** `bolt://` bypasses cluster routing; if `primary-1` steps down or dies, writes fail with `NotALeader` or `ServiceUnavailable`. **Fix:** Use `neo4j://` (or `neo4j+s://` with TLS).
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale (cross-AZ/multi-node cluster, 2,000+ writes/sec + leader failover):
+- **Raft leader election failover budget:** Heartbeat/election timeout is typically `~1–3 s`, leader election takes `~1–2 s`, and client routing-table refresh + retry adds `~0.5–1 s` -> **total write-failover pause of ~3–6 seconds**. If `max_transaction_retry_time` is set too low (e.g., `2s`), managed writes fail prematurely during election!
+- **Cross-region primaries:** Putting 3 primaries across US/EU/APAC adds `80–150 ms` RTT per Raft commit quorum, capping write throughput.
+- **Production trace:** Keep all 3 primaries in **one region** (across 3 AZs, `<2 ms` RTT), keep `max_transaction_retry_time >= 15s`–`30s`, and place read secondaries closer to regional readers or analytics jobs.
+
+```mermaid
+sequenceDiagram
+    participant C as Driver (neo4j://)
+    participant P1 as Primary 1 (Old Leader)
+    participant P2 as Primary 2
+    participant P3 as Primary 3
+    C->>P1: Write Tx
+    Note over P1: P1 crashes (t=0s)
+    P2->>P3: Raft Vote Request (t=1.5s)
+    P3-->>P2: Vote Granted (Quorum=2, t=2.5s)
+    C->>P2: Refresh Routing + Retry (t=3.5s)
+    P2-->>C: Commit OK
+```
+
+### When to Use vs. When NOT to Use a Neo4j Cluster
+| Scenario | Use a Neo4j Cluster? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Production HA + read scaling + isolated GDS analytics** | **Yes (3 Primaries + Secondaries)** | Survives 1 primary failure and isolates heavy analytics on secondaries. |
+| **Scaling write throughput horizontally beyond 1 leader** | **No (anti-pattern)** | All writes still funnel through 1 Raft leader; optimize batching/indexes or shard instead. |
+| **Replacing backups with clustering ("we have 3 copies")** | **No (anti-pattern)** | `MATCH (n) DETACH DELETE n` replicates across all primaries in milliseconds; you still need off-host backups. |
+| **Small single-team app tolerant of 5-min restart** | **No** | Single instance or managed AuraDB is far simpler and cheaper. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why is a 3-primary Neo4j cluster highly available while a 2-primary cluster is not?**
+   <details><summary>Model Answer</summary>Raft requires a majority quorum of $\lfloor n/2 \rfloor + 1$. With 3 primaries, quorum is 2 (survives 1 failure); with 2 primaries, quorum is still 2, so losing either node halts all writes.</details>
+2. **What does a Neo4j cluster give you, and what two things does it NOT give you?**
+   <details><summary>Model Answer</summary>It gives you automatic HA failover and horizontal read/analytics scale-out via secondaries. It does NOT give you horizontal write scaling (all writes go through one leader) or protection against accidental `DELETE`s (you still need off-host backups).</details>
+3. **Why should heavy GDS and reporting jobs run on secondaries instead of primaries?**
+   <details><summary>Model Answer</summary>Heavy analytics evict hot operational data from the page cache and consume CPU/heap; isolating them on secondaries keeps the primary leader's p99 API latency low and predictable.</details>
+
+---
+
 ## Quiz
 
 1. How many primaries are recommended for most production databases?

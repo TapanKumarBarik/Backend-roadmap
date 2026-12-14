@@ -261,6 +261,137 @@ Normalize source fields, mint deterministic IRIs from stable IDs (no `uuid4()` o
 
 ---
 
+## Practice Labs & Active Recall
+
+### Lab 1: Idempotent Dual-Store Batch Gate
+> [!exercise]
+> **Goal:** Normalize a dirty OpenAlex JSONL record, mint deterministic IRIs, validate it against `:WorkShape` + `ont_graph`, and emit both RDF triples and Neo4j `UNWIND` rows only if `conforms == True`.
+>
+> **Concrete Input:**
+> ```json
+> {"id": "W9042", "type": "JournalArticle", "doi": " https://doi.org/10.1000/xyz ", "title": "Graph ETL", "year": 2025, "authors": ["A5001", "A5002"]}
+> ```
+>
+> **Expected Output:**
+> - Normalized DOI: `"10.1000/xyz"`
+> - Deterministic IRIs: `oa:W9042`, `oa:authorship_W9042_A5001`, `oa:authorship_W9042_A5002`
+> - Validation status: `conforms=True` -> 1 Neo4j work row + 2 authorship rows queued; `dead_letter.ttl` remains untouched.
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> def transform_and_gate(rec: dict, shapes_g, ont_g):
+>     doi = (rec.get("doi") or "").strip().removeprefix("https://doi.org/")
+>     work_iri = OA[rec["id"]]
+>     g = Graph()
+>     g.add((work_iri, RDF.type, ONTO[rec["type"]]))
+>     g.add((work_iri, ONTO.title, Literal(rec["title"].strip(), datatype=XSD.string)))
+>     g.add((work_iri, ONTO.doi, Literal(doi, datatype=XSD.string)))
+>     for idx, aid in enumerate(rec["authors"], start=1):
+>         auth_iri = OA[f"authorship_{rec['id']}_{aid}"]
+>         g.add((auth_iri, RDF.type, ONTO.Authorship))
+>         g.add((auth_iri, ONTO.forWork, work_iri))
+>         g.add((auth_iri, ONTO.forAuthor, OA[aid]))
+>         g.add((auth_iri, ONTO.authorPosition, Literal(idx, datatype=XSD.integer)))
+>
+>     conforms, _, report = validate(g, shacl_graph=shapes_g, ont_graph=ont_g, inference="rdfs")
+>     if not conforms:
+>         return None, None, report
+>     neo4j_row = {"id": rec["id"], "doi": doi, "title": rec["title"].strip(), "authors": rec["authors"]}
+>     return g, neo4j_row, None
+> ```
+> **Why it works:** Stripping the `https://doi.org/` prefix and whitespace *before* RDF emission prevents regex/datatype rejections. Deterministic IRIs (`oa:W9042`, `oa:authorship_W9042_A5001`) ensure Airflow retries overwrite/merge the exact same nodes rather than duplicating them, and gating `neo4j_row` behind `conforms` keeps Fuseki and Neo4j synchronized.
+>
+> </details>
+
+### Lab 2: Per-Record Dead-Letter Quarantine
+> [!exercise]
+> **Goal:** Process a 3-record micro-batch containing 1 poison-pill record (`year: "unknown"`, missing `title`) so the 2 valid records load and the poison pill is isolated with its SHACL violation message.
+>
+> **Concrete Input:**
+> ```python
+> batch = [
+>     {"id": "W1", "type": "JournalArticle", "title": "Valid One", "year": 2024},
+>     {"id": "W2", "type": "JournalArticle", "title": "", "year": "unknown"},
+>     {"id": "W3", "type": "JournalArticle", "title": "Valid Two", "year": 2025},
+> ]
+> ```
+>
+> **Expected Output:**
+> - `valid_count = 2` (`W1`, `W3` merged into Fuseki + Neo4j)
+> - `quarantined_count = 1` (`W2` written to `dead_letter.ttl` with `sh:resultMessage` annotation)
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> valid_g, dlq_g = Graph(), Graph()
+> for rec in batch:
+>     rec_g, row, report = transform_and_gate(rec, shapes_g, ont_g)
+>     if rec_g is not None:
+>         valid_g += rec_g
+>     else:
+>         dlq_g.add((OA[rec["id"]], ONTO.shaclReport, Literal(report)))
+> ```
+> **Why it works:** Isolating validation at the record (or small chunk) boundary converts an all-or-nothing crash into partial progress with observable quarantine metrics.
+>
+> </details>
+
+### Spot the Bug: Silent Subclass Bypass & Non-Idempotent Retries
+> [!exercise]
+> **Find the 2 bugs** in this ETL snippet before it runs in production:
+> ```python
+> import uuid
+> def load_record(rec, shapes_g):
+>     g = Graph()
+>     w = OA[str(uuid.uuid4())]
+>     g.add((w, RDF.type, ONTO.JournalArticle))
+>     g.add((w, ONTO.publicationYear, Literal("not-a-year")))
+>     conforms, _, _ = validate(g, shacl_graph=shapes_g)  # shapes_g targets :Work
+>     return conforms, g
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Bug 1 (`uuid.uuid4()`):** Every retry generates a brand-new IRI, duplicating `:JournalArticle` nodes and breaking idempotency. **Fix:** Derive the IRI from a stable source key (`OA[rec["id"]]`).
+> 2. **Bug 2 (missing `ont_graph` & `inference="rdfs"`):** `shapes_g` targets `:Work`, but the record is typed `:JournalArticle`. Without `ont_graph=ont_g` and `inference="rdfs"`, `pyshacl` does not know `:JournalArticle rdfs:subClassOf :Work` and returns `conforms=True` on invalid `"not-a-year"` data! **Fix:** Pass `ont_graph=ont_g, inference="rdfs"`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+At 10x scale (500,000 papers/night, ~4M triples):
+- **Whole-graph `pyshacl` OOM & timeout:** Running RDFS inference + SHACL over 4M triples in a single `rdflib.Graph` consumes ~12–16 GB RAM and takes 25+ minutes; one poison pill fails all 500k records.
+- **Unindexed Neo4j `MERGE` cliff:** Without a `UNIQUE` constraint on `:Work(id)`, `UNWIND` + `MERGE` degrades from $O(1)$ index lookup to an $O(N)$ label scan per row—turning a 500k-row load from ~15 seconds into >3 hours.
+- **Chunked trace (500 records/chunk):** ~1,000 chunks × ~45 MB peak Python RSS, ~180 ms/chunk = ~3 minutes total (parallelizable across workers), with `UNWIND $rows` in batches of 2,000 rows keeping Neo4j transaction memory <256 MB.
+
+```mermaid
+flowchart LR
+    C["500-Rec Chunk"] --> V["pyshacl + ont_graph<br/>(~180 ms, ~45 MB RSS)"]
+    V -->|"Valid"| F["Fuseki Named Graph<br/>(HTTP POST TriG)"]
+    V -->|"Valid"| N["Neo4j UNWIND 2k<br/>(UNIQUE Index Merge)"]
+    V -->|"Invalid"| Q["dead_letter.ttl<br/>+ Alert Metric"]
+```
+
+### When to Use vs. When NOT to Use This Pattern
+| Scenario | Use Dual-Store Gated ETL? | Why / Anti-Pattern |
+| :--- | :--- | :--- |
+| **Multi-source KG needing both SPARQL/SHACL and fast Cypher traversals** | **Yes** | Single validation gate keeps Fuseki and Neo4j synchronized without drift. |
+| **Nightly API syncs with transient network retries** | **Yes** | Deterministic IRIs + `UNIQUE`-backed `MERGE` make retries 100% safe. |
+| **Single-store prototype with <5,000 static rows** | **No** | Maintaining dual Fuseki + Neo4j loaders adds operational overhead for zero benefit. |
+| **Streaming sub-10ms event ingestion** | **No (anti-pattern)** | Per-record `pyshacl` + RDFS inference (~1–5 ms/record) is built for micro-batches, not ultra-low-latency OLTP hot paths. |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why do deterministic IRIs and `UNIQUE` constraints both matter in a dual-store pipeline?**
+   <details><summary>Model Answer</summary>Deterministic IRIs prevent duplicate RDF resources in Fuseki on retries, while `UNIQUE` constraints prevent duplicate Neo4j nodes during concurrent or retried `UNWIND` + `MERGE` batches.</details>
+2. **What happens if you omit `ont_graph` when calling `pyshacl.validate()`?**
+   <details><summary>Model Answer</summary>Subclass axioms like `:JournalArticle rdfs:subClassOf :Work` are invisible to SHACL, so subclass instances silently bypass `:WorkShape` constraints.</details>
+3. **Why quarantine per record or small chunk instead of validating the whole nightly graph at once?**
+   <details><summary>Model Answer</summary>Whole-graph validation lets a single poison-pill record fail 50,000 valid records and spikes RAM; chunked/record-level validation isolates bad records to `dead_letter.ttl` while clean data loads.</details>
+
+---
+
 ## Quiz
 
 1. Why does a production KG ETL pipeline avoid `uuid4()` and `BNode()` when minting IRIs for works and `:Authorship` nodes?

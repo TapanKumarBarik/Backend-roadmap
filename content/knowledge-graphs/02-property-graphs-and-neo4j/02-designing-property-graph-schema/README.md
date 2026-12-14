@@ -226,6 +226,144 @@ For **Open Food Facts**:
 
 ---
 
+## Practice Labs & Active Recall
+
+### Guided Labs
+
+> [!exercise] **Lab 1: Translating a Competency Question into Schema & Cypher**
+> Competency Question: *"Which institutions produced the most `:Work` nodes in `:Topic {name: 'Graph Databases'}` since 2022?"*
+> Write a Cypher query against the OpenAlex v1 schema (`Author`, `Work`, `Source`, `Topic`, `Institution`) using `:AUTHORED`, `:HAS_TOPIC`, and `:AFFILIATED_WITH` to return the top 5 institutions by distinct work count.
+>
+> **Expected Output:**
+> ```text
+> institution_name: 'ETH Zurich' | work_count: 14
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```cypher
+MATCH (t:Topic {name: 'Graph Databases'})<-[:HAS_TOPIC]-(w:Work)
+WHERE w.publication_year >= 2022
+MATCH (w)<-[:AUTHORED]-(a:Author)-[:AFFILIATED_WITH]->(i:Institution)
+RETURN i.display_name AS institution_name, count(DISTINCT w) AS work_count
+ORDER BY work_count DESC
+LIMIT 5;
+```
+
+**Why it works:** Starting from the selective `:Topic` node narrows the candidate `:Work` set immediately, filtering `publication_year >= 2022` before expanding to authors and institutions. Using `count(DISTINCT w)` prevents double-counting a paper when multiple co-authors share the same institution.
+
+</details>
+
+> [!exercise] **Lab 2: Schema Validation Check in Python**
+> Write a Python snippet using `driver.execute_query` that verifies every `:Work` node has a `publication_year` integer and is connected to at least one `:Topic` via `:HAS_TOPIC`, returning the count of non-conforming works.
+>
+> **Expected Output:**
+> ```text
+> invalid_works: 0
+> ```
+
+<details>
+<summary>Show Solution & Why It Works</summary>
+
+```python
+records, _, _ = driver.execute_query(
+    """
+    MATCH (w:Work)
+    WHERE w.publication_year IS NULL OR NOT EXISTS { (w)-[:HAS_TOPIC]->(:Topic) }
+    RETURN count(w) AS invalid_works
+    """,
+    database_="neo4j",
+)
+print(f"invalid_works: {records[0]['invalid_works']}")
+```
+
+**Why it works:** Schema-on-write is enforced by constraints plus periodic data-quality assertions. `EXISTS { (w)-[:HAS_TOPIC]->(:Topic) }` short-circuits on the first matching edge without materializing all topics for each work.
+
+</details>
+
+### Spot the Bug Challenge
+
+A developer modeled paper topics as a string array property on `:Work` and tried to answer *"Find co-occurring topics across papers"* with this Cypher:
+
+```cypher
+CREATE (:Work {
+  openalex_id: 'W_901',
+  title: 'Schema Anti-Pattern',
+  topics: ['Graph Databases', 'Distributed Systems']
+});
+
+MATCH (w1:Work), (w2:Work)
+WHERE w1 <> w2 AND any(t IN w1.topics WHERE t IN w2.topics)
+RETURN w1.openalex_id, w2.openalex_id;
+```
+
+What breaks in this schema and query?
+
+<details>
+<summary>Show Bug Diagnosis & Fix</summary>
+
+1. **String list instead of `:Topic` nodes:** Storing `topics` as a list property forces an $O(N^2)$ Cartesian product `(w1:Work), (w2:Work)` with list-intersection scans because Neo4j cannot traverse from a string inside an array to other papers.
+2. **Fix:** Promote `:Topic` to a first-class node with `:HAS_TOPIC` edges so Neo4j traverses the bipartite `(w1)-[:HAS_TOPIC]->(t)<-[:HAS_TOPIC]-(w2)` pattern using index-free adjacency.
+
+```cypher
+MATCH (w1:Work)-[:HAS_TOPIC]->(t:Topic)<-[:HAS_TOPIC]-(w2:Work)
+WHERE w1.openalex_id < w2.openalex_id
+RETURN w1.openalex_id, w2.openalex_id, collect(t.name) AS shared_topics;
+```
+
+</details>
+
+### What Breaks at 10x Scale? & Execution Trace
+
+At **100k works**, the Cartesian `MATCH (w1:Work), (w2:Work)` produces $10^{10}$ pairs (~10B DB hits, timing out). At **1M works**, it is $10^{12}$ pairs. With `:Topic` promoted to a node:
+- `NodeIndexSeek` on `:Work(openalex_id)` for a single paper costs **~2 DB hits**.
+- `Expand(All)` over `[:HAS_TOPIC]` (~3 topics/paper) costs **~4 DB hits**.
+- `Expand(All)` over `<-[:HAS_TOPIC]-` (~500 papers/topic) costs **~1,500 DB hits** total—independent of total graph size.
+
+```mermaid
+flowchart LR
+    A["NodeIndexSeek :Work(openalex_id) (~2 db hits)"] --> B["Expand(All) -[:HAS_TOPIC]-> (~4 db hits)"]
+    B --> C["Expand(All) &lt;-[:HAS_TOPIC]- (~1,500 db hits)"]
+    C --> D["Filter w1 &lt;&gt; w2 &amp; Collect"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Modeling Choice | When to Use | When NOT to Use (Anti-Pattern) |
+|---|---|---|
+| **Promote concept to `:Node`** | Shared across entities, has its own properties, or serves as a traversal hub (`:Topic`, `:Source`) | Wrapping every scalar flag (e.g., `:IsOpenAccess` boolean) into its own node |
+| **Keep attribute as property** | Leaf scalar value queried for filtering/display (`publication_year`, `cited_by_count`) | Storing foreign keys (`source_id`) or comma-separated IDs instead of relationships |
+| **Directed single-verb edge (`:CITES`)** | Clear semantic direction from source to target | Creating duplicate reverse edges (`:CITED_BY`) that double write work and risk drift |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why do we start property graph schema design from Competency Questions rather than existing SQL tables?**
+<details>
+<summary>Show Model Answer</summary>
+
+SQL tables are normalized around storage redundancy and foreign keys, which often hide multi-hop traversal patterns. Competency Questions capture the exact questions and latency-critical paths the application must answer, ensuring hubs like `:Topic` and `:Source` become traversable nodes rather than unindexed string properties.
+
+</details>
+
+2. **Why should you never store a foreign key like `source_id` on `:Work` in Neo4j?**
+<details>
+<summary>Show Model Answer</summary>
+
+A foreign key property forces Neo4j to perform an index lookup (or scan) for every join hop, losing index-free adjacency. Replacing `source_id` with a `(:Work)-[:PUBLISHED_IN]->(:Source)` relationship lets Neo4j follow direct physical pointers in $O(1)$ per hop.
+
+</details>
+
+3. **How does `w1.openalex_id < w2.openalex_id` help in co-topic or co-author queries?**
+<details>
+<summary>Show Model Answer</summary>
+
+Undirected/symmetric patterns like `(w1)-[:HAS_TOPIC]->(t)<-[:HAS_TOPIC]-(w2)` match every pair twice—once as `(A, B)` and once as `(B, A)`. Enforcing a deterministic ordering predicate (`w1.openalex_id < w2.openalex_id`) eliminates self-matches and cuts duplicate symmetric pairs in half.
+
+</details>
+
+---
+
 ## Interview questions
 
 > [!interview]

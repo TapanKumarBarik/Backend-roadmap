@@ -421,6 +421,158 @@ It mixes ABox instance data into the TBox schema, polluting production graphs an
 
 ---
 
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Trace a Competency Question to Manchester Syntax & Turtle
+> [!exercise]
+> **Goal:** Translate Competency Question **CQ3** (*"Which works qualify as `:FundedWork` even if their `rdf:type` was only asserted as `:Work`?"*) into an OWL 2 defined-class axiom and verify its classification on an ABox snippet.
+>
+> **Input (ABox Turtle):**
+> ```turtle
+> @prefix :   <https://kg.example.org/openalex/ontology#> .
+> @prefix oa: <https://kg.example.org/openalex/> .
+>
+> oa:g_nsf a :Grant .
+> oa:w_99  a :Work ; :fundedBy oa:g_nsf .
+> oa:w_100 a :Work .
+> ```
+>
+> **Expected Output:**
+> - HermiT classifies `oa:w_99` as `rdf:type :FundedWork` (yellow-highlighted in Protégé's *Inferred* view).
+> - `oa:w_100` remains only `:Work` (neither `:FundedWork` nor inconsistent under OWA).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> **Manchester Syntax (Protégé *Equivalent To*):**
+> ```text
+> Work and (fundedBy some Grant)
+> ```
+>
+> **Turtle (`owl:equivalentClass`):**
+> ```turtle
+> :FundedWork a owl:Class ;
+>     owl:equivalentClass [
+>         a owl:Class ;
+>         owl:intersectionOf (
+>             :Work
+>             [ a owl:Restriction ;
+>               owl:onProperty :fundedBy ;
+>               owl:someValuesFrom :Grant ]
+>         )
+>     ] .
+> ```
+>
+> **Why it works:** `owl:equivalentClass` states *necessary and sufficient* (`iff`) conditions. Because `oa:w_99` is both a `:Work` and has `:fundedBy oa:g_nsf` (typed `:Grant`), HermiT deduces `oa:w_99 a :FundedWork`. `oa:w_100` is not rejected because OWL operates under the Open World Assumption.
+>
+> </details>
+
+### Guided Lab 2: Run an Automated Ontology CI Audit in Python
+> [!exercise]
+> **Goal:** Extend `audit_ontology()` (`rdflib 7.6.0`) to verify that every `owl:DatatypeProperty` has an `rdfs:range` and that `:Agent` and `:Work` participate in an `owl:AllDisjointClasses` list.
+>
+> **Input (Turtle fragment):**
+> ```turtle
+> @prefix :    <https://kg.example.org/openalex/ontology#> .
+> @prefix owl: <http://www.w3.org/2002/07/owl#> .
+> @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+> @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+>
+> :hasDOI a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "has DOI"@en .
+> [] a owl:AllDisjointClasses ; owl:members ( :Agent :Work :Grant ) .
+> ```
+>
+> **Expected Output:**
+> ```text
+> All DatatypeProperties have rdfs:range.
+> Disjointness list contains :Agent and :Work.
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph, Namespace, RDF, RDFS, OWL
+> from rdflib.collection import Collection
+>
+> ONTO = Namespace("https://kg.example.org/openalex/ontology#")
+>
+> def check_ranges_and_disjoint(g: Graph) -> None:
+>     for prop in g.subjects(RDF.type, OWL.DatatypeProperty):
+>         assert (prop, RDFS.range, None) in g, f"Missing rdfs:range on {prop}"
+>     print("All DatatypeProperties have rdfs:range.")
+>
+>     disjoint_nodes = list(g.subjects(RDF.type, OWL.AllDisjointClasses))
+>     members = set()
+>     for node in disjoint_nodes:
+>         lst = g.value(node, OWL.members)
+>         if lst:
+>             members.update(Collection(g, lst))
+>     assert ONTO.Agent in members and ONTO.Work in members, "Missing Agent/Work disjointness"
+>     print("Disjointness list contains :Agent and :Work.")
+> ```
+>
+> **Why it works:** `rdflib.collection.Collection` traverses the `rdf:first`/`rdf:rest` linked list created by Turtle's `( :Agent :Work :Grant )` syntax, letting CI verify `owl:AllDisjointClasses` membership reliably.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** A colleague saves a new ontology in Protégé `5.6.9` and commits it. Later, `audit_ontology()` fails on `owl:AllDisjointClasses` and the PR diff shows 4,000 lines of `<owl:Class rdf:about="...">` XML tags instead of Turtle, plus a stray `oa:testPaper1` individual. Find **both** bugs in the workflow below:
+> ```turtle
+> # Committed file: ontologies/openalex-ontology.owl (saved via Protégé File -> Save)
+> # Contains:
+> #   <owl:NamedIndividual rdf:about="https://kg.example.org/openalex/testPaper1">
+> #       <rdf:type rdf:resource="https://kg.example.org/openalex/ontology#Work"/>
+> #   </owl:NamedIndividual>
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **Wrong serialization format:** Protégé defaults to **RDF/XML** (`.owl`) on `File -> Save`. Always use **File -> Save as... -> Turtle Syntax** to write `ontologies/openalex-ontology.ttl` so Git diffs stay clean and `g.parse(..., format="turtle")` succeeds.
+> 2. **TBox/ABox mixing:** `oa:testPaper1` (`owl:NamedIndividual`) was saved directly into the schema file. Move all test individuals into a separate `tests/test-abox.ttl` file that `owl:imports` the TBox ontology.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (50 classes, 0 instances in TBox):** Protégé + HermiT classifies `ontologies/openalex-ontology.ttl` in ~150 ms; `audit_ontology()` parses and checks labels in ~15 ms.
+- **At 10x–100x (5,000 classes + 100k test individuals pasted into the same `.ttl` file):**
+  1. Protégé GUI freezes on load and HermiT spends **tens of seconds to minutes** running hypertableau realization over 100k ABox individuals inside the editor.
+  2. Git diffs become unreadable if saved as RDF/XML or if ABox dumps live in the ontology repo.
+- **Trace:** `Protégé loads 100k-triple mixed file` -> `Swing UI parses RDF/XML` -> `HermiT builds tableau over 100k individuals` -> `OOM / UI hang`.
+- **Fix:** Keep the TBox strictly under ~200 structural classes in `.ttl`, test TBox satisfiability in CI with HermiT, and validate/materialize 100k+ ABox triples in Python (`rdflib` / `pyshacl` / triple store).
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use Protégé + Ontology 101? | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Designing core TBox classes, disjointness, and defined classes | **Yes** — visual hierarchy + instant HermiT `?` justification | Inventing 100+ classes without Competency Questions |
+| Managing 4,500+ evolving topic tags | **No** — model as `skos:Concept` instances in Python (Lesson 6.7) | Turning every topic tag into an `owl:Class` in Protégé |
+| Storing production ABox instance data (100k+ papers) | **No** — keep ABox in `data/*.ttl` and load into Fuseki/Neo4j | Saving test or production individuals inside `openalex-ontology.ttl` |
+| Enforcing required fields (`:title` must exist) | **No** — use SHACL `sh:minCount 1` (Module 7) | Relying on OWL `owl:minCardinality 1` under OWA |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why are Competency Questions (CQs) called "schema unit tests" in Ontology 101?**
+   <details>
+   <summary>Model Answer</summary>
+   CQs are concrete natural-language questions written before any class is created. Every OWL class, property, and restriction must trace back to at least one CQ—if a term answers no CQ, you cut it; if a CQ cannot be queried, your schema is missing a link.
+   </details>
+2. **Why should you never mix ABox test individuals into `ontologies/openalex-ontology.ttl`?**
+   <details>
+   <summary>Model Answer</summary>
+   Mixing ABox individuals into the TBox file ships test data into production, bloats Protégé and HermiT runs, and breaks clean schema versioning. Keep test individuals in a separate `test-abox.ttl` that `owl:imports` the ontology.
+   </details>
+3. **Why does asserting two `rdfs:domain` triples on `:hasWebsite` (`:Researcher` and `:Institution`) cause an inconsistency when `:Agent` and `:Institution` are disjoint?**
+   <details>
+   <summary>Model Answer</summary>
+   Multiple `rdfs:domain` axioms mean intersection (`AND`), not union (`OR`). Any subject using `:hasWebsite` is inferred to be both `:Researcher` (`:Agent`) and `:Institution`, violating `owl:disjointWith`. Use `owl:unionOf` instead.
+   </details>
+
+---
+
 ## Next Lesson
 In [Lesson 6.6: Ontology Design Patterns & Upper Ontologies](../06-ontology-design-patterns-and-upper-ontologies/README.md), we learn how to model tricky N-ary relationships cleanly with **Ontology Design Patterns (ODPs)** and compare lightweight industry schemas (`Schema.org`) against formal upper ontologies (`BFO`, `DOLCE`).
 

@@ -223,6 +223,151 @@ Explain how an e-commerce backend combines PostgreSQL (orders/payments), Documen
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Benchmark 3-Hop Relational Join vs. Direct Adjacency
+> **Goal:** Extend `src/m1_compare_models.py` to compute **3-hop** co-authors on a synthetic 2,000-authorship dataset and count how many row/edge inspections each approach performs.
+>
+> **Input:** A chain/mesh of 1,000 authors and 1,000 works (`2,000` `(author, work)` pairs), querying 3 hops from `"a1"`.
+>
+> **Expected Output:**
+> ```text
+> Relational row scans: ~6,000+ (3 full passes over rows)
+> Graph adjacency ops:  ~6–20 (only visited neighborhood)
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Count iterations in a 3-hop relational filter vs. a 3-hop BFS on `adj`:
+>    ```python
+>    # Relational: each hop scans the full junction list (3 * len(rows))
+>    # Graph: BFS visits only nodes within distance <= 3
+>    def three_hop_graph(adj: dict[str, set[str]], start: str) -> tuple[set[str], int]:
+>        visited = {start}
+>        frontier = {start}
+>        ops = 0
+>        for _ in range(3):
+>            nxt = set()
+>            for u in frontier:
+>                for v in adj[u]:
+>                    ops += 1
+>                    if v not in visited:
+>                        visited.add(v)
+>                        nxt.add(v)
+>            frontier = nxt
+>        return visited - {start}, ops
+>    ```
+> 2. **Why it works:** Even as total rows scale to millions, `ops` in `three_hop_graph` depends only on the local degree of visited nodes, whereas unindexed/recursive junction scans scale with total table size.
+>
+> </details>
+
+> [!exercise] Lab 2: Spot the SQL Recursive CTE Cycle Trap
+> **Goal:** Write a SQL `WITH RECURSIVE` query for paper citations and observe why missing a `CYCLE` / path guard causes infinite recursion when `W1 -> W2 -> W1` exists.
+>
+> **Input:** Edges `("W1", "W2"), ("W2", "W3"), ("W3", "W1")` in a `citations(src, dst)` table.
+>
+> **Expected Output:**
+> - **Without cycle guard:** Infinite loop (hits `max_recursion_depth` / statement timeout).
+> - **With cycle guard (`NOT dst = ANY(path)` or PostgreSQL `CYCLE`):** Terminates cleanly with `['W1', 'W2', 'W3']`.
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Safe PostgreSQL recursive CTE with path array check:
+>    ```sql
+>    WITH RECURSIVE cite_path(node, path) AS (
+>      SELECT 'W1'::text, ARRAY['W1'::text]
+>      UNION ALL
+>      SELECT c.dst, p.path || c.dst
+>      FROM cite_path p
+>      JOIN citations c ON c.src = p.node
+>      WHERE NOT (c.dst = ANY(p.path))
+>        AND array_length(p.path, 1) < 5
+>    )
+>    SELECT * FROM cite_path;
+>    ```
+> 2. **Why it works:** Tracking `path` (and capping depth) prevents revisiting `W1` when a dirty citation cycle exists.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose what is broken in this Python `k_hop_neighbors` implementation:
+
+```python
+from collections import deque
+
+def k_hop_neighbors(adj: dict[str, set[str]], start: str, k: int) -> set[str]:
+    q = deque([(start, 0)])
+    result = set()
+    while q:
+        node, dist = q.popleft()
+        if dist == k:
+            continue
+        for nbr in adj.get(node, ()):
+            result.add(nbr)
+            q.append((nbr, dist + 1))
+    return result
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug 1 (Missing `visited` set):** On any graph with a cycle (`a1 -- a2 -- a1`), `a1` and `a2` bounce back and forth into `q` exponentially (`O(d^k)` redundant work), and `start` itself gets added to `result`.
+2. **Bug 2 (No `visited` check before `q.append`):** Even in a DAG, diamond paths (`A -> B -> D` and `A -> C -> D`) enqueue `D` multiple times.
+3. **Fix:** Initialize `visited = {start}` and only add/enqueue `nbr` when `nbr not in visited`.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose your OpenAlex dataset grows **10x** from **100k** authorships to **1M** authorships (or **10M** in production) with an average branching factor of **15 co-authors**:
+
+1. **SQL `WITH RECURSIVE` Join Explosion:**
+   - Hop 1: 15 rows -> 15 index probes
+   - Hop 2: 225 rows -> 225 index probes
+   - Hop 3: 3,375 rows -> 3,375 index probes
+   - Hop 4: **50,625 rows** -> 50,625 global B-Tree probes (`O(log N)` each) + massive sort/hash temp buffers. At 10x table size, B-Tree pages spill out of `shared_buffers`, causing disk I/O spikes and 10–30s timeouts.
+2. **Document Store Reverse Lookup:** Scanning 1M JSON documents without an inverted index on `authors[]` reads gigabytes of BSON/JSON per query.
+3. **Trace:** `4-Hop Query -> Exponential Frontier (50k+ rows) -> 50k Global B-Tree Probes -> Buffer Spill & Timeout`.
+
+### When to Use vs. When NOT to Use Graph vs. Relational vs. Document
+
+| Workload / Query Shape | Best Model | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| ACID financial ledgers, payroll, `SUM`/`GROUP BY` reporting | **Relational (SQL)** | Moving flat accounting tables into Neo4j |
+| Self-contained nested payloads fetched by primary ID | **Document (JSON)** | Normalizing every nested field into 12 SQL tables or graph nodes |
+| 3–6 hop traversals, fraud rings, blast radius, GraphRAG | **Graph (LPG / RDF)** | Deep `WITH RECURSIVE` SQL joins or unindexed `$graphLookup` |
+| Mixed transactional + connected intelligence | **Polyglot (SQL + Graph)** | Forcing one database to do both poorly |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why does a SQL `JOIN` pay a "join tax" on 4-hop queries that Neo4j avoids?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Every hop in SQL probes a global B-Tree index (`O(log N)`) and joins growing intermediate row sets. A native graph database stores direct physical pointers (index-free adjacency) on each node, so following an edge is `O(1)` relative to total database size.
+   </details>
+
+2. **What is the Document model's blind spot for connected data?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Document stores excel at reading a single nested entity (like a paper and its metadata) in one fetch, but reverse queries ("find all papers by author X" or 3-hop co-authorship) require scanning documents or maintaining secondary inverted indexes.
+   </details>
+
+3. **When is a Graph database the WRONG choice?**
+   <details>
+   <summary>Model Answer</summary>
+
+   When your workload is flat tabular accounting, strict ACID financial ledgers, append-only time-series/event logs, or wide-column aggregations (`SUM`/`AVG` over billions of rows) with no multi-hop traversals.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

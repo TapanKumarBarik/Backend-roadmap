@@ -231,6 +231,151 @@ print(cfg)
 
 ---
 
+## Practice Labs & Active Recall
+
+### In-Page Guided Labs
+
+> [!exercise] Lab 1: Workspace Layout & Python Version Guardrail
+> **Goal:** Verify that `verify_workspace()` catches both missing directories and an unsupported Python runtime before any downstream package installation.
+>
+> **Input:** Run `verify_workspace()` on a temporary directory missing `ontologies/` and `tests/`, then create the missing folders and re-run.
+>
+> **Expected Output:**
+> ```text
+> FileNotFoundError: Missing directories: ['ontologies', 'tests']
+> # After creating the directories:
+> Python version: 3.12.x
+> Workspace layout OK: data, schemas, ontologies, queries, src, tests
+> ```
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. Test the failure path in Python:
+>    ```python
+>    from pathlib import Path
+>    import tempfile
+>    from src.check_env import verify_workspace
+>
+>    with tempfile.TemporaryDirectory() as tmp:
+>        root = Path(tmp)
+>        for d in ["data", "schemas", "queries", "src"]:
+>            (root / d).mkdir()
+>        try:
+>            verify_workspace(root)
+>        except FileNotFoundError as exc:
+>            print(exc)
+>
+>        (root / "ontologies").mkdir()
+>        (root / "tests").mkdir()
+>        verify_workspace(root)
+>    ```
+> 2. **Why it works:** Checking `sys.version_info < (3, 12)` and `REQUIRED_DIRS` at startup turns silent path bugs (like writing `.ttl` files into a nonexistent `ontologies/` folder) into immediate, deterministic failures.
+>
+> </details>
+
+> [!exercise] Lab 2: Dual-Track Entity & IRI Mapping Drill
+> **Goal:** Translate a single OpenAlex scholarly collaboration fact into both **LPG (Neo4j)** and **RDF (Triple)** representations so you see how the two tracks model the same domain.
+>
+> **Input:** *"Dr. Ada Lovelace (`A5001`) authored the 2025 paper 'GraphRAG Survey' (`W9001`) as `first` author."*
+>
+> **Expected Output:**
+> - **LPG:** `(:Author {id: "A5001", name: "Ada Lovelace"})-[:AUTHORED {year: 2025, position: "first"}]->(:Work {id: "W9001", title: "GraphRAG Survey"})`
+> - **RDF:** Cannot attach `year` and `position` directly to a binary triple—requires an intermediate node (reification / n-ary Authorship node) with global IRIs.
+>
+> <details>
+> <summary>Step-by-Step Solution & Why It Works</summary>
+>
+> 1. **LPG (Neo4j):**
+>    ```cypher
+>    MERGE (a:Author {openalex_id: "A5001"}) SET a.name = "Ada Lovelace"
+>    MERGE (w:Work {openalex_id: "W9001"}) SET w.title = "GraphRAG Survey"
+>    MERGE (a)-[:AUTHORED {year: 2025, position: "first"}]->(w)
+>    ```
+> 2. **RDF (Turtle):**
+>    ```turtle
+>    @prefix ex: <https://kg.example.org/openalex/> .
+>    ex:A5001 a ex:Author ; ex:name "Ada Lovelace" .
+>    ex:W9001 a ex:Work ; ex:title "GraphRAG Survey" .
+>    ex:auth_A5001_W9001 a ex:Authorship ;
+>        ex:author ex:A5001 ;
+>        ex:work ex:W9001 ;
+>        ex:year 2025 ;
+>        ex:position "first" .
+>    ```
+> 3. **Why it works:** LPGs support edge properties natively, whereas RDF triples are strictly `(Subject, Predicate, Object)`—so qualified relations become first-class reified resources in RDF.
+>
+> </details>
+
+### Spot the Bug Challenge
+
+Diagnose what is wrong with this workspace initialization script before running it in production:
+
+```python
+from pathlib import Path
+
+REQUIRED_DIRS = ["data", "schemas", "ontologies", "queries", "src", "tests"]
+
+def init_and_check(root: Path = Path(".")) -> None:
+    missing = [d for d in REQUIRED_DIRS if not (root / d).exists()]
+    if missing:
+        print("Warning: missing", missing)
+    cfg_path = root / "schemas" / "config.py"
+    cfg_path.write_text("BASE_IRI = 'http://kg.example.org/'\n")
+```
+
+<details>
+<summary>Show Diagnosis & Fix</summary>
+
+1. **Bug 1 (Silent failure + crash):** It only prints a warning when `schemas/` is missing, then immediately calls `cfg_path.write_text(...)`, which raises `FileNotFoundError`.
+2. **Bug 2 (`.exists()` vs `.is_dir()`):** If a regular file named `schemas` exists, `.exists()` returns `True`, causing `NotADirectoryError` on write.
+3. **Bug 3 (Weak IRI & CRLF risk):** Uses `http://` instead of `https://` and relies on platform-default line endings without `newline="\n"`.
+4. **Fix:** Create missing directories explicitly (`mkdir(parents=True, exist_ok=True)`), check `.is_dir()`, enforce `https://`, and write with `encoding="utf-8", newline="\n"`.
+
+</details>
+
+### What Breaks at 10x Scale? & Trace
+
+Suppose you skip `.venv` isolation and install `neo4j`, `rdflib`, `pyshacl`, and `langchain` globally, and you skip entity resolution before loading **10x** more papers (**1M `Work` nodes** instead of **100k**):
+
+1. **Unresolved Institution Strings (10x Fan-Out):** `"MIT"`, `"M.I.T."`, and `"Massachusetts Institute of Technology"` become **3+ separate nodes** per university. Across 1M papers (~3M authorships), co-institution queries fragment across ~3x as many candidate paths, and GraphRAG retrieval returns incomplete collaborator lists because `"MIT"` never links to `"Massachusetts Institute of Technology"`.
+2. **Global Python Environment Drift:** When a teammate or CI runner has `rdflib 6.x` while your script uses `rdflib 7.x` APIs, `pyshacl` validation silently behaves differently or crashes on import.
+3. **Trace:** `Raw CSV (1M rows) -> Unnormalized String Match -> 3x Duplicate Org Nodes -> Split Centrality Scores -> Incomplete GraphRAG Context`.
+
+### When to Use vs. When NOT to Use This Dual-Track Architecture
+
+| Scenario | Use Dual-Track KG (`Neo4j` + `RDF/OWL`)? | Better Alternative / Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Multi-hop research/fraud/supply-chain discovery + formal compliance rules | **Yes** — LPG for fast hops, RDF/SHACL for contracts & semantics | N/A |
+| Grounding an LLM on verified entity relationships (GraphRAG) | **Yes** — reduces hallucination via explicit entity/edge grounding | **Anti-pattern:** Jumping to GraphRAG before entity resolution & schema constraints |
+| Simple CRUD app or append-only event log / time-series metrics | **No** | Use PostgreSQL, ClickHouse, or TimescaleDB |
+| Pure keyword document search with no entity relationships | **No** | Use full-text search (OpenSearch / Postgres `tsvector`) |
+
+### Explain Out Loud in 60s (Active Recall)
+
+1. **Why does this course teach both Neo4j (LPG) and W3C RDF/OWL instead of picking just one?**
+   <details>
+   <summary>Model Answer</summary>
+
+   LPGs (Neo4j) optimize for fast, index-free multi-hop traversals and edge properties in operational APIs and Graph Data Science, while RDF/OWL/SHACL optimize for global IRI identity, cross-organization data merging, logical entailment, and strict contract validation. Real enterprise KGs often combine both (e.g., via `n10s` in Module 8).
+   </details>
+
+2. **Why is "Premature GraphRAG" a trap?**
+   <details>
+   <summary>Model Answer</summary>
+
+   An LLM querying a dirty graph with duplicate entities (`"MIT"` vs `"Mass. Inst. of Tech."`) and unconstrained schemas will generate brittle Cypher and miss real connections. GraphRAG retrieval quality is strictly bounded by entity resolution and schema discipline.
+   </details>
+
+3. **What are the 5 Domain Adapter roles in the Guided Project, and why do they matter?**
+   <details>
+   <summary>Model Answer</summary>
+
+   Primary Entity, Agent/Creator, Many-to-Many Relation, Taxonomy, and Unstructured Text. Mapping any domain (OpenAlex, MusicBrainz, Open Food Facts, or BYOD) onto these five roles lets the same modeling, SHACL validation, GDS, and GraphRAG patterns transfer cleanly.
+   </details>
+
+---
+
 ## Interview questions
 
 > [!interview]

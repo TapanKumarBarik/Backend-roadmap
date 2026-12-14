@@ -64,6 +64,8 @@ flowchart TD
     P1 & P2 & P3 -->|"Fail"| RPT["sh:ValidationResult<br/>(Violation / Warning)"]
 ```
 
+<!-- play: kg-shacl-validator -->
+
 ---
 
 ## 3. Complete SHACL Constraint Reference
@@ -366,6 +368,142 @@ Because Turtle string literals interpret single backslashes as escape sequences,
 > - [ ] `sh:datatype` used only for literals; `sh:class` + `sh:nodeKind sh:IRI` for links
 > - [ ] Regexes double-escaped (`\\.`) in Turtle
 > - [ ] `sh:Warning` used for soft curation checks; `sh:Violation` for hard contract breaks
+
+---
+
+---
+
+## Practice Labs & Active Recall
+
+### Guided Lab 1: Author a SHACL Shape for `:Grant`
+> [!exercise]
+> **Goal:** Write a `:GrantShape` (`sh:NodeShape`, `sh:targetClass :Grant`) requiring `:grantId` (`sh:minCount 1`, `sh:maxCount 1`, `sh:datatype xsd:string`, `sh:pattern "^[A-Z]{2,5}-[0-9]{4,8}$"`) and an optional `:funder` (`sh:nodeKind sh:IRI`, `sh:class :Organization`, `sh:severity sh:Warning` if missing).
+>
+> **Input (Failing Data):**
+> ```turtle
+> oa:g_bad a :Grant ; :grantId "bad-id" ; :funder "NSF" .
+> ```
+>
+> **Expected Output:**
+> - `conforms = False` with 2 violations (`:grantId` pattern mismatch, `:funder` literal instead of `:Organization` IRI).
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```turtle
+> :GrantShape a sh:NodeShape ;
+>     sh:targetClass :Grant ;
+>     sh:property [
+>         sh:path :grantId ;
+>         sh:minCount 1 ;
+>         sh:maxCount 1 ;
+>         sh:datatype xsd:string ;
+>         sh:pattern "^[A-Z]{2,5}-[0-9]{4,8}$" ;
+>     ] ;
+>     sh:property [
+>         sh:path :funder ;
+>         sh:nodeKind sh:IRI ;
+>         sh:class :Organization ;
+>     ] ;
+>     sh:property [
+>         sh:path :funder ;
+>         sh:minCount 1 ;
+>         sh:severity sh:Warning ;
+>     ] .
+> ```
+>
+> **Why it works:** Separating `sh:minCount 1` (`sh:Warning`) from `sh:nodeKind sh:IRI ; sh:class :Organization` (default `sh:Violation`) lets missing funders log a warning while still blocking malformed literal funders.
+>
+> </details>
+
+### Guided Lab 2: Validate with `pyshacl` and Inspect `sh:severity`
+> [!exercise]
+> **Goal:** Run `pyshacl.validate()` on a preprint missing `:hasDOI` where `:hasDOI` has `sh:minCount 1 ; sh:severity sh:Warning`, and verify that `conforms` is `True` even though a warning result exists in `results_graph`.
+>
+> **Input:** `oa:preprint_1 a :Work ; :title "Fast SHACL Gates" .`
+>
+> **Expected Output:**
+> ```text
+> Conforms: True | Warnings in report: 1
+> ```
+>
+> <details>
+> <summary>Show Solution & Why It Works</summary>
+>
+> ```python
+> from rdflib import Graph
+> from rdflib.namespace import SH
+> from pyshacl import validate
+>
+> conforms, results_g, _ = validate(
+>     Graph().parse(data=preprint_ttl, format="turtle"),
+>     shacl_graph=Graph().parse(data=shapes_ttl, format="turtle"),
+> )
+> warnings = list(results_g.subjects(SH.resultSeverity, SH.Warning))
+> print(f"Conforms: {conforms} | Warnings in report: {len(warnings)}")
+> ```
+>
+> **Why it works:** Per W3C SHACL, only `sh:Violation` sets `conforms` to `False`. `sh:Warning` and `sh:Info` still appear in `results_graph` for curation queues without blocking ingestion.
+>
+> </details>
+
+### Spot the Bug Challenge
+> [!exercise]
+> **Scenario:** A developer writes `:WorkShape` to validate `:fundedBy` links and `:hasDOI` strings, but `pyshacl` rejects valid `:Grant` IRIs and fails to match valid DOIs `"10.1000/abc"`:
+> ```turtle
+> :WorkShape a sh:NodeShape ;
+>     sh:targetClass :Work ;
+>     sh:property [ sh:path :fundedBy ; sh:datatype :Grant ] ;
+>     sh:property [ sh:path :hasDOI ; sh:pattern "^10\.[0-9]{4,9}/" ] .
+> ```
+>
+> <details>
+> <summary>Show Fix & Explanation</summary>
+>
+> 1. **`sh:datatype :Grant` -> `sh:class :Grant ; sh:nodeKind sh:IRI`:** `:Grant` is an OWL class of IRI nodes, not a literal `xsd:` datatype. `sh:datatype` always fails on IRIs.
+> 2. **`\.` -> `\\.`:** In Turtle strings, a single backslash `\.` is an invalid/consumed escape sequence; regex dots must be double-escaped as `"^10\\.[0-9]{4,9}/"`.
+>
+> </details>
+
+### What Breaks at 10x Scale? & Trace
+- **At 1x (1,000 triples):** `pyshacl` validates `:WorkShape` (regex + `sh:class` + `sh:minCount`) in ~30 ms.
+- **At 10x–100x (100,000+ triples in a single `rdflib` graph):**
+  - Python `rdflib` + `pyshacl` evaluates shapes in-memory per focus node, taking **several seconds to 30+ seconds** on 100k triples—especially if `sh:pattern` regexes are complex or `sh:class` checks scan unindexed graphs.
+  - Putting `sh:targetClass :Work` without `ont_graph` silently skips `:JournalArticle` subclasses, giving false-positive `conforms = True`.
+- **Trace:** `100k-triple graph` -> `pyshacl in-memory Python loop` -> `Regex + sh:class scans per node` -> `10–30s batch latency`.
+- **Fix:** Chunk ETL validation into 1,000–5,000-triple micro-batches, or run fast SPARQL pre-checks in Fuseki for bulk audits while keeping `pyshacl` on ingestion batches.
+
+```mermaid
+flowchart LR
+    BATCH["100k Triples"] -->|"Bad: 1 giant pyshacl call"| SLOW["10-30s+ In-Memory Scan"]
+    BATCH -->|"Good: 2k-triple micro-batches"| FAST["Parallel / Bounded Latency"]
+```
+
+### When to Use vs. When NOT to Use
+
+| Scenario | Use SHACL Core Shapes? | Anti-Pattern to Avoid |
+| :--- | :--- | :--- |
+| Enforcing required fields, datatypes, regexes, and `sh:class` across all KG writers | **Yes** | Relying only on FastAPI/Pydantic at one REST endpoint |
+| Separating hard ETL blocks from soft curation alerts | **Yes (`sh:Violation` vs. `sh:Warning`)** | Making optional fields (`:hasDOI` on preprints) `sh:Violation` |
+| Cross-field comparisons (`endYear >= startYear`) | **No (use `sh:lessThanOrEquals` / `sh:sparql`, Lesson 7.5)** | Trying to express multi-property comparisons in basic `sh:minInclusive` |
+| Inferring new `rdf:type` facts (`:FundedWork`) | **No (use OWL / RL rules)** | Treating SHACL validation as an inference engine |
+
+### Explain Out Loud in 60s (Active Recall)
+1. **Why aren't Pydantic or JSON Schema sufficient to protect a Knowledge Graph?**
+   <details>
+   <summary>Model Answer</summary>
+   Pydantic and JSON Schema only guard one JSON API endpoint. A Knowledge Graph ingests triples from batch Turtle loaders, SPARQL `INSERT`s, and LLM extractors—SHACL validates the RDF graph itself across paths, datatypes, and linked `sh:class` targets.
+   </details>
+2. **What is the difference between `sh:datatype` and `sh:class`?**
+   <details>
+   <summary>Model Answer</summary>
+   `sh:datatype` checks RDF literal datatypes like `xsd:string` or `xsd:integer`, whereas `sh:class` (paired with `sh:nodeKind sh:IRI`) checks that a linked resource has `rdf:type` of the target class like `:Grant`.
+   </details>
+3. **Why can `conforms` still be `True` when `pyshacl` reports a `sh:Warning`?**
+   <details>
+   <summary>Model Answer</summary>
+   In W3C SHACL, only `sh:Violation` (the default severity) sets `conforms = False`. `sh:Warning` and `sh:Info` are recorded in `results_graph` for curation monitoring without blocking the load.
+   </details>
 
 ---
 
