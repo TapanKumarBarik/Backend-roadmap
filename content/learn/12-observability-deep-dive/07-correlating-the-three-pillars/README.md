@@ -15,40 +15,53 @@ Observability is not three independent tools; it is a single investigative workf
 2. **Traces** (Tempo): **Localization** — *Which service and sub-operation is bottlenecked or throwing errors?*
 3. **Logs** (Loki): **Diagnosis** — *What exact internal error message, database query, or payload caused the failure?*
 
+**Forward Investigation: Metrics → Traces → Logs**
+
 ```mermaid
 flowchart TD
-    subgraph IncidentLoop["The Unified Observability Triangle"]
-        Metrics["Prometheus Metrics<br/>(Aggregate Trends & Latency)"]
-        Traces["Tempo Traces<br/>(Distributed Call Waterfalls)"]
-        Logs["Loki Logs<br/>(Discrete Narrative & Context)"]
+    Metrics["Prometheus Metrics<br/>(Aggregate Trends & Latency)"] -->|1. Click Exemplar Diamond| Traces["Tempo Traces<br/>(Distributed Call Waterfalls)"]
+    Traces -->|2. Click 'Logs for this Span'| Logs["Loki Logs<br/>(Discrete Narrative & Context)"]
+```
 
-        Metrics -->|1. Click Exemplar Diamond| Traces
-        Traces -->|2. Click 'Logs for this Span'| Logs
-        Logs -->|3. Click Derived Field Link<br/>trace_id: 4bf92...| Traces
-        Logs -->|"4. LogQL Metric Query<br/>sum(rate(...))"| Metrics
-    end
+**Reverse Pivoting: Logs → Traces & Metrics**
+
+```mermaid
+flowchart TD
+    Logs["Loki Logs<br/>(trace_id: 4bf92...)"] -->|3. Click Derived Field Link| Traces["Tempo Traces<br/>(Full Request Waterfall)"]
+    Logs -->|"4. LogQL Metric Query<br/>sum(rate(...))"| Metrics["Prometheus Metrics<br/>(Quantify Blast Radius)"]
 ```
 
 ### The Incident Investigation Workflow
+
+**Step 1: Alert & Exemplar Selection (Metrics)**
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Eng as On-Call Engineer
     participant Grafana as Grafana Dashboard
-    participant Prom as Prometheus (Metrics)
+    participant Prom as Prometheus
+
+    Eng->>Grafana: Alert: APIP99LatencyBreach > 2.0s
+    Grafana->>Prom: Render p99 graph with Exemplars
+    Eng->>Grafana: Clicks 2.8s Exemplar diamond
+    Note over Grafana: Extracts trace_id: 4bf92f3577b34da6
+```
+
+**Step 2: Trace Waterfall & Log Diagnosis (Traces → Logs)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Eng as On-Call Engineer
     participant Tempo as Tempo (Traces)
     participant Loki as Loki (Logs)
 
-    Eng->>Grafana: Alert fires: "APIP99LatencyBreach > 2.0s"
-    Grafana->>Prom: Render p99 latency graph with Exemplars
-    Eng->>Grafana: Clicks high-latency Exemplar diamond (2.8s)
-    Grafana->>Tempo: Jump to Trace ID: 4bf92f3577b34da6
-    Note over Grafana,Tempo: Waterfall displays root span.<br/>Downstream span 'db_query_orders' took 2.6s!
-    Eng->>Grafana: Clicks 'Logs for this Span' button
-    Grafana->>Loki: Query: {service="order-db"} |= "4bf92f3577b34da6"
-    Loki-->>Grafana: "deadlock detected waiting on row lock (order_id=98124)"
-    Note over Eng: Root cause identified in 45 seconds without guessing.
+    Eng->>Tempo: Open Trace 4bf92f3577b34da6
+    Note over Tempo: 'db_query_orders' span took 2.6s
+    Eng->>Loki: Click 'Logs for this Span'
+    Loki-->>Eng: "deadlock detected (order_id=98124)"
+    Note over Eng: Root cause found in 45s
 ```
 
 ---
@@ -91,23 +104,35 @@ ROOT CAUSE: Disconnected telemetry tools forced engineers to perform manual time
 
 ### The Incident Timeline (Before Correlation)
 
+**Phase 1: Metrics & Log Silo Dead-End**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Alert as PagerDuty
     participant Eng as SRE Team
     participant MetricTool as Grafana (Metrics)
     participant LogTool as Splunk (Logs)
-    participant APM as Standalone APM (Traces)
 
-    Alert->>Eng: Pager fires: API Latency > 3s
-    Eng->>MetricTool: Observes latency spike across 50 pods
-    Note over Eng: Metrics don't show WHICH request failed.<br/>Engineer copies timestamp: 14:22:15 UTC.
-    Eng->>LogTool: Searches: "error" around 14:22:15 across all nodes
-    Note over LogTool: 400,000 log lines returned.<br/>Impossible to isolate the specific user request.
-    Eng->>APM: Logs into third tool, searches traces by duration > 2s
-    Note over APM: Clock drift between VMs causes timestamp mismatch.<br/>Trace cannot be linked to the logs.
-    Note over Eng: 4 hours spent guessing in Slack channels.
+    Note over Eng: PagerDuty fires: API Latency > 3s
+    Eng->>MetricTool: Checks latency spike (50 pods)
+    Note over Eng: No request ID in metrics.<br/>Copies 14:22:15 UTC timestamp.
+    Eng->>LogTool: Searches "error" at 14:22:15
+    Note over LogTool: 400,000 log lines returned.<br/>Cannot isolate failing request.
+```
+
+**Phase 2: Standalone APM & Clock Drift**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Eng as SRE Team
+    participant LogTool as Splunk (Logs)
+    participant APM as Standalone APM
+
+    Eng->>APM: Logs into third tool
+    Eng->>APM: Searches traces duration > 2s
+    Note over APM,LogTool: VM clock drift breaks<br/>timestamp correlation
+    Note over Eng: 4 hours spent guessing in Slack
 ```
 
 ### The Post-Mortem

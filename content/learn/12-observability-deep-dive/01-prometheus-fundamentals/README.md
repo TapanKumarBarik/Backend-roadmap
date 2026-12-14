@@ -17,26 +17,35 @@ Unlike legacy monitoring systems where applications push telemetry to central se
 
 ### The Prometheus Operator & Scraping Lifecycle
 
+**Step 1: Declarative Scrape Configuration**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Admin as SRE / Developer
     participant Operator as Prometheus Operator
-    participant API as K8s API Server (EndpointSlices)
-    participant Prom as Prometheus Server (TSDB)
-    participant Pod as Backend Microservice Pod (:8080/metrics)
+    participant API as K8s API Server
 
-    Admin->>Operator: Apply ServiceMonitor (matchLabels: app=payment-api)
-    Operator->>API: Watch ServiceMonitor Custom Resources
-    Operator->>Prom: Regenerate internal scrape configuration
-    loop Every 15 Seconds (Scrape Interval)
-        Prom->>API: Query active ready Pod IPs via EndpointSlice
-        API-->>Prom: Endpoint IP: 172.17.0.8:8080
+    Admin->>Operator: Apply ServiceMonitor (app=payment-api)
+    Operator->>API: Watch ServiceMonitor CRs
+    Operator->>Operator: Regenerate Prometheus scrape config
+```
+
+**Step 2: Deterministic 15s Pull Loop & TSDB Commit**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Prom as Prometheus (TSDB)
+    participant API as K8s EndpointSlices
+    participant Pod as App Pod (:8080/metrics)
+
+    loop Every 15 Seconds
+        Prom->>API: Query ready Pod IPs
+        API-->>Prom: Endpoint IP 172.17.0.8:8080
         Prom->>Pod: HTTP GET /metrics
-        Pod-->>Prom: Returns Prometheus Text Exposition (200 OK)
-        Prom->>Prom: Append to in-memory TSDB Head Block
-        Prom->>Prom: Commit raw chunk to Write-Ahead Log (WAL)
-        Prom->>Prom: Record target health: up{job="payment-api"} = 1
+        Pod-->>Prom: Text Exposition (200 OK)
+        Prom->>Prom: Append Head Block, WAL, up=1
     end
 ```
 
@@ -44,34 +53,31 @@ sequenceDiagram
 
 ### The Prometheus Ecosystem Architecture
 
+**Part 1: Scrape Targets & Pull Engine**
+
+```mermaid
+flowchart LR
+    PromServer["Prometheus<br/>(TSDB)"]
+    subgraph Targets ["Scrape Targets"]
+        NodeExp["node-exporter<br/>Host CPU, RAM, Disk"]
+        KSM["kube-state-metrics<br/>K8s API Objects"]
+        cAdvisor["cAdvisor (Kubelet)<br/>Container usage"]
+        AppPod["Custom App Pods<br/>(:8080/metrics)"]
+    end
+
+    PromServer -->|Pulls 15s| NodeExp
+    PromServer -->|Pulls 15s| KSM
+    PromServer -->|Pulls 15s| cAdvisor
+    PromServer -->|Pulls 15s| AppPod
+```
+
+**Part 2: Operator Reconciliation, Alerting & Visualization**
+
 ```mermaid
 flowchart TD
-    subgraph ClusterMesh ["Kubernetes Cluster Monitoring Layer"]
-        subgraph Targets ["Monitored Scrape Targets"]
-            NodeExp["node-exporter (DaemonSet)<br/>Host CPU, RAM, Disk, Network"]
-            KSM["kube-state-metrics<br/>K8s API Objects (Pod restarts, Deployments)"]
-            cAdvisor["cAdvisor (Kubelet built-in)<br/>Per-container resource usage"]
-            AppPod["Custom App Pods (:8080/metrics)"]
-        end
-
-        subgraph CoreMonitoring ["Namespace: monitoring"]
-            Operator["Prometheus Operator"]
-            PromServer["Prometheus Server (TSDB Engine)"]
-            AlertMgr["Alertmanager (PagerDuty / Slack)"]
-        end
-    end
-
-    subgraph Visualization ["Observability & Query Layer"]
-        Grafana["Grafana Dashboards"]
-    end
-
-    Operator -->|Reconciles ServiceMonitors| PromServer
-    PromServer -->|Pulls /metrics every 15s| NodeExp
-    PromServer -->|Pulls /metrics every 15s| KSM
-    PromServer -->|Pulls /metrics every 15s| cAdvisor
-    PromServer -->|Pulls /metrics every 15s| AppPod
-    PromServer -->|Evaluates Alert Rules| AlertMgr
-    Grafana -->|PromQL Queries| PromServer
+    Operator["Prometheus Operator"] -->|Reconciles ServiceMonitors| PromServer["Prometheus Server (TSDB)"]
+    Grafana["Grafana Dashboards"] -->|PromQL Queries| PromServer
+    PromServer -->|Evaluates Alert Rules| AlertMgr["Alertmanager (PagerDuty / Slack)"]
 ```
 
 ---
@@ -152,26 +158,34 @@ For 21 days, developers assumed Prometheus was collecting performance data. When
 
 ### The Failure Sequence
 
+**Step 1: ServiceMonitor Port Name Mismatch**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Dev as Developer
-    participant K8s as API Server
+    participant K8s as K8s API Server
+    participant PromOp as Prometheus Operator
+
+    Dev->>K8s: Apply ServiceMonitor (port="metrics")
+    Note over K8s: Service defines ports[0].name="http-web"
+    K8s->>PromOp: Reconcile ServiceMonitor
+    Note over PromOp: Port mismatch -> silent drop, no error events
+```
+
+**Step 2: Empty Scrape Config & 3-Week Telemetry Hole**
+
+```mermaid
+sequenceDiagram
+    autonumber
     participant PromOp as Prometheus Operator
     participant Prom as Prometheus Server
-    participant Svc as Kubernetes Service
-    participant Pod as Application Pod (:8080)
+    actor Dev as Developer
 
-    Dev->>K8s: Apply ServiceMonitor: endpoints[0].port = "metrics"
-    Svc-->>K8s: Service spec defines: spec.ports[0].name = "http-web"
-    Note over Svc: Port names do NOT match! (metrics vs http-web)
-    K8s->>PromOp: ServiceMonitor resource updated
-    PromOp->>PromOp: Reconciles target... Fails to match Service port "metrics"!
-    Note over PromOp: Silent Drop: Operator skips generating scrape target!<br/>No error events emitted!
-    Prom->>Prom: Scrape configuration does NOT contain order-api!
-    Note over Prom,Pod: Zero scrape HTTP requests sent! Zero metrics collected!
-    Dev->>Prom: Query: http_requests_total
-    Prom-->>Dev: Empty query result! (3 weeks of zero telemetry)
+    PromOp->>Prom: Update config without order-api target
+    Note over Prom: Zero HTTP scrapes sent to Pod (:8080)
+    Dev->>Prom: Query http_requests_total
+    Prom-->>Dev: Empty result (3 weeks of zero telemetry)
 ```
 
 ### Root Cause Analysis

@@ -12,38 +12,32 @@
 
 The alerting pipeline cleanly separates **detection** from **notification**. Prometheus handles metric evaluation; Alertmanager handles notification routing, deduplication, and suppression.
 
+**Step 1: Prometheus Detection Engine**
+
 ```mermaid
 flowchart TD
-    subgraph PrometheusEngine["Prometheus Engine"]
-        MetricDB[("TSDB Metrics")]
-        RuleWorker["Prometheus Rule Evaluator<br/>(Every 15s evaluation_interval)"]
-        Pending["State: PENDING<br/>(Waiting for 'for: 5m' window)"]
-        Firing["State: FIRING<br/>(Threshold sustained)"]
-        
-        MetricDB --> RuleWorker
-        RuleWorker -->|Threshold breached| Pending
-        Pending -->|Condition holds > 5m| Firing
-    end
+    MetricDB[("TSDB Metrics")] --> RuleWorker["Rule Evaluator<br/>(Every 15s)"]
+    RuleWorker -->|Threshold breached| Pending["State: PENDING<br/>(Wait 'for: 5m')"]
+    Pending -->|Holds > 5m| Firing["State: FIRING<br/>(POST /api/v2/alerts)"]
+```
 
-    subgraph AlertmanagerCluster["Alertmanager Cluster"]
-        API["Alertmanager Ingestion API<br/>(HTTP :9093/api/v2/alerts)"]
-        Dedup["Deduplication & Grouping Engine<br/>group_by: [alertname, cluster, service]"]
-        Inhibit{"Inhibition Rules Engine<br/>Is higher-severity alert active?"}
-        Silence{"Silence Matcher<br/>Is alert muted by maintenance window?"}
-        Router["Routing Tree<br/>(Match labels: severity, team)"]
-        
-        Firing -->|POST /api/v2/alerts| API
-        API --> Dedup
-        Dedup --> Inhibit
-        Inhibit -->|Not suppressed| Silence
-        Silence -->|Not silenced| Router
-    end
+**Step 2: Alertmanager Ingestion, Grouping & Suppression**
 
-    subgraph Receivers["Notification Endpoints"]
-        Router -->|severity: page| PagerDuty["PagerDuty / Opsgenie (SMS / Phone)"]
-        Router -->|severity: ticket| Jira["Jira / Linear (Auto-ticket)"]
-        Router -->|severity: warn| Slack["Slack / Discord Webhook"]
-    end
+```mermaid
+flowchart TD
+    API["Ingestion API (:9093/api/v2/alerts)"] --> Dedup["Deduplicate & Group<br/>[alertname, cluster, service]"]
+    Dedup --> Inhibit["Inhibition Rules<br/>(Suppress if higher severity active)"]
+    Inhibit -->|Not suppressed| Silence["Silence Matcher<br/>(Check maintenance windows)"]
+```
+
+**Step 3: Notification Routing & Receivers**
+
+```mermaid
+flowchart TD
+    Silence["Not Silenced"] --> Router["Routing Tree (Match severity, team)"]
+    Router -->|severity: page| PagerDuty["PagerDuty / Opsgenie<br/>(SMS / Phone)"]
+    Router -->|severity: ticket| Jira["Jira / Linear<br/>(Auto-ticket)"]
+    Router -->|severity: warn| Slack["Slack / Discord<br/>(Webhook)"]
 ```
 
 ### The State Transition: Inactive $\to$ Pending $\to$ Firing
@@ -106,25 +100,37 @@ ROOT CAUSE: Alertmanager route lacked group_by and inhibition rules during an AW
 
 ### Incident Timeline
 
+**Phase 1: AZ Failure & Alert Storm**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant AZ as AWS AZ us-east-1a
+    participant AZ as AZ us-east-1a
     participant Prom as Prometheus
-    participant AM as Alertmanager (Unconfigured)
-    participant Eng as 45 On-Call Engineers
+    participant AM as Alertmanager
 
-    AZ->>AZ: Physical Top-of-Rack switch fails
-    Note over AZ: 30 Kubernetes nodes lose network connectivity.<br/>180 Pods become unreachable simultaneously.
-    Prom->>AM: Fires 30 x NodeDown alerts
-    Prom->>AM: Fires 180 x PodDown alerts
-    Prom->>AM: Fires 180 x KubeletLivenessProbeFailed alerts
-    Note over AM: Lacks group_by and inhibition rules!<br/>Treats every alert as an independent page.
-    AM->>Eng: 2,240 PagerDuty SMS & automated phone calls blast engineers
-    Note over Eng: Phones lock up with notifications.<br/>Mass panic across Slack channels.
-    Eng->>AM: Engineer executes emergency global silence (regex: .*)
-    Note over AM: ALL alerts muted for 12 hours.
-    Note over AZ: 40 minutes later, primary PostgreSQL disk fills up.<br/>Zero alerts fire. Silent production database corruption occurs.
+    AZ->>AZ: ToR switch fails
+    Note over AZ: 30 nodes & 180 pods<br/>lose connectivity
+    Prom->>AM: 30 x NodeDown alerts
+    Prom->>AM: 180 x PodDown alerts
+    Prom->>AM: 180 x ProbeFailed alerts
+    Note over AM: No group_by or inhibit<br/>Each fires as a page
+```
+
+**Phase 2: Pager Overload & Blind Spot**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant AM as Alertmanager
+    participant Eng as 45 Engineers
+    participant DB as Primary Postgres
+
+    AM->>Eng: 2,240 SMS & phone calls
+    Note over Eng: Phones lock up<br/>Panic in Slack
+    Eng->>AM: Global silence (regex: .*)
+    Note over AM: All alerts muted 12h
+    Note over DB: 40m later: disk fills up<br/>Zero alerts, silent corruption
 ```
 
 ### The Post-Mortem

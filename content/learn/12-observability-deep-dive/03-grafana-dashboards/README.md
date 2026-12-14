@@ -15,28 +15,48 @@
 
 Grafana stores no telemetry of its own; it acts as a high-performance query dispatcher and rendering engine querying disparate data sources simultaneously:
 
+**Step 1: Dashboard Load & Variable Evaluation**
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor SRE as Engineer / Browser
-    participant Grafana as Grafana UI & Server
-    participant Prom as Prometheus (Metrics)
-    participant Loki as Grafana Loki (Logs)
-    participant Tempo as Grafana Tempo (Traces)
+    participant Grafana as Grafana Server
 
-    SRE->>Grafana: Opens Dashboard (Variables: namespace="prod", pod="order-api-x")
-    Grafana->>Grafana: Evaluates Template Variables in Parallel
+    SRE->>Grafana: Open Dashboard (namespace="prod", pod="order-api-x")
+    Grafana->>Grafana: Evaluate chained template variables
+```
+
+**Step 2: Parallel Metrics & Logs Queries**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Grafana as Grafana Server
+    participant Prom as Prometheus (Metrics)
+    participant Loki as Loki (Logs)
+
     par Query Metrics
-        Grafana->>Prom: Query: rate(http_requests_total{pod="order-api-x"}[$__rate_interval])
-        Prom-->>Grafana: Return time series vector
+        Grafana->>Prom: rate(http_requests_total{pod="order-api-x"}[$__rate_interval])
+        Prom-->>Grafana: Time series vector
     and Query Logs
-        Grafana->>Loki: Query: {pod="order-api-x"} |= "error"
-        Loki-->>Grafana: Return timestamped log streams
-    and Query Traces
-        Grafana->>Tempo: Query: traceId="4bf92f3577b34da6"
-        Tempo-->>Grafana: Return Span DAG
+        Grafana->>Loki: {pod="order-api-x"} |= "error"
+        Loki-->>Grafana: Timestamped log streams
     end
-    Grafana-->>SRE: Renders unified multi-panel dashboard with synchronized time range!
+```
+
+**Step 3: Trace Query & Unified Dashboard Render**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor SRE as Engineer / Browser
+    participant Grafana as Grafana Server
+    participant Tempo as Tempo (Traces)
+
+    Grafana->>Tempo: Query traceId="4bf92f3577b34da6"
+    Tempo-->>Grafana: Return Span DAG
+    Grafana-->>SRE: Render unified multi-panel dashboard
 ```
 
 ---
@@ -45,28 +65,38 @@ sequenceDiagram
 
 To reduce cognitive overload during high-stress production incidents, layout panels vertically according to diagnostic priority:
 
+**Tier 1: At-a-Glance Executive Health (Stat Panels)**
+
 ```mermaid
 flowchart TD
-    subgraph Row1 ["TIER 1: At-a-Glance Executive Health (Stat Panels)"]
-        Stat1["Service Availability<br/>99.98% (Target 99.9%)"]
-        Stat2["Live Traffic Rate<br/>12,450 req/sec"]
-        Stat3["Current Error Ratio<br/>0.04% (<0.5%)"]
-        Stat4["P99 Latency<br/>84ms (<200ms)"]
+    subgraph Row1 ["TIER 1: Executive Health (Stat Panels)"]
+        Stat1["Availability: 99.98% (Target 99.9%)"]
+        Stat2["Live Traffic: 12,450 req/sec"]
+        Stat3["Error Ratio: 0.04% (<0.5%)"]
+        Stat4["P99 Latency: 84ms (<200ms)"]
     end
+```
 
-    subgraph Row2 ["TIER 2: The RED Method (Time Series Panels)"]
+**Tier 2: The RED Method (Time Series Panels)**
+
+```mermaid
+flowchart TD
+    subgraph Row2 ["TIER 2: The RED Method"]
         RED1["RATE: Inbound Request Throughput (req/s by endpoint)"]
         RED2["ERRORS: 4xx & 5xx HTTP Error Rate (by status code)"]
-        RED3["DURATION: P50, P90, P99 Latency Distribution & Heatmaps"]
+        RED3["DURATION: P50, P90, P99 Latency & Heatmaps"]
     end
+```
 
-    subgraph Row3 ["TIER 3: The USE Method (Underlying Infrastructure)"]
-        USE1["UTILIZATION: Container CPU & Memory vs Requests/Limits"]
-        USE2["SATURATION: JVM Garbage Collection & Go Goroutine Counts"]
-        USE3["ERRORS: Network Drops, Conntrack Table Full, Pod Restarts"]
+**Tier 3: The USE Method (Underlying Infrastructure)**
+
+```mermaid
+flowchart TD
+    subgraph Row3 ["TIER 3: The USE Method"]
+        USE1["UTILIZATION: Container CPU & Memory vs Limits"]
+        USE2["SATURATION: JVM GC & Go Goroutine Counts"]
+        USE3["ERRORS: Network Drops, Conntrack Full, Restarts"]
     end
-
-    Row1 --> Row2 --> Row3
 ```
 
 ---
@@ -117,24 +147,33 @@ The dashboard contained 32 individual panels. Several panels executed raw unaggr
 
 ### The Catastrophic Failure Sequence
 
+**Step 1: Unbounded Auto-Refresh DDoS**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Team as 45 Incident Responders
-    participant Browser as 45 Grafana Browser Tabs
-    participant Grafana as Grafana Web Server
-    participant Prom as Prometheus TSDB (Thread Pool: 20)
+    actor Team as 45 Responders
+    participant Browser as 45 Browser Tabs
+    participant Grafana as Grafana Server
+
+    Team->>Browser: Open Master Dashboard (5s refresh, 24h)
+    Note over Browser: 45 users x 32 panels = 1,440 queries / 5s
+    Browser->>Grafana: Dispatch 288 req/sec PromQL stream
+```
+
+**Step 2: TSDB Thread Pool Exhaustion & Blackout**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Grafana as Grafana Server
+    participant Prom as Prometheus (20 Threads)
     participant Alert as PagerDuty Alerts
 
-    Team->>Browser: Open "Master Dashboard" (Auto-Refresh: 5s, Window: 24h)
-    Note over Browser: 45 users x 32 panels = 1,440 queries every 5 seconds!<br/>Queries lack 'sum by' and compute raw un-indexed rates!
-    Browser->>Grafana: Dispatch 288 req/sec PromQL stream
-    Grafana->>Prom: Query TSDB
-    Note over Prom: All 20 query execution threads blocked!<br/>In-memory chunk reader exhausted -> CPU 100%!
+    Grafana->>Prom: Forward 288 req/sec raw queries
+    Note over Prom: 20 threads blocked, CPU 100%, RAM 64GB
     Prom-->>Grafana: HTTP 504 Gateway Timeout
-    Grafana-->>Browser: Dashboards display: "Query Timeout: Server Overloaded"
-    Note over Prom,Alert: Alert evaluation loop freezes!<br/>Prometheus cannot evaluate active firing alerts!
-    Team-->>Team: Total Incident Blindness: Telemetry self-inflicted blackout!
+    Note over Prom,Alert: Alert loop freezes -> telemetry blackout!
 ```
 
 ### Root Cause Analysis

@@ -14,40 +14,33 @@ In this capstone, you will construct and deploy an end-to-end observable distrib
 
 The entire observability stack—**Prometheus**, **Grafana**, **Loki**, **Tempo**, and **Alertmanager**—will collect, correlate, and alert on telemetry emitted by your microservices on a local Kubernetes (`kind`) cluster.
 
+**Step 1: Application Workloads (`production` namespace)**
+
 ```mermaid
 flowchart TD
-    User(["Client / Automated Load Generator"]) -->|HTTP POST /api/checkout| Gateway["API Gateway<br/>(Port 8080)"]
+    User(["Client / Load Generator"]) -->|POST /api/checkout| Gateway["API Gateway (:8080)"]
+    Gateway -->|POST /orders + traceparent| OrderSvc["Order Service (:8081)"]
+    OrderSvc -->|SQL INSERT| DB[(PostgreSQL)]
+```
 
-    subgraph K8sApp["Application Workloads (Namespace: production)"]
-        Gateway -->|HTTP POST /orders<br/>W3C traceparent| OrderSvc["Order Service<br/>(Port 8081)"]
-        OrderSvc -->|SQL INSERT| DB[(PostgreSQL)]
-    end
+**Step 2: Telemetry Ingestion (`monitoring` namespace)**
 
-    subgraph ObservabilityStack["Observability Infrastructure (Namespace: monitoring)"]
-        Prometheus["Prometheus TSDB<br/>(Scrapes ServiceMonitors)"]
-        Alertmanager["Alertmanager<br/>(Groups & Routes Pages)"]
-        Promtail["Promtail DaemonSet<br/>(Tails /var/log/pods)"]
-        Loki["Grafana Loki<br/>(Object Storage Logs)"]
-        Tempo["Grafana Tempo<br/>(OTLP Traces :4318)"]
-        Grafana["Grafana Unified Dashboard<br/>(Exemplars + Derived Fields)"]
-    end
+```mermaid
+flowchart TD
+    Apps["Gateway & Order Service"] -.->|1. /metrics| Prom["Prometheus<br/>TSDB"]
+    Prom -->|Rule Eval| AM["Alertmanager"]
+    Apps -.->|2. OTLP| Tempo["Grafana Tempo<br/>(:4318)"]
+    Apps -.->|3. Stdout| Promtail["Promtail<br/>DaemonSet"]
+    Promtail --> Loki["Grafana Loki"]
+```
 
-    %% Telemetry Paths
-    Gateway -.->|1. Expose /metrics| Prometheus
-    OrderSvc -.->|1. Expose /metrics| Prometheus
-    Prometheus -->|Rule Evaluation| Alertmanager
+**Step 3: Unified Correlation in Grafana**
 
-    Gateway -.->|2. Emit OTLP Traces| Tempo
-    OrderSvc -.->|2. Emit OTLP Traces| Tempo
-
-    Gateway -.->|3. Stdout JSON Logs| Promtail
-    OrderSvc -.->|3. Stdout JSON Logs| Promtail
-    Promtail --> Loki
-
-    %% Correlation
-    Grafana -->|PromQL + Exemplars| Prometheus
-    Grafana -->|LogQL + Derived Fields| Loki
-    Grafana -->|Trace ID Waterfall| Tempo
+```mermaid
+flowchart TD
+    Grafana["Grafana Unified Dashboard"] -->|PromQL + Exemplars| Prom["Prometheus TSDB"]
+    Grafana -->|LogQL + Derived Fields| Loki["Grafana Loki"]
+    Grafana -->|Trace ID Waterfall| Tempo["Grafana Tempo"]
 ```
 
 ---
@@ -75,23 +68,37 @@ ROOT CAUSE: Services lacked context propagation; logs lacked trace IDs; metrics 
 
 ### The Breakdown
 
+**Phase 1: Unpropagated Request & DB Lock Timeout**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Client as User Browser
     participant Gateway as API Gateway
     participant OrderSvc as Order Service
     participant DB as Postgres
-    participant SRE as On-Call SRE
 
-    Client->>Gateway: POST /api/checkout (Order #9012)
-    Gateway->>OrderSvc: POST /orders (No traceparent header passed!)
-    OrderSvc->>DB: UPDATE inventory SET stock = stock - 1 (Row locked)
-    Note over DB: Lock wait timeout (30 seconds)
-    DB-->>OrderSvc: ERROR: lock wait timeout exceeded
+    Note over Gateway: Client: POST /api/checkout (#9012)
+    Gateway->>OrderSvc: POST /orders (No traceparent!)
+    OrderSvc->>DB: UPDATE inventory (Row locked)
+    Note over DB: Lock wait timeout (30s)
+    DB-->>OrderSvc: ERROR: lock wait timeout
     OrderSvc-->>Gateway: HTTP 500 Internal Error
-    Gateway-->>Client: HTTP 500 "Something went wrong"
-    Note over SRE: SRE inspects dashboard: average CPU is 20%.<br/>No alerts fire because alert was on CPU, not error rate.<br/>Traces show Gateway span only#59 · Order Service span missing.<br/>Logs require searching 50 pods manually.
+```
+
+**Phase 2: Observability Blind-Spot Investigation**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SRE as On-Call SRE
+    participant Metrics as Metrics & Traces
+    participant Logs as Pod Logs
+
+    SRE->>Metrics: Checks CPU dashboard (20%)
+    Note over Metrics: No alert (alerted on CPU, not 5xx)
+    SRE->>Metrics: Checks Tempo traces
+    Note over Metrics: Gateway span only, Order span missing
+    SRE->>Logs: Searches 50 pods manually
 ```
 
 ### The Post-Mortem Resolution

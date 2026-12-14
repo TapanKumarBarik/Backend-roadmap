@@ -15,43 +15,70 @@
 
 In modern microservice architectures, diagnosing outages requires pivoting seamlessly across three fundamental telemetry pillars:
 
+**Step 1: Detect the SLO Breach (Metrics)**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor SRE as On-Call SRE (Grafana Dashboard)
+    actor SRE as On-Call SRE
     participant Prom as 1. Metrics (Prometheus)
-    participant Tempo as 2. Traces (Tempo / Jaeger)
-    participant Loki as 3. Logs (Loki / Elasticsearch)
-    participant Code as Root Cause Identified
 
-    Note over Prom: ALERT FIRES: Checkout API 5xx rate = 4.2%!<br/>P99 Latency jumped from 120ms to 2.4s!
-    SRE->>Prom: Step 1: DETECT — Inspect SLO breach
-    Prom-->>SRE: Prometheus returns Exemplar: Trace ID 4bf92f3577b34da6
-    SRE->>Tempo: Step 2: ISOLATE — Query Trace ID 4bf92f3577b34da6
-    Note over Tempo: Trace waterfall shows 2.2s spent in 'payment-db'<br/>Span: db.query 'SELECT * FROM wallets FOR UPDATE'
-    Tempo-->>SRE: Downstream bottleneck isolated to payment-db container
-    SRE->>Loki: Step 3: EXPLAIN — Filter logs by trace_id="4bf92f3577b34da6"
-    Loki-->>SRE: Log Line: "FATAL: deadlock detected on wallet_locks_pkey#59 · connection dropped"
-    SRE->>Code: Step 4: RESOLVE — Fix lock ordering in transaction handler!
+    Note over Prom: ALERT: Checkout API 5xx = 4.2%, P99 = 2.4s
+    SRE->>Prom: Inspect SLO breach on Grafana
+    Prom-->>SRE: Return Exemplar trace_id=4bf92f3577b34da6
+```
+
+**Step 2: Isolate the Bottleneck (Traces)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor SRE as On-Call SRE
+    participant Tempo as 2. Traces (Tempo / Jaeger)
+
+    SRE->>Tempo: Query trace_id=4bf92f3577b34da6
+    Note over Tempo: Waterfall shows 2.2s in payment-db<br/>SELECT * FROM wallets FOR UPDATE
+    Tempo-->>SRE: Bottleneck isolated to payment-db
+```
+
+**Step 3: Explain & Resolve (Logs)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor SRE as On-Call SRE
+    participant Loki as 3. Logs (Loki)
+    participant Code as Code Fix
+
+    SRE->>Loki: Filter logs by trace_id="4bf92f3577b34da6"
+    Loki-->>SRE: FATAL: deadlock on wallet_locks_pkey
+    SRE->>Code: Fix lock ordering in transaction handler
 ```
 
 ---
 
 ### The Dimensionality & Cardinality Spectrum
 
+**Part 1: Low-Cardinality Pillar (Metrics) & Exemplar Link**
+
 ```mermaid
 flowchart TD
-    subgraph LowCard ["Low Cardinality (<1,000 unique values)"]
-        Metrics["PILLAR 1: METRICS (Prometheus)<br/>• Fast numeric aggregation (counters, gauges, histograms)<br/>• Cheap to store, long retention (15-90 days)<br/>• Labels: method=POST, status=500, region=us-east-1"]
+    subgraph LowCard ["Low Cardinality (<1,000 values)"]
+        Metrics["METRICS (Prometheus)<br/>Counters, gauges, histograms<br/>Labels: method, status, region"]
     end
-
-    subgraph HighCard ["High / Unbounded Cardinality (Millions of values)"]
-        Logs["PILLAR 2: LOGS (Grafana Loki)<br/>• Discrete, highly descriptive historical event text<br/>• Expensive to index; Loki indexes metadata labels only<br/>• Attributes: stack traces, SQL error strings, payload payloads"]
-        Traces["PILLAR 3: TRACES (OpenTelemetry / Tempo)<br/>• End-to-end request graphs across distributed network boundaries<br/>• Sampled (1-10%) to manage storage cost<br/>• Attributes: trace_id, user_id, span_id, duration"]
-    end
-
+    Traces["TRACES (Tempo)<br/>Sampled request DAGs"]
     Metrics -.->|Links via Exemplars| Traces
-    Traces <-->|Correlated by trace_id| Logs
+```
+
+**Part 2: High-Cardinality Pillars (Logs & Traces)**
+
+```mermaid
+flowchart LR
+    subgraph HighCard ["High / Unbounded Cardinality"]
+        Logs["LOGS (Grafana Loki)<br/>• Discrete event text<br/>• Indexes labels only<br/>• Stack traces, SQL errors"]
+        Traces2["TRACES (OTel / Tempo)<br/>• Distributed request graphs<br/>• 1-10% sampled<br/>• trace_id, user_id, span_id"]
+    end
+    Traces2 <-->|Correlated by trace_id| Logs
 ```
 
 ---
@@ -100,25 +127,35 @@ Within 90 minutes of the release during morning peak transaction volume, the Pro
 
 ### The Catastrophic Failure Sequence
 
+**Phase 1: Unbounded Label Ingestion & OOM Crash**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Users as 1.8M Active Mobile Banking Users
+    actor Users as 1.8M Users
+    participant App as Wallet Service
+    participant Prom as Prometheus (64GB)
+
+    App->>App: Add {account_uuid="a84f-..."}
+    Users->>App: 1.8M unique UUIDs hit /metrics
+    App-->>Prom: Expose 1.8M new time-series
+    Note over Prom: TSDB index explodes: 8GB -> 64GB
+    Prom->>Prom: Linux OOMKiller fires SIGKILL!
+```
+
+**Phase 2: Monitoring Blackout & Incident Blindness**
+
+```mermaid
+sequenceDiagram
+    autonumber
     participant App as Wallet Microservice
-    participant Prom as Prometheus Server (64GB RAM)
-    participant AlertMgr as Alertmanager
+    participant Prom as Prometheus / Alertmanager
     actor SRE as On-Call SRE
 
-    App->>App: Engineer added label: {account_uuid="a84f-..."}
-    Users->>App: Inbound transactions generate 1.8M unique UUIDs
-    App-->>Prom: Exposes 1.8M new time-series lines on /metrics
-    Prom->>Prom: Scrapes metrics: Ingests 1.8M new time-series chunks
-    Note over Prom: In-memory Head Block chunks explode!<br/>TSDB Index lockup: RAM usage jumps: 8GB -> 32GB -> 64GB!
-    Prom->>Prom: Linux OOMKiller fires: SIGKILL on prometheus process!
-    Prom-->>AlertMgr: Connection dropped: Monitoring dead!
-    Note over App: Unrelated DB connection leak hits database...<br/>Transactions fail with 500 errors!
-    App-->>Users: 100% Wire Transfers Blocked!
-    SRE->>Prom: Checks Grafana: Dashboards blank! Total telemetry blackout!
+    Prom-->>SRE: Connection dropped: Alertmanager dark
+    Note over App: Unrelated DB connection leak hits DB<br/>Transactions fail with 500 errors
+    App-->>SRE: 100% wire transfers blocked (no alerts)
+    SRE->>Prom: Check Grafana: blank dashboards, total blackout
 ```
 
 ### Root Cause Analysis

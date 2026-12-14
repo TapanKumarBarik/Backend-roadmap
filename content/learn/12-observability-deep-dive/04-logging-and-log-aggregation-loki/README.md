@@ -14,38 +14,40 @@ Centralized logging in distributed microservices differs fundamentally from metr
 
 Grafana Loki is built on the philosophy of **"Prometheus, but for logs"**. Instead of full-text indexing every word in every string (like Elasticsearch), Loki indexes only a small set of labels (metadata). The raw log content is compressed, packed into chunks, and stored in inexpensive object storage.
 
+**Part 1: Log Collection & Ingestion Pipeline**
+
+**Part 1: Node Log Collection & Push**
+
 ```mermaid
 flowchart TD
     subgraph Nodes["Kubernetes Nodes"]
-        subgraph PodA["App Pod (Go / Node / Python)"]
-            AppStdout["stdout (JSON formatted)"]
-        end
-        KubeletLog["Kubelet Log Buffer<br/>/var/log/pods/*/*.log"]
-        Promtail["Promtail / Grafana Alloy<br/>(DaemonSet)"]
-        AppStdout -->|container engine| KubeletLog
-        KubeletLog -->|tail & parse labels| Promtail
+        AppStdout["App Pod stdout (JSON)"] -->|container engine| KubeletLog["Kubelet Log Buffer<br/>/var/log/pods/*/*.log"]
+        KubeletLog -->|tail & parse labels| Promtail["Promtail / Grafana Alloy"]
     end
+    Promtail -->|Push Stream Batches| Gateway["Loki Gateway (:3100)"]
+```
 
-    subgraph LokiCluster["Loki Cluster"]
-        Gateway["Loki Distributor / Gateway<br/>(HTTP :3100)"]
-        Ingester["Ingester<br/>(Chunks in Memory & WAL)"]
-        IndexStore[("TSDB / BoltDB Index<br/>(Label Streams Only)")]
-        ChunkStore[("Object Storage<br/>(S3 / GCS / MinIO)")]
-        Querier["Loki Querier & Query Frontend"]
-    end
+**Part 2: Loki Ingestion & Storage**
 
-    GrafanaUI["Grafana Explore & Dashboards<br/>(LogQL Engine)"]
+```mermaid
+flowchart TD
+    Gateway["Loki Gateway (:3100)"] --> Ingester["Ingester (RAM & WAL)"]
+    Ingester -->|Write Labels| IndexStore[("TSDB / BoltDB Index")]
+    Ingester -->|Flush Chunks| ChunkStore[("Object Storage (S3/GCS)")]
+```
 
-    Promtail -->|Push Stream Batches| Gateway
-    Gateway --> Ingester
-    Ingester -->|Write Labels| IndexStore
-    Ingester -->|Flush Compressed Chunks| ChunkStore
-    GrafanaUI -->|LogQL Request| Querier
-    Querier -->|Lookup Stream Chunks| IndexStore
-    Querier -->|Grep / Filter Log Lines| ChunkStore
+**Part 3: LogQL Query & Chunk Retrieval**
+
+```mermaid
+flowchart TD
+    GrafanaUI["Grafana Explore (LogQL)"] -->|LogQL Request| Querier["Loki Querier & Query Frontend"]
+    Querier -->|Lookup Stream Chunks| IndexStore[("TSDB / BoltDB Index")]
+    Querier -->|Grep / Filter Lines| ChunkStore[("Object Storage (S3/GCS)")]
 ```
 
 ### Ingestion vs. Query Lifecycle
+
+**Phase 1: Node Log Tailing & Metadata Extraction**
 
 ```mermaid
 sequenceDiagram
@@ -53,17 +55,37 @@ sequenceDiagram
     participant App as Application Pod
     participant Node as Kubelet File Buffer
     participant Agent as Promtail DaemonSet
-    participant Loki as Loki Ingester
-    participant Store as Object Storage (Chunks)
-    participant UI as Grafana (LogQL)
 
     App->>Node: Emit JSON log line to stdout
-    Agent->>Node: Tail file, extract K8s metadata (namespace, pod, app)
-    Agent->>Loki: POST /loki/api/v1/push (Labels + timestamped raw line)
-    Note over Loki: Matches stream {namespace="demo", app="backend"}<br/>Appends to active chunk in RAM
-    Loki->>Store: Flush 1.5MB gzip chunk to object storage
-    UI->>Loki: Run LogQL: {app="backend"} |= "error" | json
-    Note over Loki: 1. Fetch chunks matching stream labels from Index<br/>2. Stream decompress & evaluate regex/json pipeline
+    Agent->>Node: Tail file & extract K8s labels
+```
+
+**Phase 2: Loki Ingestion & Chunk Flush**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Agent as Promtail DaemonSet
+    participant Loki as Loki Ingester
+    participant Store as Object Storage
+
+    Agent->>Loki: POST /loki/api/v1/push (Labels + raw line)
+    Note over Loki: Append to active chunk in RAM
+    Loki->>Store: Flush 1.5MB gzip chunk to storage
+```
+
+**Phase 3: LogQL Query Execution**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UI as Grafana (LogQL)
+    participant Loki as Loki Querier
+    participant Store as Object Storage
+
+    UI->>Loki: {app="backend"} |= "error" | json
+    Loki->>Store: Fetch chunks matching stream labels
+    Note over Loki: Decompress & evaluate regex/json pipeline
     Loki-->>UI: Return matched parsed records
 ```
 
@@ -123,22 +145,33 @@ ROOT CAUSE: Dynamic label extraction from JSON log payloads promoted high-cardin
 
 ### Incident Timeline
 
+**Step 1: Dynamic `user_id` Label Explosion**
+
 ```mermaid
 sequenceDiagram
     autonumber
     participant Dev as Engineering Team
     participant Promtail as Promtail DaemonSet
-    participant Loki as Loki Ingester Nodes
-    participant K8s as Kubernetes OOMKiller
+    participant Loki as Loki Ingester
 
-    Dev->>Promtail: Deploys Promtail config with dynamic label: user_id
-    Note over Promtail: Every distinct user logged creates a new unique stream label
-    Promtail->>Loki: 2,500,000 distinct log streams pushed in 20 minutes
-    Note over Loki: Memory usage jumps from 4GB to 32GB per pod.<br/>WAL flush queues stall under chunk index thrash.
-    K8s->>Loki: Ingester pod OOMKilled (Exit Code 137)
-    Loki-->>Promtail: Connection refused / 503 Service Unavailable
-    Note over Promtail: Local buffers fill#59 · logs dropped at the node buffer.
-    Dev->>Loki: Pager fires: "LokiDown - Zero Logs Ingested"
+    Dev->>Promtail: Deploy config promoting user_id to label
+    Note over Promtail: Each user creates a new unique stream
+    Promtail->>Loki: Push 2,500,000 distinct streams in 20m
+```
+
+**Step 2: Ingester OOMKill & Logging Outage**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Promtail as Promtail DaemonSet
+    participant Loki as Loki Ingester
+    participant K8s as K8s OOMKiller
+
+    Note over Loki: RAM 4GB -> 32GB/pod, WAL flush stalls
+    K8s->>Loki: Ingester pod OOMKilled (Exit 137)
+    Loki-->>Promtail: Connection refused / 503 Unavailable
+    Note over Promtail: Node buffers fill, logs dropped (LokiDown)
 ```
 
 ### The Post-Mortem

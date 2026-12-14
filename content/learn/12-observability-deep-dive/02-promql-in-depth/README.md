@@ -17,22 +17,34 @@ PromQL operates entirely on multi-dimensional time series. Understanding how the
 
 ### `rate()` vs `irate()` Window Evaluation
 
+**Part 1: `rate()` — Smoothed Per-Second Trend**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Engine as PromQL Query Engine
-    participant TSDB as Time-Series Database
+    actor Engine as PromQL Engine
+    participant TSDB as TSDB
     participant Output as Computed Vector
 
-    Note over Engine: Query: rate(http_requests_total[5m])<br/>Window contains 20 samples (15s scrape interval)
-    Engine->>TSDB: Fetch all 20 samples across the 5-minute window
-    Note over Engine: Linear Regression / Slope calculation:<br/>• Computes difference between first and last samples<br/>• Compensates for counter resets (Pod restarts)<br/>• Smooth, noise-resistant trend for alerting!
-    Engine-->>Output: Returns smoothed per-second rate
+    Note over Engine: rate(http_requests_total[5m]) (20 samples)
+    Engine->>TSDB: Fetch all 20 samples in 5m window
+    Note over Engine: Extrapolates first/last + counter resets<br/>Smooth trend ideal for alerting
+    Engine-->>Output: Smoothed per-second rate
+```
 
-    Note over Engine: Query: irate(http_requests_total[5m])<br/>Window contains 20 samples
-    Engine->>TSDB: Fetch samples across the 5-minute window
-    Note over Engine: Instantaneous Rate calculation:<br/>• Looks ONLY at the last two raw samples in the window!<br/>• Extremely fast and spiky#59 · reveals momentary micro-bursts<br/>• UNFIT for alerts (causes alert flap)!
-    Engine-->>Output: Returns instant burst slope
+**Part 2: `irate()` — Instantaneous Burst Slope**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Engine as PromQL Engine
+    participant TSDB as TSDB
+    participant Output as Computed Vector
+
+    Note over Engine: irate(http_requests_total[5m]) (20 samples)
+    Engine->>TSDB: Fetch samples in 5m window
+    Note over Engine: Uses ONLY last 2 raw samples<br/>Spiky, reveals bursts, unfit for alerts
+    Engine-->>Output: Instant burst slope
 ```
 
 ---
@@ -41,32 +53,27 @@ sequenceDiagram
 
 Prometheus does not record individual request durations; instead, client libraries increment pre-allocated cumulative boundary buckets (`le` = less than or equal to):
 
+**Step 1: Aggregate Cumulative Buckets Preserving `le`**
+
 ```mermaid
 flowchart LR
-    subgraph RawBuckets ["Cumulative Metric Buckets (_bucket)"]
-        B1["le='0.05'<br/>Count: 1,200"]
-        B2["le='0.1'<br/>Count: 3,400"]
-        B3["le='0.5'<br/>Count: 4,800"]
-        B4["le='1.0'<br/>Count: 4,950"]
-        B5["le='+Inf'<br/>Count: 5,000"]
+    subgraph RawBuckets ["Cumulative Buckets (_bucket)"]
+        B1["le='0.05': 1,200"]
+        B2["le='0.1': 3,400"]
+        B3["le='0.5': 4,800"]
+        B4["le='1.0': 4,950"]
+        B5["le='+Inf': 5,000"]
     end
+    SumLe["sum by (le) (rate(...[5m]))<br/>Preserves 'le' dimension"]
+    B1 & B2 & B3 & B4 & B5 --> SumLe
+```
 
-    subgraph PromQL ["PromQL Aggregation Engine"]
-        SumLe["sum by (le) (rate(...[5m]))<br/>Preserves the 'le' dimension!"]
-        HQ["histogram_quantile(0.99, ...)<br/>Calculates Rank: 5000 * 0.99 = 4,950th request"]
-    end
+**Step 2: Interpolate Percentile Rank**
 
-    subgraph EstimatedP99 ["Result"]
-        Result["P99 Latency = 1.00s"]
-    end
-
-    B1 --> SumLe
-    B2 --> SumLe
-    B3 --> SumLe
-    B4 --> SumLe
-    B5 --> SumLe
-    SumLe --> HQ
-    HQ --> Result
+```mermaid
+flowchart TD
+    SumLe["Aggregated Buckets (with 'le' label)"] --> HQ["histogram_quantile(0.99, ...)<br/>Rank: 5000 * 0.99 = 4,950th"]
+    HQ --> Result["P99 Latency = 1.00s"]
 ```
 
 ---
@@ -121,25 +128,32 @@ At 03:15 AM on a Sunday, the alert fired, paging 4 senior engineers and escalati
 
 ### The Failure Sequence
 
+**Step 1: Dimensionless Aggregation Evaluates to `+Inf`**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    actor SRE as On-Call Engineer
-    participant Alert as Prometheus Alerting Rule
-    participant Prom as Prometheus PromQL Engine
-    participant PD as PagerDuty On-Call
-    actor VP as VP of Infrastructure
+    participant Alert as Alerting Rule
+    participant Prom as PromQL Engine
 
-    Note over Alert: Buggy Query: histogram_quantile(0.99, sum(rate(http_duration_bucket[5m])))<br/>⚠️ OMITTED 'by (le)' in sum()!
-    Prom->>Prom: sum() aggregates away the 'le' bucket boundary label!
-    Note over Prom: All bucket series collapsed into ONE single dimensionless series!
-    Prom->>Prom: histogram_quantile receives bucketless data -> Returns +Inf!
-    Prom-->>Alert: Condition: +Inf > 0.8s is TRUE!
-    Alert->>PD: Trigger CRITICAL Incident: Streaming P99 at +Inf!
-    PD->>SRE: Page: 03:15 AM Alarm
-    PD->>VP: Escalation triggered
-    SRE->>Prom: Runs query in Prometheus UI...
-    Note over SRE: Realizes Prometheus has zero 'le' labels to compute percentiles!
+    Note over Alert: Buggy: histogram_quantile(0.99, sum(rate(...[5m])))<br/>Omitted 'by (le)' in sum()
+    Alert->>Prom: Evaluate alerting query
+    Prom->>Prom: sum() drops 'le', collapsing all buckets
+    Prom-->>Alert: Returns +Inf (+Inf > 0.8s is TRUE)
+```
+
+**Step 2: False PagerDuty Escalation & Discovery**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Alert as Alerting Rule
+    participant PD as PagerDuty
+    actor SRE as On-Call Engineer
+
+    Alert->>PD: Trigger CRITICAL: Streaming P99 at +Inf
+    PD->>SRE: 03:15 AM page & VP escalation
+    SRE->>SRE: Inspects query: zero 'le' labels remain
 ```
 
 ### Root Cause Analysis

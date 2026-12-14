@@ -14,30 +14,32 @@ In monolithic systems, a stack trace records function calls in a single process 
 
 Distributed tracing assigns a globally unique identifier (**Trace ID**) to the originating request and carries it through every network hop, recording execution time and metadata for every sub-operation as a **Span**.
 
+**Step 1: Request Flow & Context Propagation**
+
 ```mermaid
 flowchart TD
-    Client(["User / Client Browser"]) -->|POST /checkout<br/>traceparent: 00-4bf92...| Gateway["API Gateway<br/>(Root Span)"]
+    Client(["User / Client"]) -->|POST /checkout<br/>traceparent: 00-4bf92...| Gateway["API Gateway<br/>(Root Span)"]
+    Gateway -->|GET /inventory<br/>Inject traceparent| OrderSvc["Order Service<br/>(Child Span A)"]
+    Gateway -->|POST /charge<br/>Inject traceparent| PaymentSvc["Payment Service<br/>(Child Span B)"]
+    OrderSvc -->|SQL INSERT| DB[(PostgreSQL)]
+    PaymentSvc -->|gRPC /fraud-check| FraudSvc["Fraud Service<br/>(Child Span C)"]
+```
 
-    subgraph ServiceMesh["Microservice Topology"]
-        Gateway -->|HTTP GET /inventory<br/>Inject traceparent| OrderSvc["Order Service<br/>(Child Span A)"]
-        Gateway -->|HTTP POST /charge<br/>Inject traceparent| PaymentSvc["Payment Service<br/>(Child Span B)"]
-        PaymentSvc -->|gRPC /fraud-check| FraudSvc["Fraud Service<br/>(Child Span C)"]
-        OrderSvc -->|SQL INSERT| DB[(PostgreSQL)]
-    end
+**Step 2: OTel Telemetry Ingestion & Querying**
 
-    subgraph OTelTelemetry["OTel Ingestion Pipeline"]
-        OrderSvc -->|OTLP / gRPC :4317| Collector["OpenTelemetry Collector<br/>(Batch + Memory Limiter)"]
-        PaymentSvc -->|OTLP / gRPC :4317| Collector
-        Gateway -->|OTLP / gRPC :4317| Collector
-        Collector -->|OTLP Push| Tempo[(Grafana Tempo / Jaeger<br/>Object Storage)]
-    end
-
-    Grafana["Grafana Explore / Tracing UI"] -->|Query Trace ID| Tempo
+```mermaid
+flowchart TD
+    Gateway["API Gateway"] -->|OTLP / gRPC :4317| Collector["OTel Collector<br/>(Batch + Mem Limiter)"]
+    OrderSvc["Order Service"] -->|OTLP / gRPC :4317| Collector
+    PaymentSvc["Payment Service"] -->|OTLP / gRPC :4317| Collector
+    Collector -->|OTLP Push| Tempo[(Grafana Tempo / Jaeger)]
+    Grafana["Grafana Explore UI"] -->|Query Trace ID| Tempo
 ```
 
 ### Trace Waterfall & Span Hierarchy
 
 ```mermaid
+%%{init: {'gantt': {'useWidth': 640, 'leftPadding': 120, 'rightPadding': 20}}}%%
 gantt
     title Distributed Trace Waterfall (Trace ID: 4bf92f3577b34da6)
     dateFormat X
@@ -85,21 +87,24 @@ Version      Trace ID (16 bytes)      Parent ID (8 bytes) Trace Flags
 
 Collecting 100% of traces in high-throughput systems (e.g., 50,000 requests/sec) exhausts network bandwidth and object storage capacity. Choosing the right sampling mechanism is a critical architecture decision.
 
+**Option A: Head-Based Sampling (SDK / Root Node)**
+
 ```mermaid
 flowchart LR
-    subgraph HeadSampling["Head-Based Sampling (SDK / Root Node)"]
-        Req1["Request 1"] -->|Random 1% Check| S1{Sampled?}
-        S1 -->|Yes| Trace1["Record Full Trace"]
-        S1 -->|No 99%| Drop1["Discard Immediately"]
-    end
+    Req1["Request"] -->|1% Check| S1{Sampled?}
+    S1 -->|Yes| Trace1["Record Trace"]
+    S1 -->|No 99%| Drop1["Discard"]
+```
 
-    subgraph TailSampling["Tail-Based Sampling (OTel Collector)"]
-        Req2["All Requests (100%)"] --> Buffer["Collector Memory Buffer"]
-        Buffer --> Eval{Inspect Trace Result}
-        Eval -->|HTTP 5xx Error| Keep["Export Trace (100% Errors)"]
-        Eval -->|Latency > 1500ms| Keep
-        Eval -->|HTTP 200 OK & Fast| Drop2["Sample at 0.5% & Discard"]
-    end
+**Option B: Tail-Based Sampling (OTel Collector)**
+
+```mermaid
+flowchart TD
+    Req2["All Requests (100%)"] --> Buffer["Collector Memory Buffer"]
+    Buffer --> Eval{Inspect Trace Result}
+    Eval -->|HTTP 5xx Error| Keep["Export Trace (100% Errors)"]
+    Eval -->|Latency > 1500ms| Keep
+    Eval -->|200 OK & Fast| Drop2["Sample 0.5% & Discard"]
 ```
 
 | Feature | Head-Based Sampling | Tail-Based Sampling |
@@ -123,21 +128,33 @@ ROOT CAUSE: A default AlwaysOnSampler in a high-QPS service generated 4TB of tra
 
 ### Incident Timeline
 
+**Phase 1: Unbounded Trace Emission**
+
 ```mermaid
 sequenceDiagram
     autonumber
-    participant App as Checkout Service (50k QPS)
-    participant OTel as OpenTelemetry Collector
-    participant Tempo as Grafana Tempo Cluster
-    participant Storage as Cloud Object Storage
+    participant App as Checkout (50k QPS)
+    participant OTel as OTel Collector
+    participant Tempo as Grafana Tempo
 
-    App->>App: Deployed with sampler: AlwaysOn (100%)
-    App->>OTel: Emits 50,000 traces/sec (400,000 spans/sec)
-    OTel->>Tempo: Ingests 4.2 GB/sec over gRPC
-    Note over Tempo: Ingester memory explodes to 98%.<br/>Disk compaction queues fill up completely.
+    App->>App: AlwaysOn sampler (100%)
+    App->>OTel: 50k traces/s (400k spans/s)
+    OTel->>Tempo: Ingests 4.2 GB/sec (gRPC)
+    Note over Tempo: Ingester RAM hits 98%<br/>Compaction queues fill up
+```
+
+**Phase 2: Storage Saturation & Crash**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Tempo as Grafana Tempo
+    participant Storage as Cloud Object Storage
+    participant App as Checkout / Alerts
+
     Tempo->>Storage: Writes 4 TB/hour to S3
-    Note over Tempo: Ingesters crash under WAL pressure.<br/>Grafana trace exploration fails.
-    Storage-->>App: AWS CloudWatch alerts on massive data transfer costs
+    Note over Tempo: Ingesters crash under WAL<br/>Trace exploration fails
+    Storage-->>App: CloudWatch data transfer alert
 ```
 
 ### The Post-Mortem
