@@ -291,6 +291,18 @@ export const PLAYS = {
   'backoff-jitter': {
     kind: 'Playground',
     title: 'Fixed delay vs. exponential backoff + full jitter'
+  },
+  'kg-traversal': {
+    kind: 'Playground',
+    title: 'Multi-hop traversal: SQL joins vs. graph adjacency'
+  },
+  'kg-cypher-match': {
+    kind: 'Step through',
+    title: 'Cypher MATCH, WHERE, and RETURN execution'
+  },
+  'kg-owa-cwa': {
+    kind: 'Playground',
+    title: 'Open-World (OWL) vs. Closed-World (SHACL / SQL)'
   }
 };
 

@@ -79,5 +79,8 @@ export const PIECES = {
   'tls-handshake': () => import('./widgets/tlsHandshake.js'),
   'pagination-cursor': () => import('./widgets/paginationCursor.js'),
   'token-bucket': () => import('./widgets/tokenBucket.js'),
-  'backoff-jitter': () => import('./widgets/backoffJitter.js')
+  'backoff-jitter': () => import('./widgets/backoffJitter.js'),
+  'kg-traversal': () => import('./widgets/kgTraversal.js'),
+  'kg-cypher-match': () => import('./widgets/kgCypherMatch.js'),
+  'kg-owa-cwa': () => import('./widgets/kgOwaCwa.js')
 };

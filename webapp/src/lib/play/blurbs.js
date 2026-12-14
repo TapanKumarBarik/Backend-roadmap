@@ -74,5 +74,8 @@ export const BLURBS = {
   'tls-handshake': 'Compare the TLS 1.3 1-RTT full handshake against 0-RTT PSK resumption and why 0-RTT early data is unsafe for non-idempotent writes.',
   'pagination-cursor': 'Insert a new row between Page 1 and Page 2 and compare offset pagination (duplicate row!) against cursor pagination (stable).',
   'token-bucket': 'Send single requests or bursts into a 5-token bucket refilling at 2 tokens/sec and watch 200 OK vs. 429 Too Many Requests.',
-  'backoff-jitter': 'Compare fixed retry delays, pure exponential backoff, and exponential backoff with full jitter across four retry attempts.'
+  'backoff-jitter': 'Compare fixed retry delays, pure exponential backoff, and exponential backoff with full jitter across four retry attempts.',
+  'kg-traversal': 'Vary traversal depth from 1 to 4 hops to compare recursive SQL B-Tree join probes against direct index-free graph adjacency hops.',
+  'kg-cypher-match': 'Step through Cypher clause by clause: MATCH node labels, traverse relationships, filter with WHERE, and project with RETURN.',
+  'kg-owa-cwa': 'Compare Closed-World validation (SQL and SHACL) against Open-World reasoning (OWL) on missing properties and unseparated IRIs.'
 };
