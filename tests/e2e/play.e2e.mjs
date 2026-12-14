@@ -730,3 +730,66 @@ test('lecture 23 on a phone: five rows of the grammar, 16 symbols across, fit th
   assert.equal(fits.scrolls, false, 'the page does not scroll sideways');
   await context.close();
 });
+
+test('lecture 24: three disks make 7 moves and the biggest disk moves fourth, five disks make 31; the tree of 2T(n / 2) + n costs 80 at n = 16 and every rule says who pays', async () => {
+  const { context, page } = await open();
+  const meters = (figure) => figure.locator('.ar__meter .ar__n').allInnerTexts();
+
+  const hanoi = await piece(page, 'hanoi-moves');
+  const pegDisks = (name) => hanoi.locator('.hn__col').nth('ABC'.indexOf(name)).locator('.hn__disk').allInnerTexts();
+  assert.match(await hanoi.locator('.lec-step__caption').innerText(), /3 disks sit on peg A and all of them have to reach peg C/);
+  assert.deepEqual(await meters(hanoi), ['0', '7', '–']);
+  assert.deepEqual(await pegDisks('A'), ['3', '2', '1'], 'the biggest disk is at the bottom, listed first');
+  for (let i = 0; i < 4; i += 1) await hanoi.getByRole('button', { name: 'Next →' }).click();
+  assert.match(await hanoi.locator('.lec-step__caption').innerText(), /Move 4 of 7: disk 3 goes from peg A to peg C\. 4 is 100 in binary, with 2 zeros at the end, so the disk is 2 \+ 1 = 3\. It is the biggest disk, so the other 2 are all on peg B/);
+  assert.deepEqual(await pegDisks('A'), []);
+  assert.deepEqual(await pegDisks('B'), ['2', '1']);
+  assert.deepEqual(await pegDisks('C'), ['3']);
+  assert.deepEqual(await meters(hanoi), ['4', '7', '3']);
+  assert.equal(await hanoi.locator('.hn__disk.is-moved').innerText(), '3', 'the disk that just moved is marked');
+  assert.match(await finish(page, hanoi), /all 3 disks are on peg C\. 7 moves is 2\^3 − 1\. The recursion made 15 calls and never had more than 4 waiting/);
+  assert.deepEqual(await pegDisks('C'), ['3', '2', '1']);
+  await hanoi.getByRole('button', { name: '5', exact: true }).click();
+  assert.deepEqual(await meters(hanoi), ['0', '31', '–']);
+  assert.match(await finish(page, hanoi), /Move 31 of 31: disk 1 goes from peg \w to peg C, and all 5 disks are on peg C\. 31 moves is 2\^5 − 1\. The recursion made 63 calls and never had more than 6 waiting/);
+  assert.deepEqual(await pegDisks('C'), ['5', '4', '3', '2', '1']);
+
+  const tree = await piece(page, 'tree-levels');
+  assert.deepEqual(await meters(tree), ['5', '80', '5'], 'the merge shape at n = 16: 5 levels, 80 steps, 80 / 16 = 5');
+  assert.deepEqual(await tree.locator('.rs__lvlcost').allInnerTexts(), ['16', '16', '16', '16', '16']);
+  assert.match(await tree.locator('.rs__note').last().innerText(), /every level pays: 80 steps over 5 levels/);
+  await tree.getByRole('button', { name: '2T(n / 2) + 1', exact: true }).click();
+  assert.deepEqual(await tree.locator('.rs__lvlcost').allInnerTexts(), ['1', '2', '4', '8', '16']);
+  assert.deepEqual(await meters(tree), ['5', '31', '1.94']);
+  assert.match(await tree.locator('.rs__note').last().innerText(), /The bottom level costs 16, as much as all the other levels together \(15\): the bottom pays/);
+  await tree.getByRole('button', { name: 'T(n / 2) + n', exact: true }).click();
+  assert.deepEqual(await tree.locator('.rs__lvlcost').allInnerTexts(), ['16', '8', '4', '2', '1']);
+  assert.match(await tree.locator('.rs__note').last().innerText(), /The top level costs 16.*the top pays/);
+  await tree.getByRole('button', { name: '2T(n − 1) + 1', exact: true }).click();
+  assert.deepEqual(await meters(tree), ['16', '65,535', '4,095.94'], 'Hanoi at n = 16 costs 65,535');
+  await tree.locator('.lec-controls input.lec-input').fill('999');
+  assert.deepEqual(await meters(tree), ['20', '1,048,575', '52,428.75'], 'a rule that takes 1 off the size stops at 20 levels');
+  await tree.getByRole('button', { name: 'T(n − 1) + n', exact: true }).click();
+  assert.deepEqual(await meters(tree), ['20', '210', '10.5'], 'slicing: 20 × 21 / 2');
+  await tree.getByRole('button', { name: '2T(n / 2) + n', exact: true }).click();
+  await tree.getByRole('button', { name: '1,048,576', exact: true }).click();
+  assert.deepEqual(await meters(tree), ['21', '22,020,096', '21'], 'n log n + n for a million: 21 levels of 1,048,576');
+  await context.close();
+});
+
+test('lecture 24 on a phone: five disks on three pegs, and a tree of twenty levels, fit the screen', async () => {
+  const { context, page } = await open(390, 844);
+  const hanoi = await piece(page, 'hanoi-moves');
+  await hanoi.getByRole('button', { name: '5', exact: true }).click();
+  await finish(page, hanoi);
+  const tree = await piece(page, 'tree-levels');
+  await tree.getByRole('button', { name: '2T(n − 1) + 1', exact: true }).click();
+  await tree.locator('.lec-controls input.lec-input').fill('20');
+  const fits = await page.evaluate(() => {
+    const frames = [...document.querySelectorAll('.lec-play[data-play="hanoi-moves"], .lec-play[data-play="tree-levels"]')];
+    return { out: frames.filter((f) => [...f.querySelectorAll('*')].some((e) => e.getBoundingClientRect().right > f.getBoundingClientRect().right + 1)).map((f) => f.dataset.play), scrolls: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+  });
+  assert.deepEqual(fits.out, [], 'nothing sticks out of its frame');
+  assert.equal(fits.scrolls, false, 'the page does not scroll sideways');
+  await context.close();
+});

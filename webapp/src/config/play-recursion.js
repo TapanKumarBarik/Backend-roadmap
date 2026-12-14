@@ -96,5 +96,52 @@ export const PLAY_RECURSION = {
     copy: (s) => `Level ${s.level} starts from the code for ${s.level - 1} bit${s.level === 2 ? '' : 's'}: ${s.list.length} number${s.list.length === 1 ? '' : 's'}.`,
     reflect: () => `Write the same list backwards after it. The two numbers at the seam are now the same number, so nothing changes between them.`,
     prefix: () => `Give the first half a leading 0 and the reflected half a leading 1. At the seam the two numbers now differ only in that new bit, and no two neighbours differ in more than one.`
+  },
+
+  // a step-through: the Tower of Hanoi move by move, and why each move is the disk it is (lecture 24)
+  hanoi: {
+    disks: 'The number of disks',
+    label: 'The Tower of Hanoi, move by move',
+    unit: 'Move',
+    peg: (name) => `peg ${name}`,
+    meters: { moves: 'moves made', total: 'moves in all', disk: 'disk this move carries' },
+    none: '–',
+    start: (n, total) => `${n} disks sit on peg A and all of them have to reach peg C, one disk at a time and never a disk on a smaller one. The recursion makes ${fmt(total)} moves. Step through them.`,
+    move: (s, run) => {
+      const spare = ['A', 'B', 'C'].find((peg) => peg !== s.from && peg !== s.to);
+      const base = `Move ${s.k} of ${fmt(run.moves)}: disk ${s.disk} goes from peg ${s.from} to peg ${s.to}. ${s.k} is ${s.k.toString(2)} in binary, with ${s.zeros} zero${s.zeros === 1 ? '' : 's'} at the end, so the disk is ${s.zeros} + 1 = ${s.disk}.`;
+      return s.disk === run.n ? `${base} It is the biggest disk, so the other ${run.n - 1} are all on peg ${spare}, and they will have to come back on top of it.` : base;
+    },
+    done: (s, run) => `Move ${s.k} of ${fmt(run.moves)}: disk ${s.disk} goes from peg ${s.from} to peg ${s.to}, and all ${run.n} disks are on peg C. ${fmt(run.moves)} moves is 2^${run.n} − 1. The recursion made ${fmt(run.calls)} calls and never had more than ${run.deepest} waiting.`
+  },
+
+  // a playground: the tree of calls of a recurrence, one level at a time, and who pays (lecture 24)
+  tree: {
+    rule: 'The rule',
+    shapes: [
+      { id: 'halve-one', label: 'T(n / 2) + 1', like: 'binary search: one call on half the input and a step of work' },
+      { id: 'halve-n', label: 'T(n / 2) + n', like: 'one call on half the input and a pass over all of it' },
+      { id: 'split-one', label: '2T(n / 2) + 1', like: 'summing a list by halves: two calls on halves and a step of work' },
+      { id: 'split-n', label: '2T(n / 2) + n', like: 'merge sort: two calls on halves and a pass to join them' },
+      { id: 'hanoi', label: '2T(n − 1) + 1', like: 'Tower of Hanoi: two calls on one disk fewer' },
+      { id: 'slices', label: 'T(n − 1) + n', like: 'one call on n − 1 and a copy of the rest, as with slices' }
+    ],
+    n: 'The size (n)',
+    tryN: 'Try a size',
+    presets: { halve: [4, 16, 256, 1048576], step: [4, 8, 16, 20] },
+    like: (shape) => `Like ${shape.like}.`,
+    meters: { levels: 'levels', total: 'steps in all', ratio: 'steps in all ÷ n' },
+    levelsLabel: 'The tree, one level at a time',
+    level: (i) => `level ${i}`,
+    note: (l) => `${fmt(l.calls)} call${l.calls === 1 ? '' : 's'} of size ${fmt(l.size)}, ${fmt(l.work)} step${l.work === 1 ? '' : 's'} each`,
+    ratio: (r) => (r.total / r.n).toLocaleString('en-US', { maximumFractionDigits: 2 }),
+    verdict: (r) => {
+      const first = r.levels[0].cost;
+      const last = r.levels[r.levels.length - 1].cost;
+      if (r.kind === 'one') return `With a size of 1 the tree is a single call, and it costs ${fmt(r.total)}.`;
+      if (r.kind === 'top') return `The top level costs ${fmt(first)}, as much as all the other levels together (${fmt(r.total - first)}): the top pays.`;
+      if (r.kind === 'bottom') return `The bottom level costs ${fmt(last)}, as much as all the other levels together (${fmt(r.total - last)}): the bottom pays.`;
+      return `No level costs as much as all the others together, so every level pays: ${fmt(r.total)} steps over ${r.levels.length} levels.`;
+    }
   }
 };

@@ -16516,6 +16516,447 @@
     }
    ]
   },
+  "recurrences-recursion-trees-and-tower-of-hanoi": {
+   "title": "Recurrences, recursion trees and Tower of Hanoi",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/08-recursion-3/README.md",
+   "description": "The Tower of Hanoi (moves, calls, depth, which disk moves when, why 2ⁿ − 1 cannot be beaten), reading a recurrence relation off a recursion, solving it by unrolling and by induction, adding up the levels of a recursion tree and telling who pays, and computing a sequence defined by a recurrence with a loop.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many moves does the shortest solution of the Tower of Hanoi need for 6 disks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "36"
+      },
+      {
+       "id": "b",
+       "text": "63"
+      },
+      {
+       "id": "c",
+       "text": "64"
+      },
+      {
+       "id": "d",
+       "text": "12"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The moves satisfy T(n) = 2T(n − 1) + 1, which is 2ⁿ − 1: 2⁶ − 1 = 63. Each extra disk doubles the moves and adds one."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "The recursive Hanoi function calls itself with n − 1 disks twice, and its base case is zero disks. How many calls does it make in all for 4 disks, counting the calls on zero disks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15"
+      },
+      {
+       "id": "b",
+       "text": "16"
+      },
+      {
+       "id": "c",
+       "text": "31"
+      },
+      {
+       "id": "d",
+       "text": "32"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The calls form a tree with 4 levels of moves and a level of 16 base-case calls: 1 + 2 + 4 + 8 + 16 = 31, which is 2⁵ − 1. The 15 moves are the calls on 1 to 4 disks; the other 16 calls are on zero disks."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many calls of the Hanoi recursion are waiting at once, at most, for 10 disks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "11"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "1,023"
+      },
+      {
+       "id": "d",
+       "text": "2,047"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Only the calls on one path from the first call down wait together: the calls on 10, 9, …, 1 and 0 disks, which is 11. The 2,047 calls are made one after the other, so the memory is small although the time is huge."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which disk moves on move number 20 of a Hanoi solution? (20 is 10100 in binary.)",
+     "options": [
+      {
+       "id": "a",
+       "text": "disk 1"
+      },
+      {
+       "id": "b",
+       "text": "disk 2"
+      },
+      {
+       "id": "c",
+       "text": "disk 3"
+      },
+      {
+       "id": "d",
+       "text": "disk 4"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The disk is 1 + the number of zeros at the end of the move number. 10100 ends in two zeros, so the disk is 2 + 1 = 3."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "At which move does the biggest disk of a 5-disk tower move?",
+     "options": [
+      {
+       "id": "a",
+       "text": "move 16"
+      },
+      {
+       "id": "b",
+       "text": "move 5"
+      },
+      {
+       "id": "c",
+       "text": "move 31"
+      },
+      {
+       "id": "d",
+       "text": "move 32"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The biggest disk moves once, in the middle of the 31 moves: move 16, which is 10000 in binary, with four zeros at the end: disk 4 + 1 = 5."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "When the biggest disk moves from the start peg to the target peg, where are all the other disks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "on the start peg"
+      },
+      {
+       "id": "b",
+       "text": "on the spare peg"
+      },
+      {
+       "id": "c",
+       "text": "on the target peg"
+      },
+      {
+       "id": "d",
+       "text": "split between the start and the spare peg"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "They cannot be on the start peg, where they would be on top of the biggest disk, and they cannot be on the target peg, where the biggest disk would land on a smaller one. So they are all on the spare peg."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "At one move a second, about how long would the 64-disk tower of the legend take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "about 585 billion years"
+      },
+      {
+       "id": "b",
+       "text": "about 585 million years"
+      },
+      {
+       "id": "c",
+       "text": "about 585 thousand years"
+      },
+      {
+       "id": "d",
+       "text": "about 585 trillion years"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "2⁶⁴ − 1 is 18,446,744,073,709,551,615 moves, and dividing by the seconds in a year (31,557,600) gives 584.5 billion years."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the solution of T(n) = 2T(n − 1) + 1 with T(0) = 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "T(n) = n²"
+      },
+      {
+       "id": "b",
+       "text": "T(n) = 2n"
+      },
+      {
+       "id": "c",
+       "text": "T(n) = 2ⁿ"
+      },
+      {
+       "id": "d",
+       "text": "T(n) = 2ⁿ − 1"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The values are 0, 1, 3, 7, 15: each is one less than a power of 2. Unrolling gives 2ᵏ T(n − k) + 2ᵏ − 1, which at k = n is 2ⁿ − 1."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "A recursion on n items makes one call on n − 1 items and copies the rest of the list, n items, at each call: T(n) = T(n − 1) + n with T(1) = 1. What is T(100)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5,050"
+      },
+      {
+       "id": "b",
+       "text": "100"
+      },
+      {
+       "id": "c",
+       "text": "10,000"
+      },
+      {
+       "id": "d",
+       "text": "4,950"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "T(n) = 1 + 2 + … + n = n(n + 1) / 2, so T(100) = 100 × 101 / 2 = 5,050."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "A recursion on n items makes 3 calls on n / 3 items each and does n steps outside the calls. For n = 27, what is the total, adding the tree one level at a time?",
+     "options": [
+      {
+       "id": "a",
+       "text": "27"
+      },
+      {
+       "id": "b",
+       "text": "81"
+      },
+      {
+       "id": "c",
+       "text": "729"
+      },
+      {
+       "id": "d",
+       "text": "108"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The levels are 1 call of size 27, 3 of size 9, 9 of size 3 and 27 of size 1. Each level costs calls × size = 27, and there are 4 levels: 4 × 27 = 108."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "The cost of merge sort is T(n) = 2T(n / 2) + n with T(1) = 1. For n = 64, what does the tree of calls add up to?",
+     "options": [
+      {
+       "id": "a",
+       "text": "128"
+      },
+      {
+       "id": "b",
+       "text": "448"
+      },
+      {
+       "id": "c",
+       "text": "384"
+      },
+      {
+       "id": "d",
+       "text": "4,096"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Every level costs 64, and there are log₂ 64 + 1 = 7 levels (sizes 64, 32, 16, 8, 4, 2, 1): 7 × 64 = 448, which is n log₂ n + n."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which of these recurrences has a tree whose top level costs about as much as all the other levels together, so that the top pays?",
+     "options": [
+      {
+       "id": "a",
+       "text": "T(n) = 2T(n / 2) + n"
+      },
+      {
+       "id": "b",
+       "text": "T(n) = 2T(n / 2) + 1"
+      },
+      {
+       "id": "c",
+       "text": "T(n) = T(n / 2) + n"
+      },
+      {
+       "id": "d",
+       "text": "T(n) = 2T(n − 1) + 1"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Its levels cost n, n / 2, n / 4, … and add up to about 2n, so the top level is about half of the total. In the second every level costs n, and in the last two the bottom level is the biggest."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "To prove by induction that T(n) = 2ⁿ − 1 solves T(n) = 2T(n − 1) + 1, you assume T(n − 1) = 2ⁿ⁻¹ − 1. What does the rule then give for T(n)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2(2ⁿ⁻¹ − 1) + 1 = 2ⁿ − 2"
+      },
+      {
+       "id": "b",
+       "text": "2(2ⁿ⁻¹ − 1) + 1 = 2ⁿ − 1"
+      },
+      {
+       "id": "c",
+       "text": "2(2ⁿ⁻¹ − 1) = 2ⁿ − 2"
+      },
+      {
+       "id": "d",
+       "text": "2ⁿ⁻¹ − 1 + 1 = 2ⁿ⁻¹"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "2 × 2ⁿ⁻¹ is 2ⁿ, 2 × (−1) is −2, and adding 1 gives 2ⁿ − 1, which is the formula for n. With the base case T(0) = 0 = 2⁰ − 1, the formula holds for every n."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A sequence has f(0) = 0, f(1) = 1, f(2) = 1 and f(n) = f(n − 1) + f(n − 2) + f(n − 3) + n for n ≥ 3. What is f(5)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "22"
+      },
+      {
+       "id": "b",
+       "text": "21"
+      },
+      {
+       "id": "c",
+       "text": "17"
+      },
+      {
+       "id": "d",
+       "text": "27"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "f(3) = 1 + 1 + 0 + 3 = 5, f(4) = 5 + 1 + 1 + 4 = 11, and f(5) = 11 + 5 + 1 + 5 = 22."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why can the sequence of the last question not be found for n = 1,000,000 by writing the recursion straight from its rule?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It would give a negative number"
+      },
+      {
+       "id": "b",
+       "text": "Python has no recursion"
+      },
+      {
+       "id": "c",
+       "text": "The rule has no base case"
+      },
+      {
+       "id": "d",
+       "text": "It makes about 1.84ⁿ calls, and a million calls deep"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each call makes three calls, and the number of calls grows by a factor of about 1.84 for each step of n (2,700,421 calls for n = 25). It would also need a stack a million frames deep."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the best way to find f(1,000,000) modulo 1,000,000,007 for the same sequence?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A loop that keeps the last three terms and takes the remainder at each step"
+      },
+      {
+       "id": "b",
+       "text": "The plain recursion"
+      },
+      {
+       "id": "c",
+       "text": "A recursion with a dictionary of answers: a million calls deep"
+      },
+      {
+       "id": "d",
+       "text": "Build the list of exact terms and take the remainder at the end"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The loop takes a million steps and three numbers of memory. The dictionary removes the repeated calls but is still a million frames deep, and the exact terms have hundreds of thousands of digits."
+    }
+   ]
+  },
   "recursion-base-cases-the-call-stack-and-tracing": {
    "title": "Recursion: base cases, the call stack and tracing",
    "topic": "algorithms",
@@ -27136,6 +27577,55 @@
    ],
    "solution": "def count_vowel_substrings(text):\n    n = len(text)\n    total = 0\n    for i, c in enumerate(text):\n        if c in \"aeiouAEIOU\":\n            total += n - i\n    return total % 10003\n",
    "explanation": "**The idea.** A substring is a start place and an end place. Whether it starts with a vowel depends only on its start, and for a start at place `i` the end can be any place from `i` to `n - 1`: `n - i` choices. So every vowel at place `i` adds `n - i`, and nothing needs listing.\n\n**Counting by place.** Equal texts at different places are different substrings (`ana` twice in `banana`), which is what \"start place and end place\" gives for free. A text of n characters has n(n + 1) / 2 substrings in all.\n\n**The modulo.** The total can reach about 5 × 10⁹, which does not fit a 32-bit integer, so the original problem asks for the remainder after dividing by 10003. Python's integers are unbounded, so one `% 10003` at the end gives the same result as taking it at every step.\n\n**Complexity.** One pass: O(n) time, O(1) memory. Listing every substring is O(n²) substrings, each looked at in O(1).\n\n**Where it is used.** Counting the places a pattern can start or end, which is how many string and array counting problems are shaped.\n\n**Mistakes to avoid.** Counting the substrings that *end* with a vowel (`i + 1` for each vowel). Counting the vowels instead of the substrings. Missing the capital vowels. Treating `y` as a vowel. Forgetting the modulo."
+  },
+  "another-sequence-problem": {
+   "title": "Another sequence problem",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/08-recursion-3/README.md",
+   "description": "Find the nth term of a sequence defined by a recurrence on its last three terms, modulo 1,000,000,007, for an n of up to a million.",
+   "related": [
+    {
+     "slug": "find-fibonacci-i",
+     "why": "The same kind of rule with two terms instead of three."
+    },
+    {
+     "slug": "a-b-and-modulo",
+     "why": "Remainders: why taking them at every step keeps the numbers small."
+    },
+    {
+     "slug": "implement-power-function",
+     "why": "Another number far too large to write down, answered modulo d."
+    }
+   ],
+   "statement": "A sequence starts with `f(0) = 0`, `f(1) = 1` and `f(2) = 1`, and for every `n >= 3` each term is the sum of the three terms before it, plus `n`:\n\n```\nf(n) = f(n - 1) + f(n - 2) + f(n - 3) + n\n```\n\nWrite `nth_term(n)` that returns `f(n)` **modulo 1,000,000,007**.\n\n- `0 <= n <= 10**6`.\n- The terms grow by a factor of about 1.84 at every step, so `f(10**6)` has hundreds of thousands of digits: take the remainder as you go.\n- Written straight from the rule, the recursion makes about `1.84 ** n` calls (2,700,421 for `n = 25`), and for a million it cannot finish and would be a million calls deep. Walk up from the first terms instead.\n\n**Examples**\n\n```python\nnth_term(3)    # 5: 1 + 1 + 0 + 3\nnth_term(4)    # 11: 5 + 1 + 1 + 4\nnth_term(5)    # 22: 11 + 5 + 1 + 5\nnth_term(10)   # 547\nnth_term(0)    # 0\n```\n\nEach term needs only the last three, so you need to keep only three numbers.",
+   "starter": "MOD = 1_000_000_007\n\n\ndef nth_term(n):\n    \"\"\"Return f(n) modulo 1,000,000,007.\"\"\"\n    ...\n",
+   "tests": [
+    "P = 1_000_000_007",
+    "assert nth_term(0) == 0",
+    "assert nth_term(1) == 1",
+    "assert nth_term(2) == 1",
+    "assert nth_term(3) == 5",
+    "assert nth_term(4) == 11",
+    "assert nth_term(5) == 22",
+    "assert nth_term(6) == 44",
+    "assert nth_term(10) == 547",
+    "assert nth_term(25) == 5162451",
+    "exact = [0, 1, 1]\nfor i in range(3, 301):\n    exact.append(exact[-1] + exact[-2] + exact[-3] + i)\nfor n in range(301):\n    assert nth_term(n) == exact[n] % P, f\"nth_term({n})\"",
+    "assert exact[300] > P, \"the exact values do pass the modulus\"",
+    "assert nth_term(100000) == 72969348",
+    "assert nth_term(987654) == 583052475",
+    "assert nth_term(999999) == 24816467",
+    "assert nth_term(10 ** 6) == 588894068",
+    "assert isinstance(nth_term(7), int)"
+   ],
+   "hints": [
+    "Work out `f(3)`, `f(4)` and `f(5)` by hand from the rule. Which earlier terms does each one need, and which can you forget once it is worked out?",
+    "Keep the last three terms in three variables `a`, `b`, `c` (they start as `f(0)`, `f(1)`, `f(2)`). For each `i` from 3 to `n`, the new term is `a + b + c + i`; then the three variables move along by one.",
+    "Take `% MOD` when you make each new term, not at the end. `n <= 2` is answered from the first three values, and the loop must reach `n` itself."
+   ],
+   "solution": "MOD = 1_000_000_007\n\n\ndef nth_term(n):\n    if n <= 2:\n        return [0, 1, 1][n]\n    a, b, c = 0, 1, 1\n    for i in range(3, n + 1):\n        a, b, c = b, c, (a + b + c + i) % MOD\n    return c\n",
+   "explanation": "**The idea.** The rule needs only the last three terms, so keep three numbers and walk up from `f(2)` to `f(n)`. That is `n` steps and a constant amount of memory.\n\n**Why not the recursion.** Written straight from the rule, `f(n)` makes three calls, and its own cost obeys `T(n) = T(n - 1) + T(n - 2) + T(n - 3) + 1`, which grows by a factor of about 1.84 per step: 2,700,421 calls for n = 25, and for n = 10**6 more calls than there are atoms to count them, and a stack a million frames deep. Writing the answers down (memoisation) would make it n calls, but a loop is simpler when the rule only looks back a fixed number of terms.\n\n**The remainder.** `(a + b + c + i) % MOD` is taken at every step, so no number is ever above about 4 * 10**9. The remainder of a sum is the remainder of the sum of the remainders, so taking it early gives the same answer as taking it at the end. The tests check the first 300 terms against exact integers, and the large ones against values worked out with a matrix power, which is a different algorithm.\n\n**Complexity.** O(n) time and O(1) memory. For an n of 10**18 the step can be written as a 5 by 5 matrix and raised to a power by halving the exponent, as in the last lecture.\n\n**Mistakes to avoid.** Starting the loop at 2, or stopping at `n - 1`. Adding `1` or `n` where the rule says the current index `i`. Taking the remainder only at the end, which builds huge numbers. Returning `b` instead of `c`. Moving the three variables in the wrong order."
   },
   "anti-diagonals": {
    "title": "Anti Diagonals",
@@ -52322,6 +52812,43 @@
    ],
    "solution": "def to_upper(chars):\n    out = []\n    for c in chars:\n        if \"a\" <= c <= \"z\":\n            c = chr(ord(c) - 32)\n        out.append(c)\n    return out\n",
    "explanation": "**The idea.** A capital's code is its small letter's code minus 32, so upper-casing a small letter is `chr(ord(c) - 32)`, applied only to the characters in the range `a` to `z`.\n\n**Why only the small letters.** Subtracting 32 from a digit or from a capital gives some other character, often a control code. The range test decides which characters take part, with both ends included.\n\n**Why not `upper()`.** Python's `upper()` follows the Unicode rules, under which the capital of `ß` is `SS`: one character becomes two, and the length of the result differs from the length of the input. The 26 ASCII letters never change length.\n\n**Complexity.** One pass, O(n) time and O(n) memory for the new list.\n\n**Where it is used.** Normalising identifiers and codes for ASCII-only formats, and comparing text without regard to case.\n\n**Mistakes to avoid.** Subtracting 32 from every character. Leaving out `a` or `z` from the range. Adding 32 (that is the other direction). Using `upper()` and getting `SS` for `ß`."
+  },
+  "tower-of-hanoi": {
+   "title": "Tower of Hanoi",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/08-recursion-3/README.md",
+   "description": "Return the moves that carry n disks from peg 1 to peg 3 using peg 2, one disk at a time and never a disk on a smaller one: the shortest solution, 2**n - 1 moves.",
+   "related": [
+    {
+     "slug": "gray-code",
+     "why": "The disk that moves at step k is the bit that changes in the Gray code at step k."
+    },
+    {
+     "slug": "kth-symbol",
+     "why": "Another recursion whose answer has a short rule behind it."
+    },
+    {
+     "slug": "implement-power-function",
+     "why": "Another recursion where counting the calls matters."
+    }
+   ],
+   "statement": "There are three pegs, numbered 1, 2 and 3, and `n` disks of different sizes, numbered 1 (the smallest) to `n` (the biggest). At the start all the disks are on peg 1 with the biggest at the bottom.\n\nA move takes the **top** disk of one peg and puts it on another peg. A disk may never be put on a smaller disk.\n\nWrite `hanoi(n)` that returns the **shortest** list of moves that carries all the disks from peg 1 to peg 3, using peg 2 as the spare. A move is a tuple `(disk, from_peg, to_peg)`.\n\n- `1 <= n <= 12`.\n- The shortest solution is the only one of its length, so the list is fully decided: there is nothing to choose.\n- Write it as a **recursion**: to move `k` disks, move `k - 1` of them out of the way, move the biggest, and move the `k - 1` back on top.\n\n**Examples**\n\n```python\nhanoi(1)  # [(1, 1, 3)]\nhanoi(2)  # [(1, 1, 2), (2, 1, 3), (1, 2, 3)]\nlen(hanoi(10))  # 1023\n```\n\nFor 3 disks the disks that move, in order, are 1, 2, 1, 3, 1, 2, 1: seven moves, and the biggest disk moves once, in the middle.",
+   "starter": "def hanoi(n):\n    \"\"\"Return the moves (disk, from_peg, to_peg) from peg 1 to peg 3.\"\"\"\n    ...\n",
+   "tests": [
+    "assert [tuple(m) for m in hanoi(1)] == [(1, 1, 3)]",
+    "assert [tuple(m) for m in hanoi(2)] == [(1, 1, 2), (2, 1, 3), (1, 2, 3)]",
+    "assert [tuple(m) for m in hanoi(3)] == [\n    (1, 1, 3), (2, 1, 2), (1, 3, 2), (3, 1, 3), (1, 2, 1), (2, 2, 3), (1, 1, 3)\n]",
+    "def reference(k, source, target, spare, out):\n    if k == 0:\n        return\n    reference(k - 1, source, spare, target, out)\n    out.append((k, source, target))\n    reference(k - 1, spare, target, source, out)\nfor n in range(1, 13):\n    moves = [tuple(m) for m in hanoi(n)]\n    assert len(moves) == 2 ** n - 1, f\"{n} disks need 2**{n} - 1 moves\"\n    pegs = {1: list(range(n, 0, -1)), 2: [], 3: []}\n    for k, (disk, source, target) in enumerate(moves, 1):\n        assert source in pegs and target in pegs and source != target, f\"move {k}\"\n        assert pegs[source] and pegs[source][-1] == disk, f\"move {k}: disk {disk} is not on top of peg {source}\"\n        assert not pegs[target] or pegs[target][-1] > disk, f\"move {k}: a disk is put on a smaller one\"\n        pegs[target].append(pegs[source].pop())\n        assert disk == (k & -k).bit_length(), f\"move {k} moves disk {(k & -k).bit_length()}\"\n    assert pegs == {1: [], 2: [], 3: list(range(n, 0, -1))}, f\"{n} disks do not end on peg 3\"\n    expected = []\n    reference(n, 1, 3, 2, expected)\n    assert moves == expected, f\"{n} disks\"",
+    "assert isinstance(hanoi(2), list)"
+   ],
+   "hints": [
+    "Solve 1 disk, then 2, then 3 on paper. To free the biggest disk, where must all the other disks be, and what does it take to get them there?",
+    "Write a helper `move(k, source, target, spare)` for `k` disks. The base case is `k == 0`: nothing to do. Otherwise: move `k - 1` disks from the source to the spare, record the move of disk `k` from the source to the target, then move the `k - 1` disks from the spare to the target.",
+    "The two inner calls have different pegs: the first is `(k - 1, source, spare, target)` and the second is `(k - 1, spare, target, source)`. Record the biggest disk's move **between** the two calls, and collect the moves in one list."
+   ],
+   "solution": "def hanoi(n):\n    moves = []\n\n    def move(k, source, target, spare):\n        if k == 0:\n            return\n        move(k - 1, source, spare, target)\n        moves.append((k, source, target))\n        move(k - 1, spare, target, source)\n\n    move(n, 1, 3, 2)\n    return moves\n",
+   "explanation": "**The idea.** The biggest disk can only move while all the other disks are on the spare peg. So the solution for `k` disks is: move `k - 1` disks to the spare peg, move the biggest disk, move the `k - 1` disks on top of it. The two inner jobs are the same puzzle for fewer disks, with the roles of the pegs changed.\n\n**The count.** `T(k) = 2 * T(k - 1) + 1` with `T(0) = 0`, which is `2**k - 1`. It cannot be shorter: when the biggest disk moves, the others must be on the spare peg, which took at least `T(k - 1)` moves, and they must then be moved again. The recursion is only `n + 1` calls deep, so the memory is tiny and the time is exponential.\n\n**A check on the answer.** Move number `k` moves the disk `1 + (the zeros at the end of k in binary)`, which is `(k & -k).bit_length()`. The tests simulate the pegs, check every move is legal, the tower ends on peg 3 and the disks follow that rule, which is why the list is exactly the one the recursion makes.\n\n**Complexity.** O(2**n) time and output, O(n) memory for the frames.\n\n**Mistakes to avoid.** Recording the biggest disk's move before the first inner call or after the second. Swapping the spare and the target in an inner call. A base case of one disk that forgets to record its move. Moving `k - 1` as the disk number."
   },
   "transactional-outbox": {
    "title": "Transactional Outbox",

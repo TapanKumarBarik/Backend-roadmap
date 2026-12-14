@@ -1,4 +1,4 @@
-// The runs behind the interactive pieces of Recursion 1 and 2 (lectures 22 and 23). Each is the real recursion, run once, with every call and every return written down, so a piece only
+// The runs behind the interactive pieces of Recursion 1, 2 and 3 (lectures 22, 23 and 24). Each is the real recursion, run once, with every call and every return written down, so a piece only
 // draws what it is told. The lecture prints the same numbers and recursion.test.js holds them together.
 
 /**
@@ -169,4 +169,81 @@ function popcount(x) {
   let count = 0;
   for (let v = x; v > 0; v = Math.floor(v / 2)) count += v % 2;
   return count;
+}
+
+/**
+ * The Tower of Hanoi (lecture 24): the real recursion, run once, with the pegs written down after every move. `steps[0]` is the start and `steps[k]` is the position after move k,
+ * so there are 2^n steps. `zeros` is the number of 0 bits at the end of k in binary: the disk that moves is `zeros + 1`.
+ *
+ * @param {number} n  the number of disks
+ */
+export function hanoiTrace(n) {
+  /** @type {{ A: number[], B: number[], C: number[] }} */
+  const pegs = { A: Array.from({ length: n }, (_, i) => n - i), B: [], C: [] };
+  const snapshot = () => ({ A: pegs.A.slice(), B: pegs.B.slice(), C: pegs.C.slice() });
+  /** @type {Array<{ kind: 'start' | 'move', k: number, disk?: number, from?: 'A' | 'B' | 'C', to?: 'A' | 'B' | 'C', zeros?: number, pegs: { A: number[], B: number[], C: number[] } }>} */
+  const steps = [{ kind: 'start', k: 0, pegs: snapshot() }];
+  let calls = 0;
+  let waiting = 0;
+  let deepest = 0;
+  /** @param {number} m @param {'A' | 'B' | 'C'} from @param {'A' | 'B' | 'C'} to @param {'A' | 'B' | 'C'} via */
+  function go(m, from, to, via) {
+    calls += 1;
+    waiting += 1;
+    deepest = Math.max(deepest, waiting);
+    if (m > 0) {
+      go(m - 1, from, via, to);
+      const disk = /** @type {number} */ (pegs[from].pop());
+      pegs[to].push(disk);
+      const k = steps.length;
+      steps.push({ kind: 'move', k, disk, from, to, zeros: 31 - Math.clz32(k & -k), pegs: snapshot() });
+      go(m - 1, via, to, from);
+    }
+    waiting -= 1;
+  }
+  go(n, 'A', 'C', 'B');
+  return { n, moves: steps.length - 1, calls, deepest, steps };
+}
+
+/** @typedef {'halve-one' | 'halve-n' | 'split-one' | 'split-n' | 'hanoi' | 'slices'} TreeShape */
+
+/** The recurrences the tree piece offers: how many calls each call makes, how the size changes, and the work a call does outside its own calls (lecture 24). */
+/** @type {Record<TreeShape, { branches: number, next: (size: number) => number, work: (size: number) => number, max: number }>} */
+const RULES = {
+  'halve-one': { branches: 1, next: (/** @type {number} */ size) => Math.floor(size / 2), work: () => 1, max: 1048576 },
+  'halve-n': { branches: 1, next: (/** @type {number} */ size) => Math.floor(size / 2), work: (/** @type {number} */ size) => size, max: 1048576 },
+  'split-one': { branches: 2, next: (/** @type {number} */ size) => Math.floor(size / 2), work: () => 1, max: 1048576 },
+  'split-n': { branches: 2, next: (/** @type {number} */ size) => Math.floor(size / 2), work: (/** @type {number} */ size) => size, max: 1048576 },
+  hanoi: { branches: 2, next: (/** @type {number} */ size) => size - 1, work: () => 1, max: 20 },
+  slices: { branches: 1, next: (/** @type {number} */ size) => size - 1, work: (/** @type {number} */ size) => size, max: 20 }
+};
+
+/** The largest size the tree piece draws for a rule: a rule that takes 1 off the size has a level for every step, so it stops at 20 levels. */
+export const treeMax = (/** @type {TreeShape} */ shape) => RULES[shape].max;
+
+/**
+ * The tree of calls of a recurrence, one level at a time (lecture 24): the calls on the level, the size of each, the work each does outside its own calls, and the cost of the level.
+ * 'halve-one' is T(n / 2) + 1, 'halve-n' T(n / 2) + n, 'split-one' 2T(n / 2) + 1, 'split-n' 2T(n / 2) + n, 'hanoi' 2T(n - 1) + 1 and 'slices' T(n - 1) + n, each stopping at size 1.
+ * `kind` says who pays: the 'top' level costs more than all the others together, the 'bottom' one does, or 'every' level pays; 'one' is a tree of a single level.
+ *
+ * @param {TreeShape} shape
+ * @param {number} n  at least 1
+ */
+export function treeLevels(shape, n) {
+  const rule = RULES[shape];
+  /** @type {Array<{ calls: number, size: number, work: number, cost: number }>} */
+  const levels = [];
+  let calls = 1;
+  let size = n;
+  while (size >= 1) {
+    const work = rule.work(size);
+    levels.push({ calls, size, work, cost: calls * work });
+    calls *= rule.branches;
+    size = rule.next(size);
+  }
+  const total = levels.reduce((sum, level) => sum + level.cost, 0);
+  const first = levels[0].cost;
+  const last = levels[levels.length - 1].cost;
+  const kind = levels.length === 1 ? 'one' : first >= total - first ? 'top' : last >= total - last ? 'bottom' : 'every';
+  return { shape, n, levels, total, kind };
 }

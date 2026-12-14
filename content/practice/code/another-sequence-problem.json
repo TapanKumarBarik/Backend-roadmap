@@ -1,0 +1,49 @@
+{
+  "title": "Another sequence problem",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/08-recursion-3/README.md",
+  "description": "Find the nth term of a sequence defined by a recurrence on its last three terms, modulo 1,000,000,007, for an n of up to a million.",
+  "related": [
+    {
+      "slug": "find-fibonacci-i",
+      "why": "The same kind of rule with two terms instead of three."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Remainders: why taking them at every step keeps the numbers small."
+    },
+    {
+      "slug": "implement-power-function",
+      "why": "Another number far too large to write down, answered modulo d."
+    }
+  ],
+  "statement": "A sequence starts with `f(0) = 0`, `f(1) = 1` and `f(2) = 1`, and for every `n >= 3` each term is the sum of the three terms before it, plus `n`:\n\n```\nf(n) = f(n - 1) + f(n - 2) + f(n - 3) + n\n```\n\nWrite `nth_term(n)` that returns `f(n)` **modulo 1,000,000,007**.\n\n- `0 <= n <= 10**6`.\n- The terms grow by a factor of about 1.84 at every step, so `f(10**6)` has hundreds of thousands of digits: take the remainder as you go.\n- Written straight from the rule, the recursion makes about `1.84 ** n` calls (2,700,421 for `n = 25`), and for a million it cannot finish and would be a million calls deep. Walk up from the first terms instead.\n\n**Examples**\n\n```python\nnth_term(3)    # 5: 1 + 1 + 0 + 3\nnth_term(4)    # 11: 5 + 1 + 1 + 4\nnth_term(5)    # 22: 11 + 5 + 1 + 5\nnth_term(10)   # 547\nnth_term(0)    # 0\n```\n\nEach term needs only the last three, so you need to keep only three numbers.",
+  "starter": "MOD = 1_000_000_007\n\n\ndef nth_term(n):\n    \"\"\"Return f(n) modulo 1,000,000,007.\"\"\"\n    ...\n",
+  "tests": [
+    "P = 1_000_000_007",
+    "assert nth_term(0) == 0",
+    "assert nth_term(1) == 1",
+    "assert nth_term(2) == 1",
+    "assert nth_term(3) == 5",
+    "assert nth_term(4) == 11",
+    "assert nth_term(5) == 22",
+    "assert nth_term(6) == 44",
+    "assert nth_term(10) == 547",
+    "assert nth_term(25) == 5162451",
+    "exact = [0, 1, 1]\nfor i in range(3, 301):\n    exact.append(exact[-1] + exact[-2] + exact[-3] + i)\nfor n in range(301):\n    assert nth_term(n) == exact[n] % P, f\"nth_term({n})\"",
+    "assert exact[300] > P, \"the exact values do pass the modulus\"",
+    "assert nth_term(100000) == 72969348",
+    "assert nth_term(987654) == 583052475",
+    "assert nth_term(999999) == 24816467",
+    "assert nth_term(10 ** 6) == 588894068",
+    "assert isinstance(nth_term(7), int)"
+  ],
+  "hints": [
+    "Work out `f(3)`, `f(4)` and `f(5)` by hand from the rule. Which earlier terms does each one need, and which can you forget once it is worked out?",
+    "Keep the last three terms in three variables `a`, `b`, `c` (they start as `f(0)`, `f(1)`, `f(2)`). For each `i` from 3 to `n`, the new term is `a + b + c + i`; then the three variables move along by one.",
+    "Take `% MOD` when you make each new term, not at the end. `n <= 2` is answered from the first three values, and the loop must reach `n` itself."
+  ],
+  "solution": "MOD = 1_000_000_007\n\n\ndef nth_term(n):\n    if n <= 2:\n        return [0, 1, 1][n]\n    a, b, c = 0, 1, 1\n    for i in range(3, n + 1):\n        a, b, c = b, c, (a + b + c + i) % MOD\n    return c\n",
+  "explanation": "**The idea.** The rule needs only the last three terms, so keep three numbers and walk up from `f(2)` to `f(n)`. That is `n` steps and a constant amount of memory.\n\n**Why not the recursion.** Written straight from the rule, `f(n)` makes three calls, and its own cost obeys `T(n) = T(n - 1) + T(n - 2) + T(n - 3) + 1`, which grows by a factor of about 1.84 per step: 2,700,421 calls for n = 25, and for n = 10**6 more calls than there are atoms to count them, and a stack a million frames deep. Writing the answers down (memoisation) would make it n calls, but a loop is simpler when the rule only looks back a fixed number of terms.\n\n**The remainder.** `(a + b + c + i) % MOD` is taken at every step, so no number is ever above about 4 * 10**9. The remainder of a sum is the remainder of the sum of the remainders, so taking it early gives the same answer as taking it at the end. The tests check the first 300 terms against exact integers, and the large ones against values worked out with a matrix power, which is a different algorithm.\n\n**Complexity.** O(n) time and O(1) memory. For an n of 10**18 the step can be written as a 5 by 5 matrix and raised to a power by halving the exponent, as in the last lecture.\n\n**Mistakes to avoid.** Starting the loop at 2, or stopping at `n - 1`. Adding `1` or `n` where the rule says the current index `i`. Taking the remainder only at the end, which builds huge numbers. Returning `b` instead of `c`. Moving the three variables in the wrong order."
+}

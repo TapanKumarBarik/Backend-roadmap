@@ -1,0 +1,441 @@
+{
+  "title": "Recurrences, recursion trees and Tower of Hanoi",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/08-recursion-3/README.md",
+  "description": "The Tower of Hanoi (moves, calls, depth, which disk moves when, why 2ⁿ − 1 cannot be beaten), reading a recurrence relation off a recursion, solving it by unrolling and by induction, adding up the levels of a recursion tree and telling who pays, and computing a sequence defined by a recurrence with a loop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many moves does the shortest solution of the Tower of Hanoi need for 6 disks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "36"
+        },
+        {
+          "id": "b",
+          "text": "63"
+        },
+        {
+          "id": "c",
+          "text": "64"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The moves satisfy T(n) = 2T(n − 1) + 1, which is 2ⁿ − 1: 2⁶ − 1 = 63. Each extra disk doubles the moves and adds one."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The recursive Hanoi function calls itself with n − 1 disks twice, and its base case is zero disks. How many calls does it make in all for 4 disks, counting the calls on zero disks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "16"
+        },
+        {
+          "id": "c",
+          "text": "31"
+        },
+        {
+          "id": "d",
+          "text": "32"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The calls form a tree with 4 levels of moves and a level of 16 base-case calls: 1 + 2 + 4 + 8 + 16 = 31, which is 2⁵ − 1. The 15 moves are the calls on 1 to 4 disks; the other 16 calls are on zero disks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many calls of the Hanoi recursion are waiting at once, at most, for 10 disks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "1,023"
+        },
+        {
+          "id": "d",
+          "text": "2,047"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the calls on one path from the first call down wait together: the calls on 10, 9, …, 1 and 0 disks, which is 11. The 2,047 calls are made one after the other, so the memory is small although the time is huge."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which disk moves on move number 20 of a Hanoi solution? (20 is 10100 in binary.)",
+      "options": [
+        {
+          "id": "a",
+          "text": "disk 1"
+        },
+        {
+          "id": "b",
+          "text": "disk 2"
+        },
+        {
+          "id": "c",
+          "text": "disk 3"
+        },
+        {
+          "id": "d",
+          "text": "disk 4"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The disk is 1 + the number of zeros at the end of the move number. 10100 ends in two zeros, so the disk is 2 + 1 = 3."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "At which move does the biggest disk of a 5-disk tower move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "move 16"
+        },
+        {
+          "id": "b",
+          "text": "move 5"
+        },
+        {
+          "id": "c",
+          "text": "move 31"
+        },
+        {
+          "id": "d",
+          "text": "move 32"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The biggest disk moves once, in the middle of the 31 moves: move 16, which is 10000 in binary, with four zeros at the end: disk 4 + 1 = 5."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When the biggest disk moves from the start peg to the target peg, where are all the other disks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "on the start peg"
+        },
+        {
+          "id": "b",
+          "text": "on the spare peg"
+        },
+        {
+          "id": "c",
+          "text": "on the target peg"
+        },
+        {
+          "id": "d",
+          "text": "split between the start and the spare peg"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "They cannot be on the start peg, where they would be on top of the biggest disk, and they cannot be on the target peg, where the biggest disk would land on a smaller one. So they are all on the spare peg."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "At one move a second, about how long would the 64-disk tower of the legend take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "about 585 billion years"
+        },
+        {
+          "id": "b",
+          "text": "about 585 million years"
+        },
+        {
+          "id": "c",
+          "text": "about 585 thousand years"
+        },
+        {
+          "id": "d",
+          "text": "about 585 trillion years"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2⁶⁴ − 1 is 18,446,744,073,709,551,615 moves, and dividing by the seconds in a year (31,557,600) gives 584.5 billion years."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the solution of T(n) = 2T(n − 1) + 1 with T(0) = 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "T(n) = n²"
+        },
+        {
+          "id": "b",
+          "text": "T(n) = 2n"
+        },
+        {
+          "id": "c",
+          "text": "T(n) = 2ⁿ"
+        },
+        {
+          "id": "d",
+          "text": "T(n) = 2ⁿ − 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The values are 0, 1, 3, 7, 15: each is one less than a power of 2. Unrolling gives 2ᵏ T(n − k) + 2ᵏ − 1, which at k = n is 2ⁿ − 1."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A recursion on n items makes one call on n − 1 items and copies the rest of the list, n items, at each call: T(n) = T(n − 1) + n with T(1) = 1. What is T(100)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5,050"
+        },
+        {
+          "id": "b",
+          "text": "100"
+        },
+        {
+          "id": "c",
+          "text": "10,000"
+        },
+        {
+          "id": "d",
+          "text": "4,950"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "T(n) = 1 + 2 + … + n = n(n + 1) / 2, so T(100) = 100 × 101 / 2 = 5,050."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A recursion on n items makes 3 calls on n / 3 items each and does n steps outside the calls. For n = 27, what is the total, adding the tree one level at a time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "27"
+        },
+        {
+          "id": "b",
+          "text": "81"
+        },
+        {
+          "id": "c",
+          "text": "729"
+        },
+        {
+          "id": "d",
+          "text": "108"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The levels are 1 call of size 27, 3 of size 9, 9 of size 3 and 27 of size 1. Each level costs calls × size = 27, and there are 4 levels: 4 × 27 = 108."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The cost of merge sort is T(n) = 2T(n / 2) + n with T(1) = 1. For n = 64, what does the tree of calls add up to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "128"
+        },
+        {
+          "id": "b",
+          "text": "448"
+        },
+        {
+          "id": "c",
+          "text": "384"
+        },
+        {
+          "id": "d",
+          "text": "4,096"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every level costs 64, and there are log₂ 64 + 1 = 7 levels (sizes 64, 32, 16, 8, 4, 2, 1): 7 × 64 = 448, which is n log₂ n + n."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of these recurrences has a tree whose top level costs about as much as all the other levels together, so that the top pays?",
+      "options": [
+        {
+          "id": "a",
+          "text": "T(n) = 2T(n / 2) + n"
+        },
+        {
+          "id": "b",
+          "text": "T(n) = 2T(n / 2) + 1"
+        },
+        {
+          "id": "c",
+          "text": "T(n) = T(n / 2) + n"
+        },
+        {
+          "id": "d",
+          "text": "T(n) = 2T(n − 1) + 1"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Its levels cost n, n / 2, n / 4, … and add up to about 2n, so the top level is about half of the total. In the second every level costs n, and in the last two the bottom level is the biggest."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "To prove by induction that T(n) = 2ⁿ − 1 solves T(n) = 2T(n − 1) + 1, you assume T(n − 1) = 2ⁿ⁻¹ − 1. What does the rule then give for T(n)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2(2ⁿ⁻¹ − 1) + 1 = 2ⁿ − 2"
+        },
+        {
+          "id": "b",
+          "text": "2(2ⁿ⁻¹ − 1) + 1 = 2ⁿ − 1"
+        },
+        {
+          "id": "c",
+          "text": "2(2ⁿ⁻¹ − 1) = 2ⁿ − 2"
+        },
+        {
+          "id": "d",
+          "text": "2ⁿ⁻¹ − 1 + 1 = 2ⁿ⁻¹"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "2 × 2ⁿ⁻¹ is 2ⁿ, 2 × (−1) is −2, and adding 1 gives 2ⁿ − 1, which is the formula for n. With the base case T(0) = 0 = 2⁰ − 1, the formula holds for every n."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A sequence has f(0) = 0, f(1) = 1, f(2) = 1 and f(n) = f(n − 1) + f(n − 2) + f(n − 3) + n for n ≥ 3. What is f(5)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "22"
+        },
+        {
+          "id": "b",
+          "text": "21"
+        },
+        {
+          "id": "c",
+          "text": "17"
+        },
+        {
+          "id": "d",
+          "text": "27"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "f(3) = 1 + 1 + 0 + 3 = 5, f(4) = 5 + 1 + 1 + 4 = 11, and f(5) = 11 + 5 + 1 + 5 = 22."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why can the sequence of the last question not be found for n = 1,000,000 by writing the recursion straight from its rule?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It would give a negative number"
+        },
+        {
+          "id": "b",
+          "text": "Python has no recursion"
+        },
+        {
+          "id": "c",
+          "text": "The rule has no base case"
+        },
+        {
+          "id": "d",
+          "text": "It makes about 1.84ⁿ calls, and a million calls deep"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each call makes three calls, and the number of calls grows by a factor of about 1.84 for each step of n (2,700,421 calls for n = 25). It would also need a stack a million frames deep."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the best way to find f(1,000,000) modulo 1,000,000,007 for the same sequence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loop that keeps the last three terms and takes the remainder at each step"
+        },
+        {
+          "id": "b",
+          "text": "The plain recursion"
+        },
+        {
+          "id": "c",
+          "text": "A recursion with a dictionary of answers: a million calls deep"
+        },
+        {
+          "id": "d",
+          "text": "Build the list of exact terms and take the remainder at the end"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The loop takes a million steps and three numbers of memory. The dictionary removes the repeated calls but is still a million frames deep, and the exact terms have hundreds of thousands of digits."
+    }
+  ]
+}

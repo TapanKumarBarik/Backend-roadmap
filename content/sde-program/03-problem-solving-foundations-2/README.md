@@ -2,7 +2,7 @@
 
 Sorting, hashing, strings, recursion, subsets and subsequences, and a first look at linked lists.
 
-Track 03 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 7 of the 14 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
+Track 03 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 8 of the 14 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
 
 ## Lectures
 
@@ -15,7 +15,7 @@ Track 03 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 7 of the 14
 | 05 | [Strings](05-strings/README.md) | 12 | **Ready** |
 | 06 | [Recursion 1](06-recursion-1/README.md) | 7 | **Ready** |
 | 07 | [Recursion 2](07-recursion-2/README.md) | 5 | **Ready** |
-| 08 | [Recursion 3](08-recursion-3/README.md) | 2 | *Soon* |
+| 08 | [Recursion 3](08-recursion-3/README.md) | 2 | **Ready** |
 | 09 | [Subsets](09-subsets/README.md) | 3 | *Soon* |
 | 10 | [Subsequences](10-subsequences/README.md) | 7 | *Soon* |
 | 11 | [Problem Solving 1](11-problem-solving-1/README.md) | 5 | *Soon* |

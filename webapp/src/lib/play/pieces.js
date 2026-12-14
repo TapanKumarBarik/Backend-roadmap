@@ -65,5 +65,7 @@ export const PIECES = {
   'fib-repeats': () => import('./widgets/fibRepeats.js'),
   'power-steps': () => import('./widgets/powerSteps.js'),
   'kth-path': () => import('./widgets/kthPath.js'),
-  'gray-reflect': () => import('./widgets/grayReflect.js')
+  'gray-reflect': () => import('./widgets/grayReflect.js'),
+  'hanoi-moves': () => import('./widgets/hanoiMoves.js'),
+  'tree-levels': () => import('./widgets/treeLevels.js')
 };

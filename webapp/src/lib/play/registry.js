@@ -235,6 +235,14 @@ export const PLAYS = {
   'gray-reflect': {
     kind: 'Step through',
     title: 'Building a Gray code by reflecting'
+  },
+  'hanoi-moves': {
+    kind: 'Step through',
+    title: 'Moving a tower, disk by disk'
+  },
+  'tree-levels': {
+    kind: 'Playground',
+    title: 'Adding up the levels of a recursion tree'
   }
 };
 

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 620,
-    "exists": 140
+    "todo": 618,
+    "exists": 142
   },
   "problems": [
     {
@@ -4950,8 +4950,8 @@
       "companies": [],
       "description": "Compute the Nth term of a recursively defined sequence (for example f(n) = f(n-1) + f(n-2) + f(n-3) + n).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "another-sequence-problem",
+      "status": "exists"
     },
     {
       "slug": "articulation-points",
@@ -5652,8 +5652,8 @@
       "companies": [],
       "description": "Print the moves needed to transfer N disks from the first tower to the third using the second.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "tower-of-hanoi",
+      "status": "exists"
     },
     {
       "slug": "valid-path",

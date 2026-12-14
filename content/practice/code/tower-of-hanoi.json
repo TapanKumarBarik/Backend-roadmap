@@ -1,0 +1,37 @@
+{
+  "title": "Tower of Hanoi",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/08-recursion-3/README.md",
+  "description": "Return the moves that carry n disks from peg 1 to peg 3 using peg 2, one disk at a time and never a disk on a smaller one: the shortest solution, 2**n - 1 moves.",
+  "related": [
+    {
+      "slug": "gray-code",
+      "why": "The disk that moves at step k is the bit that changes in the Gray code at step k."
+    },
+    {
+      "slug": "kth-symbol",
+      "why": "Another recursion whose answer has a short rule behind it."
+    },
+    {
+      "slug": "implement-power-function",
+      "why": "Another recursion where counting the calls matters."
+    }
+  ],
+  "statement": "There are three pegs, numbered 1, 2 and 3, and `n` disks of different sizes, numbered 1 (the smallest) to `n` (the biggest). At the start all the disks are on peg 1 with the biggest at the bottom.\n\nA move takes the **top** disk of one peg and puts it on another peg. A disk may never be put on a smaller disk.\n\nWrite `hanoi(n)` that returns the **shortest** list of moves that carries all the disks from peg 1 to peg 3, using peg 2 as the spare. A move is a tuple `(disk, from_peg, to_peg)`.\n\n- `1 <= n <= 12`.\n- The shortest solution is the only one of its length, so the list is fully decided: there is nothing to choose.\n- Write it as a **recursion**: to move `k` disks, move `k - 1` of them out of the way, move the biggest, and move the `k - 1` back on top.\n\n**Examples**\n\n```python\nhanoi(1)  # [(1, 1, 3)]\nhanoi(2)  # [(1, 1, 2), (2, 1, 3), (1, 2, 3)]\nlen(hanoi(10))  # 1023\n```\n\nFor 3 disks the disks that move, in order, are 1, 2, 1, 3, 1, 2, 1: seven moves, and the biggest disk moves once, in the middle.",
+  "starter": "def hanoi(n):\n    \"\"\"Return the moves (disk, from_peg, to_peg) from peg 1 to peg 3.\"\"\"\n    ...\n",
+  "tests": [
+    "assert [tuple(m) for m in hanoi(1)] == [(1, 1, 3)]",
+    "assert [tuple(m) for m in hanoi(2)] == [(1, 1, 2), (2, 1, 3), (1, 2, 3)]",
+    "assert [tuple(m) for m in hanoi(3)] == [\n    (1, 1, 3), (2, 1, 2), (1, 3, 2), (3, 1, 3), (1, 2, 1), (2, 2, 3), (1, 1, 3)\n]",
+    "def reference(k, source, target, spare, out):\n    if k == 0:\n        return\n    reference(k - 1, source, spare, target, out)\n    out.append((k, source, target))\n    reference(k - 1, spare, target, source, out)\nfor n in range(1, 13):\n    moves = [tuple(m) for m in hanoi(n)]\n    assert len(moves) == 2 ** n - 1, f\"{n} disks need 2**{n} - 1 moves\"\n    pegs = {1: list(range(n, 0, -1)), 2: [], 3: []}\n    for k, (disk, source, target) in enumerate(moves, 1):\n        assert source in pegs and target in pegs and source != target, f\"move {k}\"\n        assert pegs[source] and pegs[source][-1] == disk, f\"move {k}: disk {disk} is not on top of peg {source}\"\n        assert not pegs[target] or pegs[target][-1] > disk, f\"move {k}: a disk is put on a smaller one\"\n        pegs[target].append(pegs[source].pop())\n        assert disk == (k & -k).bit_length(), f\"move {k} moves disk {(k & -k).bit_length()}\"\n    assert pegs == {1: [], 2: [], 3: list(range(n, 0, -1))}, f\"{n} disks do not end on peg 3\"\n    expected = []\n    reference(n, 1, 3, 2, expected)\n    assert moves == expected, f\"{n} disks\"",
+    "assert isinstance(hanoi(2), list)"
+  ],
+  "hints": [
+    "Solve 1 disk, then 2, then 3 on paper. To free the biggest disk, where must all the other disks be, and what does it take to get them there?",
+    "Write a helper `move(k, source, target, spare)` for `k` disks. The base case is `k == 0`: nothing to do. Otherwise: move `k - 1` disks from the source to the spare, record the move of disk `k` from the source to the target, then move the `k - 1` disks from the spare to the target.",
+    "The two inner calls have different pegs: the first is `(k - 1, source, spare, target)` and the second is `(k - 1, spare, target, source)`. Record the biggest disk's move **between** the two calls, and collect the moves in one list."
+  ],
+  "solution": "def hanoi(n):\n    moves = []\n\n    def move(k, source, target, spare):\n        if k == 0:\n            return\n        move(k - 1, source, spare, target)\n        moves.append((k, source, target))\n        move(k - 1, spare, target, source)\n\n    move(n, 1, 3, 2)\n    return moves\n",
+  "explanation": "**The idea.** The biggest disk can only move while all the other disks are on the spare peg. So the solution for `k` disks is: move `k - 1` disks to the spare peg, move the biggest disk, move the `k - 1` disks on top of it. The two inner jobs are the same puzzle for fewer disks, with the roles of the pegs changed.\n\n**The count.** `T(k) = 2 * T(k - 1) + 1` with `T(0) = 0`, which is `2**k - 1`. It cannot be shorter: when the biggest disk moves, the others must be on the spare peg, which took at least `T(k - 1)` moves, and they must then be moved again. The recursion is only `n + 1` calls deep, so the memory is tiny and the time is exponential.\n\n**A check on the answer.** Move number `k` moves the disk `1 + (the zeros at the end of k in binary)`, which is `(k & -k).bit_length()`. The tests simulate the pegs, check every move is legal, the tower ends on peg 3 and the disks follow that rule, which is why the list is exactly the one the recursion makes.\n\n**Complexity.** O(2**n) time and output, O(n) memory for the frames.\n\n**Mistakes to avoid.** Recording the biggest disk's move before the first inner call or after the second. Swapping the spare and the target in an inner call. A base case of one disk that forgets to record its move. Moving `k - 1` as the disk number."
+}

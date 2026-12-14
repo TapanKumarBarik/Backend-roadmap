@@ -17,7 +17,7 @@
 
 | Problem | Kind | Level | |
 |---|---|---|---|
-| Tower of Hanoi | Code | Medium | *Soon* |
+| Tower of Hanoi | Code | Medium | [Solve it now](/practice/code/tower-of-hanoi/) |
 | Gray Code | Code | Medium | [Solve it now](/practice/code/gray-code/) |
 | Kth Symbol | Code | Medium | [Solve it now](/practice/code/kth-symbol/) |
 

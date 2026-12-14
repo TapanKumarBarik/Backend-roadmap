@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callTrace, fibCalls, grayBuild, kthTrace, powerCalls, symbolRows } from './recursion.js';
+import { callTrace, fibCalls, grayBuild, hanoiTrace, kthTrace, powerCalls, symbolRows, treeLevels, treeMax } from './recursion.js';
 
 // The numbers below are the ones lecture 22 prints (factorial(4)'s calls, the digit sum of 1729, and the Fibonacci call counts), so the pieces and the lecture cannot drift apart.
 
@@ -178,4 +178,86 @@ test('Gray code: the code is i ^ (i >> 1), has 2^n different numbers, and each s
     assert.equal(new Set(code).size, 2 ** n);
     assert.equal(steps.at(-1).changed, 1);
   }
+});
+
+// Lecture 24: the numbers below are the ones its examples print (the seven moves of three disks, 2^n - 1 moves, the rules at n = 16), so the pieces and the lecture cannot drift apart.
+
+test('Hanoi: three disks make the lecture\'s seven moves, 1 2 1 3 1 2 1, and move 4 is the biggest disk going A to C', () => {
+  const run = hanoiTrace(3);
+  assert.equal(run.moves, 7);
+  const moves = run.steps.slice(1);
+  assert.deepEqual(moves.map((s) => `${s.disk} ${s.from}${s.to}`), ['1 AC', '2 AB', '1 CB', '3 AC', '1 BA', '2 BC', '1 AC']);
+  assert.deepEqual(moves.map((s) => s.disk), [1, 2, 1, 3, 1, 2, 1]);
+  assert.deepEqual(run.steps[0].pegs, { A: [3, 2, 1], B: [], C: [] });
+  assert.deepEqual(run.steps[3].pegs, { A: [3], B: [2, 1], C: [] }, 'before the biggest disk moves, the others are on the spare peg');
+  assert.deepEqual(run.steps[7].pegs, { A: [], B: [], C: [3, 2, 1] });
+});
+
+test('Hanoi: 2^n - 1 moves, 2^(n+1) - 1 calls and n + 1 waiting at most (the lecture table, 1 to 10 disks), the disk of move k is 1 + the zeros at the end of k, no disk ever sits on a smaller one', () => {
+  for (let n = 1; n <= 10; n += 1) {
+    const run = hanoiTrace(n);
+    assert.equal(run.moves, 2 ** n - 1);
+    assert.equal(run.calls, 2 ** (n + 1) - 1);
+    assert.equal(run.deepest, n + 1);
+    for (const step of run.steps.slice(1)) {
+      assert.equal(step.disk, step.zeros + 1, `move ${step.k}`);
+      assert.equal(step.disk, ((step.k & -step.k).toString(2).length), 'the same rule as the lecture, bit_length of k & -k');
+    }
+  }
+  const run = hanoiTrace(6);
+  for (const step of run.steps) {
+    for (const peg of Object.values(step.pegs)) assert.deepEqual(peg, peg.slice().sort((a, b) => b - a), 'a bigger disk is always below');
+  }
+  assert.equal(hanoiTrace(1).steps.length, 2);
+});
+
+test('Hanoi: the biggest disk moves once, in the middle, and move 12 moves disk 3, move 24 disk 4, move 32 disk 6 (the practice answers)', () => {
+  const run = hanoiTrace(6);
+  assert.deepEqual(run.steps.filter((s) => s.disk === 6).map((s) => s.k), [32]);
+  assert.equal(run.steps[12].disk, 3);
+  assert.equal(run.steps[24].disk, 4);
+  assert.equal(run.steps[40].disk, 4);
+});
+
+test('trees: at n = 16 the rules cost what the lecture prints, and the levels are the lecture\'s', () => {
+  const total = (shape, n = 16) => treeLevels(shape, n).total;
+  assert.equal(total('halve-one'), 5);
+  assert.equal(total('halve-n'), 31);
+  assert.equal(total('split-one'), 31);
+  assert.equal(total('split-n'), 80);
+  assert.equal(total('hanoi'), 65535);
+  assert.equal(total('slices'), 136);
+  const costs = (shape, n = 16) => treeLevels(shape, n).levels.map((l) => l.cost);
+  assert.deepEqual(costs('split-n'), [16, 16, 16, 16, 16]);
+  assert.deepEqual(costs('split-one'), [1, 2, 4, 8, 16]);
+  assert.deepEqual(costs('halve-n'), [16, 8, 4, 2, 1]);
+  assert.deepEqual(treeLevels('split-n', 16).levels.map((l) => [l.calls, l.size]), [[1, 16], [2, 8], [4, 4], [8, 2], [16, 1]]);
+  assert.equal(treeLevels('split-n', 8).total, 32, 'the diagram of the lecture: 8, 8, 8, 8');
+  assert.equal(treeLevels('split-n', 27).total, treeLevels('split-n', 27).levels.reduce((s, l) => s + l.cost, 0));
+});
+
+test('trees: the closed forms hold for every power of two up to 1,024, and for Hanoi and slicing up to 20', () => {
+  for (let k = 0; k <= 10; k += 1) {
+    const n = 2 ** k;
+    assert.equal(treeLevels('halve-one', n).total, k + 1);
+    assert.equal(treeLevels('halve-n', n).total, 2 * n - 1);
+    assert.equal(treeLevels('split-one', n).total, 2 * n - 1);
+    assert.equal(treeLevels('split-n', n).total, n * k + n);
+  }
+  for (let n = 1; n <= 20; n += 1) {
+    assert.equal(treeLevels('hanoi', n).total, 2 ** n - 1);
+    assert.equal(treeLevels('slices', n).total, (n * (n + 1)) / 2);
+  }
+  assert.equal(treeMax('hanoi'), 20);
+  assert.equal(treeMax('split-n'), 1048576);
+});
+
+test('trees: who pays is decided as the lecture says, the top, every level or the bottom', () => {
+  assert.equal(treeLevels('halve-n', 16).kind, 'top');
+  assert.equal(treeLevels('split-n', 16).kind, 'every');
+  assert.equal(treeLevels('halve-one', 16).kind, 'every');
+  assert.equal(treeLevels('split-one', 16).kind, 'bottom');
+  assert.equal(treeLevels('hanoi', 10).kind, 'bottom');
+  assert.equal(treeLevels('slices', 16).kind, 'every');
+  assert.equal(treeLevels('split-n', 1).kind, 'one');
 });
