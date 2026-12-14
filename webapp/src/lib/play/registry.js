@@ -303,6 +303,38 @@ export const PLAYS = {
   'kg-owa-cwa': {
     kind: 'Playground',
     title: 'Open-World (OWL) vs. Closed-World (SHACL / SQL)'
+  },
+  'kg-merge-idempotency': {
+    kind: 'Step through',
+    title: 'Cypher MERGE idempotency vs. duplicate-node trap'
+  },
+  'kg-sparql-optional': {
+    kind: 'Playground',
+    title: 'SPARQL OPTIONAL + FILTER scope trap'
+  },
+  'kg-shacl-validator': {
+    kind: 'Playground',
+    title: 'SHACL NodeShape validation tester'
+  },
+  'kg-graphrag-pipeline': {
+    kind: 'Playground',
+    title: 'Vector-only RAG vs. Hybrid GraphRAG'
+  },
+  'sd-consistent-hashing': {
+    kind: 'Playground',
+    title: 'Modulo hashing vs. consistent hashing ring'
+  },
+  'sd-circuit-breaker': {
+    kind: 'Step through',
+    title: 'Circuit breaker state machine'
+  },
+  'sd-idempotency-store': {
+    kind: 'Playground',
+    title: 'Idempotency-Key store (201, replay, 409, 422)'
+  },
+  'sd-deadline-budget': {
+    kind: 'Playground',
+    title: 'Cross-service deadline propagation'
   }
 };
 

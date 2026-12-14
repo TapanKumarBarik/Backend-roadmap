@@ -77,5 +77,13 @@ export const BLURBS = {
   'backoff-jitter': 'Compare fixed retry delays, pure exponential backoff, and exponential backoff with full jitter across four retry attempts.',
   'kg-traversal': 'Vary traversal depth from 1 to 4 hops to compare recursive SQL B-Tree join probes against direct index-free graph adjacency hops.',
   'kg-cypher-match': 'Step through Cypher clause by clause: MATCH node labels, traverse relationships, filter with WHERE, and project with RETURN.',
-  'kg-owa-cwa': 'Compare Closed-World validation (SQL and SHACL) against Open-World reasoning (OWL) on missing properties and unseparated IRIs.'
+  'kg-owa-cwa': 'Compare Closed-World validation (SQL and SHACL) against Open-World reasoning (OWL) on missing properties and unseparated IRIs.',
+  'kg-merge-idempotency': 'Run CREATE, an over-specified MERGE {id, name}, and MERGE {id} + ON CREATE/MATCH twice with an updated name to see duplicate-node bugs.',
+  'kg-sparql-optional': 'Toggle FILTER outside vs. inside OPTIONAL { ... } to see why placing FILTER outside silently drops rows with missing optional properties.',
+  'kg-shacl-validator': 'Test valid, missing-property, and malformed-regex RDF triples against a SHACL AuthorShape and inspect the ValidationResult report.',
+  'kg-graphrag-pipeline': 'Compare vector-only chunk retrieval against 2-hop Cypher + vector Hybrid GraphRAG on a multi-hop supply-chain question.',
+  'sd-consistent-hashing': 'Scale a cluster from 3 to 4 nodes and compare how many keys relocate under hash(k) % N versus a consistent hashing ring.',
+  'sd-circuit-breaker': 'Send healthy and failing requests through a circuit breaker to watch CLOSED -> OPEN (after 3 failures) -> HALF_OPEN -> CLOSED.',
+  'sd-idempotency-store': 'Send duplicate, mismatched, and concurrent POST /payments requests with Idempotency-Key k1 to observe 201 replay, 422, and 409.',
+  'sd-deadline-budget': 'Vary the gateway deadline and Orders service latency to see when remaining context deadline hits 0 ms and aborts downstream DB work.'
 };

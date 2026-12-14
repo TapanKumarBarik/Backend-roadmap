@@ -82,5 +82,13 @@ export const PIECES = {
   'backoff-jitter': () => import('./widgets/backoffJitter.js'),
   'kg-traversal': () => import('./widgets/kgTraversal.js'),
   'kg-cypher-match': () => import('./widgets/kgCypherMatch.js'),
-  'kg-owa-cwa': () => import('./widgets/kgOwaCwa.js')
+  'kg-owa-cwa': () => import('./widgets/kgOwaCwa.js'),
+  'kg-merge-idempotency': () => import('./widgets/kgMergeIdempotency.js'),
+  'kg-sparql-optional': () => import('./widgets/kgSparqlOptional.js'),
+  'kg-shacl-validator': () => import('./widgets/kgShaclValidator.js'),
+  'kg-graphrag-pipeline': () => import('./widgets/kgGraphragPipeline.js'),
+  'sd-consistent-hashing': () => import('./widgets/sdConsistentHashing.js'),
+  'sd-circuit-breaker': () => import('./widgets/sdCircuitBreaker.js'),
+  'sd-idempotency-store': () => import('./widgets/sdIdempotencyStore.js'),
+  'sd-deadline-budget': () => import('./widgets/sdDeadlineBudget.js')
 };
