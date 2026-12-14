@@ -87,6 +87,10 @@ it's structured to fight that:
 | 15 | [15-multi-tenancy-and-saas-architecture](15-multi-tenancy-and-saas-architecture/README.md) | Design and build a real multi-tenant SaaS: tenant routing, tenant-scoped auth, provisioning automation, billing/metering, and app-layer noisy-neighbor mitigation, ending in a guided small-SaaS build | databases-and-data-layer, authentication-and-authorization, background-processing-and-realtime |
 | 16 | [16-grpc-deep-dive](16-grpc-deep-dive/README.md) | Take gRPC to production: protobuf schema evolution, mTLS, health/load-balancing/keepalive, observability and testing, gRPC-Web and gateways, honest benchmarking — ending in a guided three-service gRPC system build | advanced-api-paradigms (01, 02), authentication-and-authorization, observability-and-operational-readiness |
 | 17 | [17-kafka-and-streaming](17-kafka-and-streaming/README.md) | Run Kafka in production: producer durability and idempotence, rebalancing, exactly-once transactions, schema evolution, compaction and topics-as-state, windowed stream processing, and lag/reliability operations — ending in a guided event-driven system build | background-processing-and-realtime (module 10), distributed-systems-patterns |
+| 18 | [18-go-for-backend-engineers](18-go-for-backend-engineers/README.md) | *Soon.* Go for someone who already builds backends: the language, errors, goroutines and channels, an HTTP service, testing | nothing |
+| 19 | [19-typescript-and-node-for-backend-engineers](19-typescript-and-node-for-backend-engineers/README.md) | *Soon.* TypeScript and Node.js for services: types, the event loop, an HTTP service, validation, databases, testing | nothing |
+| 20 | [20-java-for-backend-engineers](20-java-for-backend-engineers/README.md) | *Soon.* Java for services: the JVM, collections and streams, concurrency and virtual threads, Spring Boot, persistence | nothing |
+| 21 | [21-rust-for-backend-engineers](21-rust-for-backend-engineers/README.md) | *Soon.* Rust for services: ownership, types and pattern matching, errors, traits, async with Tokio, a web service | nothing |
 
 ## Prerequisites already confirmed
 

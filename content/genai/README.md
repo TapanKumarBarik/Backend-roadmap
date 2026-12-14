@@ -86,6 +86,13 @@ Same convention as `backend/` and `learn/`:
 | 20 | [Inference Performance: Kernels and Compilers](20-inference-performance-kernels-and-compilers/README.md) | *Soon.* Where inference time goes inside a GPU, fused attention kernels, CUDA graphs, Triton and compilers |
 | 21 | [Serving at Scale: Parallelism and Routing](21-serving-at-scale-parallelism-and-routing/README.md) | *Soon.* Splitting a model across GPUs, separating prefill from decode, caching across machines, routing, latency targets and cost per token |
 | 22 | [Model Compression and On-Device Inference](22-model-compression-and-on-device-inference/README.md) | *Soon.* Quantisation in depth, pruning, distillation, and running models on a laptop, a phone or in the browser |
+| 23 | [AI Security and Governance](23-ai-security-and-governance/README.md) | *Soon.* Threat-modelling an LLM application, prompt injection, poisoned retrieval, unsafe tools, privacy, supply chain, governance and a red-team exercise |
+| 24 | [Context Engineering](24-context-engineering/README.md) | *Soon.* What goes into a context and in what order: budgets, selection, compaction, memory and tool output |
+| 25 | [Managed AI Platforms](25-managed-ai-platforms/README.md) | *Soon.* Hosted model and agent services on the major clouds, agent toolkits, DSPy, and managed against self-hosted |
+| 26 | [LLMOps in Production](26-llmops-in-production/README.md) | *Soon.* Versioning, release gates, rollouts, cost controls, monitoring and incident response for LLM applications |
+| 27 | [AI-Assisted Development and Python for AI](27-ai-assisted-development-and-python-for-ai/README.md) | *Soon.* Using coding assistants well, Python habits for AI work, and serving a model with FastAPI |
+| 28 | [AI System Design Case Studies and the Design Document](28-ai-system-design-case-studies/README.md) | *Soon.* Worked designs of complete AI features and a written design document |
+| 29 | [AI Engineer Interview Prep](29-ai-engineer-interview-prep/README.md) | *Soon.* The questions AI-engineer interviews ask, and a mock interview |
 
 By the end of track 15 (with track 16 as an optional modality extension), you should be able to design an agentic RAG system,
 justify every architectural choice in it (retrieval strategy, agent

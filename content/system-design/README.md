@@ -60,5 +60,6 @@ Same convention as `backend/`:
 | 21 | [21-interview-framework](21-interview-framework/README.md) | Structure a 45-minute system design interview | Live |
 | 22 | [22-interview-design-problems](22-interview-design-problems/README.md) | Walk classic and modern design prompts end to end | Live |
 | 23 | [23-revision-and-mock-interviews](23-revision-and-mock-interviews/README.md) | Revise numbers, weak areas and check readiness | Live |
+| 24 | [24-career-and-behavioural-interviews](24-career-and-behavioural-interviews/README.md) | The resume, behavioural questions and stories, negotiating an offer, and running an interview loop | Soon |
 
 Start here → [01-core-fundamentals/01-what-is-system-design/README.md](01-core-fundamentals/01-what-is-system-design/README.md)

@@ -2,9 +2,9 @@
 
 A practical, engineering-first curriculum starting with the Python data stack (NumPy, Pandas, Polars, Matplotlib/Seaborn, and systematic EDA), progressing through mathematical foundations, classical and ensemble models (scikit-learn, XGBoost, LightGBM), feature engineering and feature stores, unsupervised learning, time series, recommender systems, reinforcement learning, and production MLOps.
 
-> **Build status:** Tracks 00 to 10 (109 modules) are fully authored, mathematically derived, and verified with zero placeholders. Tracks 11 and 12 (statistics and optimisation, 17 lessons) are planned and marked *Soon*. Deep neural architectures continue in [Neural Networks](../neural-networks/README.md) and LLM systems in [GenAI Engineering](../genai/README.md).
+> **Build status:** Tracks 00 to 10 (109 modules) are fully authored, mathematically derived, and verified with zero placeholders. Tracks 11 to 14 (statistics, optimisation, explainability and fairness, privacy and causal inference; 33 lessons) are planned and marked *Soon*. Deep neural architectures continue in [Neural Networks](../neural-networks/README.md) and LLM systems in [GenAI Engineering](../genai/README.md).
 
-## Tracks (13 Tracks · 11 complete, 2 planned)
+## Tracks (15 Tracks · 11 complete, 4 planned)
 
 | # | Track | Modules | Status |
 |---|---|---|---|
@@ -21,3 +21,5 @@ A practical, engineering-first curriculum starting with the Python data stack (N
 | **10** | [MLOps, Serving, Drift & Experimentation](10-mlops-serving-drift-and-experimentation/README.md) | 10 | Complete |
 | **11** | [Probability and Statistics for ML](11-probability-and-statistics-for-ml/README.md) | 9 | *Soon* |
 | **12** | [Optimisation for ML](12-optimisation-for-ml/README.md) | 8 | *Soon* |
+| **13** | [Explainability and Fairness](13-explainability-and-fairness/README.md) | 8 | *Soon* |
+| **14** | [Privacy and Causal Inference](14-privacy-and-causal-inference/README.md) | 8 | *Soon* |

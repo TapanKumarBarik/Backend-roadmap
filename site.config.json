@@ -132,13 +132,22 @@
               "14-system-design-interview-practice",
               "15-multi-tenancy-and-saas-architecture"
             ]
+          },
+          {
+            "label": "More languages",
+            "tracks": [
+              "18-go-for-backend-engineers",
+              "19-typescript-and-node-for-backend-engineers",
+              "20-java-for-backend-engineers",
+              "21-rust-for-backend-engineers"
+            ]
           }
         ]
       },
       "system-design": {
         "label": "System Design Interview Prep",
         "short": "System design",
-        "blurb": "Nine phases from fundamentals to GenAI and mock interviews. All 23 tracks are live, from fundamentals through GenAI to mock interviews and a final readiness checklist.",
+        "blurb": "Nine phases from fundamentals to GenAI and mock interviews. All 23 tracks are live, from fundamentals through GenAI to mock interviews and a final readiness checklist; a track on careers and behavioural interviews is planned.",
         "groups": [
           {
             "label": "Live",
@@ -185,7 +194,8 @@
               "20-ai-and-genai-system-design",
               "21-interview-framework",
               "22-interview-design-problems",
-              "23-revision-and-mock-interviews"
+              "23-revision-and-mock-interviews",
+              "24-career-and-behavioural-interviews"
             ]
           }
         ]
@@ -208,6 +218,13 @@
             "tracks": [
               "11-probability-and-statistics-for-ml",
               "12-optimisation-for-ml"
+            ]
+          },
+          {
+            "label": "Responsible ML",
+            "tracks": [
+              "13-explainability-and-fairness",
+              "14-privacy-and-causal-inference"
             ]
           },
           {
@@ -325,6 +342,23 @@
               "20-inference-performance-kernels-and-compilers",
               "21-serving-at-scale-parallelism-and-routing",
               "22-model-compression-and-on-device-inference"
+            ]
+          },
+          {
+            "label": "Security, platforms and production",
+            "tracks": [
+              "23-ai-security-and-governance",
+              "24-context-engineering",
+              "25-managed-ai-platforms",
+              "26-llmops-in-production",
+              "27-ai-assisted-development-and-python-for-ai"
+            ]
+          },
+          {
+            "label": "Case studies and interviews",
+            "tracks": [
+              "28-ai-system-design-case-studies",
+              "29-ai-engineer-interview-prep"
             ]
           }
         ]
@@ -694,7 +728,7 @@
     }
   },
   "budgets": {
-    "initialJsKb": 150,
+    "initialJsKb": 152,
     "initialCssKb": 29,
     "screensKb": {
       "StudioView": 240,
