@@ -1,15 +1,33 @@
 # Lesson 19: Stateless vs Stateful
 
-> **Prerequisites:** [Lesson 18: Simple Beats Clever](../18-simple-beats-clever/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend engineers and distributed systems architects separating interchangeable compute tiers from durable/connection-bound stateful tiers (sessions, databases, caches, and WebSocket hubs).  
-> **Free PDF Notes:** [Download SD-A-019.pdf](https://backendroadmap.com/notes/system-design/SD-A-019.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 19 of 19** · Prerequisites: [Lesson 18: Simple Beats Clever](../18-simple-beats-clever/README.md)
 
-> [!NOTE]
-> **In one line:** Stateless services keep nothing between requests, so any instance can serve any user; stateful systems store data, so they need routing, replication, and state recovery when nodes crash.
+> [!sixty]
+> 1. **Keep HTTP application servers 100% stateless.** Retain zero sessions, local file uploads, or routing tables in process RAM so any instance can serve any request or disappear mid-deploy.
+> 2. **Externalize state into purpose-built stateful tiers.** Push sessions to Redis/JWTs, uploads to S3/GCS presigned URLs, and async jobs to queues—and let stateful tiers handle **Placement**, **Replication**, and **Rebalancing**.
+> 3. **Avoid sticky sessions as a durability crutch.** Sticky routing turns routine deploys or pod crashes into mass user logouts; use it only as an optional cache-locality optimization.
+> 4. **Scale stateful WebSockets with a Connection Registry + Pub/Sub.** Track `user_id → gateway_id` with TTL heartbeats in Redis and publish cross-server messages to targeted `channel:gateway-N` topics instead of $O(N \times M)$ broadcasts.
+> 5. **Tame 100K-connection reconnect storms with Full Jitter.** When a WebSocket gateway crashes, clients must reconnect with exponential backoff + randomized Full Jitter and sync missed messages via `last_msg_id`.
 
 > [!TIP]
-> **The Golden Rule of Stateless vs. Stateful Separation:** Keep HTTP application servers **100% stateless**—retaining zero user sessions, local file uploads, or socket routing tables inside process memory—so any instance can serve any request or disappear mid-deploy without dropping state. Push persistent state strictly into a small set of **purpose-built stateful systems** (PostgreSQL, Redis, Object Storage, Kafka) engineered specifically for **Placement**, **Replication**, and **Rebalancing**.
+> **Free PDF Notes:** [Download SD-A-019.pdf](/notes/system-design/SD-A-019.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+> [!NOTE]
+ of Stateless vs. Stateful Separation:** Keep HTTP application servers **100% stateless**—retaining zero user sessions, local file uploads, or socket routing tables inside process memory—so any instance can serve any request or disappear mid-deploy without dropping state. Push persistent state strictly into a small set of **purpose-built stateful systems** (PostgreSQL, Redis, Object Storage, Kafka) engineered specifically for **Placement**, **Replication**, and **Rebalancing**.
+
+## Roadmap
+
+Horizontal autoscaling and zero-downtime deploys only work when compute instances are disposable—meaning state must live in tiers designed to guard it.
+
+After this lecture you will be able to:
+- Separate **stateless compute** (interchangeable cattle) from **stateful persistence** (Placement, Replication, Rebalancing).
+- Externalize HTTP sessions (Redis vs. short-lived JWT + refresh token), file uploads (presigned URLs), and background jobs.
+- Architect a horizontally scalable **WebSocket gateway fleet** using a Redis Connection Registry + targeted Pub/Sub channels.
+- Prevent thundering-herd reconnect storms after a gateway crash using **exponential backoff with Full Jitter**.
+
+> [!key]
+> Keep compute tiers stateless so load balancers and autoscalers can add, replace, or drain instances freely; isolate state in purpose-built stores (Postgres, Redis, Object Storage) and use Connection Registries + Pub/Sub + Full Jitter for inherently stateful WebSockets.
 
 ---
 
@@ -37,6 +55,12 @@ Long-lived WebSocket connections are inherently **stateful**: User Bob's TCP soc
 4. When a gateway node restarts/crashes, disconnected clients automatically reconnect with **exponential backoff + randomized jitter** (`Full Jitter`), update the registry on their new gateway, and fetch missed messages since `last_msg_id` from the database.
 
 ### End-to-End Message Delivery & Failure Reconnection Flow
+
+> [!model]
+> Think of **stateless servers** like ride-share drivers (any driver can pick up any trip) and **stateful stores** like bank vaults (your safety deposit box lives in a specific vault with replicated backups).
+
+> [!pitfall]
+> **Using sticky sessions instead of externalizing state.** Pinning users to one container's RAM breaks autoscaling and turns every rolling deploy into dropped sessions. Only use stickiness as a harmless L1 cache hint—never for correctness.
 
 ```mermaid
 sequenceDiagram
@@ -236,7 +260,6 @@ export function computeFullJitterDelayMs(attempt: number, baseMs = 500, maxMs = 
 from dataclasses import dataclass, field
 import random
 
-
 @dataclass
 class WebSocketRouter:
     """Stateless message routing across stateful WebSocket gateway instances."""
@@ -262,7 +285,6 @@ class WebSocketRouter:
 
     def sync_since(self, user_id: str, last_seen_id: int) -> list[dict]:
         return [m for m in self.db_messages if m["to"] == user_id and m["msg_id"] > last_seen_id]
-
 
 def full_jitter_backoff_sec(attempt: int, base_sec: float = 0.5, cap_sec: float = 30.0) -> float:
     """Randomizes sleep in [0, min(cap, base * 2^attempt)] to defeat 100k reconnect storms."""
@@ -375,64 +397,64 @@ Global broadcasting scales network/CPU parsing overhead at $O(N \times M)$ where
 
 ---
 
-## Interview Practice Questions
+## Interview questions
 
-Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
+> [!interview]
+> **Why are stateless services easier to scale than stateful ones?**  
+> Stateless servers hold zero session or socket affinity between requests: any instance can serve any user, load balancers spread traffic evenly without affinity pinning, crashed pods swap out with zero data loss, and autoscalers add or remove replicas effortlessly.
+
+> [!interview]
+> **What three distributed challenges must every stateful system solve?**  
+> **(1) Placement** (which node owns which keys or sockets, e.g., consistent hashing), **(2) Replication** (maintaining durable copies across zones so single-node crashes lose zero data), and **(3) Rebalancing** (migrating partitions or connection load smoothly when nodes join or leave).
+
+> [!interview]
+> **How do you scale a stateful WebSocket chat server across multiple machines?**  
+> Spread TCP connections across gateway nodes behind L4/L7 load balancers, maintain a `user_id → gateway_id` **Connection Registry** with TTL heartbeats in Redis, route cross-server messages via **targeted Pub/Sub** channels, persist messages in a durable DB, and use **Full Jitter** backoff + `last_msg_id` sync on reconnect.
+
+> [!interview]
+> **Should you store sessions in Redis or in stateless JWTs?**  
+> **Redis sessions** give tiny cookies and instant per-user revocation/banning, at the cost of a Redis hop on auth. **JWTs** verify statelessly with zero store hops, but cannot be revoked before expiry and carry larger headers. Production systems often combine both: **short-lived JWT access tokens** (`5–15 min`) backed by **revocable refresh tokens in Redis/SQL**.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Stateless vs Stateful Quiz](/practice/quizzes/stateless-vs-stateful-services/).
 
 <details>
-<summary><strong>1. Why are stateless services easier to scale? (Basic)</strong></summary>
+<summary><strong>1. After adding a second WebSocket server, half of chat messages never arrive. Why?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Because stateless servers keep zero session or socket affinity between calls: any instance can answer any request, load balancers spread traffic evenly without affinity pinning, failed instances swap out with zero data loss, and horizontal autoscalers add/remove capacity effortlessly.
+Alice's socket lives in Server 1's kernel FD table while Bob's lives in Server 2's. Server 1 checks only local memory, finds no socket for Bob, and drops the message. Fix it with a Redis Connection Registry + Pub/Sub bus.
 </details>
 
 <details>
-<summary><strong>2. How would you scale a stateful WebSocket server? (Basic)</strong></summary>
+<summary><strong>2. When is sticky session routing acceptable?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Spread persistent TCP connections across multiple gateway servers behind Layer 4/7 load balancers, maintain a **User $\to$ Gateway Registry** with TTL heartbeats in Redis, forward cross-server chat events via **targeted Pub/Sub** channels, persist messages to durable storage, and equip clients with **jittered exponential backoff** + message cursor sync on reconnect.
+Only as an optional performance optimization (e.g., warmer local L1 cache or WebSocket upgrade routing) where losing affinity mid-flight causes **zero** state or correctness loss.
 </details>
 
 <details>
-<summary><strong>3. What do stateful systems need that stateless ones don't? (Basic)</strong></summary>
+<summary><strong>3. Is a distributed cache like Redis stateful?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Three tough distributed challenges: **(1) Placement** (which node owns which keys/users, e.g., consistent hashing), **(2) Replication** (maintaining durable copies across zones so single-node crashes lose zero data), and **(3) Rebalancing** (migrating partitions or live socket load smoothly as cluster membership expands or shrinks).
+**Yes**—it holds in-memory state partitioned across specific shards (`Placement` + `Rebalancing`). However, it is usually treated as **disposable for correctness** (eviction causes DB misses, not lost source-of-truth writes).
 </details>
 
 <details>
-<summary><strong>4. After adding a second server, some chat messages never arrive. Why? (Scenario)</strong></summary>
+<summary><strong>4. Why does a 100K-connection WebSocket gateway crash risk a second outage during recovery?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Alice's socket connects to Server 1 while Bob's socket resides inside Server 2's private kernel descriptor table. Server 1 checks only local memory, finds no socket for Bob, and drops the message. Connect servers through a **user-to-gateway connection registry** and **Pub/Sub bus** so Server 1 routes messages reliably over to Server 2.
+If all 100K clients reconnect at fixed intervals (no jitter), they create a synchronized **thundering herd** spike that overwhelms auth, DB, and surviving gateways. Use exponential backoff with **Full Jitter**.
 </details>
 
 <details>
-<summary><strong>5. Sessions in Redis or JWTs? (Scenario)</strong></summary>
+<summary><strong>5. How should a stateless API handle large user file uploads?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-**Redis Sessions:** tiny session cookies and instant per-user revocation/banning, requiring a redundant Redis dependency in the auth path. **JWTs:** completely stateless signature checks without store hops, yet hard to revoke immediately before expiry and larger HTTP header sizes. Production architectures often combine both: **short-lived signed JWT access tokens** (`5–15 min`) backed by **revocable refresh tokens in Redis/SQL**.
+Never write uploads to local container disks—issue **presigned S3/GCS URLs** so clients upload directly to durable object storage.
 </details>
 
 <details>
-<summary><strong>6. A WebSocket server with 100K connections crashes. What happens next? (Scenario)</strong></summary>
+<summary><strong>6. Why use targeted per-gateway Pub/Sub channels instead of broadcasting every chat message to all N gateways?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-All `100K` clients drop at once—creating a massive **reconnect storm** risk. Clients must reconnect using **exponential backoff with randomized jitter**, re-register their newly assigned gateway host in the Redis registry, and query missed messages since `last_msg_id` from the database while expired TTL entries clean up stale registry pointers.
-</details>
-
-<details>
-<summary><strong>7. When are sticky sessions acceptable? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-Only as an optional **performance optimization** (e.g., warmer local L1 CPU cache locality or routing stateful WebSocket upgrades / temporary legacy migration bridges) when losing the affinity mid-flight causes **zero correctness or state loss**—never as the primary durability mechanism holding user state.
-</details>
-
-<details>
-<summary><strong>8. Is a cache stateful? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-**Yes**—a distributed cache holds in-memory state partitioned across specific shards (`Placement` + `Rebalancing`). However, unlike a primary database, it is usually architected as **disposable for correctness**: eviction or node failure costs database read misses, not lost source-of-truth transactions—though teams must safeguard the underlying DB against cold-start thundering herds!
+Global broadcasting wastes network and CPU parsing $O(N \times M)$ messages on gateways that don't hold the recipient's socket; looking up `gateway_id` in the registry routes only to the target node.
 </details>
 
 ---
@@ -448,31 +470,25 @@ Only as an optional **performance optimization** (e.g., warmer local L1 CPU cach
 
 ## One-Page Stateless vs Stateful Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                  STATELESS VS STATEFUL MASTER CHEAT SHEET                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE DISTINCTION:                                                                                    |
-|    - Stateless: Holds no client session memory across requests. Any instance can handle any user.       |
-|      -> Superpower: Instant horizontal autoscaling (HPA), instant rolling restarts, zero sticky load.   |
-|    - Stateful: Retains client state, connections, or persistent data across requests.                   |
-|      -> Challenges: Requires consistent routing, replica synchronization, rebalancing, and state drain.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. MAKING AN API STATELESS:                                                                             |
-|    - Move user sessions: Push to external Redis or stateless signed JWT cookies.                       |
-|    - Move file uploads:  Stream directly to S3/GCS presigned URLs (NEVER local container disks).        |
-|    - Move async jobs:    Push tasks to RabbitMQ / Kafka / Celery.                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SCALING STATEFUL WEBSOCKETS (CHAT / NOTIFICATIONS):                                                  |
-|    When User A connects to Server 1 and User B connects to Server 2:                                    |
-|    -> Servers cannot broadcast in-memory!                                                               |
-|    -> Solution: Redis Pub/Sub or Kafka backbone connecting all WebSocket gateway instances!             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WHEN A STATEFUL 100K-CONNECTION NODE CRASHES:                                                        |
-|    100,000 WebSockets disconnect simultaneously -> Thundering herd reconnect storm!                     |
-|    -> Fix: Enforce exponential backoff with FULL JITTER on all client reconnect loops.                 |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Stateless vs. Stateful — Master Cheat Sheet
+> ### 1. Core Distinction
+> - **Stateless:** Zero client/session state in local RAM; any instance handles any request (instant autoscaling & rolling deploys).
+> - **Stateful:** Retains persistent data or live TCP sockets; must solve **Placement**, **Replication**, and **Rebalancing**.
+>
+> ### 2. Making an API Stateless
+> - **Sessions:** Externalize to Redis (instant revocation) or short-lived signed JWTs + Redis refresh tokens.
+> - **File Uploads:** Stream directly to S3/GCS via presigned URLs (never local container disks).
+> - **Async Jobs:** Offload to durable queues (SQS, RabbitMQ, Kafka).
+>
+> ### 3. Scaling Stateful WebSockets
+> - **Connection Registry:** `registry:user:{id} -> gateway_id` with TTL heartbeats in Redis.
+> - **Cross-Server Delivery:** Targeted `channel:gateway-N` Pub/Sub + durable DB persistence.
+> - **Reconnect Storm Defense:** Exponential backoff with **Full Jitter** + `last_msg_id` catch-up query.
+>
+> ### 4. Statelessness Verification Checklist
+> - [ ] Remove all mutable caches, sessions, and file uploads from local container memory/disk
+> - [ ] Never rely on sticky sessions for correctness or durability
+> - [ ] Enforce Full Jitter backoff on all WebSocket and API client reconnect loops
 
 ---
 
@@ -485,7 +501,7 @@ Only as an optional **performance optimization** (e.g., warmer local L1 CPU cach
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-019.pdf](https://backendroadmap.com/notes/system-design/SD-A-019.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-019.pdf](/notes/system-design/SD-A-019.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

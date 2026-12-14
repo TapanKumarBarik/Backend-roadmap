@@ -1,15 +1,34 @@
 # Lesson 13: CAP Theorem
 
-> **Prerequisites:** [Lesson 12: Scalability](../12-scalability/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend engineers and distributed systems architects moving beyond the *"pick two of three"* myth to design precise partition behavior, quorums, and conflict-resolution strategies.  
-> **Free PDF Notes:** [Download SD-A-013.pdf](https://backendroadmap.com/notes/system-design/SD-A-013.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 13 of 19** · Prerequisites: [Lesson 12: Scalability](../12-scalability/README.md)
 
-> [!NOTE]
-> **In one line:** When the network splits, a distributed system must choose between answering with possibly stale data (availability) and refusing to answer (consistency). Partitions are not optional, so "CA" is not a real choice.
+> [!sixty]
+> 1. **Partitions are mandatory, so "CA" is a myth.** Across any multi-node network, switches and links fail—you only choose **CP** or **AP** *during* a partition.
+> 2. **CP refuses the minority to protect linearizability.** Raft/Paxos clusters (`etcd`, ZooKeeper, Spanner) let the majority quorum proceed and reject minority writes/reads so state never diverges.
+> 3. **AP keeps answering everywhere and merges later.** Dynamo-style stores keep accepting reads/writes on both sides of a split, then reconcile via CRDTs, vector clocks, or LWW.
+> 4. **CAP's C is not ACID's C.** CAP Consistency means **linearizability** (single-copy real-time illusion across replicas), whereas ACID Consistency means single-DB constraint/invariant preservation.
+> 5. **Choose CAP per operation, not per database.** Use AP + CRDT union for shopping carts, CP + majority quorum for payment ledgers/locks, and $W + R > N$ for quorum overlap.
 
 > [!TIP]
-> **The Golden Rule of the CAP Theorem:** Because physical networks drop packets, disconnect cables, and split zones unpredictably, **Partition Tolerance (P) is mandatory**—you cannot choose "CA" in any multi-node distributed system. When a partition splits a cluster, every operation must make an explicit trade-off: **CP (refuse/error on the minority side to uphold linearizability)** or **AP (keep accepting reads/writes on every reachable node and reconcile divergent versions later via a defined merge rule)**.
+> **Free PDF Notes:** [Download SD-A-013.pdf](/notes/system-design/SD-A-013.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+CAP explains what your distributed system actually does the moment a network cable or availability-zone link severs.
+
+After this lecture you will be able to:
+- State the formal Gilbert & Lynch definitions of Consistency (linearizability), Availability (non-error response on every non-failed node), and Partition Tolerance.
+- Explain why "CA" is impossible in distributed multi-node systems and why CAP bites only during partitions.
+- Contrast CP majority-quorum systems (`etcd`, ZooKeeper, Spanner) with AP merge-on-heal systems (Cassandra, DynamoDB default).
+- Apply strict quorum overlap math ($W + R > N$) and spot when wall-clock LWW breaks linearizability.
+- Assign different CAP policies per endpoint within one microservice (e.g., AP for product details, CP for seat reservations).
+
+> [!key]
+> In a distributed system, network partitions (P) are unavoidable, forcing a per-operation choice during splits: **CP** (reject minority requests to preserve linearizability) or **AP** (serve every reachable node and reconcile conflicts via CRDTs, vector clocks, or LWW).
+
+> [!NOTE]
+ of the CAP Theorem:** Because physical networks drop packets, disconnect cables, and split zones unpredictably, **Partition Tolerance (P) is mandatory**—you cannot choose "CA" in any multi-node distributed system. When a partition splits a cluster, every operation must make an explicit trade-off: **CP (refuse/error on the minority side to uphold linearizability)** or **AP (keep accepting reads/writes on every reachable node and reconcile divergent versions later via a defined merge rule)**.
 
 ---
 
@@ -22,6 +41,14 @@ Take two replicas, **Node A** and **Node B**, when the network link between them
 ![During a partition, node B cannot both stay consistent and keep answering. Whatever it does, it gives up one of the two.](images/figure-1.svg)
 
 *Figure 1. During a partition, node B cannot both stay consistent and keep answering. Whatever it does, it gives up one of the two.*
+
+<!-- play: cap-partition -->
+
+> [!model]
+> Think of a **CP** cluster like a bank vault that locks its doors if its link to headquarters goes down—inconvenient, but nobody can double-spend. An **AP** store is like a flight attendant taking offline snack orders on a tablet mid-flight: every passenger is served, and any inventory mismatch is reconciled after landing.
+
+> [!pitfall]
+> **Choosing AP without an explicit conflict-resolution rule.** If both sides of a partition accept writes, they *will* diverge. Without CRDTs, vector clocks, or a deliberate LWW policy, healing the partition silently overwrites and loses customer updates.
 
 ### Failure Windows vs. Normal Operation
 
@@ -313,10 +340,8 @@ export function mergePartitionedCarts(a: CartReplicaState, b: CartReplicaState):
 ```python
 from dataclasses import dataclass, field
 
-
 class QuorumPartitionError(RuntimeError):
     """Raised when CP quorum cannot be reached during a partition."""
-
 
 @dataclass
 class Replica:
@@ -324,7 +349,6 @@ class Replica:
     reachable: bool = True
     value: str | None = None
     version: int = 0
-
 
 class QuorumCoordinator:
     def __init__(self, n: int = 3) -> None:
@@ -344,7 +368,6 @@ class QuorumCoordinator:
             raise QuorumPartitionError(f"CP read rejected: {len(alive)}/{len(self.replicas)} alive, need R={r_count}")
         best = max(alive[:r_count], key=lambda rep: rep.version)
         return best.value, best.version
-
 
 @dataclass
 class ORSetCart:
@@ -503,6 +526,64 @@ CAP applies **per operation**, not globally to the database product:
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is "CA" not a real option for distributed databases?**  
+> Any multi-node system communicates over a physical network where switches, NICs, and AZ links fail. Because Partition Tolerance (P) is mandatory, "CA" only describes a single-node server or an imaginary zero-packet-loss network. Real distributed systems choose **CP** or **AP** during partitions.
+
+> [!interview]
+> **A 5-node `etcd` cluster splits into 3 nodes and 2 nodes. What happens on each side?**  
+> The 3-node majority retains or elects a Raft leader and continues serving writes and linearizable reads. The 2-node minority cannot form a quorum of 3, so it rejects writes and linearizable reads until the partition heals and it replays the leader's WAL.
+
+> [!interview]
+> **In one e-commerce service, how can you use both AP and CP?**  
+> Apply CAP **per operation**: serve product catalog pages or shopping-cart additions in **AP** mode (merged via CRDT OR-Set), while routing checkout payments, seat reservations, and inventory decrements through a **CP** majority quorum so minority partitions fail safely rather than double-selling.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [CAP Theorem & Consistency Models Practice Quiz](/practice/quizzes/cap-and-consistency-models/).
+
+<details>
+<summary><strong>1. When does the CAP theorem actually force a trade-off between Consistency and Availability?</strong></summary>
+
+Only **during a network partition**. When the network is healthy, a well-designed distributed system provides both C and A (and everyday latency vs. consistency trade-offs are governed by PACELC).
+</details>
+
+<details>
+<summary><strong>2. How does CAP's Consistency (C) differ from ACID's Consistency (C)?</strong></summary>
+
+CAP's C is **linearizability** (real-time single-copy agreement across distributed replicas); ACID's C means preserving database invariants, foreign keys, and constraints within a transaction.
+</details>
+
+<details>
+<summary><strong>3. In a 3-node cluster (`N = 3`) with `W = 2` and `R = 1`, is every read guaranteed to see the latest write?</strong></summary>
+
+**No.** $W + R = 3$ is not strictly greater than $N = 3$ ($3 \not> 3$). A read hitting the one lagging replica can return stale data; strict overlap requires $W + R > N$ (e.g., `W = 2, R = 2`).
+</details>
+
+<details>
+<summary><strong>4. Why does a CP distributed lock service also need monotonic fencing tokens?</strong></summary>
+
+A client holding a lock can pause (e.g., long GC) until its lease expires, then wake up and write to storage; monotonic fencing tokens let storage reject stale writes from an expired lock holder.
+</details>
+
+<details>
+<summary><strong>5. Why is Last-Write-Wins (LWW) risky in AP conflict resolution?</strong></summary>
+
+LWW relies on wall-clock timestamps; NTP clock skew between nodes can cause an older write with a slightly ahead clock to silently overwrite a newer write.
+</details>
+
+<details>
+<summary><strong>6. Is Apache Cassandra strictly AP or CP?</strong></summary>
+
+Neither as a static label—it is **tunable per query**. Default `ONE`/`LOCAL_ONE` behaves as AP, while `QUORUM` writes + `QUORUM` reads ($W + R > N$) enforce quorum overlap at the cost of failing when a quorum is unreachable.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -578,33 +659,25 @@ Because $W + R = 4 > 3$, read and write replica sets always intersect, meaning r
 
 ## One-Page CAP Theorem Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                        CAP THEOREM MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE DEFINITION:                                                                                     |
-|    When a network partition occurs, a distributed system must choose between CONSISTENCY or AVAILABILITY.|
-|    -> Network partitions are inevitable in real networks; therefore "CA" is not a real choice!         |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PRECISE CAP DEFINITIONS (Gilbert & Lynch 2002):                                                      |
-|    - C (Consistency):          Linearizability (every read returns latest completed write).             |
-|    - A (Availability):         Every non-failing node returns a non-error response (no timeouts).       |
-|    - P (Partition Tolerance):  System functions despite dropped/delayed messages across nodes.          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CP VS AP SYSTEMS IN PRACTICE:                                                                        |
-|    - CP Systems: ZooKeeper, etcd, Consul, Google Spanner, CockroachDB                                   |
-|      -> Mechanism: Majority Quorum (Raft/Paxos). Majority side accepts writes; minority side errors out.|
-|      -> Best for: Financial balances, distributed locks, leader election, metadata catalogs.           |
-|    - AP Systems: Apache Cassandra (default), Amazon DynamoDB (eventual), CouchDB                        |
-|      -> Mechanism: Multi-master / Dynamo gossip. Every partition accepts writes; reconciles later (LWW).|
-|      -> Best for: Shopping carts, social media feeds, analytics counters, IoT telemetry.               |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WHAT CAP DOES NOT SAY:                                                                               |
-|    1. CAP says nothing about normal operation (when network is healthy, you have both C and A!).       |
-|    2. CAP is not a rigid database label: you can choose CP for payments and AP for carts in one app.   |
-|    3. CAP ignores latency during normal operation -> That everyday trade-off is PACELC!                |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] CAP Theorem — Master Cheat Sheet
+> ### 1. Core Rule
+> When a network partition occurs, a distributed system must choose **CP** (Consistency) or **AP** (Availability). Because partitions are inevitable, **"CA" is not a real distributed option**.
+>
+> ### 2. Formal Definitions (Gilbert & Lynch 2002)
+> - **C (Consistency):** Linearizability — every read sees the latest completed write.
+> - **A (Availability):** Every non-failed node returns a non-error response (no timeout loophole).
+> - **P (Partition Tolerance):** Cluster continues operating despite dropped or delayed messages.
+>
+> ### 3. CP vs. AP & Quorum Math
+> - **CP (`etcd`, ZooKeeper, Spanner):** Majority quorum ($\lfloor N/2 \rfloor + 1$); minority errors out. Best for locks, ledgers, inventory.
+> - **AP (Cassandra/DynamoDB default):** Every partition accepts writes; reconciles via CRDTs, vector clocks, or LWW. Best for carts, feeds, telemetry.
+> - **Quorum Overlap:** $W + R > N$ guarantees read/write intersection (e.g., $N=3, W=2, R=2$).
+>
+> ### 4. CAP Design Checklist
+> - [ ] Specify CAP behavior **per operation**, never as a blanket database label
+> - [ ] Define an explicit AP merge rule (CRDT union vs. LWW) before shipping
+> - [ ] Use majority quorums + fencing tokens for distributed locks and financial ledgers
+> - [ ] Test partition behavior under chaos/fault injection before production outages
 
 ---
 
@@ -619,7 +692,7 @@ Because $W + R = 4 > 3$, read and write replica sets always intersect, meaning r
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-013.pdf](https://backendroadmap.com/notes/system-design/SD-A-013.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-013.pdf](/notes/system-design/SD-A-013.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

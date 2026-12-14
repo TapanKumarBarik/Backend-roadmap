@@ -1,0 +1,213 @@
+{
+  "title": "Horizontal Scaling & Sharding",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/01-core-fundamentals/07-horizontal-scaling/README.md",
+  "description": "Stateless compute fleets, why sticky sessions fail, PgBouncer connection budgets, Queue-Depth worker autoscaling, and Read Replicas vs Sharding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Golden Prerequisite for scaling an application server tier horizontally behind a load balancer?",
+      "options": [
+        { "id": "a", "text": "Servers must be completely stateless—storing zero sessions, carts, or uploaded files in local RAM or disk" },
+        { "id": "b", "text": "Every server must have at least 128 vCPUs" },
+        { "id": "c", "text": "Sticky sessions must be enabled on the load balancer" },
+        { "id": "d", "text": "Each server must run its own independent SQLite database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless replicas allow any request to hit any pod interchangeably, enabling linear scaling and zero-downtime rolling deploys."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where should login sessions and user-uploaded files live in a horizontally scaled architecture?",
+      "options": [
+        { "id": "a", "text": "Sessions in external Redis (or signed JWTs); uploaded files in Object Storage (S3/GCS)" },
+        { "id": "b", "text": "Sessions in Express MemoryStore; files on /tmp inside the container" },
+        { "id": "c", "text": "Sessions in a Python dict; files in PostgreSQL connection pools" },
+        { "id": "d", "text": "Both inside the load balancer's DNS cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Externalizing state to Redis and S3 ensures all replicas share the same truth and survive pod restarts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the SEV-1 post-mortem, why did enabling Load Balancer Sticky Sessions fail during HPA scale-in?",
+      "options": [
+        { "id": "a", "text": "Terminating 6 pods wiped active shopping carts stored in those pods' RAM, while NAT-gateway clients pinned one pod at 98% CPU" },
+        { "id": "b", "text": "Sticky sessions automatically deleted Redis" },
+        { "id": "c", "text": "HTTPS certificates expired after 2 hours" },
+        { "id": "d", "text": "Round-robin routing sent traffic to S3 directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sticky sessions only mask stateful bugs; scale-down destroys pinned RAM state and NAT gateways create severe CPU hotspots."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Enabling sticky sessions (session affinity cookies) on an AWS ALB is a reliable permanent fix for storing user sessions in local process memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sticky sessions break fault tolerance, cause uneven load distribution, and lose state whenever nodes crash or scale down."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An API fleet scales from 5 to 60 pods, each opening a local pool of 20 connections to PostgreSQL (max_connections = 500). What happens?",
+      "options": [
+        { "id": "a", "text": "1,200 concurrent connections overwhelm PostgreSQL's 500 cap and per-process RAM, crashing the database" },
+        { "id": "b", "text": "Throughput increases 12x cleanly" },
+        { "id": "c", "text": "PostgreSQL merges all 1,200 connections into 1 thread automatically" },
+        { "id": "d", "text": "Kubernetes refuses to start more than 5 pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "60 * 20 = 1,200 > 500, exhausting PostgreSQL connections and backend process memory (~10 MB per connection)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent an elastic 60-pod API fleet from exhausting PostgreSQL connections?",
+      "options": [
+        { "id": "a", "text": "Place PgBouncer in transaction pooling mode in front of PostgreSQL and shrink per-pod pool_size so pods × pool_size fits safely" },
+        { "id": "b", "text": "Increase per-pod pool_size from 20 to 200" },
+        { "id": "c", "text": "Disable connection pooling so every request opens a new TCP handshake" },
+        { "id": "d", "text": "Turn off Kubernetes HPA" }
+      ],
+      "answer": ["a"],
+      "explanation": "PgBouncer multiplexes 1,200 logical app connections onto 60–100 physical DB server processes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did Kubernetes HPA targeting 'average CPU > 70%' fail to scale an asynchronous webhook worker pool when 500,000 jobs backed up?",
+      "options": [
+        { "id": "a", "text": "Webhook workers are I/O-bound—spending 95% of their time waiting on network sockets at ~12% CPU" },
+        { "id": "b", "text": "Kubernetes HPA cannot scale background workers" },
+        { "id": "c", "text": "Redis queues block CPU metrics from being collected" },
+        { "id": "d", "text": "Workers automatically drop jobs above 10,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "I/O-bound workers rarely saturate CPU even under massive queue backlogs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What metric should govern autoscaling (e.g., via KEDA) for I/O-bound background queue workers?",
+      "options": [
+        { "id": "a", "text": "Queue Backlog Depth or Oldest Message Age (lag seconds)" },
+        { "id": "b", "text": "Average CPU utilization only" },
+        { "id": "c", "text": "Disk free space on the worker node" },
+        { "id": "d", "text": "Number of DNS lookups per hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling on waiting message count or queue lag directly tracks I/O worker backlog."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "An IoT platform receives 120,000 writes/sec. What happens if you add 10 PostgreSQL Read Replicas to scale writes?",
+      "options": [
+        { "id": "a", "text": "Zero write relief—all 120,000 writes still execute on the single Primary and replay onto all 10 replicas" },
+        { "id": "b", "text": "Write load drops to 12,000 writes/sec per node" },
+        { "id": "c", "text": "PostgreSQL automatically shards writes round-robin across replicas" },
+        { "id": "d", "text": "Replication lag drops to negative milliseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read replicas only scale reads; leader-follower replication still forces 100% of writes through the single Primary."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which database mechanism actually scales write throughput horizontally across multiple primaries?",
+      "options": [
+        { "id": "a", "text": "Horizontal Sharding (partitioning data by a shard key) or write-partitioned engines like Cassandra/DynamoDB" },
+        { "id": "b", "text": "Adding more Read Replicas" },
+        { "id": "c", "text": "Enabling Sticky Sessions on the ALB" },
+        { "id": "d", "text": "Putting a CDN in front of INSERT queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding splits the keyspace across independent primaries so writes execute in parallel."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What major trade-offs does Horizontal Sharding of a relational database introduce?",
+      "options": [
+        { "id": "a", "text": "Cross-shard SQL joins are forbidden/expensive, distributed transactions need 2PC/Sagas, and hot shards need rebalancing" },
+        { "id": "b", "text": "Application servers can no longer be stateless" },
+        { "id": "c", "text": "Read latency drops to zero everywhere" },
+        { "id": "d", "text": "Connection pooling is no longer needed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding scales writes at high operational cost, which is why you optimize queries, indexes, caching, and vertical headroom first."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What primary risk does a Redis Cluster / Consistent Hash Ring face when scaling caches horizontally?",
+      "options": [
+        { "id": "a", "text": "Hot-key throttling (e.g., celebrity_key hitting one shard) and cross-slot multi-key MGET/Lua restrictions" },
+        { "id": "b", "text": "Inability to store session IDs" },
+        { "id": "c", "text": "Forced 42-minute reboots on every read" },
+        { "id": "d", "text": "Loss of HTTP 200 status codes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharded Redis requires careful key distribution and avoids cross-slot multi-key atomic operations."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do Read Replicas introduce Read-Your-Writes UX glitches?",
+      "options": [
+        { "id": "a", "text": "Asynchronous WAL streaming creates brief replication lag, so an immediate read on a replica may miss a just-committed write" },
+        { "id": "b", "text": "Read replicas delete newly inserted rows" },
+        { "id": "c", "text": "Replicas cannot execute SELECT queries" },
+        { "id": "d", "text": "HTTP cookies expire on replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async replication lag causes stale reads until the replica replays the Primary's WAL."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In the CLI workflow, terminating Replica Alpha after logging in prevents Replica Beta from reading the user's cart from Redis.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because the session lives in centralized Redis, Replica Beta serves the cart seamlessly even after Replica Alpha is killed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What autoscaling metric is most appropriate for a stateless HTTP API fleet?",
+      "options": [
+        { "id": "a", "text": "CPU utilization (e.g., target 65%) or Request Rate / Concurrency" },
+        { "id": "b", "text": "Number of rows in S3" },
+        { "id": "c", "text": "Database table count" },
+        { "id": "d", "text": "Developer commit frequency" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP API pods scale cleanly on CPU utilization, request rate, or active concurrency."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do stateless compute pods need graceful readiness drain hooks during Kubernetes HPA scale-in or rolling deploys?",
+      "options": [
+        { "id": "a", "text": "So in-flight HTTP requests finish cleanly before the pod closes sockets and terminates" },
+        { "id": "b", "text": "To copy local RAM sessions to S3 before dying" },
+        { "id": "c", "text": "To pause PostgreSQL writes globally" },
+        { "id": "d", "text": "To enable sticky sessions on the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful draining removes the pod from LB rotation and lets active requests complete without 502 errors."
+    }
+  ]
+}

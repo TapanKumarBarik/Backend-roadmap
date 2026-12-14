@@ -1,0 +1,211 @@
+{
+  "title": "Reliability, Availability, and Durability",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/01-core-fundamentals/11-reliability-availability-and-durability/README.md",
+  "description": "Distinguishing availability, reliability, and durability; idempotency keys, sync WAL quorums, bit-rot checksums, reconciliation, and replication vs. backups.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What distinct question does Reliability answer compared to Availability and Durability?",
+      "options": [
+        { "id": "a", "text": "Whether the system produces correct, uncorrupted answers and side effects over time" },
+        { "id": "b", "text": "Whether the server responds to HTTP health checks right now" },
+        { "id": "c", "text": "Whether acknowledged bytes survive a disk crash" },
+        { "id": "d", "text": "Whether network packets traverse fewer than 5 router hops" }
+      ],
+      "answer": ["a"],
+      "explanation": "Availability asks 'is it up?', Reliability asks 'is it right over time?', and Durability asks 'does acknowledged data survive?'"
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A service that returns HTTP 200 OK in 2 ms with 99.99% uptime is guaranteed to be reliable and durable.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A service can be 100% available while serving stale prices, double-charging retries, or buffering writes in volatile RAM before OOM restarts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Amazon S3 Standard targets 99.99% availability and 99.999999999% durability. What does that combination mean?",
+      "options": [
+        { "id": "a", "text": "Objects may briefly be unreachable (~52 min/year), yet almost never be permanently lost" },
+        { "id": "b", "text": "Objects are lost 0.01% of the time every year" },
+        { "id": "c", "text": "S3 is unreachable for 11 nines of the year" },
+        { "id": "d", "text": "Availability and durability are identical metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Four nines availability allows ~52.6 minutes/year of transient unreachability, while eleven nines durability means ~1 in 10,000,000 objects lost every 10,000 years."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why did buffering incoming Stripe webhooks in an in-memory asyncio.Queue and returning 200 OK immediately cause permanent data loss?",
+      "options": [
+        { "id": "a", "text": "Callers treated 200 OK as durable acceptance, so an OOM container restart wiped un-flushed RAM events permanently" },
+        { "id": "b", "text": "asyncio.Queue automatically encrypts payloads with a random key" },
+        { "id": "c", "text": "Stripe only retries webhooks when it receives HTTP 200 OK" },
+        { "id": "d", "text": "PostgreSQL rejects writes that come from Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning 200 OK before durable persistence (WAL fsync / Multi-AZ commit) breaks the durability contract."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A client retry caused a customer's credit card to be charged twice. Which property failed, and what is the canonical fix?",
+      "options": [
+        { "id": "a", "text": "Reliability failed; enforce a client Idempotency-Key backed by a unique DB constraint in the same transaction" },
+        { "id": "b", "text": "Durability failed; switch from SSD to HDD" },
+        { "id": "c", "text": "Availability failed; add a CDN in front of the payment API" },
+        { "id": "d", "text": "Latency failed; increase client timeouts to 10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Duplicate side effects on retry are a reliability bug; transactional idempotency keys ensure retries replay the original outcome."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Synchronous Multi-AZ database replication eliminates the need for point-in-time recovery (PITR) backups.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Replication protects against hardware/AZ loss, but faithfully replicates accidental DELETE or DROP commands to every replica in milliseconds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What makes a backup strategy actually count toward durability?",
+      "options": [
+        { "id": "a", "text": "Immutable cross-region storage, bounded RPO, and automated periodic restore tests into isolated databases" },
+        { "id": "b", "text": "Storing a SQL dump on the same disk as the primary database" },
+        { "id": "c", "text": "Taking a manual snapshot once a year without testing restoration" },
+        { "id": "d", "text": "Using asynchronous replication in the same rack" }
+      ],
+      "answer": ["a"],
+      "explanation": "Untested backups often fail during real emergencies due to missing permissions, schema drift, or corrupted WAL chains."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do distributed storage systems detect and repair silent data corruption (bit rot) on disk?",
+      "options": [
+        { "id": "a", "text": "Store CRC32/cryptographic checksums with data, verify on read, and run background scrubbers to heal from healthy replicas" },
+        { "id": "b", "text": "Disable disk write caches and reboot servers nightly" },
+        { "id": "c", "text": "Return HTTP 200 OK with empty payloads on read errors" },
+        { "id": "d", "text": "Store all data exclusively in CPU L1 cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "End-to-end checksums catch corruption on read, while background scrubbers proactively verify idle blocks and repair bad copies from peers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does asynchronous database replication trade durability for availability and lower write latency?",
+      "options": [
+        { "id": "a", "text": "The primary acknowledges writes after local WAL commit, so a primary crash before WAL shipping loses committed transactions" },
+        { "id": "b", "text": "Asynchronous replication waits for all global replicas before returning 200 OK" },
+        { "id": "c", "text": "Asynchronous replication disables all indexes on the primary" },
+        { "id": "d", "text": "Asynchronous replication requires atomic clocks in every rack" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local-only commit keeps write latency low and available during replica lag, but unshipped WAL frames are lost if the primary dies."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can you detect that an e-commerce checkout service is returning 200 OK while silently mispricing items?",
+      "options": [
+        { "id": "a", "text": "Run synthetic end-to-end canary purchases, reconcile orders against settlements, and alert on conversion/invariant drops" },
+        { "id": "b", "text": "Check that GET /health returns 200 OK every 5 seconds" },
+        { "id": "c", "text": "Increase the load balancer idle timeout" },
+        { "id": "d", "text": "Monitor CPU temperature on the database host" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shallow health checks only verify process liveness; correctness requires synthetic business transactions and ledger reconciliation."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A system can be reliable without being available.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Reliability presupposes availability: if a system cannot be reached to serve requests, it cannot behave reliably."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When designing an order API so an acknowledged order is never lost, when should the server return HTTP 201 Created?",
+      "options": [
+        { "id": "a", "text": "Only after the write is flushed to WAL (fsync) and replicated to a Multi-AZ quorum" },
+        { "id": "b", "text": "Immediately after validating the JSON schema in memory" },
+        { "id": "c", "text": "Before acquiring any database connection" },
+        { "id": "d", "text": "After pushing to an un-persisted local Python list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durability requires persisting to stable storage across independent failure domains before acknowledging success to the client."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "Which mechanisms help resolve conflicting concurrent writes in active-active multi-region systems? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Single-leader partitioning by user ID or home region" },
+        { "id": "b", "text": "Conflict-Free Replicated Data Types (CRDTs)" },
+        { "id": "c", "text": "Optimistic Concurrency Control (OCC) with version vectors" },
+        { "id": "d", "text": "Returning 200 OK before writing to any database" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "Home-region partitioning avoids conflicts, CRDTs merge commutative updates deterministically, and OCC version vectors catch stale writes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a nightly three-way financial reconciliation job typically join?",
+      "options": [
+        { "id": "a", "text": "Internal orders, internal ledger entries, and external bank/payment settlements" },
+        { "id": "b", "text": "DNS logs, TLS certificates, and nginx access logs" },
+        { "id": "c", "text": "Kubernetes pod YAML, Dockerfiles, and Terraform state" },
+        { "id": "d", "text": "Browser cookies, CSS bundles, and CDN edge TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Joining orders, internal ledger entries, and external clearing statements catches dropped webhooks, timing breaks, and silent ledger drift."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the role of fsync in database durability?",
+      "options": [
+        { "id": "a", "text": "Forces dirty OS page-cache buffers to physical non-volatile storage so committed WAL records survive power loss" },
+        { "id": "b", "text": "Synchronizes clock drift between browser clients" },
+        { "id": "c", "text": "Compresses HTTP responses using gzip" },
+        { "id": "d", "text": "Balances traffic across stateless web containers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without fsync, writes sit in volatile OS page cache and vanish if the machine loses power."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the RAD hierarchy, what does an error payload wrapped inside an HTTP 200 OK JSON body ('{\"error\": \"failed\"}') break?",
+      "options": [
+        { "id": "a", "text": "Observability and reliability—uptime dashboards stay green while users experience failed operations" },
+        { "id": "b", "text": "TCP/IP routing at the physical layer" },
+        { "id": "c", "text": "CRC32 disk checksums" },
+        { "id": "d", "text": "TLS handshake negotiation" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP-status-only monitors count 200 OK as healthy, masking application-level failures from alerts."
+    }
+  ]
+}

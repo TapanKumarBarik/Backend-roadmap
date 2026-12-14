@@ -1,15 +1,34 @@
 # Lesson 10: Availability
 
-> **Prerequisites:** [Lesson 09: Throughput and Little's Law](../09-throughput-and-littles-law/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers, reliability engineers (SREs), and architects calculating availability SLAs, designing Multi-AZ failover systems, and eliminating correlated failure domains.  
-> **Free PDF Notes:** [Download SD-A-010.pdf](https://backendroadmap.com/notes/system-design/SD-A-010.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 10 of 19** · Prerequisites: [Lesson 09: Throughput and Little's Law](../09-throughput-and-littles-law/README.md)
 
-> [!NOTE]
-> **In one line:** Availability is the share of time a system serves requests successfully; it depends on how often things break (MTBF) and how fast you recover (MTTR), and it multiplies down in series and up with redundancy.
+> [!sixty]
+> 1. **Know the Table of Nines.** 99% allows 3.65 days/year of downtime; 99.9% allows 8.76 hours; 99.99% allows 52.6 minutes; 99.999% allows just 5.26 minutes.
+> 2. **Cut MTTR before chasing MTBF.** Availability is $\frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}}$; automated failover that shrinks recovery from 60 minutes to 6 minutes cuts downtime by 10x without preventing a single hardware crash.
+> 3. **Series chains multiply availability down.** Every synchronous dependency ($A_1 \times A_2 \times \dots \times A_N$) lowers uptime—five 99.9% services in series yield only 99.50%.
+> 4. **Parallel redundancy multiplies failure chances down.** Two independent 99% replicas give $1 - 0.01^2 = 99.99\%$ availability—but only if they share no correlated failure domain.
+> 5. **Isolate the critical path.** Move optional enrichments off synchronous request paths and wrap downstream calls in circuit breakers, timeouts, and graceful fallbacks.
 
 > [!TIP]
-> **The Golden Rule of High Availability:** Availability ($\frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}}$) drops cumulatively for every synchronous service added in **series** and compounds dramatically only when **independent** redundant replicas operate in **parallel**. Cutting Mean Time to Recovery (**MTTR**) from 60 minutes to 6 minutes delivers $10\times$ higher availability far more cheaply than trying to prevent hardware from ever failing—provided your redundant zones do not share correlated failures (shared config, shared power, or shared DNS).
+> **Free PDF Notes:** [Download SD-A-010.pdf](/notes/system-design/SD-A-010.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+Availability math turns vague "high availability" promises into concrete downtime budgets, failover targets, and dependency rules.
+
+After this lecture you will be able to:
+- Translate SLA "nines" (two through five nines) into annual, monthly, and weekly downtime budgets.
+- Calculate availability from MTBF and MTTR and explain why automated recovery (MTTR) is the highest-leverage investment.
+- Compute end-to-end availability for synchronous series chains and independent parallel replicas.
+- Spot correlated failure domains (shared rack, power, DNS, config, or capacity cascades) that break parallel redundancy math.
+- Protect critical paths using circuit breakers, graceful degradation, and user-centric availability SLIs.
+
+> [!key]
+> Availability ($\frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}}$) degrades across synchronous series chains ($A_1 \times A_2$) and improves only across truly independent parallel replicas ($1 - \prod (1 - A_i)$); invest in fast automated recovery (MTTR) and eliminate correlated failure domains.
+
+> [!NOTE]
+ of High Availability:** Availability ($\frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}}$) drops cumulatively for every synchronous service added in **series** and compounds dramatically only when **independent** redundant replicas operate in **parallel**. Cutting Mean Time to Recovery (**MTTR**) from 60 minutes to 6 minutes delivers $10\times$ higher availability far more cheaply than trying to prevent hardware from ever failing—provided your redundant zones do not share correlated failures (shared config, shared power, or shared DNS).
 
 ---
 
@@ -23,6 +42,8 @@ Availability is the proportion of time a system remains operational and capable 
 | **$99.9\%$** | "Three Nines" | $\sim 8.76\text{ hours}$ | $\sim 43.8\text{ minutes}$ | $\sim 10.1\text{ minutes}$ | Multi-AZ web tier, single cloud DB with auto-restart. |
 | **$99.99\%$** | "Four Nines" | $\sim 52.6\text{ minutes}$ | $\sim 4.38\text{ minutes}$ | $\sim 1.01\text{ minutes}$ | Multi-AZ active-standby database, auto-failover, zero-downtime deploys. |
 | **$99.999\%$** | "Five Nines" | $\sim 5.26\text{ minutes}$ | $\sim 25.9\text{ seconds}$ | $\sim 6.05\text{ seconds}$ | Multi-region active-active clusters, telecom switches, Spanner/CockroachDB. |
+
+<!-- play: availability-nines -->
 
 ---
 
@@ -82,6 +103,12 @@ Two cheap $99\%$ servers combined with automated healthcheck failover outperform
 
 > [!WARNING]
 > **The Correlated Failure Trap:** Parallel math holds **only if failures are truly statistically independent**. If both replicas reside in the same server rack, run on the same power strip, share the same EBS storage volume, or execute an identical buggy code deployment, they fail simultaneously ($P(A \cap B) \approx P(A)$), reducing your multi-node cluster to single-node availability.
+
+> [!model]
+> Think of **series** availability like climbing a chain of bridges—if any single bridge washes out, your trip stops. **Parallel** availability is having two separate highways across two different valleys: traffic keeps moving unless *both* flood at the exact same time.
+
+> [!pitfall]
+> **Running Multi-AZ clusters above 50% capacity per zone.** If two availability zones each run at 75% utilization and Zone A goes down, Zone B immediately receives 150% load and crashes too—turning a single-zone outage into a 100% correlated failure.
 
 ---
 
@@ -490,6 +517,64 @@ print(f'Auto-failover 1m recovery/mo:   {avail(43200, 1)*100:.4f}%')
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is cutting MTTR usually a better investment than trying to increase MTBF?**  
+> In $\text{Availability} = \frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}}$, hardware and network failures are inevitable. Automating health checks, leader promotion, and canary rollbacks to cut MTTR from 60 minutes to 6 minutes reduces annual downtime by 10x without requiring exotic hardware.
+
+> [!interview]
+> **Why can a Multi-AZ deployment still suffer a total outage despite parallel redundancy math?**  
+> Parallel math ($1 - (1-A)^2$) assumes failure independence. Shared config/migrations deployed simultaneously to all zones, a misconfigured DNS/load balancer, or running each zone at $>50\%$ load (so failover overloads the survivor) creates correlated failures.
+
+> [!interview]
+> **How do you measure true user-facing availability when `/health` returns `200 OK` during an outage?**  
+> Measure an ingress-level SLI ($\frac{\text{2xx/3xx/valid 4xx}}{\text{total valid requests}}$) paired with synthetic end-to-end canary probers executing real user flows (login, checkout), rather than relying on shallow process liveness probes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [Availability, Latency, Throughput, and SPOF Practice Quiz](/practice/quizzes/system-design-availability-latency-and-spof/).
+
+<details>
+<summary><strong>1. Roughly how much annual downtime does 99.99% ("four nines") availability allow?</strong></summary>
+
+About **52.6 minutes** per year (~4.38 minutes per month).
+</details>
+
+<details>
+<summary><strong>2. Two synchronous services in series each have 99.9% availability. What is their combined availability?</strong></summary>
+
+$0.999 \times 0.999 \approx 99.80\%$ — series dependencies always multiply availability down.
+</details>
+
+<details>
+<summary><strong>3. Two independent replicas in parallel each have 99.0% availability. What is their combined availability?</strong></summary>
+
+$1 - (0.01 \times 0.01) = 99.99\%$ — provided they share no correlated failure domain.
+</details>
+
+<details>
+<summary><strong>4. If MTBF is 30 days (43,200 minutes) and MTTR drops from 60 minutes to 6 minutes, what happens to downtime?</strong></summary>
+
+Availability rises from $\approx 99.86\%$ (~12 hours/year downtime) to $\approx 99.986\%$ (~1.2 hours/year downtime)—a **10x** reduction.
+</details>
+
+<details>
+<summary><strong>5. How can adding redundancy occasionally decrease overall availability?</strong></summary>
+
+Through coordination overhead (quorum consensus latency), split-brain risk from misconfigured failover, or aggressive health-check flapping that triggers failover storms.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between a shallow `/health` check and a user-centric availability SLI?</strong></summary>
+
+`/health` only proves the process is alive; a user-centric SLI measures the ratio of successful real ingress requests (excluding valid client `4xx` errors) and catches broken DB or dependency paths.
+</details>
+
+---
+
 ## 12. System Design Interview Questions & Answers
 
 ### Basic Conceptual Questions
@@ -626,36 +711,26 @@ Achieving it requires:
 
 ## 13. One-Page Availability Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                    AVAILABILITY MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE FORMULA:                                                                                        |
-|    Availability = MTBF / (MTBF + MTTR)                                                                  |
-|    -> Cutting MTTR (recovery time) from 60m to 6m yields 10x less downtime far more cheaply than MTBF!  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE TABLE OF NINES:                                                                                  |
-|    99.0%   (2 nines) -> 3.65 days downtime/year   | 7.30 hours/month                                    |
-|    99.9%   (3 nines) -> 8.76 hours downtime/year  | 43.8 minutes/month                                  |
-|    99.99%  (4 nines) -> 52.6 minutes downtime/year| 4.38 minutes/month                                  |
-|    99.999% (5 nines) -> 5.26 minutes downtime/year| 25.9 seconds/month                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SERIES VS PARALLEL:                                                                                  |
-|    Series (both needed):   A = A1 * A2 * ... * An     -> Multiplies DOWN! Every dependency hurts.       |
-|    Parallel (either works):A = 1 - (1-A1)*(1-A2)      -> Multiplies FAILURES DOWN! Redundancy wins.     |
-|    -> Example: Two 99% replicas give 1 - (0.01)^2 = 99.99%! (Requires failure independence).            |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CORRELATED FAILURES BREAK PARALLEL MATH:                                                             |
-|    Replicas sharing the same rack, power, AZ, DNS, or simultaneous code deployment fail together!       |
-|    -> Always enforce Canary deployments, separate AZs, and automated rollback triggers.                |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TOP TECHNIQUES TO RAISE AVAILABILITY:                                                                |
-|    1. Shorten critical path: move optional enrichments off the synchronous request path.                |
-|    2. Circuit breakers & graceful fallbacks: return cached data when dependencies fail.                 |
-|    3. Automated fast failover: healthcheck probes + automatic leader promotion to crush MTTR.           |
-|    4. Retries with full jitter & timeouts: prevent slow downstream services from exhausting worker pools.|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Availability — Master Cheat Sheet
+> ### 1. Core Formula
+> `Availability = MTBF / (MTBF + MTTR)` — cutting **MTTR** (recovery time) from 60m to 6m yields 10x less downtime far more cheaply than chasing hardware MTBF.
+>
+> ### 2. The Table of Nines
+> - **99.0% (2 nines):** ~3.65 days/year | ~7.30 hours/month
+> - **99.9% (3 nines):** ~8.76 hours/year | ~43.8 minutes/month
+> - **99.99% (4 nines):** ~52.6 minutes/year | ~4.38 minutes/month
+> - **99.999% (5 nines):** ~5.26 minutes/year | ~25.9 seconds/month
+>
+> ### 3. Series vs. Parallel Math
+> - **Series (all needed):** $A = A_1 \times A_2 \times \dots \times A_n$ → multiplies **down**.
+> - **Parallel (either works):** $A = 1 - \prod (1 - A_i)$ → multiplies **failures down** (two 99% replicas = 99.99%).
+> - **Correlated Failures:** Shared rack, power, DNS, config, or $>50\%$ per-zone load breaks parallel math!
+>
+> ### 4. High-Availability Checklist
+> - [ ] Move optional enrichments off the synchronous critical path
+> - [ ] Wrap downstream calls in circuit breakers, timeouts, and graceful fallbacks
+> - [ ] Automate health checks and fast failover across independent AZs
+> - [ ] Use canary rollouts and exponential backoff with full jitter on retries
 
 ---
 
@@ -669,7 +744,7 @@ Achieving it requires:
 
 ## Free PDF Notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-010.pdf](https://backendroadmap.com/notes/system-design/SD-A-010.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-010.pdf](/notes/system-design/SD-A-010.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

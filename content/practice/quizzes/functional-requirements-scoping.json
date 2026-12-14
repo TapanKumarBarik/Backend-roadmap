@@ -1,0 +1,213 @@
+{
+  "title": "Functional Requirements & Scoping",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/01-core-fundamentals/03-functional-requirements/README.md",
+  "description": "Separating functional from non-functional requirements, scoping 3-5 P0 use cases, mapping user actions to APIs, and keeping analytics off the critical path.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do Functional Requirements (FRs) define in a system design?",
+      "options": [
+        { "id": "a", "text": "What the system does from the user's perspective as concrete actions and inputs" },
+        { "id": "b", "text": "How fast the system responds at p99 latency" },
+        { "id": "c", "text": "How many nines of availability the SLA guarantees" },
+        { "id": "d", "text": "Which cloud vendor or Kubernetes version to deploy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Functional requirements specify features and user actions (e.g., create short link, redirect), while NFRs specify quality targets like latency and availability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of the following is a concrete Functional Requirement rather than a Non-Functional Requirement?",
+      "options": [
+        { "id": "a", "text": "Owner creates a short link with an optional custom alias; visitors redirect unless expired" },
+        { "id": "b", "text": "Support 10,000 redirect RPS at p99 < 25 ms" },
+        { "id": "c", "text": "Achieve 99.99% availability across Multi-AZ regions" },
+        { "id": "d", "text": "Survive 11 nines of object durability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Creating a link and redirecting visitors describe user-visible behavior (FR); RPS, p99 latency, uptime, and durability are NFRs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a 45-minute interview, how many core P0 functional requirements should you agree on in the first 5 minutes?",
+      "options": [
+        { "id": "a", "text": "3 to 5 core user actions, while explicitly parking secondary features out of scope" },
+        { "id": "b", "text": "15 to 20 features so you cover every possible product surface" },
+        { "id": "c", "text": "Zero—jump straight into drawing Kafka and sharded databases" },
+        { "id": "d", "text": "Only 1 feature and refuse any follow-up questions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding to 3–5 P0 use cases prevents shallow diagrams and leaves time for capacity math, failure modes, and deep technical rigor."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Stating 'The system must be fast and secure' is a valid Functional Requirement.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "'Fast' and 'secure' are vague adjectives; they must be split into concrete functional actions (e.g., MFA before transfer) and measurable NFRs (e.g., p99 < 250 ms, TLS 1.3)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which architectural impact is primarily driven by Functional Requirements rather than Non-Functional Requirements?",
+      "options": [
+        { "id": "a", "text": "API contracts, endpoints, domain models, and required data structures (e.g., inverted index for search)" },
+        { "id": "b", "text": "Number of Redis cache nodes and CDN edge POPs" },
+        { "id": "c", "text": "Multi-AZ active-standby failover timeouts" },
+        { "id": "d", "text": "Database read-replica count for 100k RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "FRs determine endpoints, domain models, and specialized indexes; NFRs determine topology like caches, replicas, CDNs, and sharding."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If you accept 'full-text search over message history' as a P0 requirement in a Chat App, what storage component becomes necessary?",
+      "options": [
+        { "id": "a", "text": "An inverted search index such as Elasticsearch/OpenSearch" },
+        { "id": "b", "text": "A CDN with Cache-Control: max-age=86400" },
+        { "id": "c", "text": "Round-robin DNS load balancing" },
+        { "id": "d", "text": "An in-memory Python dict per container" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full-text search cannot be served efficiently by a standard B-Tree primary store and requires an inverted index."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does allowing custom URL aliases (FR-1) change short-code generation?",
+      "options": [
+        { "id": "a", "text": "It requires an atomic uniqueness check (409 Conflict on collision) and reserved-word filtering (400 Bad Request)" },
+        { "id": "b", "text": "It eliminates the need for a database" },
+        { "id": "c", "text": "It allows every replica to store codes only in local RAM" },
+        { "id": "d", "text": "It forces every redirect to return 410 Gone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Custom aliases can collide with existing links or system routes like /admin, requiring uniqueness enforcement and reserved-keyword guards."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the URL shortener reference implementation, what HTTP status code is returned when a link's TTL has expired (FR-3)?",
+      "options": [
+        { "id": "a", "text": "410 Gone" },
+        { "id": "b", "text": "204 No Content" },
+        { "id": "c", "text": "302 Found" },
+        { "id": "d", "text": "409 Conflict" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 9110 defines 410 Gone for resources that intentionally existed and are now permanently expired."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the SEV-2 post-mortem, why did adding synchronous INSERT INTO click_analytics inside GET /{code} cause a 14-second redirect outage?",
+      "options": [
+        { "id": "a", "text": "It bypassed Redis read caching and sent 15,000 synchronous writes/sec to PostgreSQL, saturating IOPS and blocking redirect threads" },
+        { "id": "b", "text": "Redis rejected 302 Found status codes" },
+        { "id": "c", "text": "The CDN cached the 409 Conflict response" },
+        { "id": "d", "text": "Python's dict raised a syntax error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Placing a synchronous DB write on a read-heavy cached hot path turned 15,000 RPS of cache hits into 15,000 DB writes/sec."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should non-critical click analytics be integrated into a high-throughput URL shortener?",
+      "options": [
+        { "id": "a", "text": "Emit a non-blocking async event to a queue/stream (e.g., Kafka) and micro-batch aggregate in background workers" },
+        { "id": "b", "text": "Run an unindexed INSERT synchronously before returning the 302 redirect" },
+        { "id": "c", "text": "Block the client until ClickHouse confirms disk fsync" },
+        { "id": "d", "text": "Disable Redis caching on GET /{code}" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async event emission with a bounded buffer keeps redirect latency sub-15 ms and drops telemetry gracefully if the broker backs up."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If you are asked to 'Design YouTube', which set of features represents a disciplined P0 scope for the first 5 minutes?",
+      "options": [
+        { "id": "a", "text": "Chunked video upload, transcoding pipeline, and adaptive bitrate playback" },
+        { "id": "b", "text": "Live streaming, ML recommendations, comment moderation, ad bidding, and VOD playback all at once" },
+        { "id": "c", "text": "Only user profile avatar upload" },
+        { "id": "d", "text": "Only billing and creator payout tax forms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Focusing on VOD upload, transcoding, and playback lets you go deep while parking live streaming, comments, and ad-bidding."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If an interviewer re-introduces a parked feature like analytics 30 minutes into the interview, what proves your architecture was well-scoped?",
+      "options": [
+        { "id": "a", "text": "You can plug in an async event stream and consumer without rewriting the synchronous P0 critical path" },
+        { "id": "b", "text": "You erase the whiteboard and start over from scratch" },
+        { "id": "c", "text": "You tell the interviewer analytics is impossible in distributed systems" },
+        { "id": "d", "text": "You add a synchronous JOIN on the redirect path" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean functional boundaries let secondary features attach via asynchronous hooks without degrading core P0 paths."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a Chat App FR states 'User can edit a sent message,' what storage implication does that introduce?",
+      "options": [
+        { "id": "a", "text": "It requires mutable storage or event tombstoning rather than append-only immutable logs" },
+        { "id": "b", "text": "It removes the need for user authentication" },
+        { "id": "c", "text": "It forces the system to use WebRTC video" },
+        { "id": "d", "text": "It eliminates all database indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allowing edits means records cannot be strictly write-once; the storage model must support updates or versioned tombstones."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If the analytics event buffer overflows during a traffic spike, the URL redirect handler should block until Kafka accepts the click event.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Secondary telemetry must drop gracefully under backpressure so the P0 user-facing 302 redirect stays fast."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When scoping a Rate Limiter prompt, which features should be parked out of scope initially?",
+      "options": [
+        { "id": "a", "text": "Self-serve billing UI, ML anomaly fraud detection, and complex reporting dashboards" },
+        { "id": "b", "text": "Evaluating requests against quota rules" },
+        { "id": "c", "text": "Returning 429 Too Many Requests with Retry-After" },
+        { "id": "d", "text": "Low-latency distributed state checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quota evaluation, 429 responses, and distributed state checks are P0; billing UIs and ML dashboards should be parked."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What HTTP status code should POST /links return if a user requests the reserved alias 'admin'?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request" },
+        { "id": "b", "text": "201 Created" },
+        { "id": "c", "text": "302 Found" },
+        { "id": "d", "text": "410 Gone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserved route keywords are invalid client input and should be rejected with 400 Bad Request."
+    }
+  ]
+}

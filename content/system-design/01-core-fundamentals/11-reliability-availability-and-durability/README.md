@@ -1,15 +1,34 @@
 # Lesson 11: Reliability, Availability and Durability
 
-> **Prerequisites:** [Lesson 10: Availability](../10-availability/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Software engineers and architects distinguishing uptime metrics from correctness guarantees and zero-data-loss storage engineering.  
-> **Free PDF Notes:** [Download SD-A-011.pdf](https://backendroadmap.com/notes/system-design/SD-A-011.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 11 of 19** · Prerequisites: [Lesson 10: Availability](../10-availability/README.md)
 
-> [!NOTE]
-> **In one line:** Availability is "is it up?", reliability is "is it right over time?", and durability is "does the data survive?"; a system can be fully up and still wrong.
+> [!sixty]
+> 1. **Three distinct questions.** Availability asks *"Is it up?"*; Reliability asks *"Is it right over time?"*; Durability asks *"Does acknowledged data survive crashes and corruption?"*
+> 2. **An all-green `200 OK` dashboard can still be broken.** Services can return `200 OK` in 2 ms while applying stale pricing, double-charging retries, or dropping webhooks buffered in RAM.
+> 3. **S3's benchmark shows the difference.** 99.99% availability (~52.6 min/year unreachable) can coexist with 99.999999999% durability (~1 in 10M objects lost every 10,000 years).
+> 4. **Replication is not a backup.** Synchronous WAL replication protects against hardware/AZ loss, but faithfully replicates `DELETE FROM invoices;` in milliseconds—pair it with immutable, restore-tested PITR backups.
+> 5. **Verify bytes end-to-end.** Persist CRC32/cryptographic checksums, validate on read, run background scrubbers against bit rot, and enforce idempotency keys on every retried mutation.
 
 > [!TIP]
-> **The Golden Rule of Operational Guarantees:** Availability measures whether a service **responds** right now; reliability measures whether those responses stay **correct over time**; durability measures whether **acknowledged data survives hardware and site loss**. Never equate a `99.99%` HTTP `200 OK` dashboard with a reliable or durable system—an application can return `200 OK` in `2ms` while corrupting balances or silently dropping every write.
+> **Free PDF Notes:** [Download SD-A-011.pdf](/notes/system-design/SD-A-011.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+Separating uptime from correctness and data survival prevents the most expensive class of silent production outages.
+
+After this lecture you will be able to:
+- Distinguish availability, reliability, and durability and explain why reliability presupposes availability.
+- Detect silent correctness failures (stale caches, `200 OK` error payloads, dropped RAM-buffered webhooks) using reconciliation and synthetic canaries.
+- Protect mutations against duplicate retries using transactional `Idempotency-Key` enforcement.
+- Design durable storage using synchronous Multi-AZ WAL quorums (`fsync`), end-to-end checksums, and background scrubbing.
+- Explain why synchronous replication does not replace immutable, restore-tested point-in-time recovery (PITR) backups.
+
+> [!key]
+> Availability means the system answers right now; reliability means its answers and side effects stay correct over time; durability means acknowledged writes survive hardware failure, bit rot, and logical mistakes via sync WAL quorums, checksums, and restore-tested PITR backups.
+
+> [!NOTE]
+ of Operational Guarantees:** Availability measures whether a service **responds** right now; reliability measures whether those responses stay **correct over time**; durability measures whether **acknowledged data survives hardware and site loss**. Never equate a `99.99%` HTTP `200 OK` dashboard with a reliable or durable system—an application can return `200 OK` in `2ms` while corrupting balances or silently dropping every write.
 
 ---
 
@@ -39,6 +58,12 @@ flowchart TD
     Idem -->|New| Primary[("Primary WAL + CRC32 -> 200 Ack")]
     Primary -->|Sync Quorum| Replicas[("Multi-AZ Replicas + Archive")]
 ```
+
+> [!model]
+> Think of a bank ATM: **Availability** means the screen lights up when you walk up; **Reliability** means it dispenses the exact amount debited from your ledger (never double-charging on a retry); **Durability** means your account balance is still intact after a power outage or disk crash.
+
+> [!pitfall]
+> **Acknowledging `200 OK` before durable persistence.** Buffering webhooks or orders into an in-memory queue and returning `200 OK` gives great latency and 100% uptime—until an OOM restart wipes thousands of paid events that callers think succeeded.
 
 ---
 
@@ -261,18 +286,15 @@ import hashlib
 import sqlite3
 from dataclasses import dataclass
 
-
 @dataclass(frozen=True)
 class DurableOrder:
     order_id: str
     amount_cents: int
     payload_json: str
 
-
 def compute_sha256(order_id: str, amount_cents: int, payload_json: str) -> str:
     raw = f"{order_id}:{amount_cents}:{payload_json}".encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
-
 
 class OrderReliabilityEngine:
     def __init__(self, db_path: str) -> None:
@@ -474,6 +496,66 @@ Synchronous replication protects against **physical disk, rack, or AZ destructio
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Can a system have 99.99% availability and still be unreliable or non-durable?**  
+> Yes. A service can return `200 OK` in 2 ms while serving stale pricing from a broken cache, double-charging retried payments (reliability failure), or buffering writes in volatile RAM that vanish on OOM restart (durability failure).
+
+> [!interview]
+> **If you already run synchronous Multi-AZ replication, why do you still need backups?**  
+> Synchronous replication protects against physical disk, rack, or AZ destruction, not logical bugs or human mistakes—it replicates `DELETE FROM invoices;` to every replica in milliseconds. Only immutable, cross-region PITR backups (regularly restore-tested) recover from logical data loss.
+
+> [!interview]
+> **How does storage achieve 11 nines (`99.999999999%`) of durability against silent bit rot?**  
+> By writing synchronously to multiple independent failure domains, storing CRC32/cryptographic checksums alongside data blocks, verifying checksums on every read, and running background scrubbing daemons that repair corrupted blocks from healthy replicas.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Reliability, Availability, and Durability Quiz](/practice/quizzes/reliability-availability-and-durability/).
+
+<details>
+<summary><strong>1. What distinct question does each of the three RAD properties answer?</strong></summary>
+
+- **Availability:** *"Is it up and responding right now?"*
+- **Reliability:** *"Are its responses and side effects correct over time?"*
+- **Durability:** *"Does acknowledged data survive crashes, disk loss, and bit rot?"*
+</details>
+
+<details>
+<summary><strong>2. Can a system be reliable without being available?</strong></summary>
+
+No—reliability presupposes availability. If clients cannot reach the system to get responses, it cannot perform its function reliably.
+</details>
+
+<details>
+<summary><strong>3. A payment retry charged a customer twice. Which property failed, and what is the standard fix?</strong></summary>
+
+**Reliability** failed. Enforce client-generated `Idempotency-Key` headers backed by a unique constraint inside the same ACID database transaction as the payment ledger write.
+</details>
+
+<details>
+<summary><strong>4. Why does asynchronous replication favor availability over durability?</strong></summary>
+
+The primary acknowledges writes after local WAL commit without waiting for replicas, keeping write latency `< 1 ms` even if replicas are slow or unreachable—but a primary crash before WAL shipping loses committed writes.
+</details>
+
+<details>
+<summary><strong>5. Why is an untested backup considered unreliable for disaster recovery?</strong></summary>
+
+Untested backups routinely fail during real incidents due to missing IAM permissions, schema drift, or broken WAL archive chains. Automated periodic restore drills into ephemeral instances verify recoverability.
+</details>
+
+<details>
+<summary><strong>6. How do storage engines detect silent bit rot before users read corrupted bytes?</strong></summary>
+
+By persisting checksums (CRC32/xxHash) with every block, validating them on read, and running periodic background scrubbers that detect mismatches and heal blocks from healthy replicas.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -575,31 +657,26 @@ In asynchronous replication, the primary database acknowledges writes to the cli
 
 ## One-Page Reliability, Availability, and Durability Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                               RAD (RELIABILITY, AVAILABILITY, DURABILITY) CHEAT SHEET                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THREE DIFFERENT QUESTIONS:                                                                           |
-|    - Availability:  "Is it up?"           -> Responds to requests right now.                            |
-|    - Reliability:   "Is it right?"        -> Returns correct, uncorrupted answers over time.            |
-|    - Durability:    "Does data survive?"  -> Acknowledged writes are never lost, even across crashes.   |
-|    -> A system can return HTTP 200 OK in 2ms and still be completely broken (stale cache, wrong prices)!|
-+---------------------------------------------------------------------------------------------------------+
-| 2. AMAZON S3 GOLDEN BENCHMARK:                                                                          |
-|    - 99.99% Availability (4 Nines)        -> May briefly experience ~52 min downtime per year.          |
-|    - 99.999999999% Durability (11 Nines) -> 1 in 10,000,000 objects lost once every 10,000 years!        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CORE ARCHITECTURAL TOOLS PER PROPERTY:                                                               |
-|    - Availability: Multi-AZ redundancy, healthchecks, auto-failover, circuit breakers, load shedding.   |
-|    - Reliability:  Idempotency keys, input validation, canary deploys, reconciliation jobs, retries.    |
-|    - Durability:   Sync WAL quorum replication, CRC32 checksums, immutable snapshots, restore drills.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. REPLICATION VS BACKUPS:                                                                              |
-|    - Replication protects against HARDWARE loss (disk/zone death), but replicates bugs instantly!       |
-|    - Backups protect against LOGICAL loss (accidental DROP/DELETE), but must be regularly tested!       |
-|    -> You need BOTH sync quorum replication AND immutable restore-tested point-in-time backups.        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Reliability, Availability, and Durability — Master Cheat Sheet
+> ### 1. Three Different Questions
+> - **Availability:** *"Is it up?"* → Responds within timeout bounds right now.
+> - **Reliability:** *"Is it right?"* → Produces accurate, uncorrupted outcomes over time.
+> - **Durability:** *"Does data survive?"* → Acknowledged writes never vanish across crashes or bit rot.
+>
+> ### 2. Amazon S3 Golden Benchmark
+> - **99.99% Availability (4 Nines):** ~52.6 minutes unreachable per year.
+> - **99.999999999% Durability (11 Nines):** ~1 in 10,000,000 objects lost every 10,000 years.
+>
+> ### 3. Replication vs. Backups
+> - **Replication** protects against **hardware/AZ loss**, but propagates `DROP`/`DELETE` bugs instantly.
+> - **Immutable PITR Backups** protect against **logical/human loss**, but only count if restore-tested.
+>
+> ### 4. RAD Engineering Checklist
+> - [ ] Never return `200/201` before durable WAL `fsync` / quorum commit
+> - [ ] Enforce `Idempotency-Key` in the same DB transaction for all retried mutations
+> - [ ] Persist end-to-end checksums and run background scrubbing for bit rot
+> - [ ] Monitor business invariants (ledger reconciliation + synthetic canaries), not just `/health`
+> - [ ] Schedule automated restore drills from immutable cross-region PITR backups
 
 ---
 
@@ -621,7 +698,7 @@ In asynchronous replication, the primary database acknowledges writes to the cli
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-011.pdf](https://backendroadmap.com/notes/system-design/SD-A-011.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-011.pdf](/notes/system-design/SD-A-011.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

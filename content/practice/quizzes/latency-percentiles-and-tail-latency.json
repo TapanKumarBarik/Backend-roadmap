@@ -1,0 +1,211 @@
+{
+  "title": "Latency, Percentiles, and Tail Latency",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/01-core-fundamentals/08-latency/README.md",
+  "description": "End-to-end latency breakdown, M/M/1 queueing saturation, p50/p95/p99 percentiles, fan-out tail amplification, latency numbers, and hedged requests.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four distinct physical components of end-to-end request latency?",
+      "options": [
+        { "id": "a", "text": "Network, Queueing, Processing (CPU), and I/O" },
+        { "id": "b", "text": "DNS, TLS, JSON parsing, and Garbage Collection" },
+        { "id": "c", "text": "Throughput, Concurrency, Bandwidth, and Jitter" },
+        { "id": "d", "text": "Ingress, Egress, Replication, and Sharding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every end-to-end request spends time in network transit, waiting in queues, executing CPU instructions (processing), and waiting on external storage or RPCs (I/O)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can an internal APM dashboard report 100 ms while users experience 180 ms?",
+      "options": [
+        { "id": "a", "text": "Server-side timers exclude inbound and outbound network transit between the client and the server" },
+        { "id": "b", "text": "APM tools automatically divide latency by the number of CPU cores" },
+        { "id": "c", "text": "HTTP/2 compression doubles the response time on the wire" },
+        { "id": "d", "text": "Server timers only measure database queries, not application code" }
+      ],
+      "answer": ["a"],
+      "explanation": "An internal handler span only measures time inside the backend process; client-perceived latency includes network round trips in both directions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using the M/M/1 queueing approximation Response Time = Service Time / (1 - Utilization), what happens to a 10 ms operation when utilization reaches 90%?",
+      "options": [
+        { "id": "a", "text": "Average response time jumps 10x to 100 ms" },
+        { "id": "b", "text": "Average response time rises linearly by 90% to 19 ms" },
+        { "id": "c", "text": "Average response time doubles to 20 ms" },
+        { "id": "d", "text": "Average response time drops because the CPU cache stays warm" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 0.90 utilization, 1 / (1 - 0.90) = 10, so a 10 ms service time stretches to 100 ms due to queueing."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What peak utilization target do production teams typically enforce to prevent queueing explosions during traffic bursts?",
+      "options": [
+        { "id": "a", "text": "60-70%" },
+        { "id": "b", "text": "95-99%" },
+        { "id": "c", "text": "10-15%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping peak utilization around 60-70% preserves headroom for Poisson traffic bursts before the 1/(1 - rho) curve goes vertical."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Arithmetic average latency is a reliable metric for detecting whether 1% of users are experiencing 2-second stalls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Latency distributions are heavily right-skewed; 99 fast requests at 20 ms and 1 slow request at 2,000 ms average to ~40 ms, completely hiding the 2-second tail."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A page makes 10 independent backend calls, each with a 1% chance of hitting its p99 tail. Roughly what percentage of page loads will experience at least one slow call?",
+      "options": [
+        { "id": "a", "text": "About 9.6% (1 - 0.99^10)" },
+        { "id": "b", "text": "1%" },
+        { "id": "c", "text": "0.1%" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "The probability that all 10 independent calls avoid their p99 tail is 0.99^10 = 0.9044, leaving 1 - 0.9044 = 9.56% of pages hitting at least one slow call."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Approximately how much slower is a cross-continent WAN round trip (~150 ms) compared to a local RAM read (~100 ns)?",
+      "options": [
+        { "id": "a", "text": "About 1,500,000x slower" },
+        { "id": "b", "text": "About 1,500x slower" },
+        { "id": "c", "text": "About 150x slower" },
+        { "id": "d", "text": "About 15,000,000x slower" }
+      ],
+      "answer": ["a"],
+      "explanation": "150 ms equals 150,000,000 ns; dividing by 100 ns yields 1,500,000x."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A service executes 5 independent 60 ms downstream calls sequentially (300 ms total). What is the fastest way to cut that latency without changing the downstream services?",
+      "options": [
+        { "id": "a", "text": "Dispatch all 5 calls in parallel so total time approaches max(60 ms)" },
+        { "id": "b", "text": "Increase the CPU clock speed on the caller" },
+        { "id": "c", "text": "Switch from JSON to XML" },
+        { "id": "d", "text": "Increase downstream timeouts to 30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent calls can run concurrently (e.g., Promise.all or asyncio.gather), collapsing sum(t) into max(t)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Your API's p99 jumped from 120 ms to 900 ms while p50 stayed flat and no code was deployed. What is the most likely culprit?",
+      "options": [
+        { "id": "a", "text": "Queueing saturation in thread/DB connection pools, a slow downstream dependency, or GC pauses" },
+        { "id": "b", "text": "A compiler optimization regression" },
+        { "id": "c", "text": "Increased L1 CPU cache hit rate" },
+        { "id": "d", "text": "HTTP/2 multiplexing reducing TCP handshakes" }
+      ],
+      "answer": ["a"],
+      "explanation": "When p50 is unchanged and no code shipped, tail spikes point to queueing during micro-bursts, connection pool exhaustion, downstream lock contention, or stop-the-world GC."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the N+1 remote call anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Issuing 1 query to fetch N IDs, followed by N separate network calls to fetch each item's details" },
+        { "id": "b", "text": "Running N+1 replicas behind a load balancer" },
+        { "id": "c", "text": "Setting a timeout 1 ms longer than the p99 budget" },
+        { "id": "d", "text": "Using N+1 availability zones for quorum writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "N+1 turns a single batched query (WHERE id IN (...)) into N serial network round trips, multiplying latency by N."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Adding a Redis cache can make p99 latency worse if the cache hit rate is low or if a hot-key expiration triggers a cache stampede.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "On a miss, requests pay both the Redis hop and the DB query; during a stampede, thousands of concurrent misses hammer the DB simultaneously."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a hedged request?",
+      "options": [
+        { "id": "a", "text": "Sending a duplicate read request to a secondary replica if the primary has not responded by its p95 threshold" },
+        { "id": "b", "text": "Retrying failed POST payments 10 times without an idempotency key" },
+        { "id": "c", "text": "Routing all traffic to a single sticky server" },
+        { "id": "d", "text": "Dropping 5% of incoming requests at random" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hedged requests race a secondary replica after a short delay (e.g., p95) and take whichever response arrives first, cutting tail latency for idempotent reads."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Hedged requests should be used for non-idempotent write operations and when downstream servers are already at 100% CPU.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Hedging non-idempotent writes risks duplicate mutations, and hedging into an overloaded downstream tier adds more load to a saturated system."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is coordinated omission in latency benchmarking?",
+      "options": [
+        { "id": "a", "text": "A benchmark flaw where the load generator pauses while waiting for slow responses, hiding queue wait time" },
+        { "id": "b", "text": "Dropping p50 metrics from Prometheus scrapes" },
+        { "id": "c", "text": "Using UTC timestamps instead of monotonic clocks" },
+        { "id": "d", "text": "Compressing HTTP responses with Brotli" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a load generator waits for a stalled request before scheduling the next one, it under-samples the stall and reports artificially clean p99 numbers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Users in Asia experience high latency hitting a US-only API. Which combination best lowers their latency?",
+      "options": [
+        { "id": "a", "text": "Edge TLS termination, regional CDN/read replicas, and request batching" },
+        { "id": "b", "text": "Disabling TLS and increasing TCP keep-alive timeouts to 24 hours" },
+        { "id": "c", "text": "Moving the US database from NVMe to spinning HDD" },
+        { "id": "d", "text": "Splitting every API call into 10 smaller sequential calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Terminating TCP/TLS at nearby edge POPs saves multiple trans-Pacific RTTs, while regional read replicas and CDNs serve reads locally."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "According to Jakob Nielsen's human perception thresholds, around what response time does a UI stop feeling instantaneous?",
+      "options": [
+        { "id": "a", "text": "Above ~100 ms" },
+        { "id": "b", "text": "Above ~1 ns" },
+        { "id": "c", "text": "Above ~30 seconds" },
+        { "id": "d", "text": "Above ~5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "~100 ms feels instantaneous, ~1.0 s preserves uninterrupted flow of thought, and >10 s causes user abandonment."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Fault Tolerance: Blast Radius, Retries & Failover",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/01-core-fundamentals/16-fault-tolerance/README.md",
+  "description": "Distinguishing faults from failures, multi-AZ N-1 capacity headroom, cell isolation, bulkheads, timeouts, circuit breakers, and canary rollouts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the difference between a 'fault' and a 'failure' in reliability engineering?",
+      "options": [
+        { "id": "a", "text": "A fault is a broken component; a failure is a user-visible outage of the whole service" },
+        { "id": "b", "text": "A fault is a software bug; a failure is only a hardware crash" },
+        { "id": "c", "text": "They are identical terms" },
+        { "id": "d", "text": "A failure happens before a fault" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fault tolerance isolates and masks component faults (dead disk, slow API, crashed pod) so they never escalate into user-facing failures."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You run across 3 Availability Zones and want to survive losing 1 AZ at peak traffic without degradation. How much peak capacity must each AZ hold?",
+      "options": [
+        { "id": "a", "text": "50% of peak traffic (~1.5x its normal 33.3% share)" },
+        { "id": "b", "text": "33.3% of peak traffic" },
+        { "id": "c", "text": "10% of peak traffic" },
+        { "id": "d", "text": "100% in one zone and 0% in the others" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 1 of 3 AZs drops at peak, the remaining 2 AZs must each carry 50% of peak load; sizing each at 33-35% causes immediate overload on failover."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if a 3-AZ service is provisioned at only 35% of peak capacity per zone and one zone goes offline at peak?",
+      "options": [
+        { "id": "a", "text": "The surviving two zones saturate at 50% demand each and cascade into a global failure" },
+        { "id": "b", "text": "The load balancer buffers 15% of traffic in RAM indefinitely" },
+        { "id": "c", "text": "Latency drops to zero" },
+        { "id": "d", "text": "Nothing happens; 35% is enough for 50% load" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without N-1 headroom (50% per zone in a 3-AZ setup), losing one zone pushes surviving zones past 100% capacity, turning a zone fault into a global failure."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the three major categories of faults in distributed systems?",
+      "options": [
+        { "id": "a", "text": "Hardware faults, software faults, and human/operational faults" },
+        { "id": "b", "text": "CPU, GPU, and RAM faults only" },
+        { "id": "c", "text": "SQL, NoSQL, and GraphQL faults" },
+        { "id": "d", "text": "Frontend, mobile, and CSS faults" }
+      ],
+      "answer": ["a"],
+      "explanation": "Systems must defend against hardware crashes (disks, AZs), software bugs (leaks, retry storms), and human/operational mistakes (bad configs, accidental drops)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A slow third-party payment API causes your entire web server—including /healthz and /search—to hang and time out. What pattern isolates this?",
+      "options": [
+        { "id": "a", "text": "A dependency bulkhead (bounded worker/connection pool) + tight timeouts + circuit breaker" },
+        { "id": "b", "text": "Increasing the global thread pool to 10,000 threads with no timeouts" },
+        { "id": "c", "text": "Retrying failed payment calls in an infinite loop" },
+        { "id": "d", "text": "Removing health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "A bulkhead caps how many threads/connections the slow payment API can consume, keeping /search and /healthz responsive."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the role of a Circuit Breaker when a downstream dependency experiences a sustained brownout?",
+      "options": [
+        { "id": "a", "text": "It trips open to fail fast locally instead of queuing threads behind doomed timeouts, then probes recovery in half-open state" },
+        { "id": "b", "text": "It doubles the retry rate to force the downstream to recover" },
+        { "id": "c", "text": "It permanently deletes the downstream service" },
+        { "id": "d", "text": "It bypasses TLS verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Opening the circuit breaker sheds doomed calls immediately in sub-millisecond time and protects both caller threads and the struggling downstream."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Cell-Based Architecture contain blast radius?",
+      "options": [
+        { "id": "a", "text": "It partitions customers/traffic into independent stacks ('cells') so a bug or overload in one cell affects only ~5% of users" },
+        { "id": "b", "text": "It puts all customers on a single shared global database" },
+        { "id": "c", "text": "It runs every microservice inside one container" },
+        { "id": "d", "text": "It disables load balancers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each cell is an isolated, self-contained deployment slice; a fault inside Cell 3 cannot corrupt or overload Cells 1, 2, or 4-20."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A bad configuration push took down 100% of production pods simultaneously. How do you prevent this?",
+      "options": [
+        { "id": "a", "text": "Schema-validate configs in CI and roll out progressively across canary rings (1% -> 10% -> 100%) with automated rollback" },
+        { "id": "b", "text": "SSH into each server and edit config files by hand" },
+        { "id": "c", "text": "Push config changes without testing during peak traffic" },
+        { "id": "d", "text": "Disable 5xx monitoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treat configuration like production code: validate schemas in CI, bake in a 1% canary with SLO-triggered auto-rollback before advancing."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Running 50 identical replicas in a single Availability Zone with a shared config flag guarantees high fault tolerance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "More replicas only protect against independent faults. Shared AZ power, shared config pushes, or a shared SPOF DB will take down all 50 replicas at once."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do teams run tightly bounded chaos experiments in production rather than relying solely on staging?",
+      "options": [
+        { "id": "a", "text": "Staging rarely reproduces real production concurrency, data skew, and retry timing; bounded chaos with kill switches proves resilience in daylight" },
+        { "id": "b", "text": "To delete customer databases randomly" },
+        { "id": "c", "text": "Because staging environments cannot run unit tests" },
+        { "id": "d", "text": "To eliminate the need for monitoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Controlled chaos experiments with strict blast-radius caps and abort switches surface hidden coupling before real 3 AM outages do."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When a payment gateway is down and the circuit breaker is open, what is a good graceful degradation strategy?",
+      "options": [
+        { "id": "a", "text": "Enqueue the order into a durable async retry outbox and return 202 Accepted" },
+        { "id": "b", "text": "Block the HTTP thread for 5 minutes" },
+        { "id": "c", "text": "Return 200 OK and silently drop the order" },
+        { "id": "d", "text": "Restart the entire Kubernetes cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accepting the order into a durable outbox (202 Accepted) preserves user intent and retries cleanly once the payment provider recovers."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Across 2 Availability Zones, each zone should run at <= 50% of its capacity at peak to survive losing 1 zone (N-1 survival).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With 2 zones, losing 1 zone shifts 100% of traffic onto the single survivor—so each must run at <= 50% utilization normally."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why are unbounded HTTP/RPC client timeouts dangerous in microservices?",
+      "options": [
+        { "id": "a", "text": "Hanging sockets tie up caller worker threads/FDs until the caller itself becomes unresponsive" },
+        { "id": "b", "text": "They make responses return too quickly" },
+        { "id": "c", "text": "They automatically enable HTTP/3" },
+        { "id": "d", "text": "They reduce memory usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without strict connect and read timeouts, a stalled downstream dependency exhausts the caller's thread and connection pools."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens in a retry storm when 1,000 clients retry an overloaded service immediately with zero backoff or jitter?",
+      "options": [
+        { "id": "a", "text": "Traffic multiplies (e.g., 3x-10x) right when the server is weakest, preventing recovery" },
+        { "id": "b", "text": "The server recovers faster" },
+        { "id": "c", "text": "Network bandwidth drops to zero" },
+        { "id": "d", "text": "The database automatically shards itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immediate synchronized retries amplify load on a struggling service and keep it pinned in overload."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which deployment practice limits the impact of a latent memory leak or panic bug in a new release?",
+      "options": [
+        { "id": "a", "text": "Progressive canary rollout (e.g., 1% -> 10% -> 100%) with automated SLO-based rollback" },
+        { "id": "b", "text": "Big-bang deploy to 100% of instances at once" },
+        { "id": "c", "text": "Skipping CI tests" },
+        { "id": "d", "text": "Disabling health probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canary rollouts expose a tiny fraction of traffic first and roll back automatically if error rates or latency regress."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Human and operational mistakes (like misconfigurations and accidental deletes) are a leading cause of severe production outages.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Operational errors frequently cause wider outages than single hardware failures because they propagate across all replicas simultaneously."
+    }
+  ]
+}

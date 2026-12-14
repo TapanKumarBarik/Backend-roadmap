@@ -1,0 +1,211 @@
+{
+  "title": "Consistency Models: Eventual to Linearizable",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/01-core-fundamentals/15-consistency-models/README.md",
+  "description": "Linearizability, sequential, causal, and eventual consistency, plus Read-Your-Writes, Monotonic Reads, and WAL-LSN session routing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which consistency model gives the illusion of a single copy of data in real time, so every read sees the most recently completed global write?",
+      "options": [
+        { "id": "a", "text": "Linearizability" },
+        { "id": "b", "text": "Eventual consistency" },
+        { "id": "c", "text": "Causal consistency" },
+        { "id": "d", "text": "Monotonic writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linearizability is the strongest single-object recency model: once a write finishes, all subsequent reads anywhere see that value or a newer one."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does Eventual Consistency guarantee?",
+      "options": [
+        { "id": "a", "text": "If writes stop, all replicas will eventually converge to the same value" },
+        { "id": "b", "text": "Every read immediately sees the latest write across all regions" },
+        { "id": "c", "text": "Multi-object transactions are strictly serializable" },
+        { "id": "d", "text": "Replicas never lag behind the primary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eventual consistency permits temporary disagreement across replicas while writes are in flight, converging once updates stop."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Users in a forum occasionally see a reply comment appear before the parent post it replies to. Which consistency model prevents this?",
+      "options": [
+        { "id": "a", "text": "Causal consistency" },
+        { "id": "b", "text": "Eventual consistency" },
+        { "id": "c", "text": "Read-your-writes only" },
+        { "id": "d", "text": "Write-through caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Causal consistency ensures operations linked by cause-and-effect (parent post -> reply) are observed in causal order everywhere."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A user updates their profile bio on the primary, reloads the page, and sees their old bio from a lagging replica. Which session guarantee was violated?",
+      "options": [
+        { "id": "a", "text": "Read-Your-Writes" },
+        { "id": "b", "text": "Serializability" },
+        { "id": "c", "text": "Durability" },
+        { "id": "d", "text": "Two-phase commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-Your-Writes guarantees that a user always immediately sees updates they themselves submitted."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A user refreshes their account page twice: the first refresh shows $100, and the second refresh shows $80 (an older state). Which guarantee broke?",
+      "options": [
+        { "id": "a", "text": "Monotonic Reads" },
+        { "id": "b", "text": "Causal Consistency" },
+        { "id": "c", "text": "Eventual Convergence" },
+        { "id": "d", "text": "Write-Ahead Logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic Reads guarantees a user never sees time move backward across consecutive reads (caused by hitting a fresher replica then a lagging one)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a WAL-LSN Read-Your-Writes router decide whether an async replica is safe to read for a user who just wrote?",
+      "options": [
+        { "id": "a", "text": "It checks if pg_last_wal_replay_lsn() >= session_lsn, falling back to primary if the replica is behind" },
+        { "id": "b", "text": "It pauses all writes on the primary for 10 seconds" },
+        { "id": "c", "text": "It deletes the replica's local cache on every GET" },
+        { "id": "d", "text": "It routes 100% of all users' reads to the primary forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing the replica's replayed LSN against the user's commit LSN gives 100% author freshness while keeping ~99% of reads on cheap replicas."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Eventual consistency means committed data can be silently lost if a server restarts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Consistency governs when replicas agree on reads; durability governs whether committed bytes survive crashes. Durable multi-AZ writes can still replicate asynchronously."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Linearizability and Serializability are the exact same guarantee.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Linearizability is real-time recency on single objects; Serializability is transaction isolation across multiple objects. Together they form Strict Serializability."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What do you get when a database provides both Linearizability and Serializability?",
+      "options": [
+        { "id": "a", "text": "Strict Serializability (External Consistency)" },
+        { "id": "b", "text": "Eventual Consistency" },
+        { "id": "c", "text": "Read Committed" },
+        { "id": "d", "text": "Monotonic Writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict Serializability (e.g., Google Spanner) combines multi-object transaction isolation with real-time wall-clock ordering."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which consistency model is most appropriate for a social media 'like' counter?",
+      "options": [
+        { "id": "a", "text": "Eventual consistency" },
+        { "id": "b", "text": "Strict Serializability" },
+        { "id": "c", "text": "Linearizability across all continents" },
+        { "id": "d", "text": "Synchronous 2PC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Being off by a few likes for a second or two is harmless and lets the counter scale at very low latency and cost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which consistency model is required when reserving the last remaining seat on a flight?",
+      "options": [
+        { "id": "a", "text": "Linearizable / Strong consistency" },
+        { "id": "b", "text": "Eventual consistency" },
+        { "id": "c", "text": "Best-effort gossip" },
+        { "id": "d", "text": "Read Uncommitted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two concurrent buyers must never reserve the exact same physical seat; strong linearizable coordination is required."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does Sequential Consistency differ from Linearizability?",
+      "options": [
+        { "id": "a", "text": "Sequential consistency enforces a global total order respecting program order, without real-time wall-clock bounds" },
+        { "id": "b", "text": "Sequential consistency allows replicas to diverge forever" },
+        { "id": "c", "text": "Sequential consistency is stronger than Linearizability" },
+        { "id": "d", "text": "Sequential consistency only works on single-core CPUs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential consistency requires all nodes to agree on one valid interleaving respecting each process's program order, but does not enforce real-time recency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you fix a Monotonic Reads violation without abandoning read replicas?",
+      "options": [
+        { "id": "a", "text": "Pin the user's session to a single replica or enforce a monotonic LSN watermark" },
+        { "id": "b", "text": "Round-robin every refresh across random replicas" },
+        { "id": "c", "text": "Disable browser caching" },
+        { "id": "d", "text": "Switch from TCP to UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pinning a session to one replica or rejecting replicas whose LSN is older than the user's last-seen LSN prevents time from moving backward."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does 'Writes-Follow-Reads' guarantee?",
+      "options": [
+        { "id": "a", "text": "Updates causally based on a prior read are sequenced after that read" },
+        { "id": "b", "text": "Every SELECT triggers an automatic INSERT" },
+        { "id": "c", "text": "All replicas are synchronous" },
+        { "id": "d", "text": "Reads are always slower than writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writes-Follow-Reads (session causality) ensures that if you read version V and then write, your write is ordered after V everywhere."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Under Causal Consistency, two concurrent, unrelated writes from different users may be observed in different orders by different readers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Causal consistency only orders causally related events; concurrent unrelated writes have no causal edge and can be observed in different orders."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the Golden Rule of Consistency Modeling?",
+      "options": [
+        { "id": "a", "text": "Pick the weakest consistency model per operation that protects business invariants, and shield UX with session guarantees" },
+        { "id": "b", "text": "Always use Strict Serializability for every endpoint" },
+        { "id": "c", "text": "Use one global consistency level for the entire microservice" },
+        { "id": "d", "text": "Avoid read replicas completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching consistency per operation (browse = eventual, threads = causal, claims = linearizable) minimizes latency and cost without sacrificing correctness."
+    }
+  ]
+}

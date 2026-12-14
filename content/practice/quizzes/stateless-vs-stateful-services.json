@@ -1,0 +1,211 @@
+{
+  "title": "Stateless vs. Stateful Services & WebSocket Scaling",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/01-core-fundamentals/19-stateless-vs-stateful/README.md",
+  "description": "Keeping compute tiers stateless, Placement/Replication/Rebalancing in stateful tiers, WebSocket Connection Registries + Pub/Sub, and Full Jitter backoff.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why are stateless application servers dramatically easier to scale than stateful ones?",
+      "options": [
+        { "id": "a", "text": "Any instance can serve any request with zero session affinity, allowing instant autoscaling and zero-downtime rolling deploys" },
+        { "id": "b", "text": "Stateless servers never need a database anywhere in the system" },
+        { "id": "c", "text": "Stateless servers store all files on local container disks" },
+        { "id": "d", "text": "Stateless servers bypass load balancers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless compute nodes are interchangeable cattle: load balancers and autoscalers can add, replace, or drain them freely."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What three distributed challenges must every stateful tier solve?",
+      "options": [
+        { "id": "a", "text": "Placement, Replication, and Rebalancing" },
+        { "id": "b", "text": "Minification, Bundling, and Tree-shaking" },
+        { "id": "c", "text": "DNS, CSS, and HTML rendering" },
+        { "id": "d", "text": "Unit testing, linting, and formatting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateful systems must decide which node owns which data/sockets (Placement), keep durable copies (Replication), and migrate load safely (Rebalancing)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "After scaling a WebSocket chat service from 1 server to 2 servers, half of chat messages never arrive. Why?",
+      "options": [
+        { "id": "a", "text": "Alice's TCP socket is on Server 1 and Bob's is on Server 2; Server 1 checks only local memory and drops the message" },
+        { "id": "b", "text": "WebSockets do not work over TLS" },
+        { "id": "c", "text": "Load balancers block all WebSocket frames" },
+        { "id": "d", "text": "PostgreSQL deletes chat messages after 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each WebSocket TCP socket lives inside one server's kernel FD table; servers need a shared Connection Registry and Pub/Sub bus to route across nodes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you scale stateful WebSocket gateways horizontally without O(N x M) global broadcasting?",
+      "options": [
+        { "id": "a", "text": "Store user -> gateway_id with TTL heartbeats in a Redis Connection Registry and publish only to targeted gateway Pub/Sub channels" },
+        { "id": "b", "text": "Broadcast every message to all 100 gateway servers" },
+        { "id": "c", "text": "Force all users onto a single giant VM" },
+        { "id": "d", "text": "Close the WebSocket after every single message" }
+      ],
+      "answer": ["a"],
+      "explanation": "Looking up the recipient's gateway in Redis and publishing to channel:gateway-N delivers messages cleanly without spamming every node."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should a stateless API handle user file uploads so pods can scale and restart safely?",
+      "options": [
+        { "id": "a", "text": "Issue presigned S3/GCS URLs so clients upload directly to durable object storage, never local container disk" },
+        { "id": "b", "text": "Save uploads to /var/uploads inside each container" },
+        { "id": "c", "text": "Store multi-megabyte videos inside JWT cookies" },
+        { "id": "d", "text": "Pin the user permanently to one container" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local container disks are ephemeral and private; presigned URLs offload bytes directly to replicated object storage."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When comparing Redis sessions vs. stateless JWTs, what is a key trade-off?",
+      "options": [
+        { "id": "a", "text": "Redis sessions allow instant revocation and tiny cookies; JWTs need no store hop to verify but cannot be revoked before expiry" },
+        { "id": "b", "text": "JWTs require a Redis lookup on every request" },
+        { "id": "c", "text": "Redis sessions cannot be shared across containers" },
+        { "id": "d", "text": "JWTs are stored only in server RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Production systems often combine both: short-lived signed JWT access tokens (5-15 min) backed by revocable refresh tokens in Redis/SQL."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A WebSocket gateway holding 100,000 live connections crashes. What happens if all clients use a fixed 2-second reconnect delay?",
+      "options": [
+        { "id": "a", "text": "All 100K clients reconnect at the exact same second, creating a destructive thundering-herd reconnect storm" },
+        { "id": "b", "text": "Clients spread out evenly over 10 minutes" },
+        { "id": "c", "text": "Zero load hits the auth service" },
+        { "id": "d", "text": "The crashed gateway automatically heals its old TCP sockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed retry delays synchronize disconnected clients into massive traffic spikes that overwhelm auth, DBs, and surviving gateways."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What client-side strategy prevents a 100K-connection reconnect storm?",
+      "options": [
+        { "id": "a", "text": "Exponential backoff with Full Jitter (random uniform delay in [0, cap]) plus last_msg_id catch-up sync" },
+        { "id": "b", "text": "Immediate tight while(true) reconnect loops" },
+        { "id": "c", "text": "Fixed 100 ms polling" },
+        { "id": "d", "text": "Disabling TLS handshakes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full Jitter spreads reconnect attempts smoothly across time while exponential backoff backs off under sustained load."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Sticky sessions (load balancer cookie affinity) are a safe primary mechanism for storing user login sessions in local app RAM.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sticky sessions break whenever a pod crashes or restarts during a rolling deploy. Use them only as a harmless cache-locality hint, never for correctness."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A distributed cache like Redis is stateful because it partitions keys across specific shards and requires placement and rebalancing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Redis is stateful, though unlike a primary DB it is usually architected as disposable for correctness (eviction causes DB misses, not lost writes)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should WebSocket Connection Registry entries in Redis include a refreshing TTL heartbeat?",
+      "options": [
+        { "id": "a", "text": "So stale user -> gateway pointers expire automatically if a gateway crashes without running cleanup hooks" },
+        { "id": "b", "text": "To permanently delete user accounts after 60 seconds" },
+        { "id": "c", "text": "To encrypt WebSocket frames" },
+        { "id": "d", "text": "To double memory usage in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a gateway node dies abruptly (SIGKILL / power loss), TTL expiration cleans up orphaned registry mappings."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a reconnecting WebSocket client avoid missing chat messages sent while it was offline during a gateway crash?",
+      "options": [
+        { "id": "a", "text": "Persist all messages to a durable DB and have the client fetch missed messages since last_msg_id on reconnect" },
+        { "id": "b", "text": "Rely solely on ephemeral Pub/Sub frames" },
+        { "id": "c", "text": "Ask the sender to retype the message" },
+        { "id": "d", "text": "Store messages in the client's DNS cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pub/Sub is fire-and-forget for live sockets; durable DB persistence + cursor sync (last_msg_id) guarantees zero lost messages."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should long-running background jobs (like PDF generation or video transcoding) live in a stateless web API?",
+      "options": [
+        { "id": "a", "text": "Offloaded to an external durable queue (SQS, RabbitMQ, Kafka) consumed by worker pods" },
+        { "id": "b", "text": "Inside an in-memory Python/Node array in the web container" },
+        { "id": "c", "text": "Inside the HTTP GET handler" },
+        { "id": "d", "text": "Inside browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-memory background threads die on container restart or scale-in; durable queues preserve jobs across pod lifecycles."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when you store login sessions in local app RAM behind a round-robin load balancer with 3 replicas?",
+      "options": [
+        { "id": "a", "text": "Requests routed to the other 2 replicas fail with 401 Unauthorized" },
+        { "id": "b", "text": "All 3 replicas share the same OS process heap automatically" },
+        { "id": "c", "text": "Sessions become 3x faster" },
+        { "id": "d", "text": "The load balancer replicates Python dicts over HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each container has isolated virtual memory; only the container that handled /login holds the session."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a hybrid auth architecture, short-lived JWT access tokens (5-15 min) paired with revocable refresh tokens in Redis/SQL balance stateless speed and revocability.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "API endpoints verify JWTs locally with zero Redis hop, while refresh/ban checks hit Redis/SQL only every 5-15 minutes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the Golden Rule of Stateless vs. Stateful Separation?",
+      "options": [
+        { "id": "a", "text": "Keep HTTP compute 100% stateless and push persistent/connection state into purpose-built stateful systems" },
+        { "id": "b", "text": "Make every database stateless" },
+        { "id": "c", "text": "Keep all state in local container RAM and never scale past 1 server" },
+        { "id": "d", "text": "Use sticky sessions for everything" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating disposable compute from durable stateful stores unlocks effortless horizontal scaling and clean failure recovery."
+    }
+  ]
+}

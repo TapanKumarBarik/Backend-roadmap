@@ -1,15 +1,33 @@
 # Lesson 15: Consistency Models
 
-> **Prerequisites:** [Lesson 14: PACELC Theorem](../14-pacelc-theorem/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend and platform engineers choosing exact per-operation consistency guarantees—from strict Linearizability and Causal Ordering down to WAL-LSN Read-Your-Writes session routing.  
-> **Free PDF Notes:** [Download SD-A-015.pdf](https://backendroadmap.com/notes/system-design/SD-A-015.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 15 of 19** · Prerequisites: [Lesson 14: PACELC Theorem](../14-pacelc-theorem/README.md)
 
-> [!NOTE]
-> **In one line:** Consistency is a spectrum, from linearizable (one copy, costly) to eventual (cheap, temporary disagreement); picking the weakest model your business can tolerate saves latency and cost.
+> [!sixty]
+> 1. **Consistency is a costed spectrum, not a binary toggle.** It runs from **Linearizable** (single-copy real-time illusion, highest coordination RTT) through **Sequential** and **Causal** down to **Eventual** (cheapest, highest availability).
+> 2. **Pick the weakest model that protects business invariants per operation.** Use Linearizability for seat reservations and balances, Causal ordering for comment threads, and Eventual consistency for like counters.
+> 3. **Protect individual users on cheap replicas with session guarantees.** **Read-Your-Writes** ensures an author immediately sees their own edit; **Monotonic Reads** prevents a balance from flickering backward on refresh.
+> 4. **WAL-LSN routing gives you 99% replica scale + 100% author freshness.** Store the writer's commit LSN in session state and fall back to the primary only when `pg_last_wal_replay_lsn() < session_lsn`.
+> 5. **Linearizability ≠ Serializability ≠ Durability.** Linearizability is single-object real-time recency; Serializability is multi-object transaction isolation; Durability is surviving disk/node loss.
 
 > [!TIP]
-> **The Golden Rule of Consistency Modeling:** Consistency is never a binary toggle—it is a costed **spectrum** running from **Linearizable** (real-time single-copy illusion, highest coordination latency) down through **Sequential**, **Causal**, and **Eventual** consistency (cheapest, highest availability). Always select the weakest model that protects business invariants **per operation**, and shield individual user UX on cheap asynchronous replicas using **session guarantees** like **Read-Your-Writes** and **Monotonic Reads**.
+> **Free PDF Notes:** [Download SD-A-015.pdf](/notes/system-design/SD-A-015.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+> [!NOTE]
+ of Consistency Modeling:** Consistency is never a binary toggle—it is a costed **spectrum** running from **Linearizable** (real-time single-copy illusion, highest coordination latency) down through **Sequential**, **Causal**, and **Eventual** consistency (cheapest, highest availability). Always select the weakest model that protects business invariants **per operation**, and shield individual user UX on cheap asynchronous replicas using **session guarantees** like **Read-Your-Writes** and **Monotonic Reads**.
+
+## Roadmap
+
+Choosing the wrong consistency model either breaks user trust ("my edit vanished!") or wastes 100 ms+ of consensus RTT on harmless counters.
+
+After this lecture you will be able to:
+- Place **Linearizable**, **Sequential**, **Causal**, and **Eventual** consistency on a coordination-cost vs. guarantee spectrum.
+- Explain why asynchronous read replicas break **Read-Your-Writes** and **Monotonic Reads**—and fix both without abandoning replicas.
+- Implement a WAL-LSN session router (`pg_current_wal_lsn` vs. `pg_last_wal_replay_lsn`) to give authors 100% freshness while keeping 99% of reads on replicas.
+- Separate **Linearizability** (single-object recency), **Serializability** (multi-object transaction isolation), and **Durability** (surviving hardware loss).
+
+> [!key]
+> Select the weakest consistency model per operation that preserves correctness, and layer client-centric session guarantees (Read-Your-Writes, Monotonic Reads) on top of asynchronous replicas so users never see their own edits vanish or time move backward.
 
 ---
 
@@ -28,6 +46,12 @@
 *Figure 2. The write goes to the primary, the reload reads a lagging replica, and the author sees the old value.*
 
 ### LSN-Tracked Read-Your-Writes Architecture (99% Replica Scale + 100% Author Freshness)
+
+> [!model]
+> Think of a **WAL-LSN watermark** like a receipt number at a deli counter: if the replica's display board hasn't reached your receipt number yet, you step over to the primary counter; once it catches up, you use the fast replica line.
+
+> [!pitfall]
+> **Confusing Eventual Consistency with data loss.** Eventual consistency means *other replicas* may temporarily lag behind; it does **not** mean committed writes are lost. If the primary flushes to durable multi-AZ storage before acknowledging, durability is intact even while replicas converge asynchronously.
 
 ```mermaid
 sequenceDiagram
@@ -143,7 +167,6 @@ primary = create_engine("postgresql+psycopg://postgres:devpass@localhost:5432/sh
 replica = create_engine("postgresql+psycopg://postgres:devpass@localhost:5433/shop")
 last_write_lsn: dict[int, str] = {}  # per user; in production, keep in Redis / signed session cookie
 
-
 def save_bio(uid: int, bio: str) -> str:
     with primary.begin() as c:
         c.execute(text("UPDATE profiles SET bio = :b WHERE id = :i"), {"b": bio, "i": uid})
@@ -152,7 +175,6 @@ def save_bio(uid: int, bio: str) -> str:
         lsn = c.execute(text("SELECT pg_current_wal_lsn()::text")).scalar_one()
         last_write_lsn[uid] = lsn
         return lsn
-
 
 def read_bio(uid: int) -> tuple[str, str]:
     query = text("SELECT bio FROM profiles WHERE id = :i")
@@ -448,64 +470,64 @@ For each of the four steps, specify: **(a)** the chosen consistency model, **(b)
 
 ---
 
-## Interview Practice Questions
+## Interview questions
 
-Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
+> [!interview]
+> **What is the difference between Linearizability and Eventual Consistency?**  
+> **Linearizability** gives the illusion of a single copy in real time: once a write completes, every subsequent read from any client sees that value (or a newer one). **Eventual Consistency** only guarantees that if writes stop, all replicas will eventually converge to the same value—allowing temporary staleness in exchange for low latency and high availability.
+
+> [!interview]
+> **How do you provide Read-Your-Writes on asynchronous read replicas without routing all traffic to the primary?**  
+> Either pin only the writing user's reads to the primary for a short window (`5–10s`) post-write, or store the write's WAL LSN / version token in the user's session and route to a replica only when `pg_last_wal_replay_lsn() >= session_lsn`, falling back to the primary otherwise.
+
+> [!interview]
+> **A user's bank balance flickers between `$100` and `$80` on consecutive page refreshes. What broke and how do you fix it?**  
+> **Monotonic Reads** was violated because round-robin load balancing hit an up-to-date replica first and a lagging replica second. Fix it by pinning the user's session to a single replica, enforcing monotonic LSN watermarks, or reading sensitive balances directly from the primary.
+
+> [!interview]
+> **Is Linearizable the same as Serializable?**  
+> No. **Linearizability** is a real-time recency guarantee on *single-object* reads and writes. **Serializability** is a transaction isolation guarantee across *multiple objects* (preventing write skew and lost updates). Combining both yields **Strict Serializability** (External Consistency).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Consistency Models Quiz](/practice/quizzes/consistency-models-eventual-to-linearizable/).
 
 <details>
-<summary><strong>1. Linearizability vs eventual consistency? (Basic)</strong></summary>
+<summary><strong>1. Which consistency model prevents a reply comment from appearing before its parent post?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-**Linearizability** guarantees every read sees the most recently completed global write in real time, acting as a single copy. **Eventual consistency** only promises replicas will converge once writes stop, permitting stale or out-of-order reads temporarily in exchange for low latency and high availability.
+**Causal consistency:** causally linked operations (parent post → reply) are observed in order everywhere, while concurrent unrelated posts may appear in different orders.
 </details>
 
 <details>
-<summary><strong>2. What is causal consistency? (Basic)</strong></summary>
+<summary><strong>2. What does Read-Your-Writes guarantee?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Any operations linked by a cause-and-effect chain (e.g., posting a thread and replying to it) are observed in causal order by every reader globally, whereas concurrent unrelated writes may appear in different orders across different replicas.
+A user who submits an update will always immediately see their own write on subsequent reads—even if other users still see the old value briefly on async replicas.
 </details>
 
 <details>
-<summary><strong>3. How do you provide read-your-writes on replicas? (Basic)</strong></summary>
+<summary><strong>3. Which model fits a social media like counter vs. an airline seat reservation?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Either route the author's own reads directly to the Primary for a short time window post-write (`5–10s`), or store the author's last committed WAL LSN/version in session state and only query replicas whose `pg_last_wal_replay_lsn()` has caught up past it.
+**Eventual consistency** for the like counter (briefly off-by-a-few is harmless and scales cheaply); **Linearizable (Strong)** for the seat reservation so two buyers never claim the same seat.
 </details>
 
 <details>
-<summary><strong>4. Comments sometimes appear before the post they reply to. Which model fixes it? (Scenario)</strong></summary>
+<summary><strong>4. Does eventual consistency mean committed data can be lost on crash?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-**Causal consistency:** record the causal dependency (parent post's logical version / Lamport clock / vector version) inside the reply metadata, and withhold displaying or delivering the reply on any replica until that parent version is locally committed.
+No. Consistency governs *when replicas agree on reads*; durability governs *whether committed bytes survive hardware loss*. Durable multi-AZ writes can still replicate asynchronously to read replicas.
 </details>
 
 <details>
-<summary><strong>5. A user's balance flickers between two values on refresh. Why, and how do you fix it? (Scenario)</strong></summary>
+<summary><strong>5. In WAL-LSN Read-Your-Writes routing, when does a read fall back to the primary?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Repeated refreshes load-balanced across asynchronous replicas hit nodes with differing replication lag—violating **monotonic reads**. Fix it either by pinning the user session to one replica / enforcing monotonic LSN watermarks, or—for sensitive balances—always reading directly from Primary.
+When the selected replica's `pg_last_wal_replay_lsn()` is strictly less than the user's recorded `session_lsn` from their recent write.
 </details>
 
 <details>
-<summary><strong>6. Which consistency model for a like counter, and for a seat reservation? (Scenario)</strong></summary>
+<summary><strong>6. What do you get when you combine Linearizability and Serializability?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-**Like counter: Eventual consistency** (being off by a few likes briefly costs nothing and maximizes scale). **Seat reservation: Linearizable (Strong)**—two concurrent buyers must never reserve the exact same physical seat.
-</details>
-
-<details>
-<summary><strong>7. Does eventual consistency mean data can be lost? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-**No.** Consistency governs *when replicas agree on reads*; durability governs *whether committed bytes survive hardware loss*. An eventually consistent system can still be highly durable once writes flush synchronously to multi-AZ disks/quorums—other replicas merely converge behind asynchronously.
-</details>
-
-<details>
-<summary><strong>8. Is linearizable the same as serializable? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-**No.** Linearizability guarantees real-time wall-clock recency on single-object reads/writes. Serializability guarantees multi-object transactions execute equivalently to some serial order without anomalies (preventing lost updates or write skew). Offering both simultaneously is **Strict Serializability**.
+**Strict Serializability** (also called External Consistency, as in Google Spanner): multi-object transactions execute in a serial order that also respects real-time wall-clock ordering.
 </details>
 
 ---
@@ -522,34 +544,28 @@ Repeated refreshes load-balanced across asynchronous replicas hit nodes with dif
 
 ## One-Page Consistency Models Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                    CONSISTENCY MODELS MASTER CHEAT SHEET                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THE CONSISTENCY SPECTRUM (Strongest to Weakest):                                                     |
-|    - Linearizability (Strict): Global real-time ordering as if one single copy of data exists.          |
-|      -> Highest coordination latency; every read/write waits for consensus quorums.                     |
-|    - Sequential Consistency: Operations execute in a consistent total order respecting program order.  |
-|    - Causal Consistency: Causally related events appear in the same order everywhere.                   |
-|      -> Prevents: Comments appearing before the post they reply to! Concurrent events may differ.       |
-|    - Eventual Consistency: If updates stop, all replicas eventually converge to the identical state.    |
-|      -> Lowest latency, highest availability; temporary disagreement is allowed.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CLIENT-CENTRIC SESSION GUARANTEES (Protecting UX on Cheap Replicas):                                 |
-|    - Read-Your-Writes: A user always immediately sees updates submitted by themselves.                  |
-|      -> Solves: User edits bio, reloads page, but sees old bio because read hit a laggy replica!        |
-|      -> Fix: Route reads to Primary for N seconds, or pass WAL-LSN session tokens in cookie/header.     |
-|    - Monotonic Reads: A user never sees time move backwards on page refreshes.                          |
-|      -> Solves: Bank balance flickers between $100 and $80 on consecutive reloads!                      |
-|    - Monotonic Writes: A user's writes are applied in the exact sequence they were submitted.          |
-|    - Writes-Follow-Reads: Updates causally based on previous reads are sequenced after that read.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LINEARIZABLE VS SERIALIZABLE:                                                                        |
-|    - Linearizable:   Recency guarantee on SINGLE objects (real-time read/write ordering).              |
-|    - Serializable:   Isolation guarantee on MULTI-OBJECT transactions (any valid serial order).        |
-|    - Strict Serializable (External Consistency): Both together! (e.g., Google Spanner).                 |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Consistency Models — Master Cheat Sheet
+> ### 1. The Consistency Spectrum (Strongest → Weakest)
+> - **Linearizability (Strict):** Real-time single-copy illusion; every read sees the latest completed write (highest coordination RTT).
+> - **Sequential Consistency:** Global total order respecting each process's program order, without strict wall-clock bounds.
+> - **Causal Consistency:** Cause-and-effect operations appear in order everywhere (prevents reply-before-post); concurrent events may differ.
+> - **Eventual Consistency:** Replicas converge once writes stop; lowest latency, highest availability, temporary staleness allowed.
+>
+> ### 2. Client-Centric Session Guarantees
+> - **Read-Your-Writes:** A user always sees their own recent writes (fix: primary pin or WAL-LSN watermark).
+> - **Monotonic Reads:** A user never sees time move backward on refresh (fix: replica stickiness or monotonic LSN).
+> - **Monotonic Writes:** A user's writes apply in the order submitted.
+> - **Writes-Follow-Reads:** Updates based on a prior read are ordered after that read.
+>
+> ### 3. Linearizable vs. Serializable
+> - **Linearizable:** Single-object real-time recency.
+> - **Serializable:** Multi-object transaction isolation.
+> - **Strict Serializable:** Both together (e.g., Google Spanner).
+>
+> ### 4. Per-Operation Selection Checklist
+> - [ ] Map *browse/counters* to **Eventual**, *threads* to **Causal**, and *payments/claims* to **Linearizable**
+> - [ ] Add **Read-Your-Writes** (WAL-LSN or short primary window) for user-edited profiles and posts
+> - [ ] Never confuse **Eventual Consistency** (replica lag) with **low Durability** (disk loss)
 
 ---
 
@@ -563,7 +579,7 @@ Repeated refreshes load-balanced across asynchronous replicas hit nodes with dif
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-015.pdf](https://backendroadmap.com/notes/system-design/SD-A-015.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-015.pdf](/notes/system-design/SD-A-015.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

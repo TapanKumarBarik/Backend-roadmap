@@ -1,0 +1,213 @@
+{
+  "title": "What Is System Design? HLD vs LLD",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/01-core-fundamentals/01-what-is-system-design/README.md",
+  "description": "Distinguishing High-Level Design (HLD) from Low-Level Design (LLD), the Stage 0-4 scaling ladder, statelessness, and cache/CDN trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary focus of High-Level Design (HLD) compared to Low-Level Design (LLD)?",
+      "options": [
+        { "id": "a", "text": "Macro distributed topology: services, network boundaries, databases, caches, and trade-offs" },
+        { "id": "b", "text": "Class inheritance hierarchies and SOLID interface signatures inside one service" },
+        { "id": "c", "text": "Syntax-level formatting and linter rules for a backend language" },
+        { "id": "d", "text": "Writing unit tests for a single repository class" }
+      ],
+      "answer": ["a"],
+      "explanation": "HLD zooms out to distributed components, data flows, bottlenecks, and failure modes across machines; LLD zooms into code structure inside a single service."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which artifact belongs in a Low-Level Design (LLD) round rather than an HLD round?",
+      "options": [
+        { "id": "a", "text": "A UML class diagram showing ILinkRepository and PostgresLinkRepository" },
+        { "id": "b", "text": "A CDN + Load Balancer + PostgreSQL topology diagram" },
+        { "id": "c", "text": "Back-of-the-envelope QPS and storage capacity math" },
+        { "id": "d", "text": "Multi-region replication lag analysis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interfaces, concrete repository classes, and SOLID boundaries are LLD concerns inside a single service boundary."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "In a system design interview, you should immediately propose Kafka, Kubernetes, and multi-region Sharding in the first two minutes to show senior experience.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every added component carries operational and consistency costs. Senior engineers scope functional and non-functional requirements first and add complexity only when a measured bottleneck demands it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What critical limitation does Stage 0 (single process with an in-memory map) have?",
+      "options": [
+        { "id": "a", "text": "All state vanishes on process restart and you cannot run multiple replicas cleanly" },
+        { "id": "b", "text": "Every read requires a 2 ms network hop to a database" },
+        { "id": "c", "text": "CDN cache invalidation requires a Purge API" },
+        { "id": "d", "text": "Load balancer health checks fail automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-process RAM is fast (sub-millisecond) but ephemeral and private to one OS process."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Moving from Stage 0 to Stage 1 (adding a dedicated external database) primarily buys you:",
+      "options": [
+        { "id": "a", "text": "Durability across restarts and a shared source of truth for multiple servers" },
+        { "id": "b", "text": "Zero network latency for all reads" },
+        { "id": "c", "text": "Automatic global edge caching near users" },
+        { "id": "d", "text": "Elimination of all Single Points of Failure" }
+      ],
+      "answer": ["a"],
+      "explanation": "An external database persists data across process restarts and lets multiple app servers share truth, at the cost of a network hop and connection pooling."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An engineer scales to 4 app servers behind a round-robin load balancer (Stage 2) while keeping a Python dict cache in each container's RAM. A moderator deletes a link on Replica 2. What happens?",
+      "options": [
+        { "id": "a", "text": "Replicas 1, 3, and 4 still serve the deleted link from their local RAM (split-brain)" },
+        { "id": "b", "text": "The load balancer automatically broadcasts the deletion to all replicas" },
+        { "id": "c", "text": "PostgreSQL deletes the Python dict entries across all containers" },
+        { "id": "d", "text": "All replicas immediately return 404 Not Found" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each container has an isolated heap. Without a shared cache like Redis, mutations on one replica do not invalidate sibling replicas."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the Stateless Architecture Rule in Stage 2?",
+      "options": [
+        { "id": "a", "text": "Store no mutable session or cache state in local application RAM; externalize it to a shared store" },
+        { "id": "b", "text": "Never use a database; keep all data in environment variables" },
+        { "id": "c", "text": "Route every user permanently to the same single VM" },
+        { "id": "d", "text": "Disable HTTP Keep-Alive on the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless replicas allow any request to hit any server behind the load balancer, enabling horizontal scaling and zero-downtime deploys."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Suppose your service receives 20,000 read QPS and you add a shared Redis cache (Stage 3) with a 90% hit rate. How many QPS reach PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "2,000 QPS" },
+        { "id": "b", "text": "18,000 QPS" },
+        { "id": "c", "text": "20,000 QPS" },
+        { "id": "d", "text": "200 QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "90% of 20,000 QPS (18,000 QPS) are served by Redis; only the 10% cache misses (2,000 QPS) hit PostgreSQL."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What new operational risk does Stage 3 (Shared Redis Cache) introduce?",
+      "options": [
+        { "id": "a", "text": "Stale reads within the TTL window and cache stampedes on expired hot keys" },
+        { "id": "b", "text": "Each app server maintains a separate copy of the cache in local RAM" },
+        { "id": "c", "text": "Data cannot survive app server restarts" },
+        { "id": "d", "text": "TLS termination stops working at the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shared cache introduces eventual consistency within the TTL window and stampede risks when popular keys expire simultaneously."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "You emit `Cache-Control: public, max-age=86400` on `302 Found` redirects (Stage 4). Ten minutes later you delete a malicious link on the origin. Why do users still get redirected?",
+      "options": [
+        { "id": "a", "text": "Edge CDN POPs serve the cached 302 directly for 24 hours without asking the origin" },
+        { "id": "b", "text": "PostgreSQL ignores DELETE statements when Redis is enabled" },
+        { "id": "c", "text": "HTTP 302 responses are permanently immutable in RFC standards" },
+        { "id": "d", "text": "The load balancer caches SQL queries for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "The CDN honors `max-age=86400` and serves from the edge until the TTL expires or an explicit CDN Purge API call evicts the entry."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which pair of mitigations best addresses stale edge redirects after a link is deleted?",
+      "options": [
+        { "id": "a", "text": "Trigger an async CDN Purge API call on deletion and use a shorter max-age (e.g., 60s)" },
+        { "id": "b", "text": "Switch from PostgreSQL to SQLite and remove the load balancer" },
+        { "id": "c", "text": "Increase max-age to 604800 seconds" },
+        { "id": "d", "text": "Store redirects in each container's local Python dictionary" }
+      ],
+      "answer": ["a"],
+      "explanation": "An event-driven Purge API invalidates the edge immediately, while a shorter TTL bounds the worst-case staleness window."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the clean LLD pattern shown in the lesson, LinkService depends on an abstract LinkRepository interface rather than directly instantiating SQLite or PostgreSQL drivers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Depending on an interface (`ILinkRepository` / `LinkRepository`) decouples domain logic from storage adapters, making testing and swapping databases straightforward."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the first 5 minutes of a system design interview, what should you establish before drawing architecture boxes?",
+      "options": [
+        { "id": "a", "text": "3–5 core functional requirements and numeric non-functional targets (QPS, p99 latency, availability)" },
+        { "id": "b", "text": "The exact Kubernetes YAML manifests for deployment" },
+        { "id": "c", "text": "Whether the team prefers Go or TypeScript syntax" },
+        { "id": "d", "text": "Every CSS class name in the frontend dashboard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Functional scope and numeric non-functional targets are what justify every architectural choice you make later."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which of the following is a NON-functional requirement?",
+      "options": [
+        { "id": "a", "text": "p99 redirect latency under 50 ms at 10,000 reads/sec with 99.99% availability" },
+        { "id": "b", "text": "Users can submit a long URL and receive a 6-character short code" },
+        { "id": "c", "text": "Admins can delete a reported phishing link" },
+        { "id": "d", "text": "Users can set an optional expiration timestamp on a link" }
+      ],
+      "answer": ["a"],
+      "explanation": "Latency, throughput, and availability describe *how well* the system performs (non-functional), whereas features describe *what* it does (functional)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does separating the database from the app server (Stage 1) enable independent scaling later?",
+      "options": [
+        { "id": "a", "text": "App servers can scale CPU/stateless replicas independently from DB IOPS and storage" },
+        { "id": "b", "text": "It removes all network latency between app code and SQL queries" },
+        { "id": "c", "text": "It eliminates the need for database backups" },
+        { "id": "d", "text": "It guarantees 100% availability without replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling compute from storage lets you scale stateless app containers horizontally while sizing DB memory/IOPS independently."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a Single Point of Failure (SPOF) introduced when you first place one Load Balancer in front of two app servers?",
+      "options": [
+        { "id": "a", "text": "If that single Load Balancer instance crashes, all traffic to both healthy app servers stops" },
+        { "id": "b", "text": "The app servers can no longer connect to PostgreSQL" },
+        { "id": "c", "text": "The Edge CDN stops honoring HTTP 302 redirects" },
+        { "id": "d", "text": "Container memory becomes shared across processes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redundant app servers do not protect you if the single Load Balancer in front of them has no active-passive or active-active failover."
+    }
+  ]
+}

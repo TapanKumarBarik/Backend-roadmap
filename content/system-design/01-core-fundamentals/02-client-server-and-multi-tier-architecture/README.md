@@ -1,15 +1,31 @@
 # Lesson 02: Client-Server and Multi-Tier Architecture
 
-> **Prerequisites:** [Lesson 01: What Is System Design? HLD vs LLD](../01-what-is-system-design/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend engineers, system designers, and architects structuring scalable Presentation, Application, and Data tiers.  
-> **Free PDF Notes:** [Download SD-A-002.pdf](https://backendroadmap.com/notes/system-design/SD-A-002.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 2 of 19** · Prerequisites: [Lesson 01: What Is System Design? HLD vs LLD](../01-what-is-system-design/README.md)
 
-> [!NOTE]
-> **In one line:** A client asks, a server answers; splitting the server side into presentation, business logic and data tiers lets you scale, deploy and secure each part independently.
+> [!sixty]
+> 1. **A client asks, a server answers—and tiers isolate risk.** Splitting the server into Presentation, Application, and Data tiers lets you scale, deploy, and harden each layer independently.
+> 2. **Never expose the Data Tier to the public internet.** Two-tier apps leak credentials and exhaust database sockets; keep PostgreSQL inside a private VPC reachable only by the Application Tier.
+> 3. **Scale the tier that owns the bottleneck.** Tripling stateless app pods when the database is at 98% CPU multiplies connection contention and triggers a self-DDoS (`FATAL: too many clients already`).
+> 4. **Use a connection pooler at the boundary.** PgBouncer multiplexes hundreds of ephemeral app-tier sockets onto a bounded pool of physical PostgreSQL backend processes.
+> 5. **Collapse mobile WAN round-trips with a BFF.** One call over 80–300 ms cellular WAN to a Backend-for-Frontend that fans out in parallel over 0.5–1.5 ms intra-AZ fiber beats four sequential client calls.
 
 > [!TIP]
-> **The Golden Rule of Multi-Tier Architecture:** Isolate presentation, stateless business logic, and stateful storage behind strict network boundaries so each tier can scale, deploy, and harden independently. Never autoscale a stateless application tier to compensate for an overloaded data tier—doubling application workers multiplies database connection contention and accelerates cascading collapse.
+> **Free PDF Notes:** [Download SD-A-002.pdf](/notes/system-design/SD-A-002.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+Every distributed backend starts by drawing trust and scaling boundaries between clients, stateless compute, and stateful storage.
+
+After this lecture you will be able to:
+- Separate Presentation, Application, and Data tiers behind explicit network and security boundaries.
+- Compare Single-Tier, Two-Tier, Three-Tier, and N-Tier topologies by latency, blast radius, and operational cost.
+- Prevent app-tier autoscaling connection stampedes using PgBouncer and connection budgets.
+- Collapse chatty client WAN round-trips into a single Backend-for-Frontend (BFF) fan-out call.
+- Measure per-hop latency breakdown across DNS, TCP, TLS, and server processing.
+
+> [!key]
+> **The Golden Rule of Multi-Tier Architecture:** Isolate presentation, stateless business logic, and stateful storage behind strict network boundaries so each tier can scale, deploy, and harden independently—never autoscale a stateless application tier to compensate for an overloaded data tier.
 
 ---
 
@@ -26,6 +42,12 @@ When software matures from a single desktop script to an internet-scale web serv
 ### Production Three-Tier Request Traversal & Security Isolation
 
 In a hardened three-tier topology, the public internet terminates exclusively at the edge reverse proxy / presentation layer. Only the stateless application tier possesses network firewall rules permitting connections to the internal data tier.
+
+> [!model]
+> Think of a three-tier system like a **restaurant**: the Presentation Tier is the host stand (DMZ), the Application Tier is the stateless waitstaff/kitchen line scaling with orders, and the Data Tier is the locked walk-in vault that only staff can enter.
+
+> [!pitfall]
+> **Scaling the wrong tier during a DB slowdown.** When SQL queries stall, app-tier latency rises and CPU-or-latency HPA adds more pods—which opens more DB connections and turns a slow query into a total connection-exhaustion outage.
 
 ![A typical three-tier web stack. Only the application tier can reach the database.](images/figure-2.svg)
 
@@ -447,6 +469,64 @@ GROUP BY state;
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is a Two-Tier architecture unsafe for public-facing web or mobile apps?**  
+> Embedding SQL credentials in a client bundle lets any user extract them and query the database directly, bypassing authorization. It also exposes database wire protocols to thousands of untrusted internet sockets and couples schema migrations to client binary updates.
+
+> [!interview]
+> **Your PostgreSQL primary is at 95% CPU and p99 latency spikes. Should you scale out the stateless Application Tier?**  
+> No. Adding more stateless app pods opens more concurrent database connections and queues more slow queries against the saturated primary, causing connection exhaustion (`too many clients already`). Fix the Data Tier instead: add indexes, tune queries, insert PgBouncer, or offload reads to Redis/read replicas.
+
+> [!interview]
+> **When should you introduce a Backend-for-Frontend (BFF) in an N-tier architecture?**  
+> When mobile or web clients make multiple sequential calls over a high-latency public WAN (30–300 ms per trip). A BFF accepts one request over the WAN and fans out to downstream services in parallel over 0.5–1.5 ms intra-AZ datacenter links.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Client-Server & Multi-Tier Architecture Quiz](/practice/quizzes/client-server-and-multi-tier-architecture/).
+
+<details>
+<summary><strong>1. Which tier should hold business validation rules and database credentials in a Three-Tier architecture?</strong></summary>
+
+The **Application Tier** (stateless server), running inside a private network between the public-facing Presentation Tier (proxy/gateway) and the isolated Data Tier.
+</details>
+
+<details>
+<summary><strong>2. What happens when 45 app pods each hold a pool of 20 connections against a PostgreSQL instance with `max_connections = 500`?</strong></summary>
+
+`45 × 20 = 900` connection attempts exceed the `500` cap, causing PostgreSQL to reject new connections with `FATAL: sorry, too many clients already`.
+</details>
+
+<details>
+<summary><strong>3. What role does PgBouncer play between the Application Tier and Data Tier?</strong></summary>
+
+It acts as a transaction-level connection pooler, multiplexing thousands of logical application connections onto a small, bounded pool of physical PostgreSQL backend processes.
+</details>
+
+<details>
+<summary><strong>4. Roughly how much latency does an intra-AZ datacenter hop add compared to a public internet WAN trip?</strong></summary>
+
+An intra-AZ hop adds ~0.5–1.5 ms, whereas a public internet WAN trip adds ~30–300 ms—making server-side BFF fan-out 20–200× faster per hop than client-side fan-out.
+</details>
+
+<details>
+<summary><strong>5. Why does N-tier (microservices) architecture increase tail latency risk compared to a Three-Tier monolith?</strong></summary>
+
+Every network boundary adds serialization overhead and a chance of a tail-latency spike or partial failure across hops, requiring distributed tracing and timeout budgets.
+</details>
+
+<details>
+<summary><strong>6. What is the single-command way to inspect active vs. idle PostgreSQL connections in the Data Tier?</strong></summary>
+
+Query `pg_stat_activity` grouped by `state` (`SELECT state, count(*) FROM pg_stat_activity GROUP BY state;`).
+</details>
+
+---
+
 ## Operational Validation Checkpoints (Scenario Quizzes)
 
 <details>
@@ -483,29 +563,26 @@ A Two-Tier architecture breaks security, agility, and connection scalability:
 
 ## One-Page Multi-Tier Architecture Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                               MULTI-TIER ARCHITECTURE MASTER CHEAT SHEET                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE TIERS:                                                                                          |
-|    - Presentation Tier (Client): Browser, mobile app, CLI. Renders UI and captures user intent.         |
-|    - Application Tier (Server): Stateless business logic, auth validation, orchestrates queries.        |
-|    - Data Tier (Database): Persistent transactional storage, indexes, locks, durability.                |
-+---------------------------------------------------------------------------------------------------------+
-| 2. WHY SEPARATE TIERS?                                                                                  |
-|    - Independent Scaling: Scale the stateless API tier to 50 pods while keeping DB at 1 primary instance.|
-|    - Security Isolation: DB lives in private VPC subnets with zero public internet IP exposure.          |
-|    - Independent Deployments: Update API logic 10x/day without touching database schemas or downtime.   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. A REAL REQUEST LIFECYCLE:                                                                            |
-|    Mobile Client -> (WAN: 80ms) -> API Gateway -> (0.5ms) -> App Handler -> (1ms) -> PostgreSQL         |
-|    Total user latency is mostly network transit + DB execution; internal app hop is negligible!         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. BACKEND-FOR-FRONTEND (BFF) PATTERN:                                                                  |
-|    Instead of mobile clients making 3 slow WAN calls to 3 separate backend services:                     |
-|    -> Mobile makes 1 call to a BFF; the BFF fans out across local datacenter VPC links in parallel!      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Multi-Tier Architecture — Master Cheat Sheet
+> ### 1. The Three Core Tiers
+> - **Presentation Tier (Client / DMZ):** Browser, mobile app, NGINX/API Gateway. Terminates TLS and renders UI.
+> - **Application Tier (Server):** Stateless business logic, auth checks, and query orchestration.
+> - **Data Tier (Database):** Persistent transactional storage, indexes, locks, and durability inside a private VPC.
+>
+> ### 2. Why Separate Tiers?
+> - **Independent Scaling:** Scale stateless API pods to 50 replicas while keeping 1 primary DB.
+> - **Security Isolation:** Zero public IP exposure for PostgreSQL; only the App Tier can reach port 5432.
+> - **Independent Deploys:** Ship API changes 10×/day without database downtime.
+>
+> ### 3. Latency Budget & BFF Pattern
+> - **Typical Hop:** Mobile WAN (`~80 ms`) → API Gateway (`0.5 ms`) → App (`1 ms`) → PostgreSQL.
+> - **BFF Rule:** Replace 4 sequential client WAN calls with 1 BFF call that fans out in parallel over intra-AZ fiber.
+>
+> ### 4. Tier Boundary Checklist
+> - [ ] Keep database credentials and SQL queries strictly off client devices (no Two-Tier in production)
+> - [ ] Place PgBouncer in front of PostgreSQL and cap `max_pods × pool_size < max_connections`
+> - [ ] Set `statement_timeout` on DB queries so hung queries cannot hold pool slots forever
+> - [ ] Never autoscale stateless app pods to "fix" a saturated Data Tier
 
 ---
 
@@ -519,7 +596,7 @@ A Two-Tier architecture breaks security, agility, and connection scalability:
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-002.pdf](https://backendroadmap.com/notes/system-design/SD-A-002.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-002.pdf](/notes/system-design/SD-A-002.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

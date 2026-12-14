@@ -1,15 +1,31 @@
 # Lesson 05: Trade-offs and How to Justify a Design
 
-> **Prerequisites:** [Lesson 04: Non-Functional Requirements](../04-non-functional-requirements/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Software engineers and architects moving beyond *"it depends"* to defend architectural trade-offs quantitatively in technical reviews and interviews.  
-> **Free PDF Notes:** [Download SD-A-005.pdf](https://backendroadmap.com/notes/system-design/SD-A-005.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 5 of 19** · Prerequisites: [Lesson 04: Non-Functional Requirements](../04-non-functional-requirements/README.md)
 
-> [!NOTE]
-> **In one line:** Every design choice improves one quality and costs another; a senior answer states the choice, the reason, the accepted cost, and the mitigation.
+> [!sixty]
+> 1. **There are no solutions, only trade-offs.** Every architectural choice improves one quality (latency, throughput, velocity) while degrading another (freshness, cost, operational complexity).
+> 2. **Never end an answer with "it depends."** Use the **Four-Part Justification Formula**: (1) state the choice, (2) anchor it in the ranked NFR, (3) name the exact accepted cost, and (4) specify the mitigation.
+> 3. **Score candidates explicitly with an ATAM matrix.** Ranking requirements (e.g., #1 Read Latency, #2 Freshness, #3 Cost) turns subjective debates into transparent engineering decisions.
+> 4. **Isolate stale tolerance by domain criticality.** Serve catalog browse pages from a 60 s Redis cache (~1 ms) while bypassing cache completely on `/checkout` (`409 Conflict` if price drifted).
+> 5. **Pair eventual consistency with Read-Your-Writes pinning.** Route a writer's own reads to the primary DB for a short TTL (e.g., 5 s) while 99.9% of readers stay on cheap replicas or caches.
 
 > [!TIP]
-> **The Golden Rule of Architectural Trade-offs:** There is no zero-cost decision in distributed systems—every component improves one quality attribute while degrading another. Never end an answer with *"it depends."* Commit to a clear decision using the **Four-Part Justification Formula**: **(1) State the choice, (2) Anchor it in the ranked requirement, (3) Name the exact cost accepted, and (4) Specify the technical mitigation that bounds that cost.**
+> **Free PDF Notes:** [Download SD-A-005.pdf](/notes/system-design/SD-A-005.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+Junior answers list technologies; senior answers justify why one option beats another under concrete constraints and how its downsides are bounded.
+
+After this lecture you will be able to:
+- Replace vague *"it depends"* answers with the 4-part trade-off justification formula.
+- Build an ATAM-style scoring matrix against ranked Non-Functional Requirements.
+- Separate eventually consistent read paths from authoritative transactional write paths.
+- Mitigate replication lag and cache staleness using Read-Your-Writes pinning and optimistic price-drift guards (`409 Conflict`).
+- Defend a Modular Monolith vs. Microservices choice using team size and operational overhead constraints.
+
+> [!key]
+> **The Golden Rule of Architectural Trade-offs:** Commit to a clear decision using the **Four-Part Justification Formula**—**(1) Choice, (2) Ranked Requirement, (3) Accepted Cost, and (4) Technical Mitigation**—and state the exact numeric trigger that would reverse your decision.
 
 ---
 
@@ -32,6 +48,12 @@ Almost every backend architecture debate navigates three recurring axes: Latency
 ### Dual-Path Mitigation: Cache for Browse + Authoritative Primary for Checkout
 
 A mature trade-off isolates stale tolerance by domain criticality: accepting 60-second eventual consistency on high-traffic catalog reads while strictly bypassing caches on transactional money movements.
+
+> [!model]
+> Think of trade-off justification as an **engineering contract**: you aren't claiming your design has zero flaws—you are proving you know *which* flaw you accepted and *how* you boxed it in.
+
+> [!pitfall]
+> **Sharing a cached read helper with a financial mutation path.** Using the same 30-minute Redis `get_product(sku)` function for both storefront browsing and payment charging caused 4,800 customers to see \$49 and get billed \$199.
 
 ```mermaid
 flowchart LR
@@ -423,6 +445,64 @@ Checkout strictly bypassed the cache, caught the discrepancy before charging the
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **An interviewer asks: "Should we use PostgreSQL or DynamoDB?" How do you avoid a weak "it depends" answer?**  
+> Anchor on the ranked requirements and state a reversal trigger: *"If this is a financial ledger needing multi-row ACID transactions, I choose PostgreSQL and accept a single-primary write ceiling (~5k–15k TPS), sharding only if writes exceed primary IOPS. If it's IoT telemetry at 500k writes/sec with simple key lookups, I choose DynamoDB and accept eventual consistency."*
+
+> [!interview]
+> **You add asynchronous read replicas (400 ms lag) to scale reads, and users complain their profile edits disappear on refresh. How do you fix it without dropping replicas?**  
+> Use **Session-Scoped Read-Your-Writes pinning**: after a user mutates data (`POST/PUT/DELETE`), set a short-lived flag (`pin_primary:{user_id}` with a 5 s TTL) so only *that* user's `GET` requests route to the Primary DB while 99.9% of other readers stay on cheap replicas.
+
+> [!interview]
+> **A 4-engineer startup wants to split a new B2B app into 8 Kubernetes microservices over Kafka. How do you argue for a Modular Monolith?**  
+> Score both against the startup's top constraints (Developer Velocity and Low Ops Overhead): 8 microservices add 8 CI/CD pipelines, distributed tracing, and Sagas for a team that doesn't need independent deployability yet. A Modular Monolith keeps single-command debugging and ACID joins, mitigated by strict internal service interfaces (`IProjectService`) so hot modules extract cleanly later.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Trade-Offs & Design Justification Quiz](/practice/quizzes/trade-offs-and-design-justification/).
+
+<details>
+<summary><strong>1. What are the four parts of the Senior Justification Formula?</strong></summary>
+
+1. **Choice** (what you pick), 2. **Ranked Requirement** (why it wins), 3. **Accepted Cost** (what degrades), and 4. **Technical Mitigation** (how you bound the downside).
+</details>
+
+<details>
+<summary><strong>2. In the SEV-1 price-drift outage, why were customers billed $199 when the storefront showed $49?</strong></summary>
+
+Both the storefront and payment processor shared the same 30-minute TTL Redis helper (`get_product`), and a key-prefix bug left the checkout shard serving stale `$199` prices.
+</details>
+
+<details>
+<summary><strong>3. What two mitigations prevent cache staleness from causing checkout price mismatches?</strong></summary>
+
+1. **Strict cache bypass** (`use_cache=False`) on the authoritative checkout path querying the Primary DB directly, and 2. **Optimistic price-snapshot verification** returning `409 Conflict` if `displayed_price != db_price`.
+</details>
+
+<details>
+<summary><strong>4. What does ATAM stand for, and how is it used in system design?</strong></summary>
+
+**Architecture Trade-off Analysis Method**—a structured matrix that ranks NFRs (e.g., Latency #1, Freshness #2, Cost #3) and scores candidate architectures transparently against them.
+</details>
+
+<details>
+<summary><strong>5. What is the primary trade-off of introducing an async message queue (Kafka) instead of synchronous HTTP RPC?</strong></summary>
+
+You gain burst load absorption and decoupling at the cost of end-to-end processing delay and eventual consistency—mitigated by returning `202 Accepted` + polling/WebSockets and Dead-Letter Queues (DLQ).
+</details>
+
+<details>
+<summary><strong>6. How does Read-Your-Writes pinning avoid overloading the Primary DB?</strong></summary>
+
+Only the specific user who just performed a write is pinned to the Primary DB for a short window (e.g., 5 seconds); all other readers continue hitting caches or read replicas.
+</details>
+
+---
+
 ## Operational Validation Checkpoints (Scenario Quizzes)
 
 <details>
@@ -464,32 +544,26 @@ Score the two options against the startup's dominant non-functional constraints 
 
 ## One-Page Trade-Offs & Design Justification Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                    TRADE-OFFS MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE PHILOSOPHY:                                                                                     |
-|    There are no solutions in system design, only trade-offs.                                            |
-|    Every technology choice improves one property while degrading another (latency, cost, complexity).   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE SENIOR 4-PART JUSTIFICATION FRAMEWORK:                                                           |
-|    1. Choice:      "We choose an asynchronous Redis cache in front of PostgreSQL..."                    |
-|    2. Because:     "...to absorb 90% of read queries and keep p99 latency under 15ms at peak."         |
-|    3. We Accept:   "...the cost of serving potentially stale data for up to 60 seconds (TTL)..."         |
-|    4. Mitigation:  "...and we mitigate this by invalidating the cache key immediately upon user edits." |
-+---------------------------------------------------------------------------------------------------------+
-| 3. STOP SAYING "IT DEPENDS":                                                                            |
-|    Junior: "It depends on traffic and requirements." (Passive, vague).                                  |
-|    Senior: "If write traffic is under 2,000 QPS, I choose PostgreSQL with 1 replica because it's simple.|
-|             If writes exceed 50,000 QPS with flexible schemas, I choose Cassandra and accept eventual   |
-|             consistency." (Active, numeric, decisive).                                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CLASSIC TRADE-OFFS:                                                                                  |
-|    - Caching:         Fast reads (< 1ms)        VS Stale data & cache invalidation complexity.          |
-|    - Microservices:   Independent deployments   VS Distributed transactions & network latency hops.     |
-|    - Async Queues:    Smooths traffic spikes    VS Higher latency per item & eventual consistency.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Trade-Offs & Design Justification — Master Cheat Sheet
+> ### 1. Core Philosophy
+> There are no zero-cost solutions in distributed systems—only trade-offs. Every component improves one quality attribute while degrading another (latency, freshness, cost, or complexity).
+>
+> ### 2. The 4-Part Justification Formula
+> 1. **Choice:** *"We place a 60 s Redis cache in front of PostgreSQL..."*
+> 2. **Ranked NFR:** *"...to absorb 90% of catalog reads and keep $p_{99} < 15\text{ ms}$."*
+> 3. **Accepted Cost:** *"...accepting up to 60 s of stale catalog reads..."*
+> 4. **Mitigation:** *"...and bypassing cache on `/checkout` with a `409 Conflict` price guard + Read-Your-Writes pinning for admins."*
+>
+> ### 3. Classic Trade-Off Pairings
+> - **Caching:** ~1 ms reads vs. stale TTL windows & invalidation complexity.
+> - **Async Queues:** Spike absorption vs. eventual consistency (`202 Accepted` + DLQ).
+> - **Modular Monolith:** Fast iteration & ACID joins vs. shared blast radius (enforce clean interfaces).
+>
+> ### 4. Trade-Off Review Checklist
+> - [ ] Never end an answer with *"it depends"*—commit to a choice and state the reversal trigger
+> - [ ] Rank the top 2–3 NFRs before comparing candidate architectures
+> - [ ] Separate eventually consistent browse/feed paths from authoritative money/auth paths
+> - [ ] Name the concrete mitigation for every accepted downside (DLQ, Read-Your-Writes, singleflight)
 
 ---
 
@@ -503,7 +577,7 @@ Score the two options against the startup's dominant non-functional constraints 
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-005.pdf](https://backendroadmap.com/notes/system-design/SD-A-005.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-005.pdf](/notes/system-design/SD-A-005.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

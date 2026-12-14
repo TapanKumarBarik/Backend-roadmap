@@ -1,15 +1,31 @@
 # Lesson 04: Non-Functional Requirements
 
-> **Prerequisites:** [Lesson 03: Functional Requirements](../03-functional-requirements/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend engineers and distributed systems architects translating qualitative goals ("fast", "reliable") into measurable SLOs and quantitative design constraints.  
-> **Free PDF Notes:** [Download SD-A-004.pdf](https://backendroadmap.com/notes/system-design/SD-A-004.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 4 of 19** · Prerequisites: [Lesson 03: Functional Requirements](../03-functional-requirements/README.md)
 
-> [!NOTE]
-> **In one line:** Non-functional requirements are the quality targets (latency, availability, throughput, durability) that turn a generic design into an engineering architecture.
+> [!sixty]
+> 1. **NFRs—not features—decide your physical architecture.** Without numbers, a 5-user blog and a high-frequency trading engine look identical; `p99 < 50 ms at 20,000 RPS` forces caches, replicas, and CDNs.
+> 2. **Ban vague adjectives; write numbers.** Replace "fast" with `p99 < 150 ms`, "reliable" with `99.99% uptime (< 4.38 min/month)`, and "durable" with `RPO = 0` or 11 nines.
+> 3. **Averages lie; monitor $p_{95}$ and $p_{99}$.** A service with `mean = 24 ms` can hide a `910 ms` GC pause affecting 1.2% of calls—and under 25-way fan-out, $1 - (0.988)^{25} \approx 26\%$ of checkouts time out.
+> 4. **Each extra "nine" of availability costs ~3× more.** Don't build Five Nines (`26.3 sec/month`) multi-region active-active for an internal expense tool when Three Nines (`43.8 min/month`) Multi-AZ suffices.
+> 5. **Scope consistency per subdomain.** Enforce strong consistency on inventory and payments, and accept bounded eventual consistency ($\le 5\text{ s}$) on view counts, likes, and recommendations.
 
 > [!TIP]
-> **The Golden Rule of Non-Functional Requirements:** Functional requirements tell you what endpoints exist, but **Non-Functional Requirements (NFRs)** determine your physical architecture. Never accept vague adjectives like *"fast"* or *"never goes down"*—convert every quality attribute into concrete numbers (e.g., `p99 < 150ms at 20,000 RPS`, `99.99% availability`, `zero acknowledged write loss`), and tailor consistency levels per feature rather than imposing strong consistency universally.
+> **Free PDF Notes:** [Download SD-A-004.pdf](/notes/system-design/SD-A-004.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+Functional requirements tell you which endpoints exist, while Non-Functional Requirements (NFRs) dictate every box in your infrastructure diagram.
+
+After this lecture you will be able to:
+- Translate qualitative stakeholder wishes ("fast", "always up") into testable SLIs, SLOs, and numeric NFRs.
+- Explain why arithmetic mean hides tail latency and calculate fan-out $p_{99}$ amplification ($1 - (0.99)^N$).
+- Price availability targets from Two Nines (99%) to Five Nines (99.999%) against monthly downtime budgets.
+- Partition consistency requirements per subdomain (strong for money/inventory, eventual for counters/feeds).
+- Mitigate tail amplification using batch RPCs, context deadlines, graceful degradation, and hedged requests.
+
+> [!key]
+> **The Golden Rule of Non-Functional Requirements:** Convert every quality attribute into concrete numbers (throughput, $p_{95}/p_{99}$ latency, availability nines, durability RPO), and tailor consistency per subdomain rather than paying for strong consistency everywhere.
 
 ---
 
@@ -50,6 +66,12 @@ sequenceDiagram
 ```
 
 ### How Concrete Numbers Force Architectural Topology
+
+> [!model]
+> Think of NFRs as **structural load specs for a bridge**: Functional Requirements say *"cars cross the river"*, while Non-Functional Requirements say *"40,000 trucks/day in 100 mph winds"*—which decides whether you build a wooden footbridge or a steel suspension span.
+
+> [!pitfall]
+> **Alerting on mean latency and running sequential fan-out.** An average of `24 ms` looks green while 26% of multi-SKU checkouts hit a `910 ms` $p_{99}$ GC pause and fail with `504 Gateway Timeout`.
 
 ```mermaid
 flowchart LR
@@ -481,6 +503,64 @@ for target in [99.0, 99.9, 99.95, 99.99, 99.999]:
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do system designers measure $p_{95}$ and $p_{99}$ latency instead of arithmetic mean?**  
+> Averages squash long tails: 99 requests at `10 ms` plus 1 request at `2,000 ms` gives a `30 ms` mean while 1 in 100 users waits 2 seconds. Worse, when a page fans out to $N$ parallel or sequential backend calls, the probability of hitting at least one $p_{99}$ outlier becomes $1 - (0.99)^N$ (~26% at $N=30$).
+
+> [!interview]
+> **A stakeholder demands "99.999% uptime—it can never go down." How do you respond in a design review?**  
+> Quantify the downtime budget and cost: 99.999% allows only **26.3 seconds/month** and requires multi-region active-active replication, Anycast failover, and 24/7 SRE rotation (~5–10× cost). Contrast it with 99.9% (43.8 min/month) or 99.99% (4.38 min/month) on single-region Multi-AZ, and align the target to actual revenue loss per minute of downtime.
+
+> [!interview]
+> **How do you prevent a single slow downstream service from failing an entire homepage or checkout request?**  
+> Batch sequential loops into one RPC (`check-batch`), propagate strict per-hop context deadlines, shed non-critical widgets (recommendations, ads) when their budget expires, and use hedged requests on idempotent reads after $p_{95}$ elapses.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Non-Functional Requirements & SLOs Quiz](/practice/quizzes/non-functional-requirements-slos/).
+
+<details>
+<summary><strong>1. How much monthly downtime does 99.99% ("Four Nines") availability allow?</strong></summary>
+
+Approximately **4.38 minutes per month** (or ~52.6 minutes per year), compared to ~43.8 minutes/month for 99.9% and ~26.3 seconds/month for 99.999%.
+</details>
+
+<details>
+<summary><strong>2. If a homepage triggers 30 independent parallel API calls and each has a 1% chance of hitting $p_{99}$, roughly what percentage of page loads hit at least one slow outlier?</strong></summary>
+
+$1 - (0.99)^{30} \approx \mathbf{26.0\%}$ — more than 1 in 4 page loads experience the slow tail.
+</details>
+
+<details>
+<summary><strong>3. Which six core quality attributes make up a complete NFR specification?</strong></summary>
+
+**Scale** (RPS/storage), **Latency** ($p_{95}/p_{99}$), **Availability** (nines), **Consistency** (strong vs. eventual), **Durability** (RPO / nines), and **Compliance & Cost** (GDPR/PCI, budget).
+</details>
+
+<details>
+<summary><strong>4. In an e-commerce platform, which subdomain requires Strong Consistency and which can use Eventual Consistency?</strong></summary>
+
+**Inventory stock & payment settlement** require Strong Consistency to prevent overselling or double-charging; **view counts, likes, and recommendations** can use Eventual Consistency ($\le 5\text{ s}$) for sub-15 ms reads.
+</details>
+
+<details>
+<summary><strong>5. What is a "hedged request" for combating tail latency?</strong></summary>
+
+On an idempotent read, if the first replica hasn't responded within $p_{95}$ (e.g., 25 ms), dispatch a duplicate request to a second healthy replica and return whichever answers first.
+</details>
+
+<details>
+<summary><strong>6. In the SEV-1 post-mortem, what two fixes eliminated the 26% checkout 504 timeout rate?</strong></summary>
+
+Replacing the 25-call sequential loop with a single batched RPC (`POST /inventory/check-batch`), switching alerts from `mean` to $p_{95}/p_{99}$ histograms, and propagating strict context deadlines.
+</details>
+
+---
+
 ## Operational Validation Checkpoints (Scenario Quizzes)
 
 <details>
@@ -522,30 +602,26 @@ To resolve this:
 
 ## One-Page Non-Functional Requirements Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                             NON-FUNCTIONAL REQUIREMENTS MASTER CHEAT SHEET                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE DEFINITION:                                                                                     |
-|    Non-Functional Requirements (NFRs) specify HOW WELL the system performs its features.                |
-|    -> Without NFRs, "Design Twitter" could be a 5-user SQLite app or a 500M-user distributed cluster!   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. TURN EVERY ADJECTIVE INTO A NUMBER:                                                                  |
-|    - "It must be fast"         -> "p99 read latency < 50ms at 20,000 RPS peak."                         |
-|    - "It must be reliable"     -> "99.99% availability (< 52.6 min downtime/yr) with zero data loss."   |
-|    - "It must handle scale"    -> "5,000 writes/sec, 100,000 reads/sec, 20 TB storage growth/year."     |
-|    - "It must be durable"      -> "11 nines durability for media files (S3 standard)."                  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. WHY PERCENTILES, NOT AVERAGES?                                                                       |
-|    An average squashes long tails. 99 users at 10ms + 1 user at 2,000ms = 30ms average!                 |
-|    -> Only p95 and p99 reveal that power users or multi-call pages are suffering severe delays.         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. NUMBERS DICTATE ARCHITECTURE:                                                                        |
-|    - 100 RPS              -> Single relational database (PostgreSQL) is plenty.                         |
-|    - 100,000 RPS          -> Requires edge CDNs, Redis read-cache tier, and horizontal autoscaling fleets|
-|    - 99.0% vs 99.99%      -> Single VM vs Multi-AZ active-standby with automated healthcheck failover.  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Non-Functional Requirements — Master Cheat Sheet
+> ### 1. Core Definition
+> Non-Functional Requirements (NFRs) specify **how well** a system performs its features across Scale, Latency, Availability, Consistency, Durability, and Cost/Compliance.
+>
+> ### 2. Turn Adjectives into Numbers
+> - **"Fast"** → `p99 read latency < 50 ms at 20,000 RPS peak`
+> - **"Reliable"** → `99.99% availability (< 4.38 min downtime/month)`
+> - **"Durable"** → `RPO = 0` for payments; `11 nines` for object storage
+>
+> ### 3. Availability Nines & Fan-Out Math
+> - **99.9% (Three Nines):** `~43.8 min/mo` — Multi-AZ stateless fleet + managed backups
+> - **99.99% (Four Nines):** `~4.38 min/mo` — Active-active Multi-AZ + automated failover
+> - **99.999% (Five Nines):** `~26.3 sec/mo` — Multi-region active-active (~5–10× cost)
+> - **Fan-Out Tail Law:** $P(\text{Slow}) = 1 - (0.99)^N$ ($\approx 26\%$ at $N = 30$)
+>
+> ### 4. NFR Scoping Checklist
+> - [ ] Pin down peak read/write QPS and 3-year storage growth before drawing caches or shards
+> - [ ] Specify $p_{95}$ and $p_{99}$ latency budgets—never rely on arithmetic mean
+> - [ ] Match availability nines to real downtime dollar cost (avoid over-engineering 99.999%)
+> - [ ] Partition strong vs. eventual consistency per subdomain (payments vs. counters)
 
 ---
 
@@ -559,7 +635,7 @@ To resolve this:
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-004.pdf](https://backendroadmap.com/notes/system-design/SD-A-004.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-004.pdf](/notes/system-design/SD-A-004.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

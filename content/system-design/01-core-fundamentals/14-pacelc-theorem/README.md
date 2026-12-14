@@ -1,15 +1,34 @@
 # Lesson 14: PACELC Theorem
 
-> **Prerequisites:** [Lesson 13: CAP Theorem](../13-cap-theorem/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend engineers and architects optimizing normal-operation **Latency vs. Consistency** trade-offs across replicated databases and multi-region deployments.  
-> **Free PDF Notes:** [Download SD-A-014.pdf](https://backendroadmap.com/notes/system-design/SD-A-014.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 14 of 19** · Prerequisites: [Lesson 13: CAP Theorem](../13-cap-theorem/README.md)
 
-> [!NOTE]
-> **In one line:** PACELC says: during a Partition choose Availability or Consistency; Else, when normal, choose Latency or Consistency. It describes the everyday trade-off that CAP leaves out.
+> [!sixty]
+> 1. **CAP is for rare partitions; PACELC is for everyday life.** Network partitions happen $<0.1\%$ of the time; **PACELC** adds the **Else (E)** branch for the other $99.9\%$ when the network is completely healthy.
+> 2. **Even without failures, consistency costs latency.** Synchronous replication (**EC**) pays network round-trip time on every write; asynchronous replication (**EL**) answers locally in ~1 ms at the cost of temporary staleness.
+> 3. **Know the four PACELC classes.** **PC/EC** (Spanner, CockroachDB) always chooses consistency; **PA/EL** (DynamoDB, Cassandra defaults) always chooses speed/availability; **PC/EL** (PostgreSQL with async replicas, MongoDB) is consistent on primary writes but fast/stale on replica reads.
+> 4. **PACELC is per-operation, not a single global checkbox.** Route checkout/ledger paths to **EC** (primary or `ConsistentRead=true`) and browse/comment paths to **EL** (async replicas or cache).
+> 5. **Watch the `remote_apply` trap in PostgreSQL.** `synchronous_commit = on` only guarantees WAL disk flush on standby, not heap visibility—immediate standby reads still need `remote_apply`.
 
 > [!TIP]
-> **The Golden Rule of PACELC:** Network partitions are rare, brief incidents—CAP governs less than $0.1\%$ of your cluster's lifetime. **PACELC** (Daniel Abadi, 2010) captures the $99.9\%$ everyday reality: **if Partitioned (P), trade Availability (A) vs. Consistency (C); Else (E), when the network is completely healthy, you still must trade Latency (L) vs. Consistency (C)** because coordinating replicas across network links always costs round-trip time.
+> **Free PDF Notes:** [Download SD-A-014.pdf](/notes/system-design/SD-A-014.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+> [!NOTE]
+ of PACELC:** Network partitions are rare, brief incidents—CAP governs less than $0.1\%$ of your cluster's lifetime. **PACELC** (Daniel Abadi, 2010) captures the $99.9\%$ everyday reality: **if Partitioned (P), trade Availability (A) vs. Consistency (C); Else (E), when the network is completely healthy, you still must trade Latency (L) vs. Consistency (C)** because coordinating replicas across network links always costs round-trip time.
+
+## Roadmap
+
+Every distributed database forces a latency-vs-consistency decision on every healthy request, not just during outages.
+
+After this lecture you will be able to:
+- Read the PACELC `if / else` decision tree and explain why CAP only covers the `P` branch.
+- Classify real-world databases (`Spanner`, `DynamoDB`, `Cassandra`, `PostgreSQL`, `MongoDB`) into `PC/EC`, `PA/EL`, and `PC/EL`.
+- Quantify cross-region speed-of-light RTT penalties when enabling blanket `EC` synchronous commits.
+- Design an operation-scoped router that splits `EL` browse traffic from `EC` checkout/ledger traffic.
+- Distinguish PostgreSQL's `synchronous_commit = on` (disk flush) from `remote_apply` (heap visibility).
+
+> [!key]
+> PACELC states: if Partitioned (`P`), choose Availability (`A`) or Consistency (`C`); Else (`E`), during normal operation, choose Latency (`L`) or Consistency (`C`). Design the `E` branch per operation so critical writes pay coordination RTT while read-heavy paths stay fast.
 
 ---
 
@@ -30,6 +49,12 @@ Read PACELC directly as an `if / else` sentence: **If Partition**, choose **A** 
 *Figure 2. Synchronous replication pays latency for agreement; asynchronous pays staleness for speed.*
 
 ### Operation-Scoped "Else" Routing Architecture
+
+> [!model]
+> Think of the `E` branch like **express checkout vs. regular mail**: financial ledgers pay the extra round-trip for a signed receipt (`EC`), while product catalogs and view counts take local speed (`EL`) and reconcile asynchronously.
+
+> [!pitfall]
+> **Turning on `EC` globally "just to be safe."** Enabling `ConsistentRead=true`, `QUORUM`, or cross-region `synchronous_commit = remote_apply` on every read and write doubles cost and adds `100 ms+` RTT to endpoints where 200 ms of staleness is harmless.
 
 ```mermaid
 flowchart TD
@@ -241,11 +266,9 @@ export class PacelcRouter {
 from enum import Enum
 from typing import Any
 
-
 class ElseChoice(Enum):
     EL_LOW_LATENCY = "EL"
     EC_STRONG_CONSISTENCY = "EC"
-
 
 class OperationScopedRepository:
     def __init__(self, primary_conn: Any, replica_conn: Any, staleness_budget_sec: float = 2.0) -> None:
@@ -395,64 +418,64 @@ Only reads preceding **state-mutating financial or inventory decisions** (e.g., 
 
 ---
 
-## Interview Practice Questions
+## Interview questions
 
-Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
+> [!interview]
+> **What does PACELC add to the CAP theorem?**  
+> CAP only describes behavior during a network partition (`P`), which is less than 0.1% of a cluster's lifetime. PACELC adds the **Else (`E`)** branch: even when the network is completely healthy, replicated systems still trade **Latency (`EL`)** against **Consistency (`EC`)** because synchronizing replicas costs network round-trip time.
+
+> [!interview]
+> **How do you classify DynamoDB and Google Spanner under PACELC, and why?**  
+> **DynamoDB is PA/EL by default** (available under partition, fast eventually consistent reads) with per-query `ConsistentRead=true` to opt into **EC** at 2× RCU cost. **Google Spanner is PC/EC**: it uses Paxos quorums and TrueTime commit-wait to guarantee external consistency continuously, refusing partitioned minorities (`PC`) and paying sync latency on every healthy write (`EC`).
+
+> [!interview]
+> **Your app replicates India → Europe and users in Europe see stale data after edits. What are your options?**  
+> Three levers: (1) make critical writes synchronous (`EC`, paying ~100 ms RTT), (2) keep `EL` async replication globally while routing the editing user's own reads to the primary or tracking WAL LSNs (**read-your-writes**), or (3) accept bounded staleness where brief lag is harmless.
+
+> [!interview]
+> **Can one database be `EL` for one query and `EC` for another?**  
+> Yes. Modern systems tune PACELC per operation—e.g., Cassandra `ONE` vs `QUORUM`, DynamoDB `ConsistentRead`, or PostgreSQL routing browse queries to async replicas (`EL`) and checkout queries to the primary (`EC`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question PACELC Theorem Quiz](/practice/quizzes/pacelc-theorem-latency-vs-consistency/).
 
 <details>
-<summary><strong>1. What does PACELC add to CAP? (Basic)</strong></summary>
+<summary><strong>1. Which part of a cluster's lifetime does the "E" in PACELC govern?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-The **Else** case: even when the network has zero partitions (99%+ of operating time), distributed replicas still force a direct trade-off between **low Latency (EL)** and **strong Consistency (EC)** because keeping replicas synchronized costs network round-trip waits.
+Normal, healthy operation (99.9%+ of the time) when there is no network partition—forcing a trade-off between **Latency (L)** and **Consistency (C)**.
 </details>
 
 <details>
-<summary><strong>2. Classify DynamoDB under PACELC. (Basic)</strong></summary>
+<summary><strong>2. Why is PostgreSQL with async read replicas classified as PC/EL?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-**PA / EL by default** (prioritizes partition availability and low-latency eventually consistent reads), while supporting optional per-query **`ConsistentRead=true`** reads that trade extra latency and $2\times$ RCU cost for strong consistency (**EC**).
+Under a partition, a single primary rejects writes on the isolated side (**PC**). During normal operation, reads routed to async replicas return fast from local state with possible replication lag (**EL**).
 </details>
 
 <details>
-<summary><strong>3. Why is Google Spanner PC/EC? (Basic)</strong></summary>
+<summary><strong>3. Which e-commerce reads should use EC instead of EL?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Spanner enforces strict external consistency continuously across zones/regions using Paxos quorums and TrueTime atomic/GPS clock bounds—accepting refusal if quorum partitions (**PC**) and paying commit wait + cross-replica synchronization latency on every healthy write (**EC**).
+Inventory reservation at checkout, payment authorization status, gift card redemption, and order confirmation—whereas product descriptions, search results, and star ratings can safely use **EL**.
 </details>
 
 <details>
-<summary><strong>4. Your app replicates India → Europe. Users in Europe see old data after edits. Options? (Scenario)</strong></summary>
+<summary><strong>4. Why does cross-region synchronous replication add ~100 ms+ to every COMMIT?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Three concrete levers: **(1)** Switch critical cross-region writes to synchronous (`EC`, paying `~100 ms` RTT), **(2)** preserve **`EL`** global replication while routing *just the editing user's* reads back to the primary region for a short window or tracking LSNs (**read-your-writes**), or **(3)** explicitly accept bounded staleness where stale reads cause zero harm.
+Speed-of-light propagation delay over fiber across continents (e.g., India ↔ Europe) requires at least one full network round-trip to confirm replica receipt before the primary can acknowledge the write.
 </details>
 
 <details>
-<summary><strong>5. Which reads in an e-commerce site would you make strongly consistent? (Scenario)</strong></summary>
+<summary><strong>5. Is a single-node PostgreSQL instance PA, PC, EL, or EC?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-**EC (Primary / Sync Quorum):** inventory count at checkout reservation, payment authorization status, gift card redemption, and order state confirmation. **EL (Fast Replicas / Cache):** product descriptions, search results, customer reviews, and star ratings.
+None directly—PACELC characterizes **replicated** systems where multiple copies must coordinate. A standalone node has 0 replica coordination delay; attaching async read replicas introduces **EL** on replica reads.
 </details>
 
 <details>
-<summary><strong>6. When would you pay for synchronous cross-region replication? (Scenario)</strong></summary>
+<summary><strong>6. Does PostgreSQL `synchronous_commit = on` guarantee that an immediate read on the standby sees the committed row?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-When zero RPO (zero lost commits even across whole-region failure) or global linearizable uniqueness is mandatory—such as core banking settlement ledgers, global identity revocation, or critical regulatory audit logs—and business requirements accept `~100 ms` higher write latency.
-</details>
-
-<details>
-<summary><strong>7. Is a single-node PostgreSQL PA, PC, EL, or EC? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-Neither directly—PACELC characterizes **replicated** systems where multiple copies must coordinate. A single standalone server is trivially consistent with itself (`0` replica coordination delay); the moment you attach async read replicas, replica reads become **`EL`** while the primary remains authoritative.
-</details>
-
-<details>
-<summary><strong>8. Can one system be EL for one query and EC for another? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-Yes—almost all modern distributed databases tune per request (DynamoDB `ConsistentRead`, Cassandra `ONE` vs `QUORUM`, PostgreSQL routing browse queries to async replicas vs checkout queries to primary). Always design PACELC choices **per operation**, never as a single global checkbox.
+No. `on` only waits for the standby to flush WAL to disk; the standby may not have replayed it into heap pages yet. You need `remote_apply` for immediate standby visibility.
 </details>
 
 ---
@@ -469,33 +492,25 @@ Yes—almost all modern distributed databases tune per request (DynamoDB `Consis
 
 ## One-Page PACELC Theorem Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                       PACELC THEOREM MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THE IF / ELSE RULE:                                                                                  |
-|    If Partition (P) -> choose Availability (A) or Consistency (C);                                      |
-|    Else (E)         -> choose Latency (L) or Consistency (C).                                           |
-|    -> CAP describes 0.1% of life (failure); PACELC describes 99.9% of life (normal operation)!          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CLASSIFYING REAL-WORLD DATABASES:                                                                    |
-|    - PC/EC (Consistent always): Google Spanner, CockroachDB, HBase                                      |
-|      -> Replicates synchronously before acking; pays cross-region RTT even during normal times.         |
-|    - PA/EL (Low latency always): Cassandra (default), DynamoDB (eventual), Couchbase                    |
-|      -> Writes locally, replicates asynchronously; fast everyday reads, reconciles partitions later.    |
-|    - PC/EL (Consistent on write, fast on read): MongoDB (primary-secondary), PostgreSQL with replicas  |
-|      -> Rejects writes on partitioned minority (PC), but allows reading from laggy async replicas (EL).|
-|    - PA/EC (Rare): Available during partition, but pays high sync latency when healthy.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. WHY CONSISTENCY COSTS LATENCY UNDER NORMAL TIMES:                                                    |
-|    Strong consistency requires waiting for round-trips to replicas (Quorum W + R > N).                  |
-|    A cross-region round trip (e.g., India <-> Europe) adds 100-150ms of speed-of-light delay per write! |
-+---------------------------------------------------------------------------------------------------------+
-| 4. PER-QUERY TUNING:                                                                                    |
-|    PACELC is not a fixed database box! With DynamoDB/Cassandra, you can choose strong consistency (EC)  |
-|    for payment settlement, and eventual consistency (EL) for user comments within the same application! |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] PACELC Theorem — Master Cheat Sheet
+> ### 1. The If / Else Rule
+> - **If Partition (`P`):** choose **Availability (`A`)** or **Consistency (`C`)** (CAP — $<0.1\%$ of cluster life).
+> - **Else (`E`):** during normal healthy operation ($99.9\%$ of life), choose **Latency (`L`)** or **Consistency (`C`)**.
+>
+> ### 2. Classifying Real-World Databases
+> - **PC/EC (Always Consistent):** Google Spanner, CockroachDB, HBase — synchronous quorum commits; pays cross-region RTT even when healthy.
+> - **PA/EL (Always Fast):** Cassandra (default), DynamoDB (eventual), Couchbase — local writes, async replication, reconciles partitions later.
+> - **PC/EL (Consistent Write, Fast Read):** PostgreSQL with async replicas, MongoDB — rejects partitioned minority writes (`PC`), reads from laggy async replicas (`EL`).
+> - **PA/EC (Rare):** Available during partitions, but pays sync latency when healthy.
+>
+> ### 3. Why Consistency Costs Latency
+> - Synchronous replication and quorums ($W + R > N$) require network round-trips.
+> - Cross-region RTT (e.g., India ↔ Europe) adds **100–150 ms** per `COMMIT` due to the speed of light.
+>
+> ### 4. Per-Operation Tuning Checklist
+> - [ ] Classify read and write paths separately (`EC` for checkout/ledger, `EL` for browse/comments)
+> - [ ] Keep `EL` globally and use **read-your-writes** (LSN/primary pin) for author UX
+> - [ ] Use PostgreSQL `remote_apply` (not just `synchronous_commit = on`) when reading immediately from a sync standby
 
 ---
 
@@ -509,7 +524,7 @@ Yes—almost all modern distributed databases tune per request (DynamoDB `Consis
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-014.pdf](https://backendroadmap.com/notes/system-design/SD-A-014.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-014.pdf](/notes/system-design/SD-A-014.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

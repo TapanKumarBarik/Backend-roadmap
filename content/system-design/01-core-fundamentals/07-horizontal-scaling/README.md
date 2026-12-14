@@ -1,15 +1,31 @@
 # Lesson 07: Horizontal Scaling
 
-> **Prerequisites:** [Lesson 06: Vertical Scaling](../06-vertical-scaling/README.md).  
-> **Estimated Reading Time:** 26 minutes  
-> **Target Audience:** Backend engineers and cloud architects building elastic, stateless application clusters and horizontally partitioned data topologies.  
-> **Free PDF Notes:** [Download SD-A-007.pdf](https://backendroadmap.com/notes/system-design/SD-A-007.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 7 of 19** · Prerequisites: [Lesson 06: Vertical Scaling](../06-vertical-scaling/README.md)
 
-> [!NOTE]
-> **In one line:** Horizontal scaling (scaling out) runs many copies behind a load balancer; it only works if services are stateless, and it moves the bottleneck to data.
+> [!sixty]
+> 1. **Stateless compute scales out linearly; stateful data does not.** Running $N$ identical app pods behind a load balancer works seamlessly only when zero sessions, carts, or uploads live in local RAM or disk.
+> 2. **Never patch stateful bugs with Sticky Sessions.** Cookie affinity masks 401 errors until HPA scales down pods (wiping active carts in RAM) or NAT-gateway clients pin 98% CPU onto one pod.
+> 3. **Externalize state and budget DB connections.** Move sessions to Redis, files to S3, and multiplex app pods through PgBouncer so $60\text{ pods} \times 20\text{ conns} = 1,200$ doesn't crash PostgreSQL.
+> 4. **Read Replicas scale reads, not writes.** Every `INSERT`/`UPDATE` still executes on the single Primary and replays onto every replica; **only Sharding scales writes horizontally**.
+> 5. **Autoscale workers on Queue Depth, not CPU.** I/O-bound consumers spend 95% of their time waiting on network sockets at 12% CPU—use KEDA queue depth or oldest-message lag.
 
 > [!TIP]
-> **The Golden Rule of Horizontal Scaling:** Application servers scale horizontally almost effortlessly **only when they are completely stateless**—holding zero user sessions, uploaded files, or local memory locks. Never mask stateful bugs using sticky load balancer sessions; extract state cleanly into Redis, Object Storage, or signed JWTs, and remember that read replicas scale reads horizontally while **only sharding scales writes**.
+> **Free PDF Notes:** [Download SD-A-007.pdf](/notes/system-design/SD-A-007.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+Horizontal scaling gives you near-infinite elasticity for compute—while shifting the real engineering challenge to connection pooling, replication lag, and write partitioning.
+
+After this lecture you will be able to:
+- Enforce the Stateless Compute Contract by moving sessions to Redis/JWTs and uploads to S3.
+- Explain why Load Balancer Sticky Sessions fail under pod scale-in and uneven NAT-gateway load.
+- Prevent connection-pool exhaustion during HPA scale-out using PgBouncer and `pods × pool_size` budgets.
+- Distinguish Read Replicas (scale reads only) from Horizontal Sharding (scales writes at the cost of cross-shard joins).
+- Choose CPU/concurrency autoscaling for HTTP APIs vs. Queue-Depth/lag autoscaling for I/O-bound workers.
+
+> [!key]
+> **The Golden Rule of Horizontal Scaling:** Application servers scale out linearly only when completely stateless (externalize state to Redis, S3, or signed JWTs; never mask stateful bugs with sticky sessions), while read replicas scale reads and **only sharding scales writes**.
 
 ---
 
@@ -24,6 +40,12 @@ When compute instances hold zero local session state, any incoming request can r
 *Figure 1. A horizontally scaled service: identical, stateless copies behind a load balancer, with state in shared stores.*
 
 ### Why Compute Scales Easily While Databases Require Partitioning
+
+> [!model]
+> Think of horizontal scaling as **opening more identical checkout lanes**: stateless cashiers share nothing and scale linearly, whereas if all cashiers must write into one physical paper ledger (a single Primary DB), adding lanes only creates a line at the ledger until you split the ledger by customer last name (Sharding).
+
+> [!pitfall]
+> **Enabling Sticky Sessions or autoscaling I/O workers on CPU.** Sticky sessions wipe user carts whenever HPA scales down pods, and CPU-based HPA never scales webhook workers sitting at 12% CPU while 500,000 jobs pile up in Redis.
 
 ![Stateless web servers share nothing. Databases share everything.](images/figure-2.svg)
 
@@ -380,6 +402,64 @@ Even if you aggressively terminate **Replica Alpha** (`Ctrl+C`), Replica Beta co
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why are Load Balancer Sticky Sessions an anti-pattern for horizontal scaling?**  
+> Sticky sessions couple users to individual pod RAM. When a pod crashes or HPA scales down during off-peak hours, pinned users lose their sessions/carts immediately; meanwhile, corporate NAT gateways or power users create hot spots that pin one pod at 98% CPU while others idle. Externalize state to Redis or signed JWTs instead.
+
+> [!interview]
+> **You scale your stateless API from 5 pods to 60 pods (each with `pool_size = 20`) and the database immediately crashes. Why, and how do you fix it?**  
+> $60 \times 20 = 1,200$ concurrent TCP connections overwhelm PostgreSQL's `max_connections` (typically 300–500) and backend process memory. Place **PgBouncer** in transaction pooling mode in front of PostgreSQL, shrink per-pod `pool_size` (e.g., 5), and verify `max_pods × pool_size < max_connections`.
+
+> [!interview]
+> **An IoT system handles 120,000 writes/sec. Will adding 10 PostgreSQL Read Replicas solve the write bottleneck?**  
+> No. In leader-follower replication, every write still executes on the single Primary first and replays onto all 10 replicas—all 11 nodes still process 120,000 writes/sec. To scale **writes**, you must shard by `sensor_id` or `tenant_id` (or use a write-partitioned engine like Cassandra, DynamoDB, or CockroachDB).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Horizontal Scaling & Sharding Quiz](/practice/quizzes/horizontal-scaling-and-sharding/).
+
+<details>
+<summary><strong>1. Where should session state and uploaded files live in a horizontally scaled web fleet?</strong></summary>
+
+Sessions belong in a shared external store like **Redis** (or stateless signed **JWTs**), and uploaded files belong in **Object Storage (S3/GCS)**—never in local container RAM or disk.
+</details>
+
+<details>
+<summary><strong>2. In the SEV-1 post-mortem, what happened when Kubernetes HPA scaled down 6 pods while Sticky Sessions were enabled?</strong></summary>
+
+All active shopping carts stored in those 6 pods' local `MemoryStore` RAM were wiped instantly, logging out 50% of browsing customers.
+</details>
+
+<details>
+<summary><strong>3. What metric should autoscale I/O-bound background workers (e.g., webhook dispatchers), and why does CPU fail?</strong></summary>
+
+Autoscale on **Queue Backlog Depth** or **Oldest Message Age (lag seconds)** via KEDA/Prometheus. I/O-bound workers spend ~95% of their time blocked on network sockets, so CPU stays near 12% even when 500,000 jobs are backed up.
+</details>
+
+<details>
+<summary><strong>4. If 60 pods each open a pool of 20 connections against PostgreSQL (`max_connections = 500`), what happens?</strong></summary>
+
+`1,200` connection attempts exceed the `500` limit, crashing the DB with connection exhaustion—fixed by inserting **PgBouncer** and capping per-pod pools.
+</details>
+
+<details>
+<summary><strong>5. What trade-offs does Horizontal Sharding introduce that Read Replicas do not?</strong></summary>
+
+Sharding scales **writes**, but forbids cross-shard SQL joins, complicates distributed transactions (2PC/Sagas), and requires shard-key rebalancing to avoid hotspots.
+</details>
+
+<details>
+<summary><strong>6. In the CLI verification workflow, why can Replica Beta (port 8002) serve `alice_99`'s cart immediately after she logged in on Replica Alpha (port 8001)?</strong></summary>
+
+Because Replica Alpha persisted the session JSON in centralized **Redis**, so Replica Beta reads the exact same external state via `X-Session-Id` even if Replica Alpha is terminated.
+</details>
+
+---
+
 ## Operational Validation Checkpoints (Scenario Quizzes)
 
 <details>
@@ -418,29 +498,25 @@ To scale **writes horizontally**, you must partition writes across multiple inde
 
 ## One-Page Horizontal Scaling Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                  HORIZONTAL SCALING MASTER CHEAT SHEET                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE DEFINITION:                                                                                     |
-|    Scaling Out (Horizontal): Adding MORE standard instances behind a load balancer rather than a bigger VM|
-|    -> Key Advantage: Elasticity (auto-scale up for peak traffic, down at night to save costs).          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE GOLDEN PREREQUISITE: BE STATELESS!                                                               |
-|    If server process memory stores user login sessions, shopping carts, or local uploaded files:        |
-|    -> Requests hitting a different server get logged out!                                               |
-|    -> Fix: Move session storage to distributed Redis or signed JWTs; upload files directly to S3.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. WHY DATABASES ARE HARD TO SCALE OUT:                                                                 |
-|    Stateless apps share nothing. Databases store state, meaning they must coordinate:                   |
-|    - Read Replicas: Easy for read scaling (100:1 read-heavy apps), but writes still hit single primary!  |
-|    - Sharding: Splits writes across databases by shard key, but breaks cross-shard joins and ACID txns. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. AUTOSCALING METRICS THAT MATTER:                                                                     |
-|    - HTTP API Fleet:       Autoscale on CPU utilization (target 65%) or Request Rate / Concurrency.      |
-|    - Background Workers:   Autoscale on Queue Backlog Depth or Message Age (NOT CPU! Workers wait on IO)|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Horizontal Scaling — Master Cheat Sheet
+> ### 1. Core Definition
+> **Scaling Out (Horizontal):** Adding more commodity instances behind a load balancer for elasticity (scale up for peak, scale down at night) and fault tolerance.
+>
+> ### 2. The Stateless Prerequisite
+> - **Never store in pod RAM/disk:** Login sessions, shopping carts, uploaded files, or local locks.
+> - **Externalize to:** Shared Redis (`sess:<id>`), signed JWTs, and S3/GCS object storage.
+> - **Avoid Sticky Sessions:** Affinity masks bugs, causes uneven NAT-gateway hotspots, and loses state on pod scale-in.
+>
+> ### 3. Scaling Compute vs. Data
+> - **HTTP APIs:** Autoscale on CPU (~65%) or concurrency; funnel DB traffic through **PgBouncer**.
+> - **Background Workers:** Autoscale on **Queue Depth / Message Age** (not CPU!).
+> - **Read Replicas:** Scale reads (accepting replication lag); **0% write scaling**.
+> - **Sharding:** Scales writes by shard key; trades away cross-shard joins and single-node ACID.
+>
+> ### 4. Horizontal Scaling Checklist
+> - [ ] Verify any pod can be killed mid-deploy without logging out users
+> - [ ] Cap `max_pods × pool_size` behind PgBouncer below PostgreSQL `max_connections`
+> - [ ] Use Queue Depth (KEDA) for I/O-bound workers and Sharding only when write IOPS/dataset demand it
 
 ---
 
@@ -454,7 +530,7 @@ To scale **writes horizontally**, you must partition writes across multiple inde
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-007.pdf](https://backendroadmap.com/notes/system-design/SD-A-007.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-007.pdf](/notes/system-design/SD-A-007.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

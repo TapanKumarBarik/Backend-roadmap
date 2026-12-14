@@ -1,15 +1,30 @@
 # Lesson 03: Functional Requirements
 
-> **Prerequisites:** [Lesson 02: Client-Server and Multi-Tier Architecture](../02-client-server-and-multi-tier-architecture/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Software engineers and architects transforming vague product prompts into bounded, testable system specifications.  
-> **Free PDF Notes:** [Download SD-A-003.pdf](https://backendroadmap.com/notes/system-design/SD-A-003.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 3 of 19** · Prerequisites: [Lesson 02: Client-Server and Multi-Tier Architecture](../02-client-server-and-multi-tier-architecture/README.md)
 
-> [!NOTE]
-> **In one line:** Functional requirements are the features, written as user actions; pick the 3–5 that matter in the first five minutes and leave the rest out of scope.
+> [!sixty]
+> 1. **Functional requirements define WHAT, never HOW FAST.** Write them as concrete user actions (`POST /links` creates a short link), not qualitative adjectives ("fast" or "secure").
+> 2. **Scope 3–5 P0 use cases in the first five minutes.** Park secondary features (billing, analytics dashboards, moderation) out loud so you can go deep on the critical path.
+> 3. **Every accepted requirement reshapes your architecture.** Allowing custom aliases requires a uniqueness constraint; supporting edits requires mutable storage; full-text search demands an inverted index.
+> 4. **Keep non-critical features off the critical write/read path.** Synchronous `INSERT INTO click_analytics` inside `GET /{code}` turns a cached read into a database write storm.
+> 5. **Decouple parked features via async hooks.** Emitting a non-blocking event to Kafka lets analytics or notifications plug in later without degrading P0 latency.
 
 > [!TIP]
-> **The Golden Rule of Functional Scoping:** Functional requirements define **what** the system does as explicit user actions, never how fast or scalable it runs. Always bound a system design interview to **3–5 core P0 use cases** before drawing a single architectural box—explicitly park secondary features out loud so you can build deep technical rigor on the critical path instead of sketching a shallow diagram of 15 features.
+> **Free PDF Notes:** [Download SD-A-003.pdf](/notes/system-design/SD-A-003.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+In a 45-minute system design round, unscoped requirements are the fastest way to run out of time on shallow diagrams.
+
+After this lecture you will be able to:
+- Separate Functional Requirements (user actions) from Non-Functional Requirements (scale, latency, availability).
+- Triage an open-ended prompt ("Design YouTube") into 3–5 P0 requirements and explicitly parked features.
+- Trace how a single functional requirement drives API status codes (`409 Conflict`, `410 Gone`), storage indexes, and infrastructure.
+- Protect critical-path endpoints by moving secondary features (like click analytics) to asynchronous queues.
+
+> [!key]
+> **The Golden Rule of Functional Scoping:** Functional requirements define **what** the system does as explicit user actions; bound every design to **3–5 core P0 use cases** upfront and park secondary features explicitly so you can build deep rigor on the critical path.
 
 ---
 
@@ -26,6 +41,12 @@ In a 45-minute architecture interview, scope creep is fatal. Without deliberate 
 ### Direct Mapping: From User Action to Concrete Infrastructure
 
 Every functional requirement you accept translates directly into API routes, database constraints, and dedicated infrastructure components.
+
+> [!model]
+> Think of P0 scoping as **pack weight for a climb**: every feature you put in scope adds API contracts, storage constraints, and failure modes you must carry for the rest of the 45-minute interview.
+
+> [!pitfall]
+> **Putting secondary features synchronously on the P0 hot path.** Logging analytics or sending emails inline inside a `GET /{code}` redirect or `POST /checkout` turns a fast cache hit into a saturated database write bottleneck.
 
 ![Each functional requirement becomes a concrete piece of the design.](images/figure-2.svg)
 
@@ -478,6 +499,64 @@ content-type: application/json
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **An interviewer says "Design YouTube." What do you ask in the first 3 minutes?**  
+> Clarify and scope down to 3–5 P0 actions: *"Should we focus on chunked VOD upload, transcoding, and adaptive bitrate playback, and treat Live Streaming, Comments, Recommendations, and Ad-Bidding as out of scope?"* Getting explicit sign-off lets you go deep on the critical path.
+
+> [!interview]
+> **How does adding a single functional requirement like "custom short URL aliases" change the architecture?**  
+> Purely random or counter-based Base62 generation is no longer sufficient. You now need a uniqueness check and atomic constraint (`409 Conflict` on collision) plus reserved-keyword validation (`400 Bad Request`).
+
+> [!interview]
+> **After you finish your URL shortener design, the interviewer asks to add real-time click analytics. How do you add it without hurting redirect latency?**  
+> Emit a non-blocking, fire-and-forget click event to an async queue (Kafka/Kinesis) from the redirect handler. Stream workers aggregate counts in 10-second windows into ClickHouse or PostgreSQL; if the queue overflows, drop telemetry rather than stalling `302` redirects.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Functional Requirements & Scoping Quiz](/practice/quizzes/functional-requirements-scoping/).
+
+<details>
+<summary><strong>1. Which statement is a Functional Requirement rather than a Non-Functional Requirement?</strong></summary>
+
+"A user can create a short link with an optional custom alias and expiration timestamp." (Latency, uptime, and throughput targets are Non-Functional Requirements.)
+</details>
+
+<details>
+<summary><strong>2. How many P0 core user actions should you typically scope for a 45-minute system design interview?</strong></summary>
+
+**3 to 5** core user actions, while explicitly parking secondary features out of scope.
+</details>
+
+<details>
+<summary><strong>3. What HTTP status code cleanly distinguishes an expired link (FR-3) from a never-created link?</strong></summary>
+
+`410 Gone` for an expired link, versus `404 Not Found` for an unknown code.
+</details>
+
+<details>
+<summary><strong>4. Why did placing `INSERT INTO click_analytics` inside `GET /{code}` cause a 14-second outage at 15,000 clicks/sec?</strong></summary>
+
+It bypassed Redis read caching and forced 15,000 synchronous row writes/sec + B-Tree index updates onto the single PostgreSQL primary, exhausting IOPS and blocking redirect worker threads.
+</details>
+
+<details>
+<summary><strong>5. If a prompt requires "full-text search over message history," what infrastructure does that functional requirement demand?</strong></summary>
+
+An inverted search index (such as Elasticsearch/OpenSearch) rather than relying solely on a relational B-Tree primary store.
+</details>
+
+<details>
+<summary><strong>6. What HTTP status code should `POST /links` return when a requested `custom_alias` already exists?</strong></summary>
+
+`409 Conflict` (and `400 Bad Request` when the alias is a reserved keyword like `admin` or `health`).
+</details>
+
+---
+
 ## Operational Validation Checkpoints (Scenario Quizzes)
 
 <details>
@@ -519,31 +598,25 @@ Neither statement describes a specific user action; both are vague **Non-Functio
 
 ## One-Page Functional Requirements Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                               FUNCTIONAL REQUIREMENTS MASTER CHEAT SHEET                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE DEFINITION:                                                                                     |
-|    Functional requirements define WHAT the system does from the user's perspective (actions and inputs).|
-|    -> Example: "A user pastes a long URL and receives a 7-character short link."                        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SCOPING IN THE FIRST 5 MINUTES:                                                                      |
-|    - Never try to design every feature of a product in a 45-minute interview!                           |
-|    - Agree on exactly 3 to 5 core user actions (In Scope). Explicitly state what is OUT OF SCOPE.       |
-|    - Example (Chat App):                                                                                |
-|      * In Scope: 1-on-1 direct messaging, online status indicators, persistent message history.         |
-|      * Out of Scope: Group channels with 10k users, voice/video calls, end-to-end encrypted media.      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. REQUIREMENTS SHAPE ARCHITECTURE:                                                                     |
-|    - "User can edit a sent message" -> Requires mutable storage or event tombstoning.                   |
-|    - "Custom alias for short URL"   -> Precludes purely random base62 tokens; requires uniqueness check.|
-|    - "Search message history"       -> Demands an inverted search index (Elasticsearch), not just B-Tree|
-+---------------------------------------------------------------------------------------------------------+
-| 4. FUNCTIONAL VS NON-FUNCTIONAL:                                                                        |
-|    - Functional:    "User uploads a profile avatar."                                                    |
-|    - Non-Functional:"Avatar upload finishes in under 200ms p99 and survives 11 nines of durability."   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Functional Requirements — Master Cheat Sheet
+> ### 1. Core Definition
+> Functional requirements define **what** the system does from the user's perspective (concrete actions, inputs, and API contracts)—never how fast or scalable it runs.
+>
+> ### 2. First 5 Minutes Scoping Rule
+> - **In Scope (3–5 P0 Actions):** Pick the core user journeys (e.g., for Chat: 1:1 messaging, presence, message history).
+> - **Out of Scope (Parked):** Explicitly defer secondary features (e.g., WebRTC video, full-text search, billing).
+>
+> ### 3. Requirements Drive Infrastructure
+> - **Edit sent messages:** Requires mutable storage or event tombstoning.
+> - **Custom URL alias:** Requires atomic uniqueness checks (`409 Conflict`) and reserved-word guards.
+> - **Search history:** Demands an inverted index (Elasticsearch), not just a B-Tree.
+> - **Click analytics:** Must be async/non-blocking (Kafka) so reads stay fast.
+>
+> ### 4. Scoping Checklist
+> - [ ] Write every FR as a concrete user action (`Actor + Verb + Object`)
+> - [ ] Confirm 3–5 P0 requirements with the interviewer before drawing boxes
+> - [ ] List parked features visibly on the side of the board
+> - [ ] Keep non-critical FRs (analytics, emails) off the synchronous critical path
 
 ---
 
@@ -557,7 +630,7 @@ Neither statement describes a specific user action; both are vague **Non-Functio
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-003.pdf](https://backendroadmap.com/notes/system-design/SD-A-003.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-003.pdf](/notes/system-design/SD-A-003.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

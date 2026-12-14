@@ -1,12 +1,33 @@
 # Lesson 16: Fault Tolerance
 
-> **Prerequisites:** [Lesson 15: Consistency Models](../15-consistency-models/README.md).  
-> **Estimated Reading Time:** 26 minutes  
-> **Target Audience:** Backend engineers, site reliability engineers (SREs), and distributed systems architects isolating blast radii, provisioning zone-failover headroom, and preventing partial faults from escalating into full outages.  
-> **Free PDF Notes:** [Download SD-A-016.pdf](https://backendroadmap.com/notes/system-design/SD-A-016.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 16 of 19** · Prerequisites: [Lesson 15: Consistency Models](../15-consistency-models/README.md)
+
+> [!sixty]
+> 1. **Faults are inevitable; failures are optional.** A **fault** is a broken component (dead disk, slow API, bad config); a **failure** is a user-visible outage. Fault tolerance stops faults from cascading into failures.
+> 2. **Know the three fault classes.** Hardware faults (disks, AZ power), software faults (leaks, retry storms, hanging calls), and human/operational faults (bad config pushes, accidental `DELETE`/`DROP`).
+> 3. **Size multi-AZ capacity for N−1 survival.** Across 3 AZs, each zone handles 33% normally—so if one drops, the surviving two must carry 50% each (`1.5×` headroom).
+> 4. **Isolate blast radii with cells, bulkheads, timeouts, and circuit breakers.** Never let one slow payment vendor exhaust a shared thread pool and freeze `/healthz`.
+> 5. **Roll out code and config progressively.** Ship config changes through CI validation and `1% → 10% → 100%` canaries with automated rollback, and verify resilience with bounded chaos tests.
 
 > [!TIP]
-> **The Golden Rule of Fault Tolerance:** Hardware crashes, slow downstream APIs, and bad config pushes are statistical certainties—not surprises. **Fault tolerance** ensures a single broken component (**a fault**) never cascades into a user-facing outage (**a failure**) by combining **redundant capacity across independent failure domains** (`1.5x` multi-AZ headroom), **strict isolation boundaries** (cells, dependency bulkheads, tight timeouts, circuit breakers), and **gradual canary rollouts** with automated rollback.
+> **Free PDF Notes:** [Download SD-A-016.pdf](/notes/system-design/SD-A-016.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+> [!NOTE]
+ of Fault Tolerance:** Hardware crashes, slow downstream APIs, and bad config pushes are statistical certainties—not surprises. **Fault tolerance** ensures a single broken component (**a fault**) never cascades into a user-facing outage (**a failure**) by combining **redundant capacity across independent failure domains** (`1.5x` multi-AZ headroom), **strict isolation boundaries** (cells, dependency bulkheads, tight timeouts, circuit breakers), and **gradual canary rollouts** with automated rollback.
+
+## Roadmap
+
+In distributed systems, components fail every day; your job is to keep individual faults from escalating into global outages.
+
+After this lecture you will be able to:
+- Distinguish a component **fault** from a system-wide **failure** across hardware, software, and human fault classes.
+- Calculate multi-AZ `N−1` capacity headroom so losing an Availability Zone does not trigger a secondary overload cascade.
+- Contain blast radii using **cell-based architectures**, **bulkhead thread/connection pools**, **bounded timeouts**, and **circuit breakers**.
+- Prevent fleet-wide config outages with CI schema validation and canary rollouts (`1% → 10% → 100%`).
+
+> [!key]
+> Fault tolerance prevents inevitable component faults from becoming user-facing failures by combining independent failure-domain redundancy (`1.5×` multi-AZ headroom), strict blast-radius isolation (cells, bulkheads, timeouts, circuit breakers), and progressive canary rollouts.
 
 ---
 
@@ -30,6 +51,12 @@ Spread stateless and stateful replicas across independent Availability Zones (AZ
 *Figure 2. Cells limit how many users one problem can reach.*
 
 ### Bulkheads, Timeouts, Circuit Breakers & Graceful Fallback Flow
+
+> [!model]
+> Think of **bulkheads** like watertight compartments in a ship's hull: if a slow payment API floods one compartment, the watertight door (bounded semaphore + circuit breaker) keeps the rest of the ship (`/search`, `/healthz`) floating.
+
+> [!pitfall]
+> **Assuming more replicas equals fault tolerance.** Fifty replicas sharing the same buggy release, global feature flag, single database, or shared thread pool fail together. Resilience requires **independent failure domains**, not just higher instance counts.
 
 ```mermaid
 flowchart TD
@@ -247,7 +274,6 @@ from typing import TypeVar
 
 T = TypeVar("T")
 
-
 class ProtectedExternalClient:
     def __init__(
         self,
@@ -421,64 +447,64 @@ By partitioning customers across **100 isolated Cells** (e.g., `100` tenants per
 
 ---
 
-## Interview Practice Questions
+## Interview questions
 
-Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
+> [!interview]
+> **What is the difference between a fault and a failure?**  
+> A **fault** is an individual component deviating from expected behavior (a dead disk, slow downstream API, crashed pod). A **failure** occurs when the entire user-facing service stops working correctly. Fault tolerance isolates and masks faults before they escalate into failures.
+
+> [!interview]
+> **You run in 3 Availability Zones at peak. How much capacity does each zone need?**  
+> Each zone needs capacity for **50% of peak traffic** (`~1.5×` its normal 33.3% share), so if one AZ fails at peak, the surviving two zones absorb the shifted load without saturating into a cascading failure.
+
+> [!interview]
+> **A slow payment provider makes your entire API time out. How do you fix it?**  
+> Enforce tight connect and read timeouts, isolate payment calls in a capped **bulkhead** pool separate from core routes, wrap calls in a **circuit breaker** that fails fast during brownouts, and degrade gracefully (e.g., enqueue orders into an async retry outbox with `202 Accepted`).
+
+> [!interview]
+> **Do more replicas always mean higher fault tolerance?**  
+> No—only against independent faults. If 50 replicas share the same buggy deploy, unvalidated global config push, or single-AZ dependency, all 50 fail simultaneously.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Fault Tolerance Quiz](/practice/quizzes/fault-tolerance-retries-and-failover/).
 
 <details>
-<summary><strong>1. What's the difference between a fault and a failure? (Basic)</strong></summary>
+<summary><strong>1. What are the three main classes of faults in distributed systems?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-A **fault** is an individual component deviating from expected behavior (a dead disk, slow downstream API, crashed container). A **failure** occurs when the entire user-facing service stops working correctly. Fault tolerance isolates and masks faults before they escalate into failures.
+1. **Hardware faults** (disks, RAM, AZ power/network), 2. **Software faults** (memory leaks, deadlocks, retry storms), and 3. **Human/operational faults** (bad config pushes, accidental `DELETE`/`DROP`).
 </details>
 
 <details>
-<summary><strong>2. How do you limit blast radius? (Basic)</strong></summary>
+<summary><strong>2. Why does sizing 3 AZs at 35% peak capacity each cause an outage when 1 AZ fails?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Combine **cell isolation** (partitioning customers/traffic into independent stacks), **dependency bulkheads** (separate bounded thread/connection pools per downstream), multi-zone dispersion, and **progressive canary deployments** (`1% -> 10% -> 100%`) wired to automatic rollback triggers.
+The remaining 2 AZs must carry 50% of peak traffic each—exceeding their 35% ceiling, saturating CPU/connections, and triggering a cascading failure.
 </details>
 
 <details>
-<summary><strong>3. What are the three kinds of faults? (Basic)</strong></summary>
+<summary><strong>3. How does a bulkhead prevent a slow third-party API from taking down `/healthz`?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-**(1) Hardware faults** (disk failures, bad RAM, switch/power/AZ cuts), **(2) Software faults** (memory leaks, unhandled exceptions, hanging dependencies, retry storms), and **(3) Human/operational faults** (broken configs, unvetted deploys, accidental `DELETE`/`DROP` commands—historically a leading cause of severe outages).
+It caps the slow dependency inside its own bounded worker/connection pool so exhausted threads never starve unrelated endpoints or health checks.
 </details>
 
 <details>
-<summary><strong>4. You run in 3 zones. How much capacity does each need? (Scenario)</strong></summary>
+<summary><strong>4. How do you prevent a bad configuration push from taking down 100% of servers at once?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Each zone needs capacity for roughly **50% of peak traffic** (`~1.5×` its normal $\frac{1}{3}$ load), so if one Availability Zone dies completely at peak traffic, the surviving two zones immediately absorb the shifted load without saturating into cascading failures.
+Validate config schemas in CI, roll out progressively across cells/canaries (`1% → 10% → 100%`) with bake time, and wire automated rollback to 5xx/latency SLOs.
 </details>
 
 <details>
-<summary><strong>5. A slow payment provider makes your whole API time out. Fix? (Scenario)</strong></summary>
+<summary><strong>5. What is cell-based architecture?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Enforce tight **connect & read timeouts**, wrap payment calls inside a capped **bulkhead pool** separate from core endpoints, protect with a **circuit breaker** that fails fast during sustained brownouts, and degrade gracefully (e.g., enqueue orders into an asynchronous retry outbox with `202 Accepted` status).
+Partitioning users/tenants into independent, isolated stacks ("cells") so a severe bug or overload in one cell affects only that small slice (e.g., ~5%) rather than 100% of customers.
 </details>
 
 <details>
-<summary><strong>6. A config push took down every server at once. How do you prevent it? (Scenario)</strong></summary>
+<summary><strong>6. Why run tightly bounded chaos experiments in production?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Treat configuration identically to production code: schema-validate in CI before merge, roll config updates gradually across **cells/canaries** (`1%` first with bake time), monitor panic/5xx SLOs continuously, and wire automated instant rollback before advancing waves.
-</details>
-
-<details>
-<summary><strong>7. Do more replicas always mean more fault tolerance? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-**No—only against independent faults.** If 50 replicas share the exact same buggy release, global feature flag, database single-point dependency, or regional power grid, all 50 fail simultaneously. Fault tolerance demands **isolation and failure-domain independence**, not merely higher instance counts.
-</details>
-
-<details>
-<summary><strong>8. Why run chaos experiments in production? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-Staging environments rarely match real production concurrency, noisy data skew, weird retry timing, or third-party edge behavior. Small, tightly bounded chaos experiments in production (always protected by explicit blast-radius caps and instant abort kill switches) verify resilience assumptions cleanly during daytime hours before real outages strike at 3 AM.
+Staging rarely reproduces production concurrency, data skew, and real retry timing. Controlled daytime chaos tests with blast-radius caps and kill switches verify resilience before a 3 AM outage.
 </details>
 
 ---
@@ -494,31 +520,26 @@ Staging environments rarely match real production concurrency, noisy data skew, 
 
 ## One-Page Fault Tolerance Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                    FAULT TOLERANCE MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. FAULT VS FAILURE:                                                                                    |
-|    - Fault:   An internal defect or component crash (a disk dies, bad packet, process crash).           |
-|    - Failure: A user-visible outage where the entire system stops serving valid traffic.                |
-|    -> Fault tolerance means preventing internal FAULTS from escalating into user-visible FAILURES!       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE THREE KINDS OF FAULTS:                                                                           |
-|    1. Hardware Faults: Disks die, memory corrupts, power drops (mitigated by Multi-AZ replication).     |
-|    2. Software Faults: Memory leaks, unhandled exceptions, deadlock bugs (mitigated by process isolation)|
-|    3. Human / Operational: Misconfiguration, typo deploys (mitigated by canary pipelines & GitOps).     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BLAST RADIUS CONTAINMENT:                                                                            |
-|    - Cell-based Architecture: Partition customers into independent "cells" so outages affect only ~5%.  |
-|    - Bulkheads: Separate worker pools so heavy reports cannot starve fast user checkout threads.        |
-|    - Canary Rollouts: Release updates to 1% traffic before rolling globally.                             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. MULTI-ZONE CAPACITY PLANNING:                                                                        |
-|    To survive losing 1 zone without degradation:                                                        |
-|    - Across 2 Zones: Each zone must run at <= 50% capacity (N-1 survival).                              |
-|    - Across 3 Zones: Each zone must run at <= 66% capacity (N-1 survival).                              |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Fault Tolerance — Master Cheat Sheet
+> ### 1. Fault vs. Failure
+> - **Fault:** Internal component defect or crash (dead disk, slow vendor, bad packet).
+> - **Failure:** User-visible outage where the system stops serving valid traffic.
+> - **Goal:** Isolate and mask faults before they cascade into failures.
+>
+> ### 2. Three Fault Classes & Mitigations
+> - **Hardware:** Multi-AZ replication + `N−1` capacity headroom.
+> - **Software:** Process isolation, bounded timeouts, bulkheads, circuit breakers.
+> - **Human / Operational:** CI schema validation, GitOps, progressive canary rollouts (`1% → 10% → 100%`).
+>
+> ### 3. Blast Radius Containment
+> - **Cells:** Partition users into independent stacks so an outage hits ~5%, not 100%.
+> - **Bulkheads:** Separate worker/connection pools per downstream dependency.
+> - **Multi-Zone Headroom:** In 3 AZs, provision each zone for **50% peak** (`1.5×` normal share) for `N−1` survival.
+>
+> ### 4. Resilience Verification Checklist
+> - [ ] Set explicit connect + read timeouts on every outbound RPC/HTTP client
+> - [ ] Isolate slow or external dependencies behind bulkheads and circuit breakers
+> - [ ] Test `N−1` zone failover and progressive canary rollback before peak traffic events
 
 ---
 
@@ -531,7 +552,7 @@ Staging environments rarely match real production concurrency, noisy data skew, 
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-016.pdf](https://backendroadmap.com/notes/system-design/SD-A-016.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-016.pdf](/notes/system-design/SD-A-016.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

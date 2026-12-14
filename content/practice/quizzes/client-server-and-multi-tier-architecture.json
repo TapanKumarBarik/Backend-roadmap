@@ -1,0 +1,213 @@
+{
+  "title": "Client-Server & Multi-Tier Architecture",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/01-core-fundamentals/02-client-server-and-multi-tier-architecture/README.md",
+  "description": "Presentation, Application, and Data tiers, connection pool exhaustion, PgBouncer multiplexing, and Backend-for-Frontend (BFF) fan-out.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three core layers in a standard Three-Tier web architecture?",
+      "options": [
+        { "id": "a", "text": "Presentation Tier, Application Tier, and Data Tier" },
+        { "id": "b", "text": "Browser Tier, DNS Tier, and CDN Tier" },
+        { "id": "c", "text": "Kernel Tier, Thread Tier, and Disk Tier" },
+        { "id": "d", "text": "Kafka Tier, Spark Tier, and Parquet Tier" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Three-Tier architecture separates user-facing presentation/ingress, stateless business logic (Application Tier), and persistent storage (Data Tier)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a Two-Tier architecture (client directly querying PostgreSQL) unsafe for public web or mobile apps?",
+      "options": [
+        { "id": "a", "text": "It exposes DB credentials in the client bundle, fails under thousands of untrusted sockets, and couples schema migrations to client updates" },
+        { "id": "b", "text": "PostgreSQL cannot execute SELECT queries over TCP/IP" },
+        { "id": "c", "text": "Two-Tier architectures require a Backend-for-Frontend (BFF)" },
+        { "id": "d", "text": "It forces every read to go through Redis first" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client binaries can be inspected for credentials, PostgreSQL cannot hold tens of thousands of direct internet TCP sockets, and hardcoded SQL blocks independent schema changes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a hardened Three-Tier VPC topology, which layer should have firewall access to the PostgreSQL Data Tier?",
+      "options": [
+        { "id": "a", "text": "Only the stateless Application Tier inside private subnets" },
+        { "id": "b", "text": "Any client browser over TLS 1.3" },
+        { "id": "c", "text": "The public CDN edge nodes directly" },
+        { "id": "d", "text": "Every mobile client with a read-only SQL user" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defense-in-depth keeps the Data Tier in private subnets with no public IP, reachable only from the Application Tier."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your PostgreSQL primary is at 95% CPU due to an unindexed query, and Kubernetes HPA scales your FastAPI pods from 12 to 45 (each with a 20-connection pool) against max_connections = 500. What happens?",
+      "options": [
+        { "id": "a", "text": "900 connection attempts hit PostgreSQL, triggering FATAL: sorry, too many clients already and a total outage" },
+        { "id": "b", "text": "Latency drops by 3.75x because there are more app pods" },
+        { "id": "c", "text": "PostgreSQL automatically shards the unindexed table across pods" },
+        { "id": "d", "text": "The HPA automatically adds read replicas to PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling the stateless Application Tier when the Data Tier is the bottleneck multiplies connection pressure (45 * 20 = 900 > 500) and causes a self-DDoS."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Doubling the number of stateless application servers is an effective way to relieve a CPU-saturated primary database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never autoscale a stateless application tier to compensate for an overloaded data tier; it only increases concurrent queries and connection exhaustion."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What problem does placing PgBouncer in transaction pooling mode in front of PostgreSQL solve?",
+      "options": [
+        { "id": "a", "text": "It multiplexes hundreds or thousands of app-tier connections onto a bounded pool of physical DB processes" },
+        { "id": "b", "text": "It replaces the need for database indexes" },
+        { "id": "c", "text": "It caches HTTP HTML responses at global edge POPs" },
+        { "id": "d", "text": "It encrypts client passwords in the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "PgBouncer decouples elastic app-tier connection counts from PostgreSQL's expensive per-connection backend processes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the typical network latency of an intra-AZ datacenter hop compared to a public internet WAN trip?",
+      "options": [
+        { "id": "a", "text": "0.5–1.5 ms intra-AZ vs 30–300 ms over the public internet WAN" },
+        { "id": "b", "text": "100–200 ms intra-AZ vs 1 ms over the public internet WAN" },
+        { "id": "c", "text": "Both are identical at ~50 ms" },
+        { "id": "d", "text": "0.0001 ms intra-AZ vs 1 ms over the public internet WAN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Datacenter fiber hops take ~0.5–1.5 ms, whereas public internet routing and TLS handshakes take 30–300 ms."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A mobile home screen makes 4 sequential API calls over 3G cellular WAN, taking over 4 seconds. Which N-tier pattern fixes this without rewriting the microservices?",
+      "options": [
+        { "id": "a", "text": "Introduce a Backend-for-Frontend (BFF) that receives 1 WAN call and fans out the 4 calls in parallel inside the datacenter" },
+        { "id": "b", "text": "Move PostgreSQL into the mobile app bundle" },
+        { "id": "c", "text": "Disable TLS 1.3 on the load balancer" },
+        { "id": "d", "text": "Increase SQLAlchemy pool_size to 100 per pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "A BFF collapses 4 slow WAN round-trips into 1 WAN round-trip plus parallel 0.5–1.5 ms intra-AZ calls."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the primary architectural benefit of separating the Presentation, Application, and Data tiers for deployments?",
+      "options": [
+        { "id": "a", "text": "Application logic can be deployed multiple times a day without restarting or migrating the database" },
+        { "id": "b", "text": "Zero network latency between business logic and storage" },
+        { "id": "c", "text": "Elimination of all serialization and deserialization" },
+        { "id": "d", "text": "No need for load balancers or reverse proxies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent deployability lets teams ship stateless API code frequently without disrupting stateful storage."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the primary trade-off of moving from a Three-Tier monolith to an N-Tier microservices architecture?",
+      "options": [
+        { "id": "a", "text": "Gain blast-radius isolation and team autonomy, at the cost of distributed tracing complexity and tail latency across hops" },
+        { "id": "b", "text": "Gain zero network hops, at the cost of no horizontal scaling" },
+        { "id": "c", "text": "Gain direct client SQL access, at the cost of larger mobile binaries" },
+        { "id": "d", "text": "Eliminate all network timeouts and retries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding more network tiers isolates teams and blast radii but introduces RPC serialization, tracing complexity, and tail-latency amplification."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which PostgreSQL setting prevents hung or runaway queries from holding connection pool slots indefinitely?",
+      "options": [
+        { "id": "a", "text": "statement_timeout" },
+        { "id": "b", "text": "shared_buffers" },
+        { "id": "c", "text": "wal_level" },
+        { "id": "d", "text": "listen_addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting statement_timeout aborts queries that exceed a bounded duration so they cannot exhaust connection pool slots."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Go OrderRepository example, why are db.SetMaxOpenConns(25) and context.WithTimeout(ctx, 500*time.Millisecond) configured?",
+      "options": [
+        { "id": "a", "text": "To cap per-instance Data Tier connection pressure and bound slow query wait times" },
+        { "id": "b", "text": "To allow unlimited concurrent connections during traffic spikes" },
+        { "id": "c", "text": "To bypass the Application Tier completely" },
+        { "id": "d", "text": "To disable connection reuse across requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit pool caps and query timeouts protect the Data Tier from connection storms and hung workers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a Cross-AZ hop typically add in latency compared to an Intra-AZ hop?",
+      "options": [
+        { "id": "a", "text": "1.5–3.0 ms (metro fiber) compared to 0.5–1.5 ms intra-AZ" },
+        { "id": "b", "text": "300–500 ms compared to 100 ms intra-AZ" },
+        { "id": "c", "text": "Zero additional latency" },
+        { "id": "d", "text": "10 seconds per packet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-AZ traffic traverses metro fiber (10–50 km), adding ~1.5–3.0 ms for Multi-AZ high availability."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A loop-back or sidecar proxy hop (e.g., Envoy on localhost) typically adds 30–50 ms of latency per call.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Loopback / Unix socket hops add only ~0.05–0.2 ms, which is negligible compared to WAN or cross-AZ hops."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which SQL query inspects how many PostgreSQL connections are currently active vs. idle?",
+      "options": [
+        { "id": "a", "text": "SELECT state, count(*) FROM pg_stat_activity GROUP BY state;" },
+        { "id": "b", "text": "SHOW TABLES LIKE 'connections';" },
+        { "id": "c", "text": "SELECT * FROM pg_indexes;" },
+        { "id": "d", "text": "EXPLAIN ANALYZE SELECT 1;" }
+      ],
+      "answer": ["a"],
+      "explanation": "pg_stat_activity tracks every active and idle backend session in PostgreSQL."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should HPA maximum pod replicas be budgeted against the database connection limit?",
+      "options": [
+        { "id": "a", "text": "Because max_pods × pool_size_per_pod must stay safely below the database or PgBouncer connection ceiling" },
+        { "id": "b", "text": "Because Kubernetes pods cannot run unless PostgreSQL is on the same node" },
+        { "id": "c", "text": "Because each pod requires its own public IP address" },
+        { "id": "d", "text": "Because HPA scales databases automatically when pods exceed 10" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded pod autoscaling multiplies per-pod connection pools and can overwhelm the Data Tier during spikes."
+    }
+  ]
+}

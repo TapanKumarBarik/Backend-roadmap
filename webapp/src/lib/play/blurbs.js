@@ -64,5 +64,15 @@ export const BLURBS = {
   'tree-levels': 'Choose a recurrence and a size and see the tree of calls one level at a time: the calls on each level, their size, the cost of the level, the total, and whether the top, the bottom or every level pays.',
   'subset-choices': 'Choose 2 to 4 items and step through the take-or-leave recursion: each call decides about one item, leaves it out and then takes it, and every time all the items are decided it has found one subset; a taken item is taken off again on the way back.',
   'subset-walk': 'Choose 2 to 4 items and an order, counting or Gray, and step through all the subsets: the mask, the items that change at each step, how many changes there have been in all, and the sum, which in Gray order changes by one item each time.',
-  'window-counts': 'Slide a window along a list and keep a map of how often each number is in it: add the number that enters, remove the one that leaves, delete a key at 0, and the size of the map is the answer.'
+  'window-counts': 'Slide a window along a list and keep a map of how often each number is in it: add the number that enters, remove the one that leaves, delete a key at 0, and the size of the map is the answer.',
+  'scaling-stages': 'Step through Stages 0 to 4 of a system (single process, external database, stateless fleet, shared Redis cache, global edge CDN) and vary read traffic to see what each box buys and what it costs.',
+  'littles-law': 'Vary arrival rate (lambda) and response latency (W) to see in-flight concurrency (L = lambda * W) and when a fixed worker pool saturates.',
+  'availability-nines': 'Pick a component availability SLA (two to five nines) and compare a single service, three serial dependencies, and two active-active replicas.',
+  'cap-partition': 'Cut the network between Node A and Node B and toggle CP vs AP to see whether writes and reads are rejected for consistency or served with stale divergence.',
+  'tcp-handshake': 'Step through the TCP three-way handshake (SYN, SYN-ACK, ACK) and watch Initial Sequence Numbers, ACK increments, and socket states transition to ESTABLISHED.',
+  'cidr-subnet': 'Pick an IPv4 CIDR prefix (/16 to /32) to see the subnet mask, total IP addresses, standard usable hosts, and cloud VPC usable hosts.',
+  'tls-handshake': 'Compare the TLS 1.3 1-RTT full handshake against 0-RTT PSK resumption and why 0-RTT early data is unsafe for non-idempotent writes.',
+  'pagination-cursor': 'Insert a new row between Page 1 and Page 2 and compare offset pagination (duplicate row!) against cursor pagination (stable).',
+  'token-bucket': 'Send single requests or bursts into a 5-token bucket refilling at 2 tokens/sec and watch 200 OK vs. 429 Too Many Requests.',
+  'backoff-jitter': 'Compare fixed retry delays, pure exponential backoff, and exponential backoff with full jitter across four retry attempts.'
 };

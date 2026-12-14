@@ -1,15 +1,31 @@
-# Lesson 01: What Is System Design? HLD vs LLD
+    # Lesson 01: What Is System Design? HLD vs LLD
 
-> **Prerequisites:** None (Foundational lesson; assumes basic familiarity with HTTP and any backend language).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Software engineers and architects preparing for High-Level Design (HLD) and Low-Level Design (LLD) system design interviews.  
-> **Free PDF Notes:** [Download SD-A-001.pdf](https://backendroadmap.com/notes/system-design/SD-A-001.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 1 of 19** · Prerequisites: Basic familiarity with HTTP and any backend language
 
-> [!NOTE]
-> **In one line:** System design is turning requirements into an architecture: components, the data that flows between them, and the trade-offs you chose along the way.
+> [!sixty]
+> 1. **Requirements first, boxes second.** System design turns functional and non-functional targets into a justified architecture—never start by drawing Kafka or Kubernetes from memory.
+> 2. **Know your zoom level.** HLD designs distributed topology across machines (load balancers, caches, databases); LLD designs classes, interfaces, and schemas inside one service.
+> 3. **Climb the 5-stage ladder one bottleneck at a time.** Start at Stage 0 (RAM) or Stage 1 (External DB), then add a Stateless Fleet (Stage 2), Shared Redis (Stage 3), and Edge CDN (Stage 4) only when measured numbers demand it.
+> 4. **Never cache mutable state in local RAM behind a load balancer.** In-process dictionaries diverge across replicas (split-brain); externalize state to Redis or PostgreSQL.
+> 5. **Every box has a price tag.** A shared cache cuts DB reads by 90% (down to ~1 ms) but introduces stale TTL windows; a CDN offloads 98% of reads but needs an async Purge API for instant deletes.
 
 > [!TIP]
-> **The Golden Rule of System Design:** System design is not reciting buzzwords or drawing complex distributed systems from memory—it is turning concrete functional and non-functional requirements into justified architectural choices. Never introduce a new component (cache, queue, replica, or CDN) until an explicit scale, latency, or durability number forces you to pay its operational and consistency cost.
+> **Free PDF Notes:** [Download SD-A-001.pdf](/notes/system-design/SD-A-001.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+Every system design round tests whether you can turn an open-ended prompt into concrete numbers, clear boundaries, and defensible trade-offs.
+
+After this lecture you will be able to:
+- Separate High-Level Design (macro infrastructure) from Low-Level Design (single-service interfaces and classes).
+- Walk a system from Stage 0 (single process) through Stage 4 (global edge CDN) and state what each stage buys and costs.
+- Enforce the Stateless Replica Rule so horizontal scaling never causes split-brain cache state.
+- Scope functional and non-functional requirements in the first five minutes of an interview.
+- Identify when edge caching (`Cache-Control`) requires an asynchronous Purge API.
+
+> [!key]
+> System design is turning concrete functional and non-functional requirements into a justified architecture—components, data flows, and explicit trade-offs—while keeping macro distributed topology (HLD) distinct from single-service code structure (LLD).
 
 ---
 
@@ -50,6 +66,14 @@ flowchart TD
 ### Evolutionary Scaling Progression (Stages 0 to 4)
 
 Every scalable architecture begins as a single process and grows sequentially only when measured bottlenecks force each transition.
+
+<!-- play: scaling-stages -->
+
+> [!model]
+> Think of HLD as **city planning** (highways, power grids, reservoirs, redundancy) and LLD as **building architecture** (load-bearing walls, plumbing, and wiring inside one building).
+
+> [!pitfall]
+> **Adding distributed boxes before stating the bottleneck.** Proposing Redis, Kafka, or multi-region sharding in minute 1 without a QPS, latency, or durability number to justify them signals buzzword memorization rather than engineering judgment.
 
 ```mermaid
 flowchart TD
@@ -525,6 +549,64 @@ Because state was moved out of process RAM (Stage 0 $\to$ Stage 1), Replica 2 im
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between High-Level Design (HLD) and Low-Level Design (LLD)?**  
+> HLD focuses on distributed topology across machines—load balancers, stateless app fleets, caches, queues, databases, CDNs, and failure boundaries. LLD focuses on code organization inside a single service—interfaces, domain classes, SOLID boundaries, and database schemas.
+
+> [!interview]
+> **Why must application servers be stateless once you place a load balancer in front of them?**  
+> A load balancer routes requests across replicas independently. If mutable state (sessions or caches) lives in local process RAM, a write or delete on Replica 2 leaves Replicas 1 and 3 serving stale data (split-brain). Externalizing state to PostgreSQL or Redis keeps all replicas consistent.
+
+> [!interview]
+> **An interviewer says "Design a URL shortener." What do you do in the first 5 minutes?**  
+> Scope 3–5 functional requirements (create short link, redirect, optional expiry/analytics), establish numeric non-functional targets (read/write ratio, QPS, p99 latency, availability), and sketch the Stage 1–2 baseline before adding caches or CDNs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question System Design Fundamentals Quiz](/practice/quizzes/what-is-system-design-hld-vs-lld/).
+
+<details>
+<summary><strong>1. Which artifact belongs in an LLD round rather than an HLD round?</strong></summary>
+
+A UML class diagram showing `ILinkRepository` and `PostgresLinkRepository` (single-service code boundaries), rather than CDN/LB/DB topology or QPS capacity math.
+</details>
+
+<details>
+<summary><strong>2. What does moving from Stage 0 (single process RAM) to Stage 1 (external DB) buy you, and what does it cost?</strong></summary>
+
+It buys durability across restarts and a shared source of truth for multiple servers, at the cost of a network hop (0.5–2 ms), connection pool management, and schema migrations.
+</details>
+
+<details>
+<summary><strong>3. With 20,000 read QPS and a Stage 3 Redis cache achieving a 90% hit rate, how many QPS reach PostgreSQL?</strong></summary>
+
+`20,000 × (1 - 0.90) = 2,000 QPS`. Redis absorbs the other 18,000 QPS at ~1 ms latency.
+</details>
+
+<details>
+<summary><strong>4. Why does a per-container Python `dict` cache fail behind a round-robin load balancer?</strong></summary>
+
+Each container has an isolated heap. A `DELETE` on Replica 2 only clears Replica 2's dictionary; sibling replicas continue serving the deleted record until their local TTL expires.
+</details>
+
+<details>
+<summary><strong>5. What is a Single Point of Failure (SPOF) when you first deploy a Load Balancer in front of two app servers?</strong></summary>
+
+The Load Balancer itself: if that single LB instance crashes without active-passive or active-active failover, all traffic to both healthy app servers stops.
+</details>
+
+<details>
+<summary><strong>6. How do you prevent a deleted phishing link from being served for 24 hours when using a CDN (`Cache-Control: public, max-age=86400`)?</strong></summary>
+
+Emit an asynchronous CDN Purge API call upon deletion to evict edge POPs immediately, and use a shorter `max-age` (e.g., 60 seconds) for mutable or security-sensitive redirects.
+</details>
+
+---
+
 ## Operational Validation Checkpoints (Scenario Quizzes)
 
 <details>
@@ -561,30 +643,25 @@ To mitigate this staleness cost:
 
 ## One-Page What is System Design Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                    WHAT IS SYSTEM DESIGN MASTER CHEAT SHEET                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE DEFINITION:                                                                                     |
-|    System design is transforming ambiguous business requirements into a concrete, resilient architecture:|
-|    components, data flows between them, and justified trade-offs made along the way.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. HIGH-LEVEL (HLD) VS LOW-LEVEL DESIGN (LLD):                                                          |
-|    - HLD: Architecture boxes, network boundaries, databases, caches, message brokers, replication.      |
-|    - LLD: Class diagrams, concurrency locks, data structures, database schemas, API payload contracts. |
-+---------------------------------------------------------------------------------------------------------+
-| 3. THE 4-STEP EVOLUTION OF AN APP:                                                                      |
-|    Step 1: One monolithic server (app + DB on 1 VM)           -> Simple, low latency, single failure.   |
-|    Step 2: Separate the database                              -> Independent CPU/RAM scaling for DB.    |
-|    Step 3: Scale the app tier horizontally (stateless + LB)   -> High availability & autoscaling.       |
-|    Step 4: Cache + CDN                                        -> Offloads 80%+ read traffic from DB.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SENIOR INTERVIEW RUBRIC (The First 5 Minutes):                                                       |
-|    1. Scope 3-5 core functional requirements (never accept "Design Instagram" blindly!).               |
-|    2. Pin down numeric non-functional targets (p99 latency, DAU, read/write ratio, availability nines). |
-|    3. Sketch end-to-end data flow before proposing exotic technologies (Kafka, Spanner).                |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] What Is System Design? — Master Cheat Sheet
+> ### 1. Core Definition
+> System design is transforming ambiguous business requirements into a concrete, resilient architecture—components, data flows between them, and justified trade-offs made along the way.
+>
+> ### 2. HLD vs. LLD
+> - **HLD (Macro):** Load balancers, stateless app fleets, caches, queues, databases, CDNs, replication, and SPOFs.
+> - **LLD (Micro):** Interfaces, domain classes, SOLID boundaries, concurrency locks, and database schemas.
+>
+> ### 3. The 5-Stage Scaling Ladder
+> - **Stage 0:** Single Process (RAM) — sub-ms reads, lost on restart
+> - **Stage 1:** External Database — durable shared truth, ~2 ms hop
+> - **Stage 2:** LB + Stateless Fleet — horizontal scale (no local RAM cache!)
+> - **Stage 3:** Shared Redis Cache — ~90% DB offload, ~1 ms cache hit
+> - **Stage 4:** Global Edge CDN — ~98% edge offload, use async Purge API
+>
+> ### 4. First 5 Minutes Checklist
+> - [ ] Scope 3–5 core functional requirements (never accept *"Design Instagram"* blindly)
+> - [ ] Pin down numeric non-functional targets (QPS, p99 latency, availability nines)
+> - [ ] Sketch end-to-end data flow before proposing Kafka, Redis, or sharding
 
 ---
 
@@ -605,7 +682,7 @@ To mitigate this staleness cost:
 
 ## Free PDF notes
 
-Download the short version of this lesson as a printable PDF, with its diagrams and eight interview questions: [SD-A-001.pdf](https://backendroadmap.com/notes/system-design/SD-A-001.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download the short version of this lesson as a printable PDF, with its diagrams and eight interview questions: [SD-A-001.pdf](/notes/system-design/SD-A-001.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

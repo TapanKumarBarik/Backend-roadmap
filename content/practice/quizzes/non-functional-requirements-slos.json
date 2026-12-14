@@ -1,0 +1,213 @@
+{
+  "title": "Non-Functional Requirements & SLOs",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/01-core-fundamentals/04-non-functional-requirements/README.md",
+  "description": "Converting vague adjectives into numeric SLOs, availability nines, tail latency (p95/p99) fan-out math, and selective consistency.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary role of Non-Functional Requirements (NFRs) in system design?",
+      "options": [
+        { "id": "a", "text": "They quantify how well the system performs (scale, latency, availability, durability) and dictate physical topology" },
+        { "id": "b", "text": "They list every button and screen in the frontend UI" },
+        { "id": "c", "text": "They replace API contracts and database schemas" },
+        { "id": "d", "text": "They specify variable naming conventions in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "While FRs define what endpoints exist, NFRs (RPS, p99 latency, availability nines, consistency) determine caches, replicas, CDNs, and sharding."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which statement is an actionable, testable Non-Functional Requirement?",
+      "options": [
+        { "id": "a", "text": "Support 20,000 peak RPS with p99 read latency < 50 ms and 99.99% monthly availability" },
+        { "id": "b", "text": "The system must be super fast and never go down" },
+        { "id": "c", "text": "Users can create and delete short links" },
+        { "id": "d", "text": "Use PostgreSQL and Redis because they are popular" }
+      ],
+      "answer": ["a"],
+      "explanation": "Actionable NFRs turn vague adjectives into concrete numeric targets paired with load."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Approximately how much downtime per month does 99.9% ('Three Nines') availability permit?",
+      "options": [
+        { "id": "a", "text": "~43.8 minutes per month" },
+        { "id": "b", "text": "~4.38 minutes per month" },
+        { "id": "c", "text": "~26.3 seconds per month" },
+        { "id": "d", "text": "~7.3 hours per month" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.1% of a 30.4-day month (~43,800 minutes) is ~43.8 minutes/month (or ~8.76 hours/year)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How much monthly downtime does 99.999% ('Five Nines') availability allow?",
+      "options": [
+        { "id": "a", "text": "~26.3 seconds per month" },
+        { "id": "b", "text": "~43.8 minutes per month" },
+        { "id": "c", "text": "~4.38 minutes per month" },
+        { "id": "d", "text": "~3.65 days per year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Five Nines allows only ~26.3 seconds/month (~5.26 minutes/year), typically requiring multi-region active-active replication and Anycast failover."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "An internal corporate expense approval tool used by 800 employees should always be architected for 99.999% ('Five Nines') multi-region active-active availability.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each extra nine roughly triples complexity and cost (5–10x for Five Nines). For an internal tool, 99.9% or 99.95% on single-region Multi-AZ matches the business downtime cost."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can an arithmetic mean latency of 24 ms hide a severe production outage?",
+      "options": [
+        { "id": "a", "text": "Fast median requests mask slow tail outliers (e.g., 910 ms GC pauses at p99) that breach timeout budgets" },
+        { "id": "b", "text": "Mean latency only measures DNS lookup time" },
+        { "id": "c", "text": "PostgreSQL does not support floating-point averages" },
+        { "id": "d", "text": "p99 is always smaller than the arithmetic mean" }
+      ],
+      "answer": ["a"],
+      "explanation": "99 fast requests at 10 ms plus 1 stalled request at 2,000 ms yields a ~30 ms mean, hiding the 2-second tail spike."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A page renders by making 30 independent parallel microservice calls, each with a 1% chance of hitting its p99 tail. What is the probability the page hits at least one slow outlier?",
+      "options": [
+        { "id": "a", "text": "1 - (0.99)^30 ≈ 26.0%" },
+        { "id": "b", "text": "1.0%" },
+        { "id": "c", "text": "0.03%" },
+        { "id": "d", "text": "99.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because parallel fan-out waits for MAX(latencies), any one of the 30 calls hitting p99 degrades the entire page: 1 - 0.99^30 ≈ 26.0%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If fan-out grows to N = 100 downstream calls each with a 1% p99 spike probability, what fraction of user requests hit the slow tail?",
+      "options": [
+        { "id": "a", "text": "63.4% (a majority of all requests)" },
+        { "id": "b", "text": "1.0%" },
+        { "id": "c", "text": "10.0%" },
+        { "id": "d", "text": "0.1%" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 - (0.99)^100 ≈ 63.4%, meaning more than half of all requests suffer tail latency."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the SEV-1 checkout post-mortem, why did 26% of multi-item checkouts fail with 504 Gateway Timeout while Inventory mean latency showed 24–31 ms?",
+      "options": [
+        { "id": "a", "text": "Checkout made 25 sequential SKU calls, giving a ~26% chance of hitting a 910 ms GC pause that blew the 500 ms gateway timeout" },
+        { "id": "b", "text": "The load balancer dropped 26% of packets randomly" },
+        { "id": "c", "text": "PostgreSQL ran out of disk space" },
+        { "id": "d", "text": "TLS 1.3 handshakes took 900 ms per packet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential fan-out (N=25) amplified a 1.2% 910 ms GC pause into 1 - 0.988^25 ≈ 26% checkout failures."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How did the team fix the sequential 25-SKU inventory fan-out bottleneck?",
+      "options": [
+        { "id": "a", "text": "Replaced the 25-call loop with a single batched RPC (POST /inventory/check-batch), added p95/p99 alerts, and propagated deadlines" },
+        { "id": "b", "text": "Increased the mobile gateway timeout to 60 seconds" },
+        { "id": "c", "text": "Removed all inventory checks during checkout" },
+        { "id": "d", "text": "Switched monitoring from p99 to arithmetic mean" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching 25 calls into 1 network hop + 1 SQL IN (...) query eliminated fan-out amplification."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which e-commerce subdomain should enforce Strong Consistency even at the cost of slightly higher write latency (~50–150 ms)?",
+      "options": [
+        { "id": "a", "text": "Inventory stock decrement and payment settlement" },
+        { "id": "b", "text": "Product view counters" },
+        { "id": "c", "text": "Like counts on reviews" },
+        { "id": "d", "text": "Related-item recommendation widgets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Overselling the last item or double-charging a card causes direct financial loss, whereas view/like counters tolerate brief staleness."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Setting PostgreSQL SERIALIZABLE isolation and synchronous quorum replication across every microservice is a best practice for all workloads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Uniform strong consistency penalizes read-heavy paths like reviews and counters with unnecessary lock contention and cross-AZ round trips."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a 'hedged request' pattern for mitigating tail latency on idempotent reads?",
+      "options": [
+        { "id": "a", "text": "If a replica hasn't answered within p95, send a duplicate request to a second healthy replica and use whichever responds first" },
+        { "id": "b", "text": "Retry failed writes infinitely without backoff" },
+        { "id": "c", "text": "Cache all database writes in browser localStorage" },
+        { "id": "d", "text": "Disable timeouts on downstream HTTP clients" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hedged requests bound tail latency on idempotent reads when a single replica hits a transient GC pause or I/O stall."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Graceful Degradation / Partial Rendering protect a homepage under a 500 ms budget when a non-critical Recommendations service stalls?",
+      "options": [
+        { "id": "a", "text": "Enforce a strict timeout (e.g., 80 ms) on non-critical widgets and omit them cleanly if they miss the deadline" },
+        { "id": "b", "text": "Return 500 Internal Server Error for the entire homepage" },
+        { "id": "c", "text": "Wait indefinitely for Recommendations to recover" },
+        { "id": "d", "text": "Restart the database primary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating non-critical dependencies behind tight timeouts prevents one slow widget from taking down the whole page."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does '11 nines' (99.999999999%) durability in object storage like S3 describe?",
+      "options": [
+        { "id": "a", "text": "The probability of not permanently losing stored objects over a year" },
+        { "id": "b", "text": "The monthly API uptime SLA" },
+        { "id": "c", "text": "The p99 read latency in milliseconds" },
+        { "id": "d", "text": "The maximum number of concurrent TCP connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durability measures resistance to permanent data loss (via redundant copies/erasure coding), distinct from availability (uptime)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the load-test output (Average = 11.4 ms, p50 = 5.8 ms, p95 = 22.1 ms, p99 = 148.0 ms), how much worse is p99 than the median (p50)?",
+      "options": [
+        { "id": "a", "text": "Over 25x slower than the median" },
+        { "id": "b", "text": "Exactly equal to the average" },
+        { "id": "c", "text": "2x faster than p50" },
+        { "id": "d", "text": "1.2x slower than p50" }
+      ],
+      "answer": ["a"],
+      "explanation": "148.0 ms / 5.8 ms ≈ 25.5x slower—illustrating why p50 and mean disguise severe tail latency."
+    }
+  ]
+}

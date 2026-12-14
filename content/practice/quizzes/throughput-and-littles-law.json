@@ -1,0 +1,213 @@
+{
+  "title": "Throughput and Little's Law",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/01-core-fundamentals/09-throughput-and-littles-law/README.md",
+  "description": "Throughput vs. latency, Little's Law (L = lambda * W) pool sizing, queue wait estimation, 60-70% saturation cliffs, N-1 survivability, and retry-storm defenses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Little's Law (L = lambda * W), what does each symbol represent?",
+      "options": [
+        { "id": "a", "text": "L = average in-flight concurrency, lambda = arrival/throughput rate, W = average residence time (latency)" },
+        { "id": "b", "text": "L = latency, lambda = load balancer count, W = worker threads" },
+        { "id": "c", "text": "L = log size, lambda = network bandwidth, W = write IOPS" },
+        { "id": "d", "text": "L = lock contention, lambda = availability, W = window size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Little's Law states that in any stable system, average concurrency L equals throughput lambda multiplied by average residence time W."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A single worker thread takes 10 ms per request. What is the maximum throughput of that single worker?",
+      "options": [
+        { "id": "a", "text": "100 RPS" },
+        { "id": "b", "text": "1,000 RPS" },
+        { "id": "c", "text": "10 RPS" },
+        { "id": "d", "text": "50 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 / 0.010 s = 100 requests per second. Adding more workers increases throughput without changing single-request latency."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A service handles 3,000 QPS with an average query latency of 15 ms. Using Little's Law, what is the average number of concurrent in-flight queries?",
+      "options": [
+        { "id": "a", "text": "45" },
+        { "id": "b", "text": "200" },
+        { "id": "c", "text": "450" },
+        { "id": "d", "text": "15" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 3,000 QPS * 0.015 s = 45 concurrent queries (before adding a 1.5x-2.0x headroom factor)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A Kafka topic has a backlog of 12,000 messages and consumers process 400 messages/second. How long will a newly published message wait before processing?",
+      "options": [
+        { "id": "a", "text": "30 seconds" },
+        { "id": "b", "text": "3 seconds" },
+        { "id": "c", "text": "480 seconds" },
+        { "id": "d", "text": "12 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "W = L / lambda = 12,000 / 400 = 30 seconds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A database connection pool is capped at 100 connections and each query averages 20 ms. What is the maximum sustainable throughput?",
+      "options": [
+        { "id": "a", "text": "5,000 QPS" },
+        { "id": "b", "text": "2,000 QPS" },
+        { "id": "c", "text": "500 QPS" },
+        { "id": "d", "text": "10,000 QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "lambda = L / W = 100 / 0.020 s = 5,000 QPS."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If incoming traffic stays constant at 2,000 RPS and a slow database causes average latency to jump from 50 ms to 200 ms, what happens to in-flight requests?",
+      "options": [
+        { "id": "a", "text": "In-flight requests quadruple from 100 to 400, exhausting pools sized for normal days" },
+        { "id": "b", "text": "In-flight requests drop by 4x to 25" },
+        { "id": "c", "text": "In-flight requests stay constant at 100" },
+        { "id": "d", "text": "Throughput automatically rises to 8,000 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because L = lambda * W, a 4x jump in W under constant lambda immediately quadruples required concurrency L."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the only two fundamental ways to increase a system's throughput?",
+      "options": [
+        { "id": "a", "text": "Make each request take less time (W down) or process more requests simultaneously (L up)" },
+        { "id": "b", "text": "Increase TCP timeouts and remove health checks" },
+        { "id": "c", "text": "Use unbounded in-memory queues and disable TLS" },
+        { "id": "d", "text": "Switch from percentiles to arithmetic averages" }
+      ],
+      "answer": ["a"],
+      "explanation": "From lambda = L / W, throughput increases only by raising concurrency L or lowering residence time W."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Four identical servers each run at 95% utilization. If one server crashes, what happens to the remaining three?",
+      "options": [
+        { "id": "a", "text": "They are pushed to ~126.7% of capacity, causing total cluster collapse" },
+        { "id": "b", "text": "They run comfortably at 70% utilization" },
+        { "id": "c", "text": "Queueing delay drops by 25%" },
+        { "id": "d", "text": "Little's Law stops applying" }
+      ],
+      "answer": ["a"],
+      "explanation": "Total load is 4 * 95% = 380%; divided across 3 survivors, each receives 380% / 3 = 126.7%, exceeding 100% capacity."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Running a 4-node cluster at 65-70% peak utilization allows it to survive an N-1 node failure without exceeding 100% capacity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "At 70% per node (280% total across 4 nodes), losing 1 node leaves 280% / 3 = 93.3% load per survivor—strained, but under 100%."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can a brief 3-second database stall trigger a 40-minute outage even after the database recovers?",
+      "options": [
+        { "id": "a", "text": "Unbounded queues fill with stale work and client retries keep arrival rate above capacity (metastable collapse)" },
+        { "id": "b", "text": "PostgreSQL deletes its B-Tree indexes after 3 seconds" },
+        { "id": "c", "text": "DNS TTLs reset to 40 minutes automatically" },
+        { "id": "d", "text": "CPU clock frequencies lock at 10% for 40 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retries amplify arrival rate lambda while workers stay trapped draining already-abandoned requests in unbounded queues."
+    },
+    {
+      "id": "q11",
+      "type": "multiple",
+      "text": "Which defenses help break or prevent retry-storm metastable collapses? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Bounded concurrency with fast HTTP 503 + Retry-After load shedding" },
+        { "id": "b", "text": "Context cancellation to drop work when the client disconnects" },
+        { "id": "c", "text": "Infinite retry loops with zero backoff" },
+        { "id": "d", "text": "Exponential backoff with full jitter" }
+      ],
+      "answer": ["a", "b", "d"],
+      "explanation": "Load shedding, context cancellation, bounded queues, and jittered retries prevent queues from filling with dead work and stop synchronized retry waves."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When applying Little's Law (L = lambda * W) to size a connection pool, which latency value does the theorem strictly use, and how should you protect against tail outliers?",
+      "options": [
+        { "id": "a", "text": "Use mean latency in the formula, then add 1.5x-2.0x headroom and enforce strict downstream timeouts" },
+        { "id": "b", "text": "Use p50 latency and set timeouts to infinity" },
+        { "id": "c", "text": "Use minimum latency and remove pool limits" },
+        { "id": "d", "text": "Ignore latency and size pools solely by RAM size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Little's Law holds for long-term means, so you compute baseline L with mean latency and add 1.5x-2.0x headroom plus timeouts so p99 outliers don't hog connections."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Batching multiple messages together typically increases throughput while slightly worsening latency for individual items.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Batching amortizes network, transaction, and fsync overhead (raising throughput), but early items must wait for the batch to accumulate or flush."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "You need to serve 5,000 RPS peak, one server handles 800 RPS within p99 SLO, and you target 65% peak utilization plus N+2 redundancy. How many servers do you provision?",
+      "options": [
+        { "id": "a", "text": "12 servers (10 baseline + 2 failover)" },
+        { "id": "b", "text": "6 servers" },
+        { "id": "c", "text": "7 servers" },
+        { "id": "d", "text": "20 servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Safe capacity per server = 800 * 0.65 = 520 RPS; 5,000 / 520 = 9.61 -> 10 baseline servers, plus 2 for N+2 redundancy = 12."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a reasonable upper bound for a bounded request queue in front of a worker pool?",
+      "options": [
+        { "id": "a", "text": "processing_rate * client_timeout, so queued requests don't expire before being served" },
+        { "id": "b", "text": "Unlimited (Integer.MAX_VALUE)" },
+        { "id": "c", "text": "100x daily peak traffic" },
+        { "id": "d", "text": "Zero, even for brief 10 ms micro-bursts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any request waiting longer than client_timeout will be abandoned by the caller before a worker ever picks it up."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric best measures throughput at the database tier vs. the network tier?",
+      "options": [
+        { "id": "a", "text": "QPS (Queries Per Second) for databases; MB/s or Gbps for network links" },
+        { "id": "b", "text": "p99 milliseconds for databases; number of tables for network links" },
+        { "id": "c", "text": "CPU temperature for databases; HTTP status codes for network links" },
+        { "id": "d", "text": "Lines of SQL for databases; DNS TTL for network links" }
+      ],
+      "answer": ["a"],
+      "explanation": "Databases are commonly measured in QPS (or TPS), while network and storage buses are measured in MB/s or Gbps."
+    }
+  ]
+}

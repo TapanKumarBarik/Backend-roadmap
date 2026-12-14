@@ -251,6 +251,46 @@ export const PLAYS = {
   'subset-walk': {
     kind: 'Step through',
     title: 'Counting order against Gray order'
+  },
+  'scaling-stages': {
+    kind: 'Playground',
+    title: 'Evolutionary scaling: Stages 0 to 4'
+  },
+  'littles-law': {
+    kind: 'Playground',
+    title: "Little's Law: concurrency vs. latency"
+  },
+  'availability-nines': {
+    kind: 'Playground',
+    title: 'Availability nines and composite SLAs'
+  },
+  'cap-partition': {
+    kind: 'Step through',
+    title: 'CAP theorem under a network partition'
+  },
+  'tcp-handshake': {
+    kind: 'Step through',
+    title: 'TCP three-way handshake (SYN, SYN-ACK, ACK)'
+  },
+  'cidr-subnet': {
+    kind: 'Playground',
+    title: 'CIDR prefix and usable host calculator'
+  },
+  'tls-handshake': {
+    kind: 'Step through',
+    title: 'TLS 1.3 handshake: 1-RTT vs. 0-RTT'
+  },
+  'pagination-cursor': {
+    kind: 'Playground',
+    title: 'Offset vs. cursor pagination under inserts'
+  },
+  'token-bucket': {
+    kind: 'Playground',
+    title: 'Token bucket rate limiter'
+  },
+  'backoff-jitter': {
+    kind: 'Playground',
+    title: 'Fixed delay vs. exponential backoff + full jitter'
   }
 };
 

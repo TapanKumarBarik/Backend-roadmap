@@ -1,15 +1,34 @@
 # Lesson 12: Scalability
 
-> **Prerequisites:** [Lesson 11: Reliability, Availability and Durability](../11-reliability-availability-and-durability/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend engineers and architects sizing distributed systems around true load parameters, fan-out amplification, and Amdahl's Law concurrency bounds.  
-> **Free PDF Notes:** [Download SD-A-012.pdf](https://backendroadmap.com/notes/system-design/SD-A-012.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 12 of 19** · Prerequisites: [Lesson 11: Reliability, Availability and Durability](../11-reliability-availability-and-durability/README.md)
 
-> [!NOTE]
-> **In one line:** Scalability means handling more load by adding resources with proportional gains; it starts with picking the right load parameter, and it is limited by serial work and coordination.
+> [!sixty]
+> 1. **Scalability is a slope, not a static number.** Handling 1M RPS on 1,000 servers is capacity; scalability is whether doubling to 2,000 servers cleanly handles ~2M RPS at constant unit cost.
+> 2. **Pick the true load parameter first.** Raw RPS misleads for social feeds (fan-out amplification), chat apps (concurrent WebSockets), catalogs (read/write ratio), and log stores (data growth rate).
+> 3. **Use hybrid fan-out for extreme skew.** Push normal users' posts on write for $O(1)$ reads, but pull celebrity posts (10M+ followers) at read time to avoid write-queue stampedes.
+> 4. **Amdahl's Law caps speedup at $\frac{1}{s}$.** If 5% of work stays serialized on a global lock or single primary DB, even 1,000 servers can never exceed a $20\times$ speedup.
+> 5. **Cut the serial fraction and crosstalk.** Scale vertically before sharding prematurely, shard by tenant/user key, stripe global counters, and multiplex DB connections (PgBouncer).
 
 > [!TIP]
-> **The Golden Rule of Scalability:** Scalability is not an adjective ("make it scalable"); it is the **marginal slope** linking added hardware to increased capacity. Always identify the true cost-driving **load parameter** first (often **fan-out amplification**, data volume, or concurrent sockets rather than raw RPS), and ruthlessly eliminate the **serial fraction $s$**—because by Amdahl's Law, if $5\%$ of work stays serialized on a global lock or single primary database, adding 1,000 servers can never exceed a $20\times$ speedup.
+> **Free PDF Notes:** [Download SD-A-012.pdf](/notes/system-design/SD-A-012.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+Every scaling decision starts by naming the workload dimension that actually breaks your system and measuring the serial bottleneck that bends the curve.
+
+After this lecture you will be able to:
+- Select the dominant load parameter for an architecture (RPS, read/write ratio, fan-out factor, data growth, or concurrent sockets).
+- Design a hybrid fan-out timeline (push for normal users, pull-merge for celebrities) to prevent write amplification storms.
+- Compute scaling ceilings using Amdahl's Law ($\frac{1}{s + (1-s)/N}$) and explain retrograde scaling under the Universal Scalability Law (USL).
+- Decide when vertical scale-up beats premature horizontal sharding.
+- Eliminate serial bottlenecks using key partitioning, striped counters, PgBouncer connection multiplexing, and async decoupling.
+
+> [!key]
+> Scalability is the marginal slope connecting added resources to added capacity: identify the true cost-driving load parameter (such as fan-out or concurrent sockets) and shrink the serial fraction $s$ so Amdahl's Law ($1/s$) does not cap your fleet.
+
+> [!NOTE]
+ of Scalability:** Scalability is not an adjective ("make it scalable"); it is the **marginal slope** linking added hardware to increased capacity. Always identify the true cost-driving **load parameter** first (often **fan-out amplification**, data volume, or concurrent sockets rather than raw RPS), and ruthlessly eliminate the **serial fraction $s$**—because by Amdahl's Law, if $5\%$ of work stays serialized on a global lock or single primary database, adding 1,000 servers can never exceed a $20\times$ speedup.
 
 ---
 
@@ -51,6 +70,12 @@ flowchart TD
     ReadCeleb --> Merge
     Merge --> Response["Unified Feed (< 25ms)"]
 ```
+
+> [!model]
+> Think of **Amdahl's Law** like an assembly line with one manual inspection gate: even if you add 100 parallel painting robots, if every car still waits 5% of its time at a single human inspector, the factory can never run more than $20\times$ faster.
+
+> [!pitfall]
+> **Sharding prematurely or scaling stateless pods without pooling DB connections.** Jumping to multi-shard databases adds 2PC and rebalancing complexity before vertical scale-up is exhausted; meanwhile, scaling from 10 to 100 pods with 20 connections each opens 2,000 PostgreSQL backends that thrash memory and locks even at low CPU.
 
 ---
 
@@ -273,18 +298,15 @@ import random
 
 CELEBRITY_THRESHOLD = 10_000
 
-
 @dataclass(frozen=True)
 class Post:
     post_id: str
     author_id: str
     timestamp_ms: int
 
-
 def amdahls_speedup(serial_fraction: float, workers: int) -> float:
     """Calculates theoretical speedup given serial fraction s in [0, 1] and N workers."""
     return 1.0 / (serial_fraction + (1.0 - serial_fraction) / workers)
-
 
 class ShardedCounter:
     """Eliminates single-row database lock contention by striping updates across N buckets."""
@@ -297,7 +319,6 @@ class ShardedCounter:
 
     def total(self) -> int:
         return sum(self._buckets)
-
 
 class HybridFeedRouter:
     def __init__(self) -> None:
@@ -465,6 +486,64 @@ Partition the data so workers rarely coordinate globally:
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **If a system serves 1M RPS on 1,000 servers, is it scalable?**  
+> Not necessarily—1M RPS is current capacity, not scalability. Scalability is the marginal slope: whether doubling to 2,000 servers yields ~2M RPS at flat unit cost, rather than hitting a central lock or DB bottleneck at 1.05M RPS.
+
+> [!interview]
+> **Why did Twitter replace pure fan-out-on-write with hybrid fan-out?**  
+> Pure fan-out-on-write made reads $O(1)$ for normal users (~75 followers), but a single tweet from a celebrity with 30M followers triggered 30M async cache writes, flooding queues. Hybrid fan-out pushes normal users on write and pulls/merges celebrity posts at read time.
+
+> [!interview]
+> **You doubled app servers and throughput rose only 15%. What do you investigate first?**  
+> Look for the shared serial bottleneck ($s$) or crosstalk ($\kappa$): primary DB locks, exhausted DB connections (lack of PgBouncer), a single-threaded Redis hotspot, a global counter/sequence lock, or saturated network bandwidth.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Scalability Patterns & Bottlenecks Quiz](/practice/quizzes/scalability-patterns-and-bottlenecks/).
+
+<details>
+<summary><strong>1. If 90% of a workload can run in parallel, what is the theoretical maximum speedup under Amdahl's Law?</strong></summary>
+
+With 90% parallel work, the serial fraction is $s = 0.10$, so maximum speedup is $\frac{1}{0.10} = 10\times$, regardless of how many servers you add.
+</details>
+
+<details>
+<summary><strong>2. What is the dominant load parameter for a real-time chat/WebSocket gateway vs. a social feed?</strong></summary>
+
+For a chat gateway, **concurrent persistent connections** (file descriptors, socket buffers) and group fan-out; for a social feed, **fan-out amplification** (followers per post).
+</details>
+
+<details>
+<summary><strong>3. In the Universal Scalability Law (USL), what causes "retrograde scaling" where adding more nodes lowers total throughput?</strong></summary>
+
+Cross-node **coherency/crosstalk delay** ($\kappa$), which grows quadratically ($O(N^2)$) from distributed locks, gossip, or 2PC coordination.
+</details>
+
+<details>
+<summary><strong>4. Why does scaling app pods from 10 to 100 often degrade PostgreSQL even when DB CPU is low?</strong></summary>
+
+Each pod's local pool multiplies open DB connections (e.g., $100 \times 20 = 2,000$ processes), causing OS context-switching, `work_mem` pressure, and lock contention unless capped by a multiplexer like PgBouncer.
+</details>
+
+<details>
+<summary><strong>5. How do striped/sharded counters eliminate hot-row lock contention?</strong></summary>
+
+Instead of all writers locking one counter row, writes increment one of $K$ random shards (`counter_0 .. counter_{K-1}`) and reads sum or asynchronously aggregate the shards.
+</details>
+
+<details>
+<summary><strong>6. When is vertical scaling (scale-up) preferable to horizontal sharding?</strong></summary>
+
+Early on, when a single modern node (up to 128 vCPUs, TB-scale RAM) can handle the load—preserving single-node ACID transactions, foreign keys, and local joins without cross-shard complexity.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
@@ -563,37 +642,24 @@ If cross-region transactions require synchronous cross-datacenter two-phase comm
 
 ## One-Page Scalability Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                        SCALABILITY MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE DEFINITION:                                                                                     |
-|    Scalability is the MARGINAL SLOPE: adding resources yields roughly proportional capacity gains.      |
-|    -> It is not absolute throughput; it is the efficiency of hardware additions!                        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. FIRST, PICK THE LOAD PARAMETER:                                                                      |
-|    - Requests per second (RPS)       -> Standard stateless web APIs.                                    |
-|    - Read / Write ratio              -> Catalog (100:1 read-heavy) vs Logging (100:1 write-heavy).       |
-|    - Fan-out amplification           -> 1 post delivered to N followers (Twitter timeline problem).     |
-|    - Data size & growth              -> 5 TB growing 1 TB/year (index RAM sizing, cold storage).        |
-|    - Concurrent open connections     -> 1M WebSockets / chat connections (gateway memory & file descs).  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. AMDAHL'S LAW: WHY SCALING BENDS SUBLINEARLY:                                                         |
-|    Speedup(N) = 1 / ( s + (1 - s)/N )   ·   s = serial fraction                                         |
-|    -> If 5% of work stays serialized on a global lock, maximum possible speedup is 1/0.05 = 20x!       |
-|    -> 100 machines give only ~17x; 1,000 machines give only ~19.6x!                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TWITTER HYBRID FAN-OUT:                                                                              |
-|    - Normal users (~75 followers): Fan-out on write (push to Redis list; reads are O(1) instant).       |
-|    - Celebrities (10M+ followers):  Fan-out on read (pull & merge on timeline view; avoids 10M writes!). |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TOP TECHNIQUES TO DROP THE SERIAL FRACTION (s -> 0):                                                 |
-|    1. Shard data by user/tenant key: independent partitions coordinate 0% with each other.              |
-|    2. Eliminate global counters: use striped/sharded counters aggregated asynchronously.                |
-|    3. Cache hot reads: offload read volume from the serialized primary database.                        |
-|    4. Asynchronous event decoupling: move non-blocking writes to background message queues.             |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Scalability — Master Cheat Sheet
+> ### 1. Core Definition
+> **Scalability is the marginal slope:** adding resources yields roughly proportional capacity gains at stable unit cost (not just a large static RPS number).
+>
+> ### 2. Pick the True Load Parameter
+> - **REST API:** Peak RPS | **Catalog:** Read/Write ratio | **Log Store:** Data size & growth rate
+> - **Social Feed:** Fan-out factor (recipients/event) | **Real-Time Chat:** Concurrent open sockets
+>
+> ### 3. Amdahl's Law & USL
+> - **Amdahl's Law:** $\text{Speedup}(N) = \frac{1}{s + (1 - s)/N}$, capped at $\frac{1}{s}$ (5% serial → 20x max; 100 nodes → ~17x).
+> - **USL Crosstalk ($\kappa$):** $O(N^2)$ coordination overhead causes **retrograde scaling** when adding too many coordinating nodes.
+>
+> ### 4. Scalability Engineering Checklist
+> - [ ] Name the true cost-driving load parameter before sizing hardware
+> - [ ] Use hybrid fan-out (push normal users, pull-merge celebrities) for skewed graphs
+> - [ ] Shard by user/tenant key and stripe global counters to drive $s \to 0$
+> - [ ] Cap DB backend connections with PgBouncer before scaling app replicas
+> - [ ] Exhaust vertical scale-up (keeping local ACID joins) before sharding prematurely
 
 ---
 
@@ -615,7 +681,7 @@ If cross-region transactions require synchronous cross-datacenter two-phase comm
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-012.pdf](https://backendroadmap.com/notes/system-design/SD-A-012.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-012.pdf](/notes/system-design/SD-A-012.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

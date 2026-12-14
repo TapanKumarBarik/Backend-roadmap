@@ -69,5 +69,15 @@ export const PIECES = {
   'hanoi-moves': () => import('./widgets/hanoiMoves.js'),
   'tree-levels': () => import('./widgets/treeLevels.js'),
   'subset-choices': () => import('./widgets/subsetChoices.js'),
-  'subset-walk': () => import('./widgets/subsetWalk.js')
+  'subset-walk': () => import('./widgets/subsetWalk.js'),
+  'scaling-stages': () => import('./widgets/scalingStages.js'),
+  'littles-law': () => import('./widgets/littlesLaw.js'),
+  'availability-nines': () => import('./widgets/availabilityNines.js'),
+  'cap-partition': () => import('./widgets/capPartition.js'),
+  'tcp-handshake': () => import('./widgets/tcpHandshake.js'),
+  'cidr-subnet': () => import('./widgets/cidrSubnet.js'),
+  'tls-handshake': () => import('./widgets/tlsHandshake.js'),
+  'pagination-cursor': () => import('./widgets/paginationCursor.js'),
+  'token-bucket': () => import('./widgets/tokenBucket.js'),
+  'backoff-jitter': () => import('./widgets/backoffJitter.js')
 };

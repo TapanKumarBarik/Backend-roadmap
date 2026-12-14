@@ -1,0 +1,209 @@
+{
+  "title": "PACELC Theorem: Latency vs. Consistency",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/01-core-fundamentals/14-pacelc-theorem/README.md",
+  "description": "Trading Availability vs. Consistency during partitions (P) and Latency vs. Consistency during normal healthy operation (E), plus per-operation routing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the 'E' (Else) in PACELC stand for?",
+      "options": [
+        { "id": "a", "text": "During normal healthy operation (no partition), choose between Latency (L) and Consistency (C)" },
+        { "id": "b", "text": "During an outage, choose between Encryption (E) and Compression (C)" },
+        { "id": "c", "text": "Every database must choose Eventual consistency during network partitions" },
+        { "id": "d", "text": "Elasticity under autoscaling spikes" }
+      ],
+      "answer": ["a"],
+      "explanation": "PACELC extends CAP: If Partitioned (P), choose Availability (A) or Consistency (C); Else (E), when the network is healthy, choose Latency (L) or Consistency (C)."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "CAP theorem alone is sufficient to explain why strongly consistent databases are slower than eventually consistent ones during normal, partition-free operation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CAP only governs behavior during a network partition (<0.1% of cluster lifetime). PACELC's Else (E) branch explains the everyday latency-vs-consistency trade-off."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How is Google Spanner classified under PACELC?",
+      "options": [
+        { "id": "a", "text": "PC/EC" },
+        { "id": "b", "text": "PA/EL" },
+        { "id": "c", "text": "PC/EL" },
+        { "id": "d", "text": "PA/EC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spanner uses Paxos quorums and TrueTime commit-wait to guarantee external consistency continuously, refusing partitioned minorities (PC) and paying sync latency on healthy writes (EC)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How is Amazon DynamoDB classified under PACELC by default?",
+      "options": [
+        { "id": "a", "text": "PA/EL, with optional per-query ConsistentRead=true for EC" },
+        { "id": "b", "text": "PC/EC only, with no eventual read option" },
+        { "id": "c", "text": "PC/EL, rejecting all writes during partitions" },
+        { "id": "d", "text": "PA/EC by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "DynamoDB defaults to PA/EL for high availability and low-latency reads, while allowing callers to opt into strongly consistent reads (EC) per query at 2x RCU cost."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is PostgreSQL with asynchronous read replicas classified as PC/EL?",
+      "options": [
+        { "id": "a", "text": "Under a partition the isolated side cannot accept primary writes (PC), while normal reads from async replicas are fast and potentially stale (EL)" },
+        { "id": "b", "text": "Both primary and replicas accept conflicting writes during partitions (PA)" },
+        { "id": "c", "text": "Every read waits for all async replicas to confirm (EC)" },
+        { "id": "d", "text": "PostgreSQL cannot run across multiple nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single-primary topology preserves write consistency on partition (PC), while routing read queries to asynchronous replicas trades freshness for low read latency (EL)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does synchronous cross-region replication (India to Europe) add roughly 100-150 ms to every healthy COMMIT?",
+      "options": [
+        { "id": "a", "text": "Speed-of-light propagation delay requires a full network round-trip to confirm replica receipt" },
+        { "id": "b", "text": "SQL parsers run slower across time zones" },
+        { "id": "c", "text": "TLS certificates expire every 100 ms" },
+        { "id": "d", "text": "PostgreSQL disables indexes during synchronous replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even with zero failures, synchronous replication must wait for a physical network round-trip across fiber between continents before acknowledging the write."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In an e-commerce platform, which operation should be routed to EC (strong consistency) rather than EL?",
+      "options": [
+        { "id": "a", "text": "Inventory reservation at checkout and gift card redemption" },
+        { "id": "b", "text": "Product star ratings and review counts" },
+        { "id": "c", "text": "Catalog search autocomplete suggestions" },
+        { "id": "d", "text": "Homepage banner view counters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inventory reservation and gift card redemption cannot tolerate double-spending from stale reads (EC), whereas reviews and catalog browsing safely use fast EL replicas."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In PostgreSQL, setting synchronous_commit = on guarantees that an immediate SELECT on the synchronous standby will always see the newly committed row.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "synchronous_commit = on only waits for the standby to flush WAL to disk, not replay it into heap pages. Immediate standby visibility requires synchronous_commit = remote_apply."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which PostgreSQL synchronous_commit setting waits for the standby to apply WAL changes so immediate standby reads see the committed data?",
+      "options": [
+        { "id": "a", "text": "remote_apply" },
+        { "id": "b", "text": "local" },
+        { "id": "c", "text": "off" },
+        { "id": "d", "text": "remote_write" }
+      ],
+      "answer": ["a"],
+      "explanation": "remote_apply waits until the standby has replayed the WAL record into its data pages, eliminating stale reads on that standby."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Your app replicates asynchronously from India to Europe (EL), and European editors complain they see old data right after saving. What is the lowest-latency fix for most readers?",
+      "options": [
+        { "id": "a", "text": "Keep EL globally and route only the editing user's own reads to the primary or via WAL-LSN tracking (read-your-writes)" },
+        { "id": "b", "text": "Force all global reads and writes to wait synchronously on Europe (EC)" },
+        { "id": "c", "text": "Delete the European read replica" },
+        { "id": "d", "text": "Disable database transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Session-scoped read-your-writes preserves fast EL reads for 99% of users while guaranteeing editors immediately see their own updates."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A single-node standalone PostgreSQL server with no replicas is classified as PA/EL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "PACELC characterizes replicated systems where multiple copies coordinate. A single standalone node has no replica coordination delay."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a Dynamo-style quorum system with N = 3 replicas, W = 2, and R = 2, what happens to normal-operation latency?",
+      "options": [
+        { "id": "a", "text": "It behaves as EC: reads and writes wait for at least 2 replicas to respond, trading latency for overlap consistency" },
+        { "id": "b", "text": "It behaves as EL with zero network hops" },
+        { "id": "c", "text": "It cannot tolerate any node failure" },
+        { "id": "d", "text": "Reads never overlap with writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because W + R > N (2 + 2 > 3), read and write quorums overlap, providing strong consistency at the cost of waiting for multiple replicas (EC)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Cassandra configuration shifts a query from EL toward EC?",
+      "options": [
+        { "id": "a", "text": "Raising consistency level from ONE to QUORUM (or LOCAL_QUORUM)" },
+        { "id": "b", "text": "Lowering replication factor to 1" },
+        { "id": "c", "text": "Using ConsistencyLevel.ANY" },
+        { "id": "d", "text": "Disabling hinted handoff" }
+      ],
+      "answer": ["a"],
+      "explanation": "QUORUM requires a majority of replicas to acknowledge reads and writes, trading higher latency for consistency (EC) on that specific query."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a common pitfall when teams enable ConsistentRead=true globally across all DynamoDB queries?",
+      "options": [
+        { "id": "a", "text": "It doubles read capacity unit (RCU) costs and adds latency to endpoints where brief staleness is harmless" },
+        { "id": "b", "text": "It disables all secondary indexes permanently" },
+        { "id": "c", "text": "It deletes data during partitions" },
+        { "id": "d", "text": "It turns DynamoDB into a single-node SQLite file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strong reads cost 2x RCUs and higher tail latency; apply EC only to operations whose business invariants require it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is paying for synchronous cross-region replication (EC) genuinely justified?",
+      "options": [
+        { "id": "a", "text": "Core banking ledgers or global identity revocation where zero RPO across whole-region failure is mandatory" },
+        { "id": "b", "text": "Storing ephemeral UI theme preferences" },
+        { "id": "c", "text": "Tracking blog post view counts" },
+        { "id": "d", "text": "Caching static CSS files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-region EC is justified when business or regulatory requirements demand zero lost commits (RPO = 0) or global linearizable uniqueness."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "One application can use EL for browse/search queries and EC for checkout/payment queries against the same database cluster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "PACELC is best applied per operation: modern databases and routers let you tune latency vs. consistency per query."
+    }
+  ]
+}

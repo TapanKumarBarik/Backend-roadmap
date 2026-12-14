@@ -1,15 +1,31 @@
 # Lesson 06: Vertical Scaling
 
-> **Prerequisites:** [Lesson 05: Trade-offs and How to Justify a Design](../05-trade-offs-and-how-to-justify-a-design/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend engineers and database reliability architects evaluating when to scale up hardware ("bigger box") versus when to re-architect for distributed horizontal scaling.  
-> **Free PDF Notes:** [Download SD-A-006.pdf](https://backendroadmap.com/notes/system-design/SD-A-006.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 6 of 19** · Prerequisites: [Lesson 05: Trade-offs and How to Justify a Design](../05-trade-offs-and-how-to-justify-a-design/README.md)
 
-> [!NOTE]
-> **In one line:** Vertical scaling (scaling up) gives one machine more CPU, memory or faster storage; it's the fastest way to buy time, limited by hardware ceilings, downtime to resize, and cost curves.
+> [!sixty]
+> 1. **Scale up first when it buys months of runway.** Resizing a single PostgreSQL node from 8 to 32 vCPUs needs zero code changes, keeps native ACID joins intact, and often outperforms premature sharding.
+> 2. **Know the four walls that end vertical scaling.** Every single box hits a **Hardware Ceiling**, a **Non-Linear Cost Curve**, **Amdahl's Law serial bottlenecks**, and **Single Point of Failure (SPOF)** risk.
+> 3. **Extra cores cannot fix a single-row lock.** Under Amdahl's Law ($S(N) = \frac{1}{(1-p) + p/N}$), upgrading from 8 to 64 vCPUs leaves 63 cores idle if every request contends on the same row lock or `fsync`.
+> 4. **Never reboot a standalone primary to resize it.** Promote an already-resized hot-standby replica at 0 ms WAL lag to cut resize downtime from 42 minutes to under 5 seconds.
+> 5. **Always state your exit trigger.** Defend vertical scaling with capacity math ("400 GB, 2,500 TPS fits in 512 GB RAM") and name the metric (e.g., 60% disk IOPS or 2 TB) that triggers sharding.
 
 > [!TIP]
-> **The Golden Rule of Vertical Scaling:** Never dismiss vertical scaling ("scaling up") out of pride—resizing a stateful database from 8 vCPUs to 32 vCPUs requires zero code rewrites and frequently delivers the fastest, cheapest relief while buying months of architectural runway. However, **always know your exit trigger**: vertical scaling hits a hard silicon ceiling, follows a steep non-linear cost curve, requires careful failover to avoid resize downtime, and leaves your system with a Single Point of Failure (SPOF).
+> **Free PDF Notes:** [Download SD-A-006.pdf](/notes/system-design/SD-A-006.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf)
+
+## Roadmap
+
+Before introducing the complexity of distributed sharding, know how far a single machine can take you—and the exact physics that stop it.
+
+After this lecture you will be able to:
+- Decide when vertical scaling ("bigger box") beats horizontal sharding for stateful databases.
+- Explain the four physical limits: hardware ceiling, exponential cost curve, Amdahl's Law, and SPOF.
+- Diagnose why adding CPU cores fails under single-row lock contention or `fsync` serialization.
+- Execute a zero-downtime vertical database resize via hot-standby replica promotion.
+- Check PostgreSQL `shared_buffers` cache hit ratio (`pg_statio_user_tables`) to verify when RAM upgrades help.
+
+> [!key]
+> **The Golden Rule of Vertical Scaling:** Never dismiss vertical scaling out of pride—resizing a stateful database requires zero code rewrites and buys months of runway, provided you pair it with a Multi-AZ standby (zero-downtime resize + HA) and an explicit numeric exit trigger.
 
 ---
 
@@ -24,6 +40,12 @@ When a stateful relational database sits at 90% CPU and disk I/O contention, upg
 *Figure 1. A database at its limit, fixed by resizing the machine.*
 
 ### The Four Physical Walls Ending Vertical Scaling
+
+> [!model]
+> Think of vertical scaling like **building a taller single-lane bridge**: adding a stronger engine or wider RAM buffer pool helps until all cars funnel through one single-file tollbooth (Amdahl's Law row lock) or the steel hits its physical height limit.
+
+> [!pitfall]
+> **Upgrading CPU cores to cure lock contention or rebooting a standalone primary.** Jumping from 8 to 64 vCPUs without checking `pg_locks` left 63 cores idle on a single row (`batch_id = 42`), while rebooting the un-replicated primary caused a 42-minute outage.
 
 ![Why scaling up is a first step, not a final answer.](images/figure-2.svg)
 
@@ -333,6 +355,64 @@ If `cache_hit_pct` drops below `95%`, upgrading RAM vertically (`shared_buffers`
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When is vertical scaling the right answer in a system design interview, and how do you avoid sounding naive?**  
+> When capacity math fits comfortably under a single NVMe node's ceiling (e.g., 400 GB dataset at 2,500 write TPS inside 512 GB RAM). State what it buys (native ACID joins, zero Saga complexity, months of engineering time saved), mitigate SPOF with a Multi-AZ standby, and name the exact exit trigger (e.g., sustained writes > 60% IOPS or dataset > 2 TB).
+
+> [!interview]
+> **You upgraded PostgreSQL from 16 to 64 vCPUs, yet throughput barely rose 20% and CPU utilization dropped to 22%. Why?**  
+> **Amdahl's Law** ($S(N) = \frac{1}{(1-p) + p/N}$): the workload is bounded by a serial critical section—such as thousands of transactions contending on a single hot row lock (`WHERE batch_id = 42`) or WAL `fsync` bandwidth. Adding cores cannot speed up a single-file lock queue; stripe the hot row or pre-decrement in Redis.
+
+> [!interview]
+> **How do you vertically resize a production primary database from 8 vCPUs to 32 vCPUs without a 15-minute outage?**  
+> Use **Rolling Standby Promotion**: provision or resize a hot-standby streaming replica to 32 vCPUs, wait for WAL replication lag to reach 0 bytes, drain active connections briefly (1–3 seconds), promote the 32 vCPU standby to Primary, repoint PgBouncer/DNS, and then resize the old node as the new standby.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Vertical Scaling & Limits Quiz](/practice/quizzes/vertical-scaling-limits/).
+
+<details>
+<summary><strong>1. What are the four hard limits of vertical scaling?</strong></summary>
+
+1. **Hardware ceiling** (max vCPUs/RAM on one chassis), 2. **Non-linear cost curve**, 3. **Amdahl's Law / serial lock bottlenecks** (and resize downtime without failover), and 4. **Single Point of Failure (SPOF)**.
+</details>
+
+<details>
+<summary><strong>2. In the Amdahl's Law benchmark, quadrupling from 32 to 128 vCPUs raised speedup from 7.80× to only 9.34×. Why?</strong></summary>
+
+The serial fraction (`1 - p`) caps maximum speedup regardless of core count, leaving 92.7% of the extra silicon idle waiting on serialized work.
+</details>
+
+<details>
+<summary><strong>3. In the SEV-1 ticket-drop post-mortem, why did 63 out of 64 CPU cores sit idle?</strong></summary>
+
+Every buyer executed `UPDATE ticket_batches SET remaining = remaining - 1 WHERE batch_id = 42`, serializing all 5,000 concurrent threads behind a single PostgreSQL row lock.
+</details>
+
+<details>
+<summary><strong>4. How did the team eliminate the single-row lock contention on `batch_id = 42`?</strong></summary>
+
+By striping the inventory into 50 independent buckets (`batch_42_0`..`batch_42_49`) or using Redis atomic `DECRBY` pre-reservations before async DB settlement.
+</details>
+
+<details>
+<summary><strong>5. What PostgreSQL metric indicates that adding more RAM (`shared_buffers`) will immediately reduce disk thrashing?</strong></summary>
+
+A buffer cache hit ratio (`heap_blks_hit / (heap_blks_hit + heap_blks_read)`) below **95%** in `pg_statio_user_tables`.
+</details>
+
+<details>
+<summary><strong>6. Does vertical scaling improve your database's Availability SLA against hardware failure?</strong></summary>
+
+No (**0% SLA improvement**)—CPU, RAM, power supply, and hypervisor remain inside one chassis failure domain unless paired with Multi-AZ replication.
+</details>
+
+---
+
 ## Operational Validation Checkpoints (Scenario Quizzes)
 
 <details>
@@ -375,32 +455,25 @@ Anchor the justification in capacity math and engineering leverage:
 
 ## One-Page Vertical Scaling Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                    VERTICAL SCALING MASTER CHEAT SHEET                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE DEFINITION:                                                                                     |
-|    Scaling Up (Vertical): Adding more CPU cores, RAM, or faster NVMe SSD storage to a SINGLE instance.   |
-|    -> The fastest way to buy engineering runway: zero code changes, single-node ACID stays intact.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE FOUR HARD LIMITS OF VERTICAL SCALING:                                                            |
-|    1. Hardware Ceilings:    Even the largest AWS instance (e.g. 128 vCPUs, 4 TB RAM) has a hard cap.    |
-|    2. Cost Curves:          High-memory/CPU machines have exponential cost per GB (diminishing ROI).    |
-|    3. Downtime to Resize:   Resizing cloud VMs requires stopping the VM, detaching EBS, and restarting. |
-|    4. Single Point of Failure (SPOF): When that one monster machine crashes, 100% of the site goes down!|
-+---------------------------------------------------------------------------------------------------------+
-| 3. HOW TO RESIZE A DB WITH ZERO DOWNTIME:                                                               |
-|    Never stop the primary database directly!                                                            |
-|    1. Provision a standby replica on the larger instance size.                                          |
-|    2. Replicate changes synchronously until lag is zero.                                                |
-|    3. Promote the standby to primary (< 5 second failover window).                                      |
-|    4. Deprovision the old smaller primary.                                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WHEN IT IS THE RIGHT MOVE:                                                                           |
-|    Early-stage startups, databases under 20,000 QPS, or when buying 6 months of time for $500/month in  |
-|    cloud costs avoids wasting 4 engineer-months building complex distributed sharding pipelines.        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Vertical Scaling — Master Cheat Sheet
+> ### 1. Core Definition
+> **Scaling Up (Vertical):** Adding CPU cores, RAM, or faster NVMe storage to a **single instance**. Zero code rewrites and native single-node ACID stay intact.
+>
+> ### 2. The Four Hard Limits
+> - **Hardware Ceiling:** Even the largest cloud box (192–448 vCPUs, 12–24 TB RAM) hits a hard wall.
+> - **Non-Linear Cost:** Specialized high-memory VMs cost disproportionately more per vCPU/GB.
+> - **Amdahl's Law:** $S(N) = \frac{1}{(1-p) + p/N}$ — serial row locks or `fsync` leave extra cores idle.
+> - **SPOF:** One chassis failure takes down 100% of the node unless paired with a Multi-AZ standby.
+>
+> ### 3. Zero-Downtime DB Resize Choreography
+> 1. Resize a hot-standby replica to the target instance class.
+> 2. Wait for streaming WAL replication lag to hit `0 ms`.
+> 3. Drain connections (1–3 s), promote the standby, repoint PgBouncer/DNS, and resize the old primary.
+>
+> ### 4. Vertical Scaling Checklist
+> - [ ] Check `pg_locks` and `pg_statio_user_tables` cache hit ratio (`< 95%`) before buying more vCPUs
+> - [ ] Pair any vertically scaled primary with a Multi-AZ standby (HA + zero-downtime resizes)
+> - [ ] State an explicit numeric exit trigger (IOPS %, dataset TB) to pivot to replicas or sharding
 
 ---
 
@@ -414,7 +487,7 @@ Anchor the justification in capacity math and engineering leverage:
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-006.pdf](https://backendroadmap.com/notes/system-design/SD-A-006.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-006.pdf](/notes/system-design/SD-A-006.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

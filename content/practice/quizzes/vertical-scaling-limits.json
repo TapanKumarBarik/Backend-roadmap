@@ -1,0 +1,213 @@
+{
+  "title": "Vertical Scaling & Limits",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/01-core-fundamentals/06-vertical-scaling/README.md",
+  "description": "When scaling up beats sharding, the four physical walls (hardware ceiling, cost curve, Amdahl's Law, SPOF), and zero-downtime standby promotion.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does vertical scaling ('scaling up') mean?",
+      "options": [
+        { "id": "a", "text": "Upgrading a single machine with more CPU cores, RAM, or faster NVMe storage" },
+        { "id": "b", "text": "Adding 20 stateless containers behind a load balancer" },
+        { "id": "c", "text": "Partitioning a database table across 16 independent shards" },
+        { "id": "d", "text": "Deploying a global CDN at 200 edge POPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vertical scaling increases the hardware capacity of a single instance, requiring zero code rewrites."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is vertical scaling often the best first move for an early-stage relational database under 20,000 QPS?",
+      "options": [
+        { "id": "a", "text": "It requires zero code changes, preserves native ACID joins, and buys months of engineering runway cheaply" },
+        { "id": "b", "text": "It eliminates Single Points of Failure automatically" },
+        { "id": "c", "text": "It scales infinitely without any hardware ceiling" },
+        { "id": "d", "text": "It has a linear cost curve forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Buying a bigger box avoids months of building distributed sharding and Sagas when a single NVMe node handles the load."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which list names the four hard limits of vertical scaling?",
+      "options": [
+        { "id": "a", "text": "Hardware ceiling, non-linear cost curve, Amdahl's Law serial bottlenecks (and resize downtime), and Single Point of Failure (SPOF)" },
+        { "id": "b", "text": "DNS TTL, CSS bundle size, browser cookies, and CORS headers" },
+        { "id": "c", "text": "Consistent hashing, split-brain caches, KEDA lag, and S3 durability" },
+        { "id": "d", "text": "HTTP 409, HTTP 410, HTTP 302, and HTTP 204" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single machines hit a hard silicon cap, exponential pricing per unit, serial bottlenecks (Amdahl's Law), and chassis SPOF."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Amdahl's Law state about adding CPU cores to a workload with a serial fraction (1 - p)?",
+      "options": [
+        { "id": "a", "text": "Total parallel speedup is strictly bounded by the serial portion: S(N) = 1 / ((1 - p) + p/N)" },
+        { "id": "b", "text": "Doubling CPU cores always doubles database write TPS" },
+        { "id": "c", "text": "Adding RAM eliminates all row-level lock contention" },
+        { "id": "d", "text": "Serial locks execute faster when more threads wait on them" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 10% of a transaction runs serially (e.g., a row lock or fsync), even infinite cores can never exceed 10x speedup."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the SEV-1 ticket-drop post-mortem, why did upgrading PostgreSQL from 8 vCPUs to 64 vCPUs leave 63 cores idle at 18% CPU and 120 TPS?",
+      "options": [
+        { "id": "a", "text": "All 5,000 buyers contended on the same single-row write lock (WHERE batch_id = 42)" },
+        { "id": "b", "text": "PostgreSQL can only use 1 CPU core per machine" },
+        { "id": "c", "text": "The 64-vCPU VM had less RAM than the 8-vCPU VM" },
+        { "id": "d", "text": "NVMe SSDs are slower than spinning HDDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every transaction serialized on one row lock (batch_id = 42), so 63 cores waited idly in lock queues."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How did the ticket marketplace eliminate the single-row lock contention on batch_id = 42?",
+      "options": [
+        { "id": "a", "text": "Striped inventory into 50 independent buckets (batch_42_0..batch_42_49) or pre-reserved via Redis atomic DECRBY" },
+        { "id": "b", "text": "Upgraded from 64 vCPUs to 128 vCPUs" },
+        { "id": "c", "text": "Removed all transactions and locks" },
+        { "id": "d", "text": "Rebooted the primary database every 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Striping one hot counter into 50 buckets reduces lock contention by 50x and lets cores work in parallel."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did resizing the standalone 8-vCPU primary directly cause a 42-minute hard outage?",
+      "options": [
+        { "id": "a", "text": "Without a hot-standby replica, resizing required stopping the VM, detaching EBS, swapping hardware, and replaying WAL" },
+        { "id": "b", "text": "PostgreSQL deletes all tables during an instance resize" },
+        { "id": "c", "text": "DNS propagation always takes exactly 42 minutes" },
+        { "id": "d", "text": "Amdahl's Law prevents VMs from booting" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-place VM resizing requires a cold stop/start cycle unless you fail over to a pre-resized standby."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the correct choreography to vertically resize a primary database with < 5 seconds of downtime?",
+      "options": [
+        { "id": "a", "text": "Upgrade a hot-standby replica, wait for 0-byte WAL lag, drain connections briefly, promote the standby, and repoint endpoints" },
+        { "id": "b", "text": "Stop the primary VM directly in the cloud console during peak traffic" },
+        { "id": "c", "text": "Drop all indexes before resizing" },
+        { "id": "d", "text": "Run ALTER SYSTEM RESIZE CPU = 32; inside psql" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling standby promotion keeps writes available while swapping to larger hardware in seconds."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Upgrading a single database server from 8 vCPUs to 64 vCPUs improves its hardware Availability SLA by 8x.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A single machine remains a Single Point of Failure (0% SLA improvement) regardless of CPU/RAM size; Multi-AZ replication is required for HA."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Amdahl's Law Python output, what happened to hardware efficiency per core when scaling from 1 vCPU to 128 vCPUs?",
+      "options": [
+        { "id": "a", "text": "Efficiency dropped from 100.0% to 7.3% (9.34x total speedup across 128 cores)" },
+        { "id": "b", "text": "Efficiency stayed at 100.0% (128x speedup)" },
+        { "id": "c", "text": "Speedup became negative" },
+        { "id": "d", "text": "Efficiency increased to 200%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quadrupling from 32 to 128 vCPUs only bumped speedup from 7.80x to 9.34x, leaving 92.7% of added silicon under-utilized."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which PostgreSQL view and threshold tell you that adding vertical RAM (shared_buffers) will immediately stop disk thrashing?",
+      "options": [
+        { "id": "a", "text": "pg_statio_user_tables showing buffer cache_hit_pct below 95%" },
+        { "id": "b", "text": "pg_stat_activity showing 1 idle connection" },
+        { "id": "c", "text": "pg_locks showing 0 waiting queries" },
+        { "id": "d", "text": "EXPLAIN showing an Index Only Scan" }
+      ],
+      "answer": ["a"],
+      "explanation": "When heap_blks_hit / (heap_blks_hit + heap_blks_read) drops below 95%, the hot working set exceeds RAM and thrashes SSDs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does the cost curve of vertical scaling behave at high instance tiers?",
+      "options": [
+        { "id": "a", "text": "Exponential/non-linear: one 32-vCPU high-memory node costs significantly more than two commodity 16-vCPU nodes" },
+        { "id": "b", "text": "Strictly linear forever" },
+        { "id": "c", "text": "Free above 64 vCPUs" },
+        { "id": "d", "text": "Cheaper per GB at 4 TB RAM than at 16 GB RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Specialized high-RAM/high-CPU cloud instances carry steep price premiums with diminishing throughput returns."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For a stateless API web fleet, should you scale up to one 64-vCPU VM or scale out across smaller Multi-AZ replicas?",
+      "options": [
+        { "id": "a", "text": "Scale out immediately across multiple AZs—stateless nodes scale linearly and tolerate single-node crashes" },
+        { "id": "b", "text": "Always run a single 64-vCPU API VM" },
+        { "id": "c", "text": "Shard the stateless API by user_id" },
+        { "id": "d", "text": "Disable load balancers to save 1 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless compute gains linear elasticity and fault tolerance from horizontal scaling without database sharding complexity."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When defending vertical scaling for a 400 GB, 2,500 write TPS PostgreSQL database in an interview, what two things must you include?",
+      "options": [
+        { "id": "a", "text": "A Multi-AZ standby for HA and a concrete numeric exit trigger (e.g., > 60% sustained IOPS or > 2 TB) to pivot to sharding" },
+        { "id": "b", "text": "A promise that traffic will never grow" },
+        { "id": "c", "text": "A 10-node Cassandra cluster alongside PostgreSQL" },
+        { "id": "d", "text": "Disabling WAL durability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairing capacity math with Multi-AZ HA and an explicit exit trigger shows senior pragmatism."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "During an urgent traffic spike emergency, temporarily scaling up a database instance class is often faster and safer than rushing complex sharding code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Vertical scaling buys immediate headroom in minutes with zero code risk, giving you time to optimize queries or add caches afterward."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which workload should shard horizontally upfront rather than relying on vertical scaling?",
+      "options": [
+        { "id": "a", "text": "Massive IoT telemetry ingestion writing 200k+ events/sec beyond single-node disk controller IOPS" },
+        { "id": "b", "text": "An early-stage B2B SaaS app at 300 QPS" },
+        { "id": "c", "text": "An internal corporate expense tool for 800 employees" },
+        { "id": "d", "text": "A stateless REST API gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-volume write ingestion that exceeds single-node disk IOPS requires partitioning by device_id + time bucket upfront."
+    }
+  ]
+}

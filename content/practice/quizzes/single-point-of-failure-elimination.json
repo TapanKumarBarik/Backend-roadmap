@@ -1,0 +1,211 @@
+{
+  "title": "Single Point of Failure (SPOF): Audit & Elimination",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/01-core-fundamentals/17-single-point-of-failure/README.md",
+  "description": "End-to-end SPOF auditing, non-server SPOFs (TLS, DNS, Bus Factor = 1), Active-Passive vs. Active-Active topologies, and split-brain prevention.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a Single Point of Failure (SPOF)?",
+      "options": [
+        { "id": "a", "text": "Any component—server, network link, cert, or human process—whose loss halts the entire system" },
+        { "id": "b", "text": "A syntax error in a unit test" },
+        { "id": "c", "text": "A load balancer distributing traffic across 10 servers" },
+        { "id": "d", "text": "A database read replica" }
+      ],
+      "answer": ["a"],
+      "explanation": "A chain of replicated tiers still collapses if one un-replicated link sits in its critical path."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the most reliable way to uncover hidden SPOFs in an architecture?",
+      "options": [
+        { "id": "a", "text": "Walk the complete end-to-end request and operations path (DNS, TLS, LB, App, Cache, DB, CI/CD, on-call) and test each link for single-failure impact" },
+        { "id": "b", "text": "Only check how many app containers are running" },
+        { "id": "c", "text": "Assume managed cloud services never have single-zone limits" },
+        { "id": "d", "text": "Wait for a production outage to reveal them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracing every hop from DNS and TLS certificates down to storage and deployment pipelines catches hidden bottlenecks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Every logged-in user was signed out simultaneously when a single Redis node restarted. What caused this, and how do you fix it?",
+      "options": [
+        { "id": "a", "text": "Standalone Redis was a session SPOF; fix with Redis Sentinel/Cluster across AZs and signed fallback tokens (JWTs)" },
+        { "id": "b", "text": "Add more stateless app servers behind the load balancer" },
+        { "id": "c", "text": "Switch from HTTPS to HTTP" },
+        { "id": "d", "text": "Store sessions in each app container's local RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replicating Redis with Sentinel or Cluster removes the single-node SPOF, and signed JWTs shield against brief failovers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Active-Passive redundancy differ from Active-Active redundancy?",
+      "options": [
+        { "id": "a", "text": "Active-Passive sends live traffic to one primary with a standby waiting (simpler, seconds-to-minutes RTO); Active-Active serves from all nodes (near-zero RTO, conflict resolution needed)" },
+        { "id": "b", "text": "Active-Passive uses no backups" },
+        { "id": "c", "text": "Active-Active cannot scale reads" },
+        { "id": "d", "text": "Active-Passive always has zero failover time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Active-Passive trades idle standby capacity and brief failover RTO for simpler single-writer consistency; Active-Active maximizes utilization and uptime at higher sync complexity."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is 'split-brain' during database failover?",
+      "options": [
+        { "id": "a", "text": "A network partition causes both the old primary and a newly promoted standby to accept writes simultaneously, creating divergent data" },
+        { "id": "b", "text": "Splitting a monolith into two microservices" },
+        { "id": "c", "text": "Running two read-only replicas in different AZs" },
+        { "id": "d", "text": "Using both Redis and PostgreSQL in one app" }
+      ],
+      "answer": ["a"],
+      "explanation": "Split-brain produces conflicting writes on two primaries that cannot be merged cleanly after the partition heals."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which two mechanisms work together to prevent split-brain during automatic failover?",
+      "options": [
+        { "id": "a", "text": "Majority quorum consensus (e.g., 2-of-3 Raft/etcd votes) + fencing (STONITH / epoch tokens)" },
+        { "id": "b", "text": "Manual SSH restarts + disabling health checks" },
+        { "id": "c", "text": "Round-robin DNS + sticky sessions" },
+        { "id": "d", "text": "Increasing TTL on TLS certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum ensures only one partition can elect a leader, and fencing blocks stale writes from the deposed primary."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Only one senior engineer has the credentials and scripts to deploy hotfixes to production. Why is this a SPOF?",
+      "options": [
+        { "id": "a", "text": "It is a human operational SPOF (Bus Factor = 1); fix it with automated CI/CD, runbooks, and team RBAC vaults" },
+        { "id": "b", "text": "It is not a SPOF because code doesn't fail" },
+        { "id": "c", "text": "It only matters for frontend CSS" },
+        { "id": "d", "text": "It can be fixed by adding more Redis nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "If that person is unreachable during an incident, recovery stalls; repeatable CI/CD and shared access eliminate Bus Factor = 1."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A single Load Balancer VM sitting in front of 20 stateless app containers is a Single Point of Failure.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If that single LB VM crashes, all traffic to the 20 healthy app containers stops. Use a Multi-AZ managed LB or an active-passive VRRP pair."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which non-server SPOF commonly causes sudden global HTTPS outages even on fully redundant Multi-AZ stacks?",
+      "options": [
+        { "id": "a", "text": "An expired TLS certificate or a single DNS provider outage" },
+        { "id": "b", "text": "Having too many Availability Zones" },
+        { "id": "c", "text": "Using automated ACME certificate renewal" },
+        { "id": "d", "text": "Running dual-provider authoritative DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expired TLS certificates and single-provider DNS outages break client connections before traffic even reaches redundant app servers."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Provisioning a database standby in another AZ guarantees failover will work in an emergency, even if you never run failover drills.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An untested standby is wishful thinking: security groups, sysctl limits, and connection strings drift silently until tested in planned drills."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you eliminate a single-provider DNS SPOF?",
+      "options": [
+        { "id": "a", "text": "Configure secondary/dual-provider authoritative DNS with >= 2 diverse nameservers" },
+        { "id": "b", "text": "Hardcode one server's IP in mobile apps" },
+        { "id": "c", "text": "Set DNS TTL to 10 years" },
+        { "id": "d", "text": "Disable HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-provider DNS ensures domain resolution survives an outage at any single DNS vendor."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What three elements are required to truly eliminate a SPOF?",
+      "options": [
+        { "id": "a", "text": "Redundancy + Automated Detection + Automatic Failover" },
+        { "id": "b", "text": "Faster CPUs + Larger RAM + Bigger Disks" },
+        { "id": "c", "text": "Microservices + Kafka + GraphQL" },
+        { "id": "d", "text": "Manual restarts + Sticky sessions + Local caches" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idle hardware alone is not enough—the system must automatically detect failure and fail over safely without split-brain."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is multi-region active-active worth its cost to eliminate a whole-region SPOF?",
+      "options": [
+        { "id": "a", "text": "When availability SLAs explicitly require surviving a whole-region outage despite ~100 ms cross-region RTT and 2x+ spend" },
+        { "id": "b", "text": "For every internal prototype and staging app" },
+        { "id": "c", "text": "When you want zero network latency" },
+        { "id": "d", "text": "Whenever you have more than 100 users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-region active-active adds major latency, consistency, and cost overhead—justify it against explicit SLA requirements."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Redis Sentinel eliminate a standalone Redis SPOF?",
+      "options": [
+        { "id": "a", "text": "A quorum of Sentinel nodes monitors health and automatically promotes a replica to primary within seconds" },
+        { "id": "b", "text": "It stores Redis keys inside browser cookies" },
+        { "id": "c", "text": "It disables persistence on all nodes" },
+        { "id": "d", "text": "It routes all writes to PostgreSQL instead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Sentinel provides quorum-based failure detection, automatic replica promotion, and client discovery."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Outbound NAT gateways and CI/CD pipelines can be Single Points of Failure even if your web and database tiers are Multi-AZ.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A single-AZ NAT gateway drops all outbound API calls if that AZ fails, and a broken CI/CD pipeline blocks emergency hotfixes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a fencing token (or STONITH) do when an old primary is isolated by a network partition?",
+      "options": [
+        { "id": "a", "text": "It blocks or powers off the deposed primary so stale writes cannot corrupt storage after a new leader is elected" },
+        { "id": "b", "text": "It speeds up SQL JOINs" },
+        { "id": "c", "text": "It encrypts TLS traffic" },
+        { "id": "d", "text": "It balances HTTP traffic across pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fencing guarantees the old primary cannot keep mutating shared state after losing leadership."
+    }
+  ]
+}

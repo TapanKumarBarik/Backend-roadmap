@@ -1,0 +1,213 @@
+{
+  "title": "Trade-Offs & Design Justification",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/01-core-fundamentals/05-trade-offs-and-how-to-justify-a-design/README.md",
+  "description": "The Four-Part Justification Formula, ATAM scoring matrices, cache-bypass on money paths, Read-Your-Writes pinning, and Modular Monolith vs Microservices.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four parts of the Senior Justification Formula for defending an architectural decision?",
+      "options": [
+        { "id": "a", "text": "State the choice, anchor it in the ranked requirement, name the exact accepted cost, and specify the mitigation" },
+        { "id": "b", "text": "Say 'it depends', draw Kafka, mention Kubernetes, and move on" },
+        { "id": "c", "text": "List five pros, ignore cons, pick the newest framework, and avoid numbers" },
+        { "id": "d", "text": "Ask the interviewer what database they prefer and copy it" }
+      ],
+      "answer": ["a"],
+      "explanation": "Senior engineers commit to a decision, tie it to ranked NFRs, explicitly name what degrades, and specify how that downside is bounded."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "In a system design interview, replying 'It depends on traffic and requirements' without committing to a concrete choice and reversal trigger is a complete senior-level answer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "'It depends' is only a starting framing; you must commit to a choice under stated assumptions and name the numeric trigger that would flip it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the three recurring fundamental design tensions in backend architecture?",
+      "options": [
+        { "id": "a", "text": "Latency vs. Consistency, Availability vs. Complexity, and Throughput vs. Operational Cost" },
+        { "id": "b", "text": "HTML vs. CSS, Tabs vs. Spaces, and Linux vs. Windows" },
+        { "id": "c", "text": "REST vs. JSON, TCP vs. IP, and UTF-8 vs. ASCII" },
+        { "id": "d", "text": "Frontend vs. Backend, Git vs. SVN, and Docker vs. Podman" }
+      ],
+      "answer": ["a"],
+      "explanation": "Almost every distributed systems trade-off balances latency vs. consistency, availability vs. complexity, and throughput vs. cost."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the SEV-1 price-drift post-mortem, why were 4,800 flash-sale buyers billed $199 after seeing $49 on the product page?",
+      "options": [
+        { "id": "a", "text": "Both storefront browsing and payment checkout shared a 30-minute TTL Redis cache helper, and a stale shard returned $199 during checkout" },
+        { "id": "b", "text": "PostgreSQL lost the price update due to disk corruption" },
+        { "id": "c", "text": "The CDN cached the POST /checkout credit card charge" },
+        { "id": "d", "text": "Users edited the HTML price in browser DevTools" }
+      ],
+      "answer": ["a"],
+      "explanation": "Applying an eventually consistent cache to both display and financial settlement paths caused a $150 per-order discrepancy."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which two architectural fixes resolved the checkout price-drift bug while keeping 1 ms cached catalog browsing?",
+      "options": [
+        { "id": "a", "text": "Bypass Redis on /checkout (query Primary DB directly) and return 409 Conflict if displayed_price_cents != db_price" },
+        { "id": "b", "text": "Delete Redis completely and force all browse traffic onto the Primary DB" },
+        { "id": "c", "text": "Increase Redis TTL from 30 minutes to 24 hours" },
+        { "id": "d", "text": "Run checkout asynchronously over Kafka without checking prices" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dual-path isolation keeps ~1 ms cached reads for browsing while enforcing authoritative DB reads and optimistic price checks at checkout."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What HTTP status code does the hardened checkout endpoint return when the displayed price no longer matches the Primary DB price?",
+      "options": [
+        { "id": "a", "text": "409 Conflict" },
+        { "id": "b", "text": "200 OK" },
+        { "id": "c", "text": "302 Found" },
+        { "id": "d", "text": "410 Gone" }
+      ],
+      "answer": ["a"],
+      "explanation": "409 Conflict aborts the charge cleanly and asks the buyer to confirm the updated price."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Users edit their profile bio and immediately refresh, hitting an async read replica (400 ms lag) that still shows the old bio. Which mitigation fixes this without removing read replicas?",
+      "options": [
+        { "id": "a", "text": "Session-scoped Read-Your-Writes pinning (route only that user's reads to Primary for ~5 seconds after a write)" },
+        { "id": "b", "text": "Route 100% of all global user reads to the Primary DB permanently" },
+        { "id": "c", "text": "Disable database replication completely" },
+        { "id": "d", "text": "Cache the old bio in Redis for 1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pinning only the recent writer to the Primary for a short TTL preserves replica scaling for 99.9% of readers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the purpose of an ATAM-style scoring matrix in a design review?",
+      "options": [
+        { "id": "a", "text": "To evaluate candidate architectures transparently against ranked Non-Functional Requirements" },
+        { "id": "b", "text": "To auto-generate Kubernetes YAML manifests" },
+        { "id": "c", "text": "To measure CPU clock speed on a single VM" },
+        { "id": "d", "text": "To replace unit and integration tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "ATAM (Architecture Trade-off Analysis Method) ranks quality attributes (#1 Latency, #2 Freshness, #3 Cost) and scores options objectively."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the ATAM catalog example, when should you choose 4x DB Read Replicas (Option B) over a 60 s Redis Cache (Option A)?",
+      "options": [
+        { "id": "a", "text": "When query predicates are too dynamic or unpredictable to cache effectively" },
+        { "id": "b", "text": "When you need sub-1 ms key-value lookup latency" },
+        { "id": "c", "text": "When you want the lowest possible compute cost" },
+        { "id": "d", "text": "When you need zero replication lag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read replicas handle arbitrary ad-hoc SQL filters that would have low cache hit rates in Redis."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the accepted cost and standard mitigation when choosing an asynchronous message queue (Kafka) over synchronous HTTP RPC?",
+      "options": [
+        { "id": "a", "text": "Accepted cost: processing delay & eventual consistency; Mitigation: return 202 Accepted + polling/WebSockets and Dead-Letter Queues (DLQ)" },
+        { "id": "b", "text": "Accepted cost: zero spike absorption; Mitigation: drop all traffic above 100 RPS" },
+        { "id": "c", "text": "Accepted cost: synchronous thread blocking; Mitigation: remove all queues" },
+        { "id": "d", "text": "Accepted cost: no persistence; Mitigation: store messages in browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queues smooth bursts and decouple services at the cost of async delay, which is bounded via 202 Accepted UX and DLQs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is a Modular Monolith usually preferred over 8 Kubernetes microservices for a 4-engineer startup?",
+      "options": [
+        { "id": "a", "text": "It maximizes developer velocity and keeps ACID joins and single-command debugging, avoiding 8 CI/CD pipelines and distributed Sagas" },
+        { "id": "b", "text": "Monoliths cannot ever be split into services later" },
+        { "id": "c", "text": "Microservices cannot use relational databases" },
+        { "id": "d", "text": "A 4-engineer team requires 8 separate deployment pipelines to run Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small teams gain huge velocity from a Modular Monolith and can extract hot modules later if clean internal interfaces are enforced."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you mitigate the shared-codebase coupling risk of a Modular Monolith so future extraction stays easy?",
+      "options": [
+        { "id": "a", "text": "Enforce strict internal domain boundaries interacting only through explicit service interfaces (e.g., IProjectService)" },
+        { "id": "b", "text": "Allow every module to run raw cross-domain SQL JOINs everywhere" },
+        { "id": "c", "text": "Store all business logic in a single 10,000-line controller file" },
+        { "id": "d", "text": "Deploy 8 Kafka clusters on day one" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean internal interface seams let you extract a single module into a standalone service when scaling or team size demands it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When choosing PostgreSQL over DynamoDB for a double-entry financial ledger, what is a strong senior-level reversal trigger?",
+      "options": [
+        { "id": "a", "text": "If the workload pivots to 500k writes/sec of simple time-series telemetry with zero multi-table joins" },
+        { "id": "b", "text": "If the logo color changes" },
+        { "id": "c", "text": "If traffic reaches 50 writes/sec" },
+        { "id": "d", "text": "If developers prefer JSON over SQL syntax" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stating the exact workload/scale trigger that would flip your choice shows mature architectural reasoning."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In the dual-path catalog mitigation, an admin who just updated a product's price should bypass the 60 s cache on their next GET so they immediately see the new price.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Read-Your-Writes pinning routes the admin's reads to the Primary DB so they verify their own edit immediately while shoppers stay on the fast cache."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the primary mitigation for 'cache stampede' when adopting a 60 s Redis cache?",
+      "options": [
+        { "id": "a", "text": "Request coalescing (singleflight) and jittered TTLs" },
+        { "id": "b", "text": "Removing all TTLs so keys never expire" },
+        { "id": "c", "text": "Using a Two-Tier client-to-DB architecture" },
+        { "id": "d", "text": "Disabling Redis persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleflight coalesces concurrent cache-miss rebuilds into one DB query, and jittered TTLs prevent synchronized key expirations."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main risk of choosing NoSQL wide-column partitioning (e.g., Cassandra) over a single relational primary?",
+      "options": [
+        { "id": "a", "text": "Loss of multi-partition ACID joins and rigid query access patterns requiring denormalized read views" },
+        { "id": "b", "text": "Inability to scale write throughput horizontally" },
+        { "id": "c", "text": "Being limited to a single server's RAM" },
+        { "id": "d", "text": "Forced synchronous quorum reads on every static image" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wide-column stores scale writes horizontally but require query-driven denormalization and idempotent retries instead of ad-hoc ACID joins."
+    }
+  ]
+}

@@ -1,15 +1,34 @@
 # Lesson 08: Latency
 
-> **Prerequisites:** [Lesson 07: Horizontal Scaling](../07-horizontal-scaling/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers, performance architects, and SREs diagnosing $p_{99}$ tail latency, cross-region network bottlenecks, and microservice latency budgets.  
-> **Free PDF Notes:** [Download SD-A-008.pdf](https://backendroadmap.com/notes/system-design/SD-A-008.pdf) · [Numbers Cheat Sheet SD-D-002.pdf](https://backendroadmap.com/notes/system-design/SD-D-002.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf) · [Phase 2, Estimation (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Estimation_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 8 of 19** · Prerequisites: [Lesson 07: Horizontal Scaling](../07-horizontal-scaling/README.md)
 
-> [!NOTE]
-> **In one line:** Latency is how long one request takes from the user's side. It is the sum of network, queueing, processing, and I/O time; you measure it as percentiles, not averages; and you control it with a budget per component, fewer round trips, and parallel calls.
+> [!sixty]
+> 1. **Decompose every millisecond into four buckets.** End-to-end latency is Network + Queueing + Processing + I/O; internal APM timers miss the inbound and outbound network hops users actually feel.
+> 2. **Queueing explodes near saturation.** Under $M/M/1$ dynamics, response time scales as $\frac{1}{1-\rho}$—running at 90% utilization multiplies latency by 10x, so target 60–70% peak utilization.
+> 3. **Measure percentiles, never averages.** Averages hide the slow tail; track $p_{50}$, $p_{95}$, and $p_{99}$ because in a 10-call fan-out, $1 - 0.99^{10} \approx 9.6\%$ of pages hit someone's $p_{99}$.
+> 4. **Respect the latency ladder.** Moving from RAM ($100\text{ ns}$) to a cross-region WAN call ($150\text{ ms}$) is a 1,500,000x slowdown; eliminating round trips beats micro-optimizing CPU loops.
+> 5. **Budget, parallelize, and shed load.** Assign explicit per-tier $p_{99}$ budgets, run independent downstream calls in parallel (`max(t)` vs `sum(t)`), and hedge only idempotent reads.
 
 > [!TIP]
-> **The Golden Rule of Latency Engineering:** Never treat latency as a single monolithic timer—decompose every end-to-end request into **Network, Queueing, Processing, and I/O** delays, enforce explicit per-component $p_{99}$ budgets, and parallelize independent downstream calls. Moving an operation from RAM ($100\text{ ns}$) to a cross-region WAN call ($150\text{ ms}$) slows execution by a factor of **1,500,000$\times$**—eliminating unnecessary round-trips beats micro-optimizing CPU loops every time.
+> **Free PDF Notes:** [Download SD-A-008.pdf](/notes/system-design/SD-A-008.pdf) · [Numbers Cheat Sheet SD-D-002.pdf](/notes/system-design/SD-D-002.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf) · [Phase 2, Estimation (PDF)](/notes/system-design/Phase2_Estimation_Notes.pdf)
+
+## Roadmap
+
+Latency is the non-functional requirement users feel most directly and the first constraint that shapes your distributed topology.
+
+After this lecture you will be able to:
+- Break end-to-end user latency into Network, Queueing, Processing, and I/O components and spot APM observability blindspots.
+- Explain why queueing delay spikes nonlinearly above 70% utilization using $\frac{1}{1-\rho}$.
+- Compute tail-latency compounding across fan-out calls ($1 - 0.99^N$) and explain why averages mislead.
+- Apply the latency numbers every engineer should know (RAM, NVMe SSD, same-DC RTT, cross-continent WAN) to eliminate round trips.
+- Partition an end-to-end $p_{99}$ latency budget across tiers and choose between parallelization, caching, async offloading, and hedged requests.
+
+> [!key]
+> Latency is how long one request takes end-to-end (Network + Queueing + Processing + I/O); control it by measuring percentiles ($p_{50}/p_{95}/p_{99}$), keeping utilization below 70%, cutting round trips, and enforcing per-tier latency budgets.
+
+> [!NOTE]
+ of Latency Engineering:** Never treat latency as a single monolithic timer—decompose every end-to-end request into **Network, Queueing, Processing, and I/O** delays, enforce explicit per-component $p_{99}$ budgets, and parallelize independent downstream calls. Moving an operation from RAM ($100\text{ ns}$) to a cross-region WAN call ($150\text{ ms}$) slows execution by a factor of **1,500,000$\times$**—eliminating unnecessary round-trips beats micro-optimizing CPU loops every time.
 
 ---
 
@@ -107,6 +126,12 @@ Response Time (ms)
 
 > [!IMPORTANT]
 > **The 60–70% Rule in Production:** This exponential curve is why production fleets keep peak CPU, thread pools, and connection pools around **$60-70\%$ utilization**. A sudden latency spike on a service where no new code was deployed is almost always a queueing problem: unexpected traffic surges, smaller connection pools, or a slow downstream dependency holding workers hostage.
+
+> [!model]
+> Think of queueing delay like a highway tollbooth: when traffic is at 50% of booth capacity, cars sail through with almost no wait; at 95% capacity, a single driver fumbling for change creates a mile-long backup that hits every car behind them.
+
+> [!pitfall]
+> **Optimizing CPU code when the bottleneck is queueing or network RTT.** Shaving 2 ms off JSON serialization does nothing if requests wait 90 ms in a saturated PgBouncer pool or cross the Atlantic twice in an $N+1$ loop. Always profile which of the four latency buckets grew before tuning code.
 
 ---
 
@@ -657,6 +682,64 @@ time (for i in 1 2 3 4 5; do sleep 0.1 & done; wait)
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does $p_{99}$ latency spike when $p_{50}$ stays flat and nothing was deployed?**  
+> Queueing delay grows as $\frac{1}{1-\rho}$ near saturation. Traffic micro-bursts, an exhausted DB connection pool, a slow downstream dependency holding workers, or stop-the-world GC pauses stall the tail 1% while median requests arrive during normal windows and stay fast.
+
+> [!interview]
+> **If a page makes 10 independent backend calls, each with a $p_{99}$ of 500 ms, why do roughly 10% of page loads feel slow?**  
+> Each call has a 1% chance of hitting its $p_{99}$ tail. Assuming independence, the chance that *none* of the 10 calls is slow is $0.99^{10} \approx 0.9044$, so $1 - 0.9044 = 9.56\%$ of page loads suffer at least one slow tail call.
+
+> [!interview]
+> **When do hedged requests hurt instead of help?**  
+> Never hedge non-idempotent writes (risking duplicate charges or mutations), and never hedge when the downstream tier is overloaded—sending duplicate requests to an already saturated service amplifies the outage.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Latency, Percentiles, and Tail Latency Quiz](/practice/quizzes/latency-percentiles-and-tail-latency/).
+
+<details>
+<summary><strong>1. What are the four components of end-to-end request latency?</strong></summary>
+
+Network transit, Queueing delay, Processing (CPU) time, and I/O (disk, DB, cache, downstream RPCs).
+</details>
+
+<details>
+<summary><strong>2. At 90% utilization under $M/M/1$ queueing, what is the approximate response-time multiplier?</strong></summary>
+
+$\frac{1}{1 - 0.90} = 10\times$ the base service time.
+</details>
+
+<details>
+<summary><strong>3. Why is a cross-continent network round trip (~150 ms) roughly 1,500,000x slower than a RAM read (~100 ns)?</strong></summary>
+
+$150\text{ ms} = 150,000,000\text{ ns}$, and $\frac{150,000,000}{100} = 1,500,000$.
+</details>
+
+<details>
+<summary><strong>4. If 5 independent 60 ms RPCs run sequentially vs. in parallel, how does total latency change?</strong></summary>
+
+Sequential execution takes $5 \times 60 = 300\text{ ms}$; parallel execution collapses total latency to $\max(60\text{ ms}) \approx 60\text{ ms}$ (plus minimal scatter-gather overhead).
+</details>
+
+<details>
+<summary><strong>5. Why can an internal APM span show 100 ms while the user experiences 180 ms?</strong></summary>
+
+The server's internal timer only measures time inside the app boundary; it excludes inbound and outbound client-to-edge network transit (40 ms each way in Figure 1).
+</details>
+
+<details>
+<summary><strong>6. What is coordinated omission in latency benchmarking?</strong></summary>
+
+A load-generator flaw where the client pauses sending new requests during a server stall, artificially hiding the queueing delays that real users would experience.
+</details>
+
+---
+
 ## 15. System Design Interview Questions & Answers
 
 ### Basic Conceptual Questions
@@ -789,32 +872,24 @@ A **hedged request** sends a duplicate copy of a request to a secondary replica 
 
 ## 16. One-Page Latency Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                    LATENCY MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE FORMULA:                                                                                        |
-|    Total Latency = Network + Queueing + Processing + I/O. Always identify WHICH part grew first!       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NUMBERS TO REMEMBER:                                                                                 |
-|    RAM Read: 100 ns  |  NVMe SSD Read: 100 µs  |  Same DC RTT: 0.5 ms  |  Cross-Continent: 100-150 ms   |
-|    -> Moving from RAM to Cross-Region WAN is 1,500,000x slower! Never put remote calls in loops.        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. QUEUEING RULE OF THUMB:                                                                              |
-|    Response Time ≈ Service Time / (1 - Utilization). Keep peak utilization around 60-70%.               |
-|    Utilization: 50% -> 2x  |  80% -> 5x  |  90% -> 10x  |  95% -> 20x  |  99% -> 100x!                  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TAIL LATENCY COMPOUNDING:                                                                            |
-|    P(Slow Page) = 1 - (0.99)^N. With 10 calls, ~10% of pages hit p99. With 100 calls, ~63% hit p99!     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. TOP 5 LATENCY CUTS:                                                                                  |
-|    1. Parallelize independent calls: max(t) instead of sum(t).                                          |
-|    2. Eliminate round trips: batching (WHERE id IN (...)), reuse connections (HTTP/2 keep-alive).       |
-|    3. Cache and move closer: Edge CDN, regional read replicas, Redis in-memory lookups.                 |
-|    4. Asynchronous offloading: push slow tasks off request path into background queues (202 Accepted).  |
-|    5. Tame the tail: enforce strict budgets & timeouts; hedge idempotent reads after p95 threshold.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Latency — Master Cheat Sheet
+> ### 1. Core Formula
+> `Total Latency = Network + Queueing + Processing + I/O` — always identify **which** bucket grew before optimizing.
+>
+> ### 2. Numbers to Remember
+> - **RAM Read:** ~100 ns | **NVMe SSD Read:** ~100 µs | **Same-DC RTT:** ~0.5 ms | **Cross-Continent WAN:** 100–150 ms
+> - RAM to Cross-Region WAN is **1,500,000x** slower—never put remote calls inside loops ($N+1$).
+>
+> ### 3. Queueing & Tail Amplification
+> - **Queueing Rule:** $\text{Response Time} \approx \frac{\text{Service Time}}{1 - \rho}$ (50% → 2x, 80% → 5x, 90% → 10x, 95% → 20x, 99% → 100x).
+> - **Tail Compounding:** $P(\text{Slow Page}) = 1 - (0.99)^N$ (10 calls → ~9.6%, 100 calls → ~63%).
+>
+> ### 4. Top 5 Latency Cuts & Interview Checklist
+> - [ ] Parallelize independent calls (`max(t)` instead of `sum(t)`)
+> - [ ] Eliminate round trips (batch `WHERE id IN (...)`, HTTP/2 keep-alive)
+> - [ ] Cache & move closer (Edge CDN, regional read replicas, Redis)
+> - [ ] Offload slow work asynchronously (`202 Accepted` + queue)
+> - [ ] Enforce per-tier $p_{99}$ budgets, timeouts, and load shedding above 70% utilization
 
 ---
 
@@ -829,7 +904,7 @@ A **hedged request** sends a duplicate copy of a request to a secondary replica 
 
 ## Free PDF Notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-008.pdf](https://backendroadmap.com/notes/system-design/SD-A-008.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-008.pdf](/notes/system-design/SD-A-008.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Simple Beats Clever: TCO, YAGNI & Scale Triggers",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/01-core-fundamentals/18-simple-beats-clever/README.md",
+  "description": "Total Cost of Ownership (TCO), ~10x headroom vs. 100x over-engineering, numeric complexity triggers, and clean architectural seams.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What components make up Total Cost of Ownership (TCO) for an architecture?",
+      "options": [
+        { "id": "a", "text": "Cloud infrastructure spend + engineering build/maintenance time + on-call incident toil" },
+        { "id": "b", "text": "Only the monthly AWS EC2 invoice" },
+        { "id": "c", "text": "Only domain registration fees" },
+        { "id": "d", "text": "Only database storage per GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloud bills are just the tip of the iceberg; engineering hours and on-call toil usually dominate total cost."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How much future growth should you typically design for today rather than hypothetical 100x day-one scale?",
+      "options": [
+        { "id": "a", "text": "Verified current load plus ~5x-10x reasonable growth, backed by clean interface seams" },
+        { "id": "b", "text": "1,000x peak traffic on day one" },
+        { "id": "c", "text": "0x growth (single-threaded script in RAM)" },
+        { "id": "d", "text": "100x scale across 15 microservices immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Designing for ~10x realistic growth avoids premature complexity while keeping iteration fast and budgets sane."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Your system serves 2,000 mostly-read QPS. What is the simplest, most cost-effective database architecture?",
+      "options": [
+        { "id": "a", "text": "1 Multi-AZ PostgreSQL primary + 1-2 async read replicas (plus Redis only if hot keys appear)" },
+        { "id": "b", "text": "16 horizontally sharded databases with a custom distributed transaction coordinator" },
+        { "id": "c", "text": "A 12-microservice Kafka mesh" },
+        { "id": "d", "text": "A single-node SQLite file with no backups" }
+      ],
+      "answer": ["a"],
+      "explanation": "2,000 read-heavy QPS sits comfortably on a single Multi-AZ PostgreSQL primary with read replicas; shard only when write IOPS or size demand it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A team proposes deploying and operating a self-managed Kafka cluster for 50 events/second. What is the better recommendation?",
+      "options": [
+        { "id": "a", "text": "Use a PostgreSQL transactional outbox or a managed serverless queue (SQS/Service Bus) until scale justifies Kafka" },
+        { "id": "b", "text": "Deploy a 9-broker multi-region Kafka cluster immediately" },
+        { "id": "c", "text": "Drop all events on the floor" },
+        { "id": "d", "text": "Write events to local container /tmp files" }
+      ],
+      "answer": ["a"],
+      "explanation": "50 events/sec is easily handled by a transactional outbox or managed queue with near-zero operational overhead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does YAGNI stand for in system design?",
+      "options": [
+        { "id": "a", "text": "You Aren't Gonna Need It—avoid premature distributed complexity until concrete numbers force it" },
+        { "id": "b", "text": "You Always Get New Infrastructure" },
+        { "id": "c", "text": "Yearly Architecture Growth Network Index" },
+        { "id": "d", "text": "Yet Another Global Node Interface" }
+      ],
+      "answer": ["a"],
+      "explanation": "YAGNI prevents teams from burning months operating Kafka, service meshes, and sharding before traffic actually requires them."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you estimate 'cost per million requests' to compare two candidate architectures?",
+      "options": [
+        { "id": "a", "text": "Compute monthly requests (RPS * ~2.6M sec/month), sum monthly infra + engineering/ops TCO, and divide by millions of requests" },
+        { "id": "b", "text": "Count the number of boxes in the Mermaid diagram" },
+        { "id": "c", "text": "Compare only CPU clock speeds" },
+        { "id": "d", "text": "Ask which stack is trending on social media" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cost per million requests normalizes both infrastructure and engineering labor into one apples-to-apples metric."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a 'clean architectural seam' in a modular monolith?",
+      "options": [
+        { "id": "a", "text": "An interface boundary (like IOrderStore or IEventBus) that lets you swap in Redis, queues, or sharding later without rewriting business logic" },
+        { "id": "b", "text": "Hardcoding raw SQL queries inside HTTP controllers" },
+        { "id": "c", "text": "Splitting every class into its own Kubernetes deployment" },
+        { "id": "d", "text": "Removing all unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean seams cost almost nothing today and make future scaling transitions (monolith -> Redis -> outbox -> shards) low-risk."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Product asks to cut p99 latency from 40 ms down to 10 ms. How should you evaluate this?",
+      "options": [
+        { "id": "a", "text": "Check whether 40 ms -> 10 ms measurably improves business ROI/SLAs, since that jump often costs 10x more in complexity" },
+        { "id": "b", "text": "Immediately rewrite the entire backend in C++ with kernel bypass" },
+        { "id": "c", "text": "Deploy multi-region active-active caches without measuring impact" },
+        { "id": "d", "text": "Disable TLS encryption to save CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reducing p99 from 200 ms to 40 ms is cheap (indexes, pooling, cache), whereas 40 ms to 10 ms sits on a steep cost curve and rarely changes user perception."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Designing for 100x scale on day one is always the safest engineering choice because it prevents future rewrites.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Day-one 100x designs burn budget, slow shipping velocity, and usually optimize the wrong layer because real hypergrowth creates unpredictable bottlenecks."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A simpler architecture that removes Multi-AZ database standbys and automated backups is a good example of 'Simple Beats Clever.'",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "True simplicity preserves mandatory reliability (Multi-AZ replication, backups, failover) while cutting unnecessary microservices, brokers, and premature sharding."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a quantitative complexity trigger for moving from a single Multi-AZ PostgreSQL primary to adding a Read Replica + Redis?",
+      "options": [
+        { "id": "a", "text": "Sustained primary CPU > 70% or p99 read latency exceeding SLO" },
+        { "id": "b", "text": "A developer reads a blog post about Redis" },
+        { "id": "c", "text": "The app reaches 50 daily active users" },
+        { "id": "d", "text": "A single test fails in CI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use measurable thresholds (CPU, p99 latency, queue backlog, write IOPS) rather than vibes to trigger each architectural step."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When does sharding PostgreSQL by tenant_id become justified?",
+      "options": [
+        { "id": "a", "text": "When primary write IOPS or working-set data size approaches single-primary hardware limits" },
+        { "id": "b", "text": "At 100 QPS on launch day" },
+        { "id": "c", "text": "Whenever you have more than 2 tables" },
+        { "id": "d", "text": "To avoid adding database indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding adds major operational and cross-shard query complexity; defer it until vertical scaling and read replicas can no longer absorb writes or data size."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why did the seed-stage 12-microservice Kafka mesh in the war story collapse?",
+      "options": [
+        { "id": "a", "text": "Operational overhead, distributed tracing gaps, and cross-service coordination slowed a small team while handling trivial load" },
+        { "id": "b", "text": "Because monoliths cannot connect to PostgreSQL" },
+        { "id": "c", "text": "Because HTTP/1.1 does not support JSON" },
+        { "id": "d", "text": "Because Kafka cannot run on Linux" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prematurely adopting 12 microservices and Kafka multiplied failure modes and engineering toil far beyond what the traffic warranted."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which storage choice is simplest for user sessions in a 3-replica web app?",
+      "options": [
+        { "id": "a", "text": "Short-lived signed JWTs or a single-shard Multi-AZ Redis instance" },
+        { "id": "b", "text": "A custom Paxos consensus cluster written from scratch" },
+        { "id": "c", "text": "Each container's local Python dictionary" },
+        { "id": "d", "text": "A multi-region Cassandra ring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signed JWTs or managed Redis Sentinel solve session sharing simply without custom consensus infrastructure."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using 'boring technology' (like PostgreSQL and Redis) reduces on-call surprises because failure modes are well-understood.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Proven, familiar tools have mature observability, community runbooks, and predictable failure behavior."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the cheapest way to drop p99 latency from 200 ms to 40 ms?",
+      "options": [
+        { "id": "a", "text": "Proper database indexes, HTTP/DB connection pooling, and targeted caching" },
+        { "id": "b", "text": "Rewriting the app in assembly" },
+        { "id": "c", "text": "Deploying 20 global edge regions" },
+        { "id": "d", "text": "Removing authentication checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-hanging fundamentals (indexes, connection reuse, basic caching) capture 80%+ of latency wins at minimal cost."
+    }
+  ]
+}

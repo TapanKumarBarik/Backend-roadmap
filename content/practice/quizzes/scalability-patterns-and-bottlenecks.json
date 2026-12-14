@@ -1,0 +1,213 @@
+{
+  "title": "Scalability Patterns and Bottlenecks",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/01-core-fundamentals/12-scalability/README.md",
+  "description": "True load parameters, Twitter hybrid fan-out, Amdahl's Law serial ceilings, Universal Scalability Law retrograde scaling, striped counters, and connection multiplexing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the most accurate definition of system scalability?",
+      "options": [
+        { "id": "a", "text": "The marginal slope: handling proportional increases in load by adding proportional resources without unit cost exploding" },
+        { "id": "b", "text": "Serving 1,000,000 requests per second on a fixed cluster" },
+        { "id": "c", "text": "Using Kubernetes and Kafka regardless of traffic volume" },
+        { "id": "d", "text": "Maximizing CPU utilization to 99.9% on a single server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Absolute throughput is capacity; scalability describes how efficiently capacity grows as you add resources."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary cost-driving load parameter for a social news feed like Twitter/X?",
+      "options": [
+        { "id": "a", "text": "Fan-out amplification (number of followers receiving each post)" },
+        { "id": "b", "text": "Static HTML bundle size" },
+        { "id": "c", "text": "Total number of registered DNS domains" },
+        { "id": "d", "text": "TLS certificate expiration interval" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single tweet from a user with 30M followers triggers orders of magnitude more downstream work than a tweet from a user with 75 followers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a hybrid fan-out feed architecture, how are normal users and celebrity accounts handled differently?",
+      "options": [
+        { "id": "a", "text": "Push normal users' posts to follower caches on write; pull and merge celebrity posts at read time" },
+        { "id": "b", "text": "Pull all normal users at read time; push celebrity posts synchronously to 30M Redis lists" },
+        { "id": "c", "text": "Store celebrity posts in browser cookies" },
+        { "id": "d", "text": "Disable timeline caching for all users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hybrid fan-out keeps reads O(1) for normal accounts while bounding write amplification to O(1) for celebrities."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "By Amdahl's Law, if 5% of a system's work is strictly serial (s = 0.05), what is the theoretical maximum speedup even with infinite machines?",
+      "options": [
+        { "id": "a", "text": "20x" },
+        { "id": "b", "text": "95x" },
+        { "id": "c", "text": "100x" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "As N approaches infinity, speedup approaches 1 / s = 1 / 0.05 = 20x."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If 90% of work is parallelizable (s = 0.10), what is the theoretical maximum speedup?",
+      "options": [
+        { "id": "a", "text": "10x" },
+        { "id": "b", "text": "90x" },
+        { "id": "c", "text": "9x" },
+        { "id": "d", "text": "20x" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 / s = 1 / 0.10 = 10x."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What phenomenon does the Universal Scalability Law (USL) model that Amdahl's Law omits?",
+      "options": [
+        { "id": "a", "text": "Retrograde scaling caused by quadratic O(N^2) cross-node coherency/crosstalk delay (kappa)" },
+        { "id": "b", "text": "Linear speedup from adding NVMe SSDs" },
+        { "id": "c", "text": "Browser rendering frame rates" },
+        { "id": "d", "text": "DNS propagation TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "USL adds a coherency parameter kappa; when nodes must coordinate pairwise (2PC, gossip, distributed locks), adding nodes past a peak reduces total throughput."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You doubled the number of application servers and throughput increased by only 15%. What should you inspect first?",
+      "options": [
+        { "id": "a", "text": "Shared serial bottlenecks: primary DB locks, connection pool exhaustion, single-threaded Redis hotspots, or global counters" },
+        { "id": "b", "text": "Add 10x more application servers immediately" },
+        { "id": "c", "text": "Switch from JSON to YAML" },
+        { "id": "d", "text": "Disable TLS on the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sublinear scaling with added app nodes signals a shared serial bottleneck or contention point downstream."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What load parameter dominates capacity planning for a real-time multiplayer or chat gateway?",
+      "options": [
+        { "id": "a", "text": "Concurrent persistent WebSocket connections (file descriptors and socket memory) plus group fan-out" },
+        { "id": "b", "text": "Total SQL table row count" },
+        { "id": "c", "text": "Static CSS cache hit rate" },
+        { "id": "d", "text": "Batch ETL job duration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Holding 1M persistent sockets open stresses ulimit file descriptors, kernel socket buffers, and group broadcast fan-out."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Scaling vertically (larger single machine) is often preferable initially over horizontal sharding when a single modern node can handle the workload.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Vertical scale-up preserves single-node ACID transactions, foreign keys, and local joins without cross-shard 2PC or resharding complexity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can scaling stateless app pods from 10 to 100 cause PostgreSQL performance to collapse even when DB CPU is low?",
+      "options": [
+        { "id": "a", "text": "Each pod's local pool opens DB connections, multiplying backend OS processes, context switches, and work_mem usage" },
+        { "id": "b", "text": "PostgreSQL refuses connections from more than 10 IP addresses" },
+        { "id": "c", "text": "Stateless pods automatically drop database indexes" },
+        { "id": "d", "text": "HTTP/2 disables connection pooling" }
+      ],
+      "answer": ["a"],
+      "explanation": "100 pods * 20 connections = 2,000 backend processes; a centralized connection multiplexer like PgBouncer caps active DB backends."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do striped (sharded) counters eliminate hot-row lock contention on viral posts or global metrics?",
+      "options": [
+        { "id": "a", "text": "Distribute writes across K independent counter shards and sum or aggregate them asynchronously on read" },
+        { "id": "b", "text": "Use SERIALIZABLE isolation on a single global row" },
+        { "id": "c", "text": "Store all counters in a single Python global variable" },
+        { "id": "d", "text": "Drop 90% of increment requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding a single hot counter into K buckets reduces lock contention by Kx while preserving exact or near-real-time totals."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does synchronous cross-region 2PC (Two-Phase Commit) severely shrink a system's Amdahl's Law ceiling?",
+      "options": [
+        { "id": "a", "text": "Holding row locks across 100-150 ms WAN RTTs inflates the serial fraction s dramatically" },
+        { "id": "b", "text": "2PC disables TCP window scaling" },
+        { "id": "c", "text": "2PC forces all reads to bypass RAM" },
+        { "id": "d", "text": "Cross-region links only support 1 request per minute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lock duration jumps from microseconds to hundreds of milliseconds, serializing concurrent transactions on the same keys."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For an append-only analytics/log store growing from 5 TB at 1 TB/year, what is the dominant load parameter and bottleneck?",
+      "options": [
+        { "id": "a", "text": "Data volume & growth rate, causing scan I/O, index bloat beyond RAM, and compaction stalls" },
+        { "id": "b", "text": "Concurrent WebSocket file descriptors" },
+        { "id": "c", "text": "Celebrity follower fan-out" },
+        { "id": "d", "text": "TLS handshake latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "When working sets and indexes outgrow RAM, disk I/O and LSM/B-Tree compaction become the primary scaling bottleneck."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which techniques directly reduce the serial fraction s toward zero? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Sharding data by user or tenant key so partitions operate independently" },
+        { "id": "b", "text": "Replacing global sequence/counter locks with striped counters" },
+        { "id": "c", "text": "Caching hot reads in Redis to offload the primary database" },
+        { "id": "d", "text": "Wrapping every HTTP handler in a single global distributed mutex" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "Key partitioning, striped counters, and read caching remove shared coordination; a global mutex forces s toward 1."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If s = 0.05 (5% serial work), scaling from 100 machines to 1,000 machines increases theoretical speedup from ~16.8x to ~19.6x—a tiny gain for 10x the hardware.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "1 / (0.05 + 0.95/100) = 16.81x vs. 1 / (0.05 + 0.95/1000) = 19.63x—diminishing returns set in hard near the 1/s ceiling."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For a product catalog with 100 reads per 1 write, which scaling pattern addresses the true load parameter first?",
+      "options": [
+        { "id": "a", "text": "Offload reads to Redis caches, CDNs, and read replicas so the primary DB handles mostly writes" },
+        { "id": "b", "text": "Shard writes across 1,000 primary databases while keeping all reads on one node" },
+        { "id": "c", "text": "Disable all read caching" },
+        { "id": "d", "text": "Convert every read into a synchronous 2PC transaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "When reads outnumber writes 100:1, caching and read replicas eliminate 90-99% of primary DB contention."
+    }
+  ]
+}

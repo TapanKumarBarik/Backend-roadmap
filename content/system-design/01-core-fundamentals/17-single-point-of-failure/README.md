@@ -1,12 +1,33 @@
 # Lesson 17: Single Point of Failure
 
-> **Prerequisites:** [Lesson 16: Fault Tolerance](../16-fault-tolerance/README.md).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend engineers, reliability engineers (SREs), and cloud architects hunting hidden SPOFs across infrastructure, data stores, certificates, and deployment workflows.  
-> **Free PDF Notes:** [Download SD-A-017.pdf](https://backendroadmap.com/notes/system-design/SD-A-017.pdf) · [SD-D-014: Identifying SPOFs](https://backendroadmap.com/notes/system-design/SD-D-014.pdf) · [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf) · [Phase 2, Estimation (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Estimation_Notes.pdf)
+<!-- hero: hld -->
+**Track 01: Core Fundamentals · Lesson 17 of 19** · Prerequisites: [Lesson 16: Fault Tolerance](../16-fault-tolerance/README.md)
+
+> [!sixty]
+> 1. **A redundant fleet is only as resilient as its weakest un-replicated link.** Twenty stateless app containers still go down together if they depend on one Redis node, one primary DB, or one expiring TLS cert.
+> 2. **Audit SPOFs by walking the full request and operations path.** Check DNS, TLS certificates, CDN, Load Balancers, App Compute, Caches/Queues, Databases, Outbound NAT, CI/CD, and human deploy access (`Bus Factor = 1`).
+> 3. **Choose between Active-Passive and Active-Active.** Active-Passive is simpler (one primary, warm standby, seconds-to-minutes RTO); Active-Active serves from all nodes (zero RTO) but requires conflict resolution.
+> 4. **Prevent split-brain during failover.** Never let two partitioned nodes both claim primary write authority—enforce **majority quorum voting** (2-of-3) plus **fencing** (`STONITH` / epoch tokens).
+> 5. **An untested standby is wishful thinking.** Security groups, sysctl limits, and connection strings drift silently; run scheduled failover drills to prove recovery works.
 
 > [!TIP]
-> **The Golden Rule of Eliminating SPOFs:** A chain of nine replicated tiers still collapses completely if one un-replicated link sits in its path. Audit every system by **walking the full request path end to end**—including non-server dependencies like TLS certificates, DNS providers, CI/CD pipelines, and human on-call knowledge—and eliminate each **Single Point of Failure (SPOF)** using either **Active-Passive automatic failover** (with quorum + fencing against split brain) or **Active-Active multi-node serving**.
+> **Free PDF Notes:** [Download SD-A-017.pdf](/notes/system-design/SD-A-017.pdf) · [SD-D-014: Identifying SPOFs](/notes/system-design/SD-D-014.pdf) · [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf) · [Phase 2, Estimation (PDF)](/notes/system-design/Phase2_Estimation_Notes.pdf)
+
+> [!NOTE]
+ of Eliminating SPOFs:** A chain of nine replicated tiers still collapses completely if one un-replicated link sits in its path. Audit every system by **walking the full request path end to end**—including non-server dependencies like TLS certificates, DNS providers, CI/CD pipelines, and human on-call knowledge—and eliminate each **Single Point of Failure (SPOF)** using either **Active-Passive automatic failover** (with quorum + fencing against split brain) or **Active-Active multi-node serving**.
+
+## Roadmap
+
+High availability fails most often not at the app tier, but at the one overlooked link—an un-replicated Redis node, an expiring certificate, or a manual deploy script.
+
+After this lecture you will be able to:
+- Walk an end-to-end request and operations path to uncover hidden server and non-server SPOFs.
+- Compare **Active-Passive** and **Active-Active** redundancy topologies across RTO, capacity utilization, and consistency complexity.
+- Eliminate Redis session and database primary SPOFs using Sentinel/Cluster, Multi-AZ standbys, and signed fallback tokens.
+- Prevent **split-brain** dual-primary corruption using majority quorum consensus and fencing tokens.
+
+> [!key]
+> Eliminate Single Points of Failure by tracing every hop from DNS and TLS certs down to databases and human deploy access, pairing redundant nodes with automated quorum-based failover, fencing, and regular recovery drills.
 
 ---
 
@@ -30,6 +51,12 @@ Even with dozens of stateless app containers behind load balancers, storing all 
 *Figure 2. Active-passive is simpler; active-active uses capacity better but needs state kept in sync across nodes.*
 
 ### End-to-End Request-Path SPOF Audit Checklist Diagram
+
+> [!model]
+> Think of **quorum + fencing** like a relay race baton: a runner cannot keep writing to the scoreboard just because they *think* they're still in the lead—only the holder of the newest majority-signed epoch token is allowed to write.
+
+> [!pitfall]
+> **Ignoring non-server SPOFs.** Teams often deploy 3-AZ app and DB clusters while leaving a single expiring TLS certificate, a single DNS provider, or `Bus Factor = 1` manual deploy credentials as an unguarded outage trigger.
 
 ```mermaid
 flowchart TD
@@ -263,7 +290,6 @@ import hmac
 import hashlib
 from dataclasses import dataclass, field
 
-
 @dataclass
 class MultiZoneSessionStore:
     signing_secret: bytes
@@ -432,64 +458,64 @@ An **untested standby is not redundancy—it is wishful thinking**. Standby secu
 
 ---
 
-## Interview Practice Questions
+## Interview questions
 
-Each question is tagged by kind: **Basic** (definitions), **Scenario** (apply it to a system), and **Tricky** (deep follow-ups). Answer out loud before opening the solution.
+> [!interview]
+> **How do you systematically find Single Points of Failure (SPOFs) in a system?**  
+> Trace the complete end-to-end request and operations path—DNS → TLS certs → CDN → Load Balancers → App Compute → Caches/Queues → Databases → Outbound NAT → CI/CD pipelines → human deploy access—and ask at every link: *"If this single component breaks right now, does the platform go down?"*
+
+> [!interview]
+> **Compare Active-Passive vs. Active-Active redundancy.**  
+> **Active-Passive** routes live traffic to one primary while a warm/hot standby waits (simpler reasoning, seconds-to-minutes failover, standby mostly idle). **Active-Active** serves live traffic across all nodes simultaneously (near-zero RTO and full capacity utilization, at the cost of distributed conflict resolution and sync complexity).
+
+> [!interview]
+> **Every user was logged out when one Redis node restarted. How do you fix it?**  
+> That standalone Redis instance was a SPOF. Add cross-AZ replicas managed by **Redis Sentinel** (or **Redis Cluster** with replicas per shard) for automatic failover, and pair with short-lived cryptographically signed tokens (JWTs) so transient cache failovers never force mass logouts.
+
+> [!interview]
+> **What is split-brain, and how do you prevent it?**  
+> **Split-brain** happens when a network partition convinces both an isolated old primary and a newly promoted standby that they hold write authority, creating divergent data. Prevent it with **majority quorum voting** before promotion (Raft/etcd/ZAB) plus **fencing** (`STONITH` / storage epoch tokens).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Single Point of Failure Quiz](/practice/quizzes/single-point-of-failure-elimination/).
 
 <details>
-<summary><strong>1. How do you find SPOFs? (Basic)</strong></summary>
+<summary><strong>1. Is a single Load Balancer in front of 10 healthy app servers a SPOF?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Trace the **complete end-to-end request and operations path** (DNS $\to$ TLS certs $\to$ CDN $\to$ Load Balancers $\to$ App Compute $\to$ Caches/Queues $\to$ Databases $\to$ Outbound NAT $\to$ CI/CD pipelines $\to$ human deploy ownership) and ask at every link: *"If this exact single component breaks right now, does the platform go down?"*
+Yes. If that single LB instance or appliance fails, all traffic to the 10 healthy app servers stops. Use a Multi-AZ managed LB or an active-passive LB pair with `VRRP` / floating IP.
 </details>
 
 <details>
-<summary><strong>2. How do you remove a SPOF in the database tier? (Basic)</strong></summary>
+<summary><strong>2. Why is "only one engineer knows how to deploy" considered a SPOF?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Deploy standby replicas in separate Availability Zones wired to quorum-based **automatic failover** (e.g., managed Multi-AZ RDS or Patroni/etcd), keep isolated PITR backups with regular restore tests, and consider multi-region or consensus-replicated distributed stores when requirements justify cross-region resilience.
+It is a human operational SPOF (`Bus Factor = 1`): if that engineer is unavailable during an incident, no hotfixes or rollbacks can ship. Fix it with automated CI/CD, runbooks, and shared RBAC vaults.
 </details>
 
 <details>
-<summary><strong>3. Active-passive vs active-active? (Basic)</strong></summary>
+<summary><strong>3. What two mechanisms work together to prevent split-brain during database failover?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-**Active-passive** routes live traffic to one primary while maintaining a standby (simpler reasoning, seconds-to-minutes failover, standby mostly idle). **Active-active** sends live requests to all nodes continuously (instant failover and full capacity utilization, at the cost of distributed conflict handling and replication synchronization).
+**Majority quorum consensus** (e.g., 2-of-3 votes via Raft/etcd) so only one partition can elect a leader, plus **fencing** (`STONITH` or epoch tokens) to block stale writes from the deposed primary.
 </details>
 
 <details>
-<summary><strong>4. Every user was logged out when one Redis node restarted. Fix it. (Scenario)</strong></summary>
+<summary><strong>4. Why is an untested standby database not true redundancy?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-The session cache lived on one standalone Redis SPOF. Add cross-AZ replicas managed by **Redis Sentinel** for automatic failover (or **Redis Cluster** with replicas per shard), and pair with short-lived cryptographically signed session tokens (JWTs) so transient cache failovers never force mass logouts.
+Security groups, sysctl limits, replication lag, and connection string transitions drift silently over months—only scheduled failover drills prove end-to-end recoverability.
 </details>
 
 <details>
-<summary><strong>5. Is the load balancer itself a SPOF? (Scenario)</strong></summary>
+<summary><strong>5. When should you build multi-region active-active to eliminate a regional SPOF?</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-Yes, if deployed as one VM or appliance. Eliminate the LB SPOF by using a cloud provider's inherently redundant Multi-AZ Load Balancer, or run an active-passive LB pair sharing a floating IP (`VRRP` / `keepalived`) across availability zones behind DNS health checks.
+Only when availability SLAs explicitly require surviving whole-region outages, because it adds ~100 ms cross-region sync RTT, CAP/PACELC complexity, and 2×+ infrastructure cost.
 </details>
 
 <details>
-<summary><strong>6. Only one engineer knows how to deploy. Why is that a SPOF, and what do you do? (Scenario)</strong></summary>
+<summary><strong>6. Name three non-server SPOFs that frequently cause production outages.</strong></summary>
 
-<strong>What a strong answer covers:</strong>
-That represents a severe **human operational SPOF (`Bus Factor = 1`)**: if that person is ill, on vacation, or locked out during an incident, zero hotfixes or rollbacks ship. Automate releases via repeatable CI/CD pipelines, codify step-by-step runbooks, store shared credentials in team RBAC vaults, and rotate deploy responsibility across on-call engineers.
-</details>
-
-<details>
-<summary><strong>7. What's split brain, and how do you prevent it? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-**Split brain** occurs when a network partition convinces both an isolated old primary and a newly promoted standby that they hold exclusive primary write authority, creating conflicting divergent states. Prevent it strictly with **majority quorum voting** before promotion (Raft/etcd/ZAB) plus **fencing** (`STONITH` / storage epoch tokens / blocking network access from the deposed primary).
-</details>
-
-<details>
-<summary><strong>8. Can a region be a SPOF? (Tricky)</strong></summary>
-
-<strong>What a strong answer covers:</strong>
-Yes—regional power grid failures, backbone fiber cuts, or control-plane outages can knock out an entire cloud region simultaneously. Multi-region active-active or warm-standby eliminates regional SPOFs, at significant cost in cross-region latency (~100ms sync RTT), consistency complexity (CAP/PACELC), and $2\times$+ infrastructure spend—only build it when availability SLAs explicitly demand surviving whole-region loss.
+Expiring TLS certificates, a single DNS provider/zone, and single-person manual CI/CD or secret access (`Bus Factor = 1`).
 </details>
 
 ---
@@ -505,30 +531,26 @@ Yes—regional power grid failures, backbone fiber cuts, or control-plane outage
 
 ## One-Page Single Point of Failure Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                  SINGLE POINT OF FAILURE (SPOF) CHEAT SHEET                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE DEFINITION:                                                                                     |
-|    A Single Point of Failure (SPOF) is any component whose loss halts the entire system.               |
-|    -> Elimination requires: Redundancy + Automated Detection + Automatic Failover.                      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. WHERE SPOFS HIDE IN PRODUCTION:                                                                      |
-|    - DNS Provider: Single managed DNS zone (fix: secondary dual-provider DNS).                           |
-|    - Load Balancer: Single cloud ELB instance (fix: Anycast BGP / Multi-AZ NLB).                         |
-|    - In-Memory Cache: Single standalone Redis node holding sessions (fix: Redis Sentinel / Cluster).    |
-|    - Database Tier: Single primary writer (fix: Multi-AZ sync replication with Patroni/Raft failover).  |
-|    - Human / Process: Single engineer with deployment access (fix: automated CI/CD and runbooks).       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. REDUNDANCY ARCHITECTURES:                                                                            |
-|    - Active-Passive (Standby): Simple, 1 node takes traffic, secondary waits (warm/hot). Requires RTO. |
-|    - Active-Active: Both nodes serve traffic simultaneously. Zero RTO, but requires conflict resolution!|
-+---------------------------------------------------------------------------------------------------------+
-| 4. PREVENTING SPLIT-BRAIN:                                                                              |
-|    When a network partitions, both nodes must not declare themselves primary!                           |
-|    -> Enforce Quorum consensus (majority votes: 2-of-3) and Fencing Tokens (STONITH / epoch fencing).   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Single Point of Failure (SPOF) — Master Cheat Sheet
+> ### 1. Core Definition
+> A **Single Point of Failure (SPOF)** is any component whose loss halts the entire system. Elimination requires **Redundancy + Automated Detection + Automatic Failover**.
+>
+> ### 2. Where SPOFs Hide in Production
+> - **DNS & TLS:** Single DNS provider or manual TLS cert renewal (fix: secondary DNS + ACME auto-renewal).
+> - **Load Balancer:** Single LB VM (fix: Multi-AZ NLB/ALB or `VRRP` active-passive pair).
+> - **In-Memory Cache:** Single standalone Redis node (fix: Redis Sentinel / Cluster + JWT fallback).
+> - **Database Tier:** Single primary writer (fix: Multi-AZ standby with Patroni/Raft quorum failover).
+> - **Human / Process:** `Bus Factor = 1` deploy access (fix: automated CI/CD, runbooks, RBAC vaults).
+>
+> ### 3. Redundancy Topologies & Split-Brain Prevention
+> - **Active-Passive:** Simple, 1 primary + warm/hot standby, seconds-to-minutes RTO.
+> - **Active-Active:** All nodes serve traffic, near-zero RTO, requires conflict resolution.
+> - **Split-Brain Defense:** Majority quorum voting (2-of-3) + Fencing (`STONITH` / epoch tokens).
+>
+> ### 4. SPOF Audit Checklist
+> - [ ] Walk the request path end to end (DNS → TLS → LB → App → Cache/Queue → DB → CI/CD)
+> - [ ] Verify automatic quorum + fencing on every stateful primary
+> - [ ] Schedule regular failover drills into standbys during maintenance windows
 
 ---
 
@@ -541,9 +563,9 @@ Yes—regional power grid failures, backbone fiber cuts, or control-plane outage
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram: [SD-A-017.pdf](https://backendroadmap.com/notes/system-design/SD-A-017.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](https://backendroadmap.com/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
+Download these notes as a printable PDF, with every diagram: [SD-A-017.pdf](/notes/system-design/SD-A-017.pdf). All Phase 1 notes in one file: [Phase 1, Core Fundamentals (PDF)](/notes/system-design/Phase1_Core_Fundamentals_Notes.pdf).
 
-The Phase 2 video on this page has its own notes: [SD-D-014: Identifying SPOFs](https://backendroadmap.com/notes/system-design/SD-D-014.pdf). All of them in one file: [Phase 2, Estimation (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Estimation_Notes.pdf).
+The Phase 2 video on this page has its own notes: [SD-D-014: Identifying SPOFs](/notes/system-design/SD-D-014.pdf). All of them in one file: [Phase 2, Estimation (PDF)](/notes/system-design/Phase2_Estimation_Notes.pdf).
 
 ---
 
