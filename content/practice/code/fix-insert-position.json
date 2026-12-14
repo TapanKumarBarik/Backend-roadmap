@@ -1,0 +1,50 @@
+{
+  "title": "Fix the Insert Position",
+  "topic": "debugging",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+  "description": "A binary search for where to insert a number into a sorted list has two off-by-one slips: it cannot return a position past the end, and for equal numbers it lands after them.",
+  "related": [
+    {
+      "slug": "search-in-rotated-sorted-array",
+      "why": "Another binary search whose boundaries are easy to get wrong."
+    },
+    {
+      "slug": "find-minimum-in-rotated-sorted-array",
+      "why": "Another binary search on a sorted list that has been turned."
+    },
+    {
+      "slug": "fix-range-sum",
+      "why": "Another off-by-one that shows only at one end."
+    }
+  ],
+  "statement": "`insert_position(a, target)` should return the **index at which `target` can be inserted** into the sorted list `a` (smallest first, repeats allowed) to keep it sorted, and if `target` is already in the list, the index of the **first** copy (insert before the equal numbers). The index can be `len(a)` when `target` is bigger than everything.\n\nThe code in the editor has a bug (or two). Run the tests, read what fails, and fix it.\n\n- `0 <= len(a) <= 100,000`, and `a` is sorted from smallest to largest.\n- Do it in `O(log n)`: the large tests have 100,000 numbers and many calls.\n\n**Examples**\n\n```python\ninsert_position([1, 3, 5, 6], 5)  # 2\ninsert_position([1, 3, 5, 6], 2)  # 1\ninsert_position([1, 3, 5, 6], 7)  # 4\ninsert_position([1, 3, 3, 3, 8], 3)  # 1\n```\n\n**Observed:** `insert_position([1, 3, 5, 6], 2)` is right, and so is every call where `target` is not in the list and not bigger than everything. But `insert_position([1, 3, 5, 6], 5)` returns 3, `insert_position([1, 3, 5, 6], 7)` returns 3 and `insert_position([1, 3, 3, 3, 8], 3)` returns 4.",
+  "starter": "def insert_position(a, target):\n    lo, hi = 0, len(a) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] <= target:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+  "tests": [
+    "assert insert_position([1, 3, 5, 6], 5) == 2",
+    "assert insert_position([1, 3, 5, 6], 2) == 1",
+    "assert insert_position([1, 3, 5, 6], 7) == 4",
+    "assert insert_position([1, 3, 5, 6], 0) == 0",
+    "assert insert_position([1, 3, 3, 3, 8], 3) == 1",
+    "assert insert_position([], 5) == 0",
+    "assert insert_position([5], 5) == 0",
+    "assert insert_position([5], 3) == 0",
+    "assert insert_position([5], 7) == 1",
+    "assert insert_position([2, 2, 2, 2], 2) == 0",
+    "assert insert_position([2, 2, 2, 2], 3) == 4",
+    "assert insert_position([2, 2, 2, 2], 1) == 0",
+    "assert insert_position([1, 2, 4, 4, 4, 9], 4) == 2",
+    "assert insert_position([1, 2, 4, 4, 4, 9], 10) == 6",
+    "assert insert_position([-5, -1, 0, 7], -1) == 1",
+    "assert insert_position([-5, -1, 0, 7], -9) == 0",
+    "from bisect import bisect_left\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    numbers = []\n    for _ in range(seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 15 - 5)\n    numbers.sort()\n    for target in range(-7, 12):\n        assert insert_position(numbers, target) == bisect_left(numbers, target), f\"{numbers}, {target}\"\nbig = [i // 3 for i in range(100000)]\nfor target in [-1, 0, 1, 500, 33332, 33333, 33334, 50000]:\n    assert insert_position(big, target) == bisect_left(big, target), f\"target {target}\"\na = [1, 3, 5]\ninsert_position(a, 4)",
+    "assert a == [1, 3, 5], \"the list is left as it was\""
+  ],
+  "hints": [
+    "Which calls fail? `insert_position([1, 3, 5, 6], 7)` returns 3 and the answer is 4. What is the biggest index the code could ever return, and what is the biggest index the problem allows?",
+    "The search looks at the range `lo` to `hi`, and `hi` starts at `len(a) - 1`. But the answer can be `len(a)`: \"after the last number\" is a place too. So the range of possible answers is `0` to `len(a)`, and `hi` should start at `len(a)`.",
+    "`insert_position([1, 3, 5, 6], 5)` returns 3 too, and 5 is inside the list: that is a second bug. The condition `a[mid] <= target` moves `lo` past the equal numbers. To stop at the **first** one, move `lo` only while `a[mid] < target`. Fix one thing, run the tests, then the other."
+  ],
+  "solution": "def insert_position(a, target):\n    lo, hi = 0, len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+  "explanation": "**The bug class: off-by-one at the boundary of a search.** The binary search keeps the range `lo` to `hi` in which the answer can be, and both ends have to be right. Two slips here:\n\n1. **`hi` starts at `len(a) - 1`.** But \"insert after the last number\" is a possible answer, so the answer ranges over `0` to `len(a)`, which is `len(a) + 1` places and not `len(a)`. With `hi = len(a) - 1` the function can never return `len(a)`, so every target bigger than the whole list is wrong. A list of one number shows it: `insert_position([5], 7)` returns 0.\n2. **`a[mid] <= target`** moves `lo` to the right of an equal number, so for repeats it finds the place **after** them. To find the place **before** the first equal number, move `lo` only while the middle is strictly smaller: `a[mid] < target`. The result is what `bisect_left` returns.\n\n**Two bugs, one at a time.** Fixing only the first leaves the repeats failing, and fixing only the second leaves the large targets failing. A fix that makes some tests pass and leaves others failing is progress, not a failure: each remaining failure points at the next bug.\n\n**How to find them.** Shrink the input: `[5]` with `7` fails, and it has one number. Then look at the code with that input and follow it by hand: `lo = 0`, `hi = 0`, the loop does not run, and the code returns 0.\n\n**Complexity.** O(log n) per call. Mistakes to avoid: `lo = mid` instead of `mid + 1` (an infinite loop), and testing on lists where the target is always inside the range."
+}

@@ -1,0 +1,441 @@
+{
+  "title": "Finding and fixing bugs",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+  "description": "The seven steps for a failing test, making a failing input small, and the kinds of bug that repeat: a list shared by two names, a count one short at an end, a case that was forgotten, an index that wraps, text compared as numbers, floating point, and ties in a sort; fixing one thing at a time, tests that can fail, and what an error names.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "`grid = [[0] * 2] * 3` and then `grid[1][0] = 7`. What is `grid[2][0]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "an error"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`[[0] * 2] * 3` is one row written down three times, so all three rows are the same list and the change shows in each of them."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A text has 12 letters. How many windows of 5 letters does it have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "12"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "12 − 5 + 1 = 8: the windows start at the positions 0 to 7. The formula 12 − 5 is one short."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A function fails on a list of 5,000 numbers. What is the most useful first step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Read all of the code again"
+        },
+        {
+          "id": "b",
+          "text": "Add print statements everywhere"
+        },
+        {
+          "id": "c",
+          "text": "Rewrite the function"
+        },
+        {
+          "id": "d",
+          "text": "Make the input smaller while it still fails"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A small failing input can be worked out by hand, and a big one cannot. Make it small first, and the line that is wrong is much easier to find."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The power by halving forgets the extra factor for an odd exponent and is right for the exponents 0, 1, 2, 4 and 8. Which single exponent shows the bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "3 is odd and is not 1, so the buggy code halves it to 1 and squares, getting x² and not x³. The exponents 4, 8 and 16 are powers of two and never need the extra factor."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Python, what is `[4, 5, 6][-2]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "an error"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A negative index counts from the end: −1 is the last item, 6, and −2 is the one before it, 5."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is `sorted([\"30\", \"4\", \"200\"])` in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "['200', '30', '4']"
+        },
+        {
+          "id": "b",
+          "text": "['4', '30', '200']"
+        },
+        {
+          "id": "c",
+          "text": "['4', '200', '30']"
+        },
+        {
+          "id": "d",
+          "text": "['30', '4', '200']"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The strings are compared a character at a time, so `\"200\"` comes before `\"30\"` before `\"4\"`. As numbers the order would be 4, 30, 200."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is `int(0.58 * 100)` in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "58"
+        },
+        {
+          "id": "b",
+          "text": "57"
+        },
+        {
+          "id": "c",
+          "text": "59"
+        },
+        {
+          "id": "d",
+          "text": "56"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0.58 * 100 is 57.99999999999999, because 0.58 is not stored exactly, and `int` cuts off the fraction. `round` gives 58."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the best way to check that two floats a and b are equal enough?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compare the difference with a small number, such as `abs(a - b) < 1e-9`"
+        },
+        {
+          "id": "b",
+          "text": "a == b"
+        },
+        {
+          "id": "c",
+          "text": "round(a) == round(b)"
+        },
+        {
+          "id": "d",
+          "text": "str(a) == str(b)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Most decimal fractions are only approximated in binary, so two values that should be equal can differ in the last digit. `==` asks for exact equality, and rounding both to a whole number would call 0.4 and 0.45 equal."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "All the keys of a stable sort are equal. What does `sorted([\"b\", \"a\", \"c\"], key=lambda w: 0, reverse=True)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "['c', 'a', 'b']"
+        },
+        {
+          "id": "b",
+          "text": "['a', 'b', 'c']"
+        },
+        {
+          "id": "c",
+          "text": "['b', 'a', 'c']"
+        },
+        {
+          "id": "d",
+          "text": "['c', 'b', 'a']"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Python's sort is stable, and it stays stable with `reverse=True`: items with equal keys keep their original order. So all three items stay where they were."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Words are counted as b: 2, a: 2, c: 1. Which key sorts them by count, biggest first, and equal counts alphabetically?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`counts.get` with `reverse=True`"
+        },
+        {
+          "id": "b",
+          "text": "`lambda w: (counts[w], w)` with `reverse=True`"
+        },
+        {
+          "id": "c",
+          "text": "`lambda w: w`"
+        },
+        {
+          "id": "d",
+          "text": "`lambda w: (-counts[w], w)`"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The tuple compares the count (with its sign changed, so the biggest comes first) and then the word. `counts.get` with `reverse=True` keeps ties in the order they came; the second option gives ties in reverse alphabetical order; `w` ignores the counts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A sorted list has n items. How many different places can a number be inserted at, counting the places before the first item and after the last?",
+      "options": [
+        {
+          "id": "a",
+          "text": "n + 1"
+        },
+        {
+          "id": "b",
+          "text": "n"
+        },
+        {
+          "id": "c",
+          "text": "n − 1"
+        },
+        {
+          "id": "d",
+          "text": "2n"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Before each of the n items, and after the last: n + 1 places. A search whose range stops at n − 1 can never return the last one."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "After a fix, three tests that failed now pass and one still fails. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The fix is wrong"
+        },
+        {
+          "id": "b",
+          "text": "You made progress, and the test that still fails points at the next bug"
+        },
+        {
+          "id": "c",
+          "text": "All the bugs are fixed"
+        },
+        {
+          "id": "d",
+          "text": "The tests are wrong"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A fix that makes some failing tests pass has dealt with one bug. What still fails is another one, which may have been hidden behind the first. Run all the tests again after every change."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A function raises an IndexError only when it is given an empty list. Which kind of bug is the most likely?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A case that was forgotten: the empty input"
+        },
+        {
+          "id": "b",
+          "text": "Text compared as numbers"
+        },
+        {
+          "id": "c",
+          "text": "Floating point"
+        },
+        {
+          "id": "d",
+          "text": "A list shared by two names"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An IndexError on an empty list means that the code reads an item that is not there, usually the first or the last, without checking that the list has any."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "You change a `<` to `<=` in correct code and every test still passes. What does that tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The change was harmless"
+        },
+        {
+          "id": "b",
+          "text": "The code was wrong before"
+        },
+        {
+          "id": "c",
+          "text": "No test checks the case where the two sides are equal"
+        },
+        {
+          "id": "d",
+          "text": "The tests are perfect"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A change that no test notices is a rule that no test guards. Add a test with equal values on the two sides, and the changed code should fail it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A loop does `for i in range(len(a)): if a[i] > a[i - 1]`. At i = 0, which item is `a[i - 1]`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first item"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: it raises an error"
+        },
+        {
+          "id": "c",
+          "text": "The item at position 1"
+        },
+        {
+          "id": "d",
+          "text": "The last item of the list"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In Python `a[-1]` is the last item, so at i = 0 the loop compares the first item with the last one, without any warning. Start the loop at 1."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A recursion raises a RecursionError. Which is the most likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The recursion is too fast"
+        },
+        {
+          "id": "b",
+          "text": "The base case is missing or is never reached"
+        },
+        {
+          "id": "c",
+          "text": "A float was used"
+        },
+        {
+          "id": "d",
+          "text": "The list is empty"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A recursion that never stops fills the call stack until Python gives up. Check that there is a base case, and that every call moves toward it."
+    }
+  ]
+}

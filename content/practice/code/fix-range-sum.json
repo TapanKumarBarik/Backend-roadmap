@@ -1,0 +1,51 @@
+{
+  "title": "Fix the Range Sum",
+  "topic": "debugging",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+  "description": "A prefix-sum class answers range-sum queries correctly everywhere except when the range starts at the first number, where a negative index quietly reads from the end.",
+  "related": [
+    {
+      "slug": "sum-of-all-subarrays",
+      "why": "Another sum over runs of a list, found with running totals."
+    },
+    {
+      "slug": "minimum-size-subarray-sum",
+      "why": "Another problem that uses the sum of a run."
+    },
+    {
+      "slug": "fix-insert-position",
+      "why": "Another off-by-one that shows only at one end."
+    }
+  ],
+  "statement": "`RangeSum(numbers)` should answer questions about a fixed list of integers: `query(l, r)` returns the **sum of `numbers[l]` to `numbers[r]`, both included**. The class keeps running totals, so that each query costs one subtraction and not a loop.\n\nThe code in the editor has a bug. Run the tests, read what fails, and fix it.\n\n- `1 <= len(numbers) <= 100,000`, and `0 <= l <= r < len(numbers)`.\n- The numbers may be negative.\n- The large tests ask 100,000 queries, so a loop over `l..r` for each query is too slow.\n\n**Examples**\n\n```python\nrs = RangeSum([2, 5, -1, 4])\nrs.query(1, 2)  # 4\nrs.query(2, 3)  # 3\nrs.query(0, 3)  # 10\nrs.query(0, 0)  # 2\n```\n\n**Observed:** `query(1, 2)` and `query(2, 3)` are right, but `query(0, 3)` returns 0 and `query(0, 0)` returns -8.",
+  "starter": "class RangeSum:\n    def __init__(self, numbers):\n        self.prefix = []\n        total = 0\n        for x in numbers:\n            total += x\n            self.prefix.append(total)\n\n    def query(self, l, r):\n        return self.prefix[r] - self.prefix[l - 1]\n",
+  "tests": [
+    "rs = RangeSum([2, 5, -1, 4])",
+    "assert rs.query(1, 2) == 4",
+    "assert rs.query(2, 3) == 3",
+    "assert rs.query(0, 3) == 10",
+    "assert rs.query(0, 0) == 2",
+    "assert rs.query(3, 3) == 4",
+    "assert rs.query(1, 3) == 8",
+    "assert rs.query(0, 1) == 7",
+    "assert RangeSum([7]).query(0, 0) == 7",
+    "assert RangeSum([-3]).query(0, 0) == -3",
+    "assert RangeSum([1, 1, 1, 1]).query(0, 3) == 4",
+    "assert RangeSum([1, 1, 1, 1]).query(2, 2) == 1",
+    "assert RangeSum([5, -5, 5, -5]).query(0, 1) == 0",
+    "assert RangeSum([5, -5, 5, -5]).query(0, 2) == 5",
+    "def by_loop(numbers, l, r):\n    return sum(numbers[l:r + 1])\nseed = 6\nfor _ in range(100):\n    seed = (seed * 75 + 74) % 65537\n    numbers = []\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 21 - 10)\n    rs = RangeSum(numbers)\n    for l in range(len(numbers)):\n        for r in range(l, len(numbers)):\n            assert rs.query(l, r) == by_loop(numbers, l, r), f\"{numbers}, {l}, {r}\"\nbig = []\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    big.append(seed % 2001 - 1000)\nrs = RangeSum(big)\nrunning = [0]\nfor x in big:\n    running.append(running[-1] + x)\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    l = seed % 100000\n    seed = (seed * 75 + 74) % 65537\n    r = l + seed % (100000 - l)\n    assert rs.query(l, r) == running[r + 1] - running[l]",
+    "assert rs.query(0, 99999) == sum(big)",
+    "assert rs.query(0, 0) == big[0]",
+    "numbers = [1, 2, 3]\nRangeSum(numbers)",
+    "assert numbers == [1, 2, 3], \"the list is left as it was\""
+  ],
+  "hints": [
+    "Which queries fail? `query(0, 0)` returns -8 and the answer is 2. Every query that starts at 0 is wrong, and none of the others. What is special about `l = 0`?",
+    "`self.prefix[i]` is the sum of the numbers up to and including index `i`. So the sum from `l` to `r` is `prefix[r]` minus the sum **before** `l`, which is `prefix[l - 1]`. For `l = 0` there is nothing before, but `prefix[-1]` is not \"nothing\": in Python a negative index counts from the end, so it is the **last** total, and no error is raised.",
+    "Either handle `l == 0` as a case, or keep one extra total at the front: let `prefix[0]` be 0 and `prefix[i + 1]` the sum of the first `i + 1` numbers. Then the sum from `l` to `r` is `prefix[r + 1] - prefix[l]`, and there is no case to forget."
+  ],
+  "solution": "class RangeSum:\n    def __init__(self, numbers):\n        self.prefix = [0]\n        for x in numbers:\n            self.prefix.append(self.prefix[-1] + x)\n\n    def query(self, l, r):\n        return self.prefix[r + 1] - self.prefix[l]\n",
+  "explanation": "**The bug class: an edge case that a negative index hides.** The running totals are right, and the subtraction is right for every range that starts after the first number. For a range that starts at 0 the code reads `self.prefix[l - 1]` which is `self.prefix[-1]`, and in Python that is **the last element**, not an error. So `query(0, r)` subtracts the total of the whole list, and gives a wrong number without any warning. In a language with no negative indexes it would be a crash, which is easier to find.\n\n**How to find it.** Look at which tests fail: all and only the ones with `l = 0`. That is a pattern, and a pattern points at an edge. Then work the smallest one by hand: for `[2]`, `query(0, 0)` is `prefix[0] - prefix[-1]`, which is `2 - 2 = 0`.\n\n**The fix.** Put a **0 at the front** of the running totals: `prefix[0] = 0` and `prefix[i + 1]` is the sum of the first `i + 1` numbers. The sum from `l` to `r` is then `prefix[r + 1] - prefix[l]`, and the empty range before the first number is just `prefix[0]`, so no case is left out. A leading sentinel removes a special case instead of handling it.\n\n**Complexity.** O(n) to build and O(1) for each query. Mistakes to avoid: `prefix[r] - prefix[l]` (which drops the last number), and special-casing `l == 0` in one query method but not in another."
+}

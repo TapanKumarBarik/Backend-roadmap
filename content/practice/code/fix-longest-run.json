@@ -1,0 +1,52 @@
+{
+  "title": "Fix the Longest Run",
+  "topic": "debugging",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+  "description": "A function that finds the longest run of equal neighbours never compares the last run, and when that is fixed the empty list shows a second bug.",
+  "related": [
+    {
+      "slug": "length-of-longest-consecutive-ones",
+      "why": "Another problem about the longest run of one value."
+    },
+    {
+      "slug": "longest-consecutive-sequence",
+      "why": "Another longest-run question, with a different kind of run."
+    },
+    {
+      "slug": "fix-top-words",
+      "why": "Another bug that the tests find only for some inputs."
+    }
+  ],
+  "statement": "`longest_run(items)` should return the **length of the longest run of equal neighbours** in the list `items`: the most items in a row that are all equal. A list with no items has a longest run of 0, and a list with one item has 1.\n\nThe code in the editor has a bug (or two). Run the tests, read what fails, and fix it.\n\n- `0 <= len(items) <= 100,000`. The items can be numbers or letters; only `==` is used to compare them.\n\n**Examples**\n\n```python\nlongest_run([1, 1, 2, 2, 2, 3])  # 3\nlongest_run([5, 5, 5, 5])  # 4\nlongest_run([\"a\", \"b\", \"a\"])  # 1\nlongest_run([])  # 0\n```\n\n**Observed:** `longest_run([1, 1, 2, 2, 2, 3])` is right, and so is every call where the longest run is not at the end, but `longest_run([5, 5, 5, 5])` returns 0 and `longest_run([1, 2, 2])` returns 1.",
+  "starter": "def longest_run(items):\n    best = 0\n    run = 1\n    for i in range(1, len(items)):\n        if items[i] == items[i - 1]:\n            run += 1\n        else:\n            best = max(best, run)\n            run = 1\n    return best\n",
+  "tests": [
+    "assert longest_run([1, 1, 2, 2, 2, 3]) == 3",
+    "assert longest_run([5, 5, 5, 5]) == 4",
+    "assert longest_run([\"a\", \"b\", \"a\"]) == 1",
+    "assert longest_run([]) == 0",
+    "assert longest_run([7]) == 1",
+    "assert longest_run([1, 2, 2]) == 2",
+    "assert longest_run([2, 2, 1]) == 2",
+    "assert longest_run([1, 1, 2, 3, 3, 3]) == 3",
+    "assert longest_run([3, 3, 3, 1, 1]) == 3",
+    "assert longest_run(list(\"aabbbcc\")) == 3",
+    "assert longest_run([0, 0, 0, 1, 0, 0]) == 3",
+    "assert longest_run([None, None, 1]) == 2",
+    "assert longest_run([1, 2, 3, 4, 5]) == 1",
+    "def by_groups(items):\n    best = 0\n    i = 0\n    while i < len(items):\n        j = i\n        while j < len(items) and items[j] == items[i]:\n            j += 1\n        best = max(best, j - i)\n        i = j\n    return best\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 3)\n    assert longest_run(items) == by_groups(items), f\"{items}\"\nbig = [i // 7 % 5 for i in range(100000)]",
+    "assert longest_run(big) == by_groups(big) == 7",
+    "assert longest_run([4] * 100000) == 100000",
+    "assert longest_run([1, 2] * 50000) == 1",
+    "assert longest_run([1] + [2] * 99999) == 99999",
+    "items = [1, 1, 2]\nlongest_run(items)",
+    "assert items == [1, 1, 2], \"the list is left as it was\""
+  ],
+  "hints": [
+    "Which calls fail? `longest_run([5, 5, 5, 5])` returns 0 and `longest_run([1, 2, 2])` returns 1. In both the longest run is the **last** one. What does the code do with the last run?",
+    "`best = max(best, run)` happens only when a run **ends**, which is when the next item is different. The last run is never followed by a different item, so it is never compared. Compare once more after the loop, or compare at every step.",
+    "When you fix that with `return max(best, run)`, run the tests again: the empty list now returns 1, because `run` starts at 1 and nothing was there. Handle the empty list first: `if not items: return 0`. (The first fix reveals the second bug.)"
+  ],
+  "solution": "def longest_run(items):\n    if not items:\n        return 0\n    best = 1\n    run = 1\n    for i in range(1, len(items)):\n        if items[i] == items[i - 1]:\n            run += 1\n        else:\n            run = 1\n        best = max(best, run)\n    return best\n",
+  "explanation": "**The bug class: the last group is forgotten.** The code compares `run` with `best` when a run **ends**, and a run ends when the next item is different. The last run has no next item, so it is never compared: any list whose longest run is at the end gives the wrong answer (a list of one value gives 0). This is one of the most common bugs in code that walks along a list and keeps a running value, and it is why such code often needs a step after the loop.\n\n**Two fixes in the solution.** The cleanest is to compare at **every** step, right after `run` has been updated, so that there is no \"last run\" to treat differently: `best = max(best, run)` inside the loop. And `best` and `run` start at 1, which is right for any non-empty list, so the empty list has to be answered first, with `if not items: return 0`. A fix that only adds `max(best, run)` after the loop makes the empty list return 1, which is the second bug that appears.\n\n**How to find it.** The failing tests have the longest run at the end. Try `[5]`, the smallest case: the loop does not run, and the code returns 0.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: counting the number of changes and not the lengths of runs, starting `run` at 0, and comparing only at the ends of runs."
+}

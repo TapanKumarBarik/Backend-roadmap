@@ -1,0 +1,50 @@
+{
+  "title": "Fix the Top Words",
+  "topic": "debugging",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+  "description": "A function that returns the k most frequent words gets the order of equal counts wrong: sorting by the count alone leaves ties in the order the words first appeared.",
+  "related": [
+    {
+      "slug": "python-dict-grouping-and-counter",
+      "why": "Counting with a dict, the first half of this function."
+    },
+    {
+      "slug": "group-anagrams",
+      "why": "Another problem that groups by a key."
+    },
+    {
+      "slug": "fix-longest-run",
+      "why": "Another bug that the tests find only for some inputs."
+    }
+  ],
+  "statement": "`top_words(text, k)` should return the `k` most frequent words of `text`, as a list, the most frequent first. `text` is lowercase words separated by spaces (there may be extra spaces). **Words with the same count must be in alphabetical order**: `\"a\"` before `\"b\"`. If there are fewer than `k` different words, return all of them. An empty text gives an empty list.\n\nThe code in the editor has a bug. Run the tests, read what fails, and fix it.\n\n- `0 <= k`, and `text` has up to 100,000 words.\n- A word's count is the number of times it appears.\n\n**Examples**\n\n```python\ntop_words(\"the cat the dog the end\", 2)\n# [\"the\", \"cat\"]\ntop_words(\"b a b c a d\", 2)  # [\"a\", \"b\"]\ntop_words(\"hello\", 3)  # [\"hello\"]\n```\n\nIn the second example `a` and `b` each appear twice, and `a` comes first because it is alphabetically earlier, even though `b` was seen first.\n\n**Observed:** `top_words(\"the cat the dog the end\", 2)` is right, and so is every call where the counts are all different, but `top_words(\"b a b c a d\", 2)` returns `[\"b\", \"a\"]`.",
+  "starter": "def top_words(text, k):\n    counts = {}\n    for word in text.split():\n        counts[word] = counts.get(word, 0) + 1\n    ranked = sorted(counts, key=counts.get, reverse=True)\n    return ranked[:k]\n",
+  "tests": [
+    "assert top_words(\"the cat the dog the end\", 2) == [\"the\", \"cat\"]",
+    "assert top_words(\"b a b c a d\", 2) == [\"a\", \"b\"]",
+    "assert top_words(\"hello\", 3) == [\"hello\"]",
+    "assert top_words(\"\", 2) == []",
+    "assert top_words(\"a b c\", 0) == []",
+    "assert top_words(\"a a b\", 1) == [\"a\"]",
+    "assert top_words(\"b b a\", 1) == [\"b\"]",
+    "assert top_words(\"x y z\", 3) == [\"x\", \"y\", \"z\"]",
+    "assert top_words(\"z y x\", 3) == [\"x\", \"y\", \"z\"], \"all counts equal: alphabetical\"",
+    "assert top_words(\"b  a   b c  a d\", 2) == [\"a\", \"b\"], \"extra spaces\"",
+    "assert top_words(\"one two two three three three\", 3) == [\"three\", \"two\", \"one\"]",
+    "assert top_words(\"c c b b a a d\", 4) == [\"a\", \"b\", \"c\", \"d\"]",
+    "assert top_words(\"pear apple pear fig apple fig kiwi\", 3) == [\"apple\", \"fig\", \"pear\"]",
+    "assert top_words(\"pear apple pear fig apple fig kiwi\", 10) == [\"apple\", \"fig\", \"pear\", \"kiwi\"]",
+    "from collections import Counter\nseed = 4\nwords = []\nfor _ in range(60000):\n    seed = (seed * 75 + 74) % 65537\n    words.append(\"w\" + str(seed % 300))\ntext = \" \".join(words)\ncounts = Counter(words)\nexpected = sorted(counts, key=lambda w: (-counts[w], w))",
+    "assert top_words(text, 25) == expected[:25]",
+    "assert top_words(text, 1000) == expected",
+    "assert top_words(text, 0) == []"
+  ],
+  "hints": [
+    "Find an input where the answer is wrong. `top_words(\"b a b c a d\", 2)` returns `[\"b\", \"a\"]`. What do `a` and `b` have in common, and what is different about how they are ordered in the answer?",
+    "When two words have the same count, `sorted(..., key=counts.get, reverse=True)` keeps them in the order the dict has them, which is the order in which each word first appeared. Nothing in the code looks at the words themselves.",
+    "Sort by **two** things: the count, biggest first, and then the word, smallest first. A tuple key does this: `key=lambda w: (-counts[w], w)` (the minus makes the biggest count come first without `reverse=True`, which would also reverse the words)."
+  ],
+  "solution": "def top_words(text, k):\n    counts = {}\n    for word in text.split():\n        counts[word] = counts.get(word, 0) + 1\n    ranked = sorted(counts, key=lambda w: (-counts[w], w))\n    return ranked[:k]\n",
+  "explanation": "**The bug class: a sort that does not say what to do with ties.** `sorted(counts, key=counts.get, reverse=True)` compares only the counts. When two words have the same count Python's sort is **stable**: it keeps them in the order they were in before, and that order is the order in which the dict first saw the words. So every test where the counts are all different passes, and a tie gives the order of first appearance and not the alphabetical order the problem asks for. The `reverse=True` in the code does not help with ties: Python keeps equal items in their original order even then. And with a tuple key `(counts[w], w)` it would put the words in reverse alphabetical order, which is why the fix writes the count with its sign changed instead.\n\n**How to find it.** The failing test is `\"b a b c a d\"` with `k = 2`. Make it smaller: `\"b a b a\"` already fails. The two words have the same count and the answer has them in the order they were seen. A bug that shows only when two values are equal is nearly always a missing tie-break.\n\n**The fix.** Sort by a **tuple**: the count with its sign changed (so the biggest comes first) and then the word. `key=lambda w: (-counts[w], w)` says \"biggest count first, and among equal counts the alphabetically smallest\".\n\n**Also in the tests.** Extra spaces (`split()` with no argument already handles them), `k` bigger than the number of different words, `k = 0`, and an empty text.\n\n**Complexity.** O(n) to count and O(m log m) to sort the m different words."
+}

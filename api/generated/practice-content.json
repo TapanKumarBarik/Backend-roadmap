@@ -22479,6 +22479,447 @@
     }
    ]
   },
+  "finding-and-fixing-bugs": {
+   "title": "Finding and fixing bugs",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+   "description": "The seven steps for a failing test, making a failing input small, and the kinds of bug that repeat: a list shared by two names, a count one short at an end, a case that was forgotten, an index that wraps, text compared as numbers, floating point, and ties in a sort; fixing one thing at a time, tests that can fail, and what an error names.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "`grid = [[0] * 2] * 3` and then `grid[1][0] = 7`. What is `grid[2][0]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "an error"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "None"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "`[[0] * 2] * 3` is one row written down three times, so all three rows are the same list and the change shows in each of them."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "A text has 12 letters. How many windows of 5 letters does it have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "12"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "12 − 5 + 1 = 8: the windows start at the positions 0 to 7. The formula 12 − 5 is one short."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A function fails on a list of 5,000 numbers. What is the most useful first step?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Read all of the code again"
+      },
+      {
+       "id": "b",
+       "text": "Add print statements everywhere"
+      },
+      {
+       "id": "c",
+       "text": "Rewrite the function"
+      },
+      {
+       "id": "d",
+       "text": "Make the input smaller while it still fails"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A small failing input can be worked out by hand, and a big one cannot. Make it small first, and the line that is wrong is much easier to find."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "The power by halving forgets the extra factor for an odd exponent and is right for the exponents 0, 1, 2, 4 and 8. Which single exponent shows the bug?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "16"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "3 is odd and is not 1, so the buggy code halves it to 1 and squares, getting x² and not x³. The exponents 4, 8 and 16 are powers of two and never need the extra factor."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In Python, what is `[4, 5, 6][-2]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "an error"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A negative index counts from the end: −1 is the last item, 6, and −2 is the one before it, 5."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is `sorted([\"30\", \"4\", \"200\"])` in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "['200', '30', '4']"
+      },
+      {
+       "id": "b",
+       "text": "['4', '30', '200']"
+      },
+      {
+       "id": "c",
+       "text": "['4', '200', '30']"
+      },
+      {
+       "id": "d",
+       "text": "['30', '4', '200']"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The strings are compared a character at a time, so `\"200\"` comes before `\"30\"` before `\"4\"`. As numbers the order would be 4, 30, 200."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is `int(0.58 * 100)` in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "58"
+      },
+      {
+       "id": "b",
+       "text": "57"
+      },
+      {
+       "id": "c",
+       "text": "59"
+      },
+      {
+       "id": "d",
+       "text": "56"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "0.58 * 100 is 57.99999999999999, because 0.58 is not stored exactly, and `int` cuts off the fraction. `round` gives 58."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the best way to check that two floats a and b are equal enough?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Compare the difference with a small number, such as `abs(a - b) < 1e-9`"
+      },
+      {
+       "id": "b",
+       "text": "a == b"
+      },
+      {
+       "id": "c",
+       "text": "round(a) == round(b)"
+      },
+      {
+       "id": "d",
+       "text": "str(a) == str(b)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Most decimal fractions are only approximated in binary, so two values that should be equal can differ in the last digit. `==` asks for exact equality, and rounding both to a whole number would call 0.4 and 0.45 equal."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "All the keys of a stable sort are equal. What does `sorted([\"b\", \"a\", \"c\"], key=lambda w: 0, reverse=True)` return?",
+     "options": [
+      {
+       "id": "a",
+       "text": "['c', 'a', 'b']"
+      },
+      {
+       "id": "b",
+       "text": "['a', 'b', 'c']"
+      },
+      {
+       "id": "c",
+       "text": "['b', 'a', 'c']"
+      },
+      {
+       "id": "d",
+       "text": "['c', 'b', 'a']"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Python's sort is stable, and it stays stable with `reverse=True`: items with equal keys keep their original order. So all three items stay where they were."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Words are counted as b: 2, a: 2, c: 1. Which key sorts them by count, biggest first, and equal counts alphabetically?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`counts.get` with `reverse=True`"
+      },
+      {
+       "id": "b",
+       "text": "`lambda w: (counts[w], w)` with `reverse=True`"
+      },
+      {
+       "id": "c",
+       "text": "`lambda w: w`"
+      },
+      {
+       "id": "d",
+       "text": "`lambda w: (-counts[w], w)`"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The tuple compares the count (with its sign changed, so the biggest comes first) and then the word. `counts.get` with `reverse=True` keeps ties in the order they came; the second option gives ties in reverse alphabetical order; `w` ignores the counts."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A sorted list has n items. How many different places can a number be inserted at, counting the places before the first item and after the last?",
+     "options": [
+      {
+       "id": "a",
+       "text": "n + 1"
+      },
+      {
+       "id": "b",
+       "text": "n"
+      },
+      {
+       "id": "c",
+       "text": "n − 1"
+      },
+      {
+       "id": "d",
+       "text": "2n"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Before each of the n items, and after the last: n + 1 places. A search whose range stops at n − 1 can never return the last one."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "After a fix, three tests that failed now pass and one still fails. What does that tell you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The fix is wrong"
+      },
+      {
+       "id": "b",
+       "text": "You made progress, and the test that still fails points at the next bug"
+      },
+      {
+       "id": "c",
+       "text": "All the bugs are fixed"
+      },
+      {
+       "id": "d",
+       "text": "The tests are wrong"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A fix that makes some failing tests pass has dealt with one bug. What still fails is another one, which may have been hidden behind the first. Run all the tests again after every change."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A function raises an IndexError only when it is given an empty list. Which kind of bug is the most likely?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A case that was forgotten: the empty input"
+      },
+      {
+       "id": "b",
+       "text": "Text compared as numbers"
+      },
+      {
+       "id": "c",
+       "text": "Floating point"
+      },
+      {
+       "id": "d",
+       "text": "A list shared by two names"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An IndexError on an empty list means that the code reads an item that is not there, usually the first or the last, without checking that the list has any."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "You change a `<` to `<=` in correct code and every test still passes. What does that tell you?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The change was harmless"
+      },
+      {
+       "id": "b",
+       "text": "The code was wrong before"
+      },
+      {
+       "id": "c",
+       "text": "No test checks the case where the two sides are equal"
+      },
+      {
+       "id": "d",
+       "text": "The tests are perfect"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A change that no test notices is a rule that no test guards. Add a test with equal values on the two sides, and the changed code should fail it."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A loop does `for i in range(len(a)): if a[i] > a[i - 1]`. At i = 0, which item is `a[i - 1]`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The first item"
+      },
+      {
+       "id": "b",
+       "text": "Nothing: it raises an error"
+      },
+      {
+       "id": "c",
+       "text": "The item at position 1"
+      },
+      {
+       "id": "d",
+       "text": "The last item of the list"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "In Python `a[-1]` is the last item, so at i = 0 the loop compares the first item with the last one, without any warning. Start the loop at 1."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "A recursion raises a RecursionError. Which is the most likely cause?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The recursion is too fast"
+      },
+      {
+       "id": "b",
+       "text": "The base case is missing or is never reached"
+      },
+      {
+       "id": "c",
+       "text": "A float was used"
+      },
+      {
+       "id": "d",
+       "text": "The list is empty"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A recursion that never stops fills the call stack until Python gives up. Check that there is a base case, and that every call moves toward it."
+    }
+   ]
+  },
   "functional-requirements-scoping": {
    "title": "Functional Requirements & Scoping",
    "topic": "system-design",
@@ -99036,6 +99477,50 @@
    "solution": "class Store:\n    \"\"\"A client for a remote key-value store that holds account balances.\n\n    Every method that talks to the server is a generator: `yield from` it. Each `yield` is a network\n    round trip, and while a request waits there, other requests run.\n    \"\"\"\n\n    def __init__(self, balances):\n        self.balances = dict(balances)\n        self.locked = set()\n\n    def get(self, account):\n        yield                                   # round trip\n        return self.balances[account]\n\n    def set(self, account, value):\n        yield                                   # round trip\n        self.balances[account] = value\n\n    def debit(self, account, amount):\n        \"\"\"Subtract `amount` if the balance covers it; True if it did. The server checks and writes in one step.\"\"\"\n        yield                                   # round trip\n        if self.balances[account] < amount:\n            return False\n        self.balances[account] -= amount\n        return True\n\n    def acquire(self, account):\n        \"\"\"Wait until nobody holds the lock on `account`, then take it. Always pair with release().\"\"\"\n        while account in self.locked:\n            yield                               # held by another request: let the others run\n        self.locked.add(account)\n\n    def release(self, account):\n        self.locked.remove(account)\n\n\ndef withdraw(store, account, amount):\n    # The check and the update must be one step. Here the store does both on the server, in a single round trip.\n    return (yield from store.debit(account, amount))\n",
    "explanation": "**The bug class: check-then-act (a race condition, here a lost update).** The handler reads the balance, decides, and later writes `balance - amount`. Every store call is a round trip during which other requests run, so two requests can both read 100, both decide that 80 is fine, and both write 20. Each acted on a value that was already stale. Nothing is wrong for a single request, which is why every test that runs one request at a time passes.\n\n**This needs no threads.** An `async` server is single-threaded, yet its `await`s are exactly where requests interleave. Code between two awaits runs without interruption; a check and the action that depends on it must sit in the same uninterrupted stretch, or under a lock.\n\n**The fixes.**\n1. **Make it one atomic operation in the store** (used above): a conditional update such as `UPDATE accounts SET balance = balance - 80 WHERE id = ? AND balance >= 80` (then look at the number of rows changed), a Redis script, or a compare-and-set. One round trip, no lock to forget, and it works across processes and servers.\n2. **Serialise the critical section with a lock** around read, check and write, and release it on **every** path (`try`/`finally`), including the early `return False`. A lock that is never released hangs every later request. Keep the locked section short.\n\nA lock inside one process does not protect you from a second server process: the database has to enforce the rule (`SELECT ... FOR UPDATE` in a transaction, or optimistic concurrency with a version column and a retry on conflict).\n\n**Habit.** Whenever you read something, make a decision, and write based on it, ask what can change in between, and whether the store can do the whole thing in one step. Test with interleavings, not just with one request at a time."
   },
+  "fix-combinations": {
+   "title": "Fix the Combinations",
+   "topic": "debugging",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+   "description": "A recursion that lists all k-element combinations of 1 to n forgets two things the last lectures insisted on: it records the shared list without a copy, and never takes a number back off.",
+   "related": [
+    {
+     "slug": "subsets",
+     "why": "The take or leave recursion, with its undo and its copy."
+    },
+    {
+     "slug": "permutations",
+     "why": "Another list built one choice at a time."
+    },
+    {
+     "slug": "generate-parentheses",
+     "why": "Another search that must undo and record a copy."
+    }
+   ],
+   "statement": "`combinations(n, k)` should return **every way to choose `k` different numbers from `1` to `n`**, as a list of lists. Each list is in increasing order, and the lists are in dictionary order: `[1, 2]` before `[1, 3]` before `[2, 3]`. There are C(n, k) lists.\n\nThe code in the editor has a bug (or two). Run the tests, read what fails, and fix it.\n\n- `1 <= n <= 8` and `0 <= k <= 8`. For `k = 0` the answer is `[[]]` (one way: choose nothing); for `k > n` it is `[]`.\n\n**Examples**\n\n```python\ncombinations(3, 2)  # [[1, 2], [1, 3], [2, 3]]\ncombinations(4, 1)  # [[1], [2], [3], [4]]\ncombinations(3, 3)  # [[1, 2, 3]]\ncombinations(2, 0)  # [[]]\n```\n\n**Observed:** `combinations(3, 2)` returns `[[1, 2, 3, 2, 3, 3]]`: one list, far too long, and not the three lists of the example.",
+   "starter": "def combinations(n, k):\n    found = []\n    taken = []\n\n    def build(start):\n        if len(taken) == k:\n            found.append(taken)\n            return\n        for x in range(start, n + 1):\n            taken.append(x)\n            build(x + 1)\n\n    build(1)\n    return found\n",
+   "tests": [
+    "from itertools import combinations as every\nfrom math import comb",
+    "assert combinations(3, 2) == [[1, 2], [1, 3], [2, 3]]",
+    "assert combinations(4, 1) == [[1], [2], [3], [4]]",
+    "assert combinations(3, 3) == [[1, 2, 3]]",
+    "assert combinations(2, 0) == [[]]",
+    "assert combinations(2, 3) == []",
+    "assert combinations(1, 1) == [[1]]",
+    "assert combinations(4, 2) == [[1, 2], [1, 3], [1, 4], [2, 3], [2, 4], [3, 4]]",
+    "assert combinations(5, 3)[0] == [1, 2, 3] and combinations(5, 3)[-1] == [3, 4, 5]",
+    "assert len(combinations(8, 4)) == 70",
+    "for n in range(1, 9):\n    for k in range(0, 9):\n        expected = [list(c) for c in every(range(1, n + 1), k)]\n        assert combinations(n, k) == expected, f\"n = {n}, k = {k}\"\n        assert len(expected) == comb(n, k)\nfirst = combinations(3, 2)\nfirst[0].append(99)",
+    "assert combinations(3, 2) == [[1, 2], [1, 3], [2, 3]], \"new lists each time\""
+   ],
+   "hints": [
+    "Make it tiny: `combinations(2, 1)` should be `[[1], [2]]` and returns `[[1, 2]]`. Follow the code by hand. After the number 1 has been added and `build` returns, what is in `taken`? What is the next number added after?",
+    "After `build(x + 1)` returns, `x` is still in `taken`, so the next number is added after it and the list only grows. Take it back off with `taken.pop()` after the recursive call, so the next choice starts from the list the caller had.",
+    "When that is fixed it is still wrong: you may get lists that are all the same, and empty. `found.append(taken)` stores the list the search is still building, not what it holds now. Record a copy: `found.append(list(taken))`. (Two separate bugs, and the second only shows once the first is fixed.)"
+   ],
+   "solution": "def combinations(n, k):\n    found = []\n    taken = []\n\n    def build(start):\n        if len(taken) == k:\n            found.append(list(taken))\n            return\n        for x in range(start, n + 1):\n            taken.append(x)\n            build(x + 1)\n            taken.pop()\n\n    build(1)\n    return found\n",
+   "explanation": "**The bug class: a shared list that is not undone and not copied.** These are the two rules of every choose, explore, undo recursion, and this code breaks both.\n\n1. **No undo.** After `build(x + 1)` returns, the number `x` is still in `taken`, so the next number is added **after** it and the list only grows. That is what the first symptom shows: `combinations(3, 2)` returns one list with all the numbers in it, because the list never has two numbers again once it is full. The fix is `taken.pop()` after the recursive call.\n2. **No copy.** `found.append(taken)` stores the list that the search is still building, so every entry of `found` is the same list. With the undo in place the search ends with `taken` empty, and the result is a list of empty lists. The fix is `found.append(list(taken))`, a copy of what has been built so far.\n\n**One at a time.** Fixing the undo alone changes the symptom: the result becomes a list of identical, empty lists. That is the sign of the second bug. Each fix reveals what is wrong with the next thing.\n\n**How to find them.** Make the input tiny and print: `combinations(2, 1)` should be `[[1], [2]]`. If it prints `[[1, 2]]`, the 2 was added with the 1 still in the list, which is the missing undo. If after that it prints `[[], []]`, the entries are the same list: the missing copy.\n\n**Complexity.** The work is proportional to the output: C(n, k) lists of k numbers. Mistakes to avoid: `start` set to 0, `range(start, n)` (which leaves out n), and recording `taken[:]` before the list is full."
+  },
   "fix-exhausted-generator": {
    "title": "Fix the Exhausted Generator",
    "topic": "debugging",
@@ -99124,6 +99609,56 @@
    "solution": "def first_at_or_after(timestamps, since):\n    lo, hi = 0, len(timestamps)\n    for _ in range(64):\n        if lo >= hi:\n            return lo\n        mid = (lo + hi) // 2\n        if timestamps[mid] < since:\n            lo = mid + 1             # timestamps[mid] is too old, so the answer is after it\n        else:\n            hi = mid                 # timestamps[mid] could be the answer: keep it inside the range\n    raise RuntimeError(\"binary search did not converge\")\n",
    "explanation": "**The bug class: a loop whose range does not shrink.** The search keeps a half-open range `[lo, hi)` that must contain the answer, and every pass has to make the range strictly smaller. When `timestamps[mid] < since`, the entry at `mid` is too old and so is everything before it: the answer is at `mid + 1` or later. Setting `lo = mid` keeps `mid` in the range, and when `hi == lo + 1` the midpoint is `lo` again: nothing changes, forever. Every target whose answer is not index 0 ends up there. (`hi = mid` in the other branch is right: `hi` is exclusive and `mid` may itself be the answer.)\n\n**Why the guard matters.** An unbounded loop turns a bug into an outage: the request never returns and ties up a worker. A search over n items needs about log2(n) steps, so a bounded loop that raises turns a non-converging search into a fast, loud error. Keep that habit for any loop whose exit depends on a clever update.\n\n**Test it small and against an oracle.** The bugs in a search live at its edges: the empty list, one element, a target below, inside, between and above the data, duplicates. Compare against a trusted implementation (`bisect.bisect_left`) for every target on small lists.\n\n**In real code,** use `bisect.bisect_left`. Writing the loop yourself is for understanding, or for bisecting on something `bisect` cannot handle."
   },
+  "fix-insert-position": {
+   "title": "Fix the Insert Position",
+   "topic": "debugging",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+   "description": "A binary search for where to insert a number into a sorted list has two off-by-one slips: it cannot return a position past the end, and for equal numbers it lands after them.",
+   "related": [
+    {
+     "slug": "search-in-rotated-sorted-array",
+     "why": "Another binary search whose boundaries are easy to get wrong."
+    },
+    {
+     "slug": "find-minimum-in-rotated-sorted-array",
+     "why": "Another binary search on a sorted list that has been turned."
+    },
+    {
+     "slug": "fix-range-sum",
+     "why": "Another off-by-one that shows only at one end."
+    }
+   ],
+   "statement": "`insert_position(a, target)` should return the **index at which `target` can be inserted** into the sorted list `a` (smallest first, repeats allowed) to keep it sorted, and if `target` is already in the list, the index of the **first** copy (insert before the equal numbers). The index can be `len(a)` when `target` is bigger than everything.\n\nThe code in the editor has a bug (or two). Run the tests, read what fails, and fix it.\n\n- `0 <= len(a) <= 100,000`, and `a` is sorted from smallest to largest.\n- Do it in `O(log n)`: the large tests have 100,000 numbers and many calls.\n\n**Examples**\n\n```python\ninsert_position([1, 3, 5, 6], 5)  # 2\ninsert_position([1, 3, 5, 6], 2)  # 1\ninsert_position([1, 3, 5, 6], 7)  # 4\ninsert_position([1, 3, 3, 3, 8], 3)  # 1\n```\n\n**Observed:** `insert_position([1, 3, 5, 6], 2)` is right, and so is every call where `target` is not in the list and not bigger than everything. But `insert_position([1, 3, 5, 6], 5)` returns 3, `insert_position([1, 3, 5, 6], 7)` returns 3 and `insert_position([1, 3, 3, 3, 8], 3)` returns 4.",
+   "starter": "def insert_position(a, target):\n    lo, hi = 0, len(a) - 1\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] <= target:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+   "tests": [
+    "assert insert_position([1, 3, 5, 6], 5) == 2",
+    "assert insert_position([1, 3, 5, 6], 2) == 1",
+    "assert insert_position([1, 3, 5, 6], 7) == 4",
+    "assert insert_position([1, 3, 5, 6], 0) == 0",
+    "assert insert_position([1, 3, 3, 3, 8], 3) == 1",
+    "assert insert_position([], 5) == 0",
+    "assert insert_position([5], 5) == 0",
+    "assert insert_position([5], 3) == 0",
+    "assert insert_position([5], 7) == 1",
+    "assert insert_position([2, 2, 2, 2], 2) == 0",
+    "assert insert_position([2, 2, 2, 2], 3) == 4",
+    "assert insert_position([2, 2, 2, 2], 1) == 0",
+    "assert insert_position([1, 2, 4, 4, 4, 9], 4) == 2",
+    "assert insert_position([1, 2, 4, 4, 4, 9], 10) == 6",
+    "assert insert_position([-5, -1, 0, 7], -1) == 1",
+    "assert insert_position([-5, -1, 0, 7], -9) == 0",
+    "from bisect import bisect_left\nseed = 5\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    numbers = []\n    for _ in range(seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 15 - 5)\n    numbers.sort()\n    for target in range(-7, 12):\n        assert insert_position(numbers, target) == bisect_left(numbers, target), f\"{numbers}, {target}\"\nbig = [i // 3 for i in range(100000)]\nfor target in [-1, 0, 1, 500, 33332, 33333, 33334, 50000]:\n    assert insert_position(big, target) == bisect_left(big, target), f\"target {target}\"\na = [1, 3, 5]\ninsert_position(a, 4)",
+    "assert a == [1, 3, 5], \"the list is left as it was\""
+   ],
+   "hints": [
+    "Which calls fail? `insert_position([1, 3, 5, 6], 7)` returns 3 and the answer is 4. What is the biggest index the code could ever return, and what is the biggest index the problem allows?",
+    "The search looks at the range `lo` to `hi`, and `hi` starts at `len(a) - 1`. But the answer can be `len(a)`: \"after the last number\" is a place too. So the range of possible answers is `0` to `len(a)`, and `hi` should start at `len(a)`.",
+    "`insert_position([1, 3, 5, 6], 5)` returns 3 too, and 5 is inside the list: that is a second bug. The condition `a[mid] <= target` moves `lo` past the equal numbers. To stop at the **first** one, move `lo` only while `a[mid] < target`. Fix one thing, run the tests, then the other."
+   ],
+   "solution": "def insert_position(a, target):\n    lo, hi = 0, len(a)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if a[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+   "explanation": "**The bug class: off-by-one at the boundary of a search.** The binary search keeps the range `lo` to `hi` in which the answer can be, and both ends have to be right. Two slips here:\n\n1. **`hi` starts at `len(a) - 1`.** But \"insert after the last number\" is a possible answer, so the answer ranges over `0` to `len(a)`, which is `len(a) + 1` places and not `len(a)`. With `hi = len(a) - 1` the function can never return `len(a)`, so every target bigger than the whole list is wrong. A list of one number shows it: `insert_position([5], 7)` returns 0.\n2. **`a[mid] <= target`** moves `lo` to the right of an equal number, so for repeats it finds the place **after** them. To find the place **before** the first equal number, move `lo` only while the middle is strictly smaller: `a[mid] < target`. The result is what `bisect_left` returns.\n\n**Two bugs, one at a time.** Fixing only the first leaves the repeats failing, and fixing only the second leaves the large targets failing. A fix that makes some tests pass and leaves others failing is progress, not a failure: each remaining failure points at the next bug.\n\n**How to find them.** Shrink the input: `[5]` with `7` fails, and it has one number. Then look at the code with that input and follow it by hand: `lo = 0`, `hi = 0`, the loop does not run, and the code returns 0.\n\n**Complexity.** O(log n) per call. Mistakes to avoid: `lo = mid` instead of `mid + 1` (an infinite loop), and testing on lists where the target is always inside the range."
+  },
   "fix-late-binding-closures": {
    "title": "Fix the Late-Binding Closures",
    "topic": "debugging",
@@ -99149,6 +99684,58 @@
    ],
    "solution": "from functools import partial\n\n\ndef build_welcome_jobs(users, send_email):\n    jobs = []\n    for user in users:\n        subject = f\"Welcome, {user['name']}!\"\n        # partial stores the two values now; a lambda would look `user` and `subject` up when it is called\n        jobs.append(partial(send_email, user[\"email\"], subject))\n    return jobs\n",
    "explanation": "**The bug class: late binding in closures.** A function body looks up the variables it uses *when it runs*, not when it is defined. The lambda does not capture the values of `user` and `subject`, it captures the *variables*, which belong to the enclosing function and are reassigned on every pass of the loop. By the time a job runs the loop has finished, and both variables hold the last user's values. So every job sends the last user's email.\n\n**Fixes.** Bind the values at the moment you create the job:\n- `functools.partial(send_email, user[\"email\"], subject)` stores the values now (used above).\n- A small factory function (`def make_job(user): ...; return lambda: ...`): each call has its own `user` and `subject` variables.\n- Default arguments (`lambda user=user, subject=subject: ...`), which are evaluated when the lambda is defined.\n\nBind **every** variable the job uses. Fixing `user` but leaving `subject` late-bound sends the right address with the wrong subject.\n\n**Where it bites in backends.** Registering routes, event handlers or deferred jobs in a loop, `executor.submit(lambda: ...)`, callbacks added in a loop: anywhere the call happens after the loop. Comprehensions behave the same way. A good habit: whenever a lambda or inner function is created inside a loop, ask \"when does it run?\"."
+  },
+  "fix-longest-run": {
+   "title": "Fix the Longest Run",
+   "topic": "debugging",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+   "description": "A function that finds the longest run of equal neighbours never compares the last run, and when that is fixed the empty list shows a second bug.",
+   "related": [
+    {
+     "slug": "length-of-longest-consecutive-ones",
+     "why": "Another problem about the longest run of one value."
+    },
+    {
+     "slug": "longest-consecutive-sequence",
+     "why": "Another longest-run question, with a different kind of run."
+    },
+    {
+     "slug": "fix-top-words",
+     "why": "Another bug that the tests find only for some inputs."
+    }
+   ],
+   "statement": "`longest_run(items)` should return the **length of the longest run of equal neighbours** in the list `items`: the most items in a row that are all equal. A list with no items has a longest run of 0, and a list with one item has 1.\n\nThe code in the editor has a bug (or two). Run the tests, read what fails, and fix it.\n\n- `0 <= len(items) <= 100,000`. The items can be numbers or letters; only `==` is used to compare them.\n\n**Examples**\n\n```python\nlongest_run([1, 1, 2, 2, 2, 3])  # 3\nlongest_run([5, 5, 5, 5])  # 4\nlongest_run([\"a\", \"b\", \"a\"])  # 1\nlongest_run([])  # 0\n```\n\n**Observed:** `longest_run([1, 1, 2, 2, 2, 3])` is right, and so is every call where the longest run is not at the end, but `longest_run([5, 5, 5, 5])` returns 0 and `longest_run([1, 2, 2])` returns 1.",
+   "starter": "def longest_run(items):\n    best = 0\n    run = 1\n    for i in range(1, len(items)):\n        if items[i] == items[i - 1]:\n            run += 1\n        else:\n            best = max(best, run)\n            run = 1\n    return best\n",
+   "tests": [
+    "assert longest_run([1, 1, 2, 2, 2, 3]) == 3",
+    "assert longest_run([5, 5, 5, 5]) == 4",
+    "assert longest_run([\"a\", \"b\", \"a\"]) == 1",
+    "assert longest_run([]) == 0",
+    "assert longest_run([7]) == 1",
+    "assert longest_run([1, 2, 2]) == 2",
+    "assert longest_run([2, 2, 1]) == 2",
+    "assert longest_run([1, 1, 2, 3, 3, 3]) == 3",
+    "assert longest_run([3, 3, 3, 1, 1]) == 3",
+    "assert longest_run(list(\"aabbbcc\")) == 3",
+    "assert longest_run([0, 0, 0, 1, 0, 0]) == 3",
+    "assert longest_run([None, None, 1]) == 2",
+    "assert longest_run([1, 2, 3, 4, 5]) == 1",
+    "def by_groups(items):\n    best = 0\n    i = 0\n    while i < len(items):\n        j = i\n        while j < len(items) and items[j] == items[i]:\n            j += 1\n        best = max(best, j - i)\n        i = j\n    return best\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 3)\n    assert longest_run(items) == by_groups(items), f\"{items}\"\nbig = [i // 7 % 5 for i in range(100000)]",
+    "assert longest_run(big) == by_groups(big) == 7",
+    "assert longest_run([4] * 100000) == 100000",
+    "assert longest_run([1, 2] * 50000) == 1",
+    "assert longest_run([1] + [2] * 99999) == 99999",
+    "items = [1, 1, 2]\nlongest_run(items)",
+    "assert items == [1, 1, 2], \"the list is left as it was\""
+   ],
+   "hints": [
+    "Which calls fail? `longest_run([5, 5, 5, 5])` returns 0 and `longest_run([1, 2, 2])` returns 1. In both the longest run is the **last** one. What does the code do with the last run?",
+    "`best = max(best, run)` happens only when a run **ends**, which is when the next item is different. The last run is never followed by a different item, so it is never compared. Compare once more after the loop, or compare at every step.",
+    "When you fix that with `return max(best, run)`, run the tests again: the empty list now returns 1, because `run` starts at 1 and nothing was there. Handle the empty list first: `if not items: return 0`. (The first fix reveals the second bug.)"
+   ],
+   "solution": "def longest_run(items):\n    if not items:\n        return 0\n    best = 1\n    run = 1\n    for i in range(1, len(items)):\n        if items[i] == items[i - 1]:\n            run += 1\n        else:\n            run = 1\n        best = max(best, run)\n    return best\n",
+   "explanation": "**The bug class: the last group is forgotten.** The code compares `run` with `best` when a run **ends**, and a run ends when the next item is different. The last run has no next item, so it is never compared: any list whose longest run is at the end gives the wrong answer (a list of one value gives 0). This is one of the most common bugs in code that walks along a list and keeps a running value, and it is why such code often needs a step after the loop.\n\n**Two fixes in the solution.** The cleanest is to compare at **every** step, right after `run` has been updated, so that there is no \"last run\" to treat differently: `best = max(best, run)` inside the loop. And `best` and `run` start at 1, which is right for any non-empty list, so the empty list has to be answered first, with `if not items: return 0`. A fix that only adds `max(best, run)` after the loop makes the empty list return 1, which is the second bug that appears.\n\n**How to find it.** The failing tests have the longest run at the end. Try `[5]`, the smallest case: the loop does not run, and the code returns 0.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: counting the number of changes and not the lengths of runs, starting `run` at 0, and comparing only at the ends of runs."
   },
   "fix-mutating-while-iterating": {
    "title": "Fix the List Mutated While Iterating",
@@ -99293,6 +99880,57 @@
    "solution": "def build_user_query(filters, limit):\n    sql = \"SELECT id, name, email FROM users\"\n    clauses = []\n    params = []\n    if \"name\" in filters:\n        clauses.append(\"name = ?\")\n        params.append(filters[\"name\"])\n    if \"status\" in filters:\n        clauses.append(\"status = ?\")\n        params.append(filters[\"status\"])\n    if \"min_age\" in filters:\n        clauses.append(\"age >= ?\")\n        params.append(int(filters[\"min_age\"]))      # int() raises ValueError for anything that is not a whole number\n    if clauses:\n        sql += \" WHERE \" + \" AND \".join(clauses)\n    sql += \" ORDER BY created_at DESC LIMIT ?\"\n    params.append(int(limit))\n    return sql, params\n",
    "explanation": "**The bug class: SQL injection.** The function builds the query by pasting user input into SQL text, so the input can change the *structure* of the query: a quote closes the string literal, `;` ends the statement, `--` comments out the rest. Besides the security hole it breaks legitimate data: a search for O'Brien is a syntax error.\n\n**The fix: parameterised queries.** Keep SQL and values apart. The SQL text contains only your own fixed pieces and placeholders (`?`, or `%s` / `:name`, depending on the driver); the values travel in a separate `params` sequence and the driver sends them as data, so they can never be parsed as SQL. Escaping quotes by hand is the wrong tool: it is easy to get wrong and differs between databases.\n\n**What cannot be a parameter.** Table and column names, sort directions and keywords cannot be placeholders. If they come from user input, map them through an allow-list (`{\"newest\": \"created_at DESC\"}`) and never paste the raw text. That is also why the unknown filter keys are ignored here instead of being turned into columns. Numbers such as `LIMIT` can be parameters, but convert them first (`int()`), so bad input fails early with a clear error.\n\n**Habit.** Treat every string that crosses a trust boundary as data. Search a codebase for f-strings, `%` and `.format` next to `execute(`."
   },
+  "fix-range-sum": {
+   "title": "Fix the Range Sum",
+   "topic": "debugging",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+   "description": "A prefix-sum class answers range-sum queries correctly everywhere except when the range starts at the first number, where a negative index quietly reads from the end.",
+   "related": [
+    {
+     "slug": "sum-of-all-subarrays",
+     "why": "Another sum over runs of a list, found with running totals."
+    },
+    {
+     "slug": "minimum-size-subarray-sum",
+     "why": "Another problem that uses the sum of a run."
+    },
+    {
+     "slug": "fix-insert-position",
+     "why": "Another off-by-one that shows only at one end."
+    }
+   ],
+   "statement": "`RangeSum(numbers)` should answer questions about a fixed list of integers: `query(l, r)` returns the **sum of `numbers[l]` to `numbers[r]`, both included**. The class keeps running totals, so that each query costs one subtraction and not a loop.\n\nThe code in the editor has a bug. Run the tests, read what fails, and fix it.\n\n- `1 <= len(numbers) <= 100,000`, and `0 <= l <= r < len(numbers)`.\n- The numbers may be negative.\n- The large tests ask 100,000 queries, so a loop over `l..r` for each query is too slow.\n\n**Examples**\n\n```python\nrs = RangeSum([2, 5, -1, 4])\nrs.query(1, 2)  # 4\nrs.query(2, 3)  # 3\nrs.query(0, 3)  # 10\nrs.query(0, 0)  # 2\n```\n\n**Observed:** `query(1, 2)` and `query(2, 3)` are right, but `query(0, 3)` returns 0 and `query(0, 0)` returns -8.",
+   "starter": "class RangeSum:\n    def __init__(self, numbers):\n        self.prefix = []\n        total = 0\n        for x in numbers:\n            total += x\n            self.prefix.append(total)\n\n    def query(self, l, r):\n        return self.prefix[r] - self.prefix[l - 1]\n",
+   "tests": [
+    "rs = RangeSum([2, 5, -1, 4])",
+    "assert rs.query(1, 2) == 4",
+    "assert rs.query(2, 3) == 3",
+    "assert rs.query(0, 3) == 10",
+    "assert rs.query(0, 0) == 2",
+    "assert rs.query(3, 3) == 4",
+    "assert rs.query(1, 3) == 8",
+    "assert rs.query(0, 1) == 7",
+    "assert RangeSum([7]).query(0, 0) == 7",
+    "assert RangeSum([-3]).query(0, 0) == -3",
+    "assert RangeSum([1, 1, 1, 1]).query(0, 3) == 4",
+    "assert RangeSum([1, 1, 1, 1]).query(2, 2) == 1",
+    "assert RangeSum([5, -5, 5, -5]).query(0, 1) == 0",
+    "assert RangeSum([5, -5, 5, -5]).query(0, 2) == 5",
+    "def by_loop(numbers, l, r):\n    return sum(numbers[l:r + 1])\nseed = 6\nfor _ in range(100):\n    seed = (seed * 75 + 74) % 65537\n    numbers = []\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 21 - 10)\n    rs = RangeSum(numbers)\n    for l in range(len(numbers)):\n        for r in range(l, len(numbers)):\n            assert rs.query(l, r) == by_loop(numbers, l, r), f\"{numbers}, {l}, {r}\"\nbig = []\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    big.append(seed % 2001 - 1000)\nrs = RangeSum(big)\nrunning = [0]\nfor x in big:\n    running.append(running[-1] + x)\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    l = seed % 100000\n    seed = (seed * 75 + 74) % 65537\n    r = l + seed % (100000 - l)\n    assert rs.query(l, r) == running[r + 1] - running[l]",
+    "assert rs.query(0, 99999) == sum(big)",
+    "assert rs.query(0, 0) == big[0]",
+    "numbers = [1, 2, 3]\nRangeSum(numbers)",
+    "assert numbers == [1, 2, 3], \"the list is left as it was\""
+   ],
+   "hints": [
+    "Which queries fail? `query(0, 0)` returns -8 and the answer is 2. Every query that starts at 0 is wrong, and none of the others. What is special about `l = 0`?",
+    "`self.prefix[i]` is the sum of the numbers up to and including index `i`. So the sum from `l` to `r` is `prefix[r]` minus the sum **before** `l`, which is `prefix[l - 1]`. For `l = 0` there is nothing before, but `prefix[-1]` is not \"nothing\": in Python a negative index counts from the end, so it is the **last** total, and no error is raised.",
+    "Either handle `l == 0` as a case, or keep one extra total at the front: let `prefix[0]` be 0 and `prefix[i + 1]` the sum of the first `i + 1` numbers. Then the sum from `l` to `r` is `prefix[r + 1] - prefix[l]`, and there is no case to forget."
+   ],
+   "solution": "class RangeSum:\n    def __init__(self, numbers):\n        self.prefix = [0]\n        for x in numbers:\n            self.prefix.append(self.prefix[-1] + x)\n\n    def query(self, l, r):\n        return self.prefix[r + 1] - self.prefix[l]\n",
+   "explanation": "**The bug class: an edge case that a negative index hides.** The running totals are right, and the subtraction is right for every range that starts after the first number. For a range that starts at 0 the code reads `self.prefix[l - 1]` which is `self.prefix[-1]`, and in Python that is **the last element**, not an error. So `query(0, r)` subtracts the total of the whole list, and gives a wrong number without any warning. In a language with no negative indexes it would be a crash, which is easier to find.\n\n**How to find it.** Look at which tests fail: all and only the ones with `l = 0`. That is a pattern, and a pattern points at an edge. Then work the smallest one by hand: for `[2]`, `query(0, 0)` is `prefix[0] - prefix[-1]`, which is `2 - 2 = 0`.\n\n**The fix.** Put a **0 at the front** of the running totals: `prefix[0] = 0` and `prefix[i + 1]` is the sum of the first `i + 1` numbers. The sum from `l` to `r` is then `prefix[r + 1] - prefix[l]`, and the empty range before the first number is just `prefix[0]`, so no case is left out. A leading sentinel removes a special case instead of handling it.\n\n**Complexity.** O(n) to build and O(1) for each query. Mistakes to avoid: `prefix[r] - prefix[l]` (which drops the last number), and special-casing `l == 0` in one query method but not in another."
+  },
   "fix-shallow-copy": {
    "title": "Fix the Shallow Copy",
    "topic": "debugging",
@@ -99380,6 +100018,56 @@
    ],
    "solution": "def validate_signup(form, errors=None):\n    \"\"\"Return the list of problems found in a signup form (empty when the form is fine).\n\n    Pass your own list as `errors` to collect the problems of several forms into one report.\n    \"\"\"\n    if errors is None:\n        errors = []          # a new list for every call that was not given one\n    if \"@\" not in form.get(\"email\", \"\"):\n        errors.append(\"email must contain @\")\n    if len(form.get(\"password\", \"\")) < 8:\n        errors.append(\"password must have at least 8 characters\")\n    return errors\n",
    "explanation": "**What happens.** A default value is evaluated once, when the `def` statement runs, not on every call. `errors=[]` creates a single list and stores it on the function (`validate_signup.__defaults__`). Every call that does not pass `errors` gets that same list and appends to it, so it keeps growing for as long as the process lives. In a web server, one request then sees the errors of another.\n\n**The fix.** Use `None` as the default and create the list inside the function: `if errors is None: errors = []`.\n\n**Why `is None`, not `errors = errors or []`.** An empty list that the caller passes is falsy, so `or []` would quietly swap it for a new list and the caller's list would stay empty. `is None` replaces only an argument that was not given at all.\n\n**Where else this bites.** Any mutable default: `{}`, `set()`, a list or dict in a class attribute shared by all instances, or a default such as `now=datetime.now()`, which is computed once at import time. Immutable defaults (numbers, strings, tuples, `None`) are safe. Linters flag the pattern (`B006` in flake8-bugbear), and dataclasses refuse a mutable default and ask for `field(default_factory=list)`."
+  },
+  "fix-top-words": {
+   "title": "Fix the Top Words",
+   "topic": "debugging",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/13-problem-solving-3/README.md",
+   "description": "A function that returns the k most frequent words gets the order of equal counts wrong: sorting by the count alone leaves ties in the order the words first appeared.",
+   "related": [
+    {
+     "slug": "python-dict-grouping-and-counter",
+     "why": "Counting with a dict, the first half of this function."
+    },
+    {
+     "slug": "group-anagrams",
+     "why": "Another problem that groups by a key."
+    },
+    {
+     "slug": "fix-longest-run",
+     "why": "Another bug that the tests find only for some inputs."
+    }
+   ],
+   "statement": "`top_words(text, k)` should return the `k` most frequent words of `text`, as a list, the most frequent first. `text` is lowercase words separated by spaces (there may be extra spaces). **Words with the same count must be in alphabetical order**: `\"a\"` before `\"b\"`. If there are fewer than `k` different words, return all of them. An empty text gives an empty list.\n\nThe code in the editor has a bug. Run the tests, read what fails, and fix it.\n\n- `0 <= k`, and `text` has up to 100,000 words.\n- A word's count is the number of times it appears.\n\n**Examples**\n\n```python\ntop_words(\"the cat the dog the end\", 2)\n# [\"the\", \"cat\"]\ntop_words(\"b a b c a d\", 2)  # [\"a\", \"b\"]\ntop_words(\"hello\", 3)  # [\"hello\"]\n```\n\nIn the second example `a` and `b` each appear twice, and `a` comes first because it is alphabetically earlier, even though `b` was seen first.\n\n**Observed:** `top_words(\"the cat the dog the end\", 2)` is right, and so is every call where the counts are all different, but `top_words(\"b a b c a d\", 2)` returns `[\"b\", \"a\"]`.",
+   "starter": "def top_words(text, k):\n    counts = {}\n    for word in text.split():\n        counts[word] = counts.get(word, 0) + 1\n    ranked = sorted(counts, key=counts.get, reverse=True)\n    return ranked[:k]\n",
+   "tests": [
+    "assert top_words(\"the cat the dog the end\", 2) == [\"the\", \"cat\"]",
+    "assert top_words(\"b a b c a d\", 2) == [\"a\", \"b\"]",
+    "assert top_words(\"hello\", 3) == [\"hello\"]",
+    "assert top_words(\"\", 2) == []",
+    "assert top_words(\"a b c\", 0) == []",
+    "assert top_words(\"a a b\", 1) == [\"a\"]",
+    "assert top_words(\"b b a\", 1) == [\"b\"]",
+    "assert top_words(\"x y z\", 3) == [\"x\", \"y\", \"z\"]",
+    "assert top_words(\"z y x\", 3) == [\"x\", \"y\", \"z\"], \"all counts equal: alphabetical\"",
+    "assert top_words(\"b  a   b c  a d\", 2) == [\"a\", \"b\"], \"extra spaces\"",
+    "assert top_words(\"one two two three three three\", 3) == [\"three\", \"two\", \"one\"]",
+    "assert top_words(\"c c b b a a d\", 4) == [\"a\", \"b\", \"c\", \"d\"]",
+    "assert top_words(\"pear apple pear fig apple fig kiwi\", 3) == [\"apple\", \"fig\", \"pear\"]",
+    "assert top_words(\"pear apple pear fig apple fig kiwi\", 10) == [\"apple\", \"fig\", \"pear\", \"kiwi\"]",
+    "from collections import Counter\nseed = 4\nwords = []\nfor _ in range(60000):\n    seed = (seed * 75 + 74) % 65537\n    words.append(\"w\" + str(seed % 300))\ntext = \" \".join(words)\ncounts = Counter(words)\nexpected = sorted(counts, key=lambda w: (-counts[w], w))",
+    "assert top_words(text, 25) == expected[:25]",
+    "assert top_words(text, 1000) == expected",
+    "assert top_words(text, 0) == []"
+   ],
+   "hints": [
+    "Find an input where the answer is wrong. `top_words(\"b a b c a d\", 2)` returns `[\"b\", \"a\"]`. What do `a` and `b` have in common, and what is different about how they are ordered in the answer?",
+    "When two words have the same count, `sorted(..., key=counts.get, reverse=True)` keeps them in the order the dict has them, which is the order in which each word first appeared. Nothing in the code looks at the words themselves.",
+    "Sort by **two** things: the count, biggest first, and then the word, smallest first. A tuple key does this: `key=lambda w: (-counts[w], w)` (the minus makes the biggest count come first without `reverse=True`, which would also reverse the words)."
+   ],
+   "solution": "def top_words(text, k):\n    counts = {}\n    for word in text.split():\n        counts[word] = counts.get(word, 0) + 1\n    ranked = sorted(counts, key=lambda w: (-counts[w], w))\n    return ranked[:k]\n",
+   "explanation": "**The bug class: a sort that does not say what to do with ties.** `sorted(counts, key=counts.get, reverse=True)` compares only the counts. When two words have the same count Python's sort is **stable**: it keeps them in the order they were in before, and that order is the order in which the dict first saw the words. So every test where the counts are all different passes, and a tie gives the order of first appearance and not the alphabetical order the problem asks for. The `reverse=True` in the code does not help with ties: Python keeps equal items in their original order even then. And with a tuple key `(counts[w], w)` it would put the words in reverse alphabetical order, which is why the fix writes the count with its sign changed instead.\n\n**How to find it.** The failing test is `\"b a b c a d\"` with `k = 2`. Make it smaller: `\"b a b a\"` already fails. The two words have the same count and the answer has them in the order they were seen. A bug that shows only when two values are equal is nearly always a missing tie-break.\n\n**The fix.** Sort by a **tuple**: the count with its sign changed (so the biggest comes first) and then the word. `key=lambda w: (-counts[w], w)` says \"biggest count first, and among equal counts the alphabetically smallest\".\n\n**Also in the tests.** Extra spaces (`split()` with no argument already handles them), `k` bigger than the number of different words, `k = 0`, and an empty text.\n\n**Complexity.** O(n) to count and O(m log m) to sort the m different words."
   },
   "fixed-size-chunking": {
    "title": "Chunk Text With Overlap",
