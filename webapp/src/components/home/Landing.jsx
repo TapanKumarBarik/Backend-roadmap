@@ -79,10 +79,9 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
         </button>
         <p className="lp-facts">{HERO.facts(modules, videoTotals.count)}</p>
         </div>
-        <CachePreview />
       </section>
 
-      {paths.length > 0 && (
+      <div className="lp-quick-learning">{paths.length > 0 && (
         <section className="lp-sec" aria-labelledby="lp-pick">
           <h2 id="lp-pick">{PICK.heading}</h2>
           <p className="lp-sec-sub">{PICK.sub}</p>
@@ -113,6 +112,8 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
           )}
         </section>
       )}
+
+      <CachePreview /></div>
 
       <section className="lp-sec" aria-labelledby="lp-areas">
         <p className="lp-eyebrow lp-eyebrow-quiet">{LIBRARY.eyebrow}</p>

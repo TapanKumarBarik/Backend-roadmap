@@ -65,7 +65,7 @@ export const PICK = {
 export const LIBRARY = {
   eyebrow: 'Choose an area',
   heading: 'Pick the area you need this month.',
-  sub: 'Every module belongs to one of these areas. The paths below are routes through them.',
+  sub: 'Explore the subjects covered by each roadmap, from backend foundations to AI engineering.',
   openLabel: 'Open the area',
   startLabel: (title) => `Start ${title}`,
   tracksLabel: 'See the tracks',
