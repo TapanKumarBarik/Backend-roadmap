@@ -830,7 +830,7 @@ The problem map sets no coding problem for this lecture's day, so the five are o
 | Fix the Combinations: a recursion that does not undo and does not copy | Intermediate | [Solve it now](/practice/code/fix-combinations/) |
 | Fix the Longest Run: the longest run of equal neighbours, wrong when it is the last | Beginner | [Solve it now](/practice/code/fix-longest-run/) |
 
-Use the seven steps: read the failing test, make the input small, work it out by hand, name the kind of bug, fix one thing, run all the tests. For a practice quiz, take [Finding and fixing bugs](/practice/quiz/finding-and-fixing-bugs/) (16 questions). The earlier problems with the topic "debugging" in the Practice Center are bigger bugs of the same families.
+Use the seven steps: read the failing test, make the input small, work it out by hand, name the kind of bug, fix one thing, run all the tests. For a practice quiz, take [Finding and fixing bugs](/practice/quiz/finding-and-fixing-bugs/) (16 questions). The Practice Center has more problems with the topic "debugging", in larger programs.
 
 ## Go deeper on the site
 
