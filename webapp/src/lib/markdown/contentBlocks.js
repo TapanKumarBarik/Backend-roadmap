@@ -52,6 +52,38 @@ Object.assign(BLOCKS, {
 // A lecture's five ideas on one card, a numbered list under "In 60 seconds" (styles/lecture-hue.css numbers them in the lecture's colour). Written by the
 // lecture's author for the site's lectures only, so it is not offered in the editor, and GitHub shows it as the quoted list it is.
 BLOCKS.sixty = { label: 'In 60 seconds', cls: 'sixty' };
+BLOCKS.cheatsheet = { label: 'Master Cheat Sheet', cls: 'cheatsheet' };
+
+const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Renders a `> [!cheatsheet] Title` block into a paper-like grid of colour-accented cards split by `###` headings. */
+function renderCheatSheet(lines, title) {
+  const sections = [];
+  let current = null;
+  for (const line of lines) {
+    const h3 = /^###[ \t]+(.+)$/.exec(line);
+    if (h3) {
+      if (current) sections.push(current);
+      current = { heading: h3[1].trim(), body: [] };
+    } else {
+      if (!current) current = { heading: '', body: [] };
+      current.body.push(line);
+    }
+  }
+  if (current) sections.push(current);
+
+  const cards = sections
+    .filter((s) => s.heading || s.body.some((l) => l.trim()))
+    .map((s, idx) => {
+      const html = parseMarkdown(s.body.join('\n').trim());
+      const head = s.heading ? `<h3 class="cs-card__h">${parseMarkdown(s.heading).replace(/^<p>|<\/p>\n?$/g, '')}</h3>` : '';
+      return `<section class="cs-card cs-card--${idx % 4}">${head}<div class="cs-card__b">${html}</div></section>`;
+    })
+    .join('');
+
+  const label = escHtml(title || BLOCKS.cheatsheet.label);
+  return `<div class="cblock cblock-cheatsheet"><div class="cblock-h">${label}</div><div class="cblock-b cs-grid">${cards}</div></div>`;
+}
 
 export const BLOCK_TYPES = AUTHORED.map(([key, label]) => ({ key, label }));
 /** Every block's heading and style class, by its marker ("pitfall" -> { label: 'Pitfall', cls: 'pitfall' }): the PDFs of the SDE Program print the same names. */
@@ -98,12 +130,18 @@ export function renderBlocks(md, store) {
 
     // Collect the rest of the blockquote, stripping one level of "> ".
     const body = [];
-    if (m[2].trim()) body.push(m[2]);
+    const headerArg = m[2].trim();
+    if (headerArg && spec.cls !== 'cheatsheet') body.push(m[2]);
     let j = i + 1;
     for (; j < lines.length && /^>/.test(lines[j]); j++) {
       body.push(lines[j].replace(/^>[ \t]?/, ''));
     }
     i = j - 1;
+
+    if (spec.cls === 'cheatsheet') {
+      out.push(stash(store, renderCheatSheet(body, headerArg)));
+      continue;
+    }
 
     const inner = parseMarkdown(body.join('\n').trim());
     out.push(stash(
