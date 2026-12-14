@@ -713,7 +713,7 @@ RSA-2048 can only encrypt a few hundred bytes per operation (`190 B` with OAEP-S
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [Secrets, Hashing and Encryption Basics Quiz](/practice/quizzes/secrets-hashing-and-encryption-basics/).
+Test your understanding with these 6 quick questions, or take the full [Secrets, Hashing and Encryption Basics Quiz](/practice/quiz/secrets-hashing-and-encryption-basics/).
 
 <details>
 <summary><strong>1. Why should passwords be stored with Argon2id or bcrypt + salt rather than AES encryption or plain SHA-256?</strong></summary>

@@ -391,7 +391,7 @@ print(sum(b.allow(0) for _ in range(25)), 'of 25 at t=0')
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Rate Limiting Algorithms Quiz](/practice/quizzes/api-design-rate-limiting-algorithms/).
+Test your understanding with these 6 quick questions, or take the full [16-question Rate Limiting Algorithms Quiz](/practice/quiz/api-design-rate-limiting-algorithms/).
 
 <details>
 <summary><strong>1. In a Token Bucket with capacity $C = 20$ and refill rate $r = 100/\text{min}$, how many requests can a full bucket serve in its first minute?</strong></summary>

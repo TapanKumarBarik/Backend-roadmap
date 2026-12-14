@@ -517,7 +517,7 @@ content-type: application/json
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Functional Requirements & Scoping Quiz](/practice/quizzes/functional-requirements-scoping/).
+Test your understanding with these 6 quick questions, or take the full [16-question Functional Requirements & Scoping Quiz](/practice/quiz/functional-requirements-scoping/).
 
 <details>
 <summary><strong>1. Which statement is a Functional Requirement rather than a Non-Functional Requirement?</strong></summary>

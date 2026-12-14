@@ -679,7 +679,7 @@ During a massive `SYN` flood from spoofed source IPs, `net.ipv4.tcp_max_syn_back
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question TCP Three-Way Handshake Quiz](/practice/quizzes/networking-tcp-three-way-handshake/).
+Test your understanding with these 6 quick questions, or take the full [16-question TCP Three-Way Handshake Quiz](/practice/quiz/networking-tcp-three-way-handshake/).
 
 <details>
 <summary><strong>1. A client sends `SYN seq=4000`. What `ack` number does the server send in `SYN-ACK`, and what `seq` will the client's first data byte carry?</strong></summary>

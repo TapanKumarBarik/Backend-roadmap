@@ -504,7 +504,7 @@ Partition the data so workers rarely coordinate globally:
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Scalability Patterns & Bottlenecks Quiz](/practice/quizzes/scalability-patterns-and-bottlenecks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Scalability Patterns & Bottlenecks Quiz](/practice/quiz/scalability-patterns-and-bottlenecks/).
 
 <details>
 <summary><strong>1. If 90% of a workload can run in parallel, what is the theoretical maximum speedup under Amdahl's Law?</strong></summary>

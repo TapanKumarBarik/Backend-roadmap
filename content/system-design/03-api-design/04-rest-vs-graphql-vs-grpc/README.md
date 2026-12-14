@@ -454,7 +454,7 @@ Keep external REST stable; introduce internal gRPC as you split services; add a 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question REST vs GraphQL vs gRPC Quiz](/practice/quizzes/api-design-rest-vs-graphql-vs-grpc/).
+Test your understanding with these 6 quick questions, or take the full [16-question REST vs GraphQL vs gRPC Quiz](/practice/quiz/api-design-rest-vs-graphql-vs-grpc/).
 
 <details>
 <summary><strong>1. Which API style is the best default for an unknown third-party partner ecosystem?</strong></summary>

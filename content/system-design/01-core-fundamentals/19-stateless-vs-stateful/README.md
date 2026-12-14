@@ -419,7 +419,7 @@ Global broadcasting scales network/CPU parsing overhead at $O(N \times M)$ where
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Stateless vs Stateful Quiz](/practice/quizzes/stateless-vs-stateful-services/).
+Test your understanding with these 6 quick questions, or take the full [16-question Stateless vs Stateful Quiz](/practice/quiz/stateless-vs-stateful-services/).
 
 <details>
 <summary><strong>1. After adding a second WebSocket server, half of chat messages never arrive. Why?</strong></summary>

@@ -399,7 +399,7 @@ Enforce the **clean sharding seam on Day 1 inside your schema & repository inter
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Simple Beats Clever Quiz](/practice/quizzes/simple-beats-clever-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Simple Beats Clever Quiz](/practice/quiz/simple-beats-clever-architecture/).
 
 <details>
 <summary><strong>1. What is included in Total Cost of Ownership (TCO) besides the cloud bill?</strong></summary>

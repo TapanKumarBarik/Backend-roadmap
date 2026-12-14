@@ -765,7 +765,7 @@ A developer runs `tcpdump` and verifies that the database server sent `ACK 4,501
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question TCP Sequence Numbers and ACKs Quiz](/practice/quizzes/networking-tcp-sequence-numbers-and-acks/).
+Test your understanding with these 6 quick questions, or take the full [16-question TCP Sequence Numbers and ACKs Quiz](/practice/quiz/networking-tcp-sequence-numbers-and-acks/).
 
 <details>
 <summary><strong>1. A segment has `seq = 2001` and carries `1,000` bytes of payload. What `ack` number does the receiver send if everything prior arrived in order?</strong></summary>

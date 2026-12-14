@@ -757,7 +757,7 @@ All three come from the layer in front of the failing service. `502`: invalid re
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question HTTP Status Codes & Caching Quiz](/practice/quizzes/networking-http-status-codes-and-caching/).
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Status Codes & Caching Quiz](/practice/quiz/networking-http-status-codes-and-caching/).
 
 <details>
 <summary><strong>1. Why is returning `200 OK` with `{"ok": false, "error": "rate_limited"}` an anti-pattern?</strong></summary>

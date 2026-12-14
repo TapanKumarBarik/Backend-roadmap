@@ -424,7 +424,7 @@ Not without extra state (denylist/version/`jti` store)—which reintroduces look
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Authentication Quiz](/practice/quizzes/api-design-authentication/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Authentication Quiz](/practice/quiz/api-design-authentication/).
 
 <details>
 <summary><strong>1. How much longer is a leaked 7-day JWT exposed compared to a 15-minute JWT?</strong></summary>

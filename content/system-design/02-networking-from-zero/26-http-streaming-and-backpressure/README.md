@@ -600,7 +600,7 @@ HTTP/2 maintains **separate per-stream `WINDOW_UPDATE` quotas** alongside the co
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question HTTP Streaming & Backpressure Quiz](/practice/quizzes/networking-http-streaming-and-backpressure/).
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Streaming & Backpressure Quiz](/practice/quiz/networking-http-streaming-and-backpressure/).
 
 <details>
 <summary><strong>1. How does a client know an HTTP/1.1 chunked response wasn't truncated mid-transfer?</strong></summary>

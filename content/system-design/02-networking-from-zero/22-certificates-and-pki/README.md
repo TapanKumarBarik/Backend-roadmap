@@ -692,7 +692,7 @@ Pinning hard-codes which leaf key (or cert) the app trusts. Rotate to a new key 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Certificates & PKI Quiz](/practice/quizzes/networking-certificates-and-pki/).
+Test your understanding with these 6 quick questions, or take the full [16-question Certificates & PKI Quiz](/practice/quiz/networking-certificates-and-pki/).
 
 <details>
 <summary><strong>1. Why should a TLS server send `fullchain.pem` (Leaf + Intermediate) and omit the Root CA?</strong></summary>

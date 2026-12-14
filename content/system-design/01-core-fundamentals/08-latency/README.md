@@ -697,7 +697,7 @@ time (for i in 1 2 3 4 5; do sleep 0.1 & done; wait)
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Latency, Percentiles, and Tail Latency Quiz](/practice/quizzes/latency-percentiles-and-tail-latency/).
+Test your understanding with these 6 quick questions, or take the full [16-question Latency, Percentiles, and Tail Latency Quiz](/practice/quiz/latency-percentiles-and-tail-latency/).
 
 <details>
 <summary><strong>1. What are the four components of end-to-end request latency?</strong></summary>

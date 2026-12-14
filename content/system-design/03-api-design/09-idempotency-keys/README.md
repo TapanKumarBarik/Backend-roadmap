@@ -537,7 +537,7 @@ diff /tmp/p1.json /tmp/p2.json   # bodies should match on replay
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Idempotency Keys Quiz](/practice/quizzes/api-design-idempotency-keys/).
+Test your understanding with these 6 quick questions, or take the full [16-question Idempotency Keys Quiz](/practice/quiz/api-design-idempotency-keys/).
 
 <details>
 <summary><strong>1. When should the client generate a new `Idempotency-Key`?</strong></summary>

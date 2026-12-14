@@ -717,7 +717,7 @@ Middleboxes (corporate firewalls, load balancers) had ossified around TLS 1.2 an
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question TLS 1.3 Handshake Quiz](/practice/quizzes/networking-tls-1-3-handshake/).
+Test your understanding with these 6 quick questions, or take the full [16-question TLS 1.3 Handshake Quiz](/practice/quiz/networking-tls-1-3-handshake/).
 
 <details>
 <summary><strong>1. Why does TLS 1.3 set `legacy_version = 0x0303` (TLS 1.2) in the outer `ClientHello` while putting `TLS 1.3` in `supported_versions`?</strong></summary>

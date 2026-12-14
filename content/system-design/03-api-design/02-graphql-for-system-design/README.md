@@ -582,7 +582,7 @@ Subscriptions hold long-lived connections (often WebSockets). Capacity is concur
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question GraphQL for System Design Quiz](/practice/quizzes/api-design-graphql-for-system-design/).
+Test your understanding with these 6 quick questions, or take the full [16-question GraphQL for System Design Quiz](/practice/quiz/api-design-graphql-for-system-design/).
 
 <details>
 <summary><strong>1. A page fetches 50 products, and each product resolves `reviews` and `seller` without DataLoader. How many DB queries run?</strong></summary>

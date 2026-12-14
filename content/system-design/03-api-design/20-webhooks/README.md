@@ -379,7 +379,7 @@ python -c "import ipaddress; print(ipaddress.ip_address('169.254.169.254').is_li
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Webhooks Quiz](/practice/quizzes/api-design-webhooks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Webhooks Quiz](/practice/quiz/api-design-webhooks/).
 
 <details>
 <summary><strong>1. Why should a webhook receiver still return `200 OK` when it sees a duplicate `event_id`?</strong></summary>

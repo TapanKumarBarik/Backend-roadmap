@@ -437,7 +437,7 @@ No. Roles don’t express “only your rows.” Combine RBAC with ownership/tena
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Authorization & BOLA Quiz](/practice/quizzes/api-design-authorization-bola/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Authorization & BOLA Quiz](/practice/quiz/api-design-authorization-bola/).
 
 <details>
 <summary><strong>1. A user holds a valid JWT with the `orders:read` scope and requests `GET /orders/1002`, which belongs to another user. What failed?</strong></summary>

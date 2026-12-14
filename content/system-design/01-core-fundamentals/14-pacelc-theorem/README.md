@@ -440,7 +440,7 @@ Only reads preceding **state-mutating financial or inventory decisions** (e.g., 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question PACELC Theorem Quiz](/practice/quizzes/pacelc-theorem-latency-vs-consistency/).
+Test your understanding with these 6 quick questions, or take the full [16-question PACELC Theorem Quiz](/practice/quiz/pacelc-theorem-latency-vs-consistency/).
 
 <details>
 <summary><strong>1. Which part of a cluster's lifetime does the "E" in PACELC govern?</strong></summary>

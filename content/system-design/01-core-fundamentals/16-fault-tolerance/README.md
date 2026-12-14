@@ -469,7 +469,7 @@ By partitioning customers across **100 isolated Cells** (e.g., `100` tenants per
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Fault Tolerance Quiz](/practice/quizzes/fault-tolerance-retries-and-failover/).
+Test your understanding with these 6 quick questions, or take the full [16-question Fault Tolerance Quiz](/practice/quiz/fault-tolerance-retries-and-failover/).
 
 <details>
 <summary><strong>1. What are the three main classes of faults in distributed systems?</strong></summary>

@@ -521,7 +521,7 @@ for target in [99.0, 99.9, 99.95, 99.99, 99.999]:
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Non-Functional Requirements & SLOs Quiz](/practice/quizzes/non-functional-requirements-slos/).
+Test your understanding with these 6 quick questions, or take the full [16-question Non-Functional Requirements & SLOs Quiz](/practice/quiz/non-functional-requirements-slos/).
 
 <details>
 <summary><strong>1. How much monthly downtime does 99.99% ("Four Nines") availability allow?</strong></summary>

@@ -657,7 +657,7 @@ Pure exponential backoff without jitter scales delays deterministically ($200\te
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question What Is a Network? Quiz](/practice/quizzes/networking-what-is-a-network/).
+Test your understanding with these 6 quick questions, or take the full [16-question What Is a Network? Quiz](/practice/quiz/networking-what-is-a-network/).
 
 <details>
 <summary><strong>1. In a microservices architecture, when Service A queries Service B over HTTP, which role does each service play?</strong></summary>

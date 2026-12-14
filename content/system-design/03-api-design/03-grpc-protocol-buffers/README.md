@@ -493,7 +493,7 @@ Usually `UNAVAILABLE`, sometimes `DEADLINE_EXCEEDED` for idempotent reads. Never
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question gRPC & Protocol Buffers Quiz](/practice/quizzes/api-design-grpc-protocol-buffers/).
+Test your understanding with these 6 quick questions, or take the full [16-question gRPC & Protocol Buffers Quiz](/practice/quiz/api-design-grpc-protocol-buffers/).
 
 <details>
 <summary><strong>1. Why is Protobuf (~10 bytes) roughly 3× smaller than JSON (~29 bytes) for `{"sku":"A-1001","quantity":3}`?</strong></summary>

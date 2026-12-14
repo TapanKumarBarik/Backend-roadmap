@@ -425,7 +425,7 @@ python -c "print('scan+sort 2e6 rows vs read 20 index entries')"
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Filtering, Sorting & Field Selection Quiz](/practice/quizzes/api-design-filtering-sorting-field-selection/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Filtering, Sorting & Field Selection Quiz](/practice/quiz/api-design-filtering-sorting-field-selection/).
 
 <details>
 <summary><strong>1. Why should an API return `400 Bad Request` on an unknown filter or sort parameter instead of ignoring it?</strong></summary>

@@ -766,7 +766,7 @@ No—it succeeded as an **iterative referral**! TLD servers disable recursion (`
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question DNS Lookup Step by Step Quiz](/practice/quizzes/networking-dns-lookup-step-by-step/).
+Test your understanding with these 6 quick questions, or take the full [16-question DNS Lookup Step by Step Quiz](/practice/quiz/networking-dns-lookup-step-by-step/).
 
 <details>
 <summary><strong>1. What is the difference between a recursive query and an iterative query?</strong></summary>

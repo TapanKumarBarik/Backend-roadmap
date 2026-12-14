@@ -614,7 +614,7 @@ PostgreSQL (`5432`) initiated the `FIN` first (e.g., idle connection reaper or s
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question TCP Closing, TIME_WAIT, and Ports Quiz](/practice/quizzes/networking-tcp-closing-time-wait-and-ports/).
+Test your understanding with these 6 quick questions, or take the full [16-question TCP Closing, TIME_WAIT, and Ports Quiz](/practice/quiz/networking-tcp-closing-time-wait-and-ports/).
 
 <details>
 <summary><strong>1. Why does a graceful TCP close take four messages (`FIN`, `ACK`, `FIN`, `ACK`) instead of two?</strong></summary>

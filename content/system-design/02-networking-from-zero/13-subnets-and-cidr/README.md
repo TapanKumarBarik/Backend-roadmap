@@ -742,7 +742,7 @@ From Host B's `/23` view (`10.1.0.0`–`10.1.1.255`), `10.1.0.50` is **on-link i
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Subnets and CIDR Quiz](/practice/quizzes/networking-subnets-and-cidr/).
+Test your understanding with these 6 quick questions, or take the full [16-question Subnets and CIDR Quiz](/practice/quiz/networking-subnets-and-cidr/).
 
 <details>
 <summary><strong>1. Which bits are fixed as the network ID in <code>10.20.4.0/22</code>?</strong></summary>

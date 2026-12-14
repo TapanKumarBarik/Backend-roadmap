@@ -389,7 +389,7 @@ print(M(flag='1'))  # lax may coerce — prefer StrictBool in prod"
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Request Validation Quiz](/practice/quizzes/api-design-request-validation/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Request Validation Quiz](/practice/quiz/api-design-request-validation/).
 
 <details>
 <summary><strong>1. Why should `client_max_body_size 1m` be enforced at the reverse proxy (Nginx/gateway) rather than inside Python/Node?</strong></summary>

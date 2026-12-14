@@ -576,7 +576,7 @@ print(f'Recommended Pool with 50% headroom: {concurrency * 1.5:.0f}')
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Throughput & Little's Law Quiz](/practice/quizzes/throughput-and-littles-law/).
+Test your understanding with these 6 quick questions, or take the full [16-question Throughput & Little's Law Quiz](/practice/quiz/throughput-and-littles-law/).
 
 <details>
 <summary><strong>1. A single worker takes 10 ms per request. What is its maximum theoretical throughput?</strong></summary>

@@ -463,7 +463,7 @@ Checkout strictly bypassed the cache, caught the discrepancy before charging the
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Trade-Offs & Design Justification Quiz](/practice/quizzes/trade-offs-and-design-justification/).
+Test your understanding with these 6 quick questions, or take the full [16-question Trade-Offs & Design Justification Quiz](/practice/quiz/trade-offs-and-design-justification/).
 
 <details>
 <summary><strong>1. What are the four parts of the Senior Justification Formula?</strong></summary>

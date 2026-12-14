@@ -389,7 +389,7 @@ python -c "p99=0.2; print('timeout', round(1.8*p99,3), 's')"
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Timeouts & Deadline Propagation Quiz](/practice/quizzes/api-design-timeouts-deadline-propagation/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Timeouts & Deadline Propagation Quiz](/practice/quiz/api-design-timeouts-deadline-propagation/).
 
 <details>
 <summary><strong>1. How should you size a per-attempt timeout for a downstream dependency?</strong></summary>

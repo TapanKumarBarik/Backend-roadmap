@@ -564,7 +564,7 @@ User-visible success hides multiplied upstream attempts. Watch upstream QPS, ret
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Retries, Exponential Backoff & Jitter Quiz](/practice/quizzes/api-design-retries-backoff-jitter/).
+Test your understanding with these 6 quick questions, or take the full [16-question Retries, Exponential Backoff & Jitter Quiz](/practice/quiz/api-design-retries-backoff-jitter/).
 
 <details>
 <summary><strong>1. Which HTTP status codes are safe to retry vs never retryable?</strong></summary>

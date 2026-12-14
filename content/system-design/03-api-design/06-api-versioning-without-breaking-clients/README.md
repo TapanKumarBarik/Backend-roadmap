@@ -434,7 +434,7 @@ Large platforms with continuous small breaks (Stripe). Accounts pin at signup an
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Versioning Quiz](/practice/quizzes/api-design-versioning-without-breaking-clients/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Versioning Quiz](/practice/quiz/api-design-versioning-without-breaking-clients/).
 
 <details>
 <summary><strong>1. Changing `"amount": 12.50` to `"amount_cents": 1250` in `/v1` is an example of what kind of change?</strong></summary>

@@ -544,7 +544,7 @@ CAP applies **per operation**, not globally to the database product:
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [CAP Theorem & Consistency Models Practice Quiz](/practice/quizzes/cap-and-consistency-models/).
+Test your understanding with these 6 quick questions, or take the full [CAP Theorem & Consistency Models Practice Quiz](/practice/quiz/cap-and-consistency-models/).
 
 <details>
 <summary><strong>1. When does the CAP theorem actually force a trade-off between Consistency and Availability?</strong></summary>

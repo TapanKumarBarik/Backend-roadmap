@@ -423,7 +423,7 @@ No. Throttling changes latency/shape of traffic; it does not bind total monthly 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Throttling, Rate Limiting & Quotas Quiz](/practice/quizzes/api-design-throttling-vs-rate-limiting-vs-quotas/).
+Test your understanding with these 6 quick questions, or take the full [16-question Throttling, Rate Limiting & Quotas Quiz](/practice/quiz/api-design-throttling-vs-rate-limiting-vs-quotas/).
 
 <details>
 <summary><strong>1. A free user is limited to 5 RPS with no daily quota. How many requests can they send in 24 hours?</strong></summary>

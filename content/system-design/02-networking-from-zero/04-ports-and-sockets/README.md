@@ -669,7 +669,7 @@ Therefore "refused" means *host reachable, nobody listening (or a REJECT rule)*,
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Ports and Sockets Quiz](/practice/quizzes/networking-ports-and-sockets/).
+Test your understanding with these 6 quick questions, or take the full [16-question Ports and Sockets Quiz](/practice/quiz/networking-ports-and-sockets/).
 
 <details>
 <summary><strong>1. What is the difference between a port, a socket, and a 4-tuple?</strong></summary>

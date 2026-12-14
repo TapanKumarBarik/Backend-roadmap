@@ -487,7 +487,7 @@ GROUP BY state;
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Client-Server & Multi-Tier Architecture Quiz](/practice/quizzes/client-server-and-multi-tier-architecture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Client-Server & Multi-Tier Architecture Quiz](/practice/quiz/client-server-and-multi-tier-architecture/).
 
 <details>
 <summary><strong>1. Which tier should hold business validation rules and database credentials in a Three-Tier architecture?</strong></summary>

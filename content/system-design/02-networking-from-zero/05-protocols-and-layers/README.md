@@ -635,7 +635,7 @@ Strictly the **Link layer** changes (802.11 -> cellular). But the **Network laye
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Protocols and Layers Quiz](/practice/quizzes/networking-protocols-and-layers/).
+Test your understanding with these 6 quick questions, or take the full [16-question Protocols and Layers Quiz](/practice/quiz/networking-protocols-and-layers/).
 
 <details>
 <summary><strong>1. Match the 4 TCP/IP layers to their protocol data units: Data, Segment, Packet, Frame.</strong></summary>

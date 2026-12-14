@@ -709,7 +709,7 @@ The browser `EventSource` API only supports HTTP `GET` and does **not** allow cu
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question SSE, Long Polling & WebSockets Quiz](/practice/quizzes/networking-sse-vs-long-polling-vs-websockets/).
+Test your understanding with these 6 quick questions, or take the full [16-question SSE, Long Polling & WebSockets Quiz](/practice/quiz/networking-sse-vs-long-polling-vs-websockets/).
 
 <details>
 <summary><strong>1. When is SSE strictly preferred over WebSockets?</strong></summary>

@@ -480,7 +480,7 @@ An **untested standby is not redundancy—it is wishful thinking**. Standby secu
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Single Point of Failure Quiz](/practice/quizzes/single-point-of-failure-elimination/).
+Test your understanding with these 6 quick questions, or take the full [16-question Single Point of Failure Quiz](/practice/quiz/single-point-of-failure-elimination/).
 
 <details>
 <summary><strong>1. Is a single Load Balancer in front of 10 healthy app servers a SPOF?</strong></summary>

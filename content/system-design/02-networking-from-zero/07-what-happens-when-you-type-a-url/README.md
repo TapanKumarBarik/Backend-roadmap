@@ -664,7 +664,7 @@ A startup upgrades its server network interface from 1 Gbps to 10 Gbps and doubl
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question What Happens When You Type a URL Quiz](/practice/quizzes/networking-what-happens-when-you-type-a-url/).
+Test your understanding with these 6 quick questions, or take the full [16-question What Happens When You Type a URL Quiz](/practice/quiz/networking-what-happens-when-you-type-a-url/).
 
 <details>
 <summary><strong>1. Which part of `https://backendroadmap.com/system-design#notes` is never sent over the network to the server?</strong></summary>

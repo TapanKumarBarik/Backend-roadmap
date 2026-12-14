@@ -651,7 +651,7 @@ Return **`421 Misdirected Request`** (`RFC 9110`). While HTTP/2 permits connecti
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question HTTP Requests, Responses and Methods Quiz](/practice/quizzes/networking-http-requests-responses-and-methods/).
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Requests, Responses and Methods Quiz](/practice/quiz/networking-http-requests-responses-and-methods/).
 
 <details>
 <summary><strong>1. Why is the <code>Host</code> header mandatory in HTTP/1.1, and what happens if it is missing or duplicated?</strong></summary>

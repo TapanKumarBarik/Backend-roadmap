@@ -785,7 +785,7 @@ No. Those tricks existed to work around the 6-connection / HOL limits. Extra dom
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question HTTP/1.1 vs HTTP/2 vs HTTP/3 Quiz](/practice/quizzes/networking-http-1-1-vs-http-2-vs-http-3/).
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP/1.1 vs HTTP/2 vs HTTP/3 Quiz](/practice/quiz/networking-http-1-1-vs-http-2-vs-http-3/).
 
 <details>
 <summary><strong>1. Why did browsers open 6 concurrent TCP connections per hostname under HTTP/1.1?</strong></summary>

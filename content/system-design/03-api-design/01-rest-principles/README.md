@@ -669,7 +669,7 @@ Yes, with an `Idempotency-Key` (or natural unique key like one cancellation per 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question REST Principles Quiz](/practice/quizzes/api-design-rest-principles/).
+Test your understanding with these 6 quick questions, or take the full [16-question REST Principles Quiz](/practice/quiz/api-design-rest-principles/).
 
 <details>
 <summary><strong>1. Why does storing user sessions in application server RAM violate REST?</strong></summary>

@@ -373,7 +373,7 @@ If `cache_hit_pct` drops below `95%`, upgrading RAM vertically (`shared_buffers`
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Vertical Scaling & Limits Quiz](/practice/quizzes/vertical-scaling-limits/).
+Test your understanding with these 6 quick questions, or take the full [16-question Vertical Scaling & Limits Quiz](/practice/quiz/vertical-scaling-limits/).
 
 <details>
 <summary><strong>1. What are the four hard limits of vertical scaling?</strong></summary>

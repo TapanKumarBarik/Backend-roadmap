@@ -449,7 +449,7 @@ Custom method (`:cancel`) is terse when you don’t need to list/audit action en
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Resource Modeling & URI Design Quiz](/practice/quizzes/api-design-resource-modeling-uri-design/).
+Test your understanding with these 6 quick questions, or take the full [16-question Resource Modeling & URI Design Quiz](/practice/quiz/api-design-resource-modeling-uri-design/).
 
 <details>
 <summary><strong>1. Why is `/users/42/orders/1001/items/7/reviews/9` an anti-pattern?</strong></summary>

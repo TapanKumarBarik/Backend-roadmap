@@ -692,7 +692,7 @@ Another user hitting that cached edge URL could receive the first user's `Set-Co
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question CDNs Quiz](/practice/quizzes/networking-cdns/).
+Test your understanding with these 6 quick questions, or take the full [16-question CDNs Quiz](/practice/quiz/networking-cdns/).
 
 <details>
 <summary><strong>1. Why does a direct New York-to-Tokyo HTTPS request take ~420 ms even with a 2 ms origin?</strong></summary>

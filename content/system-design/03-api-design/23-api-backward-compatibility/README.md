@@ -373,7 +373,7 @@ python -c "s='on_hold'; print(s if s in {'paid','shipped'} else 'other')"
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Backward Compatibility Quiz](/practice/quizzes/api-design-backward-compatibility/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Backward Compatibility Quiz](/practice/quiz/api-design-backward-compatibility/).
 
 <details>
 <summary><strong>1. Which client determines what breaking changes an API can safely make?</strong></summary>

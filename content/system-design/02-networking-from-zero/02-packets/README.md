@@ -631,7 +631,7 @@ No. Only the specific missing packet is resent; everything that previously arriv
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Packets and MTU Quiz](/practice/quizzes/networking-packets-and-mtu/).
+Test your understanding with these 6 quick questions, or take the full [16-question Packets and MTU Quiz](/practice/quiz/networking-packets-and-mtu/).
 
 <details>
 <summary><strong>1. On a standard 1,500-byte Ethernet MTU over IPv4 + TCP (no options), what is the Maximum Segment Size (MSS)?</strong></summary>

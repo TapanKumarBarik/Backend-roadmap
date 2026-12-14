@@ -514,7 +514,7 @@ Synchronous replication protects against **physical disk, rack, or AZ destructio
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Reliability, Availability, and Durability Quiz](/practice/quizzes/reliability-availability-and-durability/).
+Test your understanding with these 6 quick questions, or take the full [16-question Reliability, Availability, and Durability Quiz](/practice/quiz/reliability-availability-and-durability/).
 
 <details>
 <summary><strong>1. What distinct question does each of the three RAD properties answer?</strong></summary>

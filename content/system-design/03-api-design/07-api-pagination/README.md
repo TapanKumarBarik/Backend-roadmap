@@ -421,7 +421,7 @@ psql -c "EXPLAIN SELECT * FROM posts WHERE (created_at, id) < (NOW(), 0) ORDER B
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Pagination Quiz](/practice/quizzes/api-design-pagination/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Pagination Quiz](/practice/quiz/api-design-pagination/).
 
 <details>
 <summary><strong>1. Roughly how many index entries must the database touch for `LIMIT 20 OFFSET 9980`?</strong></summary>

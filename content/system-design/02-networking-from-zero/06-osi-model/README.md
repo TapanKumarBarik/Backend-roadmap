@@ -887,7 +887,7 @@ It first applies its **subnet mask**: if `198.51.100.10` is **off-subnet**, the 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question OSI Model Quiz](/practice/quizzes/networking-osi-model/).
+Test your understanding with these 6 quick questions, or take the full [16-question OSI Model Quiz](/practice/quiz/networking-osi-model/).
 
 <details>
 <summary><strong>1. Which OSI layers collapse into TCP/IP's 'Application' layer?</strong></summary>

@@ -535,7 +535,7 @@ print(f'Auto-failover 1m recovery/mo:   {avail(43200, 1)*100:.4f}%')
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [Availability, Latency, Throughput, and SPOF Practice Quiz](/practice/quizzes/system-design-availability-latency-and-spof/).
+Test your understanding with these 6 quick questions, or take the full [Availability, Latency, Throughput, and SPOF Practice Quiz](/practice/quiz/system-design-availability-latency-and-spof/).
 
 <details>
 <summary><strong>1. Roughly how much annual downtime does 99.99% ("four nines") availability allow?</strong></summary>

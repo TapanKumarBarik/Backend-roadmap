@@ -574,7 +574,7 @@ In standard **Unicast**, each IP address maps to exactly one physical network in
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question IP Addresses Quiz](/practice/quizzes/networking-ip-addresses/).
+Test your understanding with these 6 quick questions, or take the full [16-question IP Addresses Quiz](/practice/quiz/networking-ip-addresses/).
 
 <details>
 <summary><strong>1. Why is `192.168.300.1` not a valid IPv4 address?</strong></summary>

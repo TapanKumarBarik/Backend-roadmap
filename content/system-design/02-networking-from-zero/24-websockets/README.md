@@ -859,7 +859,7 @@ When updates are mostly serverâ†’client (notifications, LLM tokens, dashboards)â
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question WebSockets Quiz](/practice/quizzes/networking-websockets/).
+Test your understanding with these 6 quick questions, or take the full [16-question WebSockets Quiz](/practice/quiz/networking-websockets/).
 
 <details>
 <summary><strong>1. Why must client-to-server WebSocket frames set `MASK=1` with a 32-bit random XOR key?</strong></summary>

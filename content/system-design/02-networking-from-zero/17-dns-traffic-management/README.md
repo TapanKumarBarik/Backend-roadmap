@@ -637,7 +637,7 @@ Cloudflare deploys `1.1.1.1` via **Anycast across 300+ cities**, so a Tokyo user
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question DNS Traffic Management Quiz](/practice/quizzes/networking-dns-traffic-management/).
+Test your understanding with these 6 quick questions, or take the full [16-question DNS Traffic Management Quiz](/practice/quiz/networking-dns-traffic-management/).
 
 <details>
 <summary><strong>1. Why does GeoDNS need EDNS Client Subnet (ECS), and how does Cloudflare 1.1.1.1 work without it?</strong></summary>

@@ -780,7 +780,7 @@ Compute $\lceil 140{,}000 / 55{,}000 \rceil = \mathbf{3}$ NAT public IPs minimum
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Routing and NAT Quiz](/practice/quizzes/networking-routing-and-nat/).
+Test your understanding with these 6 quick questions, or take the full [16-question Routing and NAT Quiz](/practice/quiz/networking-routing-and-nat/).
 
 <details>
 <summary><strong>1. Which packet fields change at a normal router hop (without NAT)?</strong></summary>

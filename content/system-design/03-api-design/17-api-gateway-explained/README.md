@@ -660,7 +660,7 @@ Canary the config to a small fraction of gateway instances or traffic, watch gat
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Explained Quiz](/practice/quizzes/api-design-gateway-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Explained Quiz](/practice/quiz/api-design-gateway-explained/).
 
 <details>
 <summary><strong>1. Why is embedding a synchronous call to the pricing service inside a gateway policy an anti-pattern?</strong></summary>

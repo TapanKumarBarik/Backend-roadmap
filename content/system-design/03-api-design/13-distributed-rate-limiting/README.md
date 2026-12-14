@@ -439,7 +439,7 @@ When sticky sessions or uneven LB send most of a tenant to one GW—that instanc
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Rate Limiting Quiz](/practice/quizzes/api-design-distributed-rate-limiting/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Rate Limiting Quiz](/practice/quiz/api-design-distributed-rate-limiting/).
 
 <details>
 <summary><strong>1. If 30 gateways each enforce a local 1,000 req/min limit without shared state, what can a tenant actually send?</strong></summary>

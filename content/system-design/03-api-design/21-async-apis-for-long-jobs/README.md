@@ -400,7 +400,7 @@ python -c "print(int(10*60/5))"
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Async APIs for Long Jobs Quiz](/practice/quizzes/api-design-async-apis-for-long-jobs/).
+Test your understanding with these 6 quick questions, or take the full [16-question Async APIs for Long Jobs Quiz](/practice/quiz/api-design-async-apis-for-long-jobs/).
 
 <details>
 <summary><strong>1. Why do synchronous HTTP requests fail for 10-minute document or video processing jobs?</strong></summary>

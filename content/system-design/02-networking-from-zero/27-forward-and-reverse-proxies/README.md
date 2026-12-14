@@ -718,7 +718,7 @@ Enable **HAProxy `PROXY protocol v2`** on both the L4 load balancer and the back
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Forward & Reverse Proxies Quiz](/practice/quizzes/networking-forward-and-reverse-proxies/).
+Test your understanding with these 6 quick questions, or take the full [16-question Forward & Reverse Proxies Quiz](/practice/quiz/networking-forward-and-reverse-proxies/).
 
 <details>
 <summary><strong>1. How does a browser establish an end-to-end HTTPS session through a non-intercepting forward proxy?</strong></summary>

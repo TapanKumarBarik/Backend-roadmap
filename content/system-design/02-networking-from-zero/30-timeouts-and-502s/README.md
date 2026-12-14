@@ -738,7 +738,7 @@ Closing the HTTP response at the gateway does not automatically cancel downstrea
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Timeouts & 502s Quiz](/practice/quizzes/networking-timeouts-and-502s/).
+Test your understanding with these 6 quick questions, or take the full [16-question Timeouts & 502s Quiz](/practice/quiz/networking-timeouts-and-502s/).
 
 <details>
 <summary><strong>1. Why does a dropped TCP `SYN` packet take ~127 seconds to fail on Linux if you omit a connect timeout?</strong></summary>

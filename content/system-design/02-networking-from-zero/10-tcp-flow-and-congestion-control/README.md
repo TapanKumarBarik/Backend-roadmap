@@ -754,7 +754,7 @@ Three full data RTTs (`3 × 120 ms = 360 ms`) plus initial handshake RTTs add up
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question TCP Flow and Congestion Control Quiz](/practice/quizzes/networking-tcp-flow-and-congestion-control/).
+Test your understanding with these 6 quick questions, or take the full [16-question TCP Flow and Congestion Control Quiz](/practice/quiz/networking-tcp-flow-and-congestion-control/).
 
 <details>
 <summary><strong>1. Which window (`rwnd` or `cwnd`) is transmitted in TCP headers on the wire, and which is private sender state?</strong></summary>

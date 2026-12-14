@@ -646,7 +646,7 @@ A health check or monitoring script queried `billing-v2.example.com` *before* th
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question DNS Records, TTL and Migrations Quiz](/practice/quizzes/networking-dns-records-ttl-and-migrations/).
+Test your understanding with these 6 quick questions, or take the full [16-question DNS Records, TTL and Migrations Quiz](/practice/quiz/networking-dns-records-ttl-and-migrations/).
 
 <details>
 <summary><strong>1. How does a <code>CNAME</code> record differ from an HTTP <code>301</code>/<code>302</code> redirect?</strong></summary>

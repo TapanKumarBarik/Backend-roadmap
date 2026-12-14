@@ -723,7 +723,7 @@ Each `3,000`-byte UDP datagram + `28`-byte IP/UDP header (`3,028` bytes total) s
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question UDP vs TCP Quiz](/practice/quizzes/networking-udp-vs-tcp/).
+Test your understanding with these 6 quick questions, or take the full [16-question UDP vs TCP Quiz](/practice/quiz/networking-udp-vs-tcp/).
 
 <details>
 <summary><strong>1. How big is a UDP header, and what four fields does it contain?</strong></summary>

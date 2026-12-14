@@ -420,7 +420,7 @@ Even if you aggressively terminate **Replica Alpha** (`Ctrl+C`), Replica Beta co
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Horizontal Scaling & Sharding Quiz](/practice/quizzes/horizontal-scaling-and-sharding/).
+Test your understanding with these 6 quick questions, or take the full [16-question Horizontal Scaling & Sharding Quiz](/practice/quiz/horizontal-scaling-and-sharding/).
 
 <details>
 <summary><strong>1. Where should session state and uploaded files live in a horizontally scaled web fleet?</strong></summary>

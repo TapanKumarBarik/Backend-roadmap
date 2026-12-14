@@ -1,4 +1,4 @@
-    # Lesson 01: What Is System Design? HLD vs LLD
+# Lesson 01: What Is System Design? HLD vs LLD
 
 <!-- hero: hld -->
 **Track 01: Core Fundamentals · Lesson 1 of 19** · Prerequisites: Basic familiarity with HTTP and any backend language
@@ -567,7 +567,7 @@ Because state was moved out of process RAM (Stage 0 $\to$ Stage 1), Replica 2 im
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question System Design Fundamentals Quiz](/practice/quizzes/what-is-system-design-hld-vs-lld/).
+Test your understanding with these 6 quick questions, or take the full [16-question System Design Fundamentals Quiz](/practice/quiz/what-is-system-design-hld-vs-lld/).
 
 <details>
 <summary><strong>1. Which artifact belongs in an LLD round rather than an HLD round?</strong></summary>

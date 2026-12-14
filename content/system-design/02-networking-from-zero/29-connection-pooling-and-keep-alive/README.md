@@ -649,7 +649,7 @@ A stateful cloud NAT gateway or firewall silently expired its connection-trackin
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Connection Pooling & Keep-Alive Quiz](/practice/quizzes/networking-connection-pooling-and-keep-alive/).
+Test your understanding with these 6 quick questions, or take the full [16-question Connection Pooling & Keep-Alive Quiz](/practice/quiz/networking-connection-pooling-and-keep-alive/).
 
 <details>
 <summary><strong>1. What is the required idle timeout ordering to prevent keep-alive race `502`s?</strong></summary>

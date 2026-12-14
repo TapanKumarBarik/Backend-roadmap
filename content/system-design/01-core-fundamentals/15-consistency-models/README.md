@@ -492,7 +492,7 @@ For each of the four steps, specify: **(a)** the chosen consistency model, **(b)
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Consistency Models Quiz](/practice/quizzes/consistency-models-eventual-to-linearizable/).
+Test your understanding with these 6 quick questions, or take the full [16-question Consistency Models Quiz](/practice/quiz/consistency-models-eventual-to-linearizable/).
 
 <details>
 <summary><strong>1. Which consistency model prevents a reply comment from appearing before its parent post?</strong></summary>

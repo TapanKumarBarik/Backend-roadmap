@@ -395,7 +395,7 @@ curl -sS -D - -o /dev/null http://localhost:8000/v1/burst | tr -d '\r' | grep -i
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Error Handling Quiz](/practice/quizzes/api-design-error-handling/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Error Handling Quiz](/practice/quiz/api-design-error-handling/).
 
 <details>
 <summary><strong>1. Which HTTP status codes are safe to retry with exponential backoff + jitter?</strong></summary>
