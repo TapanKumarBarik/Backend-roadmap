@@ -1127,7 +1127,7 @@ The habit is the sixth step, and it is the same each time: a generator makes sma
 |---|---|
 | "Anagrams", "same letters" | signature: sorted letters or counts; a map from signature to a list |
 | "Rearrange into k equal parts" | counts divisible by k |
-| "Substrings that are permutations of a" | window of length |a| with two count updates, or the matches counter |
+| "Substrings that are permutations of a" | a window of the length of a, with two count updates, or the matches counter |
 | "Sorted in a custom alphabet" | rank of each letter, neighbours, a prefix comes first |
 | "Remove in place", "partition in place" | read and write positions |
 | "Count pairs with a property" | count the members of each class, then g(g − 1)/2 |
