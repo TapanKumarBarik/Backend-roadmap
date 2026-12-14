@@ -85,5 +85,7 @@ export const BLURBS = {
   'sd-consistent-hashing': 'Scale a cluster from 3 to 4 nodes and compare how many keys relocate under hash(k) % N versus a consistent hashing ring.',
   'sd-circuit-breaker': 'Send healthy and failing requests through a circuit breaker to watch CLOSED -> OPEN (after 3 failures) -> HALF_OPEN -> CLOSED.',
   'sd-idempotency-store': 'Send duplicate, mismatched, and concurrent POST /payments requests with Idempotency-Key k1 to observe 201 replay, 422, and 409.',
-  'sd-deadline-budget': 'Vary the gateway deadline and Orders service latency to see when remaining context deadline hits 0 ms and aborts downstream DB work.'
+  'sd-deadline-budget': 'Vary the gateway deadline and Orders service latency to see when remaining context deadline hits 0 ms and aborts downstream DB work.',
+  'http-cors-preflight': 'Toggle Simple GET vs. JSON POST with Authorization and server CORS headers to see when the browser sends an OPTIONS preflight or blocks the response.',
+  'http-cache-revalidation': 'Step through an HTTP cache timeline from T=0s cold fetch to T=30s fresh hit and T=75s ETag revalidation (304 Not Modified vs. 200 OK).'
 };

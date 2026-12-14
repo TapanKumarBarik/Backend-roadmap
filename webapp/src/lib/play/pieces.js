@@ -90,5 +90,7 @@ export const PIECES = {
   'sd-consistent-hashing': () => import('./widgets/sdConsistentHashing.js'),
   'sd-circuit-breaker': () => import('./widgets/sdCircuitBreaker.js'),
   'sd-idempotency-store': () => import('./widgets/sdIdempotencyStore.js'),
-  'sd-deadline-budget': () => import('./widgets/sdDeadlineBudget.js')
+  'sd-deadline-budget': () => import('./widgets/sdDeadlineBudget.js'),
+  'http-cors-preflight': () => import('./widgets/httpCorsPreflight.js'),
+  'http-cache-revalidation': () => import('./widgets/httpCacheRevalidation.js')
 };

@@ -335,6 +335,14 @@ export const PLAYS = {
   'sd-deadline-budget': {
     kind: 'Playground',
     title: 'Cross-service deadline propagation'
+  },
+  'http-cors-preflight': {
+    kind: 'Playground',
+    title: 'CORS simple request vs. OPTIONS preflight'
+  },
+  'http-cache-revalidation': {
+    kind: 'Step through',
+    title: 'HTTP Cache-Control and ETag / 304 revalidation'
   }
 };
 
