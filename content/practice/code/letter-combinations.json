@@ -1,0 +1,45 @@
+{
+  "title": "Letter Combinations of a Phone Number",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+  "description": "List every string that a string of keypad digits can spell: one letter for each digit, in order, decided digit by digit.",
+  "related": [
+    {
+      "slug": "permutations",
+      "why": "Another list built by a choice for each position."
+    },
+    {
+      "slug": "subsets",
+      "why": "The same choose and explore recursion with two choices at each step."
+    },
+    {
+      "slug": "generate-parentheses",
+      "why": "A choice at each position, with a rule that cuts some branches."
+    }
+  ],
+  "statement": "On a phone keypad each digit from 2 to 9 stands for some letters: `2` is `abc`, `3` is `def`, `4` is `ghi`, `5` is `jkl`, `6` is `mno`, `7` is `pqrs`, `8` is `tuv` and `9` is `wxyz`. Write `letter_combinations(digits)` that returns every string that the digits could spell, taking one letter for each digit, in the order of the digits.\n\n- `digits` is a string of the characters `2` to `9`, with `0 <= len(digits) <= 6`.\n- Return the strings in dictionary order. For an empty `digits`, return an empty list.\n- There are `3` or `4` letters on each key, so up to `4**6 = 4,096` strings.\n\n**Examples**\n\n```python\nletter_combinations(\"23\")\n# [\"ad\", \"ae\", \"af\", \"bd\", \"be\", \"bf\",\n#  \"cd\", \"ce\", \"cf\"]\nletter_combinations(\"7\")  # [\"p\", \"q\", \"r\", \"s\"]\nletter_combinations(\"\")  # []\n```\n\nFor `\"23\"` the first letter comes from `abc` and the second from `def`: 3 × 3 = 9 strings.",
+  "starter": "def letter_combinations(digits):\n    \"\"\"Return every string the digits could spell, in order.\"\"\"\n    ...\n",
+  "tests": [
+    "from itertools import product\nKEYPAD = {\"2\": \"abc\", \"3\": \"def\", \"4\": \"ghi\", \"5\": \"jkl\", \"6\": \"mno\", \"7\": \"pqrs\", \"8\": \"tuv\", \"9\": \"wxyz\"}",
+    "assert letter_combinations(\"23\") == [\"ad\", \"ae\", \"af\", \"bd\", \"be\", \"bf\", \"cd\", \"ce\", \"cf\"]",
+    "assert letter_combinations(\"7\") == [\"p\", \"q\", \"r\", \"s\"]",
+    "assert letter_combinations(\"\") == []",
+    "assert letter_combinations(\"9\") == [\"w\", \"x\", \"y\", \"z\"]",
+    "assert letter_combinations(\"22\") == [\"aa\", \"ab\", \"ac\", \"ba\", \"bb\", \"bc\", \"ca\", \"cb\", \"cc\"]",
+    "assert letter_combinations(\"79\")[0] == \"pw\" and letter_combinations(\"79\")[-1] == \"sz\" and len(letter_combinations(\"79\")) == 16",
+    "assert len(letter_combinations(\"234\")) == 27",
+    "assert len(letter_combinations(\"777777\")) == 4096",
+    "def by_product(digits):\n    if not digits:\n        return []\n    return [\"\".join(p) for p in product(*[KEYPAD[d] for d in digits])]\nseed = 4\nfor _ in range(120):\n    digits = \"\"\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(seed % 7):\n        seed = (seed * 75 + 74) % 65537\n        digits += \"23456789\"[seed % 8]\n    assert letter_combinations(digits) == by_product(digits), f\"{digits!r}\"\nevery = letter_combinations(\"23456\")",
+    "assert every == sorted(every) and len(set(every)) == len(every) == 243",
+    "a = letter_combinations(\"2\")\na.append(\"x\")",
+    "assert letter_combinations(\"2\") == [\"a\", \"b\", \"c\"], \"a new list each time\""
+  ],
+  "hints": [
+    "Write the strings for `\"23\"` by hand. How many are there, and in what order did you write them?",
+    "Decide the letter for digit 0, then for digit 1, and so on. At each position every letter of that key is allowed, so nothing needs cutting. Use a recursion on the position `i` and the text built so far.",
+    "When `i == len(digits)` the text is complete: record it. Otherwise loop over the letters of `KEYS[digits[i]]` in order and recurse on `i + 1`. Return `[]` for an empty `digits`, not `[\"\"]`."
+  ],
+  "solution": "KEYS = {\"2\": \"abc\", \"3\": \"def\", \"4\": \"ghi\", \"5\": \"jkl\", \"6\": \"mno\",\n        \"7\": \"pqrs\", \"8\": \"tuv\", \"9\": \"wxyz\"}\n\n\ndef letter_combinations(digits):\n    if not digits:\n        return []\n    found = []\n\n    def build(i, text):\n        if i == len(digits):\n            found.append(text)\n            return\n        for letter in KEYS[digits[i]]:\n            build(i + 1, text + letter)\n\n    build(0, \"\")\n    return found\n",
+  "explanation": "**The idea.** A string that the digits could spell takes one letter for each digit, so decide the letters one digit at a time: for digit `i` try every letter of its key, and recurse on the next digit. When every digit has a letter, the string is complete. The tree has as many levels as there are digits and 3 or 4 branches at each, so there are 3 or 4 to the power of the number of digits strings.\n\n**Nothing to cut.** Every choice at every level is allowed, so this is the simplest backtracking problem: a choice for each position, no rule that rules a branch out. It is a good problem to get the shape of the recursion right before the ones that cut.\n\n**The empty string.** With no digits there is nothing to spell, and the answer is `[]`, not `[\"\"]`; a recursion that starts at position 0 with nothing to decide would return the empty string, so the case is handled first.\n\n**Order.** Trying the letters of a key in order, and the digits left to right, gives the strings in dictionary order.\n\n**Checking it.** The tests compare the answer with `itertools.product` over the keys for 120 random digit strings, and check the count of 4,096 for six sevens.\n\n**Complexity.** The work is proportional to the output: up to `4**6` strings of up to 6 letters. Mistakes to avoid: returning `[\"\"]` for an empty input, building the strings with a shared list and recording it without a copy, and using the digit `1` or `0`, which have no letters here."
+}

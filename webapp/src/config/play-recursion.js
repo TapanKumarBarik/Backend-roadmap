@@ -229,5 +229,21 @@ export const PLAY_RECURSION = {
     first: (s) => `Letter ${s.letter}, the first time: it goes after all ${fmt(s.previous)} subsequences, and none of the results were there before. ${fmt(s.previous)} + ${fmt(s.previous)} = ${fmt(s.total)}.`,
     again: (s) => `Letter ${s.letter}: it goes after all ${fmt(s.previous)} subsequences, but ${fmt(s.again)} of the results were made the last time ${s.letter} was read, when the count was ${fmt(s.last)}. So ${fmt(s.previous)} + (${fmt(s.previous)} − ${fmt(s.last)}) = 2 × ${fmt(s.previous)} − ${fmt(s.last)} = ${fmt(s.total)}.`,
     done: (run) => ` That was the last letter: ${fmt(run.total)} different subsequences, ${fmt(run.total - 1)} without the empty one.`
+  },
+
+  // a step-through: the search for n queens that attack no one, one row at a time, with the undo and the dead ends (lecture 28)
+  queens: {
+    label: 'Placing queens row by row',
+    unit: 'Event',
+    size: 'The size of the board',
+    meters: { calls: 'calls so far', placed: 'queens on the board', solutions: 'solutions found' },
+    start: (n) => `An empty ${n} by ${n} board. The search puts one queen in each row, from the top, and tries the columns from the left. A square is used only if no queen already placed shares its column or a diagonal.`,
+    safe: (s) => `Row ${s.row + 1}, column ${s.col + 1}: no queen shares its column or a diagonal, so the square is safe.`,
+    clash: (s) => `Row ${s.row + 1}, column ${s.col + 1}: the queen in row ${s.clash[0] + 1}, column ${s.clash[1] + 1} is on ${s.clash[1] === s.col ? 'the same column' : 'a diagonal'}, so this square is skipped.`,
+    place: (s, n) => `A queen goes on row ${s.row + 1}, column ${s.col + 1}. ${s.row + 1 === n ? 'Every row has a queen.' : `On to row ${s.row + 2}.`}`,
+    undo: (s) => `The search comes back from the next row: the queen on row ${s.row + 1}, column ${s.col + 1} is taken off, and the next column of row ${s.row + 1} is tried.`,
+    dead: (s) => `No square of row ${s.row + 1} is safe, so nothing is placed here: a dead end. The search goes back and moves the queen of row ${s.row}.`,
+    solution: (s) => `Every row has a queen and none attacks another: solution number ${s.solutions}. The search goes back to look for more.`,
+    last: (s, run) => `The queen on row 1, column ${s.col + 1} is taken off, and row 1 has no column left to try. The search is over: ${run.solutions.length} ${run.solutions.length === 1 ? 'solution' : 'solutions'}, found in ${fmt(run.calls)} calls.`
   }
 };

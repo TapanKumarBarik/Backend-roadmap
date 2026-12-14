@@ -1,0 +1,47 @@
+{
+  "title": "Unique Permutations",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+  "description": "List every different ordering of a list that may have repeated numbers, in order: fill the places one at a time, and never let an equal number jump the queue.",
+  "related": [
+    {
+      "slug": "permutations",
+      "why": "The same search for a list of different numbers."
+    },
+    {
+      "slug": "subsets",
+      "why": "Another list of choices, with a different shape."
+    },
+    {
+      "slug": "combination-sum",
+      "why": "Another search that must not list the same answer twice."
+    }
+  ],
+  "statement": "You are given a list `a` of integers that may contain **repeated** values. Write `unique_permutations(a)` that returns every **different** ordering of its numbers, as a list of lists, in **dictionary order** (compare two orderings from the left, the smaller first number comes first).\n\n- `1 <= len(a) <= 8` and `-10 <= a[i] <= 10`.\n- Two orderings are the same if they have the same numbers in the same places, so `[1, 1, 2]` has 3 different orderings, not 6.\n- Do not change `a`.\n- Listing all `n!` orderings and removing the repeats is possible for small lists, but the number of repeats can be huge.\n\n**Examples**\n\n```python\nunique_permutations([1, 1, 2])\n# [[1, 1, 2], [1, 2, 1], [2, 1, 1]]\nunique_permutations([2, 1])  # [[1, 2], [2, 1]]\nunique_permutations([5])  # [[5]]\n```\n\nFor `[1, 1, 2]` there are 3! = 6 orderings of the three positions, but only 3 different lists, because the two ones can swap without anyone noticing.",
+  "starter": "def unique_permutations(a):\n    \"\"\"Return every different ordering of a, in order.\"\"\"\n    ...\n",
+  "tests": [
+    "from itertools import permutations\nfrom math import factorial",
+    "assert unique_permutations([1, 1, 2]) == [[1, 1, 2], [1, 2, 1], [2, 1, 1]]",
+    "assert unique_permutations([2, 1]) == [[1, 2], [2, 1]]",
+    "assert unique_permutations([5]) == [[5]]",
+    "assert unique_permutations([1, 1]) == [[1, 1]]",
+    "assert unique_permutations([2, 1, 2, 1]) == [[1, 1, 2, 2], [1, 2, 1, 2], [1, 2, 2, 1], [2, 1, 1, 2], [2, 1, 2, 1], [2, 2, 1, 1]]",
+    "assert unique_permutations([3, 1, 2]) == [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]",
+    "assert unique_permutations([-1, 0, -1]) == [[-1, -1, 0], [-1, 0, -1], [0, -1, -1]]",
+    "assert len(unique_permutations([1, 1, 1, 1, 1, 1, 1, 1])) == 1",
+    "assert len(unique_permutations([1, 2, 3, 4, 5, 6, 7, 8])) == factorial(8)",
+    "assert len(unique_permutations([1, 1, 2, 2, 3, 3, 4, 4])) == factorial(8) // 16",
+    "def by_all_orderings(a):\n    return [list(p) for p in sorted(set(permutations(a)))]\nseed = 6\nfor _ in range(120):\n    numbers = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 6):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 4 - 1)\n    assert unique_permutations(numbers) == by_all_orderings(numbers), f\"{numbers}\"\nnumbers = [2, 1, 2]\nunique_permutations(numbers)",
+    "assert numbers == [2, 1, 2], \"the list is left as it was\"",
+    "first = unique_permutations([1, 2])\nfirst.append([9])",
+    "assert unique_permutations([1, 2]) == [[1, 2], [2, 1]], \"a new list each time\""
+  ],
+  "hints": [
+    "List the 3 different orderings of `[1, 1, 2]` by hand. Why does the usual search for 6 list some of them twice?",
+    "Sort the numbers first, so equal numbers sit side by side. Fill the places one at a time with a number that has not been used yet, using a `used` list. Where does a repeat come from? From choosing the second `1` for a place when the first `1` is still unused.",
+    "Skip a number if it equals the one just before it in the sorted list and that one is **unused**: `if i > 0 and items[i] == items[i - 1] and not used[i - 1]: continue`. Equal numbers are then always used in their sorted order. Record a **copy** of the list when it is full."
+  ],
+  "solution": "def unique_permutations(a):\n    items = sorted(a)\n    n = len(items)\n    used = [False] * n\n    taken = []\n    found = []\n\n    def build():\n        if len(taken) == n:\n            found.append(list(taken))\n            return\n        for i in range(n):\n            if used[i]:\n                continue\n            if i > 0 and items[i] == items[i - 1] and not used[i - 1]:\n                continue                  # an equal number goes first\n            used[i] = True\n            taken.append(items[i])\n            build()\n            taken.pop()\n            used[i] = False\n\n    build()\n    return found\n",
+  "explanation": "**The idea.** The search for permutations fills the places one at a time with a number not used yet. With repeated numbers it lists the same ordering more than once, because the two copies of a number can swap places. Fix the order of the copies: **equal numbers are used in their sorted order**, so the copy that comes first in the sorted list is always taken before the copy that comes after it.\n\n**The skip.** After sorting, if `items[i] == items[i - 1]` and `used[i - 1]` is false, the earlier copy is still free, and taking this one would let a later copy jump the queue. Skipping it removes exactly the repeats and nothing else.\n\n**Order.** The sorted list is tried from the smallest number up, so the orderings come out in dictionary order.\n\n**How many.** The number of different orderings is `n!` divided by the product of `c!` for each repeated number that appears `c` times: 6 for `[1, 1, 2, 2]`, 90 for `[1, 1, 2, 2, 3, 3]`.\n\n**Checking it.** The tests compare the answer with listing all `n!` orderings and removing the repeats for 120 small lists, and check the counts for 8 numbers.\n\n**Complexity.** The work is proportional to the output, `n` numbers for each ordering. Mistakes to avoid: forgetting to sort, skipping on equal numbers without looking at `used[i - 1]` (which loses orderings), and recording the list without a copy. (The opposite test, skip when `used[i - 1]` is true, also gives the right lists, using equal numbers in reverse order, but most of its branches are dead ends.)"
+}

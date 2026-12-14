@@ -1,0 +1,44 @@
+{
+  "title": "Palindrome Partitioning",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+  "description": "List every way to cut a string into pieces that are all palindromes: choose where the next piece ends, and only go on when the piece reads the same backwards.",
+  "related": [
+    {
+      "slug": "valid-palindrome",
+      "why": "The check for one piece."
+    },
+    {
+      "slug": "longest-palindromic-substring",
+      "why": "Another question about palindromes inside a string."
+    },
+    {
+      "slug": "optimal-partitioning",
+      "why": "Another problem about cutting something into two or more parts."
+    }
+  ],
+  "statement": "You are given a string `s` of lowercase letters. Write `partition_palindromes(s)` that returns **every way to cut `s` into pieces that are all palindromes** (read the same backwards), as a list of lists of strings. The pieces of a way, joined, give `s` again.\n\n- `1 <= len(s) <= 12`.\n- Compare two ways from the left: the way whose first different piece is **shorter** comes first.\n- A string of `n` letters has `2**(n - 1)` ways to cut it, and most of them have a piece that is not a palindrome.\n\n**Examples**\n\n```python\npartition_palindromes(\"aab\")\n# [[\"a\", \"a\", \"b\"], [\"aa\", \"b\"]]\npartition_palindromes(\"aba\")\n# [[\"a\", \"b\", \"a\"], [\"aba\"]]\npartition_palindromes(\"ab\")  # [[\"a\", \"b\"]]\n```\n\nA single letter is a palindrome, so there is always at least the way that cuts every letter apart.",
+  "starter": "def partition_palindromes(s):\n    \"\"\"Return every way to cut s into palindromes, in order.\"\"\"\n    ...\n",
+  "tests": [
+    "assert partition_palindromes(\"aab\") == [[\"a\", \"a\", \"b\"], [\"aa\", \"b\"]]",
+    "assert partition_palindromes(\"aba\") == [[\"a\", \"b\", \"a\"], [\"aba\"]]",
+    "assert partition_palindromes(\"ab\") == [[\"a\", \"b\"]]",
+    "assert partition_palindromes(\"a\") == [[\"a\"]]",
+    "assert partition_palindromes(\"aa\") == [[\"a\", \"a\"], [\"aa\"]]",
+    "assert partition_palindromes(\"abc\") == [[\"a\", \"b\", \"c\"]]",
+    "assert partition_palindromes(\"aaa\") == [[\"a\", \"a\", \"a\"], [\"a\", \"aa\"], [\"aa\", \"a\"], [\"aaa\"]]",
+    "assert len(partition_palindromes(\"aaaaaaaaaaaa\")) == 2048",
+    "assert partition_palindromes(\"abcdefghijkl\") == [list(\"abcdefghijkl\")]",
+    "assert len(partition_palindromes(\"abacabacabac\")) == 39",
+    "def is_palindrome(p):\n    return p == p[::-1]\ndef by_every_cut(s):\n    n = len(s)\n    found = []\n    for mask in range(1 << (n - 1)):\n        pieces = []\n        start = 0\n        for i in range(1, n + 1):\n            if i == n or mask >> (i - 1) & 1:\n                pieces.append(s[start:i])\n                start = i\n        if all(is_palindrome(p) for p in pieces):\n            found.append(pieces)\n    return sorted(found, key=lambda ways: [len(p) for p in ways])\nseed = 8\nfor _ in range(150):\n    seed = (seed * 75 + 74) % 65537\n    text = \"\"\n    for _ in range(1 + seed % 11):\n        seed = (seed * 75 + 74) % 65537\n        text += \"abc\"[seed % 3] if seed % 5 else \"a\"\n    assert partition_palindromes(text) == by_every_cut(text), f\"{text!r}\"\nfor text in [\"abababab\", \"aabbaabb\", \"racecar\", \"abcbabcba\"]:\n    assert partition_palindromes(text) == by_every_cut(text), text\nfirst = partition_palindromes(\"aab\")\nfirst[0].append(\"x\")",
+    "assert partition_palindromes(\"aab\") == [[\"a\", \"a\", \"b\"], [\"aa\", \"b\"]], \"new lists each time\""
+  ],
+  "hints": [
+    "Cut `\"aab\"` by hand in every way and mark the ways where every piece is a palindrome. Which cuts did you not even need to finish?",
+    "Choose where the next piece ends. From position `start`, try each end `end` from `start + 1` to the end of the string; the piece is `s[start:end]`. If it is not a palindrome, do not go on with it.",
+    "Recurse with `start` and the list of pieces so far. When `start == len(s)` record a **copy** of the pieces. Trying the shortest piece first gives the order the problem asks for."
+  ],
+  "solution": "def partition_palindromes(s):\n    found = []\n\n    def build(start, pieces):\n        if start == len(s):\n            found.append(list(pieces))\n            return\n        for end in range(start + 1, len(s) + 1):\n            piece = s[start:end]\n            if piece == piece[::-1]:\n                pieces.append(piece)\n                build(end, pieces)\n                pieces.pop()\n\n    build(0, [])\n    return found\n",
+  "explanation": "**The idea.** A way to cut the string is a choice of where each piece ends. Choose the end of the first piece, then of the next, and so on until the whole string is used. A piece that is not a palindrome can never be part of an answer, so **do not go on from it**: that is the cut. For `\"abcdefghijkl\"` only the single letters are palindromes, so the search makes 13 calls where listing all 2,048 sets of cuts would not.\n\n**The undo.** The list of pieces is changed and changed back (append before the call, `pop` after), and a copy is recorded when the string is used up.\n\n**Order.** From each start the ends are tried in increasing order, so shorter first pieces come first, as the problem says.\n\n**How many.** For a string of one repeated letter every cut is allowed, so there are `2**(n - 1)`: 2,048 for 12 letters. For a string with no palindrome longer than one letter there is exactly 1.\n\n**Checking it.** The tests compare the answer with trying every set of cuts and keeping the ways whose pieces are all palindromes, for 150 small random strings and a few chosen ones.\n\n**Complexity.** At most `2**(n - 1)` ways, each of up to `n` letters, and the palindrome test costs the length of the piece. Mistakes to avoid: recording `pieces` without a copy, forgetting the `pop`, and testing the whole rest of the string and not the piece."
+}

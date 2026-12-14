@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callTrace, distinctSubsequences, fibCalls, grayBuild, hanoiTrace, kthTrace, powerCalls, SEARCH_CASES, subsequenceSearch, subsetChoices, subsetWalk, symbolRows, treeLevels, treeMax } from './recursion.js';
+import { callTrace, distinctSubsequences, fibCalls, grayBuild, hanoiTrace, kthTrace, powerCalls, queensTrace, SEARCH_CASES, subsequenceSearch, subsetChoices, subsetWalk, symbolRows, treeLevels, treeMax } from './recursion.js';
 
 // The numbers below are the ones lecture 22 prints (factorial(4)'s calls, the digit sum of 1729, and the Fibonacci call counts), so the pieces and the lecture cannot drift apart.
 
@@ -396,4 +396,52 @@ test('lecture 26: the results made again are as many as the count before the let
   const second = distinctSubsequences('abcab').steps[4];
   assert.deepEqual([second.letter, second.previous, second.last, second.again], ['a', 8, 1, 1]);
   assert.equal(second.added.length, 7, 'a: 8 subsequences extended, 1 was there already (just a)');
+});
+
+// Lecture 28 (Problem Solving 2): the numbers below are the ones the lecture's queens example prints.
+
+test('lecture 28: the queens search finds 2, 10 and 4 solutions on boards of 4, 5 and 6, in 17, 54 and 153 calls', () => {
+  const rows = [4, 5, 6].map((n) => {
+    const run = queensTrace(n);
+    return [run.solutions.length, run.calls];
+  });
+  assert.deepEqual(rows, [[2, 17], [10, 54], [4, 153]]);
+  assert.deepEqual(queensTrace(4).solutions, [[1, 3, 0, 2], [2, 0, 3, 1]]);
+});
+
+test('lecture 28: every queen placed is a safe try just before it, every undo takes off the queen last placed, and the board ends empty', () => {
+  for (const n of [4, 5, 6]) {
+    const run = queensTrace(n);
+    const placed = run.steps.filter((s) => s.kind === 'place').length;
+    const undone = run.steps.filter((s) => s.kind === 'undo').length;
+    assert.equal(placed, run.calls - 1, 'every call but the first follows a placed queen');
+    assert.equal(undone, placed);
+    run.steps.forEach((step, k) => {
+      if (step.kind === 'place') {
+        const before = run.steps[k - 1];
+        assert.equal(before.kind, 'try');
+        assert.equal(before.clash, null);
+        assert.deepEqual([before.row, before.col], [step.row, step.col]);
+        assert.equal(step.queens.length, step.row + 1);
+      }
+      if (step.kind === 'solution') assert.equal(step.queens.length, n);
+      if (step.kind === 'try' && step.clash) {
+        const [r2, c2] = step.clash;
+        assert.ok(c2 === step.col || Math.abs(c2 - step.col) === step.row - r2, 'the queen named really attacks the square');
+      }
+    });
+    assert.deepEqual(run.steps.at(-1).queens, []);
+    assert.equal(run.steps.filter((s) => s.kind === 'solution').length, run.solutions.length);
+  }
+});
+
+test('lecture 28: a row with no safe square is a dead end: all four columns were tried and every one is attacked', () => {
+  const run = queensTrace(4);
+  const dead = run.steps.filter((s) => s.kind === 'dead');
+  assert.ok(dead.length > 0);
+  for (const step of dead) {
+    const tries = run.steps.filter((s) => s.kind === 'try' && s.row === step.row && s.queens.join() === step.queens.join());
+    assert.equal(tries.length, 4, 'all four columns were tried');
+    assert.ok(tries.every((t) => t.clash), 'and every one is attacked');
+  }
 });

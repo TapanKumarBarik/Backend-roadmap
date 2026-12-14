@@ -1,0 +1,44 @@
+{
+  "title": "Generate Parentheses",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+  "description": "List every well-formed string of n pairs of parentheses, in order: build it one character at a time, and only add a closing parenthesis while one is open.",
+  "related": [
+    {
+      "slug": "valid-parentheses",
+      "why": "The question for one string: is it well-formed?"
+    },
+    {
+      "slug": "subsets",
+      "why": "The same choose, explore and undo recursion, over items."
+    },
+    {
+      "slug": "permutations",
+      "why": "Another list built one choice at a time."
+    }
+  ],
+  "statement": "Write `generate_parentheses(n)` that returns **every well-formed string** made of `n` pairs of parentheses, as a list of strings. A string is well-formed when every `)` closes an earlier `(`, and every `(` is closed.\n\n- `1 <= n <= 8`.\n- Return the strings in **dictionary order**, where `(` comes before `)`. (The recursion that adds `(` first and `)` second finds them in this order.)\n- There are 1, 2, 5, 14, 42, 132, 429 and 1,430 strings for `n` from 1 to 8. Trying all `4**n` strings of the right length and keeping the well-formed ones works for small `n` but wastes almost everything.\n\n**Examples**\n\n```python\ngenerate_parentheses(1)  # [\"()\"]\ngenerate_parentheses(2)  # [\"(())\", \"()()\"]\ngenerate_parentheses(3)\n# [\"((()))\", \"(()())\", \"(())()\", \"()(())\", \"()()()\"]\n```\n\nFor `n = 3` there are 5 strings. `\"())(\"` has the right number of each but closes a parenthesis that was never opened.",
+  "starter": "def generate_parentheses(n):\n    \"\"\"Return every well-formed string of n pairs, in order.\"\"\"\n    ...\n",
+  "tests": [
+    "from itertools import product",
+    "assert generate_parentheses(1) == [\"()\"]",
+    "assert generate_parentheses(2) == [\"(())\", \"()()\"]",
+    "assert generate_parentheses(3) == [\"((()))\", \"(()())\", \"(())()\", \"()(())\", \"()()()\"]",
+    "assert [len(generate_parentheses(n)) for n in range(1, 9)] == [1, 2, 5, 14, 42, 132, 429, 1430]",
+    "assert generate_parentheses(4)[0] == \"(((())))\" and generate_parentheses(4)[-1] == \"()()()()\"",
+    "def well_formed(text):\n    depth = 0\n    for ch in text:\n        depth += 1 if ch == \"(\" else -1\n        if depth < 0:\n            return False\n    return depth == 0\nfor n in range(1, 6):\n    every = sorted(s for s in map(\"\".join, product(\"()\", repeat=2 * n)) if well_formed(s))\n    assert generate_parentheses(n) == every, f\"n = {n}\"\nbig = generate_parentheses(8)",
+    "assert len(set(big)) == 1430, \"no string twice\"",
+    "assert all(len(s) == 16 and well_formed(s) for s in big)",
+    "assert big == sorted(big), \"in dictionary order\"",
+    "first = generate_parentheses(3)\nfirst.append(\"x\")",
+    "assert generate_parentheses(3) == [\"((()))\", \"(()())\", \"(())()\", \"()(())\", \"()()()\"], \"a new list each time\""
+  ],
+  "hints": [
+    "List the 5 strings for `n = 3` by hand. What do they have in common that `\"())(\"` does not? Read each string from the left: how many `)` have there been compared with `(`?",
+    "Build the string one character at a time. You can add `(` while fewer than `n` have been used. You can add `)` only while it would close an open one, that is while the `)` used so far are fewer than the `(` used. A string built by these two rules never needs to be thrown away.",
+    "Recurse with `(text, opens, closes)`. When `len(text) == 2 * n` record it. Add `(` first and `)` second, and the strings come out in dictionary order."
+  ],
+  "solution": "def generate_parentheses(n):\n    found = []\n\n    def build(text, opens, closes):\n        if len(text) == 2 * n:\n            found.append(text)\n            return\n        if opens < n:\n            build(text + \"(\", opens + 1, closes)\n        if closes < opens:\n            build(text + \")\", opens, closes + 1)\n\n    build(\"\", 0, 0)\n    return found\n",
+  "explanation": "**The idea.** Build the string from the left, one character at a time. Two rules say when a character may be added: a `(` while fewer than `n` have been used, and a `)` only while there is an open parenthesis for it to close, that is while the number of `)` is less than the number of `(`. A string built by these rules can **always be completed**, so every branch of the recursion ends in a string: nothing is built and thrown away.\n\n**Order.** The recursion adds `(` before `)`, and `(` comes before `)` in dictionary order, so the strings are found in order without sorting.\n\n**How many.** The counts 1, 2, 5, 14, 42, 132, 429, 1,430 are the Catalan numbers. The recursion makes 3, 8, 22, 64, 196, 625, 2,055 and 6,917 calls for `n` from 1 to 8, where `4**n` strings of the right length would be 65,536 for `n = 8`.\n\n**Checking it.** The tests compare the answer with trying every string of `2n` characters and keeping the well-formed ones, for `n` up to 5, and check the counts, the order and the shape of every string for `n` = 8.\n\n**Complexity.** The work is proportional to the output: about `n` characters for each of the Catalan(n) strings. Mistakes to avoid: allowing `)` whenever `closes < n` (which builds `\"())(\"`), adding `)` before `(` (the order is then wrong), and recording `text` after mutating a shared list instead of building new strings."
+}

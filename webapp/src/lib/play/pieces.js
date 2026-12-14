@@ -97,5 +97,6 @@ export const PIECES = {
   'http-cors-preflight': () => import('./widgets/httpCorsPreflight.js'),
   'http-cache-revalidation': () => import('./widgets/httpCacheRevalidation.js'),
   'subsequence-search': () => import('./widgets/subsequenceSearch.js'),
-  'distinct-subsequences': () => import('./widgets/distinctSubsequences.js')
+  'distinct-subsequences': () => import('./widgets/distinctSubsequences.js'),
+  'queens-search': () => import('./widgets/queensBoard.js')
 };

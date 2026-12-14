@@ -1,0 +1,441 @@
+{
+  "title": "Backtracking: choose, explore, undo",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+  "description": "Backtracking as choose, explore, undo with a copy of each complete answer, the rule that cuts a branch and where to check it; well-formed parentheses and the Catalan numbers; keypad letters and a search with nothing to cut; different orderings of a list with repeats; cutting a string into palindromes; and counting the placements of n queens that attack no one.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many well-formed strings are there for 4 pairs of parentheses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16"
+        },
+        {
+          "id": "b",
+          "text": "14"
+        },
+        {
+          "id": "c",
+          "text": "24"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "These are the Catalan numbers: C(8, 4) / 5 = 70 / 5 = 14. The 24 is 4!, and 16 is 2⁴: neither counts well-formed strings."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of these strings is NOT well-formed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(()())"
+        },
+        {
+          "id": "b",
+          "text": "()(())"
+        },
+        {
+          "id": "c",
+          "text": "((()))"
+        },
+        {
+          "id": "d",
+          "text": "())(()"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In `())(()` the third character is a `)` with nothing open: after `()` every parenthesis has been closed. It has three of each, which is not enough."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The recursion that adds `(` while fewer than n have been used, and `)` while the closes are fewer than the opens, runs for n = 3. How many calls does it make, the first one included?",
+      "options": [
+        {
+          "id": "a",
+          "text": "22"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "64"
+        },
+        {
+          "id": "d",
+          "text": "15"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The calls form a tree with 22 nodes: 1, 2, 5, 14, ... strings need 3, 8, 22, 64 calls for n = 1, 2, 3, 4. The 5 is the number of strings found, and 64 is the number of strings of 6 characters."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On a phone keypad `2` is abc and `9` is wxyz. How many strings can the digits `29` spell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "12"
+        },
+        {
+          "id": "d",
+          "text": "24"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One letter for each digit: 3 × 4 = 12."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The digits `222` are spelt with a recursion that has a level for each digit. How many calls does it make, the first one included?",
+      "options": [
+        {
+          "id": "a",
+          "text": "27"
+        },
+        {
+          "id": "b",
+          "text": "39"
+        },
+        {
+          "id": "c",
+          "text": "13"
+        },
+        {
+          "id": "d",
+          "text": "40"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The levels have 1, 3, 9 and 27 calls: 1 + 3 + 9 + 27 = 40. The 27 is the number of strings, which are the calls of the last level."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many different orderings does the list [1, 1, 1, 2] have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "24"
+        },
+        {
+          "id": "c",
+          "text": "12"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "4! / 3! = 4: the 2 can be in any of 4 places, and the ones fill the rest. The plain search over places would write 4! = 24 orderings."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the search for different orderings of a sorted list, which numbers are skipped?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every item that equals its neighbour"
+        },
+        {
+          "id": "b",
+          "text": "Every item that has been used"
+        },
+        {
+          "id": "c",
+          "text": "An item that equals the one before it in the sorted list when that one is not used yet"
+        },
+        {
+          "id": "d",
+          "text": "Every item bigger than the one before it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Equal copies must be used in their sorted order, so a copy is skipped while the copy before it is still free. Skipping every equal neighbour would lose orderings: the second copy could never be used."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many different orderings does [2, 2, 3, 3, 3] have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "120"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "60"
+        },
+        {
+          "id": "d",
+          "text": "20"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "5! / (2! × 3!) = 120 / 12 = 10. They are the choices of which 2 of the 5 places hold the 2s."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In how many ways can `aaa` be cut into pieces that are all palindromes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every piece of a's is a palindrome, so every set of cuts counts: 2² = 4, which are `a|a|a`, `a|aa`, `aa|a` and `aaa`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many sets of cuts does a string of 10 letters have, counting the one with no cut?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100"
+        },
+        {
+          "id": "b",
+          "text": "1,024"
+        },
+        {
+          "id": "c",
+          "text": "512"
+        },
+        {
+          "id": "d",
+          "text": "45"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "There are 9 places between the letters, and a cut is made or not at each: 2⁹ = 512. The search for palindromes tries only some of them."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many ways can 6 queens be placed on a 6 by 6 board so that none attacks another?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The numbers for boards of 1 to 8 are 1, 0, 0, 2, 10, 4, 40 and 92. The board of 6 has 4."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the n queens search, why does every row have exactly one queen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two queens in the same row attack each other, and n queens need n rows"
+        },
+        {
+          "id": "b",
+          "text": "The board has n rows and n columns"
+        },
+        {
+          "id": "c",
+          "text": "Queens can only move down"
+        },
+        {
+          "id": "d",
+          "text": "Each column can only hold one queen, so each row can too"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Two queens in a row attack each other, so at most one fits in a row, and there are n queens for n rows. That makes the choice for each row a column, which is the whole search."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A queen is on row 2, column 5. Does she attack the square on row 5, column 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No: they are in different rows and columns"
+        },
+        {
+          "id": "b",
+          "text": "Yes: they are in the same row"
+        },
+        {
+          "id": "c",
+          "text": "No: the diagonal needs the difference to be 1"
+        },
+        {
+          "id": "d",
+          "text": "Yes: the columns differ by 3 and so do the rows, which is a diagonal"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A diagonal has the same difference in rows and in columns: |5 − 2| = 3 and 5 − 2 = 3. Being in different rows and columns does not protect a square from a diagonal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A search records its answers with `found.append(taken)`, where `taken` is a list that is changed and changed back, and the result is a list of empty lists. Which change fixes it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`found.append(taken.pop())`"
+        },
+        {
+          "id": "b",
+          "text": "`found.append(list(taken))`"
+        },
+        {
+          "id": "c",
+          "text": "`found = taken`"
+        },
+        {
+          "id": "d",
+          "text": "Remove the undo"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`list(taken)` records a copy of what has been built. Recording `taken` itself stores the same list every time, and the undo has emptied it by the end. Removing the undo would make the lists wrong in another way."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where should the rule that cuts a branch be checked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Before the recursive call, so that a hopeless choice is never explored"
+        },
+        {
+          "id": "b",
+          "text": "After the recursive call returns"
+        },
+        {
+          "id": "c",
+          "text": "Only when the answer is complete"
+        },
+        {
+          "id": "d",
+          "text": "Only once, at the start of the search"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A cut that is checked after the call, or at the end, saves nothing. Checking before the call removes the whole subtree under the choice."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does listing the strings a keypad can spell cost about the size of the answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The recursion is too deep"
+        },
+        {
+          "id": "b",
+          "text": "The keys have too many letters"
+        },
+        {
+          "id": "c",
+          "text": "Every letter is allowed at every step, so nothing can be cut"
+        },
+        {
+          "id": "d",
+          "text": "It uses a shared list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With no rule that rules a branch out, every node of the tree leads to answers, so the calls are of the order of the answer. A cut is only worth something where some branches can be dropped early."
+    }
+  ]
+}

@@ -15087,6 +15087,447 @@
     }
    ]
   },
+  "backtracking-choose-explore-undo": {
+   "title": "Backtracking: choose, explore, undo",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+   "description": "Backtracking as choose, explore, undo with a copy of each complete answer, the rule that cuts a branch and where to check it; well-formed parentheses and the Catalan numbers; keypad letters and a search with nothing to cut; different orderings of a list with repeats; cutting a string into palindromes; and counting the placements of n queens that attack no one.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many well-formed strings are there for 4 pairs of parentheses?",
+     "options": [
+      {
+       "id": "a",
+       "text": "16"
+      },
+      {
+       "id": "b",
+       "text": "14"
+      },
+      {
+       "id": "c",
+       "text": "24"
+      },
+      {
+       "id": "d",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "These are the Catalan numbers: C(8, 4) / 5 = 70 / 5 = 14. The 24 is 4!, and 16 is 2⁴: neither counts well-formed strings."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which of these strings is NOT well-formed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "(()())"
+      },
+      {
+       "id": "b",
+       "text": "()(())"
+      },
+      {
+       "id": "c",
+       "text": "((()))"
+      },
+      {
+       "id": "d",
+       "text": "())(()"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "In `())(()` the third character is a `)` with nothing open: after `()` every parenthesis has been closed. It has three of each, which is not enough."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "The recursion that adds `(` while fewer than n have been used, and `)` while the closes are fewer than the opens, runs for n = 3. How many calls does it make, the first one included?",
+     "options": [
+      {
+       "id": "a",
+       "text": "22"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "64"
+      },
+      {
+       "id": "d",
+       "text": "15"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The calls form a tree with 22 nodes: 1, 2, 5, 14, ... strings need 3, 8, 22, 64 calls for n = 1, 2, 3, 4. The 5 is the number of strings found, and 64 is the number of strings of 6 characters."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "On a phone keypad `2` is abc and `9` is wxyz. How many strings can the digits `29` spell?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "12"
+      },
+      {
+       "id": "d",
+       "text": "24"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "One letter for each digit: 3 × 4 = 12."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "The digits `222` are spelt with a recursion that has a level for each digit. How many calls does it make, the first one included?",
+     "options": [
+      {
+       "id": "a",
+       "text": "27"
+      },
+      {
+       "id": "b",
+       "text": "39"
+      },
+      {
+       "id": "c",
+       "text": "13"
+      },
+      {
+       "id": "d",
+       "text": "40"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The levels have 1, 3, 9 and 27 calls: 1 + 3 + 9 + 27 = 40. The 27 is the number of strings, which are the calls of the last level."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How many different orderings does the list [1, 1, 1, 2] have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "24"
+      },
+      {
+       "id": "c",
+       "text": "12"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "4! / 3! = 4: the 2 can be in any of 4 places, and the ones fill the rest. The plain search over places would write 4! = 24 orderings."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "In the search for different orderings of a sorted list, which numbers are skipped?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every item that equals its neighbour"
+      },
+      {
+       "id": "b",
+       "text": "Every item that has been used"
+      },
+      {
+       "id": "c",
+       "text": "An item that equals the one before it in the sorted list when that one is not used yet"
+      },
+      {
+       "id": "d",
+       "text": "Every item bigger than the one before it"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Equal copies must be used in their sorted order, so a copy is skipped while the copy before it is still free. Skipping every equal neighbour would lose orderings: the second copy could never be used."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How many different orderings does [2, 2, 3, 3, 3] have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "120"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "60"
+      },
+      {
+       "id": "d",
+       "text": "20"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "5! / (2! × 3!) = 120 / 12 = 10. They are the choices of which 2 of the 5 places hold the 2s."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In how many ways can `aaa` be cut into pieces that are all palindromes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "4"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every piece of a's is a palindrome, so every set of cuts counts: 2² = 4, which are `a|a|a`, `a|aa`, `aa|a` and `aaa`."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How many sets of cuts does a string of 10 letters have, counting the one with no cut?",
+     "options": [
+      {
+       "id": "a",
+       "text": "100"
+      },
+      {
+       "id": "b",
+       "text": "1,024"
+      },
+      {
+       "id": "c",
+       "text": "512"
+      },
+      {
+       "id": "d",
+       "text": "45"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "There are 9 places between the letters, and a cut is made or not at each: 2⁹ = 512. The search for palindromes tries only some of them."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How many ways can 6 queens be placed on a 6 by 6 board so that none attacks another?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The numbers for boards of 1 to 8 are 1, 0, 0, 2, 10, 4, 40 and 92. The board of 6 has 4."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In the n queens search, why does every row have exactly one queen?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Two queens in the same row attack each other, and n queens need n rows"
+      },
+      {
+       "id": "b",
+       "text": "The board has n rows and n columns"
+      },
+      {
+       "id": "c",
+       "text": "Queens can only move down"
+      },
+      {
+       "id": "d",
+       "text": "Each column can only hold one queen, so each row can too"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Two queens in a row attack each other, so at most one fits in a row, and there are n queens for n rows. That makes the choice for each row a column, which is the whole search."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "A queen is on row 2, column 5. Does she attack the square on row 5, column 2?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No: they are in different rows and columns"
+      },
+      {
+       "id": "b",
+       "text": "Yes: they are in the same row"
+      },
+      {
+       "id": "c",
+       "text": "No: the diagonal needs the difference to be 1"
+      },
+      {
+       "id": "d",
+       "text": "Yes: the columns differ by 3 and so do the rows, which is a diagonal"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A diagonal has the same difference in rows and in columns: |5 − 2| = 3 and 5 − 2 = 3. Being in different rows and columns does not protect a square from a diagonal."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A search records its answers with `found.append(taken)`, where `taken` is a list that is changed and changed back, and the result is a list of empty lists. Which change fixes it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`found.append(taken.pop())`"
+      },
+      {
+       "id": "b",
+       "text": "`found.append(list(taken))`"
+      },
+      {
+       "id": "c",
+       "text": "`found = taken`"
+      },
+      {
+       "id": "d",
+       "text": "Remove the undo"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`list(taken)` records a copy of what has been built. Recording `taken` itself stores the same list every time, and the undo has emptied it by the end. Removing the undo would make the lists wrong in another way."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Where should the rule that cuts a branch be checked?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Before the recursive call, so that a hopeless choice is never explored"
+      },
+      {
+       "id": "b",
+       "text": "After the recursive call returns"
+      },
+      {
+       "id": "c",
+       "text": "Only when the answer is complete"
+      },
+      {
+       "id": "d",
+       "text": "Only once, at the start of the search"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A cut that is checked after the call, or at the end, saves nothing. Checking before the call removes the whole subtree under the choice."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why does listing the strings a keypad can spell cost about the size of the answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The recursion is too deep"
+      },
+      {
+       "id": "b",
+       "text": "The keys have too many letters"
+      },
+      {
+       "id": "c",
+       "text": "Every letter is allowed at every step, so nothing can be cut"
+      },
+      {
+       "id": "d",
+       "text": "It uses a shared list"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "With no rule that rules a branch out, every node of the tree leads to answers, so the calls are of the order of the answer. A cut is only worth something where some branches can be dropped early."
+    }
+   ]
+  },
   "behavioral-patterns-strategy-observer-command-state": {
    "title": "Behavioral patterns: Strategy, Observer, Command, State and friends",
    "topic": "object-oriented-design",
@@ -94689,6 +95130,49 @@
    "solution": "def count_primes(n):\n    if n < 3:\n        return 0\n    is_prime = [True] * n                  # is_prime[i] stays True until a smaller prime is found to divide i\n    is_prime[0] = is_prime[1] = False\n    p = 2\n    while p * p < n:                       # a composite number below n has a prime factor p with p * p < n\n        if is_prime[p]:\n            # smaller multiples of p already have a smaller prime factor and are crossed out, so start at p * p\n            is_prime[p * p::p] = [False] * len(range(p * p, n, p))\n        p += 1\n    return sum(is_prime)\n",
    "explanation": "**The idea (the sieve of Eratosthenes).** Instead of asking \"is this number prime?\" a million times, start from the opposite end: list all the numbers, then cross out the ones that cannot be prime. Take the smallest number that is still standing, 2: it is prime, so cross out all its multiples. The next one standing, 3, is prime too: cross out its multiples. Continue; what is left standing at the end is exactly the primes. Counting them is `sum` of the flags.\n\n**Two details.** For a prime `p`, start crossing out at `p * p`: smaller multiples such as `2p` or `3p` have a smaller prime factor and are already gone. And you only need to sieve with primes `p` where `p * p < n`, because every composite below `n` has a prime factor no bigger than its square root. Writing the bound as `p * p < n` also avoids the classic off-by-one of `range(2, int(n ** 0.5))`, which stops one short and leaves 49 standing for `n = 50`.\n\n**Complexity.** About O(n log log n) time, which is nearly linear, and O(n) memory. Slice assignment (`is_prime[p * p::p] = ...`) does the crossing out in C; a plain inner `for` loop is correct too, only a little slower.\n\n**Mistakes to avoid.** Counting `n` itself (the question is strictly below `n`). Forgetting that 0 and 1 are not prime. Allocating `n + 1` flags and then counting one too many.\n\n**Follow-up.** Keep only the odd numbers to halve the memory, or sieve in blocks (a segmented sieve) to count the primes below a billion without a billion flags at once."
   },
+  "count-queens": {
+   "title": "Count the Queens",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+   "description": "Count the ways to put n queens on an n by n board so that no two attack each other: one queen for each row, a column tried at a time, and no branch started on a square that is under attack.",
+   "related": [
+    {
+     "slug": "permutations",
+     "why": "Every placement without a shared column is an ordering of the columns."
+    },
+    {
+     "slug": "subsets",
+     "why": "The same choose, explore and undo recursion."
+    },
+    {
+     "slug": "unique-permutations",
+     "why": "Another search that is only fast because it cuts."
+    }
+   ],
+   "statement": "A queen attacks every square in her row, in her column and on both of her diagonals. Write `count_queens(n)` that returns the number of ways to put `n` queens on an `n` by `n` board so that **no two queens attack each other**.\n\n- `1 <= n <= 8`.\n- Two placements are different if some queen is on a different square. Do not count rotations or reflections as the same.\n- Trying every placement of `n` queens is hopeless: for `n = 8` there are 16,777,216 ways to choose a column for each row, and far more to choose squares.\n\n**Examples**\n\n```python\ncount_queens(1)  # 1\ncount_queens(2)  # 0\ncount_queens(4)  # 2\ncount_queens(6)  # 4\ncount_queens(8)  # 92\n```\n\nOn a 4 by 4 board the two ways are the mirror images of each other: queens in the columns 2, 4, 1, 3 and in 3, 1, 4, 2 (counting from 1).",
+   "starter": "def count_queens(n):\n    \"\"\"Return how many ways n queens attack no one.\"\"\"\n    ...\n",
+   "tests": [
+    "from itertools import permutations",
+    "assert count_queens(1) == 1",
+    "assert count_queens(2) == 0",
+    "assert count_queens(3) == 0",
+    "assert count_queens(4) == 2",
+    "assert count_queens(5) == 10",
+    "assert count_queens(6) == 4",
+    "assert count_queens(7) == 40",
+    "assert count_queens(8) == 92",
+    "def by_orderings(n):\n    count = 0\n    for p in permutations(range(n)):\n        if all(abs(p[i] - p[j]) != j - i for i in range(n) for j in range(i + 1, n)):\n            count += 1\n    return count\nfor n in range(1, 7):\n    assert count_queens(n) == by_orderings(n), f\"n = {n}\"",
+    "assert [count_queens(n) for n in range(1, 9)] == [1, 0, 0, 2, 10, 4, 40, 92]"
+   ],
+   "hints": [
+    "Two queens in the same row attack each other, so every row has exactly one queen. Put them in one row at a time, from the top. What do you have to remember about the queens already placed?",
+    "For the queen of row `r`, try each column `c`. A square is safe if no queen already placed is in column `c`, or on a diagonal: a queen at `(r2, c2)` attacks `(r, c)` on a diagonal when `abs(c - c2) == r - r2`. Only recurse on a safe square.",
+    "Keep a list `cols` where `cols[r]` is the column of the queen of row `r`. When `r == n` all the queens are placed: count 1. Add the queen before the recursive call and `pop` it after."
+   ],
+   "solution": "def count_queens(n):\n    cols = []\n    count = 0\n\n    def safe(r, c):\n        return all(c != c2 and abs(c - c2) != r - r2\n                   for r2, c2 in enumerate(cols))\n\n    def place(r):\n        nonlocal count\n        if r == n:\n            count += 1\n            return\n        for c in range(n):\n            if safe(r, c):\n                cols.append(c)\n                place(r + 1)\n                cols.pop()\n\n    place(0)\n    return count\n",
+   "explanation": "**The idea.** One queen goes in each row, so the choice is only **which column** in each row. Place the queens from the top, and for each row try the columns from the left. A square is **safe** if no queen already placed is in its column or on one of its diagonals: a queen at `(r2, c2)` and a square at `(r, c)` are on a diagonal when `abs(c - c2) == r - r2`. Do not start a branch from an unsafe square: that is the cut, and it is what makes the search finish.\n\n**How much it saves.** For `n = 8` the search makes 2,057 calls. Trying every way to choose a column for each row would look at 16,777,216 boards, and every ordering of the columns (no shared column) at 40,320.\n\n**The undo.** `cols` is changed and changed back, as in the other searches of the lecture: append before the recursive call and `pop` after it.\n\n**The counts.** 1, 0, 0, 2, 10, 4, 40, 92 for `n` from 1 to 8.\n\n**Checking it.** The tests compare the count with trying every ordering of the columns and checking only the diagonals, for `n` up to 6, and check the values for 7 and 8.\n\n**Complexity.** Exponential, but small for these boards. Mistakes to avoid: checking only columns and not diagonals, comparing `abs(c - c2)` with the wrong difference of rows, and counting a placement more than once by recording it when a row is full and again at the next level."
+  },
   "count-the-open-doors": {
    "title": "Count the Open Doors",
    "topic": "math-and-bits",
@@ -99077,6 +99561,50 @@
    "solution": "class GCounter:\n    def __init__(self, replica_id, snapshot=None):\n        self._replica_id = replica_id\n        self._counts = dict(snapshot or {})       # replica id -> how many increments that replica has made\n\n    def increment(self, amount=1):\n        if amount <= 0:\n            raise ValueError(f\"a grow-only counter can only grow; got {amount}\")\n        self._counts[self._replica_id] = self._counts.get(self._replica_id, 0) + amount\n\n    def value(self):\n        return sum(self._counts.values())\n\n    def merge(self, other):\n        # Per replica keep the larger count. max() is commutative, associative and idempotent,\n        # and so therefore is the merge.\n        for replica, count in other._counts.items():\n            if count > self._counts.get(replica, 0):\n                self._counts[replica] = count\n\n    def snapshot(self):\n        return dict(self._counts)\n",
    "explanation": "**The idea.** A shared counter is hard to replicate, because two replicas that both read 5 and both write 6 lose an update. A G-Counter avoids that by giving every replica its own slot: a replica only ever increases its own count, so no two replicas write the same slot. The value is the sum of the slots.\n\n**Why the merge is safe.** To combine two states, take the larger count for each replica. Taking a maximum is commutative (the order does not matter), associative (the grouping does not matter) and idempotent (merging the same state twice is the same as once). Those three laws are exactly what you need when messages can arrive late, out of order or twice, which is why replicas that eventually see each other's state converge. Adding the counts instead of taking the maximum would double count a state that is received twice.\n\n**What it cannot do.** It only grows. A counter that can also go down is a PN-Counter: two G-Counters, one for increments and one for decrements, with the value equal to their difference.\n\n**Complexity.** `increment` is O(1); `merge`, `value` and `snapshot` are O(number of replicas). Follow-up: the state grows with the number of replicas that ever incremented. How could a system retire a replica?"
   },
+  "generate-parentheses": {
+   "title": "Generate Parentheses",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+   "description": "List every well-formed string of n pairs of parentheses, in order: build it one character at a time, and only add a closing parenthesis while one is open.",
+   "related": [
+    {
+     "slug": "valid-parentheses",
+     "why": "The question for one string: is it well-formed?"
+    },
+    {
+     "slug": "subsets",
+     "why": "The same choose, explore and undo recursion, over items."
+    },
+    {
+     "slug": "permutations",
+     "why": "Another list built one choice at a time."
+    }
+   ],
+   "statement": "Write `generate_parentheses(n)` that returns **every well-formed string** made of `n` pairs of parentheses, as a list of strings. A string is well-formed when every `)` closes an earlier `(`, and every `(` is closed.\n\n- `1 <= n <= 8`.\n- Return the strings in **dictionary order**, where `(` comes before `)`. (The recursion that adds `(` first and `)` second finds them in this order.)\n- There are 1, 2, 5, 14, 42, 132, 429 and 1,430 strings for `n` from 1 to 8. Trying all `4**n` strings of the right length and keeping the well-formed ones works for small `n` but wastes almost everything.\n\n**Examples**\n\n```python\ngenerate_parentheses(1)  # [\"()\"]\ngenerate_parentheses(2)  # [\"(())\", \"()()\"]\ngenerate_parentheses(3)\n# [\"((()))\", \"(()())\", \"(())()\", \"()(())\", \"()()()\"]\n```\n\nFor `n = 3` there are 5 strings. `\"())(\"` has the right number of each but closes a parenthesis that was never opened.",
+   "starter": "def generate_parentheses(n):\n    \"\"\"Return every well-formed string of n pairs, in order.\"\"\"\n    ...\n",
+   "tests": [
+    "from itertools import product",
+    "assert generate_parentheses(1) == [\"()\"]",
+    "assert generate_parentheses(2) == [\"(())\", \"()()\"]",
+    "assert generate_parentheses(3) == [\"((()))\", \"(()())\", \"(())()\", \"()(())\", \"()()()\"]",
+    "assert [len(generate_parentheses(n)) for n in range(1, 9)] == [1, 2, 5, 14, 42, 132, 429, 1430]",
+    "assert generate_parentheses(4)[0] == \"(((())))\" and generate_parentheses(4)[-1] == \"()()()()\"",
+    "def well_formed(text):\n    depth = 0\n    for ch in text:\n        depth += 1 if ch == \"(\" else -1\n        if depth < 0:\n            return False\n    return depth == 0\nfor n in range(1, 6):\n    every = sorted(s for s in map(\"\".join, product(\"()\", repeat=2 * n)) if well_formed(s))\n    assert generate_parentheses(n) == every, f\"n = {n}\"\nbig = generate_parentheses(8)",
+    "assert len(set(big)) == 1430, \"no string twice\"",
+    "assert all(len(s) == 16 and well_formed(s) for s in big)",
+    "assert big == sorted(big), \"in dictionary order\"",
+    "first = generate_parentheses(3)\nfirst.append(\"x\")",
+    "assert generate_parentheses(3) == [\"((()))\", \"(()())\", \"(())()\", \"()(())\", \"()()()\"], \"a new list each time\""
+   ],
+   "hints": [
+    "List the 5 strings for `n = 3` by hand. What do they have in common that `\"())(\"` does not? Read each string from the left: how many `)` have there been compared with `(`?",
+    "Build the string one character at a time. You can add `(` while fewer than `n` have been used. You can add `)` only while it would close an open one, that is while the `)` used so far are fewer than the `(` used. A string built by these two rules never needs to be thrown away.",
+    "Recurse with `(text, opens, closes)`. When `len(text) == 2 * n` record it. Add `(` first and `)` second, and the strings come out in dictionary order."
+   ],
+   "solution": "def generate_parentheses(n):\n    found = []\n\n    def build(text, opens, closes):\n        if len(text) == 2 * n:\n            found.append(text)\n            return\n        if opens < n:\n            build(text + \"(\", opens + 1, closes)\n        if closes < opens:\n            build(text + \")\", opens, closes + 1)\n\n    build(\"\", 0, 0)\n    return found\n",
+   "explanation": "**The idea.** Build the string from the left, one character at a time. Two rules say when a character may be added: a `(` while fewer than `n` have been used, and a `)` only while there is an open parenthesis for it to close, that is while the number of `)` is less than the number of `(`. A string built by these rules can **always be completed**, so every branch of the recursion ends in a string: nothing is built and thrown away.\n\n**Order.** The recursion adds `(` before `)`, and `(` comes before `)` in dictionary order, so the strings are found in order without sorting.\n\n**How many.** The counts 1, 2, 5, 14, 42, 132, 429, 1,430 are the Catalan numbers. The recursion makes 3, 8, 22, 64, 196, 625, 2,055 and 6,917 calls for `n` from 1 to 8, where `4**n` strings of the right length would be 65,536 for `n = 8`.\n\n**Checking it.** The tests compare the answer with trying every string of `2n` characters and keeping the well-formed ones, for `n` up to 5, and check the counts, the order and the shape of every string for `n` = 8.\n\n**Complexity.** The work is proportional to the output: about `n` characters for each of the Catalan(n) strings. Mistakes to avoid: allowing `)` whenever `closes < n` (which builds `\"())(\"`), adding `)` before `(` (the order is then wrong), and recording `text` after mutating a shared list instead of building new strings."
+  },
   "gini-best-split": {
    "title": "Best Split for a Decision Tree",
    "topic": "ml-from-scratch",
@@ -100808,6 +101336,51 @@
    ],
    "solution": "def longest_ones(s):\n    n, total = len(s), s.count(\"1\")\n    if total == n:\n        return n                    # all 1s: nothing to fill\n    left = [0] * n                  # 1s ending just before i\n    right = [0] * n                 # 1s starting just after i\n    for i in range(1, n):\n        if s[i - 1] == \"1\":\n            left[i] = left[i - 1] + 1\n    for i in range(n - 2, -1, -1):\n        if s[i + 1] == \"1\":\n            right[i] = right[i + 1] + 1\n    best = 0\n    for i in range(n):\n        if s[i] == \"0\":\n            joined = left[i] + right[i]\n            # one more for the 1 moved in, if a spare 1 is left over\n            best = max(best, joined + 1 if joined < total else joined)\n    return best\n",
    "explanation": "**The idea.** The swap that helps puts a `'1'` into a `'0'`. For each `'0'` at index i, the run it creates is the 1s just to its left, the moved `'1'`, and the 1s just to its right. Two arrays carried in one pass each give those counts for every i: `left[i]` from the left end and `right[i]` from the right end, the same \"carry forward from both sides\" as prefix and suffix maximums in rain water. The only catch is where the moved `'1'` comes from: if the two runs already hold every `'1'` in the string, the `'1'` has to be taken out of one of them, and the run stays `left[i] + right[i]` long.\n\n**Complexity.** O(n) time and O(n) space for the two arrays. It can be done in O(1) extra space by keeping just the length of the previous run and the current run while scanning, or with a sliding window that holds at most one `'0'` (the answer is then the longest window, capped at the number of 1s). Trying every swap is O(n²) swaps, each checked in O(n): hopeless for 100,000 characters.\n\n**Where it is used.** Any \"fix one thing to make the longest streak\" question: the longest run of working days if one day off is moved, the longest stretch of free seats if one booking is moved, the longest uptime if one outage is fixed. The cap (the spare must exist) is the part interviewers watch for.\n\n**Mistakes to avoid.** Always adding 1, which gives 5 for `\"11011\"`. Forgetting the string with no `'0'`, where the loop over zeros finds nothing and returns 0. Counting `total` inside the loop, which is O(n) per zero. Joining only neighbours, as if the swap had to be with an adjacent character."
+  },
+  "letter-combinations": {
+   "title": "Letter Combinations of a Phone Number",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+   "description": "List every string that a string of keypad digits can spell: one letter for each digit, in order, decided digit by digit.",
+   "related": [
+    {
+     "slug": "permutations",
+     "why": "Another list built by a choice for each position."
+    },
+    {
+     "slug": "subsets",
+     "why": "The same choose and explore recursion with two choices at each step."
+    },
+    {
+     "slug": "generate-parentheses",
+     "why": "A choice at each position, with a rule that cuts some branches."
+    }
+   ],
+   "statement": "On a phone keypad each digit from 2 to 9 stands for some letters: `2` is `abc`, `3` is `def`, `4` is `ghi`, `5` is `jkl`, `6` is `mno`, `7` is `pqrs`, `8` is `tuv` and `9` is `wxyz`. Write `letter_combinations(digits)` that returns every string that the digits could spell, taking one letter for each digit, in the order of the digits.\n\n- `digits` is a string of the characters `2` to `9`, with `0 <= len(digits) <= 6`.\n- Return the strings in dictionary order. For an empty `digits`, return an empty list.\n- There are `3` or `4` letters on each key, so up to `4**6 = 4,096` strings.\n\n**Examples**\n\n```python\nletter_combinations(\"23\")\n# [\"ad\", \"ae\", \"af\", \"bd\", \"be\", \"bf\",\n#  \"cd\", \"ce\", \"cf\"]\nletter_combinations(\"7\")  # [\"p\", \"q\", \"r\", \"s\"]\nletter_combinations(\"\")  # []\n```\n\nFor `\"23\"` the first letter comes from `abc` and the second from `def`: 3 × 3 = 9 strings.",
+   "starter": "def letter_combinations(digits):\n    \"\"\"Return every string the digits could spell, in order.\"\"\"\n    ...\n",
+   "tests": [
+    "from itertools import product\nKEYPAD = {\"2\": \"abc\", \"3\": \"def\", \"4\": \"ghi\", \"5\": \"jkl\", \"6\": \"mno\", \"7\": \"pqrs\", \"8\": \"tuv\", \"9\": \"wxyz\"}",
+    "assert letter_combinations(\"23\") == [\"ad\", \"ae\", \"af\", \"bd\", \"be\", \"bf\", \"cd\", \"ce\", \"cf\"]",
+    "assert letter_combinations(\"7\") == [\"p\", \"q\", \"r\", \"s\"]",
+    "assert letter_combinations(\"\") == []",
+    "assert letter_combinations(\"9\") == [\"w\", \"x\", \"y\", \"z\"]",
+    "assert letter_combinations(\"22\") == [\"aa\", \"ab\", \"ac\", \"ba\", \"bb\", \"bc\", \"ca\", \"cb\", \"cc\"]",
+    "assert letter_combinations(\"79\")[0] == \"pw\" and letter_combinations(\"79\")[-1] == \"sz\" and len(letter_combinations(\"79\")) == 16",
+    "assert len(letter_combinations(\"234\")) == 27",
+    "assert len(letter_combinations(\"777777\")) == 4096",
+    "def by_product(digits):\n    if not digits:\n        return []\n    return [\"\".join(p) for p in product(*[KEYPAD[d] for d in digits])]\nseed = 4\nfor _ in range(120):\n    digits = \"\"\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(seed % 7):\n        seed = (seed * 75 + 74) % 65537\n        digits += \"23456789\"[seed % 8]\n    assert letter_combinations(digits) == by_product(digits), f\"{digits!r}\"\nevery = letter_combinations(\"23456\")",
+    "assert every == sorted(every) and len(set(every)) == len(every) == 243",
+    "a = letter_combinations(\"2\")\na.append(\"x\")",
+    "assert letter_combinations(\"2\") == [\"a\", \"b\", \"c\"], \"a new list each time\""
+   ],
+   "hints": [
+    "Write the strings for `\"23\"` by hand. How many are there, and in what order did you write them?",
+    "Decide the letter for digit 0, then for digit 1, and so on. At each position every letter of that key is allowed, so nothing needs cutting. Use a recursion on the position `i` and the text built so far.",
+    "When `i == len(digits)` the text is complete: record it. Otherwise loop over the letters of `KEYS[digits[i]]` in order and recurse on `i + 1`. Return `[]` for an empty `digits`, not `[\"\"]`."
+   ],
+   "solution": "KEYS = {\"2\": \"abc\", \"3\": \"def\", \"4\": \"ghi\", \"5\": \"jkl\", \"6\": \"mno\",\n        \"7\": \"pqrs\", \"8\": \"tuv\", \"9\": \"wxyz\"}\n\n\ndef letter_combinations(digits):\n    if not digits:\n        return []\n    found = []\n\n    def build(i, text):\n        if i == len(digits):\n            found.append(text)\n            return\n        for letter in KEYS[digits[i]]:\n            build(i + 1, text + letter)\n\n    build(0, \"\")\n    return found\n",
+   "explanation": "**The idea.** A string that the digits could spell takes one letter for each digit, so decide the letters one digit at a time: for digit `i` try every letter of its key, and recurse on the next digit. When every digit has a letter, the string is complete. The tree has as many levels as there are digits and 3 or 4 branches at each, so there are 3 or 4 to the power of the number of digits strings.\n\n**Nothing to cut.** Every choice at every level is allowed, so this is the simplest backtracking problem: a choice for each position, no rule that rules a branch out. It is a good problem to get the shape of the recursion right before the ones that cut.\n\n**The empty string.** With no digits there is nothing to spell, and the answer is `[]`, not `[\"\"]`; a recursion that starts at position 0 with nothing to decide would return the empty string, so the case is handled first.\n\n**Order.** Trying the letters of a key in order, and the digits left to right, gives the strings in dictionary order.\n\n**Checking it.** The tests compare the answer with `itertools.product` over the keys for 120 random digit strings, and check the count of 4,096 for six sevens.\n\n**Complexity.** The work is proportional to the output: up to `4**6` strings of up to 6 letters. Mistakes to avoid: returning `[\"\"]` for an empty input, building the strings with a shared list and recording it without a copy, and using the digit `1` or `0`, which have no letters here."
   },
   "lfu-cache": {
    "title": "LFU Cache",
@@ -110759,6 +111332,50 @@
    "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef reverse(head):\n    previous = None\n    while head is not None:\n        head.next, previous, head = previous, head, head.next\n    return previous\n\n\ndef is_palindrome(head):\n    # 1. Find the middle: `slow` ends on the first node of the second half (the middle node itself when the length is odd).\n    slow = fast = head\n    while fast is not None and fast.next is not None:\n        slow = slow.next\n        fast = fast.next.next\n\n    # 2. Reverse the second half in place, then compare it with the first half from both ends.\n    second_half = reverse(slow)\n    result = True\n    left, right = head, second_half\n    while right is not None:\n        if left.val != right.val:\n            result = False\n            break\n        left, right = left.next, right.next\n\n    # 3. Put the second half back, whatever the answer was.\n    reverse(second_half)\n    return result\n",
    "explanation": "**The idea.** A palindrome reads the same from both ends, but a singly linked list can only be walked forwards. Copying the values into a Python list and comparing it with its reverse works, in O(n) extra space. To use O(1) space, make the *second half* readable from the other end instead: find the middle with a slow and a fast pointer, reverse the second half in place, then walk the first half and the reversed second half together, comparing values.\n\n**Put it back.** Reversing changes the list, and a caller expects it unchanged. Reverse the second half again before you return, including on the early exit when two values differ. The usual bug is `return False` at the first mismatch, which leaves half of the list reversed; the tests that read the list afterwards catch it.\n\n**Odd lengths.** The middle node has no partner and needs none: when `slow` ends on it, it simply gets compared with itself. The same loop then handles odd and even lengths.\n\n**Complexity.** O(n) time and O(1) extra space. Follow-up: if the list may be read by others while you work, you must not rearrange it. Then copy only the second half into a list (n/2 extra space) and compare it with the first half."
   },
+  "palindrome-partitioning": {
+   "title": "Palindrome Partitioning",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+   "description": "List every way to cut a string into pieces that are all palindromes: choose where the next piece ends, and only go on when the piece reads the same backwards.",
+   "related": [
+    {
+     "slug": "valid-palindrome",
+     "why": "The check for one piece."
+    },
+    {
+     "slug": "longest-palindromic-substring",
+     "why": "Another question about palindromes inside a string."
+    },
+    {
+     "slug": "optimal-partitioning",
+     "why": "Another problem about cutting something into two or more parts."
+    }
+   ],
+   "statement": "You are given a string `s` of lowercase letters. Write `partition_palindromes(s)` that returns **every way to cut `s` into pieces that are all palindromes** (read the same backwards), as a list of lists of strings. The pieces of a way, joined, give `s` again.\n\n- `1 <= len(s) <= 12`.\n- Compare two ways from the left: the way whose first different piece is **shorter** comes first.\n- A string of `n` letters has `2**(n - 1)` ways to cut it, and most of them have a piece that is not a palindrome.\n\n**Examples**\n\n```python\npartition_palindromes(\"aab\")\n# [[\"a\", \"a\", \"b\"], [\"aa\", \"b\"]]\npartition_palindromes(\"aba\")\n# [[\"a\", \"b\", \"a\"], [\"aba\"]]\npartition_palindromes(\"ab\")  # [[\"a\", \"b\"]]\n```\n\nA single letter is a palindrome, so there is always at least the way that cuts every letter apart.",
+   "starter": "def partition_palindromes(s):\n    \"\"\"Return every way to cut s into palindromes, in order.\"\"\"\n    ...\n",
+   "tests": [
+    "assert partition_palindromes(\"aab\") == [[\"a\", \"a\", \"b\"], [\"aa\", \"b\"]]",
+    "assert partition_palindromes(\"aba\") == [[\"a\", \"b\", \"a\"], [\"aba\"]]",
+    "assert partition_palindromes(\"ab\") == [[\"a\", \"b\"]]",
+    "assert partition_palindromes(\"a\") == [[\"a\"]]",
+    "assert partition_palindromes(\"aa\") == [[\"a\", \"a\"], [\"aa\"]]",
+    "assert partition_palindromes(\"abc\") == [[\"a\", \"b\", \"c\"]]",
+    "assert partition_palindromes(\"aaa\") == [[\"a\", \"a\", \"a\"], [\"a\", \"aa\"], [\"aa\", \"a\"], [\"aaa\"]]",
+    "assert len(partition_palindromes(\"aaaaaaaaaaaa\")) == 2048",
+    "assert partition_palindromes(\"abcdefghijkl\") == [list(\"abcdefghijkl\")]",
+    "assert len(partition_palindromes(\"abacabacabac\")) == 39",
+    "def is_palindrome(p):\n    return p == p[::-1]\ndef by_every_cut(s):\n    n = len(s)\n    found = []\n    for mask in range(1 << (n - 1)):\n        pieces = []\n        start = 0\n        for i in range(1, n + 1):\n            if i == n or mask >> (i - 1) & 1:\n                pieces.append(s[start:i])\n                start = i\n        if all(is_palindrome(p) for p in pieces):\n            found.append(pieces)\n    return sorted(found, key=lambda ways: [len(p) for p in ways])\nseed = 8\nfor _ in range(150):\n    seed = (seed * 75 + 74) % 65537\n    text = \"\"\n    for _ in range(1 + seed % 11):\n        seed = (seed * 75 + 74) % 65537\n        text += \"abc\"[seed % 3] if seed % 5 else \"a\"\n    assert partition_palindromes(text) == by_every_cut(text), f\"{text!r}\"\nfor text in [\"abababab\", \"aabbaabb\", \"racecar\", \"abcbabcba\"]:\n    assert partition_palindromes(text) == by_every_cut(text), text\nfirst = partition_palindromes(\"aab\")\nfirst[0].append(\"x\")",
+    "assert partition_palindromes(\"aab\") == [[\"a\", \"a\", \"b\"], [\"aa\", \"b\"]], \"new lists each time\""
+   ],
+   "hints": [
+    "Cut `\"aab\"` by hand in every way and mark the ways where every piece is a palindrome. Which cuts did you not even need to finish?",
+    "Choose where the next piece ends. From position `start`, try each end `end` from `start + 1` to the end of the string; the piece is `s[start:end]`. If it is not a palindrome, do not go on with it.",
+    "Recurse with `start` and the list of pieces so far. When `start == len(s)` record a **copy** of the pieces. Trying the shortest piece first gives the order the problem asks for."
+   ],
+   "solution": "def partition_palindromes(s):\n    found = []\n\n    def build(start, pieces):\n        if start == len(s):\n            found.append(list(pieces))\n            return\n        for end in range(start + 1, len(s) + 1):\n            piece = s[start:end]\n            if piece == piece[::-1]:\n                pieces.append(piece)\n                build(end, pieces)\n                pieces.pop()\n\n    build(0, [])\n    return found\n",
+   "explanation": "**The idea.** A way to cut the string is a choice of where each piece ends. Choose the end of the first piece, then of the next, and so on until the whole string is used. A piece that is not a palindrome can never be part of an answer, so **do not go on from it**: that is the cut. For `\"abcdefghijkl\"` only the single letters are palindromes, so the search makes 13 calls where listing all 2,048 sets of cuts would not.\n\n**The undo.** The list of pieces is changed and changed back (append before the call, `pop` after), and a copy is recorded when the string is used up.\n\n**Order.** From each start the ends are tried in increasing order, so shorter first pieces come first, as the problem says.\n\n**How many.** For a string of one repeated letter every cut is allowed, so there are `2**(n - 1)`: 2,048 for 12 letters. For a string with no palindrome longer than one letter there is exactly 1.\n\n**Checking it.** The tests compare the answer with trying every set of cuts and keeping the ways whose pieces are all palindromes, for 150 small random strings and a few chosen ones.\n\n**Complexity.** At most `2**(n - 1)` ways, each of up to `n` letters, and the palindrome test costs the length of the piece. Mistakes to avoid: recording `pieces` without a copy, forgetting the `pop`, and testing the whole rest of the string and not the piece."
+  },
   "parameterized-retry-decorator": {
    "title": "Parameterized Retry Decorator",
    "topic": "backend-coding",
@@ -118582,6 +119199,53 @@
    ],
    "solution": "def unique_paths(grid):\n    rows, cols = len(grid), len(grid[0])\n    ways = [0] * cols            # ways[c]: paths to the cell in column c, for the row being processed\n    ways[0] = 1                  # one way to stand on the start cell (unless it is blocked, see below)\n    for r in range(rows):\n        for c in range(cols):\n            if grid[r][c] == 1:\n                ways[c] = 0                  # nothing can enter a blocked cell\n            elif c > 0:\n                ways[c] += ways[c - 1]       # ways[c] still holds \"from above\"; add \"from the left\"\n    return ways[-1]\n",
    "explanation": "**The idea.** The robot reaches a cell either from the cell above it or from the cell to its left, so the number of paths to a cell is the sum of the numbers for those two cells, and a blocked cell has 0 paths. Fill a table row by row and the bottom-right cell holds the answer. A row only needs the row before it, so one list of `cols` numbers is enough: when you reach a cell the list still holds the value from the row above, and the cell to its left has just been updated.\n\n**The edges.** In the first row and the first column there is only one way into a cell, so an obstacle there cuts off every cell after it: they get 0, not 1. Starting by setting the whole first row to 1 is the classic mistake. A blocked start cell means 0 paths.\n\n**Why not just recurse?** Counting paths one at a time, or recursing without remembering results, repeats the same sub-grids again and again and is exponential: an open 20 by 20 grid already has billions of paths. Remembering each cell's count (in a table, or with `functools.lru_cache`) makes it O(rows × cols).\n\n**Complexity.** O(rows × cols) time and O(cols) space. Follow-up: with no obstacles the answer has a closed form, `math.comb(rows + cols - 2, rows - 1)`, which the tests use to check the big grids. Or return the count modulo 10**9 + 7 when it is too large to keep."
+  },
+  "unique-permutations": {
+   "title": "Unique Permutations",
+   "topic": "graphs-and-backtracking",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/12-problem-solving-2/README.md",
+   "description": "List every different ordering of a list that may have repeated numbers, in order: fill the places one at a time, and never let an equal number jump the queue.",
+   "related": [
+    {
+     "slug": "permutations",
+     "why": "The same search for a list of different numbers."
+    },
+    {
+     "slug": "subsets",
+     "why": "Another list of choices, with a different shape."
+    },
+    {
+     "slug": "combination-sum",
+     "why": "Another search that must not list the same answer twice."
+    }
+   ],
+   "statement": "You are given a list `a` of integers that may contain **repeated** values. Write `unique_permutations(a)` that returns every **different** ordering of its numbers, as a list of lists, in **dictionary order** (compare two orderings from the left, the smaller first number comes first).\n\n- `1 <= len(a) <= 8` and `-10 <= a[i] <= 10`.\n- Two orderings are the same if they have the same numbers in the same places, so `[1, 1, 2]` has 3 different orderings, not 6.\n- Do not change `a`.\n- Listing all `n!` orderings and removing the repeats is possible for small lists, but the number of repeats can be huge.\n\n**Examples**\n\n```python\nunique_permutations([1, 1, 2])\n# [[1, 1, 2], [1, 2, 1], [2, 1, 1]]\nunique_permutations([2, 1])  # [[1, 2], [2, 1]]\nunique_permutations([5])  # [[5]]\n```\n\nFor `[1, 1, 2]` there are 3! = 6 orderings of the three positions, but only 3 different lists, because the two ones can swap without anyone noticing.",
+   "starter": "def unique_permutations(a):\n    \"\"\"Return every different ordering of a, in order.\"\"\"\n    ...\n",
+   "tests": [
+    "from itertools import permutations\nfrom math import factorial",
+    "assert unique_permutations([1, 1, 2]) == [[1, 1, 2], [1, 2, 1], [2, 1, 1]]",
+    "assert unique_permutations([2, 1]) == [[1, 2], [2, 1]]",
+    "assert unique_permutations([5]) == [[5]]",
+    "assert unique_permutations([1, 1]) == [[1, 1]]",
+    "assert unique_permutations([2, 1, 2, 1]) == [[1, 1, 2, 2], [1, 2, 1, 2], [1, 2, 2, 1], [2, 1, 1, 2], [2, 1, 2, 1], [2, 2, 1, 1]]",
+    "assert unique_permutations([3, 1, 2]) == [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]",
+    "assert unique_permutations([-1, 0, -1]) == [[-1, -1, 0], [-1, 0, -1], [0, -1, -1]]",
+    "assert len(unique_permutations([1, 1, 1, 1, 1, 1, 1, 1])) == 1",
+    "assert len(unique_permutations([1, 2, 3, 4, 5, 6, 7, 8])) == factorial(8)",
+    "assert len(unique_permutations([1, 1, 2, 2, 3, 3, 4, 4])) == factorial(8) // 16",
+    "def by_all_orderings(a):\n    return [list(p) for p in sorted(set(permutations(a)))]\nseed = 6\nfor _ in range(120):\n    numbers = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 6):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 4 - 1)\n    assert unique_permutations(numbers) == by_all_orderings(numbers), f\"{numbers}\"\nnumbers = [2, 1, 2]\nunique_permutations(numbers)",
+    "assert numbers == [2, 1, 2], \"the list is left as it was\"",
+    "first = unique_permutations([1, 2])\nfirst.append([9])",
+    "assert unique_permutations([1, 2]) == [[1, 2], [2, 1]], \"a new list each time\""
+   ],
+   "hints": [
+    "List the 3 different orderings of `[1, 1, 2]` by hand. Why does the usual search for 6 list some of them twice?",
+    "Sort the numbers first, so equal numbers sit side by side. Fill the places one at a time with a number that has not been used yet, using a `used` list. Where does a repeat come from? From choosing the second `1` for a place when the first `1` is still unused.",
+    "Skip a number if it equals the one just before it in the sorted list and that one is **unused**: `if i > 0 and items[i] == items[i - 1] and not used[i - 1]: continue`. Equal numbers are then always used in their sorted order. Record a **copy** of the list when it is full."
+   ],
+   "solution": "def unique_permutations(a):\n    items = sorted(a)\n    n = len(items)\n    used = [False] * n\n    taken = []\n    found = []\n\n    def build():\n        if len(taken) == n:\n            found.append(list(taken))\n            return\n        for i in range(n):\n            if used[i]:\n                continue\n            if i > 0 and items[i] == items[i - 1] and not used[i - 1]:\n                continue                  # an equal number goes first\n            used[i] = True\n            taken.append(items[i])\n            build()\n            taken.pop()\n            used[i] = False\n\n    build()\n    return found\n",
+   "explanation": "**The idea.** The search for permutations fills the places one at a time with a number not used yet. With repeated numbers it lists the same ordering more than once, because the two copies of a number can swap places. Fix the order of the copies: **equal numbers are used in their sorted order**, so the copy that comes first in the sorted list is always taken before the copy that comes after it.\n\n**The skip.** After sorting, if `items[i] == items[i - 1]` and `used[i - 1]` is false, the earlier copy is still free, and taking this one would let a later copy jump the queue. Skipping it removes exactly the repeats and nothing else.\n\n**Order.** The sorted list is tried from the smallest number up, so the orderings come out in dictionary order.\n\n**How many.** The number of different orderings is `n!` divided by the product of `c!` for each repeated number that appears `c` times: 6 for `[1, 1, 2, 2]`, 90 for `[1, 1, 2, 2, 3, 3]`.\n\n**Checking it.** The tests compare the answer with listing all `n!` orderings and removing the repeats for 120 small lists, and check the counts for 8 numbers.\n\n**Complexity.** The work is proportional to the output, `n` numbers for each ordering. Mistakes to avoid: forgetting to sort, skipping on equal numbers without looking at `used[i - 1]` (which loses orderings), and recording the list without a copy. (The opposite test, skip when `used[i - 1]` is true, also gives the right lists, using equal numbers in reverse order, but most of its branches are dead ends.)"
   },
   "url-router": {
    "title": "URL Router",

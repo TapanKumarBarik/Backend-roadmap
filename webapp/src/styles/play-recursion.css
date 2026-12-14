@@ -85,3 +85,14 @@
 #content .lec-play .ss__verdict { min-height: 1.5em; margin: 8px 0 0; font: 800 14px var(--mono); color: var(--fg-muted); }
 #content .lec-play .ss__verdict.is-found { color: var(--area); }
 #content .lec-play .ss__verdict.is-over, #content .lec-play .ss__verdict.is-short { color: var(--fg); text-decoration: underline wavy; text-underline-offset: 3px; }
+
+/* queens: the board, the square being tried, and the queen that attacks it */
+#content .lec-play .qb__board { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 52px)); width: max-content; max-width: 100%; border: 2px solid var(--border-strong); }
+#content .lec-play .qb__cell { aspect-ratio: 1; display: grid; place-items: center; box-sizing: border-box; background: var(--bg-raised); color: var(--fg); font: 800 20px var(--mono); }
+#content .lec-play .qb__cell.is-dark { background: var(--area-tint); }
+#content .lec-play .qb__cell.is-queen { background: var(--area); color: var(--area-fg); }
+#content .lec-play .qb__cell.is-solution { outline: 3px solid var(--fg); outline-offset: -3px; }
+#content .lec-play .qb__cell.is-try { outline: 3px solid var(--area); outline-offset: -3px; }
+#content .lec-play .qb__cell.is-clash, #content .lec-play .qb__cell.is-attacker { outline: 3px dashed var(--fg); outline-offset: -3px; }
+#content .lec-play .qb__cell.is-clash { color: var(--fg-muted); }
+#content .lec-play .qb__cell.is-dead { opacity: .45; }

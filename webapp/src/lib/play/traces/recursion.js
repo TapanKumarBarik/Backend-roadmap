@@ -398,3 +398,52 @@ export function distinctSubsequences(word) {
   });
   return { word, steps, total: all.length };
 }
+
+/**
+ * The search for n queens that attack no one (lecture 28), one event at a time. One queen goes in each row, from the top, and the columns are tried from the left. A 'try' is a column
+ * being looked at (`clash` is the queen already placed, as [row, column], that shares its column or a diagonal, or null when the square is safe), a 'place' puts a queen on a safe
+ * square, an 'undo' takes it off again when the search comes back, a 'dead' says that no square of the row was safe, and a 'solution' says that every row is filled. `queens`
+ * holds the column of the queen in each row placed so far.
+ *
+ * @param {number} n  the size of the board, 4 to 6
+ */
+export function queensTrace(n) {
+  /** @type {number[]} */
+  const cols = [];
+  /** @type {number[][]} */
+  const found = [];
+  /** @type {Array<{ kind: 'start' | 'try' | 'place' | 'undo' | 'dead' | 'solution', row: number, col: number, queens: number[], clash: [number, number] | null, calls: number, solutions: number }>} */
+  const steps = [{ kind: 'start', row: 0, col: 0, queens: [], clash: null, calls: 0, solutions: 0 }];
+  let calls = 0;
+  /** @param {'try' | 'place' | 'undo' | 'dead' | 'solution'} kind @param {number} row @param {number} col @param {[number, number] | null} clash */
+  const snapshot = (kind, row, col, clash = null) => steps.push({ kind, row, col, queens: cols.slice(), clash, calls, solutions: found.length });
+  /** @param {number} row */
+  function place(row) {
+    calls += 1;
+    if (row === n) {
+      found.push(cols.slice());
+      snapshot('solution', row, 0);
+      return;
+    }
+    let placed = false;
+    for (let col = 0; col < n; col += 1) {
+      /** @type {[number, number] | null} */
+      let clash = null;
+      for (let r2 = 0; r2 < cols.length && !clash; r2 += 1) {
+        if (cols[r2] === col || Math.abs(cols[r2] - col) === row - r2) clash = [r2, cols[r2]];
+      }
+      snapshot('try', row, col, clash);
+      if (!clash) {
+        placed = true;
+        cols.push(col);
+        snapshot('place', row, col);
+        place(row + 1);
+        cols.pop();
+        snapshot('undo', row, col);
+      }
+    }
+    if (!placed) snapshot('dead', row, 0);
+  }
+  place(0);
+  return { n, steps, calls, solutions: found };
+}

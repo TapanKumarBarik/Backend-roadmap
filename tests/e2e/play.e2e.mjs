@@ -885,6 +885,37 @@ test('lecture 26: the search for 9 takes 48 calls with no cut and 10 with the cu
   await context.close();
 });
 
+test('lecture 28: the queens search on a board of 4 tries a square, places a queen, skips an attacked square, and finds 2 solutions in 17 calls; the boards of 5 and 6 have 10 and 4 in 54 and 153', async () => {
+  const { context, page } = await open();
+  const meters = (figure) => figure.locator('.ar__meter .ar__n').allInnerTexts();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const queens = await piece(page, 'queens-search');
+  assert.match(await caption(queens), /An empty 4 by 4 board\. The search puts one queen in each row, from the top/);
+  assert.equal(await queens.locator('.qb__cell').count(), 16);
+  await next(queens);
+  assert.match(await caption(queens), /Row 1, column 1: no queen shares its column or a diagonal, so the square is safe\./);
+  assert.equal(await queens.locator('.qb__cell.is-try').count(), 1);
+  await next(queens);
+  assert.match(await caption(queens), /A queen goes on row 1, column 1\. On to row 2\./);
+  assert.equal(await queens.locator('.qb__cell.is-queen').count(), 1);
+  await next(queens);
+  assert.match(await caption(queens), /Row 2, column 1: the queen in row 1, column 1 is on the same column, so this square is skipped\./);
+  assert.equal(await queens.locator('.qb__cell.is-clash').count(), 1);
+  assert.equal(await queens.locator('.qb__cell.is-attacker').count(), 1, 'the queen that attacks it is marked');
+  await next(queens);
+  assert.match(await caption(queens), /Row 2, column 2: the queen in row 1, column 1 is on a diagonal, so this square is skipped\./);
+  assert.match(await finish(page, queens), /The search is over: 2 solutions, found in 17 calls\./);
+  assert.deepEqual(await meters(queens), ['17', '0', '2']);
+  await queens.getByRole('button', { name: '5 × 5', exact: true }).click();
+  assert.match(await finish(page, queens), /The search is over: 10 solutions, found in 54 calls\./);
+  await queens.getByRole('button', { name: '6 × 6', exact: true }).click();
+  assert.equal(await queens.locator('.qb__cell').count(), 36);
+  assert.match(await finish(page, queens), /The search is over: 4 solutions, found in 153 calls\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

@@ -354,6 +354,10 @@ export const PLAYS = {
   'distinct-subsequences': {
     kind: 'Step through',
     title: 'Counting the different subsequences of a word'
+  },
+  'queens-search': {
+    kind: 'Step through',
+    title: 'Placing queens one row at a time, and backing up'
   }
 };
 
