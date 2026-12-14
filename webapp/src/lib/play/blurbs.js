@@ -62,5 +62,7 @@ export const BLURBS = {
   'gray-reflect': 'Build the Gray code level by level: the list of the level before, the same list backwards, then a leading 0 on the first half and a leading 1 on the second, so the seam differs in one bit.',
   'hanoi-moves': 'Choose 2 to 5 disks and step through the Tower of Hanoi: after each move the disks on the three pegs are shown, with the move number in binary, whose zeros at the end say which disk moves.',
   'tree-levels': 'Choose a recurrence and a size and see the tree of calls one level at a time: the calls on each level, their size, the cost of the level, the total, and whether the top, the bottom or every level pays.',
+  'subset-choices': 'Choose 2 to 4 items and step through the take-or-leave recursion: each call decides about one item, leaves it out and then takes it, and every time all the items are decided it has found one subset; a taken item is taken off again on the way back.',
+  'subset-walk': 'Choose 2 to 4 items and an order, counting or Gray, and step through all the subsets: the mask, the items that change at each step, how many changes there have been in all, and the sum, which in Gray order changes by one item each time.',
   'window-counts': 'Slide a window along a list and keep a map of how often each number is in it: add the number that enters, remove the one that leaves, delete a key at 0, and the size of the map is the answer.'
 };

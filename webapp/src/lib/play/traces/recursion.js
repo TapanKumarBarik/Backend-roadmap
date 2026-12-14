@@ -1,4 +1,4 @@
-// The runs behind the interactive pieces of Recursion 1, 2 and 3 (lectures 22, 23 and 24). Each is the real recursion, run once, with every call and every return written down, so a piece only
+// The runs behind the interactive pieces of Recursion 1, 2 and 3 and of Subsets (lectures 22 to 25). Each is the real recursion, run once, with every call and every return written down, so a piece only
 // draws what it is told. The lecture prints the same numbers and recursion.test.js holds them together.
 
 /**
@@ -246,4 +246,74 @@ export function treeLevels(shape, n) {
   const last = levels[levels.length - 1].cost;
   const kind = levels.length === 1 ? 'one' : first >= total - first ? 'top' : last >= total - last ? 'bottom' : 'every';
   return { shape, n, levels, total, kind };
+}
+
+/**
+ * The take-or-leave recursion over n items (lecture 25), one step for each call and one for each undo. A call decides about item `i`: it first leaves the item out, then takes it
+ * (`path` holds the choice made for each item before `i`), and at i === n it has found a subset. `undo` steps are the moment a taken item is removed again after the second call.
+ * `found` holds the subsets found so far as texts of letters ('' is the empty subset).
+ *
+ * @param {number} n  the number of items, up to 26
+ */
+export function subsetChoices(n) {
+  /** @type {Array<'leave' | 'take'>} */
+  const path = [];
+  /** @type {string[]} */
+  const found = [];
+  /** @type {Array<{ kind: 'start' | 'call' | 'leaf' | 'undo', i: number, path: Array<'leave' | 'take'>, found: string[], calls: number, waiting: number, subset?: string }>} */
+  const steps = [{ kind: 'start', i: 0, path: [], found: [], calls: 0, waiting: 0 }];
+  let calls = 0;
+  let waiting = 0;
+  let deepest = 0;
+  const letter = (/** @type {number} */ j) => String.fromCharCode(97 + j);
+  /** @param {number} i */
+  function decide(i) {
+    calls += 1;
+    waiting += 1;
+    deepest = Math.max(deepest, waiting);
+    if (i === n) {
+      const subset = path.map((choice, j) => (choice === 'take' ? letter(j) : '')).join('');
+      found.push(subset);
+      steps.push({ kind: 'leaf', i, path: path.slice(), found: found.slice(), calls, waiting, subset });
+    } else {
+      steps.push({ kind: 'call', i, path: path.slice(), found: found.slice(), calls, waiting });
+      path.push('leave');
+      decide(i + 1);
+      path.pop();
+      path.push('take');
+      decide(i + 1);
+      path.pop();
+      steps.push({ kind: 'undo', i, path: path.slice(), found: found.slice(), calls, waiting });
+    }
+    waiting -= 1;
+  }
+  decide(0);
+  return { n, steps, calls, deepest, subsets: found };
+}
+
+/** The items the walk piece adds up, by item number: the first n of these (lecture 25). */
+export const WALK_VALUES = [3, 5, 9, 2];
+
+/**
+ * A walk through all the masks of n items (lecture 25), in counting order (k) or Gray order (k ^ (k >> 1)). `steps[0]` is the empty subset and `steps[k]` is the k-th mask;
+ * `flipped` holds the items that change from the step before (as item numbers), `flips` the changes so far, and `sum` the sum of the items in the subset.
+ *
+ * @param {number} n  the number of items, up to 4
+ * @param {'count' | 'gray'} order
+ */
+export function subsetWalk(n, order) {
+  const values = WALK_VALUES.slice(0, n);
+  const maskAt = (/** @type {number} */ k) => (order === 'gray' ? k ^ (k >> 1) : k);
+  /** @type {Array<{ k: number, mask: number, flipped: number[], entered: number[], left: number[], flips: number, sum: number }>} */
+  const steps = [{ k: 0, mask: 0, flipped: [], entered: [], left: [], flips: 0, sum: 0 }];
+  let flips = 0;
+  for (let k = 1; k < 2 ** n; k += 1) {
+    const mask = maskAt(k);
+    const changed = mask ^ maskAt(k - 1);
+    const flipped = values.map((_, b) => b).filter((b) => (changed >> b) & 1);
+    flips += flipped.length;
+    const sum = values.reduce((total, v, b) => total + (((mask >> b) & 1) ? v : 0), 0);
+    steps.push({ k, mask, flipped, entered: flipped.filter((b) => (mask >> b) & 1), left: flipped.filter((b) => !((mask >> b) & 1)), flips, sum });
+  }
+  return { n, order, values, steps, flips, biggest: Math.max(...steps.map((step) => step.flipped.length)) };
 }

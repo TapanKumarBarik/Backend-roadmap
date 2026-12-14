@@ -243,6 +243,14 @@ export const PLAYS = {
   'tree-levels': {
     kind: 'Playground',
     title: 'Adding up the levels of a recursion tree'
+  },
+  'subset-choices': {
+    kind: 'Step through',
+    title: 'Take it or leave it, item by item'
+  },
+  'subset-walk': {
+    kind: 'Step through',
+    title: 'Counting order against Gray order'
   }
 };
 

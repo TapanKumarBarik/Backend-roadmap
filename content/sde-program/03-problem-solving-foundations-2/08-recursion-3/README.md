@@ -4,7 +4,7 @@
 **Track 03: Problem Solving Foundations 2 · Lecture 24 of 182 · Day 25** · Prerequisites: [Recursion 2](../07-recursion-2/README.md) (lecture 23): peeling and halving, counting calls, the six shapes; [Recursion 1](../06-recursion-1/README.md) (lecture 22): the base case, the recursive case and the call stack; [Bit Manipulation 2](../../02-problem-solving-foundations-1/03-bit-manipulation-2/README.md) (lecture 6): binary and the lowest set bit
 
 > [!TIP]
-> **PDF:** [Download the study guide](/notes/sde-program/03-problem-solving-foundations-2/08-recursion-3.pdf) (6 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
+> **PDF:** [Download the study guide](/notes/sde-program/03-problem-solving-foundations-2/08-recursion-3.pdf) (10 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
 
 > [!sixty]
 > 1. **Tower of Hanoi: move n − 1 out of the way, move one, move n − 1 back.** 3 disks take 7 moves, 10 take 1,023 and 64 take 18,446,744,073,709,551,615: always 2ⁿ − 1, and no solution is shorter.

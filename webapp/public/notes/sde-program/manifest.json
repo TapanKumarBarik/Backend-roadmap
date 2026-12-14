@@ -135,9 +135,15 @@
     },
     "03-problem-solving-foundations-2/08-recursion-3": {
       "file": "notes/sde-program/03-problem-solving-foundations-2/08-recursion-3.pdf",
-      "source": "9bc35937bdeb15e9",
-      "pages": 6,
-      "bytes": 549433
+      "source": "6240fff64d78f825",
+      "pages": 10,
+      "bytes": 651148
+    },
+    "03-problem-solving-foundations-2/09-subsets": {
+      "file": "notes/sde-program/03-problem-solving-foundations-2/09-subsets.pdf",
+      "source": "8577267f5bd810eb",
+      "pages": 11,
+      "bytes": 684745
     }
   }
 }

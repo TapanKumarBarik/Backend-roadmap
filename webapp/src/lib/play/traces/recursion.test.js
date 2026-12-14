@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callTrace, fibCalls, grayBuild, hanoiTrace, kthTrace, powerCalls, symbolRows, treeLevels, treeMax } from './recursion.js';
+import { callTrace, fibCalls, grayBuild, hanoiTrace, kthTrace, powerCalls, subsetChoices, subsetWalk, symbolRows, treeLevels, treeMax } from './recursion.js';
 
 // The numbers below are the ones lecture 22 prints (factorial(4)'s calls, the digit sum of 1729, and the Fibonacci call counts), so the pieces and the lecture cannot drift apart.
 
@@ -260,4 +260,72 @@ test('trees: who pays is decided as the lecture says, the top, every level or th
   assert.equal(treeLevels('hanoi', 10).kind, 'bottom');
   assert.equal(treeLevels('slices', 16).kind, 'every');
   assert.equal(treeLevels('split-n', 1).kind, 'one');
+});
+
+// Lecture 25: the numbers below are the ones its examples print (the take-or-leave order, the calls of 1 to 10 items, the Gray walk of 3, 5 and 9), so the pieces and the lecture cannot drift apart.
+
+test('take or leave: three items give the lecture\'s order - c b bc a ac ab abc, and 15 calls, 4 waiting at most', () => {
+  const run = subsetChoices(3);
+  assert.deepEqual(run.subsets, ['', 'c', 'b', 'bc', 'a', 'ac', 'ab', 'abc']);
+  assert.equal(run.calls, 15);
+  assert.equal(run.deepest, 4);
+});
+
+test('take or leave: 2^(n+1) - 1 calls, 2^n subsets and n + 1 waiting at most for 1 to 10 items (the lecture table), each taken item is undone, and the leaves are the subsets', () => {
+  for (let n = 1; n <= 10; n += 1) {
+    const run = subsetChoices(n);
+    assert.equal(run.calls, 2 ** (n + 1) - 1);
+    assert.equal(run.deepest, n + 1);
+    assert.equal(run.subsets.length, 2 ** n);
+    assert.equal(new Set(run.subsets).size, 2 ** n, 'no subset twice');
+    assert.equal(run.subsets.reduce((sum, s) => sum + s.length, 0), n * 2 ** (n - 1), 'the items in all the subsets: n * 2^(n-1)');
+    assert.equal(run.steps.filter((s) => s.kind === 'leaf').length, 2 ** n);
+    assert.equal(run.steps.filter((s) => s.kind === 'undo').length, 2 ** n - 1, 'one undo for every call that is not a leaf');
+    assert.equal(run.steps.length, 1 + run.calls + 2 ** n - 1);
+  }
+});
+
+test('take or leave: the path of choices has one entry per item decided, and an undo steps back to the path the caller had', () => {
+  const run = subsetChoices(3);
+  const call = run.steps.filter((s) => s.kind === 'call');
+  for (const step of call) assert.equal(step.path.length, step.i);
+  const leaf = run.steps.find((s) => s.kind === 'leaf');
+  assert.deepEqual(leaf && leaf.path, ['leave', 'leave', 'leave']);
+  const firstUndo = run.steps.findIndex((s) => s.kind === 'undo');
+  assert.deepEqual(run.steps[firstUndo].path, ['leave', 'leave'], 'the first undo is back in the call for item c, which had decided a and b');
+  assert.deepEqual(run.steps.at(-1).path, [], 'at the end nothing is taken');
+});
+
+test('walk: Gray order changes one item at each step, the item is the lowest 1 bit of k, 2^n - 1 changes in all (3, 7, 15, 31 for 2 to 5 items)', () => {
+  for (let n = 1; n <= 4; n += 1) {
+    const run = subsetWalk(n, 'gray');
+    assert.equal(run.flips, 2 ** n - 1);
+    assert.equal(run.biggest, 1);
+    for (const step of run.steps.slice(1)) assert.deepEqual(step.flipped, [31 - Math.clz32(step.k & -step.k)], `step ${step.k}`);
+  }
+  assert.deepEqual(subsetWalk(3, 'gray').steps.map((s) => s.mask), [0, 1, 3, 2, 6, 7, 5, 4], 'the Gray code of the last lecture');
+});
+
+test('walk: counting order flips 2^(n+1) - n - 2 bits in all (11 for 3 items, 26 for 4) and n at the biggest step; the sums of both orders are the same subsets', () => {
+  assert.equal(subsetWalk(3, 'count').flips, 11);
+  assert.equal(subsetWalk(4, 'count').flips, 26);
+  for (let n = 1; n <= 4; n += 1) {
+    const run = subsetWalk(n, 'count');
+    assert.equal(run.flips, 2 ** (n + 1) - n - 2);
+    assert.equal(run.biggest, n);
+    const gray = subsetWalk(n, 'gray');
+    assert.deepEqual(run.steps.map((s) => s.sum).sort((a, b) => a - b), gray.steps.map((s) => s.sum).sort((a, b) => a - b));
+  }
+});
+
+test('walk: the Gray walk over 3, 5 and 9 has the lecture\'s items 0, 1, 0, 2, 0, 1, 0 and the sums 0, 3, 8, 5, 14, 17, 12, 9; every step enters or leaves the items it says', () => {
+  const run = subsetWalk(3, 'gray');
+  assert.deepEqual(run.values, [3, 5, 9]);
+  assert.deepEqual(run.steps.slice(1).map((s) => s.flipped[0]), [0, 1, 0, 2, 0, 1, 0]);
+  assert.deepEqual(run.steps.map((s) => s.sum), [0, 3, 8, 5, 14, 17, 12, 9]);
+  assert.deepEqual(run.steps.slice(1).map((s) => (s.entered.length ? 'add' : 'remove')), ['add', 'add', 'remove', 'add', 'add', 'remove', 'remove']);
+  const count = subsetWalk(3, 'count');
+  assert.deepEqual(count.steps[4].flipped, [0, 1, 2], 'from 011 to 100, all three items change');
+  assert.deepEqual(count.steps[4].entered, [2]);
+  assert.deepEqual(count.steps[4].left, [0, 1]);
 });

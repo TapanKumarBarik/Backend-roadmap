@@ -1,0 +1,441 @@
+{
+  "title": "Subsets, masks and the Gray order",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/09-subsets/README.md",
+  "description": "How many subsets a set has and how many of each size, the take-or-leave recursion (its calls, its order, and why it can cut a branch), masks as subsets, subsets of a list with repeated items, the Gray order and its running sum, counting what each item contributes instead of listing, the two problems of the day (the group of b as far apart as possible, two groups as close as possible), and the submasks of a mask.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many subsets does a set of 8 items have, counting the empty set and the whole set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64"
+        },
+        {
+          "id": "b",
+          "text": "255"
+        },
+        {
+          "id": "c",
+          "text": "256"
+        },
+        {
+          "id": "d",
+          "text": "40,320"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each item is in or out, two choices for each of 8 items: 2⁸ = 256. The empty set and the whole set are two of them."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many of the subsets of a 10-item set have exactly 3 items?",
+      "options": [
+        {
+          "id": "a",
+          "text": "120"
+        },
+        {
+          "id": "b",
+          "text": "30"
+        },
+        {
+          "id": "c",
+          "text": "720"
+        },
+        {
+          "id": "d",
+          "text": "1,000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is C(10, 3) = 10 × 9 × 8 / (3 × 2 × 1) = 120, one entry of the row of Pascal's triangle for 10, whose entries add up to 2¹⁰ = 1,024."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The take-or-leave recursion runs on 6 items. How many calls does it make, counting the calls that have decided about every item?",
+      "options": [
+        {
+          "id": "a",
+          "text": "64"
+        },
+        {
+          "id": "b",
+          "text": "63"
+        },
+        {
+          "id": "c",
+          "text": "128"
+        },
+        {
+          "id": "d",
+          "text": "127"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The calls form a tree with 6 levels of choices: 1 + 2 + 4 + … + 64 = 2⁷ − 1 = 127. The 64 calls at the bottom are the 64 subsets."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which statement about the take-or-leave recursion is true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It lists the subsets in the same order as counting masks from 0"
+        },
+        {
+          "id": "b",
+          "text": "It can stop a branch early when what has been taken already makes every subset below it useless"
+        },
+        {
+          "id": "c",
+          "text": "It makes only 2ⁿ calls"
+        },
+        {
+          "id": "d",
+          "text": "It keeps every subset in memory at once, so it needs 2ⁿ frames"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "That is why it is the tool for search problems. Its order is different from the mask order (leave comes first), it makes 2ⁿ⁺¹ − 1 calls, and only n + 1 frames wait at once."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The subsets of 5 items are all written out. How many items are written in all, adding up the sizes of all 32 subsets?",
+      "options": [
+        {
+          "id": "a",
+          "text": "80"
+        },
+        {
+          "id": "b",
+          "text": "32"
+        },
+        {
+          "id": "c",
+          "text": "160"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each item is in half of the subsets, 2⁴ = 16 of them, so the sizes add up to 5 × 16 = 80, which is n × 2ⁿ⁻¹."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The items are [a, b, c], with a as item 0. Which subset is the mask 6 (110 in binary)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "{a, b}"
+        },
+        {
+          "id": "b",
+          "text": "{a, c}"
+        },
+        {
+          "id": "c",
+          "text": "{b, c}"
+        },
+        {
+          "id": "d",
+          "text": "{c}"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "6 is 110: bit 0 is 0, bits 1 and 2 are 1, so items b and c are in."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many different subsets does [3, 3, 5, 5, 5] have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "10"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Choose how many 3s (0, 1 or 2: 3 ways) and how many 5s (0 to 3: 4 ways): 3 × 4 = 12. Take-or-leave on each item would list 2⁵ = 32 subsets, with repeats."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "About how long would it take to list the 2⁴⁰ subsets of 40 items at a million subsets a second?",
+      "options": [
+        {
+          "id": "a",
+          "text": "about 18 minutes"
+        },
+        {
+          "id": "b",
+          "text": "about 36 years"
+        },
+        {
+          "id": "c",
+          "text": "about 1 second"
+        },
+        {
+          "id": "d",
+          "text": "about 12.7 days"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "2⁴⁰ = 1,099,511,627,776, which is about 1.1 million seconds at a million a second: 12.7 days. At 30 items it is 17.9 minutes, and at 50 items 35.7 years."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the Gray walk over the subsets, which item changes at step 6? (6 is 110 in binary.)",
+      "options": [
+        {
+          "id": "a",
+          "text": "item 1"
+        },
+        {
+          "id": "b",
+          "text": "item 0"
+        },
+        {
+          "id": "c",
+          "text": "item 2"
+        },
+        {
+          "id": "d",
+          "text": "item 3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The item that changes at step k is the number of zeros at the end of k, the lowest 1 bit: 110 ends in one zero, so item 1."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many changes of one item does the Gray walk make in all, over the 2⁵ = 32 subsets of 5 items?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32"
+        },
+        {
+          "id": "b",
+          "text": "16"
+        },
+        {
+          "id": "c",
+          "text": "31"
+        },
+        {
+          "id": "d",
+          "text": "62"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It goes from one subset to the next 2⁵ − 1 = 31 times, and each step changes exactly one item."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Walking through the masks of 4 items in counting order, 0 to 15, how many items change in all, adding up the changes of every step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "16"
+        },
+        {
+          "id": "c",
+          "text": "32"
+        },
+        {
+          "id": "d",
+          "text": "26"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Counting order changes 2ⁿ⁺¹ − n − 2 = 26 bits in all for n = 4, and up to 4 at one step (0111 to 1000). The Gray order changes only 15."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The Gray walk keeps a running sum, and adds or subtracts one item at each step. How many additions and subtractions does it make over the subsets of 10 items?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10,240"
+        },
+        {
+          "id": "b",
+          "text": "1,023"
+        },
+        {
+          "id": "c",
+          "text": "5,120"
+        },
+        {
+          "id": "d",
+          "text": "1,024"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One for every step after the empty subset: 2¹⁰ − 1 = 1,023. Recounting each subset from nothing would need 10 × 2⁹ = 5,120 additions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the sum of the sums of all the subsets of [5, 6, 7]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "18"
+        },
+        {
+          "id": "b",
+          "text": "36"
+        },
+        {
+          "id": "c",
+          "text": "72"
+        },
+        {
+          "id": "d",
+          "text": "144"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each item is in 2² = 4 of the 8 subsets, and the items add up to 18: 18 × 4 = 72. Listing the sums gives 0, 5, 6, 7, 11, 12, 13, 18, which add up to 72."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Split [1, 2, 3, 10] into a group of 1 number and a group of the other 3, with the two sums as far apart as possible. What is the largest difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "14"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "16"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The total is 16. The smallest number alone gives |2 × 1 − 16| = 14, and the biggest alone gives |2 × 10 − 16| = 4. The best group is at one end of the sorted list, and here it is the smallest."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Split [6, 4, 5, 2] into two groups, either of which may be empty, with the two sums as close as possible. What is the smallest difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The total is 17, which is odd, so the groups cannot be equal. {6, 2} adds to 8 and {4, 5} to 9: the difference is 1."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How many submasks does the mask 11010 have, counting 0 and the mask itself?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "16"
+        },
+        {
+          "id": "d",
+          "text": "26"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The mask has three 1 bits, and each can be kept or dropped in a submask: 2³ = 8. The loop s = (s − 1) & mask lists them from the mask itself down to 0."
+    }
+  ]
+}

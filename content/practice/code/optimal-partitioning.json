@@ -1,0 +1,53 @@
+{
+  "title": "Optimal Partitioning",
+  "topic": "graphs-and-backtracking",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/09-subsets/README.md",
+  "description": "Split up to 16 numbers into two groups, either of which may be empty, so that the two sums are as close as possible: try every group with a mask, one addition for each.",
+  "related": [
+    {
+      "slug": "subsets",
+      "why": "Listing every subset, with recursion and with masks: the search this problem is."
+    },
+    {
+      "slug": "partition-equal-subset-sum",
+      "why": "The same split, asking only whether the difference can be 0."
+    },
+    {
+      "slug": "maximum-difference",
+      "why": "The opposite question: the groups as far apart as possible, which has a greedy answer."
+    }
+  ],
+  "statement": "You are given a list `a` of `n` non-negative integers. Split **all** of them into two groups (either group may be empty) so that the two sums are as close to each other as possible. Write `smallest_difference(a)` that returns the smallest possible value of `|sum of one group - sum of the other|`.\n\n- `1 <= n <= 16`.\n- `0 <= a[i] <= 10**6`.\n- There is no rule that always picks the best split. With `n` this small, **try every group**: there are `2**n` of them, at most 65,536. The sum of a group costs one addition if you build it from the group without its lowest number.\n\n**Examples**\n\n```python\nsmallest_difference([1, 2, 3, 4])  # 0\nsmallest_difference([100, 1, 1])  # 98\nsmallest_difference([10])  # 10\nsmallest_difference([8, 7, 6, 5, 4])  # 0\nsmallest_difference([3, 1, 4, 1, 5, 9, 2, 6])  # 1\n```\n\n`[1, 2, 3, 4]` splits as `{1, 4}` and `{2, 3}`, both 5. The last list has the total 31, which is odd, so the groups cannot be equal, and 15 against 16 is possible.",
+  "starter": "def smallest_difference(a):\n    \"\"\"Return the smallest difference between the sums of two groups.\"\"\"\n    ...\n",
+  "tests": [
+    "assert smallest_difference([1, 2, 3, 4]) == 0",
+    "assert smallest_difference([100, 1, 1]) == 98",
+    "assert smallest_difference([10]) == 10",
+    "assert smallest_difference([8, 7, 6, 5, 4]) == 0",
+    "assert smallest_difference([3, 1, 4, 1, 5, 9, 2, 6]) == 1",
+    "assert smallest_difference([5, 5, 5]) == 5",
+    "assert smallest_difference([7, 3, 2, 5, 8]) == 1",
+    "assert smallest_difference([0]) == 0",
+    "assert smallest_difference([0, 0, 4]) == 4",
+    "assert smallest_difference([6, 6]) == 0",
+    "assert smallest_difference([1, 1, 1, 1, 1]) == 1",
+    "def reference(a):\n    total = sum(a)\n    reachable = {0}\n    for x in a:\n        reachable |= {s + x for s in reachable}\n    return min(abs(total - 2 * s) for s in reachable)\nseed = 3\nfor _ in range(120):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 10\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 60)\n    assert smallest_difference(numbers) == reference(numbers), f\"{numbers}\"",
+    "assert smallest_difference([n * n for n in range(1, 17)]) == 0",
+    "assert smallest_difference(list(range(1, 17))) == 0",
+    "assert smallest_difference([2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53]) == 1",
+    "assert smallest_difference([999983, 5, 123456, 654321, 77777, 88888, 1000000, 31415, 27182, 16180, 14142, 17320, 22360, 26457, 28284, 30000]) == 150838",
+    "assert smallest_difference([1000000] + [1] * 15) == 999985",
+    "assert smallest_difference([0] * 16) == 0",
+    "assert smallest_difference([1] * 15) == 1",
+    "a = [4, 9, 2]\nsmallest_difference(a)",
+    "assert a == [4, 9, 2], \"the list is left as it was\""
+  ],
+  "hints": [
+    "Work out `[1, 2, 3, 4]` by hand. If one group has the sum `g` and the total is `t`, what is the difference, and which groups have to be tried?",
+    "Every group is a mask from 0 to `2**n - 1`: bit `i` says whether `a[i]` is in the group. The difference for a mask is `|t - 2 * sum_of_group|`. Keep the smallest.",
+    "Do not add up the group from scratch each time. The sum for `mask` is the sum for `mask` without its lowest 1 bit, plus the number at that bit: `low = mask & -mask`, and the number is `a[low.bit_length() - 1]`. Keep the sums in a list indexed by mask."
+  ],
+  "solution": "def smallest_difference(a):\n    n = len(a)\n    total = sum(a)\n    sums = [0] * (1 << n)\n    best = total\n    for mask in range(1, 1 << n):\n        low = mask & -mask\n        sums[mask] = sums[mask ^ low] + a[low.bit_length() - 1]\n        best = min(best, abs(total - 2 * sums[mask]))\n    return best\n",
+  "explanation": "**The idea.** One group is a subset, and the other is everything else. If a group has the sum `g` and all the numbers add up to `t`, the difference is `|t - 2g|`. So the task is to try every subset, with `n <= 16` there are at most 65,536, and keep the smallest.\n\n**Cheap sums.** A mask is a subset. The sum of a mask is the sum of the mask without its lowest 1 bit plus the number at that bit, `sums[mask ^ low] + a[...]`, so every subset costs one addition, not `n`. Those sums are already worked out because a mask without a bit is a smaller number.\n\n**The empty group.** The empty group is allowed, so the answer is never more than the total: `best` starts at `t` (the split of everything against nothing), which is also the answer for `[10]`.\n\n**Beyond 16.** A search over `2**n` groups does not scale to `n = 40`. The same question, with the sums bounded, is solved by dynamic programming over the sums that can be reached, and meet in the middle halves the exponent; in general the problem is NP-complete. The tests here were worked out with a set of reachable sums, which is that second kind of answer.\n\n**Complexity.** O(2**n) time and memory. Mistakes to avoid: forgetting the absolute value, starting `best` at 0 (which says every list can be split evenly), adding up the group from scratch for every mask, and reading `a[low.bit_length()]` where the item number is one less."
+}

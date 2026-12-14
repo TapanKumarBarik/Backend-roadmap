@@ -793,3 +793,46 @@ test('lecture 24 on a phone: five disks on three pegs, and a tree of twenty leve
   assert.equal(fits.scrolls, false, 'the page does not scroll sideways');
   await context.close();
 });
+
+test('lecture 25: take or leave finds 8 subsets in 15 calls for 3 items and 16 in 31 for 4, the undo is shown, and the walk changes one item a step in Gray order (7 changes) and 11 in counting order', async () => {
+  const { context, page } = await open();
+  const meters = (figure) => figure.locator('.ar__meter .ar__n').allInnerTexts();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const choices = await piece(page, 'subset-choices');
+  assert.match(await caption(choices), /3 items, a to c\. Each one is left out or taken, so there are 8 subsets/);
+  for (let i = 0; i < 3; i += 1) await next(choices);
+  assert.match(await caption(choices), /A call decides about item c\. So far: a left out, b left out\./);
+  assert.deepEqual(await choices.locator('.sc__item').allInnerTexts(), ['a\nleft out', 'b\nleft out', 'c\ndeciding']);
+  await next(choices);
+  assert.match(await caption(choices), /Every item is decided: nothing taken\. That is subset number 1\./);
+  await next(choices);
+  assert.match(await caption(choices), /c taken\. That is subset number 2\./);
+  assert.equal(await choices.locator('.rs__chip.is-hit').innerText(), 'c');
+  await next(choices);
+  assert.match(await caption(choices), /Both choices for item c are done, and c is no longer taken, so the call for item b finds the list as it left it\./);
+  assert.match(await finish(page, choices), /All 8 subsets were found in 15 calls, and never more than 4 were waiting at once\./);
+  assert.deepEqual(await choices.locator('.rs__chip').allInnerTexts(), ['–', 'c', 'b', 'bc', 'a', 'ac', 'ab', 'abc'], 'the order of the lecture: leave comes first');
+  assert.deepEqual(await meters(choices), ['15', '1', '8']);
+  await choices.getByRole('button', { name: '4', exact: true }).click();
+  assert.match(await finish(page, choices), /All 16 subsets were found in 31 calls, and never more than 5 were waiting at once\./);
+
+  const walk = await piece(page, 'subset-walk');
+  assert.match(await caption(walk), /3 items worth 3, 5, 9, so 8 masks\. In Gray order each mask is k xor \(k >> 1\)/);
+  assert.deepEqual(await meters(walk), ['–', '0', '0']);
+  assert.match(await finish(page, walk), /Step 7: the mask is 7 xor 3 = 100, one item changes: the lowest 1 bit of 7 \(111\) is bit 0\. Item a \(3\) leaves\. The sum is 9\. All 8 subsets are visited, with 7 changes in all: one for every step\./);
+  assert.deepEqual(await meters(walk), ['1', '7', '9']);
+  await walk.getByRole('button', { name: 'Counting', exact: true }).click();
+  assert.deepEqual(await meters(walk), ['–', '0', '0']);
+  for (let i = 0; i < 4; i += 1) await next(walk);
+  assert.match(await caption(walk), /Step 4: the mask counts from 011 to 100, and 3 items change\. Item c \(9\) enters and item a \(3\), item b \(5\) leave\. The sum is 9\./);
+  assert.deepEqual(await meters(walk), ['3', '7', '9'], 'the biggest jump: three items change at once');
+  assert.match(await finish(page, walk), /with 11 changes in all, and at most 3 at once\./);
+  assert.equal(await walk.locator('.sw__item.is-in').count(), 3, 'mask 111: every item is in');
+  await walk.getByRole('button', { name: '4', exact: true }).click();
+  assert.match(await finish(page, walk), /with 26 changes in all, and at most 4 at once\./);
+  await walk.getByRole('button', { name: 'Gray', exact: true }).click();
+  assert.match(await finish(page, walk), /with 15 changes in all: one for every step\./);
+  await context.close();
+});

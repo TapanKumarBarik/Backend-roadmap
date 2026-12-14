@@ -61,3 +61,22 @@
 #content .lec-play .rs__bar i { display: block; height: 100%; width: var(--w, 0); background: var(--area); }
 #content .lec-play .rs__lvlcost { grid-area: cost; text-align: right; font: 800 14px var(--mono); color: var(--fg); font-variant-numeric: tabular-nums; }
 #content .lec-play .rs__lvlnote { grid-area: note; font: 600 12px var(--mono); color: var(--fg-muted); }
+
+/* take it or leave it: the items being decided, then the subsets found so far */
+#content .lec-play ul.rs__chips { list-style: none; margin: 0; padding: 0; }
+#content .lec-play .sc__items, #content .lec-play .sw__items { display: flex; flex-wrap: wrap; gap: 8px; }
+#content .lec-play .sc__item, #content .lec-play .sw__item { display: grid; place-items: center; gap: 0; min-width: 64px; padding: 6px 10px; box-sizing: border-box; background: var(--bg-raised); border: 2px solid var(--border-strong); color: var(--fg-muted); }
+#content .lec-play .sc__item b, #content .lec-play .sw__item b { font: 800 20px var(--mono); }
+#content .lec-play .sc__item small, #content .lec-play .sw__item small { font: 600 12px var(--mono); }
+#content .lec-play .sc__item.is-take { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .sc__item.is-leave { border-style: dashed; text-decoration: line-through; }
+#content .lec-play .sc__item.is-now { background: var(--area-tint); border-color: var(--area); color: var(--fg); }
+#content .lec-play .sc__item.is-later { opacity: .6; }
+
+/* the walk: an item in the subset is filled, an item that changes at this step has a heavy outline, the mask under them */
+#content .lec-play .sw__item.is-in { background: var(--area); border-color: var(--area); color: var(--area-fg); }
+#content .lec-play .sw__item.is-flip { outline: 3px solid var(--fg); outline-offset: 2px; }
+#content .lec-play .sw__maskrow { display: flex; align-items: baseline; gap: 8px; margin: 0; font: 700 18px var(--mono); }
+#content .lec-play .sw__maskrow small { font: 600 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .sw__mask i { font-style: normal; padding: 0 2px; letter-spacing: .08em; }
+#content .lec-play .sw__mask i.is-flip { background: var(--area); color: var(--area-fg); }

@@ -143,5 +143,52 @@ export const PLAY_RECURSION = {
       if (r.kind === 'bottom') return `The bottom level costs ${fmt(last)}, as much as all the other levels together (${fmt(r.total - last)}): the bottom pays.`;
       return `No level costs as much as all the others together, so every level pays: ${fmt(r.total)} steps over ${r.levels.length} levels.`;
     }
+  },
+
+  // a step-through: the take-or-leave recursion over items a, b, c ..., one call at a time, with the take undone on the way back (lecture 25)
+  choices: {
+    items: 'The number of items',
+    label: 'Take or leave each item',
+    unit: 'Step',
+    state: { leave: 'left out', take: 'taken', now: 'deciding', later: 'not yet' },
+    foundLabel: 'The subsets found so far (– is the empty subset)',
+    none: 'none yet',
+    dash: '–',
+    meters: { calls: 'calls so far', waiting: 'calls waiting now', found: 'subsets found' },
+    name: (j) => String.fromCharCode(97 + j),
+    start: (n, subsets) => `${n} items, a to ${String.fromCharCode(96 + n)}. Each one is left out or taken, so there are ${fmt(subsets)} subsets. The recursion decides about one item at a time: first leave it out, then take it. Step through it.`,
+    decided: (s, name) => (s.path.length ? s.path.map((c, j) => `${name(j)} ${c === 'take' ? 'taken' : 'left out'}`).join(', ') : 'nothing decided yet'),
+    call: (s, name, decided) => `A call decides about item ${name(s.i)}. So far: ${decided}. It will leave ${name(s.i)} out first, and then take it.`,
+    leaf: (s, name, k) => `Every item is decided: ${s.subset ? `${[...s.subset].join(', ')} taken` : 'nothing taken'}. That is subset number ${k}. The call returns.`,
+    undo: (s, name) => (s.i === 0
+      ? 'Both choices for the first item are done, and the first call returns: the recursion is finished.'
+      : `Both choices for item ${name(s.i)} are done, and ${name(s.i)} is no longer taken, so the call for item ${name(s.i - 1)} finds the list as it left it.`),
+    done: (run) => `All ${fmt(run.subsets.length)} subsets were found in ${fmt(run.calls)} calls, and never more than ${run.deepest} were waiting at once.`
+  },
+
+  // a step-through: all the masks of n items in counting order or in Gray order, and how many items change at each step (lecture 25)
+  walk: {
+    items: 'The number of items',
+    order: 'The order of the masks',
+    orders: { count: 'Counting', gray: 'Gray' },
+    label: 'Walking through all the subsets',
+    unit: 'Step',
+    name: (j) => String.fromCharCode(97 + j),
+    meters: { changed: 'items changed by this step', total: 'changes so far', sum: 'sum of the subset' },
+    none: '–',
+    start: (run) => `${run.n} items worth ${run.values.join(', ')}, so ${fmt(2 ** run.n)} masks. ${run.order === 'gray' ? 'In Gray order each mask is k xor (k >> 1)' : 'In counting order each mask is k'}. Step through them from the empty subset and watch how many items change each time.`,
+    list: (items, run) => items.map((b) => `item ${String.fromCharCode(97 + b)} (${run.values[b]})`).join(', '),
+    move: (s, run, bin) => {
+      const list = (items) => items.map((b) => `item ${String.fromCharCode(97 + b)} (${run.values[b]})`).join(', ');
+      const parts = [];
+      if (s.entered.length) parts.push(`${list(s.entered)} ${s.entered.length === 1 ? 'enters' : 'enter'}`);
+      if (s.left.length) parts.push(`${list(s.left)} ${s.left.length === 1 ? 'leaves' : 'leave'}`);
+      const head = run.order === 'gray'
+        ? `Step ${s.k}: the mask is ${s.k} xor ${s.k >> 1} = ${bin(s.mask)}, one item changes: the lowest 1 bit of ${s.k} (${bin(s.k)}) is bit ${s.flipped[0]}.`
+        : `Step ${s.k}: the mask counts from ${bin(s.k - 1)} to ${bin(s.mask)}, and ${s.flipped.length} item${s.flipped.length === 1 ? '' : 's'} change${s.flipped.length === 1 ? 's' : ''}.`;
+      const said = parts.join(' and ');
+      return `${head} ${said.charAt(0).toUpperCase()}${said.slice(1)}. The sum is ${s.sum}.`;
+    },
+    done: (run) => `All ${fmt(2 ** run.n)} subsets are visited, with ${fmt(run.flips)} changes in all${run.order === 'gray' ? ': one for every step' : `, and at most ${run.biggest} at once`}.`
   }
 };

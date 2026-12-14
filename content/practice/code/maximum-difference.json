@@ -1,0 +1,45 @@
+{
+  "title": "Maximum Difference",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/09-subsets/README.md",
+  "description": "Split the numbers into a group of exactly b and a group of the rest, so that the two sums are as far apart as possible: sort, and the group is the b smallest or the b biggest.",
+  "related": [
+    {
+      "slug": "sum-of-all-subarrays",
+      "why": "Another answer found by counting what each number contributes, with no listing."
+    },
+    {
+      "slug": "minimum-absolute-difference",
+      "why": "Another problem about differences, solved by sorting."
+    },
+    {
+      "slug": "subsets",
+      "why": "The slow way to check this one: try every group of b with a mask."
+    }
+  ],
+  "statement": "You are given a list `a` of `n` integers and a number `b`.\n\nSplit **all** the numbers into two groups: one with exactly `b` numbers and one with the other `n - b`. The **difference** of a split is the absolute value of the sum of one group minus the sum of the other. Write `maximum_difference(a, b)` that returns the largest difference any split can give.\n\n- `1 <= b <= n <= 10**5`.\n- `-10**9 <= a[i] <= 10**9`, so there can be negative numbers.\n- If `b == n` the second group is empty and has the sum 0.\n- Trying every group of `b` numbers is about `2**n` work. There is a much faster way.\n\n**Examples**\n\n```python\na = [3, 1, 4, 1, 5, 9, 2, 6]\nmaximum_difference(a, 3)  # 23\nmaximum_difference([4, 1, 7, 2], 2)  # 8\nmaximum_difference([5], 1)  # 5\nmaximum_difference([-3, -1, -4], 1)  # 6\n```\n\nFor the first example the group `{1, 1, 2}` has the sum 4 and the rest has 27: the difference is 23, and no split of 3 and 5 numbers does better.",
+  "starter": "def maximum_difference(a, b):\n    \"\"\"Return the largest |sum of one group - sum of the other|.\"\"\"\n    ...\n",
+  "tests": [
+    "from itertools import combinations\nimport heapq",
+    "assert maximum_difference([3, 1, 4, 1, 5, 9, 2, 6], 3) == 23",
+    "assert maximum_difference([4, 1, 7, 2], 2) == 8",
+    "assert maximum_difference([5], 1) == 5",
+    "assert maximum_difference([-3, -1, -4], 1) == 6",
+    "assert maximum_difference([7, 7, 7], 2) == 7",
+    "assert maximum_difference([1, 2, 3], 3) == 6, \"the other group is empty\"",
+    "assert maximum_difference([-5, 5], 1) == 10",
+    "assert maximum_difference([0, 0, 0], 1) == 0",
+    "assert maximum_difference([10 ** 9, -10 ** 9], 1) == 2 * 10 ** 9",
+    "def every_group(a, b):\n    total = sum(a)\n    return max(abs(2 * sum(c) - total) for c in combinations(a, b))\nseed = 1\nfor _ in range(250):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 9\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 41 - 20)\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed % n\n    assert maximum_difference(numbers, b) == every_group(numbers, b), f\"{numbers}, b = {b}\"\nseed = 7\nbig = []\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    big.append(seed * 3000 - 98000000)\ntotal = sum(big)\nfor b, expected in [(1, 21338432000), (50000, 4918011546000), (99999, 21338432000), (100000, 21142432000)]:\n    assert maximum_difference(big, b) == expected, f\"100,000 numbers, b = {b}\"\n    assert expected == max(abs(2 * sum(heapq.nlargest(b, big)) - total), abs(2 * sum(heapq.nsmallest(b, big)) - total))\na = [3, 1, 4, 1, 5, 9, 2, 6]\nmaximum_difference(a, 3)",
+    "assert a == [3, 1, 4, 1, 5, 9, 2, 6], \"the list is left as it was\"",
+    "assert isinstance(maximum_difference([1, 2], 1), int)"
+  ],
+  "hints": [
+    "Call the sum of the group of `b` numbers `g` and the total `t`. What is the sum of the other group, and so what is the difference in terms of `g` and `t`?",
+    "The difference is `|2 * g - t|`. As the group changes, `g` goes between a smallest value and a largest value. Where on that range is `|2 * g - t|` biggest: in the middle, or at an end?",
+    "So the best group is the `b` smallest numbers or the `b` biggest. Sort the list, add up the first `b` and the last `b`, and take the larger of the two differences. Take care with `s[-b:]`: it is the last `b` numbers."
+  ],
+  "solution": "def maximum_difference(a, b):\n    s = sorted(a)\n    total = sum(s)\n    smallest = sum(s[:b])\n    biggest = sum(s[-b:])\n    return max(abs(2 * smallest - total), abs(2 * biggest - total))\n",
+  "explanation": "**The idea.** If the group of `b` has the sum `g` and all the numbers have the sum `t`, the other group has `t - g` and the difference is `|g - (t - g)| = |2g - t|`. This is a line in `g`, so over all the possible groups it is biggest where `g` is smallest or biggest. The smallest `g` is the sum of the `b` smallest numbers, and the largest is the sum of the `b` biggest. So only two groups matter, whatever the signs of the numbers.\n\n**Why not try every group?** There are `C(n, b)` groups, up to about `2**n` for `n = 10**5`. Sorting costs `O(n log n)`.\n\n**Checking it.** The tests compare the answer with every group of `b` on 250 small lists with negative numbers, and with a heap on a list of 100,000. Writing the slow, obviously right version and testing the clever one against it is how to be sure of a greedy rule.\n\n**Complexity.** O(n log n) time for the sort, O(n) memory for the sorted copy. Taking the two groups from the ends of a sorted list needs no further work.\n\n**Mistakes to avoid.** Taking only the `b` biggest numbers: with negative numbers the smallest group can be the better one (`[-3, -1, -4]` with `b = 1`). Forgetting the 2 in `2 * g - t`. Using `s[-b:]` with `b = 0`, which is the whole list. Sorting the caller's list in place."
+}

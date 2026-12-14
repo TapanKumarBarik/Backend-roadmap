@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 618,
-    "exists": 142
+    "todo": 616,
+    "exists": 144
   },
   "problems": [
     {
@@ -775,8 +775,8 @@
       "companies": [],
       "description": "Split the array into two groups of sizes B and N-B to maximise the difference between their sums.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-difference",
+      "status": "exists"
     },
     {
       "slug": "maximum-sum-square-submatrix",
@@ -9344,8 +9344,8 @@
       "companies": [],
       "description": "Partition an array or string into parts optimally under a given cost; exact statement not visible.",
       "needs_more_info": true,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "optimal-partitioning",
+      "status": "exists"
     },
     {
       "slug": "parking-ice-cream-truck",

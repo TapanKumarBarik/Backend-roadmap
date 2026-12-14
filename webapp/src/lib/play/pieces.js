@@ -67,5 +67,7 @@ export const PIECES = {
   'kth-path': () => import('./widgets/kthPath.js'),
   'gray-reflect': () => import('./widgets/grayReflect.js'),
   'hanoi-moves': () => import('./widgets/hanoiMoves.js'),
-  'tree-levels': () => import('./widgets/treeLevels.js')
+  'tree-levels': () => import('./widgets/treeLevels.js'),
+  'subset-choices': () => import('./widgets/subsetChoices.js'),
+  'subset-walk': () => import('./widgets/subsetWalk.js')
 };
