@@ -1,0 +1,211 @@
+{
+  "title": "API Contracts and OpenAPI",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/22-api-contracts-openapi/README.md",
+  "description": "Contract-first vs code-first OpenAPI workflows, typed client generation, breaking-change detection with oasdiff against production, and consumer-driven contracts with Pact.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core idea behind contract-first API design?",
+      "options": [
+        { "id": "a", "text": "Agree on the OpenAPI spec in a PR first, then generate mocks, docs, and typed clients so teams work in parallel" },
+        { "id": "b", "text": "Write the backend first and write Markdown docs a month after launch" },
+        { "id": "c", "text": "Skip schemas and let clients inspect raw JSON in production" },
+        { "id": "d", "text": "Use only end-to-end browser tests to check API fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "Contract-first makes the reviewed OpenAPI spec the source of truth before coding, enabling mock servers and parallel frontend/backend development."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is code-first OpenAPI generation (e.g., FastAPI's /openapi.json) typically the best fit?",
+      "options": [
+        { "id": "a", "text": "Internal APIs owned by a single team where iteration speed matters most" },
+        { "id": "b", "text": "Public partner APIs with dozens of external integrators" },
+        { "id": "c", "text": "When frontend and backend teams are blocked waiting on each other" },
+        { "id": "d", "text": "When you want to avoid having any schema at all" }
+      ],
+      "answer": ["a"],
+      "explanation": "Code-first moves quickly for single-team internal services, whereas contract-first is better when multiple teams or external partners need an agreed contract up front."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did the orders service SEV-1 occur even though CI ran oasdiff?",
+      "options": [
+        { "id": "a", "text": "CI diffed against main (which already had the rename) instead of against the live production spec artifact" },
+        { "id": "b", "text": "oasdiff only supports XML and cannot read JSON or YAML" },
+        { "id": "c", "text": "Unit tests ran too fast" },
+        { "id": "d", "text": "The mobile app used HTTP/2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Diffing against main misses undeployed changes or production hotfixes; always diff against the spec artifact currently served in production."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does generating typed clients (e.g., openapi-typescript or oapi-codegen) improve reliability?",
+      "options": [
+        { "id": "a", "text": "Field renames or type changes fail at compile time in CI instead of crashing clients at runtime" },
+        { "id": "b", "text": "It eliminates the need for network timeouts" },
+        { "id": "c", "text": "It automatically migrates PostgreSQL tables" },
+        { "id": "d", "text": "It bypasses API authentication headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regenerating typed SDKs from OpenAPI catches mismatches like a removed order.total property during tsc or Go compilation."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Adding a new required field to a JSON request body is a non-breaking change in OpenAPI.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Existing clients do not send the new required field and will immediately fail with 400/422 validation errors."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which OpenAPI change is generally safe (non-breaking) for existing tolerant-reader clients?",
+      "options": [
+        { "id": "a", "text": "Adding a new optional field to a 200 response schema" },
+        { "id": "b", "text": "Renaming a response field from total to total_amount" },
+        { "id": "c", "text": "Changing order.id from string to integer" },
+        { "id": "d", "text": "Removing a 200 response property" }
+      ],
+      "answer": ["a"],
+      "explanation": "Additive optional response fields, new endpoints, and new optional request parameters with defaults preserve backward compatibility."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In a Pact consumer-driven contract workflow, what does the consumer do?",
+      "options": [
+        { "id": "a", "text": "Records the exact request/response interactions it depends on into a pact file and publishes it to the Pact Broker" },
+        { "id": "b", "text": "Runs the provider's internal database migrations" },
+        { "id": "c", "text": "Deploys the provider directly to production" },
+        { "id": "d", "text": "Replaces OpenAPI with raw SQL schemas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consumers record and publish their expectations (pacts), which providers then verify against their real API in CI."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the Pact CLI command `can-i-deploy` check?",
+      "options": [
+        { "id": "a", "text": "Whether all consumer pacts are verified against the candidate provider version in the Pact Broker" },
+        { "id": "b", "text": "Whether the Kubernetes cluster has enough RAM" },
+        { "id": "c", "text": "Whether TLS certificates expire within 30 days" },
+        { "id": "d", "text": "Whether Swagger UI CSS loads in Chrome" }
+      ],
+      "answer": ["a"],
+      "explanation": "can-i-deploy queries the Pact Broker's verification matrix and blocks a provider deploy if any supported consumer pact fails."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why use Pact in a 12-microservice architecture if you already have an end-to-end (E2E) test suite?",
+      "options": [
+        { "id": "a", "text": "Pact verifies each consumer-provider pair in isolation in seconds and pinpoints which consumer breaks, whereas E2E is slow and flaky" },
+        { "id": "b", "text": "Pact replaces all unit tests and monitoring" },
+        { "id": "c", "text": "E2E tests cannot make HTTP calls" },
+        { "id": "d", "text": "Pact automatically fixes broken SQL queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "E2E tests require all 12 services deployed together and rarely cover every field; Pact gives fast, isolated, per-consumer feedback."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Your frontend team is blocked for 3 weeks waiting on backend endpoints. How does contract-first solve this?",
+      "options": [
+        { "id": "a", "text": "Agree on openapi.yaml in a PR within days and spin up a mock server so frontend builds in parallel" },
+        { "id": "b", "text": "Have frontend hardcode random field names and fix them after launch" },
+        { "id": "c", "text": "Give frontend direct root access to the production database" },
+        { "id": "d", "text": "Remove all type checking from TypeScript" }
+      ],
+      "answer": ["a"],
+      "explanation": "An agreed OpenAPI spec powers a mock server immediately, letting frontend and backend build concurrently."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Serving Swagger UI at /docs guarantees that your live API responses actually match the OpenAPI schema.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without response schema validation in tests/staging or shadow-traffic checks, /docs can drift from what handlers actually return."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If each of 12 consumers has a 2% chance of depending on a changed field, roughly what is the probability at least one consumer breaks?",
+      "options": [
+        { "id": "a", "text": "About 21%" },
+        { "id": "b", "text": "Exactly 2%" },
+        { "id": "c", "text": "Less than 0.1%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 - (1 - 0.02)^12 ≈ 0.215 (~21%). Risk compounds with the number of consumers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you safely unblock a field rename from `total` to `total_amount` when oasdiff blocks the direct rename?",
+      "options": [
+        { "id": "a", "text": "Add `total_amount` while keeping `total` (expand), migrate consumers, then remove `total` later (contract)" },
+        { "id": "b", "text": "Disable oasdiff in CI for that pull request" },
+        { "id": "c", "text": "Rename the field only in Swagger UI without changing the code" },
+        { "id": "d", "text": "Return 500 to old consumers until they upgrade" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding `total_amount` while retaining `total` is additive and passes oasdiff; once consumers migrate, `total` can be contracted safely."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which sections belong in a standard OpenAPI 3.x document?",
+      "options": [
+        { "id": "a", "text": "Paths and HTTP methods, parameters, request/response schemas, status codes, and security schemes" },
+        { "id": "b", "text": "Only CSS stylesheets and HTML templates" },
+        { "id": "c", "text": "Database passwords and TLS private keys" },
+        { "id": "d", "text": "Kubernetes pod CPU limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenAPI describes HTTP paths, parameters, schemas, status codes, and authentication/security schemes in machine-readable YAML or JSON."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A code-first API can still be safe for public consumers if the generated spec is reviewed in PRs, diffed against production with oasdiff, and verified with consumer contracts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Code-first with strict CI spec review, oasdiff vs production, and Pact can prevent breaks, though contract-first catches design issues earlier."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is 'API uptime = 100%' misleading when a field rename ships without contract testing?",
+      "options": [
+        { "id": "a", "text": "The server still returns 200 OK while 100% of mobile sessions crash parsing the renamed field" },
+        { "id": "b", "text": "Uptime monitors only ping DNS" },
+        { "id": "c", "text": "HTTP 200 responses are not logged by load balancers" },
+        { "id": "d", "text": "Contract breaks automatically reboot the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server HTTP availability can stay at 100% while client deserialization fails on every response—contract health requires its own CI/observability gates."
+    }
+  ]
+}

@@ -1,15 +1,34 @@
 # Lesson 08: API Filtering, Sorting & Field Selection Without Table Scans
 
-> **Prerequisites:** [Lesson 07: API Pagination](../07-api-pagination/README.md) (cursors + composite indexes).  
-> **Estimated Reading Time:** 33 minutes  
-> **Target Audience:** Backend engineers exposing list APIs with filters/sorts/sparse fieldsets who must keep 50M-row tables fast and injection-safe.  
-> **Free PDF Notes:** [Download SD-C-008.pdf](https://backendroadmap.com/notes/system-design/SD-C-008.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 8 of 23** · Prerequisites: [Lesson 07: API Pagination](../07-api-pagination/README.md) (cursors + composite indexes).
 
-> [!NOTE]
-> **In one line:** Give clients consistent `filter`/`sort`/`fields` parameters, but only on an allow list of indexed fields; reject anything else with `400`, use parameterized SQL, cap page sizes, and send fuzzy search to a search engine.
+> [!sixty]
+> 1. **Allow-list every filterable and sortable field.** Reject unknown or unindexed parameters with `400 Bad Request` (listing allowed options) instead of silently ignoring typos or letting clients trigger a 50M-row table scan.
+> 2. **Map public parameter names to columns in code—never interpolate SQL.** Placeholders (`$1`, `$2`) bind values, not column identifiers; map `"price"` to `"price_cents"` via a server-side dictionary to block SQL injection.
+> 3. **Order composite indexes equality-first, sort-second, `id`-third.** An index on `(category, price, id)` lets `category=shoes&sort=-price` seek straight to the top 20 rows in ~1 ms instead of sorting 2M matching rows.
+> 4. **Use sparse fieldsets (`fields=id,name`) to shrink mobile payloads.** Returning 2 fields instead of 42 cuts per-page JSON from ~168 KB to ~1.6 KB and can skip unnecessary joins.
+> 5. **Send fuzzy text and 30-attribute facets to a search engine.** Relational B-trees fail on `LIKE '%term%'` and arbitrary attribute combinations; route `/search?q=...` to Elasticsearch or OpenSearch.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-008.pdf](/notes/system-design/SD-C-008.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
 > **The Golden Rule of List Query Design:** Allow-list → map to columns → bind values as parameters → composite index matching equality-then-sort → cursor pagination. Never concatenate column names from the query string into `ORDER BY`.
+
+## Roadmap
+
+Exposing flexible `filter`, `sort`, and `fields` parameters without a strict query-shape contract is one of the fastest ways to saturate a primary database.
+
+After this lecture you will be able to:
+- Enforce server-side allow lists that reject unknown filters and sorts with actionable `400` responses.
+- Design composite B-tree indexes (`(equality, sort, id)`) that eliminate in-memory sorts on 50M-row tables.
+- Map public query parameter names to SQL identifiers safely without SQL injection risk.
+- Use sparse fieldsets (`fields=id,name`) to reduce network bandwidth and avoid needless joins.
+- Separate structured database filtering from fuzzy, multi-facet full-text search (`/search`).
+
+> [!key]
+> Fast, safe list APIs combine a strict field allow list, server-side identifier mapping, parameterized values, `(equality, sort, id)` composite indexes, sparse fieldsets, and a dedicated search engine for fuzzy text.
 
 ---
 
@@ -44,6 +63,12 @@ Example request:
 ---
 
 ## Component Anatomy & The Observability Gap
+
+> [!model]
+> Think of your **allow list** as a restaurant menu: customers can order any dish you have prepped an index for, while asking for an off-menu `sort=description` gets a polite `400` instead of sending the chef to forage through 50 million rows.
+
+> [!pitfall]
+> **Silently ignoring unknown query parameters.** If a client sends `?categroy=shoes` (typo) and your API ignores it, the client receives unfiltered results and assumes the filter is broken. Failing fast with `400` and listing valid fields catches bugs immediately.
 
 ```text
 Query params → Allow list → Map public name→column → Bind $1,$2 → Index scan
@@ -380,6 +405,64 @@ python -c "print('scan+sort 2e6 rows vs read 20 index entries')"
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can't you use SQL query placeholders (`$1`) for the `ORDER BY` column name, and how do you prevent SQL injection when sorting?**  
+> Parameter placeholders only bind literal values, not SQL identifiers (table or column names). To prevent SQL injection and unindexed scans, check the client's `sort` string against an explicit server-side allow-list map (`{"price": "price_cents"}`) and interpolate only the mapped constant string.
+
+> [!interview]
+> **Why does an index on `(price, category)` perform poorly for `WHERE category = 'shoes' ORDER BY price DESC LIMIT 20`?**  
+> Because `category` is the equality predicate and `price` is the sort column. A B-tree sorted by `price` first scatters `'shoes'` across the entire index. Placing the equality column first—`(category, price, id)`—groups all `'shoes'` contiguously in price order so the DB seeks directly to the top 20 entries.
+
+> [!interview]
+> **When should you route a query to Elasticsearch/OpenSearch instead of PostgreSQL?**  
+> Whenever clients need typo-tolerant full-text search, relevance ranking, or arbitrary combinations of 20–30 faceted attributes where maintaining composite B-tree indexes for every combination is impossible.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Filtering, Sorting & Field Selection Quiz](/practice/quizzes/api-design-filtering-sorting-field-selection/).
+
+<details>
+<summary><strong>1. Why should an API return `400 Bad Request` on an unknown filter or sort parameter instead of ignoring it?</strong></summary>
+
+Silently ignoring a typo like `?categroy=shoes` returns unfiltered data and hides client bugs; a `400` listing allowed fields fails fast and guides the caller.
+</details>
+
+<details>
+<summary><strong>2. On 50M products with 2M shoes, what happens if you only index `(category)` for `category=shoes&sort=-price&limit=20`?</strong></summary>
+
+The database finds the 2M shoes quickly via the index, but still has to load and sort all 2M rows in memory or disk before returning 20.
+</details>
+
+<details>
+<summary><strong>3. What composite index order serves `WHERE category = $1 ORDER BY price DESC, id DESC LIMIT 20` in ~1 ms?</strong></summary>
+
+`(category, price DESC, id DESC)` — equality column first, sort column second, unique tie-breaker third.
+</details>
+
+<details>
+<summary><strong>4. How much bandwidth does `fields=id,name` save per 20-item page compared to returning 42 fields (~8.4 KB/row vs ~80 B/row)?</strong></summary>
+
+It drops payload size from roughly `168 KB` per page to `1.6 KB` per page—about a 100× reduction on mobile networks.
+</details>
+
+<details>
+<summary><strong>5. Why is `WHERE description LIKE '%running%'` an anti-pattern on a 50M-row table?</strong></summary>
+
+A leading wildcard `%` cannot use a standard B-tree prefix seek, forcing a full sequential scan across all 50M rows.
+</details>
+
+<details>
+<summary><strong>6. Do sparse fieldsets (`fields=id,name`) replace GraphQL?</strong></summary>
+
+They cover flat/known field projections cheaply in REST, but they do not support arbitrary nested object graphs or client-defined multi-resource shapes where GraphQL or a BFF excels.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -470,30 +553,30 @@ For known projections, yes they’re a cheap win. They don’t give arbitrary ne
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-           FILTERING, SORTING & FIELD SELECTION WITHOUT SCANS  —  CHEAT SHEET
-====================================================================================================
-REQUEST      GET /products?category=shoes&price[gte]=50&sort=-price&fields=id,name
-
-PIPELINE     allow-list → map names→columns → bind values → composite index → cursor page
-REJECT       unknown filter/sort → 400 with allowed list (never silent ignore)
-
-INDEX        (equality, sort, id)   e.g. (category, price, id)
-MATH         50M scan+sort 2M shoes = seconds; index seek 20 rows ≈ 1 ms
-
-SEARCH       fuzzy/typos/relevance → Elasticsearch/OpenSearch /search
-             X LIKE '%term%' on big tables
-
-ANTI-PATTERNS  X any-column sort  X SQL string concat  X wrong composite order  X unbounded limit
-====================================================================================================
-```
+> [!cheatsheet] API Filtering, Sorting & Field Selection — Master Cheat Sheet
+> ### 1. Safe List Query Pipeline
+> `Query Params` → `Allow-List Check (400 if unknown)` → `Map Public Name to Column` → `Bind Values ($1, $2)` → `Composite Index Seek` → `Cursor Page`
+>
+> ### 2. Composite Index & Bandwidth Rules
+> - **Index Order:** `(equality, sort, id)` — e.g., `(category, price, id)` turns a 2M-row sort into a ~1 ms seek.
+> - **Sparse Fieldsets:** `fields=id,name` shrinks cellular payloads (~168 KB → ~1.6 KB per page) and avoids unneeded joins.
+> - **Page Caps:** Default `limit=20`, hard cap `100`.
+>
+> ### 3. Database vs. Search Engine
+> - **Relational B-tree:** Exact predicates, bounded ranges, known composite sort shapes.
+> - **Search Engine (`/search`):** Fuzzy text, typo tolerance, relevance ranking, 30+ arbitrary facets (never `LIKE '%term%'`).
+>
+> ### 4. List API Checklist
+> - [ ] Allow-list all filterable, sortable, and selectable fields (reject unknowns with `400`)
+> - [ ] Never interpolate query parameter names into `ORDER BY` or `WHERE`
+> - [ ] Verify `EXPLAIN` shows Index Scan (no Seq Scan / external sort) before shipping
+> - [ ] Require a selective filter or cap unfiltered scans on huge tables
 
 ---
 
 ## Free PDF notes
 
-[SD-C-008.pdf](https://backendroadmap.com/notes/system-design/SD-C-008.pdf)
+[SD-C-008.pdf](/notes/system-design/SD-C-008.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
 
 ---
 

@@ -1,14 +1,32 @@
 # Lesson 03: gRPC & Protocol Buffers — .proto, HTTP/2, Deadlines & Evolution
 
-> **Prerequisites:** [Lesson 02: GraphQL for System Design](../02-graphql-for-system-design/README.md) and [HTTP/2 multiplexing](../../02-networking-from-zero/23-http-1-1-vs-http-2-vs-http-3/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers building internal microservice APIs with strict contracts, streaming, and deadline propagation.  
-> **Free PDF Notes:** [Download SD-C-003.pdf](https://backendroadmap.com/notes/system-design/SD-C-003.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 3 of 23** · Prerequisites: [Lesson 02: GraphQL for System Design](../02-graphql-for-system-design/README.md) and [HTTP/2 multiplexing](../../02-networking-from-zero/23-http-1-1-vs-http-2-vs-http-3/README.md)
 
-> [!NOTE]
-> **In one line:** gRPC lets services call each other through code generated from one `.proto` contract, sending compact binary protobuf over HTTP/2 with deadlines and standard status codes; field numbers—not names—are the identity you must never break.
+> [!sixty]
+> 1. **One `.proto` contract generates typed stubs across languages.** `protoc` compiles messages and RPC services into Go, Python, Java, or C# stubs, eliminating hand-written JSON parsers and schema drift.
+> 2. **Binary Protobuf over HTTP/2 cuts payload size ~2–5×.** Field numbers and varints shrink `{"sku":"A-1001","quantity":3}` from ~29 bytes to ~10 bytes, while one reused HTTP/2 channel multiplexes concurrent streams without repeated TCP/TLS handshakes.
+> 3. **Field numbers—not names—are wire identity.** Renaming `quantity` to `qty` at `= 2` is wire-safe; renumbering `2 → 5` silently breaks old clients into reading default `0`. Always `reserved` deleted numbers and names.
+> 4. **Every outbound call needs a propagating deadline.** Without a deadline, one slow DB lock exhausts upstream worker pools in minutes; propagate remaining context deadlines minus a safety margin ($10$–$20\,\text{ms}$).
+> 5. **gRPC inside, REST or gRPC-Web outside.** Browsers lack raw HTTP/2 trailer control, so expose REST or gRPC-Web (via Envoy) at the edge and keep native gRPC for internal microservice-to-microservice calls.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-003.pdf](/notes/system-design/SD-C-003.pdf)
+
+## Roadmap
+
+gRPC and Protocol Buffers are the standard backbone for high-throughput, low-latency microservice communication—and interviews test whether you know their wire rules, deadline mechanics, and browser limits.
+
+After this lecture you will be able to:
+- Explain how `.proto` contracts, binary varint encoding, and HTTP/2 multiplexing outperform JSON-over-HTTP/1.1 internally.
+- Evolve Protobuf schemas safely without breaking old binaries (additive fields, `reserved` tags, `optional` presence).
+- Propagate end-to-end deadlines across service hops and choose which gRPC status codes (`UNAVAILABLE` vs `INVALID_ARGUMENT`) are safe to retry.
+- Position native gRPC internally while serving browsers via REST or gRPC-Web behind Envoy.
+
+> [!key]
+> gRPC pairs code-generated `.proto` contracts, compact binary wire framing, HTTP/2 multiplexing, and propagating deadlines to deliver fast, strongly typed internal RPCs—provided you never renumber fields or omit deadlines.
+
+> [!NOTE]
 > **The Golden Rule of gRPC:** Every call carries a **deadline** that propagates; every schema change is additive with **new field numbers**; never reuse a number—`reserved` deleted ones. Prefer **gRPC inside, REST outside**.
 
 ---
@@ -38,6 +56,12 @@
 | **Field number** vs **field name** | Wire tag is the number; name is for code only. | Rename `quantity`→`qty` keeping `=2` is safe on the wire. |
 | **Deadline** vs **timeout** | Absolute instant vs relative duration; deadlines propagate remaining time. | Orders sets $300\,\text{ms}$; inventory sees $260\,\text{ms}$ left. |
 | **gRPC** vs **gRPC-Web** | Native HTTP/2 + trailers vs browser-safe subset via proxy. | Mobile BFF → services native; SPA → Envoy → services. |
+
+> [!model]
+> Think of `.proto` field numbers like **numbered slots on a hardware patch panel**: both sides agree that slot `2` is `quantity` regardless of the sticker label (`quantity` vs `qty`). If you move `quantity` to slot `5` without telling old callers, they keep plugging into slot `2` and you read slot `5` as empty (`0`).
+
+> [!pitfall]
+> **Omitting deadlines or creating a new gRPC channel per call.** A single missing deadline turns one slow downstream DB query into an upstream thread-pool exhaustion cascade; opening a fresh channel per RPC wastes 2–3 RTTs on TCP+TLS setup and defeats HTTP/2 multiplexing.
 
 ---
 
@@ -451,33 +475,93 @@ Usually `UNAVAILABLE`, sometimes `DEADLINE_EXCEEDED` for idempotent reads. Never
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What happens on the wire if you rename a Protobuf field vs. renumbering it?**  
+> Binary Protobuf encodes **field numbers** (`tag + wire type`), not field names. Renaming `quantity` to `qty` while keeping `= 2` is wire-compatible with existing binaries. Changing `= 2` to `= 5` silently breaks old callers: the server reads `0` (the proto3 default) for field `5` and ignores field `2`.
+
+> [!interview]
+> **Why is a propagating deadline better than independent per-service timeouts?**  
+> A deadline is an absolute wall-clock timestamp carried in the request context. If `Orders` has $300\,\text{ms}$ left and spends $40\,\text{ms}$, `Inventory` sees $260\,\text{ms}$ remaining and cancels DB work as soon as the caller’s budget expires—preventing zombie work after the user has already timed out.
+
+> [!interview]
+> **Why do browsers need gRPC-Web (e.g., via Envoy) instead of calling native gRPC directly?**  
+> Native gRPC relies on HTTP/2 framing details and trailing headers (`grpc-status`, `grpc-message`) that browser `fetch`/XHR APIs do not expose directly. Placing Envoy (or a REST BFF) at the edge translates browser gRPC-Web or JSON/REST into native HTTP/2 gRPC internally.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question gRPC & Protocol Buffers Quiz](/practice/quizzes/api-design-grpc-protocol-buffers/).
+
+<details>
+<summary><strong>1. Why is Protobuf (~10 bytes) roughly 3× smaller than JSON (~29 bytes) for `{"sku":"A-1001","quantity":3}`?</strong></summary>
+
+Protobuf omits repeated string field names and braces on the wire, replacing them with compact numeric field tags and varint-encoded integers.
+</details>
+
+<details>
+<summary><strong>2. What does `reserved 2, 15, 9 to 11;` in a `.proto` file prevent?</strong></summary>
+
+It prevents future engineers or `protoc` from reusing deleted field numbers, avoiding silent data corruption when old binaries still send those tags.
+</details>
+
+<details>
+<summary><strong>3. In proto3, what is the risk of using plain `int32 quantity = 2;` instead of `optional int32 quantity = 2;`?</strong></summary>
+
+Without `optional` (or a wrapper type), an omitted `quantity` decodes as `0`, making it impossible to distinguish "caller did not send `quantity`" from "caller explicitly sent `0`."
+</details>
+
+<details>
+<summary><strong>4. Why should you reuse one long-lived gRPC channel instead of creating a channel per RPC?</strong></summary>
+
+Each new channel pays 2–3 RTTs for TCP+TLS setup. Reusing one HTTP/2 channel multiplexes many concurrent streams over a single connection with near-zero setup overhead.
+</details>
+
+<details>
+<summary><strong>5. Which gRPC status code is generally safe to retry with exponential backoff, and which should NEVER be retried?</strong></summary>
+
+`UNAVAILABLE` is transient and safe to retry (with backoff and idempotency for writes); `INVALID_ARGUMENT` (or `NOT_FOUND`) is a deterministic client/state error and should never be retried blindly.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between server-streaming and bidirectional streaming in gRPC?</strong></summary>
+
+Server-streaming sends 1 request and receives a stream of responses (e.g., live stock ticker); bidirectional streaming lets both client and server send independent streams concurrently over one HTTP/2 stream.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                 gRPC + PROTOBUF — CONTRACTS, HTTP/2, DEADLINES  —  CHEAT SHEET
-====================================================================================================
-CONTRACT         .proto → protoc → stubs (Go/Python/Java/C#/…)
-WIRE             binary tags (field number + type) + varints     ~2–5× smaller than JSON
-TRANSPORT        HTTP/2 multiplexed streams on reused channels
-
-CALL TYPES       unary | server-stream | client-stream | bidi
-DEADLINE         always set; propagate remaining time; cancel on DEADLINE_EXCEEDED
-
-EVOLUTION        + add new numbers     X renumber/reuse/change type     reserved on deletes
-DEFAULTS         missing → 0/""/false  use optional when unset ≠ zero
-
-EDGE PATTERN     REST / gRPC-Web outside     gRPC inside microservices
-
-ANTI-PATTERNS    X no deadlines  X channel-per-call  X renumber fields  X raw gRPC to browsers
-====================================================================================================
-```
+> [!cheatsheet] gRPC & Protocol Buffers — Master Cheat Sheet
+> ### 1. Core Stack
+> - **Contract:** `.proto` IDL $\rightarrow$ `protoc` $\rightarrow$ typed stubs (Go, Python, Java, C#, etc.).
+> - **Wire Format:** Binary tags (field number + wire type) + varints ($\sim 2$–$5\times$ smaller than JSON).
+> - **Transport:** HTTP/2 multiplexed streams on long-lived, reused channels.
+>
+> ### 2. Call Types & Deadlines
+> - **Call Types:** Unary ($1:1$), Server-streaming ($1:N$), Client-streaming ($N:1$), Bidirectional ($N:M$).
+> - **Deadlines:** Always set on outbound calls; propagate remaining `context` time minus $10$–$20\,\text{ms}$ margin; cancel on `DEADLINE_EXCEEDED`.
+>
+> ### 3. Schema Evolution Rules
+> - **Safe:** Add new fields with new numbers; rename field names while keeping the same number.
+> - **Breaking:** Renumbering a field, reusing a deleted number, or changing wire type.
+> - **Defaults:** Missing proto3 fields decode as `0` / `""` / `false`; use `optional` when unset $\neq$ zero.
+>
+> ### 4. Edge Pattern & Production Checklist
+> - **Edge:** REST or gRPC-Web (via Envoy) outside; native gRPC inside microservices.
+> - [ ] Deadline interceptor enforced on every outbound RPC
+> - [ ] Shared HTTP/2 channels reused across calls (no channel-per-call)
+> - [ ] `reserved` declared on all deleted field numbers/names + Buf breaking-change CI
+> - [ ] Retry `UNAVAILABLE` with backoff; never retry `INVALID_ARGUMENT`
 
 ---
 
 ## Free PDF notes
 
-[SD-C-003.pdf](https://backendroadmap.com/notes/system-design/SD-C-003.pdf)
+[SD-C-003.pdf](/notes/system-design/SD-C-003.pdf)
 
 ---
 

@@ -1,14 +1,32 @@
 # Lesson 14: Throttling vs Rate Limiting vs Quotas — Free & Paid Tiers, Monthly Limits
 
-> **Prerequisites:** [Lesson 13: Distributed Rate Limiting](../13-distributed-rate-limiting/README.md), [Lesson 12: Rate Limiting Algorithms](../12-rate-limiting-algorithms/README.md).  
-> **Estimated Reading Time:** 31 minutes  
-> **Target Audience:** Backend and product engineers designing free/paid API tiers with fair multi-tenant enforcement and billing-grade usage accounting.  
-> **Free PDF Notes:** [Download SD-C-014.pdf](https://backendroadmap.com/notes/system-design/SD-C-014.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 14 of 23** · Prerequisites: [Lesson 13: Distributed Rate Limiting](../13-distributed-rate-limiting/README.md), [Lesson 12: Rate Limiting Algorithms](../12-rate-limiting-algorithms/README.md) · Estimated Reading Time: 31 minutes · Target Audience: Backend and product engineers designing free/paid API tiers with fair multi-tenant enforcement and billing-grade usage accounting.
 
-> [!NOTE]
-> **In one line:** Rate limiting rejects requests above a short-term rate with `429`; throttling slows or queues them instead; load shedding drops low-priority work when the **server** is overloaded; quotas are long-term per-plan budgets that need durable, billing-grade counting.
+> [!sixty]
+> 1. **Name the exact mechanism.** Rate limiting rejects excess bursts now (`429`); throttling queues or delays them; load shedding drops low-priority work when the server is unhealthy; quotas cap total consumption over days or months.
+> 2. **Rate limits shape speed; quotas cap volume.** A free-tier user capped at 5 RPS without a daily quota can burn $5 \times 86{,}400 = 432{,}000$ requests/day while staying under the rate limit.
+> 3. **Keep Redis for fast checks, never as the billing source of truth.** Stream usage events to a durable store for invoicing and reconcile Redis periodically so a cache failover never resets quotas or leaks revenue.
+> 4. **Isolate tiers and shed low-priority traffic first.** Separate worker pools and queues for free vs paid tenants so a free-tier spike never degrades paid p99 latency.
+> 5. **Reset on per-tenant billing anchors and warn early.** Emit 80% and 100% warnings via headers/email, enforce hard caps (`402`/`429`) on free tiers, and use soft overage billing for paid tiers.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-014.pdf](/notes/system-design/SD-C-014.pdf)
+
+## Roadmap
+
+Every multi-tier API balances short-term burst protection against long-term plan entitlements and billing accuracy.
+
+After this lecture you will be able to:
+- Distinguish rate limiting, throttling, load shedding, and quotas by time scale, trigger, and client response.
+- Stack fast Redis edge checks with a durable usage stream and periodic reconciliation for billing-grade quotas.
+- Isolate free and paid worker pools so noisy neighbors cannot degrade paid SLOs.
+- Design hard vs soft quota policies, 80%/100% warnings, and per-tenant billing-anchor resets.
+
+> [!key]
+> Rate limiting rejects short-term bursts (`429`), throttling delays them, load shedding protects overloaded servers, and quotas enforce long-term plan budgets using a durable usage store reconciled with fast Redis counters.
+
+> [!NOTE]
 > **The Golden Rule of Tiers & Quotas:** A per-second limit shapes **speed**; a quota caps **total consumption**. Without a daily/monthly quota, a free user at 5 RPS burns $5 \times 86{,}400 = 432{,}000$ requests/day while “within rate limit.” Keep Redis for **fast checks** and a durable event store as the **billing source of truth**, reconciled periodically.
 
 ---
@@ -35,6 +53,12 @@ flowchart TD
 ```
 
 Gateway path: **(1) rate limit → (2) quota → (3) forward**. Redis `usage:t42:2026-11` for fast INCR; Kafka/stream → durable usage store → billing; reconcile Redis from store.
+
+> [!model]
+> Think of a **rate limit** as a highway speed limit (55 mph), **throttling** as a ramp meter that holds cars briefly before merging, **load shedding** as closing the on-ramp to non-emergency vehicles during an accident, and a **quota** as your monthly fuel allowance.
+
+> [!pitfall]
+> **Treating Redis as the billing source of truth.** If a Redis quota node fails over and resets counters to zero, free users get unlimited calls and paid overage usage disappears from invoices. Always append usage events to a durable stream and reconcile Redis from that store.
 
 > [!WARNING]
 > **The Observability Gap:** Redis quota gauges show “soft” usage; invoices use the **durable store**. If you only graph Redis, a node failover that resets counters looks like “customers under quota” while billing later surprises them—or vice versa. Alert on **reconcile lag** and **Redis vs store delta**, not only on `429`s.
@@ -381,30 +405,88 @@ No. Throttling changes latency/shape of traffic; it does not bind total monthly 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do rate limiting, throttling, load shedding, and quotas differ?**  
+> Rate limiting rejects requests above a short-term rate (`429`); throttling delays or queues excess requests so work still completes; load shedding drops low-priority traffic based on **server health** (e.g., CPU at 95%); and quotas enforce long-term (daily/monthly) plan budgets backed by durable counting.
+
+> [!interview]
+> **Why isn't a 5 RPS rate limit enough to protect a free tier?**  
+> Rate limits only bound instantaneous speed. At 5 RPS sustained, a free user can still send $5 \times 86{,}400 = 432{,}000$ requests in a single day. You need a daily or monthly quota (e.g., 1,000 req/day) to cap total consumption and cost.
+
+> [!interview]
+> **How do you implement billing-grade monthly quotas without slowing down every API request?**  
+> Check and increment a fast counter in Redis on the gateway hot path (`(1) rate limit -> (2) quota -> (3) forward`), asynchronously stream every usage event to a durable log/database as the billing source of truth, and periodically reconcile Redis from the durable store. Reset periods on each tenant's billing anchor rather than the 1st of the month.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Throttling, Rate Limiting & Quotas Quiz](/practice/quizzes/api-design-throttling-vs-rate-limiting-vs-quotas/).
+
+<details>
+<summary><strong>1. A free user is limited to 5 RPS with no daily quota. How many requests can they send in 24 hours?</strong></summary>
+
+`5 × 86,400 = 432,000` requests/day while staying strictly within the 5 RPS rate limit.
+</details>
+
+<details>
+<summary><strong>2. At a 5 RPS cap, how fast does a free user exhaust a 1,000 req/day hard quota?</strong></summary>
+
+`1,000 / 5 = 200` seconds (3 minutes 20 seconds).
+</details>
+
+<details>
+<summary><strong>3. When should you return HTTP 402 Payment Required instead of 429 Too Many Requests?</strong></summary>
+
+When a tenant's long-term monthly/daily quota is exhausted—waiting a few seconds won't help, so `402` (or `429` with a clear error code) signals that they need to upgrade their plan or enable overage billing.
+</details>
+
+<details>
+<summary><strong>4. Why should monthly quotas reset on per-tenant billing anchors instead of the 1st of every calendar month?</strong></summary>
+
+A customer who subscribes on the 14th expects a full cycle from the 14th to the 14th, and per-tenant anchors avoid a massive thundering herd of simultaneous quota resets on the 1st.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a free-tier traffic spike from degrading paid-tier p99 latency?</strong></summary>
+
+Isolate tiers into separate queues and worker pools (e.g., 40 paid workers vs 10 free workers) and configure load shedding to drop background and free-tier work first.
+</details>
+
+<details>
+<summary><strong>6. What happens if you store monthly quotas only in Redis and the Redis node fails over?</strong></summary>
+
+Counters can reset to zero, giving free users unthrottled usage and causing six-figure unbilled overage on paid plans. Always stream usage to a durable store and reconcile Redis from it.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-         THROTTLING vs RATE LIMITING vs QUOTAS (SD-C-014)  —  MASTER CHEAT SHEET
-====================================================================================================
-RATE       short-term → 429 now
-THROTTLE   queue/delay → completes later
-SHED       server health → drop low priority
-QUOTA      day/month plan → durable count → 402/429 or overage
-
-STACK      rate check → quota check → forward
-DATA       Redis fast | stream+store billing SoT | reconcile | billing anchor
-
-MATH       5 RPS × 86400 = 432k/day without quota
-ANTI       X Redis-only quotas  X shared queue all tiers  X silent paid cutoff
-====================================================================================================
-```
+> [!cheatsheet] Throttling vs Rate Limiting vs Quotas — Master Cheat Sheet
+> ### 1. The Four Mechanisms
+> - **Rate Limiting:** Short-term speed cap $\implies$ reject excess with `429`.
+> - **Throttling:** Queue or delay excess $\implies$ work still completes.
+> - **Load Shedding:** Server overloaded $\implies$ drop background/free first.
+> - **Quota:** Long-term day/month budget $\implies$ `402`/`429` (hard) or overage billing (soft).
+>
+> ### 2. Gateway Stack & Data Flow
+> - **Hot Path:** `(1) rate check -> (2) quota check -> (3) forward`.
+> - **Accounting:** Redis for fast checks + durable event stream as billing SoT + periodic reconcile.
+> - **Math:** $5\text{ RPS} \times 86{,}400 = 432{,}000\text{ req/day}$ without a quota.
+>
+> ### 3. Tier Design Checklist
+> - [ ] Pair per-second rate limits with daily/monthly quotas on free tiers
+> - [ ] Isolate paid and free worker pools; shed free/background traffic first
+> - [ ] Emit 80% and 100% quota warnings and reset on per-tenant billing anchors
 
 ---
 
 ## Free PDF notes
 
-[SD-C-014.pdf](https://backendroadmap.com/notes/system-design/SD-C-014.pdf)
+[SD-C-014.pdf](/notes/system-design/SD-C-014.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Async APIs for Long Jobs",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/21-async-apis-for-long-jobs/README.md",
+  "description": "Designing 202 Accepted long-running operation APIs, idempotent job submission, cheap status polling with Retry-After, webhooks vs polling, checkpoints, and heartbeat sweepers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What HTTP status code and header should an API return when accepting a 10-minute document ingestion job?",
+      "options": [
+        { "id": "a", "text": "202 Accepted with a Location header pointing to /jobs/{job_id}" },
+        { "id": "b", "text": "200 OK after holding the HTTP connection open for 10 minutes" },
+        { "id": "c", "text": "504 Gateway Timeout until the worker finishes" },
+        { "id": "d", "text": "302 Found redirecting to the final document before it exists" }
+      ],
+      "answer": ["a"],
+      "explanation": "202 Accepted honestly indicates the request was accepted for asynchronous processing, and Location points the client to the job status resource."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does holding a single HTTP request open for 10 minutes fail in production?",
+      "options": [
+        { "id": "a", "text": "Load balancers/proxies time out idle requests (~60 s), mobile connections drop, and retries restart the job" },
+        { "id": "b", "text": "HTTP/1.1 forbids responses larger than 1 KB" },
+        { "id": "c", "text": "PostgreSQL closes all tables after 30 seconds" },
+        { "id": "d", "text": "JSON cannot encode progress percentages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proxies enforce idle timeouts around 60 s and mobile networks drop frequently, turning long synchronous requests into wasted work and duplicate retries."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With 50,000 in-flight jobs polled every 5 seconds, what is the status endpoint read QPS?",
+      "options": [
+        { "id": "a", "text": "10,000 QPS" },
+        { "id": "b", "text": "50,000 QPS" },
+        { "id": "c", "text": "2,000 QPS" },
+        { "id": "d", "text": "250,000 QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "lambda_status = J / I = 50,000 / 5 = 10,000 QPS."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent flaky mobile upload retries from launching duplicate 10-minute jobs?",
+      "options": [
+        { "id": "a", "text": "Require an Idempotency-Key header on submit and return the existing job_id on retry" },
+        { "id": "b", "text": "Disable HTTP retries on all mobile clients" },
+        { "id": "c", "text": "Increase the load balancer idle timeout to 30 minutes" },
+        { "id": "d", "text": "Return 500 Internal Server Error on the first upload" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mapping Idempotency-Key to job_id ensures retried submits return the same job instead of enqueuing duplicate expensive work."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "The GET /jobs/{id} status endpoint should query the heavy processing pipeline directly so progress is always computed fresh.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "High-frequency status polling can easily exceed worker throughput; status must be a cheap read from a cache or small indexed job row."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which HTTP header should GET /jobs/{id} return while a job is still running to pace client polling?",
+      "options": [
+        { "id": "a", "text": "Retry-After (e.g., 5 seconds)" },
+        { "id": "b", "text": "WWW-Authenticate" },
+        { "id": "c", "text": "Content-Encoding: gzip" },
+        { "id": "d", "text": "Strict-Transport-Security" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retry-After guides clients on how long to wait before polling again, preventing 1-second poll storms."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For a 10-minute job polled every 5 seconds, roughly how many status requests does polling make compared to a completion webhook?",
+      "options": [
+        { "id": "a", "text": "About 120 status polls vs. 1 completion webhook" },
+        { "id": "b", "text": "About 10 status polls vs. 120 webhooks" },
+        { "id": "c", "text": "Exactly 1 status poll vs. 1 webhook" },
+        { "id": "d", "text": "About 600 status polls vs. 60 webhooks" }
+      ],
+      "answer": ["a"],
+      "explanation": "(10 × 60) / 5 = 120 status calls, compared to 1 webhook delivery on completion."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Even when your API supports completion webhooks, why should you still provide a GET /jobs/{id} polling endpoint?",
+      "options": [
+        { "id": "a", "text": "Webhooks can be lost due to client downtime or firewalls, and clients need polling to recover state after restarts" },
+        { "id": "b", "text": "Webhooks cannot carry JSON payloads" },
+        { "id": "c", "text": "HTTP 202 forbids webhook delivery" },
+        { "id": "d", "text": "Polling is required by TLS 1.3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Polling is the universal, reliable fallback when callbacks are missed or the client has no publicly reachable HTTPS endpoint."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A worker crashes 8 minutes into a 10-minute PDF ingestion job. What pattern prevents restarting from page 1?",
+      "options": [
+        { "id": "a", "text": "Saving stage checkpoints so the next worker resumes from the last completed stage" },
+        { "id": "b", "text": "Returning 200 OK on submit" },
+        { "id": "c", "text": "Setting Retry-After to 1 ms" },
+        { "id": "d", "text": "Deleting the job row when the worker starts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checkpointing intermediate stages (e.g., after parsing/chunking) lets a replacement worker resume only the remaining stages."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A job has shown status 'running' for 3 hours even though normal jobs take 10 minutes. What mechanism is missing?",
+      "options": [
+        { "id": "a", "text": "A per-job timeout and worker heartbeat sweeper that marks stale jobs failed or re-queues them" },
+        { "id": "b", "text": "A larger JSON response body" },
+        { "id": "c", "text": "An extra Location header on GET /jobs/{id}" },
+        { "id": "d", "text": "A 201 Created status on submit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without worker heartbeats and a timeout sweeper, a silently dead worker leaves the job stuck in 'running' forever."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which set represents the standard lifecycle states of an async job resource?",
+      "options": [
+        { "id": "a", "text": "queued, running, succeeded, failed, cancelled" },
+        { "id": "b", "text": "open, half-open, closed" },
+        { "id": "c", "text": "syn, syn-ack, ack" },
+        { "id": "d", "text": "draft, published, archived" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jobs transition from queued to running and end in one of the terminal states: succeeded, failed, or cancelled."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Once a job reaches a terminal state such as succeeded, failed, or cancelled, it should never transition back to running.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Terminal states are final; re-running work should create a new job (or be a new operation) rather than mutating a finished job's terminal state."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you safely implement job cancellation for a multi-stage background pipeline?",
+      "options": [
+        { "id": "a", "text": "Expose POST /jobs/{id}:cancel (or DELETE) to set a cancel flag that workers check between stages" },
+        { "id": "b", "text": "Send SIGKILL to the API gateway process" },
+        { "id": "c", "text": "Return 404 from GET /jobs/{id} while the worker keeps running" },
+        { "id": "d", "text": "Truncate the entire jobs table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting a cancellation flag checked between worker stages lets workers stop cleanly and record the cancelled terminal state without half-written results."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a typical retention period for completed job status records?",
+      "options": [
+        { "id": "a", "text": "7 to 30 days before expiring" },
+        { "id": "b", "text": "500 milliseconds" },
+        { "id": "c", "text": "Forever with no TTL or cleanup" },
+        { "id": "d", "text": "Deleted before the client's first poll" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping job records for 7–30 days gives clients plenty of time to retrieve results while bounding storage growth."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is 202 Accepted generally preferred over 201 Created when submitting a long-running document job?",
+      "options": [
+        { "id": "a", "text": "201 implies the primary requested resource is already created, whereas 202 honestly states processing is still pending" },
+        { "id": "b", "text": "201 forbids returning JSON" },
+        { "id": "c", "text": "202 bypasses API authentication" },
+        { "id": "d", "text": "201 cannot include a Location header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Google AIP-151 and RFC 9110 favor 202 Accepted when the primary work product (e.g., indexed document or transcoded video) is not yet ready."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the target latency for the HTTP submit endpoint (POST /documents) in an async job architecture?",
+      "options": [
+        { "id": "a", "text": "Milliseconds (e.g., < 100–200 ms), regardless of how long the background job takes" },
+        { "id": "b", "text": "Slightly longer than the worker's p99 job duration" },
+        { "id": "c", "text": "Exactly 60 seconds to match the load balancer timeout" },
+        { "id": "d", "text": "10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Submit only validates, persists input/job metadata, and enqueues—keeping submit p99 in milliseconds."
+    }
+  ]
+}

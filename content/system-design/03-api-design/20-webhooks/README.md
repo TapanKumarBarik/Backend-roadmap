@@ -1,15 +1,34 @@
 # Lesson 20: Webhooks — Reliable Delivery, HMAC Signing, Retries & Duplicates
 
-> **Prerequisites:** [Lesson 18: Retries, Exponential Backoff & Jitter](../18-retries-exponential-backoff-jitter/README.md), [Lesson 09: Idempotency Keys](../09-idempotency-keys/README.md), and [API Design Overview](../README.md) (Lesson 20 of 23).  
-> **Estimated Reading Time:** 32–35 minutes  
-> **Target Audience:** Backend engineers building provider-side webhook delivery or receiver endpoints that must verify signatures, dedupe events, and survive at-least-once delivery.  
-> **Free PDF Notes:** [Download SD-C-020.pdf](https://backendroadmap.com/notes/system-design/SD-C-020.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 20 of 23** · Prerequisites: [Lesson 18: Retries, Exponential Backoff & Jitter](../18-retries-exponential-backoff-jitter/README.md), [Lesson 09: Idempotency Keys](../09-idempotency-keys/README.md), and [API Design Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** a webhook is the provider calling your URL when an event happens; the sender queues events from an outbox, signs them with HMAC and retries for days, and the receiver verifies, records the event ID, answers `200` fast and processes idempotently without trusting order.
+> [!sixty]
+> 1. **Emit from a transactional outbox, never inline.** Write the webhook event row in the same database transaction as the business mutation so slow customer endpoints never block checkout or lose events on crashes.
+> 2. **Sign `timestamp + "." + raw_body` with HMAC-SHA256.** Verify on exact raw bytes using constant-time comparison (`hmac.compare_digest` / `timingSafeEqual`) and reject timestamps older than ~5 minutes to block replays.
+> 3. **Verify, dedupe, return `200`, then process asynchronously.** Ack in 1–2 s before the sender's ~10 s timeout fires, or retries will multiply duplicates across your fleet.
+> 4. **Design for at-least-once and out-of-order delivery.** Dedupe on a unique `event_id` (still returning `200` on duplicates) and compare object versions or fetch the latest provider state instead of trusting arrival order.
+> 5. **Block SSRF on webhook URL registration and delivery.** Require HTTPS, verify ownership with a challenge, and deny RFC1918 private ranges and cloud metadata IPs (`169.254.169.254`).
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-020.pdf](/notes/system-design/SD-C-020.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
 > **The Golden Rule of Webhooks:** Deliver **asynchronously from an outbox**, sign the **raw body + timestamp**, and on the receive path do only **verify → dedupe → 200**; slow work belongs in a worker. Delivery is **at-least-once**—design for duplicates and out-of-order events, not perfect pipes.
+
+## Roadmap
+
+Webhooks invert the normal API flow—your server becomes an HTTP client calling untrusted external URLs, or a public endpoint receiving untrusted POSTs.
+
+After this lecture you will be able to:
+- Architect a reliable sender pipeline using a transactional outbox, queue, delivery workers, and multi-day backoff retries.
+- Implement replay-resistant HMAC-SHA256 signing and constant-time raw-body verification.
+- Build an idempotent receiver (`verify → dedupe → 200 → worker`) that survives timeouts, duplicates, and out-of-order events.
+- Prevent Server-Side Request Forgery (SSRF) when customers register arbitrary callback URLs.
+- Size retry fan-out load and monitor per-endpoint delivery health without blind spots.
+
+> [!key]
+> A reliable webhook system pairs a transactional outbox and async HMAC-signed delivery workers on the sender with a fast `verify → dedupe → 200` receiver that processes idempotently in the background.
 
 ---
 
@@ -37,6 +56,12 @@ A customer pays on your site. Your payment provider must tell your backend right
 ### Everyday Picture: Certified Mail with a Receipt Book
 
 The post office (sender) does not wait at your porch during checkout. It logs the letter in the outbox, sends a courier later, gets a signature (`2xx`), and retries for days if nobody answers. You (receiver) check the wax seal (HMAC), stamp the tracking number once (dedupe), wave “got it” quickly, and open the package later (async process).
+
+> [!model]
+> Think of the **transactional outbox** as a certified-mail dropbox bolted to your database commit: if the payment row commits, the webhook letter is guaranteed to be in the box, and couriers (workers) handle slow or flaky mailboxes offline.
+
+> [!pitfall]
+> **Parsing JSON before verifying HMAC or doing heavy work before returning `200`.** Re-serializing parsed JSON alters key order and whitespace, breaking signatures, while slow inline processing triggers the sender's ~10 s timeout and causes retry storms.
 
 ### Sender: Outbox → Queue → Workers
 
@@ -336,6 +361,64 @@ python -c "import ipaddress; print(ipaddress.ip_address('169.254.169.254').is_li
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should webhook events be written to a transactional outbox instead of calling the customer's URL inline?**  
+> Calling an external URL inside the checkout or payment transaction couples your API latency and availability to a slow or down customer server, and a crash after DB commit loses the event. Writing to an outbox table in the same DB transaction guarantees atomicity while async workers handle retries offline.
+
+> [!interview]
+> **Why must you verify the HMAC signature against the raw request body and include a timestamp?**  
+> Parsing and re-serializing JSON can change key ordering or whitespace, causing valid signatures to fail. Signing `timestamp + "." + raw_body` and rejecting timestamps older than ~5 minutes proves authenticity, integrity, and prevents replay attacks.
+
+> [!interview]
+> **Your webhook receiver receives `payment.refunded` before `payment.succeeded`. How do you stay correct?**  
+> Never assume webhooks arrive in causal order. Compare object versions or event timestamps, ignore stale transitions, or fetch the authoritative latest state from the provider's API before applying side effects.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Webhooks Quiz](/practice/quizzes/api-design-webhooks/).
+
+<details>
+<summary><strong>1. Why should a webhook receiver still return `200 OK` when it sees a duplicate `event_id`?</strong></summary>
+
+Returning a non-`2xx` status tells the sender the delivery failed, causing it to keep retrying. Returning `200 OK` after dedupe stops the retry storm while preserving exactly-once side effects.
+</details>
+
+<details>
+<summary><strong>2. What happens if your receiver takes 15 seconds to process an event before returning `200` when the sender's timeout is 10 seconds?</strong></summary>
+
+The sender times out at 10 s, marks the attempt failed, and retries—multiplying duplicate deliveries. Always ack (`verify → dedupe → 200`) in 1–2 seconds and process in a background worker.
+</details>
+
+<details>
+<summary><strong>3. Why use `hmac.compare_digest` (or `timingSafeEqual`) instead of `==` when checking signatures?</strong></summary>
+
+Standard `==` short-circuits on the first mismatched byte, leaking timing side-channel information that attackers can use to forge signatures byte by byte.
+</details>
+
+<details>
+<summary><strong>4. What security vulnerability must a webhook provider guard against when customers register callback URLs?</strong></summary>
+
+Server-Side Request Forgery (SSRF): block private RFC1918 ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), loopback, and cloud metadata IPs (`169.254.169.254`) at registration and on delivery (to prevent DNS rebinding).
+</details>
+
+<details>
+<summary><strong>5. How long do production webhook senders like Stripe typically retry failed deliveries?</strong></summary>
+
+Up to ~3 days with exponential backoff and jitter (e.g., 1 min, 5 min, 30 min, then hourly), while alerting or auto-disabling endpoints with persistent `401` / `404` failures.
+</details>
+
+<details>
+<summary><strong>6. What five fields belong in a standard webhook payload envelope?</strong></summary>
+
+A stable `id` (for dedupe), `type` (for routing), `created` timestamp, `api_version`, and `data`.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -438,28 +521,31 @@ A non-2xx makes the sender keep retrying forever. Acknowledging duplicates stops
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                              WEBHOOKS  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Outbox+workers+HMAC; receiver verify→dedupe→200 fast; at-least-once ⇒ idempotent + no order
-
-SENDER        txn outbox → queue → workers | sign t+"."+raw | retry days | logs+replay | SSRF-safe register
-RECEIVER      raw HMAC + skew check | UNIQUE event_id | 200 in 1–2s | async worker | fetch latest state
-
-MATH          if process > sender timeout → retry storm   duplicate factor grows with outage/backoff
-ORDERING      refund before succeed is normal   use version/timestamp or GET latest resource
-
-ANTI-PATTERNS X sync call in API   X re-serialize before HMAC   X == compare   X no timestamp
-              X slow before 200   X no dedupe   X trust order   X allow 169.254.169.254
-====================================================================================================
-```
+> [!cheatsheet] Webhooks — Master Cheat Sheet
+> ### 1. Core Principle
+> Emit events atomically via a transactional outbox and deliver asynchronously with HMAC signatures and multi-day retries; on the receiver, do **verify → dedupe → 200** fast and process idempotently without trusting order.
+>
+> ### 2. Sender vs. Receiver Responsibilities
+> - **Sender:** DB transaction writes business row + outbox row → queue → workers sign `t + "." + raw_body` → retry with backoff + jitter (up to ~3 days) → delivery logs + replay API.
+> - **Receiver:** Read raw bytes → check timestamp skew (~5 min) + constant-time HMAC → `INSERT ... ON CONFLICT DO NOTHING` on `event_id` → return `200` in 1–2 s → enqueue async worker.
+>
+> ### 3. Reliability, Ordering & Security
+> - **Ordering:** Out-of-order delivery is normal (`refunded` before `succeeded`); use object version or fetch latest state from provider API.
+> - **Retry storm math:** If receiver time $T_p > T_s$ (sender timeout ~10 s), duplicates scale with outage duration / mean backoff.
+> - **SSRF defense:** Require HTTPS, challenge-verify URL on register, block RFC1918 + `169.254.169.254` on both registration and delivery.
+>
+> ### 4. Production Checklist
+> - [ ] Outbox row written in the same DB transaction as the business mutation
+> - [ ] HMAC-SHA256 computed over `timestamp + "." + raw_body` and compared in constant time
+> - [ ] Receiver acks `200` within 1–2 s (including for duplicate `event_id`s)
+> - [ ] Out-of-order events handled via version checks or authoritative state fetch
+> - [ ] Private/metadata IPs blocked on registration and delivery (SSRF protection)
 
 ---
 
 ## Free PDF notes
 
-[SD-C-020.pdf](https://backendroadmap.com/notes/system-design/SD-C-020.pdf)
+[SD-C-020.pdf](/notes/system-design/SD-C-020.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
 
 ---
 

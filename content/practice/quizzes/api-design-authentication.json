@@ -1,0 +1,213 @@
+{
+  "title": "API authentication: API keys, JWT, HMAC, and mTLS",
+  "topic": "api-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/15-api-authentication/README.md",
+  "description": "Choosing between API keys, session cookies, JWTs, opaque tokens, HMAC signatures, and mTLS, plus replay windows, constant-time comparison, and key rotation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which authentication method allows downstream microservices to verify tokens locally without calling an auth server on every request?",
+      "options": [
+        { "id": "a", "text": "Opaque reference tokens without caching" },
+        { "id": "b", "text": "Signed JWTs verified against a cached JWKS public key set" },
+        { "id": "c", "text": "Random session IDs stored only in PostgreSQL" },
+        { "id": "d", "text": "Query-string API keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "JWTs are self-contained and signed, so services can verify them locally using cached JWKS keys, keeping auth server QPS near zero."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary operational trade-off of stateless JWTs compared to opaque tokens?",
+      "options": [
+        { "id": "a", "text": "JWTs cannot carry a user ID" },
+        { "id": "b", "text": "JWTs are hard to revoke before they expire without reintroducing shared state (like a denylist)" },
+        { "id": "c", "text": "JWTs require a database lookup on every request" },
+        { "id": "d", "text": "JWTs cannot be used over HTTPS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because JWTs are verified locally, they remain valid until exp unless you add a shared denylist or token-version lookup."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Compared to a 15-minute access JWT, how much longer is a leaked 7-day JWT exposed to abuse?",
+      "options": [
+        { "id": "a", "text": "7× longer" },
+        { "id": "b", "text": "24× longer" },
+        { "id": "c", "text": "168× longer" },
+        { "id": "d", "text": "672× longer" }
+      ],
+      "answer": ["d"],
+      "explanation": "(7 × 24 × 60) / 15 = 672× longer exposure window."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Embedding a static API key in a mobile app binary is safe as long as the app communicates over HTTPS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Anyone can decompile or inspect a mobile binary or JS bundle to extract embedded API keys. Mobile apps should use OAuth 2.0 Authorization Code + PKCE."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must a webhook receiver compute HMAC-SHA256 over the raw request body bytes rather than re-serializing parsed JSON?",
+      "options": [
+        { "id": "a", "text": "JSON parsers cannot read UTF-8 strings" },
+        { "id": "b", "text": "Parsing and re-serializing can alter whitespace, key order, or escaping, causing valid signatures to fail" },
+        { "id": "c", "text": "HMAC only accepts binary protobufs" },
+        { "id": "d", "text": "Re-serializing JSON strips HTTP headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "HMAC signs the exact byte sequence sent over the wire; even a single space or reordered key changes the digest."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the purpose of checking |t_now - t_header| <= 300 s when verifying an HMAC-signed webhook?",
+      "options": [
+        { "id": "a", "text": "To compress the payload" },
+        { "id": "b", "text": "To block replay attacks using old captured requests" },
+        { "id": "c", "text": "To synchronize TLS session tickets" },
+        { "id": "d", "text": "To rotate the signing secret every 5 minutes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Signing the timestamp alongside the body and rejecting timestamps older than ~5 minutes prevents attackers from replaying captured valid requests indefinitely."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should signature verification use constant-time comparison (such as hmac.compare_digest or timingSafeEqual) instead of ==?",
+      "options": [
+        { "id": "a", "text": "Standard == is faster" },
+        { "id": "b", "text": "Standard == short-circuits on the first mismatched byte, leaking prefix length via timing side channels" },
+        { "id": "c", "text": "Standard == cannot compare hex strings" },
+        { "id": "d", "text": "Constant-time comparison automatically hashes the input" }
+      ],
+      "answer": ["b"],
+      "explanation": "Early-exit string comparison takes slightly longer when more leading bytes match, allowing attackers to guess signatures byte by byte."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which set of flags is standard for securing browser session cookies?",
+      "options": [
+        { "id": "a", "text": "HttpOnly, Secure, SameSite" },
+        { "id": "b", "text": "Public, Cache-Control, ETag" },
+        { "id": "c", "text": "CORS, X-Frame-Options, Accept" },
+        { "id": "d", "text": "Stateless, Bearer, Max-Forwards" }
+      ],
+      "answer": ["a"],
+      "explanation": "HttpOnly blocks JavaScript access (XSS mitigation), Secure restricts to HTTPS, and SameSite helps mitigate CSRF."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Mutual TLS (mTLS) in a service mesh proves which service is calling, so downstream services do not need authorization checks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "mTLS provides connection-level service authentication (e.g., spiffe://...), not authorization. Services still need policies and user context to enforce what actions are allowed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should API keys never be passed in URL query parameters?",
+      "options": [
+        { "id": "a", "text": "Query parameters are limited to 8 characters" },
+        { "id": "b", "text": "URLs leak into access logs, browser history, Referer headers, and crash dumps" },
+        { "id": "c", "text": "HTTPS does not encrypt query parameters" },
+        { "id": "d", "text": "HTTP GET requests cannot have query parameters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Full URLs are routinely logged in plaintext across proxies, CDNs, browser histories, and Referer headers; always use Authorization or X-API-Key headers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should API keys be stored and rotated on the server for zero-downtime key management?",
+      "options": [
+        { "id": "a", "text": "Store plaintext in a config file and overwrite immediately on rotation" },
+        { "id": "b", "text": "Hash keys at rest, show once on creation, and support two active keys during rotation" },
+        { "id": "c", "text": "Email the key to the user on every login" },
+        { "id": "d", "text": "Store keys in JWTs without expiration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Hashing keys at rest protects against DB leaks, and dual-key rotation lets clients migrate to the new key before the old one is revoked."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If N = 5 microservices each call an uncached opaque-token introspection endpoint on every request at λ = 10,000 RPS, what is the resulting auth service QPS?",
+      "options": [
+        { "id": "a", "text": "2,000 QPS" },
+        { "id": "b", "text": "10,000 QPS" },
+        { "id": "c", "text": "50,000 QPS" },
+        { "id": "d", "text": "Near 0 QPS" }
+      ],
+      "answer": ["c"],
+      "explanation": "Uncached introspection multiplies fleet RPS by the number of hops (λ × N = 10,000 × 5 = 50,000 QPS)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the observability gap when authentication failures all return generic HTTP 401 responses?",
+      "options": [
+        { "id": "a", "text": "External 401 counts hide internal causes like sig_mismatch, ts_skew, or unknown_kid" },
+        { "id": "b", "text": "HTTP 401 cannot be returned by API gateways" },
+        { "id": "c", "text": "401 responses are always cached by CDNs" },
+        { "id": "d", "text": "JWTs cannot return 401" }
+      ],
+      "answer": ["a"],
+      "explanation": "You should keep the external 401 response generic to avoid leaking oracle info to attackers, while emitting structured internal metrics (auth_fail_reason) for debugging."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which OAuth 2.0 flow is designed specifically for server-to-server machine authentication without a human user?",
+      "options": [
+        { "id": "a", "text": "Implicit flow" },
+        { "id": "b", "text": "Client credentials flow" },
+        { "id": "c", "text": "Device code flow" },
+        { "id": "d", "text": "HTML form login" }
+      ],
+      "answer": ["b"],
+      "explanation": "OAuth 2.0 Client Credentials issues short-lived access tokens to backend services authenticating with their client ID and secret/assertion."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "After verifying a webhook's HMAC signature and timestamp, what additional check prevents duplicate side effects if the sender retries?",
+      "options": [
+        { "id": "a", "text": "Idempotent deduplication by event ID" },
+        { "id": "b", "text": "Disabling TLS" },
+        { "id": "c", "text": "Deleting the signing secret" },
+        { "id": "d", "text": "Returning 500 Internal Server Error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Webhook providers retry on network timeouts; tracking processed event IDs ensures each event is applied at most once."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In mTLS, when is the calling service's identity established?",
+      "options": [
+        { "id": "a", "text": "After parsing the JSON request body" },
+        { "id": "b", "text": "During the TLS handshake, before any HTTP bytes are exchanged" },
+        { "id": "c", "text": "Only after the response is sent" },
+        { "id": "d", "text": "Via an HTTP query parameter" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both client and server exchange and verify X.509 certificates during the TLS handshake before application-layer HTTP traffic flows."
+    }
+  ]
+}

@@ -1,15 +1,33 @@
 # Lesson 11: API Error Handling — 4xx vs 5xx, Problem Details & Retryable Errors
 
-> **Prerequisites:** [Lesson 10: API Request Validation](../10-api-request-validation/README.md), [Lesson 09: Idempotency Keys](../09-idempotency-keys/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend and SDK engineers designing client-actionable errors, retry policy, and secure failure responses.  
-> **Free PDF Notes:** [Download SD-C-011.pdf](https://backendroadmap.com/notes/system-design/SD-C-011.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 11 of 23** · Prerequisites: [Lesson 10: API Request Validation](../10-api-request-validation/README.md), [Lesson 09: Idempotency Keys](../09-idempotency-keys/README.md).
 
-> [!NOTE]
-> **In one line:** Pick the right status class (`4xx` = client's fault, `5xx` = server's fault), return one consistent Problem Details body with a stable machine-readable `code` and a `traceId`, retry only transient errors, and never leak internals.
+> [!sixty]
+> 1. **Use real HTTP status classes (`4xx` vs `5xx`)—never `200 OK` with `"error": true`.** Gateways, CDNs, and SLO alerts switch on HTTP status codes; hiding failures inside `200` makes outages invisible to monitoring.
+> 2. **Return one uniform Problem Details (`application/problem+json`, RFC 9457) envelope everywhere.** Include `type`, `title`, `status`, `detail`, `instance`, plus a stable machine-readable `code`, `traceId`, and optional `errors[]`.
+> 3. **Clients switch on `code`, never on human `detail` text.** Keeping `code` as a stable enum lets you reword or translate `detail` messages without breaking SDKs or mobile apps.
+> 4. **Retry only transient errors (`502`, `503`, `504`, `429` after `Retry-After`) with exponential backoff + jitter.** Never retry `400`, `403`, `404`, `409`, or `422`, and never blindly retry `POST` without an `Idempotency-Key`.
+> 5. **Sanitize public error bodies and correlate with `traceId`.** Log stack traces, SQL, and internal hostnames server-side under `traceId`, and return `404` instead of `403` when hiding whether a resource ID exists.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-011.pdf](/notes/system-design/SD-C-011.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
 > **The Golden Rule of API Errors:** Clients switch on a **stable `code`**, never on human `detail` text. Monitoring switches on the **HTTP status**. A `200` with `"error": true` is invisible to both—and is an outage you will not page on.
+
+## Roadmap
+
+Error responses are part of your public API contract—getting status codes, envelopes, or retry semantics wrong turns minor blips into cascading outages or silent failures.
+
+After this lecture you will be able to:
+- Choose accurate `4xx` and `5xx` HTTP status codes and avoid the `200 + error` anti-pattern.
+- Design a single RFC 9457 (`application/problem+json`) error envelope with stable `code` enums, `traceId`, and per-field `errors[]`.
+- Classify errors into retryable (`502`/`503`/`504`/`429`) vs. non-retryable (`400`/`403`/`404`/`409`/`422`) and size retry budgets with full jitter.
+- Prevent information leaks (stack traces, SQL errors, resource existence via `404` vs `403`) while preserving fast debugging via `traceId`.
+
+> [!key]
+> Reliable API error handling pairs accurate `4xx`/`5xx` status codes with a consistent RFC 9457 Problem Details body (`code` + `traceId`), strict non-retryability for `4xx` client faults, and bounded jittered retries for transient `5xx`/`429` failures.
 
 ---
 
@@ -29,6 +47,12 @@ Anti-patterns: `200` hiding failure, `500` with stack traces, plain-text “Some
 ---
 
 ## 2. Component Breakdown, Anatomy & Observability Gap
+
+> [!model]
+> Think of **Problem Details** as a medical triage tag: the HTTP status (`4xx` vs `5xx`) tells the ambulance (proxies/monitoring) which lane to route to, `code` tells the SDK what treatment to apply, and `traceId` links the patient's wristband to the full hospital chart (server logs).
+
+> [!pitfall]
+> **Retrying `4xx` errors or retrying `5xx` without jitter.** Retrying a `422` or `409` wastes capacity on a request that will never succeed as-is, while immediate synchronized retries on `503` multiply peak traffic by `1 + r` (4× with 3 retries) and crush recovering backends.
 
 | Code | Meaning | Typical cause |
 | :--- | :--- | :--- |
@@ -353,6 +377,64 @@ curl -sS -D - -o /dev/null http://localhost:8000/v1/burst | tr -d '\r' | grep -i
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is returning `200 OK` with `{"error": true, "message": "Invalid token"}` an anti-pattern?**  
+> HTTP caches, load balancers, API gateways, and availability SLO monitors inspect the HTTP status code. A `200` status makes failures look like healthy `2xx` traffic in dashboards, can cause CDNs/proxies to cache error responses, and forces every client to parse custom body flags.
+
+> [!interview]
+> **What is RFC 9457 Problem Details (`application/problem+json`), and why add `code` and `traceId`?**  
+> RFC 9457 standardizes error payloads with `type`, `title`, `status`, `detail`, and `instance` so every endpoint shares one error parser. Adding a stable machine-readable `code` enum lets clients branch reliably without parsing English `detail` text, and `traceId` lets support join user bug reports to server-side logs and traces.
+
+> [!interview]
+> **When should an API return `404 Not Found` instead of `403 Forbidden` for an unauthorized resource ID?**  
+> When disclosing that a resource ID exists would leak private information to an unauthorized caller (e.g., `GET /invoices/9999` belonging to another tenant). Returning `404` hides existence while still blocking access.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Error Handling Quiz](/practice/quizzes/api-design-error-handling/).
+
+<details>
+<summary><strong>1. Which HTTP status codes are safe to retry with exponential backoff + jitter?</strong></summary>
+
+Transient server/network failures (`502`, `503`, `504`, connection resets) and `429 Too Many Requests` (honoring `Retry-After`). Only retry `500` on `POST` if an `Idempotency-Key` is attached.
+</details>
+
+<details>
+<summary><strong>2. What happens during a 30% `503` incident if every SDK retries 3 times immediately with no backoff or jitter?</strong></summary>
+
+Effective request rate jumps up to `4×` (`1 + 3` attempts per call), turning a recoverable blip into a self-inflicted traffic storm.
+</details>
+
+<details>
+<summary><strong>3. Why should clients never parse the human-readable `detail` field to decide error handling?</strong></summary>
+
+`detail` text is meant for humans and may be reworded, localized, or formatted differently; clients should branch on the stable `code` enum instead.
+</details>
+
+<details>
+<summary><strong>4. What media type does RFC 9457 Problem Details use?</strong></summary>
+
+`application/problem+json`.
+</details>
+
+<details>
+<summary><strong>5. Why must stack traces, SQL queries, and internal hostnames never appear in `500` response bodies?</strong></summary>
+
+Exposing internals leaks schema, library versions, and infrastructure topology to attackers; log them server-side and return only a generic message plus `traceId`.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between `401 Unauthorized` and `403 Forbidden`?</strong></summary>
+
+`401` means the caller is unauthenticated (missing, invalid, or expired credentials); `403` means the caller is authenticated, but lacks permission for that action.
+</details>
+
+---
+
 ## 15. Complete 12 System Design Interview Q&As
 
 <details>
@@ -443,29 +525,31 @@ Return the same message for unknown email vs wrong password (“wrong email or p
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    API ERROR HANDLING (SD-C-011)  —  MASTER CHEAT SHEET
-====================================================================================================
-CLASS      4xx client fix now | 5xx maybe later | NEVER 200+error
-
-ENVELOPE   application/problem+json (RFC 9457)
-           type title status detail instance + code + traceId + errors[]
-
-RETRY      YES: 502 503 504 timeout reset (+ jitter, cap)
-           MAYBE: 429 after Retry-After | 500 if idempotent
-           NO: 400 403 404 409 422
-
-SECURITY   no stacks/SQL/hosts in body | 404 over 403 for hidden IDs
-ANTI       X parse detail text  X 500 for validation  X blind POST retry
-====================================================================================================
-```
+> [!cheatsheet] API Error Handling — Master Cheat Sheet
+> ### 1. Status Code Classes
+> - **`4xx` (Client Fault):** `400` bad JSON, `401` unauthenticated, `403` forbidden, `404` not found/hidden, `409` state conflict, `422` schema error, `429` rate limited (`Retry-After`).
+> - **`5xx` (Server Fault):** `500` bug, `502` bad upstream, `503` overload, `504` gateway timeout.
+> - **Never:** `200 OK` with `"error": true`.
+>
+> ### 2. Problem Details Envelope (`application/problem+json`)
+> - **RFC 9457 fields:** `type`, `title`, `status`, `detail`, `instance`
+> - **Extensions:** Stable `code` enum (clients switch on this), `traceId` (correlates to server logs), `errors[]` (per-field details).
+>
+> ### 3. Retry Policy & Backoff
+> - **Retry:** `502`, `503`, `504`, timeouts/resets (exponential backoff + full jitter $U(0, b \cdot 2^k)$, max ~3 attempts), `429` after `Retry-After`.
+> - **Do Not Retry:** `400`, `403`, `404`, `409`, `422` (or `POST` without `Idempotency-Key`).
+>
+> ### 4. Error Handling Checklist
+> - [ ] Return `application/problem+json` consistently across all endpoints
+> - [ ] Propagate `traceId` into both server logs and the error response body
+> - [ ] Strip stack traces, SQL, and internal hosts from public `5xx` responses
+> - [ ] Return `404` instead of `403` when hiding resource existence across tenants
 
 ---
 
 ## Free PDF notes
 
-[SD-C-011.pdf](https://backendroadmap.com/notes/system-design/SD-C-011.pdf)
+[SD-C-011.pdf](/notes/system-design/SD-C-011.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Rate Limiting Algorithms",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/12-rate-limiting-algorithms/README.md",
+  "description": "Token Bucket, Sliding Window Counter, Sliding Window Log, Fixed Window, and Leaky Bucket algorithms, boundary bursts, lazy refill math, and memory trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the main flaw of a Fixed Window rate limiter with a 100 req/min limit?",
+      "options": [
+        { "id": "a", "text": "A client can send 100 requests at 12:00:59 and 100 at 12:01:00, achieving 200 requests in 2 seconds (2x burst)" },
+        { "id": "b", "text": "It requires O(K * L) memory to store every request timestamp" },
+        { "id": "c", "text": "It cannot return 429 Too Many Requests" },
+        { "id": "d", "text": "It requires a background timer per API key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed window resets at wall-clock boundaries, allowing up to 2x the nominal rate across the boundary between two consecutive windows."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which rate-limiting algorithm is the standard choice for public APIs that need a steady rate plus controlled short bursts?",
+      "options": [
+        { "id": "a", "text": "Token Bucket (storing tokens and last_ts per key)" },
+        { "id": "b", "text": "Sliding Window Log at 1,000 req/min across 1M keys" },
+        { "id": "c", "text": "Fixed Window claimed as exact" },
+        { "id": "d", "text": "Unbounded FIFO queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "Token Bucket models rate + burst capacity cleanly with only two numbers per key and O(1) lazy refill math."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should Token Bucket refill be implemented in production?",
+      "options": [
+        { "id": "a", "text": "Lazily on each incoming request using elapsed time: tokens = min(C, tokens + dt * rate)" },
+        { "id": "b", "text": "With a dedicated background timer thread per API key" },
+        { "id": "c", "text": "By running a full Redis SCAN every 100 ms" },
+        { "id": "d", "text": "By resetting tokens to 0 at midnight UTC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lazy refill computes the accrued tokens on demand from (now - last_ts) * rate, avoiding millions of background timers for idle keys."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Using a Token Bucket with burst capacity C = 20 and refill rate = 100/min, what is the maximum requests a full bucket can serve in its first minute?",
+      "options": [
+        { "id": "a", "text": "120 requests (C + rate * T = 20 + 100)" },
+        { "id": "b", "text": "20 requests" },
+        { "id": "c", "text": "100 requests" },
+        { "id": "d", "text": "200 requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Starting from a full bucket of C=20 tokens, the client can spend those 20 immediately plus 100 refilled over the first minute (N_max = C + rate * T)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Sliding Window Counter (W = 60 s, limit = 100), if prev = 80, curr = 30, and t = 15 s into the current window, what is the estimated count?",
+      "options": [
+        { "id": "a", "text": "90 (allowed)" },
+        { "id": "b", "text": "110 (rejected)" },
+        { "id": "c", "text": "50 (allowed)" },
+        { "id": "d", "text": "30 (allowed)" }
+      ],
+      "answer": ["a"],
+      "explanation": "estimate = curr + prev * (1 - t/W) = 30 + 80 * (1 - 15/60) = 30 + 60 = 90, which is under 100."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Sliding Window Log is ideal for 1 million active API keys at 1,000 requests/minute because it only stores two integers per key.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sliding Window Log stores one timestamp per request (O(K * L) memory), which would require ~1 billion entries for 1M keys x 1,000 req/min. Sliding Window Counter uses 2 integers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which algorithm is best suited for smoothing bursty traffic into a constant output rate to protect a strict downstream SMS provider?",
+      "options": [
+        { "id": "a", "text": "Leaky Bucket (queue drained at a fixed rate)" },
+        { "id": "b", "text": "Fixed Window" },
+        { "id": "c", "text": "Unbounded Token Bucket" },
+        { "id": "d", "text": "Random drop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaky Bucket shapes/smooths bursts by draining a queue at a steady fixed egress rate."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do gateway 429 rejection counts alone miss Fixed Window boundary bursts?",
+      "options": [
+        { "id": "a", "text": "Boundary bursts (e.g., 100 at :59 + 100 at :00) are allowed by the limiter, so they produce zero 429s" },
+        { "id": "b", "text": "Gateways cannot log 429 status codes" },
+        { "id": "c", "text": "429s are reported as 200 OK" },
+        { "id": "d", "text": "Fixed Window never returns 429" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the 2x burst is permitted across the window reset, you only see it by tracking rolling 1 s / 10 s request histograms per key."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the per-key state memory complexity of Token Bucket and Sliding Window Counter?",
+      "options": [
+        { "id": "a", "text": "O(1) per key (O(K) total across K active keys)" },
+        { "id": "b", "text": "O(L) per key where L is the rate limit" },
+        { "id": "c", "text": "O(K^2)" },
+        { "id": "d", "text": "O(N log N) per request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both Token Bucket (tokens, last_ts) and Sliding Window Counter (prev, curr) store constant O(1) state per key."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A Token Bucket limiter should never allow any burst above the average per-second rate, even after the client has been idle.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Allowing controlled bursts up to bucket capacity C after idle periods is a core feature of Token Bucket; long-run average still equals the refill rate."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When you need a strict per-minute quota without 2x boundary bursts and without O(K * L) timestamp memory, which algorithm fits best?",
+      "options": [
+        { "id": "a", "text": "Sliding Window Counter" },
+        { "id": "b", "text": "Fixed Window" },
+        { "id": "c", "text": "Sliding Window Log" },
+        { "id": "d", "text": "No rate limiter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sliding Window Counter approximates a true sliding window within a few percent while using only 2 counters per key."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should public API documentation describe a Token Bucket rate limit?",
+      "options": [
+        { "id": "a", "text": "Explicitly state both the sustained refill rate and the maximum burst capacity (e.g., 100 req/min, burst 20)" },
+        { "id": "b", "text": "Claim the limit is an exact fixed window with zero bursts" },
+        { "id": "c", "text": "Omit rate limits from documentation completely" },
+        { "id": "d", "text": "Only document the Redis key TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Documenting rate + burst sets accurate expectations for client SDKs and avoids surprises."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens in a Token Bucket if a request arrives when tokens = 0.4 and cost = 1?",
+      "options": [
+        { "id": "a", "text": "The request is rejected with 429 Too Many Requests (and Retry-After indicating ~0.6 / rate seconds)" },
+        { "id": "b", "text": "Tokens go negative to -0.6 and the request is allowed" },
+        { "id": "c", "text": "The bucket capacity C doubles automatically" },
+        { "id": "d", "text": "The server returns 500 Internal Server Error" }
+      ],
+      "answer": ["a"],
+      "explanation": "When available tokens are below 1, the request is rejected with 429 and Retry-After can tell the client how long until 1 token accrues."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens to Token Bucket tokens when a client has been idle for a long time?",
+      "options": [
+        { "id": "a", "text": "Tokens accumulate up to the bucket capacity C and are capped there via min(C, ...)" },
+        { "id": "b", "text": "Tokens grow unboundedly to infinity" },
+        { "id": "c", "text": "The API key is permanently deleted" },
+        { "id": "d", "text": "Tokens become negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping at capacity C ensures an idle client cannot hoard unlimited tokens and unleash an arbitrarily huge burst later."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a Leaky Bucket, incoming bursts are absorbed into a bounded queue and drained at a fixed rate; if the queue is full, excess requests are dropped/rejected.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Leaky Bucket smooths bursty arrivals into a constant output rate and rejects overflow once the queue is full."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which algorithm gives 100% exact sliding-window enforcement at the cost of storing every request timestamp?",
+      "options": [
+        { "id": "a", "text": "Sliding Window Log" },
+        { "id": "b", "text": "Fixed Window" },
+        { "id": "c", "text": "Sliding Window Counter" },
+        { "id": "d", "text": "Token Bucket" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sliding Window Log records every request's timestamp in a sorted set/list and counts entries within [now - W, now], giving exact accuracy at O(K * L) memory."
+    }
+  ]
+}

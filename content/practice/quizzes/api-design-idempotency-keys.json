@@ -1,0 +1,211 @@
+{
+  "title": "Idempotency Keys",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/09-idempotency-keys/README.md",
+  "description": "Preventing double charges on retries using atomic idempotency key claims, request fingerprinting, 409/422 handling, and storage sizing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When should a client generate a new Idempotency-Key?",
+      "options": [
+        { "id": "a", "text": "Once per logical business operation (e.g., one checkout), and reuse that same key on every retry" },
+        { "id": "b", "text": "A fresh UUID on every HTTP retry attempt" },
+        { "id": "c", "text": "Once per user account for its entire lifetime" },
+        { "id": "d", "text": "Only after receiving a 500 Internal Server Error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generating a new key per HTTP retry defeats idempotency; the client must bind one key to the logical operation and reuse it across retries."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does a SELECT-then-INSERT check for an idempotency key fail under concurrent retries?",
+      "options": [
+        { "id": "a", "text": "Two concurrent retries can both SELECT 'not found' before either inserts, causing both to charge the card" },
+        { "id": "b", "text": "PostgreSQL does not support SELECT on UUID columns" },
+        { "id": "c", "text": "INSERT statements are always slower than SELECT statements" },
+        { "id": "d", "text": "HTTP clients cannot send headers concurrently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Check-then-act without an atomic database constraint or Redis NX lock has a race window where two requests both pass the check."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What atomic Redis command claims an idempotency key so only one concurrent worker can proceed?",
+      "options": [
+        { "id": "a", "text": "SET key val NX EX 86400" },
+        { "id": "b", "text": "GET key followed by SET key val" },
+        { "id": "c", "text": "LPUSH key val" },
+        { "id": "d", "text": "KEYS idempotency:*" }
+      ],
+      "answer": ["a"],
+      "explanation": "SET ... NX EX atomically sets the key only if it does not already exist and attaches a TTL in a single operation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A client sends Idempotency-Key: k1 with a $40 body, and later reuses k1 with a $90 body. What should the server return?",
+      "options": [
+        { "id": "a", "text": "422 Unprocessable Entity (fingerprint mismatch), without replaying the $40 response" },
+        { "id": "b", "text": "201 Created and silently replay the $40 receipt" },
+        { "id": "c", "text": "Charge an extra $50 difference" },
+        { "id": "d", "text": "200 OK with an empty body" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding a request fingerprint (hash of method + path + body) to the key detects client key-reuse bugs and returns 422 instead of silently returning the wrong result."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What status code should the server return when a duplicate request arrives with the same key and fingerprint while the first request is still in_progress?",
+      "options": [
+        { "id": "a", "text": "409 Conflict (telling the client to retry shortly)" },
+        { "id": "b", "text": "201 Created with a null payment ID" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "301 Moved Permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning 409 Conflict signals that the operation is currently in flight so the client can back off and retry to receive the completed replay."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Deduplicating payments by checking (card_number, amount) within the last 60 seconds is a reliable substitute for an Idempotency-Key.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Time-window heuristics block legitimate repeat purchases (e.g., two $40 orders in 30 seconds) and still allow double charges if a retry arrives at second 61."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which HTTP methods are naturally idempotent by RFC 9110 definition, unlike POST?",
+      "options": [
+        { "id": "a", "text": "GET, HEAD, PUT, DELETE, OPTIONS" },
+        { "id": "b", "text": "POST and CONNECT only" },
+        { "id": "c", "text": "PATCH and POST" },
+        { "id": "d", "text": "None; no HTTP method is idempotent" }
+      ],
+      "answer": ["a"],
+      "explanation": "GET, HEAD, OPTIONS (safe) and PUT, DELETE (idempotent) leave the same server state when repeated, whereas POST creates new resources or side effects on each execution."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should the idempotency table's primary key be (account_id, key) rather than (key) alone?",
+      "options": [
+        { "id": "a", "text": "To isolate tenants so one account's key can never collide with or probe another account's idempotency record" },
+        { "id": "b", "text": "PostgreSQL requires at least two columns in every primary key" },
+        { "id": "c", "text": "Single-column primary keys cannot be indexed" },
+        { "id": "d", "text": "To allow the same account to charge twice with the same key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scoping keys by (account_id, key) prevents cross-tenant key collisions and information leaks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At an average of 500 payments/second, 24-hour retention (86,400 s), and ~1 KB per key record, roughly how much storage is needed?",
+      "options": [
+        { "id": "a", "text": "~43 GB steady-state (budget ~2x for peak bursts)" },
+        { "id": "b", "text": "~43 MB" },
+        { "id": "c", "text": "~4.3 TB" },
+        { "id": "d", "text": "~500 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "500 * 86,400 * 1 KB = 43.2e6 KB ≈ 43 GB, and sizing for peak bursts before pruning catches up requires ~2x headroom."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If a payment attempt fails with a transient 503 Service Unavailable from an upstream gateway, you should cache that 503 under the Idempotency-Key and replay 503 forever.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Caching transient 5xx responses permanently bricks the client's idempotency key. Only terminal outcomes (2xx or deterministic 4xx) should be stored for replay."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should your API forward the Idempotency-Key (or a derived deterministic key) to downstream payment processors like Stripe?",
+      "options": [
+        { "id": "a", "text": "So that if your own worker crashes or times out after calling the processor, a retry or reconciliation does not create a second charge downstream" },
+        { "id": "b", "text": "Because TCP packets drop headers unless forwarded" },
+        { "id": "c", "text": "To bypass TLS certificate validation" },
+        { "id": "d", "text": "To reduce the JSON response size by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "End-to-end idempotency requires forwarding the key to downstream side-effecting services so crash-recovery retries remain safe."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which metric alerts you that a worker crashed after claiming an idempotency key as in_progress without completing it?",
+      "options": [
+        { "id": "a", "text": "stuck_in_progress_age p95 exceeding normal payment latency p99" },
+        { "id": "b", "text": "200 OK health check rate" },
+        { "id": "c", "text": "Average payload size in bytes" },
+        { "id": "d", "text": "DNS lookup latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "If an in_progress row is much older than the p99 payment duration, a worker likely crashed mid-flight and needs lease reclamation or reconciliation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is an observability gap created when logs only track HTTP request IDs without logging Idempotency-Key?",
+      "options": [
+        { "id": "a", "text": "Two retries have different HTTP request IDs, so on-call cannot tell whether two charges came from one logical checkout" },
+        { "id": "b", "text": "HTTP request IDs are not allowed in JSON logs" },
+        { "id": "c", "text": "Prometheus cannot count HTTP 201 responses" },
+        { "id": "d", "text": "Logs without Idempotency-Key are automatically deleted by Nginx" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlating logs and metrics on Idempotency-Key lets you track unique keys processed, replay ratio, and duplicate charge incidents."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "During an outage recovery storm where 30%+ of POST requests are retries, what happens to the idempotency store?",
+      "options": [
+        { "id": "a", "text": "It faces a thundering herd of duplicate lookups and 409/replay responses, so it must be sized for peak * retention" },
+        { "id": "b", "text": "It receives zero traffic because retries bypass the API" },
+        { "id": "c", "text": "Storage usage drops to zero" },
+        { "id": "d", "text": "All 422 errors become 200 OK" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outage recovery storms drive high retry ratios, requiring the dedup store to handle heavy read/replay load and peak storage headroom."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a PostgreSQL-backed idempotency design, updating the idempotency record to completed in the same database transaction as writing the local payment ledger row prevents split state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Committing the local ledger state and the completed idempotency response in one ACID transaction guarantees they succeed or roll back together."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the typical minimum retention window (TTL) for idempotency keys in payment APIs like Stripe?",
+      "options": [
+        { "id": "a", "text": "At least 24 hours (covering client, mobile offline, and webhook retry windows)" },
+        { "id": "b", "text": "500 milliseconds" },
+        { "id": "c", "text": "10 seconds" },
+        { "id": "d", "text": "Forever with no pruning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retention must be at least as long as the longest expected retry window (commonly 24 hours), after which expired keys are pruned."
+    }
+  ]
+}

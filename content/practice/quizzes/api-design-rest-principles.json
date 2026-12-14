@@ -1,0 +1,211 @@
+{
+  "title": "REST Principles: Resources, Verbs, HATEOAS & Cancel Order",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/03-api-design/01-rest-principles/README.md",
+  "description": "Fielding's REST constraints, safe vs idempotent HTTP methods, modeling non-CRUD actions like cancel order, and preventing duplicate side effects.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What distinguishes a truly RESTful API from plain JSON-over-HTTP?",
+      "options": [
+        { "id": "a", "text": "Obeying Fielding's constraints: client-server, stateless, cacheable, layered, and uniform interface" },
+        { "id": "b", "text": "Using JSON payloads with camelCase field names over HTTPS" },
+        { "id": "c", "text": "Exposing every action as POST /verbName returning 200 OK" },
+        { "id": "d", "text": "Storing user sessions in sticky application server memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSON is just a serialization format. REST is an architectural style defined by client-server separation, statelessness, cacheability, a layered system, and a uniform interface."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which pair of HTTP methods are BOTH idempotent, even though they mutate server state (i.e., are not safe)?",
+      "options": [
+        { "id": "a", "text": "PUT and DELETE" },
+        { "id": "b", "text": "POST and PATCH" },
+        { "id": "c", "text": "GET and HEAD" },
+        { "id": "d", "text": "POST and PUT" }
+      ],
+      "answer": ["a"],
+      "explanation": "PUT (full replacement) and DELETE (removal) mutate state so they are not safe, but repeating the identical request leaves the resource in the same state as doing it once."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A safe HTTP method like GET may be retried freely by proxies and browsers because it must not change server state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Safe methods (GET, HEAD, OPTIONS) promise read-only semantics with no server-side state mutation, making automatic retries and prefetching safe."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does storing user sessions in local application process memory break RESTful horizontal scaling?",
+      "options": [
+        { "id": "a", "text": "It violates statelessness, forcing sticky sessions at the load balancer and breaking requests during rolling deploys" },
+        { "id": "b", "text": "It forces clients to send XML instead of JSON" },
+        { "id": "c", "text": "It prevents HTTP/2 multiplexing on the client" },
+        { "id": "d", "text": "It makes GET requests non-idempotent" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a stateless REST architecture, every request carries its own auth/context so any of N replicas behind a load balancer can serve any request without session affinity."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the recommended RESTful way to model a non-CRUD operation like cancelling order 1001?",
+      "options": [
+        { "id": "a", "text": "POST /orders/1001/cancellation (or POST /orders/1001:cancel) with an Idempotency-Key" },
+        { "id": "b", "text": "GET /orders/1001/cancel" },
+        { "id": "c", "text": "PATCH /orders/1001 with {\"status\": \"cancelled\"} and no idempotency protection" },
+        { "id": "d", "text": "POST /cancelOrder?id=1001 returning 200 OK for all outcomes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modeling cancellation as an explicit sub-resource (POST /orders/1001/cancellation) or AIP custom method (:cancel) makes the intent auditable, avoids hiding refunds in a generic PATCH, and supports idempotency."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A customer tries to cancel order 1001, which has already been shipped. Which HTTP status code best represents this failure?",
+      "options": [
+        { "id": "a", "text": "409 Conflict" },
+        { "id": "b", "text": "200 OK with {\"error\": \"already shipped\"}" },
+        { "id": "c", "text": "404 Not Found" },
+        { "id": "d", "text": "500 Internal Server Error" }
+      ],
+      "answer": ["a"],
+      "explanation": "409 Conflict indicates the request is well-formed but conflicts with the current state of the resource (shipped)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Production War Story, why did a status PATCH endpoint cause $18,400 in duplicate refunds?",
+      "options": [
+        { "id": "a", "text": "Mobile clients timed out and retried the PATCH, and concurrent handlers both saw status=paid before triggering payments.Refund()" },
+        { "id": "b", "text": "The CDN cached the PATCH response for 24 hours" },
+        { "id": "c", "text": "HATEOAS links pointed to the wrong payment gateway" },
+        { "id": "d", "text": "The server returned 202 Accepted instead of 201 Created" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hiding a non-idempotent money side effect behind a generic status PATCH without an Idempotency-Key or unique cancellation record allowed concurrent retries to double-refund."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which HTTP status code should a POST /orders/1001/cancellation endpoint return when it accepts a request to process an asynchronous card refund?",
+      "options": [
+        { "id": "a", "text": "202 Accepted" },
+        { "id": "b", "text": "304 Not Modified" },
+        { "id": "c", "text": "400 Bad Request" },
+        { "id": "d", "text": "405 Method Not Allowed" }
+      ],
+      "answer": ["a"],
+      "explanation": "External card refund APIs take 200-2,000 ms; returning 202 Accepted acknowledges the cancellation quickly while enqueueing the refund asynchronously via an outbox."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When a client successfully creates a new order via POST /orders, what status code and header should the server return?",
+      "options": [
+        { "id": "a", "text": "201 Created with a Location header pointing to the new order URI" },
+        { "id": "b", "text": "200 OK with no headers" },
+        { "id": "c", "text": "204 No Content with a Content-Length header" },
+        { "id": "d", "text": "302 Found pointing to /orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "201 Created plus Location (e.g., /v1/orders/1001) tells the client where the newly created resource lives."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Returning 200 OK with an error JSON object in the body is good REST practice because it simplifies client error parsing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CDNs, API gateways, monitoring, and HTTP retry libraries rely on 4xx/5xx status codes. Returning 200 OK masks failures and can even cause intermediaries to cache error responses."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does HATEOAS (Hypermedia as the Engine of Application State) mean in a REST response?",
+      "options": [
+        { "id": "a", "text": "The response includes links to valid next actions based on current state (e.g., cancel link only while pending)" },
+        { "id": "b", "text": "All endpoints must use GraphQL-style single POST queries" },
+        { "id": "c", "text": "Every resource URI must include the database primary key type" },
+        { "id": "d", "text": "Clients must cache every POST response for 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "HATEOAS embeds hypermedia links (_links or Link headers) so clients discover valid transitions dynamically rather than hardcoding state-machine URLs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the key difference between PUT /users/42 and PATCH /users/42?",
+      "options": [
+        { "id": "a", "text": "PUT replaces the entire resource representation and is idempotent; PATCH applies a partial update and is not guaranteed idempotent" },
+        { "id": "b", "text": "PUT is safe and read-only; PATCH creates new users" },
+        { "id": "c", "text": "PATCH is always idempotent; PUT is never idempotent" },
+        { "id": "d", "text": "PUT only works over HTTP/1.1 while PATCH requires HTTP/2" }
+      ],
+      "answer": ["a"],
+      "explanation": "PUT is full-resource replacement (repeating it yields the exact same resource); PATCH applies partial diffs, which may or may not be idempotent depending on the operation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If client read traffic is 10,000 RPS and a CDN/cache achieves an 85% cache hit ratio on GET requests, how many RPS reach the origin?",
+      "options": [
+        { "id": "a", "text": "1,500 RPS" },
+        { "id": "b", "text": "8,500 RPS" },
+        { "id": "c", "text": "10,000 RPS" },
+        { "id": "d", "text": "150 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Origin RPS = client_RPS * (1 - cache_hit_ratio) = 10,000 * (1 - 0.85) = 1,500 RPS."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the REST observability gap, which layer is the ground truth for whether a refund was actually issued?",
+      "options": [
+        { "id": "a", "text": "Payments / transactional outbox tables correlated with Idempotency-Key" },
+        { "id": "b", "text": "Client RUM SDK retry counters" },
+        { "id": "c", "text": "CDN cache hit logs" },
+        { "id": "d", "text": "API gateway rate-limit headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateway logs show HTTP status codes, not internal side effects. Correlating Idempotency-Key across gateway logs and the payments/outbox table provides ground truth."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should a downstream payment call inside a cancel handler derive its timeout from the remaining request deadline?",
+      "options": [
+        { "id": "a", "text": "So a slow downstream call does not outlive the client's timeout and keep consuming server threads after the client gave up" },
+        { "id": "b", "text": "Because HTTP/1.1 forbids timeouts longer than 100 ms" },
+        { "id": "c", "text": "To disable TCP keep-alive connections" },
+        { "id": "d", "text": "To convert 409 Conflict into 200 OK automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "A hard-coded 30s downstream timeout outlives a 5s mobile client timeout, wasting resources and increasing the chance of duplicate retries while work is still in flight."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Adding an Idempotency-Key to a POST endpoint turns retry amplification from duplicate side effects into a fast key-value lookup returning the stored response.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With an idempotency store, a retried POST with the same Idempotency-Key returns the previously recorded response at lookup cost (C_lookup << C_charge) without re-running the side effect."
+    }
+  ]
+}

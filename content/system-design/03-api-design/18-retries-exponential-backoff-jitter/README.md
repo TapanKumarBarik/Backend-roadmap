@@ -1,14 +1,32 @@
 # Lesson 18: Retries, Exponential Backoff & Jitter — How Retries Cause Outages
 
-> **Prerequisites:** [Lesson 11: API Error Handling](../11-api-error-handling/README.md), [Lesson 17: API Gateway Explained](../17-api-gateway-explained/README.md), and [API Design Overview](../README.md) (Lesson 18 of 23).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers wiring HTTP/gRPC clients, SREs fighting thundering-herd retries, and interview candidates who must explain why “just retry” can take down a dependency.  
-> **Free PDF Notes:** [Download SD-C-018.pdf](https://backendroadmap.com/notes/system-design/SD-C-018.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 18 of 23** · Prerequisites: [Lesson 11: API Error Handling](../11-api-error-handling/README.md), [Lesson 17: API Gateway Explained](../17-api-gateway-explained/README.md), and [API Design Overview](../README.md) · Estimated Reading Time: 30–35 minutes · Target Audience: Backend engineers wiring HTTP/gRPC clients, SREs fighting thundering-herd retries, and interview candidates who must explain why “just retry” can take down a dependency.
 
-> [!NOTE]
-> **In one line:** retry only transient failures on safe operations, wait with exponential backoff plus random jitter, cap attempts and total time with a deadline and a retry budget, and retry at one layer only.
+> [!sixty]
+> 1. **Retry only transient failures on safe operations.** Retry `502`/`503`/`504`, connection errors, timeouts, and `429` (after `Retry-After`)—never `400`/`401`/`403`/`404`/`422`, and never non-idempotent writes without an idempotency key.
+> 2. **Exponential backoff + full jitter breaks thundering herds.** `backoff(n) = min(cap, base × 2^(n-1))` gives a struggling service room, while full jitter (`U(0, backoff(n))`) spreads 1,000 synchronized clients across the entire window.
+> 3. **Retry at one layer only.** Stacked retries multiply exponentially ($R^L$: 3 layers × 3 attempts = 27 downstream calls per user click); keep retries at one layer and fail fast inside.
+> 4. **Enforce a retry budget and a parent deadline.** Cap fleet-wide retries at ~10% of normal RPS and ensure $n_{\max} \cdot T + \sum J_i \le D$ so retries never exceed the caller's SLO.
+> 5. **Pair retries with circuit breakers.** Retries absorb brief blips; circuit breakers stop hammering a dependency that is already down.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-018.pdf](/notes/system-design/SD-C-018.pdf)
+
+## Roadmap
+
+Every distributed client needs a retry policy that recovers from transient blips without turning a two-second hiccup into a twenty-minute retry storm.
+
+After this lecture you will be able to:
+- Classify errors into retryable transient failures vs non-retryable client/domain errors, and guard writes with idempotency keys.
+- Compute capped exponential backoff schedules with full jitter vs equal jitter.
+- Eliminate $R^L$ retry amplification across multi-tier call chains and size retry budgets (~10% of RPS) against parent deadlines.
+- Combine retries, `Retry-After` honoring, and circuit breakers with proper upstream attempt telemetry.
+
+> [!key]
+> Retry only transient failures on idempotent or keyed operations, sleep with capped exponential backoff plus full jitter, bound attempts with a parent deadline and ~10% retry budget, and retry at one layer only.
+
+> [!NOTE]
 > **The Golden Rule of Retries:** Retries add load at exactly the moment the dependency has the least capacity to spare. If you cannot name (1) why the failure is transient, (2) why the op is safe to repeat, (3) your backoff+jitter schedule, and (4) which single layer retries—you are not ready to enable retries in production.
 
 ---
@@ -37,6 +55,12 @@ Your checkout service calls inventory, which briefly returns `503`. One retry wo
 ### Everyday Picture: Everyone Redials the Busy Restaurant
 
 When a restaurant line is busy, if every caller redials every second in lockstep, the phone never frees for a completed booking. Staggered redials (backoff + jitter) let the line clear. A “retry budget” is the policy: only 10% of staff may be on redial duty at once.
+
+> [!model]
+> Think of **retries** as tapping a jammed vending machine (good for a brief blip), **exponential backoff + full jitter** as everyone stepping back at random intervals instead of kicking it in unison, and a **circuit breaker** as putting an "Out of Order" sign on the machine once it's clearly broken.
+
+> [!pitfall]
+> **Enabling 3 retries at every tier.** If Gateway, Checkout, and DB Client each retry 3 times, a single user click generates $3^3 = 27$ database calls during an outage—turning a minor slowdown into total pool exhaustion.
 
 ### The Two Questions Before Any Retry
 
@@ -112,6 +136,8 @@ Without a cap, attempt 11 waits $100 \times 2^{10} = 102{,}400\text{ ms} \approx
 - **Equal jitter:** $\text{sleep} = \frac{\text{backoff}(n)}{2} + U(0, \frac{\text{backoff}(n)}{2})$
 
 AWS’s Architecture Blog (“Exponential Backoff and Jitter”) found **full jitter** spreads load best.
+
+<!-- play: backoff-jitter -->
 
 **Worked example:** Base `100 ms`, cap `10 s`, full jitter. Attempt 3 waits uniform `0–400 ms`. 1,000 clients that failed together now retry spread over a 400 ms window ≈ **2.5 per ms** instead of 1,000 in the same instant.
 
@@ -520,35 +546,87 @@ User-visible success hides multiplied upstream attempts. Watch upstream QPS, ret
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can naive retries turn a brief 503 blip into a 20-minute outage?**  
+> Retries inject extra traffic at the exact moment a dependency is least able to handle it. Without jitter, thousands of clients retry in lockstep waves; without a retry budget, average attempts jump from ~1.05 to 3+, pushing utilization $\rho$ past 90–95% where queuing delay explodes ($\frac{1}{1-\rho}$); and without single-layer discipline, stacked retries multiply as $R^L$.
+
+> [!interview]
+> **What is full jitter, and why is it preferred over pure exponential backoff or equal jitter?**  
+> Pure exponential backoff (`base × 2^(n-1)`) still aligns all clients that failed together onto the exact same retry timestamps. **Full jitter** sleeps `random(0, min(cap, base × 2^(n-1)))`, spreading 1,000 synchronized clients evenly across the entire interval so the recovering service sees a smooth trickle instead of periodic spikes.
+
+> [!interview]
+> **A `POST /charge` payment request timed out. Should the client retry?**  
+> Only if the request carries an **idempotency key**. A client-side timeout does not tell you whether the payment server actually processed the charge. With the same idempotency key, the server safely returns the original outcome; without one, retrying risks double-charging the customer, so you must query payment status first.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Retries, Exponential Backoff & Jitter Quiz](/practice/quizzes/api-design-retries-backoff-jitter/).
+
+<details>
+<summary><strong>1. Which HTTP status codes are safe to retry vs never retryable?</strong></summary>
+
+Retry transient `502`, `503`, `504`, connection/timeout errors, and `429` (after honoring `Retry-After`)—only on reads or idempotent/keyed writes. Never retry `400`, `401`, `403`, `404`, or `422`.
+</details>
+
+<details>
+<summary><strong>2. If Gateway, Checkout, and DB Client each retry up to 3 times, how many DB calls can one user request trigger?</strong></summary>
+
+`3^3 = 27` downstream calls. Always retry at **one layer** and let inner layers fail fast.
+</details>
+
+<details>
+<summary><strong>3. With base = 100 ms and cap = 10 s, what is the raw vs capped backoff on attempt 8?</strong></summary>
+
+Raw: `100 × 2^7 = 12,800 ms` (12.8 s); capped at `10 s`.
+</details>
+
+<details>
+<summary><strong>4. At 2,000 normal RPS, what does a 10% retry budget allow fleet-wide?</strong></summary>
+
+At most `~200 retries/s` across the fleet; any excess retries fail fast so an outage cannot double or triple upstream load.
+</details>
+
+<details>
+<summary><strong>5. Why do we pair retries with circuit breakers instead of relying on retries alone?</strong></summary>
+
+Retries recover from brief, random blips; a circuit breaker detects sustained failure (e.g., 50% errors over 10 s) and stops calling the dependency altogether so retries don't keep hammering a dead service.
+</details>
+
+<details>
+<summary><strong>6. Your SLO is 300 ms, dependency p99 is 150 ms, and attempt timeout is 225 ms. Can you fit a retry?</strong></summary>
+
+No—`225 + 225 = 450 ms` already exceeds the 300 ms SLO before adding backoff or your own work. Drop the retry or renegotiate the SLO.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    RETRIES, BACKOFF & JITTER  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Transient + safe only; exp backoff + full jitter; cap attempts/deadline/budget; ONE layer
-
-RETRY         502/503/504, connect/timeout, 429 after Retry-After
-DON'T         400/401/403/404/422; non-idempotent writes without idempotency key
-
-BACKOFF       backoff(n)=min(cap, base×2^(n-1))   e.g. 100ms…→10s cap
-FULL JITTER   sleep=U(0,backoff)   breaks synchronized waves (prefer over equal jitter)
-AMPLIFY       R^L attempts   3 layers × 3 = 27   → retry at ONE layer; inner fail-fast
-
-BUDGET        ~10% of normal RPS   2000 RPS → ≤200 retries/s then fail fast
-DEADLINE      all attempts + sleeps must fit parent budget (next lesson)
-BREAKER       retries = blips; breaker = outage protection
-
-ANTI-PATTERNS X instant loop   X no jitter   X retry 4xx   X every layer retries
-              X no cap/budget   X ignore Retry-After   X charge without idempotency key
-====================================================================================================
-```
+> [!cheatsheet] Retries, Exponential Backoff & Jitter — Master Cheat Sheet
+> ### 1. When to Retry
+> - **Yes:** `502`/`503`/`504`, connect/timeout, `429` (after `Retry-After`) — **only** on reads, idempotent ops, or keyed writes.
+> - **No:** `400`/`401`/`403`/`404`/`422`; never retry `POST /charge` without an idempotency key.
+>
+> ### 2. Backoff, Jitter & Budgets
+> - **Backoff:** $\text{backoff}(n) = \min(\text{cap}, \text{base} \times 2^{n-1})$ (e.g., 100 ms $\to$ 10 s cap).
+> - **Full Jitter:** $\text{sleep} = U(0, \text{backoff}(n))$ — breaks lockstep retry waves.
+> - **Amplification:** $R^L$ across $L$ layers $\implies$ retry at **one layer**, inner layers fail fast.
+> - **Bounds:** ~2–3 attempts, ~10% retry budget, $n_{\max} \cdot T + \sum J_i \le D$, + circuit breaker.
+>
+> ### 3. Production Retry Checklist
+> - [ ] Restrict retries to transient errors on idempotent or keyed operations
+> - [ ] Use capped exponential backoff with full jitter and honor `Retry-After`
+> - [ ] Retry at one layer only, enforce a ~10% retry budget, and export `retry_attempts_total`
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-C-018.pdf](https://backendroadmap.com/notes/system-design/SD-C-018.pdf).
+Download these notes as a printable PDF: [SD-C-018.pdf](/notes/system-design/SD-C-018.pdf).
 
 ---
 

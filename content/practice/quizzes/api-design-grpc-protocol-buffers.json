@@ -1,0 +1,213 @@
+{
+  "title": "gRPC & Protocol Buffers: .proto, HTTP/2, Deadlines & Evolution",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/03-grpc-protocol-buffers/README.md",
+  "description": "Protobuf binary wire encoding, HTTP/2 channel multiplexing, propagating deadlines, schema evolution with reserved tags, and gRPC-Web.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a Protobuf payload (~10 bytes) typically 2-5x smaller than JSON (~29 bytes) for the same structured message?",
+      "options": [
+        { "id": "a", "text": "Protobuf sends numeric field tags and varint-encoded integers instead of repeating string field names and JSON punctuation" },
+        { "id": "b", "text": "Protobuf automatically strips out all integer fields" },
+        { "id": "c", "text": "Protobuf uses UDP instead of TCP" },
+        { "id": "d", "text": "Protobuf requires HTTP/1.0 chunked encoding" }
+      ],
+      "answer": ["a"],
+      "explanation": "On the wire, Protobuf replaces field names with compact numeric tags (field number + wire type) and encodes small integers as 1-byte varints."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Protobuf schema change is SAFE on the wire for existing compiled clients?",
+      "options": [
+        { "id": "a", "text": "Renaming a field from quantity to qty while keeping its field number = 2" },
+        { "id": "b", "text": "Changing a field's number from = 2 to = 5" },
+        { "id": "c", "text": "Reusing a previously deleted field number for a new field" },
+        { "id": "d", "text": "Changing a string field to a repeated int32 at the same field number" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binary Protobuf identifies fields by their number, not their name. Renaming is wire-safe; renumbering, reusing deleted numbers, or changing wire types breaks compatibility."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens in the Production War Story when Inventory renumbers quantity from 2 to 5 while Orders still runs the old binary?",
+      "options": [
+        { "id": "a", "text": "Inventory sees field 5 as missing and defaults quantity to 0, causing silent data corruption" },
+        { "id": "b", "text": "gRPC automatically translates field 2 into field 5" },
+        { "id": "c", "text": "The HTTP/2 proxy rejects the request with 409 Conflict" },
+        { "id": "d", "text": "The .proto compiler blocks the TCP connection" }
+      ],
+      "answer": ["a"],
+      "explanation": "In proto3, unknown field 2 is ignored and missing field 5 silently defaults to 0, leading to subtle corruption rather than a loud error."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Declaring `reserved 2;` in a .proto message prevents future developers from accidentally reusing field number 2 after a field is deleted.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "protoc fails compilation if anyone attempts to assign a reserved field number or name, preventing zombie field collisions with old clients."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In proto3, why is `optional int32 quantity = 2;` safer than plain `int32 quantity = 2;` when zero is a meaningful value?",
+      "options": [
+        { "id": "a", "text": "optional tracks explicit field presence so you can distinguish unset from an explicit 0" },
+        { "id": "b", "text": "optional compresses the integer to 0 bytes" },
+        { "id": "c", "text": "optional automatically retries failed RPCs" },
+        { "id": "d", "text": "optional converts int32 to a JSON string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Plain scalar fields in proto3 default to 0 when omitted, hiding whether the caller omitted the field or explicitly sent 0."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a gRPC deadline differ from a simple per-hop relative timeout?",
+      "options": [
+        { "id": "a", "text": "A deadline is an absolute timestamp whose remaining time propagates downstream so the whole call tree cancels together" },
+        { "id": "b", "text": "A deadline only applies to server-streaming RPCs" },
+        { "id": "c", "text": "A deadline disables HTTP/2 multiplexing" },
+        { "id": "d", "text": "A deadline resets to 30 seconds at every microservice hop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propagating the remaining deadline across hops (minus a small safety margin) ensures downstream DB queries abort once the original caller's budget expires."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If an end-to-end checkout budget is 800 ms and Gateway (50 ms) + Orders (100 ms) have already run, how should Orders set its outbound Inventory gRPC deadline?",
+      "options": [
+        { "id": "a", "text": "Remaining budget minus a small safety margin (e.g., 10-20 ms), bounded by the Inventory tier budget" },
+        { "id": "b", "text": "No deadline, so Inventory can finish even if the user disconnects" },
+        { "id": "c", "text": "A fixed 60-second timeout regardless of remaining caller time" },
+        { "id": "d", "text": "0 ms so the call fails immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deriving outbound deadlines from remaining context budget minus a 10-20 ms margin prevents downstream work from outliving the upstream caller."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is opening a new gRPC channel per RPC call an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Each new channel pays 2-3 RTTs for TCP+TLS setup instead of multiplexing streams over one long-lived HTTP/2 connection" },
+        { "id": "b", "text": "HTTP/2 only allows one RPC per server lifetime" },
+        { "id": "c", "text": "Channels cannot be reused in Go or Python" },
+        { "id": "d", "text": "Reusing a channel disables Protobuf binary encoding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reusing a shared channel amortizes TCP+TLS handshake cost across thousands of multiplexed HTTP/2 streams."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can't a web browser SPA call a native gRPC backend directly without a proxy like Envoy?",
+      "options": [
+        { "id": "a", "text": "Browser fetch/XHR APIs do not expose raw HTTP/2 framing and trailing headers (grpc-status) required by native gRPC" },
+        { "id": "b", "text": "Browsers do not support HTTPS" },
+        { "id": "c", "text": "Protocol Buffers cannot be parsed in JavaScript" },
+        { "id": "d", "text": "gRPC only works on UDP port 53" }
+      ],
+      "answer": ["a"],
+      "explanation": "Native gRPC depends on HTTP/2 trailers for status codes. Browsers use gRPC-Web through a proxy (like Envoy) or a REST/GraphQL BFF at the edge."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which gRPC status code indicates a transient transport/availability failure that is generally safe to retry with backoff (for idempotent calls)?",
+      "options": [
+        { "id": "a", "text": "UNAVAILABLE" },
+        { "id": "b", "text": "INVALID_ARGUMENT" },
+        { "id": "c", "text": "PERMISSION_DENIED" },
+        { "id": "d", "text": "NOT_FOUND" }
+      ],
+      "answer": ["a"],
+      "explanation": "UNAVAILABLE signals a transient connection or server availability issue; INVALID_ARGUMENT, NOT_FOUND, and PERMISSION_DENIED are deterministic errors that retries won't fix."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "When a gRPC client's deadline expires, the server receives DEADLINE_EXCEEDED / context cancellation and can abort expensive in-flight database work.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Passing the RPC context into database drivers allows the server to cancel the query when the client deadline expires, saving DB CPU and connections."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which gRPC call type best fits a live stock-ticker feed where the client sends one subscription request and receives continuous updates?",
+      "options": [
+        { "id": "a", "text": "Server-streaming RPC" },
+        { "id": "b", "text": "Unary RPC" },
+        { "id": "c", "text": "Client-streaming RPC" },
+        { "id": "d", "text": "HTTP/1.0 polling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-streaming (1 request -> stream of responses) matches one-to-many live feeds; client-streaming is for batch uploads, and bidi is for two-way interactive streams."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "At 20,000 messages/second, if Protobuf saves 19 bytes per message over JSON, roughly how much continuous bandwidth is saved?",
+      "options": [
+        { "id": "a", "text": "~380 KB/s (plus CPU saved by skipping text parsing)" },
+        { "id": "b", "text": "~380 GB/s" },
+        { "id": "c", "text": "~19 bytes/s" },
+        { "id": "d", "text": "0 bytes/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bandwidth saved = 20,000 * 19 bytes/s = 380,000 bytes/s (~380 KB/s) continuously, alongside lower serialization CPU."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What tool is commonly used in CI to catch breaking .proto changes like field renumbering or type changes before deployment?",
+      "options": [
+        { "id": "a", "text": "Buf breaking-change detection" },
+        { "id": "b", "text": "DataLoader" },
+        { "id": "c", "text": "HATEOAS" },
+        { "id": "d", "text": "CORS preflight" }
+      ],
+      "answer": ["a"],
+      "explanation": "Buf's breaking-change check compares .proto files against git history and fails CI if a field number or wire type is modified."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the gRPC observability gap, what can HTTP/2 proxy logs hide?",
+      "options": [
+        { "id": "a", "text": "Protobuf field-level decode mismatches that appear as OK with default zero values" },
+        { "id": "b", "text": "HTTP/2 GOAWAY frames" },
+        { "id": "c", "text": "Connection reuse counts" },
+        { "id": "d", "text": "Stream reset events" }
+      ],
+      "answer": ["a"],
+      "explanation": "A proxy sees HTTP/2 frames and OK status, not whether an old client's mismatched field number silently decoded to proto3 defaults."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended architectural boundary for gRPC in a modern web/mobile backend?",
+      "options": [
+        { "id": "a", "text": "Use REST (or GraphQL/gRPC-Web) at the external edge, and native gRPC for internal service-to-service communication" },
+        { "id": "b", "text": "Expose raw native gRPC directly to third-party webhooks and browsers" },
+        { "id": "c", "text": "Use JSON over HTTP/1.0 internally and Protobuf only for static HTML" },
+        { "id": "d", "text": "Avoid .proto contracts and hand-write binary parsers in each service" }
+      ],
+      "answer": ["a"],
+      "explanation": "gRPC excels between internal microservices (strict contracts, low latency, streaming), while REST/GraphQL/gRPC-Web handles public, CDN, and browser boundaries."
+    }
+  ]
+}

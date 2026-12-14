@@ -1,14 +1,32 @@
 # Lesson 02: GraphQL for System Design — Resolvers, N+1, DataLoader & Limits
 
-> **Prerequisites:** [Lesson 01: REST Principles](../01-rest-principles/README.md) and [API Design Overview](../README.md) (Lesson 2 of 23).  
-> **Estimated Reading Time:** 33 minutes  
-> **Target Audience:** Backend and BFF engineers aggregating multi-service data for mobile/web clients, and interview candidates who must discuss N+1 and query-cost controls.  
-> **Free PDF Notes:** [Download SD-C-002.pdf](https://backendroadmap.com/notes/system-design/SD-C-002.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 2 of 23** · Prerequisites: [Lesson 01: REST Principles](../01-rest-principles/README.md) and [API Design Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** GraphQL lets each client ask a typed schema for exactly the data a screen needs in one request; the server pays with N+1 risk (fix: DataLoader), expensive-query risk (fix: depth and cost limits), and harder HTTP caching.
+> [!sixty]
+> 1. **One typed schema, client-shaped responses.** GraphQL exposes a single endpoint (`POST /graphql`) where mobile and web clients request exact fields in one round trip instead of suffering over-fetching or 5 sequential cellular RTTs.
+> 2. **Per-field resolvers create the N+1 problem.** Fetching 50 products plus reviews and sellers naively fires $1 + 50 + 50 = 101$ DB queries; per-request **DataLoader** batching collapses them to $1 + 1 + 1 = 3$ queries (`WHERE id IN (...)`).
+> 3. **RPS rate limiting fails on GraphQL.** One nested query (`first: 100` across 4 levels) can touch $>10^6$ nodes while staying under 10 req/min—enforce **depth limits**, **query cost budgets**, and **execution timeouts** before touching the DB.
+> 4. **HTTP caching is harder by default.** `POST /graphql` bypasses standard CDN caching; use **persisted queries over `GET`** for first-party apps and normalized client caches (`__typename` + `id`).
+> 5. **Put GraphQL at the BFF/edge, not everywhere.** Use it when diverse clients need flexible aggregates; stick to REST for public CDN-heavy APIs and gRPC for internal microservice-to-microservice calls.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-002.pdf](/notes/system-design/SD-C-002.pdf)
+
+## Roadmap
+
+GraphQL shines at aggregating multi-service data for mobile and web screens in one round trip, but its flexibility shifts query-planning and DoS defense onto the server.
+
+After this lecture you will be able to:
+- Explain how GraphQL eliminates over-fetching and multi-RTT under-fetching on cellular networks.
+- Diagnose the resolver N+1 problem and collapse $1 + kN$ queries into $1 + k$ batched queries using DataLoader.
+- Protect a GraphQL server with persisted-query allow lists, depth caps, node-cost budgets, and cost-based rate limiting.
+- Mitigate `POST /graphql` CDN caching blind spots using persisted queries over `GET` and normalized client caches.
+
+> [!key]
+> GraphQL trades REST's per-endpoint predictability for client-driven query flexibility—requiring DataLoader batching, static depth/cost caps, and persisted queries to keep databases and caches safe.
+
+> [!NOTE]
 > **The Golden Rule of GraphQL:** Never ship resolvers without batching (DataLoader), never expose a public graph without depth/cost/timeout guards, and never rate-limit by request count alone—limit by estimated **nodes** (cost points).
 
 ---
@@ -40,6 +58,12 @@
 | **Persisted query** vs **arbitrary query** | Hash of known document vs free-form string. | Own apps send hash only; public playground still needs cost caps. |
 
 **Business impact.** At $\sim 100\,\text{ms}$ cellular RTT, five sequential REST calls cost $\sim 500\,\text{ms}$ before paint; one GraphQL request costs one RTT—if the server doesn’t melt under N+1.
+
+> [!model]
+> Think of GraphQL as a **customizable buffet counter with a calorie cap**: clients order the exact combination of dishes on one tray (one RTT) instead of standing in five separate lines, while the kitchen batches identical side orders together (DataLoader) and rejects any tray whose complexity exceeds the kitchen’s cost budget.
+
+> [!pitfall]
+> **Rate-limiting `POST /graphql` by requests per minute alone.** A single deeply nested query (`products → reviews → author → orders` with `first: 100`) at just 6 req/min can fan out into millions of rows and saturate database CPU while staying well below an RPS threshold.
 
 ---
 
@@ -537,36 +561,95 @@ Subscriptions hold long-lived connections (often WebSockets). Capacity is concur
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the N+1 problem in GraphQL, and how does DataLoader solve it?**  
+> When a list resolver returns $N$ items and each item’s child resolver (e.g., `reviews`, `seller`) queries the database independently, the server executes $1 + kN$ queries. A per-request **DataLoader** collects all parent keys within a single event-loop tick, deduplicates them, and issues one batched query (`WHERE id IN (...)`), reducing $1 + kN$ queries to $1 + k$.
+
+> [!interview]
+> **Why is request-count (RPS) rate limiting insufficient for GraphQL APIs?**  
+> Unlike fixed REST endpoints, one GraphQL query can multiply nested list arguments (`first: 100` across 4 levels) to touch $10^6+$ nodes. A client sending 6 req/min can melt the database. You must score queries statically (depth $\le 7$, node cost $\le 5{,}000$) and rate-limit on **cost points per minute**.
+
+> [!interview]
+> **How do you make GraphQL cacheable at a CDN when `POST /graphql` bypasses HTTP caches?**  
+> Use **Persisted Queries over `GET`**: first-party clients send a query hash (`/graphql?id=abc123&variables=...`) instead of the full query document, allowing CDNs to cache `GET` responses with `Cache-Control` and `ETag` while also locking down arbitrary queries in production.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GraphQL for System Design Quiz](/practice/quizzes/api-design-graphql-for-system-design/).
+
+<details>
+<summary><strong>1. A page fetches 50 products, and each product resolves `reviews` and `seller` without DataLoader. How many DB queries run?</strong></summary>
+
+$1 + 50 + 50 = 101$ queries (1 for the product list, plus 50 for reviews and 50 for sellers). With DataLoader, it drops to $1 + 1 + 1 = 3$ queries.
+</details>
+
+<details>
+<summary><strong>2. Why should a DataLoader instance be scoped per HTTP request rather than shared globally across requests?</strong></summary>
+
+DataLoader caches loaded keys in memory for the duration of its lifetime. Sharing it globally would serve stale data across users and risk leaking private/authorized records between requests.
+</details>
+
+<details>
+<summary><strong>3. What happens if a GraphQL query passes RPS rate limits but exceeds the node-cost budget?</strong></summary>
+
+The validation/cost-analysis middleware rejects the query **before** any resolver touches the database, protecting DB CPU and connection pools.
+</details>
+
+<details>
+<summary><strong>4. Why does `POST /graphql` bypass standard CDN caching?</strong></summary>
+
+CDNs cache `GET` and `HEAD` requests keyed by URL; `POST` requests with query documents in the request body are treated as non-cacheable mutations by default.
+</details>
+
+<details>
+<summary><strong>5. On a cellular network with 100 ms RTT, what is the main latency advantage of GraphQL over 5 sequential REST calls?</strong></summary>
+
+5 sequential REST calls cost $\sim 5 \times 100\,\text{ms} = 500\,\text{ms}$ in network round trips alone; GraphQL fetches the entire screen in 1 RTT ($\sim 100\,\text{ms} + T_{\text{server}}$).
+</details>
+
+<details>
+<summary><strong>6. Should internal microservice-to-microservice communication use GraphQL?</strong></summary>
+
+Usually no. Internal services have fixed, known data shapes where gRPC (HTTP/2 + Protobuf) gives lower latency, smaller payloads, and strict contracts; GraphQL belongs at the BFF/edge.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-              GRAPHQL — RESOLVERS, N+1, DATALOADER, COST LIMITS  —  CHEAT SHEET
-====================================================================================================
-ONE ENDPOINT     POST /graphql (schema = contract)     Ops: Query | Mutation | Subscription
-
-N+1 MATH         Q_naive = 1 + kN     Q_batched = 1 + k      Example: 101 → 3 queries
-COST MATH        C = Π list_sizes      50×10×20 = 10,000 nodes → reject if > budget
-RTT MATH         T_REST ≈ N×RTT        T_GQL ≈ RTT + T_server   (cellular RTT ~100 ms)
-
-DEFENSE PIPELINE (before DB)
-  persisted hash? → depth ≤7 → cost ≤ budget → cost-based rate limit → execute w/ timeout
-
-CACHING          POST hard for CDN → persisted queries over GET + Apollo normalized cache
-
-WHEN TO USE      many clients / flexible aggregates / BFF
-WHEN NOT         simple CRUD, public CDN-heavy APIs, service-to-service internals
-
-ANTI-PATTERNS
-  X resolvers w/o DataLoader   X no depth/cost caps   X RPS-only limits   X CDN magic on POST
-====================================================================================================
-```
+> [!cheatsheet] GraphQL for System Design — Master Cheat Sheet
+> ### 1. Core Model & Operations
+> Single endpoint `POST /graphql` backed by a strongly typed schema. Three operations: **Query** (read), **Mutation** (write), **Subscription** (long-lived WebSocket push).
+>
+> ### 2. Key Formulas
+> - **N+1 Query Count:** $Q_{\text{naive}} = 1 + kN \longrightarrow Q_{\text{batched}} = 1 + k$ (e.g., $101 \rightarrow 3$ queries with DataLoader).
+> - **Query Cost (Node Budget):** $C = \prod \text{list\_sizes}$ (e.g., $50 \times 10 \times 20 = 10{,}000$ nodes $\rightarrow$ reject if $>$ budget).
+> - **Cellular Latency:** $T_{\text{REST}} \approx N \times \text{RTT}$ vs. $T_{\text{GQL}} \approx \text{RTT} + T_{\text{server}}$ (cellular RTT $\sim 100\,\text{ms}$).
+>
+> ### 3. Defense Pipeline (Before Touching DB)
+> 1. **Persisted-query allow list** (first-party apps)
+> 2. **Depth limit** ($\le 7$)
+> 3. **Cost / node budget** ($\le 5{,}000$)
+> 4. **Cost-based rate limit** (points/min per API key)
+> 5. **Execution & per-resolver timeouts** ($\le 5\,\text{s}$, inherit deadline)
+>
+> ### 4. When to Use & Production Checklist
+> - **Use:** Many diverse clients (mobile/web), flexible screen aggregates, BFF layer.
+> - **Avoid:** Simple CRUD, public CDN-heavy APIs, internal service-to-service RPC.
+> - [ ] DataLoader scoped per request on every relationship edge
+> - [ ] Depth, cost, and execution timeout caps enforced before execution
+> - [ ] Persisted queries over `GET` for CDN-cacheable reads
+> - [ ] Introspection disabled in production
 
 ---
 
 ## Free PDF notes
 
-[SD-C-002.pdf](https://backendroadmap.com/notes/system-design/SD-C-002.pdf)
+[SD-C-002.pdf](/notes/system-design/SD-C-002.pdf)
 
 ---
 

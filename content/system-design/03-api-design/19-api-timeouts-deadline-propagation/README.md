@@ -1,15 +1,34 @@
 # Lesson 19: API Timeouts & Deadline Propagation — Budgets, gRPC & Cancellation
 
-> **Prerequisites:** [Lesson 18: Retries, Exponential Backoff & Jitter](../18-retries-exponential-backoff-jitter/README.md), [Lesson 03: gRPC & Protocol Buffers](../03-grpc-protocol-buffers/README.md), and [API Design Overview](../README.md) (Lesson 19 of 23).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers setting client/server timeouts, propagating deadlines across HTTP/gRPC call chains, and ensuring cancellation reaches the database.  
-> **Free PDF Notes:** [Download SD-C-019.pdf](https://backendroadmap.com/notes/system-design/SD-C-019.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 19 of 23** · Prerequisites: [Lesson 18: Retries, Exponential Backoff & Jitter](../18-retries-exponential-backoff-jitter/README.md), [Lesson 03: gRPC & Protocol Buffers](../03-grpc-protocol-buffers/README.md), and [API Design Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** set each timeout a little above the dependency's measured p99 and inside your own SLO, then pass one absolute deadline down the whole call chain so every hop knows how much time is left, fails fast when it runs out, and cancels work nobody is waiting for.
+> [!sixty]
+> 1. **Size timeouts from p99, never from the mean.** Set per-attempt timeouts to roughly 1.5–2× the dependency's measured p99 and inside your endpoint SLO, leaving room for any retries.
+> 2. **Propagate one absolute deadline down the chain.** Independent per-hop timeouts (e.g., 10 s at every service) ignore time already spent upstream and waste capacity after the user has left.
+> 3. **Cap every child by remaining parent budget.** Compute `min(own_timeout, parent_remaining - safety_margin)` and fail fast when remaining time drops below a useful floor.
+> 4. **Cancel all the way down to the database.** A timeout without cancellation only lies to the caller while Postgres keeps burning CPU; propagate gRPC/asyncio cancellation and set `statement_timeout`.
+> 5. **Prefer remaining-ms over raw timestamps on HTTP.** Sending remaining milliseconds lets each hop build a local deadline without clock skew; return `504` / `DEADLINE_EXCEEDED` and never retry past the deadline.
 
 > [!TIP]
-> **The Golden Rule of Deadlines:** A child call should never get more time than the parent has left. Prefer an **absolute deadline** (“stop at `T+2.000s`”) over a fresh “10 s timeout” at every hop, and when the caller gives up, **cancel all the way down**—including `statement_timeout` on the database.
+> **Free PDF Notes:** [Download SD-C-019.pdf](/notes/system-design/SD-C-019.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
+> **The Golden Rule of Deadlines:** A child call should never get more time than the parent has left. Prefer an **absolute deadline** ("stop at `T+2.000s`") over a fresh "10 s timeout" at every hop, and when the caller gives up, **cancel all the way down**—including `statement_timeout` on the database.
+
+## Roadmap
+
+Unbounded or uncoordinated timeouts turn slow dependencies into cascading thread-pool and database exhaustion.
+
+After this lecture you will be able to:
+- Size per-attempt timeouts from measured p99 latency and endpoint SLOs rather than averages or guesses.
+- Propagate an end-to-end deadline across gRPC and HTTP call chains without clock-skew bugs.
+- Compute child call budgets (`min(own, parent_remaining - safety)`) and decide whether retries fit.
+- Propagate cancellation through application handlers down to PostgreSQL `statement_timeout`.
+- Return explicit `504 Gateway Timeout` / `DEADLINE_EXCEEDED` errors instead of vague `500`s.
+
+> [!key]
+> Set each timeout at ~1.5–2× dependency p99 inside your SLO, propagate one remaining budget down every hop, and cancel downstream work—including DB queries—the moment the deadline expires.
 
 ---
 
@@ -49,6 +68,12 @@ sequenceDiagram
 ### Everyday Picture: A Train You Must Catch
 
 If your train leaves at noon, telling each taxi leg “you have 10 minutes” after you’ve already spent 8 minutes is nonsense. You hand each driver the **deadline: noon** and they decide whether the remaining minutes are enough to start the trip.
+
+> [!model]
+> Think of an end-to-end request budget like a **shared hourglass**: every hop and every retry drains sand from the same glass—downstream services cannot turn the glass upside down and grant themselves a fresh 10 seconds.
+
+> [!pitfall]
+> **Timing out at the edge without cancelling downstream work.** Returning `504` to the client while leaving HTTP handlers, gRPC calls, and Postgres queries running creates "zombie work" that saturates CPU and connection pools long after the caller left.
 
 ### Choosing a Timeout from the Distribution
 
@@ -346,6 +371,64 @@ python -c "p99=0.2; print('timeout', round(1.8*p99,3), 's')"
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is propagating an absolute deadline better than configuring a fixed 10 s timeout at each hop?**  
+> Fixed per-hop timeouts ignore time already spent upstream, so a 3-hop chain can keep working for 30 s even when the user's gateway budget was 2 s. Propagating the remaining deadline lets every hop cap its work to what is actually left and fail fast when the budget is exhausted.
+
+> [!interview]
+> **Users see `504` timeouts at 2 s, yet database CPU stays above 90% for minutes afterward. What is missing?**  
+> Cancellation is not propagating to the database. The edge gave up, but downstream handlers and SQL queries kept running; you need context/task cancellation (`ctx.Done()`, `asyncio.timeout`, `AbortSignal`) plus a Postgres `statement_timeout` at or below the remaining RPC budget.
+
+> [!interview]
+> **Why is sending remaining milliseconds over HTTP safer than sending an absolute wall-clock timestamp?**  
+> Servers can have clock skew (e.g., 300 ms apart), which silently inflates or shrinks budgets when comparing raw timestamps. Sending remaining milliseconds lets each receiver compute its own local deadline using its own clock, which is also how gRPC encodes deadlines on the wire.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Timeouts & Deadline Propagation Quiz](/practice/quizzes/api-design-timeouts-deadline-propagation/).
+
+<details>
+<summary><strong>1. How should you size a per-attempt timeout for a downstream dependency?</strong></summary>
+
+Set it to roughly **1.5–2× the dependency's measured p99** latency, capped by your endpoint's SLO and remaining budget—never from the mean latency.
+</details>
+
+<details>
+<summary><strong>2. Your endpoint SLO is 300 ms p99 and a dependency has p99 = 80 ms (timeout 120 ms) with 20 ms retry jitter. Can one retry fit?</strong></summary>
+
+Yes: `120 + 20 + 120 = 260 ms`, leaving 40 ms for own work. If p99 were 150 ms (timeout 225 ms), a retry would not fit and should be dropped.
+</details>
+
+<details>
+<summary><strong>3. What formula determines a child call's timeout?</strong></summary>
+
+`min(own_timeout, parent_remaining - safety_margin)`. If the result is at or below zero (or a minimum useful floor), fail fast immediately.
+</details>
+
+<details>
+<summary><strong>4. What status codes should be returned when a request's time budget expires?</strong></summary>
+
+`504 Gateway Timeout` at the HTTP edge or `DEADLINE_EXCEEDED` in gRPC—never a vague `500 Internal Server Error`.
+</details>
+
+<details>
+<summary><strong>5. Should a service retry a downstream call after receiving `DEADLINE_EXCEEDED`?</strong></summary>
+
+No. Nobody is waiting for the answer anymore, and another retry only wastes backend capacity.
+</details>
+
+<details>
+<summary><strong>6. What happens to queuing latency as utilization $\rho$ approaches 100% due to stuck calls without timeouts?</strong></summary>
+
+Latency scales roughly as $1 / (1 - \rho)$: at 90% utilization it is 10×, and at 99% it is 100×, turning stuck calls into a capacity collapse.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -448,30 +531,33 @@ Yes. Client timeout protects the caller UX; server deadline/cancellation protect
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                 API TIMEOUTS & DEADLINE PROPAGATION  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Timeout ≈ 1.5–2× p99 inside SLO; one absolute deadline down the chain; cancel to the DB
-
-SIZE          timeout = f(p99, SLO, remaining, retries)   never from the mean
-CHILD         min(own, parent_remaining − safety)   if remaining < floor → fail fast
-PROPAGATE     gRPC deadline | HTTP remaining-ms header (skew-safe vs raw timestamps)
-
-CANCEL        gRPC auto | asyncio.timeout / context | Postgres statement_timeout backstop
-STATUS        HTTP 504 | gRPC DEADLINE_EXCEEDED   log which hop   no retry after deadline
-
-BUDGET MATH   auth+search+ranking+retries ≤ edge budget   3×1s attempts ⊄ 2s
-ANTI-PATTERNS X no timeout   X inner > outer   X timeout without cancel   X vague 500
-              X retry past deadline   X wall-clock deadline + skew
-====================================================================================================
-```
+> [!cheatsheet] API Timeouts & Deadline Propagation — Master Cheat Sheet
+> ### 1. Core Principle
+> Size each timeout at ~1.5–2× dependency p99 inside your SLO, propagate one remaining budget down the entire call chain, and cancel work all the way to the database when time expires.
+>
+> ### 2. Budget & Sizing Rules
+> - **Per-attempt timeout:** `1.5–2× p99` (never size from the mean; averages hide tail spikes).
+> - **Child timeout:** `min(own_timeout, parent_remaining - safety_margin)` (margin ~10–50 ms).
+> - **Retries:** Share the same end-to-end budget (`3 × 1 s` attempts do not fit in a `2 s` budget).
+> - **Utilization law:** Stuck calls push $\rho \to 1$, multiplying latency by $\frac{1}{1-\rho}$ (10× at 90%, 100× at 99%).
+>
+> ### 3. Propagation, Cancellation & Status
+> - **gRPC:** First-class deadline metadata; auto-propagates cancellation; returns `DEADLINE_EXCEEDED`.
+> - **HTTP:** Pass remaining milliseconds (`X-Request-Deadline-Ms`) to avoid clock skew; return `504 Gateway Timeout`.
+> - **Cancellation:** `ctx.Done()` (Go), `AbortSignal` (TS), `asyncio.timeout` (Python), `CancellationToken` (C#), and Postgres `statement_timeout` as backstop.
+>
+> ### 4. Production Checklist
+> - [ ] Explicit timeouts set on every HTTP/gRPC client (never rely on infinite defaults)
+> - [ ] Child calls capped by `parent_remaining - safety_margin` and fail fast when `< floor`
+> - [ ] Cancellation propagates to async tasks and DB `statement_timeout`
+> - [ ] Retries aborted immediately once the request deadline has passed
+> - [ ] `deadline_remaining_ms` and `deadline_hop` logged on `504` / `DEADLINE_EXCEEDED`
 
 ---
 
 ## Free PDF notes
 
-[SD-C-019.pdf](https://backendroadmap.com/notes/system-design/SD-C-019.pdf)
+[SD-C-019.pdf](/notes/system-design/SD-C-019.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
 
 ---
 

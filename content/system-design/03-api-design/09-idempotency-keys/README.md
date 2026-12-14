@@ -1,15 +1,34 @@
 # Lesson 09: Idempotency Keys — How Payment APIs Never Charge Twice on Retry
 
-> **Prerequisites:** [Lesson 08: API Filtering, Sorting & Field Selection](../08-api-filtering-sorting-field-selection-without-table-scans/README.md), [Lesson 01: REST Principles](../01-rest-principles/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers building payment, checkout, and mutation APIs that must survive client retries, load-balancer retries, and queue redelivery without double side effects.  
-> **Free PDF Notes:** [Download SD-C-009.pdf](https://backendroadmap.com/notes/system-design/SD-C-009.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 9 of 23** · Prerequisites: [Lesson 08: API Filtering, Sorting & Field Selection](../08-api-filtering-sorting-field-selection-without-table-scans/README.md), [Lesson 01: REST Principles](../01-rest-principles/README.md).
 
-> [!NOTE]
-> **In one line:** The client sends one unique `Idempotency-Key` per logical operation and reuses it on every retry; the server atomically records the key, processes once, stores the response, and replays it for duplicates—so a retry can never charge twice.
+> [!sixty]
+> 1. **One key per logical operation, reused on every retry.** The client generates a UUID once (e.g., for one checkout) and sends the same `Idempotency-Key` header across timeouts, mobile retries, and load-balancer retries.
+> 2. **Claim the key atomically—never check-then-insert.** Under concurrent retries, a `SELECT` followed by `INSERT` lets two workers both charge the card; use `INSERT ... ON CONFLICT DO NOTHING` (`UNIQUE (account_id, key)`) or Redis `SET ... NX EX`.
+> 3. **Bind a request fingerprint (method + path + body hash) to every key.** If a buggy client reuses an old key with a `$90` body instead of `$40`, reject with `422` instead of silently replaying the wrong receipt.
+> 4. **Distinguish `in_progress` (`409`) from `completed` (replay).** While the first attempt is still charging, a concurrent duplicate gets `409 Conflict` to retry shortly; once completed, duplicates replay the stored status and body.
+> 5. **Scope keys per tenant and forward them downstream.** Use `PRIMARY KEY (account_id, key)` (never global keys), retain keys for at least the retry window (e.g., 24 h ≈ 43 GB at 500/s), and pass the key to downstream payment processors.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-009.pdf](/notes/system-design/SD-C-009.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
 > **The Golden Rule of Idempotency Keys:** Generate the key **once per business operation** (one checkout, not one HTTP attempt), claim it with an **atomic insert** (`UNIQUE` / `SET NX`), fingerprint the body, and store a **final** response for replay. Without the atomic claim, two concurrent retries both charge—even if your “check then insert” logic looks correct in a single-threaded test.
+
+## Roadmap
+
+Networks guarantee at-least-once delivery, not exactly-once execution—so any mutation endpoint (`POST /payments`) will eventually receive duplicate requests.
+
+After this lecture you will be able to:
+- Explain why `POST` mutations require explicit idempotency keys while `GET`, `PUT`, and `DELETE` are naturally idempotent.
+- Implement an atomic claim-process-store-replay state machine (`in_progress` → `completed`) that eliminates check-then-act race conditions.
+- Fingerprint request payloads (`method + path + body hash`) to catch accidental key reuse (`422`) and handle concurrent in-flight retries (`409`).
+- Size idempotency storage (`peak_rate × retention × ~1 KB`) and design safe recovery for stuck `in_progress` keys.
+- Forward idempotency keys to downstream payment processors and avoid storing transient `5xx` responses for permanent replay.
+
+> [!key]
+> Idempotency keys turn at-least-once network retries into at-most-once side effects by atomically claiming `(account_id, key)`, verifying the request fingerprint, executing once, and replaying the stored terminal response.
 
 ---
 
@@ -52,6 +71,12 @@ sequenceDiagram
 *Figure 1. The first request succeeded; only its response was lost. The retry looks like a brand-new payment.*
 
 ### Server flow anatomy
+
+> [!model]
+> Think of an **idempotency key** like a numbered cloakroom ticket for a single checkout: the first request hands over the coat and gets ticket `k1`; if you lose the receipt and come back with `k1`, the attendant hands back the same receipt instead of charging you for a second coat.
+
+> [!pitfall]
+> **Check-then-insert without a unique constraint.** Running `SELECT` to see if `k1` exists and then `INSERT`ing it leaves a race window where two concurrent retries both see "not found", both insert, and both charge the customer's card.
 
 | Step | What happens | Outcome |
 | :--- | :--- | :--- |
@@ -497,6 +522,64 @@ diff /tmp/p1.json /tmp/p2.json   # bodies should match on replay
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does a `SELECT` followed by `INSERT` fail for idempotency keys under concurrent retries?**  
+> Two retries arriving milliseconds apart can both execute the `SELECT`, both observe zero rows, and both proceed to charge the card before either writes the key. You must use an atomic claim—such as `INSERT ... ON CONFLICT DO NOTHING` backed by `PRIMARY KEY (account_id, key)` or Redis `SET key val NX EX 86400`—so only one worker wins.
+
+> [!interview]
+> **What should the server return when a retry arrives while the first request is still `in_progress`, or when the same key is sent with a different body?**  
+> If the key is still `in_progress` and the fingerprint matches, return `409 Conflict` (with `Retry-After`) so the client retries after the first request finishes. If the same key arrives with a different request fingerprint (`method + path + body hash`), return `422 Unprocessable Entity` so a client bug never replays the wrong payment.
+
+> [!interview]
+> **Should you store and replay `500 Internal Server Error` or `503` responses under an idempotency key?**  
+> No. Caching a transient `5xx` failure permanently bricks that idempotency key for the client's retry loop. Store terminal outcomes (`2xx` and deterministic `4xx`) for replay, and release or mark transient failures so a subsequent retry can succeed.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Idempotency Keys Quiz](/practice/quizzes/api-design-idempotency-keys/).
+
+<details>
+<summary><strong>1. When should the client generate a new `Idempotency-Key`?</strong></summary>
+
+Once per logical business operation (e.g., when the user clicks Pay for one checkout), and **reuse** that exact same key across every network retry—never generate a fresh UUID per HTTP attempt.
+</details>
+
+<details>
+<summary><strong>2. Why is deduplicating on `(card, amount)` within a 60-second window an anti-pattern?</strong></summary>
+
+It blocks two legitimate back-to-back `$40` purchases by the same user, while still allowing a double charge if a retry arrives at second 61.
+</details>
+
+<details>
+<summary><strong>3. What HTTP status code should the server return if a duplicate request arrives while the original request is still `in_progress`?</strong></summary>
+
+`409 Conflict` (ideally with a `Retry-After` hint), telling the client the operation is currently executing rather than failing permanently or double-charging.
+</details>
+
+<details>
+<summary><strong>4. Why must idempotency keys be scoped as `(account_id, key)` rather than globally unique `key` alone?</strong></summary>
+
+Two different tenants could accidentally pick the same key (or a malicious tenant could probe/collide with another tenant's key); scoping by `account_id` isolates tenants cleanly.
+</details>
+
+<details>
+<summary><strong>5. At an average of 500 payments/second with 24-hour retention and ~1 KB per record, roughly how much storage do idempotency keys require?</strong></summary>
+
+`500 × 86,400 × 1 KB ≈ 43.2 GB` (and you should budget ~2× for peak-to-average bursts before pruning catches up).
+</details>
+
+<details>
+<summary><strong>6. What happens if a worker crashes after claiming `in_progress` but before calling the payment processor or marking `completed`?</strong></summary>
+
+The key stays stuck in `in_progress` (`409` on retries) unless you bound it with a lease/reclaim timeout (`stuck_in_progress_age`) or reconcile against the downstream processor using the forwarded key.
+</details>
+
+---
+
 ## 15. Complete 12 System Design Interview Q&As
 
 ### Basic Conceptual Questions (Q1–Q4)
@@ -593,41 +676,32 @@ If the card was already charged in an earlier partial path, releasing the key al
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    IDEMPOTENCY KEYS (SD-C-009)  —  MASTER CHEAT SHEET
-====================================================================================================
-ONE LINE   Client: one key per operation, reuse on retry
-           Server: atomic claim → process once → store response → replay
-
-HTTP       Idempotent: GET HEAD PUT DELETE OPTIONS | Not: POST (PATCH unclear)
-HEADER     Idempotency-Key: <uuid>     Scope: PRIMARY KEY (account_id, key)
-
-FLOW       new key → in_progress → charge → completed (store status+body)
-           same key + same hash + done → REPLAY
-           same key + in_progress → 409
-           same key + different hash → 422
-
-ATOMICITY  UNIQUE insert | Redis SET key val NX EX 86400
-           NEVER check-then-insert without a constraint
-
-STORAGE    ~1 KB/key × rate × TTL     500/s × 86400 × 1KB ≈ 43 GB / day-window
-TTL        ≥ retry window (Stripe ≥ 24 h)
-
-MATH       P(dup delivery) ≈ 1-(1-p)^k across retrying hops
-METRICS    unique_keys/s | replay_ratio | 409_rate | 422_fingerprint | stuck_in_progress_age
-
-MITIGATE   same TX as payment | fingerprint | forward key downstream | reclaim stuck keys
-ANTI       X new key per retry   X (card,amount) dedupe   X global keys
-           X replay transient 500 forever   X Redis+PG with no reconcile
-====================================================================================================
-```
+> [!cheatsheet] Idempotency Keys — Master Cheat Sheet
+> ### 1. Core Contract
+> - **Client:** Generate one `Idempotency-Key: <uuid>` per logical operation; reuse it on every retry.
+> - **Server:** Atomic claim (`(account_id, key)`) → fingerprint check → execute once → store terminal response → replay on duplicate.
+>
+> ### 2. State Machine & Status Codes
+> - **New key:** Claim as `in_progress` → process → mark `completed` and store status + body.
+> - **Completed + same hash:** Replay stored status + body (no second side effect).
+> - **In progress + same hash:** Return `409 Conflict` (retry shortly).
+> - **Same key + different hash:** Return `422 Unprocessable Entity` (client key-reuse bug).
+>
+> ### 3. Atomicity, Scope & Capacity
+> - **Atomic Claim:** `INSERT ... ON CONFLICT DO NOTHING` (`UNIQUE`) or Redis `SET key val NX EX 86400`.
+> - **Storage Math:** `500 req/s × 86,400 s × 1 KB ≈ 43 GB` per 24 h window (budget ~2× for peak bursts).
+>
+> ### 4. Idempotency Checklist
+> - [ ] Scope keys by `(account_id, key)` — never global
+> - [ ] Forward `Idempotency-Key` to downstream payment processors
+> - [ ] Never store transient `5xx` errors for permanent replay
+> - [ ] Monitor `stuck_in_progress_age` and `422` fingerprint mismatch rate
 
 ---
 
 ## Free PDF notes
 
-Download the printable study notes: [SD-C-009.pdf](https://backendroadmap.com/notes/system-design/SD-C-009.pdf).
+Download the printable study notes: [SD-C-009.pdf](/notes/system-design/SD-C-009.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf).
 
 ---
 

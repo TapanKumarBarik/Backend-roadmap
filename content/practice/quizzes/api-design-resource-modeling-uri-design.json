@@ -1,0 +1,213 @@
+{
+  "title": "API Resource Modeling & URI Design: Nesting, Actions & Bulk",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/05-api-resource-modeling-uri-design/README.md",
+  "description": "Predictable plural-noun URIs, shallow ownership nesting, query filters, explicit POST actions, and bounded bulk/async job endpoints.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended maximum nesting depth for REST sub-resources?",
+      "options": [
+        { "id": "a", "text": "One level of true ownership (e.g., /users/42/shipping-addresses), promoting globally unique IDs to top-level paths" },
+        { "id": "b", "text": "Four levels to mirror every foreign key in the relational schema" },
+        { "id": "c", "text": "Zero nesting ever, even for user-owned sub-collections" },
+        { "id": "d", "text": "Unlimited nesting as long as URLs stay under 2,000 characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "One level of nesting expresses clear ownership and authz scoping, while promoting globally unique resources (like /orders/1001) to top-level avoids rigid URLs and multi-level authz checks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `/users/42/orders/1001/items/7/reviews/9` considered an API design anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It forces callers to supply 4 ancestor IDs and forces the server to re-check ownership at 4 levels when /reviews/9 is already unique" },
+        { "id": "b", "text": "HTTP/2 does not allow more than 3 slashes in a URL" },
+        { "id": "c", "text": "CDNs cannot cache paths with numbers" },
+        { "id": "d", "text": "JSON serializers fail on nested routes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deep nesting creates brittle client code and redundant authorization checks across every parent segment."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should you express attribute-based filtering and pagination on a collection?",
+      "options": [
+        { "id": "a", "text": "Query parameters on the collection: GET /orders?user_id=42&status=shipped&limit=20" },
+        { "id": "b", "text": "Extra path segments: GET /orders/user_id/42/status/shipped" },
+        { "id": "c", "text": "Custom HTTP headers for every filter field" },
+        { "id": "d", "text": "A POST /getFilteredOrders endpoint" }
+      ],
+      "answer": ["a"],
+      "explanation": "Query parameters are standard for filtering, sorting, and pagination, while path segments identify resources and owned collections."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is an action resource (`POST /orders/1001/cancellations`) preferred over a custom method (`POST /orders/1001:cancel`)?",
+      "options": [
+        { "id": "a", "text": "When you need to store, audit, and GET cancellation history (who cancelled, when, and why)" },
+        { "id": "b", "text": "When you want to use HTTP GET to mutate state" },
+        { "id": "c", "text": "When you want to hide side effects inside PATCH status" },
+        { "id": "d", "text": "When the API has no authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Action resources create an auditable entity you can query later; custom methods (:cancel) are terser when you only need the state transition."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Production War Story, what caused a 14-minute write outage with p99 pool wait hitting 30s?",
+      "options": [
+        { "id": "a", "text": "A partner sent an unbounded 2 GB JSON payload to POST :batchCreate, triggering a massive multi-row DB transaction and WAL spike" },
+        { "id": "b", "text": "A client sent GET /orders/1001 with a hyphenated path" },
+        { "id": "c", "text": "The API returned 202 Accepted for a 50,000-item import" },
+        { "id": "d", "text": "The gateway rejected an oversized payload with 413" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a gateway body-size limit and item count cap, an unbounded bulk request locked the primary database and starved all other tenants."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should a synchronous bulk endpoint return per-item results instead of a single boolean or whole-batch error?",
+      "options": [
+        { "id": "a", "text": "Partial failures are common; per-item results let the client retry only the failed items without duplicating succeeded ones" },
+        { "id": "b", "text": "HTTP does not allow JSON arrays in bulk requests" },
+        { "id": "c", "text": "Per-item results eliminate the need for database transactions" },
+        { "id": "d", "text": "It forces clients to re-send the entire batch every time" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 498 items succeed and 2 fail, a single failure flag forces the client to retry all 500 items, risking duplicates."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Creating 1,000 items serially at 50 ms per request takes 50 seconds. Roughly how fast is batching 500 items per call (at ~80 ms/call)?",
+      "options": [
+        { "id": "a", "text": "~160 ms (2 calls)" },
+        { "id": "b", "text": "~50 seconds" },
+        { "id": "c", "text": "~8.3 minutes" },
+        { "id": "d", "text": "~1,000 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,000 items / 500 per batch = 2 HTTP calls; 2 * 80 ms = 160 ms network/call overhead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should an API handle a partner importing 50,000 items when the synchronous bulk cap is 500 items?",
+      "options": [
+        { "id": "a", "text": "Accept the job asynchronously with 202 Accepted and return a /jobs/{id} resource to poll for progress and failures" },
+        { "id": "b", "text": "Increase the HTTP request timeout to 30 minutes and block the worker thread" },
+        { "id": "c", "text": "Silently drop items after the first 500 and return 200 OK" },
+        { "id": "d", "text": "Require the client to use 50,000 serial GET requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large imports (>500 items) belong in an asynchronous job pattern: 202 Accepted + Location: /jobs/{id}."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What HTTP status code should an API gateway return when a bulk request exceeds the maximum allowed payload size?",
+      "options": [
+        { "id": "a", "text": "413 Payload Too Large (or 400 Bad Request for item-count cap)" },
+        { "id": "b", "text": "201 Created" },
+        { "id": "c", "text": "304 Not Modified" },
+        { "id": "d", "text": "200 OK with empty array" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing size limits at the gateway with 413 Payload Too Large protects backend pods and the primary database from memory/lock exhaustion."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "URI paths should use plural nouns and hyphenated lowercase (e.g., /v1/shipping-addresses), while JSON bodies use one consistent field casing across the entire API.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Consistent plural nouns, hyphenated lowercase paths, and uniform JSON casing (all snake_case or all camelCase) make APIs predictable without guesswork."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Component Anatomy example `/v1/users/42/shipping-addresses?country=in&limit=20`, what role does `shipping-addresses` play?",
+      "options": [
+        { "id": "a", "text": "An owned sub-collection scoped to user 42" },
+        { "id": "b", "text": "A global top-level resource" },
+        { "id": "c", "text": "A query filter" },
+        { "id": "d", "text": "A custom RPC verb" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shipping addresses are owned by user 42, making one level of sub-collection nesting appropriate for authorization and scoping."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Can an API expose BOTH `/users/42/orders` and `/orders?user_id=42`?",
+      "options": [
+        { "id": "a", "text": "Yes: the sub-resource serves user-owned scoping while the query filter serves permission-gated admin search" },
+        { "id": "b", "text": "No: HTTP forbids two routes from returning order lists" },
+        { "id": "c", "text": "Only if one uses XML and the other uses CSV" },
+        { "id": "d", "text": "Only if user_id is placed in a cookie" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both can coexist cleanly as long as admin/cross-tenant filtering on /orders?user_id=42 is properly permission-gated."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the observability gap for bulk endpoints, what do gateway route metrics hide?",
+      "options": [
+        { "id": "a", "text": "Whether individual items (e.g., item #437) inside a 200/207 batch failed" },
+        { "id": "b", "text": "Total HTTP RPS to the bulk route" },
+        { "id": "c", "text": "HTTP 4xx/5xx counts at the edge" },
+        { "id": "d", "text": "TLS version negotiated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateway metrics see one POST request, not partial item failures inside the batch unless per-item outcomes are logged."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Using PATCH /orders/1001 with {\"status\": \"cancelled\"} is preferable to POST /orders/1001:cancel for triggering refunds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Hiding money-moving side effects inside a generic field PATCH obscures intent and risks duplicate refunds on retry; use explicit POST actions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Google AIP standard covers `:cancel` and `:batchCreate` style custom/batch methods?",
+      "options": [
+        { "id": "a", "text": "Google AIP-136 (Custom methods) and AIP-231 (Batch methods)" },
+        { "id": "b", "text": "RFC 1035 (DNS)" },
+        { "id": "c", "text": "GraphQL Cursor Connections" },
+        { "id": "d", "text": "Proto3 varint specification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Google AIP-121, AIP-136, and AIP-231 formalize resource-oriented design, custom methods (:cancel), and batch methods (:batchCreate)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the 'Golden Rule of URI Design'?",
+      "options": [
+        { "id": "a", "text": "If a developer can guess the endpoint before reading the docs, you modeled it well" },
+        { "id": "b", "text": "Always put verbs in the URI path so no HTTP method is needed" },
+        { "id": "c", "text": "Never use query parameters for filtering" },
+        { "id": "d", "text": "Mirror every SQL join table directly in the URL path" }
+      ],
+      "answer": ["a"],
+      "explanation": "Predictability—plural nouns, shallow ownership nesting, top-level global IDs, and standard HTTP methods—makes an API intuitive before reading docs."
+    }
+  ]
+}

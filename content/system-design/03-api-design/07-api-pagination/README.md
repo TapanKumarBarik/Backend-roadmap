@@ -1,15 +1,34 @@
 # Lesson 07: API Pagination — Offset vs Cursor & Why Deep Pages Are Slow
 
-> **Prerequisites:** [Lesson 06: API Versioning](../06-api-versioning-without-breaking-clients/README.md) and database index basics.  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers building feeds, admin tables, and list APIs where page 500 must not take seconds.  
-> **Free PDF Notes:** [Download SD-C-007.pdf](https://backendroadmap.com/notes/system-design/SD-C-007.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 7 of 23** · Prerequisites: [Lesson 06: API Versioning](../06-api-versioning-without-breaking-clients/README.md) and database index basics.
 
-> [!NOTE]
-> **In one line:** Offset pagination makes the database read and discard every skipped row, so deep pages get slow and shift when data changes; cursor (keyset) pagination seeks to the last key through an index, so page 500 costs the same as page 1.
+> [!sixty]
+> 1. **Offset pagination scales linearly with depth.** `LIMIT 20 OFFSET 999980` forces the database to read and discard ~1 million index entries before returning 20 rows, turning a 0.1 ms query into a ~5 s cliff.
+> 2. **Offsets shift under live writes.** When new items are inserted at the top of a feed, every older row shifts down, causing users scrolling to the next page to see duplicate posts (or skipped posts on deletes).
+> 3. **Keyset (cursor) pagination seeks in $O(1)$ per page.** Filtering by `WHERE (created_at, id) < ($t, $id)` with a matching composite index jumps straight to the last seen item—page 50,000 costs the same `< 5 ms` as page 1.
+> 4. **Always include a unique tie-breaker.** Timestamps collide; ordering by `(created_at DESC, id DESC)` guarantees a strict total order so rows at page boundaries are never skipped or duplicated.
+> 5. **Use opaque HMAC-signed cursors and `has_more`.** Returning an opaque signed token prevents clients from coupling to internal columns or forging probes, while fetching `LIMIT M + 1` avoids expensive `COUNT(*)` scans on 50M-row tables.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-007.pdf](/notes/system-design/SD-C-007.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
 > **The Golden Rule of Pagination:** For large, changing lists use **opaque signed cursors** over a **unique sort key** `(created_at, id)` with a matching composite index. Cap `limit` (default 20, max 100). Prefer `has_more` over `COUNT(*)` on 50M rows.
+
+## Roadmap
+
+Every list endpoint eventually hits the page-depth cliff if it relies on `OFFSET` as tables grow into tens of millions of rows.
+
+After this lecture you will be able to:
+- Explain why `OFFSET N` degrades linearly with page depth and produces duplicate or skipped items under concurrent inserts.
+- Design keyset (cursor) pagination queries with a unique tie-breaker and matching composite index.
+- Encode and HMAC-sign opaque `next_cursor` tokens so clients cannot forge probes or depend on internal schema columns.
+- Replace expensive `COUNT(*)` queries with the `LIMIT M + 1` (`has_more`) pattern and bounded page limits.
+- Choose cleanly between offset pagination (small admin tables needing page jumps) and cursor pagination (feeds, public APIs, large exports).
+
+> [!key]
+> Offset pagination counts and discards skipped rows on every request, making deep pages slow and unstable under writes; cursor pagination seeks directly to the last `(sort_key, id)` through a composite index for flat, stable $O(1)$ page performance.
 
 ---
 
@@ -38,6 +57,14 @@
 ---
 
 ## Component Anatomy & The Observability Gap
+
+<!-- play: pagination-cursor -->
+
+> [!model]
+> Think of **offset pagination** as counting stairs from the ground floor every time you want to visit floor 500, while **cursor pagination** is taking the elevator directly to the last room number you visited.
+
+> [!pitfall]
+> **Sorting by a non-unique column like `created_at` alone.** Two posts created in the same millisecond share a timestamp; without a unique tie-breaker (`id`) in both the `ORDER BY` and the `WHERE` predicate, boundary rows are silently skipped or repeated.
 
 ```text
 GET /feed?limit=20&cursor=eyJ0Ijoi...sig
@@ -378,6 +405,64 @@ psql -c "EXPLAIN SELECT * FROM posts WHERE (created_at, id) < (NOW(), 0) ORDER B
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does `OFFSET` pagination get slower on deep pages while cursor pagination stays flat?**  
+> With `LIMIT M OFFSET N`, the database must walk and discard `N` index or table entries before collecting `M` rows, so work scales as `O(N + M)`. Cursor pagination uses a B-tree seek on `(created_at, id) < ($t, $id)` to jump straight to the boundary in `O(log total + M)` time regardless of page depth.
+
+> [!interview]
+> **Why must a cursor sort order include a unique tie-breaker like `id`?**  
+> Timestamps and scores can collide. If two rows share `created_at`, `created_at < $t` drops both on the next page while `created_at <= $t` repeats the boundary row. A composite `(created_at, id)` key defines a strict total order.
+
+> [!interview]
+> **When is offset pagination still the right choice?**  
+> Small, low-churn admin tables (for example, a few thousand rows) where operators need to jump directly to an arbitrary page number (`page=7`) and see an exact total page count.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Pagination Quiz](/practice/quizzes/api-design-pagination/).
+
+<details>
+<summary><strong>1. Roughly how many index entries must the database touch for `LIMIT 20 OFFSET 9980`?</strong></summary>
+
+About `10,000` entries (`OFFSET + LIMIT`), because it walks past the first 9,980 entries before returning the 20 requested rows.
+</details>
+
+<details>
+<summary><strong>2. What happens to a user scrolling an offset-paginated feed when 5 new posts are inserted at the top?</strong></summary>
+
+Every existing row shifts down by 5 positions, so the next `OFFSET` request returns 5 posts the user already saw on the previous page.
+</details>
+
+<details>
+<summary><strong>3. How does the `has_more` pattern avoid running `COUNT(*)` on a 50M-row table?</strong></summary>
+
+The query requests `LIMIT M + 1` rows; if `M + 1` rows come back, `has_more` is `true` and only the first `M` rows are returned.
+</details>
+
+<details>
+<summary><strong>4. Why should `next_cursor` be opaque and HMAC-signed rather than a raw `?after_id=123`?</strong></summary>
+
+An opaque token hides internal column names so you can evolve the sort key without breaking clients, and an HMAC signature prevents clients from forging cursors to probe data or bypass filters.
+</details>
+
+<details>
+<summary><strong>5. Which composite index supports `WHERE (created_at, id) < ($t, $id) ORDER BY created_at DESC, id DESC LIMIT 21`?</strong></summary>
+
+An index on `(created_at DESC, id DESC)` matching both the equality/range prefix and the sort direction.
+</details>
+
+<details>
+<summary><strong>6. What happens if a client changes the `sort` parameter while passing an existing `cursor`?</strong></summary>
+
+The cursor is invalid for the new ordering because its encoded key belongs to the previous sort order; the client must start a new cursor chain (or the server should reject the mismatched cursor).
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -468,28 +553,31 @@ Cursor is tied to one order; changing sort starts a new cursor chain. Document t
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    API PAGINATION — OFFSET vs CURSOR  —  CHEAT SHEET
-====================================================================================================
-OFFSET     LIMIT M OFFSET N     deep cost ≈ OFFSET     unstable under inserts/deletes
-CURSOR     WHERE (t,id)<(?,?)   cost ≈ M (flat)        stable; needs index (t,id)
-
-API        next_cursor opaque+HMAC     has_more via LIMIT M+1     cap limit 20..100
-
-MATH       page 500 → offset 9980 touches ~10k; page 50k → ~1e6 (~5s @5µs) vs cursor <5ms
-
-WHEN       offset: small admin + page jump     cursor: feeds, APIs, exports
-
-ANTI-PATTERNS  X sort without tie-breaker  X no index  X raw after_id  X COUNT(*) every page
-====================================================================================================
-```
+> [!cheatsheet] API Pagination — Master Cheat Sheet
+> ### 1. Offset vs. Cursor Core Trade-Off
+> - **Offset (`LIMIT M OFFSET N`):** Touches `N + M` rows; slow on deep pages (~5 s at page 50k) and shifts under inserts/deletes.
+> - **Cursor (`WHERE (t, id) < (?, ?)`):** B-tree seek in flat `< 5 ms`; stable under inserts; requires matching composite index `(t, id)`.
+>
+> ### 2. Production API Contract
+> - **Token:** Opaque base64url + HMAC-signed `next_cursor` (prevents client coupling and forged probes).
+> - **Limits:** Default `limit=20`, hard cap `100` (reject unbounded requests).
+> - **Totals:** Use `has_more` via `LIMIT M + 1` instead of `COUNT(*)` on large tables.
+>
+> ### 3. When to Use Each
+> - **Use Offset:** Small admin tables (`< 10k` rows) needing arbitrary page jumps (`?page=7`).
+> - **Use Cursor:** Feeds, timelines, public list APIs, and 50M-row batch exports.
+>
+> ### 4. Pagination Design Checklist
+> - [ ] Include a unique tie-breaker (`id`) in `ORDER BY` and cursor key
+> - [ ] Create a composite index matching the exact `ORDER BY` columns and directions
+> - [ ] Sign opaque cursors with HMAC and bind them to the active filter/sort
+> - [ ] Cap `limit` and avoid `COUNT(*)` on hot, high-volume tables
 
 ---
 
 ## Free PDF notes
 
-[SD-C-007.pdf](https://backendroadmap.com/notes/system-design/SD-C-007.pdf)
+[SD-C-007.pdf](/notes/system-design/SD-C-007.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
 
 ---
 

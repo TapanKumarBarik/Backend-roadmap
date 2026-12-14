@@ -1,0 +1,213 @@
+{
+  "title": "API Versioning Without Breaking Clients: URL vs Header vs Date",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/06-api-versioning-without-breaking-clients/README.md",
+  "description": "Additive vs breaking API changes, tolerant readers, shared core with thin adapters, CDN Vary header traps, and deprecation with brownouts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which API change is SAFE (non-breaking) for existing clients that follow the Tolerant Reader pattern?",
+      "options": [
+        { "id": "a", "text": "Adding a new optional field (e.g., currency) beside existing fields in a JSON response" },
+        { "id": "b", "text": "Changing \"amount\": 12.50 (float dollars) to \"amount_cents\": 1250 (integer cents)" },
+        { "id": "c", "text": "Making a previously optional request field required" },
+        { "id": "d", "text": "Renaming an existing response field without keeping the old name" }
+      ],
+      "answer": ["a"],
+      "explanation": "Additive changes (optional response fields, new endpoints, optional query params with old defaults) do not break tolerant readers that ignore unknown fields."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the Tolerant Reader pattern mean for an API client?",
+      "options": [
+        { "id": "a", "text": "The client ignores unknown fields in responses rather than failing on unexpected keys" },
+        { "id": "b", "text": "The client caches every 500 error for 24 hours" },
+        { "id": "c", "text": "The client retries POST requests without an Idempotency-Key" },
+        { "id": "d", "text": "The client hardcodes all HATEOAS URLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tolerant readers allow the server to add new optional fields to responses safely without bumping the major API version."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When a breaking change is unavoidable, why should you use ONE shared core with a thin v1 adapter instead of copy-pasting a v2 codebase?",
+      "options": [
+        { "id": "a", "text": "Maintaining two full codebases doubles every security patch and causes semantic drift, whereas an adapter translates fields in microseconds" },
+        { "id": "b", "text": "HTTP/2 forbids running two versions on different routes" },
+        { "id": "c", "text": "Adapters eliminate the need for any automated tests" },
+        { "id": "d", "text": "Copying codebases makes CDN caching impossible" }
+      ],
+      "answer": ["a"],
+      "explanation": "One core (v2 model) with a thin v1 translator keeps business logic and security fixes in a single place."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Production War Story, why did header versioning (API-Version: 2) cause partners to parse cents as dollars?",
+      "options": [
+        { "id": "a", "text": "The CDN keyed its cache by URL only without Vary: API-Version, serving a cached v1 body to v2 clients" },
+        { "id": "b", "text": "The gateway stripped all JSON integer fields" },
+        { "id": "c", "text": "URL versioning (/v2) was used on a GET endpoint" },
+        { "id": "d", "text": "The Sunset header expired after 10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without Vary: API-Version (or including the version in the cache key), a CDN serves the cached v1 response for /payments to v2 callers."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Fixing a bug by silently changing contract behavior inside an existing /v1 version is safe because clients always want bug fixes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Callers often depend on existing behavior (Hyrum's Law); silently changing contract semantics inside /v1 breaks live integrations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which versioning signal is easiest to debug with curl and safest for default CDN caching on public GET APIs?",
+      "options": [
+        { "id": "a", "text": "URL versioning (e.g., /v2/payments)" },
+        { "id": "b", "text": "Custom request header without Vary" },
+        { "id": "c", "text": "Media-type versioning in Accept without Vary" },
+        { "id": "d", "text": "Undocumented query string hashes" }
+      ],
+      "answer": ["a"],
+      "explanation": "URL versioning puts the version directly in the cache key and URL, making it visible in logs, curl examples, and CDN caches."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of RFC 8594's `Sunset` HTTP response header?",
+      "options": [
+        { "id": "a", "text": "To machine-communicating the exact date/time after which an endpoint or version is expected to stop responding" },
+        { "id": "b", "text": "To tell CDNs to cache a POST request forever" },
+        { "id": "c", "text": "To force browsers to upgrade from HTTP/1.1 to HTTP/3" },
+        { "id": "d", "text": "To replace Authorization Bearer tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deprecation and Sunset headers warn clients programmatically that an endpoint/version is deprecated and when it will be retired."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do teams run progressive brownouts (e.g., 1h -> 4h -> 24h) before permanently returning 410 Gone for /v1?",
+      "options": [
+        { "id": "a", "text": "To surface forgotten cron jobs and unmonitored scripts while rollback is still immediate, before the permanent cutover" },
+        { "id": "b", "text": "To double the load on the primary database" },
+        { "id": "c", "text": "To avoid logging which API keys still call /v1" },
+        { "id": "d", "text": "To bypass API gateway rate limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Planned short brownouts wake up teams running forgotten background jobs on the old version without causing an irreversible outage."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What HTTP status code should a permanently retired API version return after the sunset date?",
+      "options": [
+        { "id": "a", "text": "410 Gone" },
+        { "id": "b", "text": "200 OK" },
+        { "id": "c", "text": "202 Accepted" },
+        { "id": "d", "text": "304 Not Modified" }
+      ],
+      "answer": ["a"],
+      "explanation": "410 Gone explicitly signals that the resource/version has been permanently removed, unlike 404 or 500."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If total traffic is 10,000 RPS and 30% (f_v1 = 0.30) still uses /v1, what is the request load through the v1 adapter?",
+      "options": [
+        { "id": "a", "text": "3,000 RPS" },
+        { "id": "b", "text": "7,000 RPS" },
+        { "id": "c", "text": "10,000 RPS" },
+        { "id": "d", "text": "300 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "lambda_adapter = f_v1 * lambda = 0.30 * 10,000 = 3,000 RPS."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you cap the number of simultaneously supported major API versions (e.g., at most 2)?",
+      "options": [
+        { "id": "a", "text": "Supporting 4-5 majors explodes the test matrix, multiplies security patching, and causes adapter drift" },
+        { "id": "b", "text": "REST forbids version numbers above /v2" },
+        { "id": "c", "text": "API gateways can only parse two URL paths" },
+        { "id": "d", "text": "JSON does not support more than two schemas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping live majors at two keeps the test/support matrix manageable and drives timely partner migration."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is Stripe-style date versioning (e.g., `Stripe-Version: 2024-06-20`) most appropriate?",
+      "options": [
+        { "id": "a", "text": "Large platforms with frequent small breaking changes where accounts pin a date at signup and opt in to newer dates" },
+        { "id": "b", "text": "Small internal CRUD services with a single client" },
+        { "id": "c", "text": "Static file CDNs that cannot inspect headers" },
+        { "id": "d", "text": "APIs that never make breaking changes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Date pinning lets platforms ship continuous small improvements without forcing all existing accounts to migrate on a single flag day, at the cost of high adapter discipline."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "You should bump /v1 to /v2 every time you add a new optional field to a response object.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Adding an optional field is an additive, non-breaking change for tolerant readers; bumping major versions for additive changes creates unnecessary migration churn."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the versioning observability gap, what must you track before scheduling a /v1 shutdown?",
+      "options": [
+        { "id": "a", "text": "Per-version RPS broken down by API key / partner identity" },
+        { "id": "b", "text": "Only aggregate total server CPU" },
+        { "id": "c", "text": "Only CDN cache hit ratio" },
+        { "id": "d", "text": "Only TLS handshake latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logging version usage per API key tells you exactly which partners are still on /v1 so you can reach out proactively before brownouts and shutdown."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a typical deprecation notice window for a public partner API before retirement?",
+      "options": [
+        { "id": "a", "text": "~12 months with Deprecation/Sunset headers and progressive brownouts" },
+        { "id": "b", "text": "5 minutes via an internal Slack message" },
+        { "id": "c", "text": "Zero notice (hard cutover at midnight)" },
+        { "id": "d", "text": "100 years" }
+      ],
+      "answer": ["a"],
+      "explanation": "Public partner APIs typically give ~12 months of notice so external organizations can schedule engineering work and test migrations."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you MUST use header-based versioning (`API-Version`) on cacheable GET endpoints behind a CDN, what header must origin responses include?",
+      "options": [
+        { "id": "a", "text": "Vary: API-Version" },
+        { "id": "b", "text": "Content-Length: 0" },
+        { "id": "c", "text": "Location: /v1" },
+        { "id": "d", "text": "Retry-After: 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vary: API-Version tells the CDN to include the API-Version request header in its cache key, preventing v1 and v2 responses from mixing."
+    }
+  ]
+}

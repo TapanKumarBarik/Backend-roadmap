@@ -1,0 +1,211 @@
+{
+  "title": "REST vs GraphQL vs gRPC: How to Choose an API Style",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/04-rest-vs-graphql-vs-grpc/README.md",
+  "description": "Caller-driven API selection, the three-tier hybrid architecture (REST Gateway + GraphQL BFF + gRPC mesh), mobile RTT math, and migration strategies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should be the starting point when choosing between REST, GraphQL, and gRPC?",
+      "options": [
+        { "id": "a", "text": "The caller's constraints (unknown partners vs first-party UIs vs internal services)" },
+        { "id": "b", "text": "Whichever protocol is newest in the industry" },
+        { "id": "c", "text": "Forcing a single protocol across every external and internal boundary" },
+        { "id": "d", "text": "Choosing GraphQL for all database-to-database replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "API style selection is driven by caller requirements: universal tooling and HTTP caching for partners (REST), flexible screen aggregation for UIs (GraphQL BFF), and binary performance for internal services (gRPC)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the standard three-tier production architecture, which style sits at each boundary?",
+      "options": [
+        { "id": "a", "text": "REST at the partner gateway, GraphQL at the UI BFF, and gRPC across internal microservices" },
+        { "id": "b", "text": "gRPC at the partner gateway, REST at the UI BFF, and GraphQL between internal microservices" },
+        { "id": "c", "text": "GraphQL at the partner gateway, SOAP at the UI BFF, and XML-RPC internally" },
+        { "id": "d", "text": "gRPC everywhere with no gateway or BFF" }
+      ],
+      "answer": ["a"],
+      "explanation": "Most large systems combine all three: REST+OpenAPI for external partners, GraphQL BFF for mobile/web screens, and a gRPC mesh for internal service calls."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A mobile app (100 ms cellular RTT) calls a GraphQL BFF, which fans out 4 parallel gRPC calls taking 1-3 ms each. Roughly how long does the network + fan-out take?",
+      "options": [
+        { "id": "a", "text": "~103 ms + BFF assembly time" },
+        { "id": "b", "text": "~400 ms + BFF assembly time" },
+        { "id": "c", "text": "~12 ms total" },
+        { "id": "d", "text": "~1,000 ms total" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_mobile ≈ RTT + max_i(T_grpc,i) + T_assemble. Because the 4 internal gRPC calls run in parallel inside the datacenter, total time is ~100 ms + 3 ms + assembly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Production War Story, why did exposing native gRPC as a public partner API stall 14 partners for 3 weeks?",
+      "options": [
+        { "id": "a", "text": "Partners could not use curl/browsers easily and were blocked waiting for language SDKs, .proto tooling, and mTLS setup" },
+        { "id": "b", "text": "gRPC cannot serialize integer fields" },
+        { "id": "c", "text": "REST gateways do not support HTTPS" },
+        { "id": "d", "text": "Protobuf payloads were 10x larger than JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "External partners expect HTTP/JSON, OpenAPI docs, and simple curl testing. Requiring .proto compilation and mTLS creates heavy onboarding friction."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Mixing REST, GraphQL, and gRPC at different architectural tiers in the same system is a sign of architectural indecision.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Mixing styles at the right boundaries (REST outside, GraphQL BFF for UIs, gRPC inside) matches each protocol's strengths to its caller."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which API style provides built-in HTTP/CDN caching with GET and Cache-Control/ETag out of the box?",
+      "options": [
+        { "id": "a", "text": "REST" },
+        { "id": "b", "text": "Default POST /graphql" },
+        { "id": "c", "text": "Native gRPC over HTTP/2" },
+        { "id": "d", "text": "WebSocket subscriptions" }
+      ],
+      "answer": ["a"],
+      "explanation": "REST leverages standard HTTP GET semantics, Cache-Control, Vary, and ETag headers that every CDN and HTTP proxy understands natively."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which API style offers first-class bidirectional streaming and propagating deadlines over HTTP/2?",
+      "options": [
+        { "id": "a", "text": "gRPC" },
+        { "id": "b", "text": "REST" },
+        { "id": "c", "text": "GraphQL Queries" },
+        { "id": "d", "text": "OpenAPI 2.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "gRPC natively supports unary, server-streaming, client-streaming, and bidirectional streaming over HTTP/2 with context deadline propagation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is GraphQL usually avoided for internal service-to-service calls?",
+      "options": [
+        { "id": "a", "text": "Internal services have fixed data shapes, so GraphQL's resolver/parsing/cost-limit overhead is unnecessary compared to gRPC" },
+        { "id": "b", "text": "GraphQL cannot run inside a VPC" },
+        { "id": "c", "text": "gRPC does not support typed schemas" },
+        { "id": "d", "text": "GraphQL requires a browser to execute" }
+      ],
+      "answer": ["a"],
+      "explanation": "When you own both sides and the shape is fixed, gRPC gives stricter contracts, smaller payloads, and lower latency without GraphQL's query-planning overhead."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When CAN GraphQL be a good choice for a public API (as in GitHub's API)?",
+      "options": [
+        { "id": "a", "text": "When external developers build varied UIs over a rich connected graph, provided you enforce depth and node-cost caps" },
+        { "id": "b", "text": "When you want zero rate-limiting or cost validation" },
+        { "id": "c", "text": "When every endpoint is a simple binary file download" },
+        { "id": "d", "text": "When you want to force partners to compile .proto files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Public GraphQL works well for rich developer graphs (like GitHub) if protected by strict depth limits, node-cost budgets, and cost-based rate limiting."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the observability gap, what does a REST API gateway metric miss in a hybrid architecture?",
+      "options": [
+        { "id": "a", "text": "The internal gRPC fan-out cost triggered behind the gateway" },
+        { "id": "b", "text": "Partner HTTP RPS" },
+        { "id": "c", "text": "HTTP 429 rate-limit counts" },
+        { "id": "d", "text": "CDN cache hit ratios" }
+      ],
+      "answer": ["a"],
+      "explanation": "The edge gateway sees partner RPS, cache hits, and 429s, but cannot see how many internal gRPC calls a single request fanned out into without distributed tracing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the safest way to migrate a monolith REST API toward the three-tier model?",
+      "options": [
+        { "id": "a", "text": "Strangle incrementally: keep external REST stable, add internal gRPC as services split, and add a GraphQL BFF for first-party apps" },
+        { "id": "b", "text": "Shut down all REST endpoints on day one and force partners onto gRPC" },
+        { "id": "c", "text": "Rewrite every frontend and partner integration simultaneously in a big-bang release" },
+        { "id": "d", "text": "Remove OpenAPI specs so clients cannot see changes" }
+      ],
+      "answer": ["a"],
+      "explanation": "The strangler pattern preserves partner compatibility on the external REST edge while modernizing internal communication (gRPC) and UI aggregation (GraphQL BFF)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "User-visible latency SLOs (cellular RTT + BFF assembly) should be budgeted separately from internal gRPC mesh SLOs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cellular RTT (~100 ms) dominates user-visible latency, while internal gRPC calls take 1-3 ms; separate budgets keep both tiers measurable and accountable."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does a BFF (Backend-for-Frontend) provide?",
+      "options": [
+        { "id": "a", "text": "An API layer tailored to a specific client family (e.g., mobile/web) that aggregates downstream services" },
+        { "id": "b", "text": "A database replication protocol" },
+        { "id": "c", "text": "A DNS load-balancing algorithm" },
+        { "id": "d", "text": "A replacement for TLS certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "A BFF adapts internal microservice APIs into the exact shape and round-trip profile needed by a frontend client family."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which coupling model best describes REST vs GraphQL vs gRPC?",
+      "options": [
+        { "id": "a", "text": "REST: loose (URLs/OpenAPI); GraphQL: shared schema graph; gRPC: shared .proto contract" },
+        { "id": "b", "text": "REST: tight binary stubs; GraphQL: no schema; gRPC: untyped text" },
+        { "id": "c", "text": "All three require identical .proto files" },
+        { "id": "d", "text": "REST has the tightest compile-time coupling of the three" }
+      ],
+      "answer": ["a"],
+      "explanation": "REST decouples via HTTP/OpenAPI, GraphQL couples clients to a shared typed graph, and gRPC couples via generated stubs from .proto."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which metric is most appropriate to monitor on a GraphQL BFF vs a gRPC mesh?",
+      "options": [
+        { "id": "a", "text": "GraphQL BFF: operation cost points & resolver time; gRPC mesh: per-RPC p99 & deadline exceeded rate" },
+        { "id": "b", "text": "GraphQL BFF: HTTP 304 cache hits; gRPC mesh: browser DOM paint time" },
+        { "id": "c", "text": "Both should only track total TCP connections" },
+        { "id": "d", "text": "Neither needs latency percentiles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observe each tier with style-appropriate metrics: gateway REST tracks cache hits/429s, GraphQL BFF tracks cost/resolvers, and gRPC tracks p99 and deadline exceedance."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Team familiarity is a valid operational factor when choosing between REST, GraphQL, and gRPC.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unfamiliar stacks increase operational risk during incidents; a well-understood REST or gRPC service often beats an unfamiliar stack under production pressure."
+    }
+  ]
+}

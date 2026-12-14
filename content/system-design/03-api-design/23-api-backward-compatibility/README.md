@@ -1,15 +1,34 @@
 # Lesson 23: API Backward Compatibility — Breaking Changes & Expand-Contract
 
-> **Prerequisites:** [Lesson 06: API Versioning Without Breaking Clients](../06-api-versioning-without-breaking-clients/README.md), [Lesson 22: API Contracts & OpenAPI](../22-api-contracts-openapi/README.md), and [API Design Overview](../README.md) (Lesson 23 of 23).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers shipping APIs consumed by long-lived mobile clients, partner integrations, and multi-version fleets that cannot force upgrades.  
-> **Free PDF Notes:** [Download SD-C-023.pdf](https://backendroadmap.com/notes/system-design/SD-C-023.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 23 of 23** · Prerequisites: [Lesson 06: API Versioning Without Breaking Clients](../06-api-versioning-without-breaking-clients/README.md), [Lesson 22: API Contracts & OpenAPI](../22-api-contracts-openapi/README.md), and [API Design Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** every response must still work for every client version in the wild; make only additive changes, keep clients tolerant, never repurpose a field, and remove things with expand-contract.
+> [!sixty]
+> 1. **The oldest supported client decides what you may change.** Mobile apps and partner integrations stay on old versions for months or years—never assume clients update when you deploy.
+> 2. **Make additive changes by default.** Adding optional response fields, new endpoints, or optional parameters with defaults is safe; renaming, changing types, or tightening validation breaks existing callers.
+> 3. **Never repurpose an existing field, enum, or unit.** Removing a field breaks loudly with a crash, but reusing `status` or changing seconds to milliseconds breaks silently and corrupts business logic.
+> 4. **Build tolerant readers on every client.** Following Postel's law, clients must ignore unknown JSON keys, avoid field-order assumptions, and map unknown enum values to a safe fallback (`"other"`).
+> 5. **Remove old fields only via expand → migrate → measure → contract.** Dual-write both fields, deprecate the old one in OpenAPI, measure reads by `X-App-Version`, and contract only when usage approaches zero.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-023.pdf](/notes/system-design/SD-C-023.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
 > **The Golden Rule of Backward Compatibility:** The **oldest supported client** decides what you may still change. Prefer additive evolution; teach clients to be **tolerant readers** (Postel's law); never silently reuse a field's meaning; remove only via **expand → migrate → measure → contract**.
+
+## Roadmap
+
+In production, one backend release simultaneously serves five or more client versions in the wild—and some users never update.
+
+After this lecture you will be able to:
+- Classify API changes into breaking vs. safe additive evolutions across requests, responses, types, and enums.
+- Apply Postel's law by building tolerant readers that ignore unknown keys and handle unknown enum values gracefully.
+- Execute a zero-downtime expand-contract migration (dual-write, deprecate, measure by `X-App-Version`, contract).
+- Avoid silent data corruption by never repurposing fields or changing units in place.
+- Manage mobile fleet rollouts using minimum supported versions, force-update gates, and per-version feature flags.
+
+> [!key]
+> Keep every live response working for your oldest supported client: evolve additively, enforce tolerant readers, never repurpose fields, and retire old shapes only through measured expand-contract.
 
 ---
 
@@ -47,6 +66,12 @@ v3.0  6% · 2 years old
 ### Everyday Picture: Road Signs for Old Drivers
 
 You can add a new sign (optional field). You must not remove “STOP” or redefine it to mean “speed up” (repurpose). When replacing a sign, put up the new one beside the old (expand), wait until nobody navigates by the old one (measure), then take the old one down (contract).
+
+> [!model]
+> Think of **expand-contract** like building a new bridge beside an old one: keep both open while traffic migrates, count cars still crossing the old bridge by `X-App-Version`, and demolish the old bridge only after traffic hits zero.
+
+> [!pitfall]
+> **Repurposing an existing field or changing its units in place.** Removing `total` fails loudly in crash logs, whereas redefining `status` from payment to shipping or changing `duration` from seconds to milliseconds passes every schema check and silently corrupts business decisions.
 
 ### Breaking vs Safe
 
@@ -330,6 +355,64 @@ python -c "s='on_hold'; print(s if s in {'paid','shipped'} else 'other')"
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is repurposing an existing field or enum worse than removing it?**  
+> Removing a field breaks loudly—deserialization errors or missing-field alerts spike immediately. Repurposing a field (e.g., reusing `status: "paid"` for shipping state, or changing `duration` from seconds to milliseconds) breaks silently: old clients keep returning `200` and make wrong business or UI decisions for days.
+
+> [!interview]
+> **Walk through how you safely rename `total` to `total_amount` or change `duration` from seconds to milliseconds.**  
+> Use **expand → migrate → measure → contract**: (1) add the new field (`total_amount` or `duration_ms`) and dual-write both, (2) mark the old field `deprecated: true` and migrate clients, (3) measure remaining old-field usage by `X-App-Version`, and (4) remove the old field only when usage drops near zero (or via a force-update/major version).
+
+> [!interview]
+> **What makes a client a "tolerant reader," and why does backend safety depend on it?**  
+> A tolerant reader ignores unknown JSON keys (`ignoreUnknownKeys = true`), never relies on key order, and maps unknown enum values to a safe fallback like `"other"`. Without tolerant readers, even strictly additive server changes—like adding a new optional field or enum state—can crash old mobile apps.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Backward Compatibility Quiz](/practice/quizzes/api-design-backward-compatibility/).
+
+<details>
+<summary><strong>1. Which client determines what breaking changes an API can safely make?</strong></summary>
+
+The **oldest supported client** still active in production—not the newest release or what is on `main`.
+</details>
+
+<details>
+<summary><strong>2. Name four API changes that break existing clients.</strong></summary>
+
+Removing/renaming a field, changing a field's type (e.g., `17` → `"17"`), changing its meaning or units, making an optional input required, tightening validation, or adding an enum value to strict clients.
+</details>
+
+<details>
+<summary><strong>3. Logs show 30% of traffic (v4.7, v4.1, v3.0) still reads `total`. Can you remove `total` on your scheduled deprecation date?</strong></summary>
+
+No. Contracting on a calendar date while $f_v = 30\%$ breaks 30% of sessions. Wait until telemetry shows usage near zero (or raise the minimum supported version with a force-update gate first).
+</details>
+
+<details>
+<summary><strong>4. You add `status = "on_hold"` and old Android apps crash. What went wrong and how do you mitigate it?</strong></summary>
+
+Old clients had an exhaustive enum switch with no `else` fallback. Immediately suppress or map `"on_hold"` for older `X-App-Version` headers via a feature flag; long-term, enforce tolerant enum handling and contract tests per supported version.
+</details>
+
+<details>
+<summary><strong>5. Is loosening input validation (e.g., increasing a name max length from 50 to 200) always safe?</strong></summary>
+
+It is safe for existing clients' inputs, but you must verify downstream database columns, internal services, and older clients that display the field can handle 200 characters without truncating or overflowing.
+</details>
+
+<details>
+<summary><strong>6. How do OpenAPI `deprecated: true` and `oasdiff` work together during expand-contract?</strong></summary>
+
+During **expand**, both fields are present, which is additive and passes `oasdiff`, while `deprecated: true` warns consumers. **Contract** (removing the old field) is breaking and is only merged once telemetry and Pact confirm no supported consumer remains.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -432,31 +515,32 @@ During expand, both fields appear (additive—passes oasdiff). Mark old field `d
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    API BACKWARD COMPATIBILITY  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Oldest client wins; additive only; tolerant readers; never repurpose; expand→migrate→measure→contract
-
-BREAKING      remove/rename | type/meaning/units change | new required input | tighter validation | new enum (strict)
-SAFE          optional response fields | new endpoints | optional params + defaults | looser validation*
-
-TOLERANT      ignore unknown fields | no field-order deps | enum else → "other"
-EXPAND        send old+new | deprecate old | log by X-App-Version | remove at usage≈0 / major
-
-MOBILE        X-App-Version | min supported + force-update | flags per version | contract-test old gens
-WORSE SILENT  repurposing fields/enums/units   (crashes are kinder than wrong business decisions)
-
-ANTI-PATTERNS X vanity renames   X reuse status meaning   X strict parsers   X calendar deprecation
-              X silent unit change   X loosen validation without downstream capacity
-====================================================================================================
-```
+> [!cheatsheet] API Backward Compatibility — Master Cheat Sheet
+> ### 1. Core Principle
+> The **oldest supported client** decides what you may change: evolve additively by default, build tolerant readers (Postel's law), never repurpose fields or units, and remove old shapes only via **expand → migrate → measure → contract**.
+>
+> ### 2. Breaking vs. Safe Changes
+> - **Breaking:** Remove/rename field, change type (`17` → `"17"`), change meaning or units, make optional input required, tighten validation, add enum value to strict parsers.
+> - **Safe:** Add optional response fields, add new endpoints, add optional request params with defaults, loosen validation (after checking downstream DB/UI limits).
+> - **Worst (silent break):** Repurposing fields/enums/units corrupts business logic without raising errors.
+>
+> ### 3. Expand-Contract & Fleet Governance
+> - **4 steps:** `1. Expand` (dual-write old + new) → `2. Migrate` (`deprecated: true`, update clients) → `3. Measure` (track reads by `X-App-Version`) → `4. Contract` (remove only when $f_v \approx 0$).
+> - **Tolerant reader:** Ignore unknown JSON keys, no field-order dependency, `else -> "other"` on enums.
+> - **Mobile fleet:** Send `X-App-Version`, enforce minimum supported version + force-update screen, gate new behavior with feature flags, contract-test every supported generation.
+>
+> ### 4. Production Checklist
+> - [ ] All new features shipped as additive optional fields or new endpoints
+> - [ ] Clients configured with unknown-key tolerance and default enum fallbacks
+> - [ ] `X-App-Version` logged on every request and sliced in deprecation dashboards
+> - [ ] Expand-contract removals gated on telemetry ($f_v \approx 0$), never arbitrary dates
+> - [ ] Contract tests run against every supported client generation
 
 ---
 
 ## Free PDF notes
 
-[SD-C-023.pdf](https://backendroadmap.com/notes/system-design/SD-C-023.pdf)
+[SD-C-023.pdf](/notes/system-design/SD-C-023.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
 
 ---
 

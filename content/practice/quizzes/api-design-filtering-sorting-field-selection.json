@@ -1,0 +1,211 @@
+{
+  "title": "API Filtering, Sorting & Field Selection",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/08-api-filtering-sorting-field-selection-without-table-scans/README.md",
+  "description": "Allow-listing filters and sorts, composite index ordering, parameterized queries, sparse fieldsets, and separating DB filters from search engines.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should an API do when a client sends an unknown or unsupported sort field like ?sort=description?",
+      "options": [
+        { "id": "a", "text": "Return 400 Bad Request listing the allowed sort fields" },
+        { "id": "b", "text": "Silently ignore the parameter and return the default sort" },
+        { "id": "c", "text": "Interpolate description into ORDER BY description" },
+        { "id": "d", "text": "Return 200 OK with an empty array" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rejecting unknown fields with 400 catches client typos immediately and prevents unindexed 50M-row table scans."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can't you use SQL query placeholders ($1) to safely pass a dynamic ORDER BY column name?",
+      "options": [
+        { "id": "a", "text": "Placeholders bind literal values, not SQL identifiers; you must map allow-listed names to known column constants in code" },
+        { "id": "b", "text": "PostgreSQL only supports placeholders in INSERT statements" },
+        { "id": "c", "text": "Placeholders automatically trigger a full table scan" },
+        { "id": "d", "text": "ORDER BY does not accept ascending or descending directions with placeholders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prepared statement parameters cannot represent column or table identifiers. Mapping public names through a server-side allow-list dictionary prevents SQL injection."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For GET /products?category=shoes&sort=-price&limit=20 on a 50M-row table (2M shoes), which composite index serves the query in ~1 ms?",
+      "options": [
+        { "id": "a", "text": "(category, price, id)" },
+        { "id": "b", "text": "(price, category)" },
+        { "id": "c", "text": "(category) alone" },
+        { "id": "d", "text": "(description, id)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Equality column first (category), sort column second (price), and unique tie-breaker third (id) lets the B-tree seek directly to the top 20 shoes without sorting 2M rows."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Silently ignoring unknown filter parameters (like ?categroy=shoes) is a good practice because it keeps the API forgiving for clients.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Silent ignores make client typos return unfiltered data, disguising bugs as working requests. A 400 error surfaces the typo immediately."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the primary benefit of sparse fieldsets (e.g., fields=id,name)?",
+      "options": [
+        { "id": "a", "text": "Smaller JSON payloads, faster client parsing, and potentially skipping unnecessary table joins" },
+        { "id": "b", "text": "They eliminate the need for any database indexes" },
+        { "id": "c", "text": "They automatically enable full-text fuzzy search" },
+        { "id": "d", "text": "They bypass HTTP authentication checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning 2 fields instead of 42 can cut page payloads from ~168 KB to ~1.6 KB and lets the backend omit columns or joins the client did not ask for."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should a query be routed to a search engine (Elasticsearch/OpenSearch) instead of a relational database?",
+      "options": [
+        { "id": "a", "text": "Typo-tolerant full-text search, relevance ranking, or arbitrary combinations of 30+ faceted attributes" },
+        { "id": "b", "text": "Looking up a single order by primary key" },
+        { "id": "c", "text": "Sorting by a single allow-listed timestamp column with a composite index" },
+        { "id": "d", "text": "Paginating a user's own invoices by (user_id, created_at, id)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relational B-trees cannot efficiently handle leading-wildcard LIKE '%term%' queries or arbitrary combinations of dozens of attributes."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "An index on (price, category) is just as fast as (category, price) for WHERE category = 'shoes' ORDER BY price DESC LIMIT 20.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With price as the leading column, rows for 'shoes' are scattered across the index, preventing a clean contiguous seek + top-20 read."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the production war story, why did GET /products?sort=description&limit=100 cause a SEV-1 outage?",
+      "options": [
+        { "id": "a", "text": "The API lacked a sort allow list and interpolated ORDER BY description, triggering a 50M-row sequential scan and sort that saturated primary I/O" },
+        { "id": "b", "text": "The CDN cached the 400 error response for 24 hours" },
+        { "id": "c", "text": "Sparse fieldsets omitted the primary key" },
+        { "id": "d", "text": "The client used cursor pagination instead of offset" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 95% I/O utilization from an unindexed 50M-row sort, queuing latency multiplies ~20x and starves legitimate checkout queries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do separate single-column B-tree indexes on (category) and (price) still struggle on 50M products with 2M shoes?",
+      "options": [
+        { "id": "a", "text": "Finding the 2M shoes is fast, but the database still must sort all 2M matching rows by price before taking 20" },
+        { "id": "b", "text": "PostgreSQL refuses to use single-column indexes on tables over 1M rows" },
+        { "id": "c", "text": "Single-column indexes cannot store integers" },
+        { "id": "d", "text": "Single-column indexes cause SQL injection" }
+      ],
+      "answer": ["a"],
+      "explanation": "When selectivity leaves 2M matching rows, an index on (category) alone cannot avoid a 2M-row sort; a composite (category, price, id) index keeps them pre-sorted."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens to an orders list endpoint if clients are allowed to query /orders with no customer_id or date_range filter?",
+      "options": [
+        { "id": "a", "text": "Unbounded queries scan huge portions of the table; you should require a selective filter or cap unfiltered scans and index (customer_id, created_at, id)" },
+        { "id": "b", "text": "It becomes faster because there is no WHERE clause to evaluate" },
+        { "id": "c", "text": "Sparse fieldsets automatically add a WHERE clause" },
+        { "id": "d", "text": "The API gateway automatically converts it into an Elasticsearch query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requiring a selective filter (such as customer_id or a bounded date range) prevents accidental full-table scans on high-volume tables."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which observability signal indicates that a list endpoint has a missing composite index?",
+      "options": [
+        { "id": "a", "text": "High query p99 latency for specific filter/sort shapes and rising sequential scan counts in pg_stat_statements / EXPLAIN" },
+        { "id": "b", "text": "A 200 OK status code on health checks" },
+        { "id": "c", "text": "Low 400 Bad Request rates on valid requests" },
+        { "id": "d", "text": "Small JSON response sizes from sparse fieldsets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring query p99 broken down by filter/sort shape and alerting on sequential scans catches missing composite indexes early."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Sparse fieldsets (fields=id,name) completely replace GraphQL for all use cases, including arbitrary nested resource graphs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sparse fieldsets are a lightweight win for flat/known REST projections, whereas GraphQL or a BFF is still needed for arbitrary nested multi-resource graphs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a database server's I/O utilization climbs from 50% to 95% due to an unindexed sort, roughly how does queuing latency change under M/M/1 intuition?",
+      "options": [
+        { "id": "a", "text": "Latency jumps from ~2x to ~20x (a 10x cliff), degrading every other query on the primary" },
+        { "id": "b", "text": "Latency increases linearly by 45%" },
+        { "id": "c", "text": "Latency stays flat until 100% utilization" },
+        { "id": "d", "text": "Latency decreases due to batching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under queuing theory, 1/(1 - rho) is 2x at rho=0.50 and 20x at rho=0.95, causing severe tail-latency spikes across the whole database."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the range filter GET /products?category=shoes&price[gte]=50, how should the value 50 be passed to SQL?",
+      "options": [
+        { "id": "a", "text": "As a bound parameter (WHERE category = $1 AND price_cents >= $2) after validating it as a number" },
+        { "id": "b", "text": "Concatenated directly into the SQL string" },
+        { "id": "c", "text": "Base64-encoded inside the ORDER BY clause" },
+        { "id": "d", "text": "Ignored unless the client also passes fields=*" }
+      ],
+      "answer": ["a"],
+      "explanation": "Column names come from the server-side allow-list map, while filter values are validated and bound as SQL parameters."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does allow-listing fields=id,name also matter for sparse fieldsets?",
+      "options": [
+        { "id": "a", "text": "It prevents clients from projecting arbitrary SQL expressions, internal/sensitive columns, or triggering unindexed joins" },
+        { "id": "b", "text": "It forces the database to use a sequential scan" },
+        { "id": "c", "text": "It doubles the JSON payload size for gzip efficiency" },
+        { "id": "d", "text": "It converts GET requests into POST requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Just like filter and sort, selectable fields must be allow-listed so clients cannot leak private columns or inject SQL identifiers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended pattern for combining filtering, sorting, and pagination on a large catalog?",
+      "options": [
+        { "id": "a", "text": "Allow-list fields -> map to columns -> bind values -> composite index (equality, sort, id) -> cursor pagination" },
+        { "id": "b", "text": "Dynamic SQL string building -> single-column indexes -> deep OFFSET pagination -> COUNT(*)" },
+        { "id": "c", "text": "LIKE '%term%' in PostgreSQL -> unbounded limit -> silent ignore of unknown params" },
+        { "id": "d", "text": "Return all 50M rows and let the mobile client filter in JavaScript" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every layer in the pipeline—allow-listing, safe mapping, bound parameters, composite indexing, and cursor pagination—works together to keep latency flat and safe."
+    }
+  ]
+}

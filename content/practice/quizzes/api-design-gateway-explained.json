@@ -1,0 +1,213 @@
+{
+  "title": "API gateway explained: boundaries, BFFs, and SPOF avoidance",
+  "topic": "api-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/17-api-gateway-explained/README.md",
+  "description": "What belongs in an API gateway vs domain services vs BFFs vs service meshes, avoiding the god gateway, and eliminating edge SPOFs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which responsibility belongs inside a shared API gateway rather than a domain microservice?",
+      "options": [
+        { "id": "a", "text": "Calculating shopping-cart promotional discounts" },
+        { "id": "b", "text": "Checking whether User 42 owns Order 1002 in PostgreSQL" },
+        { "id": "c", "text": "Terminating TLS, validating JWT signatures/scopes, and applying per-key rate limits" },
+        { "id": "d", "text": "Orchestrating a multi-step payment and inventory saga" }
+      ],
+      "answer": ["c"],
+      "explanation": "Gateways handle generic cross-cutting north-south concerns (TLS, authn/scopes, rate limits, routing, telemetry); domain rules and object ownership stay in services."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the 'god gateway' anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Running three gateway replicas across multiple availability zones" },
+        { "id": "b", "text": "Overloading the shared gateway with business rules, pricing logic, and synchronous domain service calls" },
+        { "id": "c", "text": "Caching JWKS public keys in gateway memory" },
+        { "id": "d", "text": "Using private IPs for backend microservices" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stuffing business logic and synchronous dependencies into the gateway turns it into a release bottleneck and lets one slow service take down every API."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a Service Mesh differ from an API Gateway?",
+      "options": [
+        { "id": "a", "text": "A service mesh handles east-west service-to-service traffic (mTLS, retries, telemetry), whereas an API gateway handles north-south public ingress" },
+        { "id": "b", "text": "A service mesh replaces PostgreSQL" },
+        { "id": "c", "text": "An API gateway only works for gRPC" },
+        { "id": "d", "text": "A service mesh is a browser-side JavaScript library" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gateways sit at the north-south perimeter for external callers; meshes manage east-west traffic between internal microservices."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where should screen-specific response aggregation (e.g., combining profile, feed, and notifications for a mobile screen) live?",
+      "options": [
+        { "id": "a", "text": "In the shared platform API gateway" },
+        { "id": "b", "text": "In a Backend-for-Frontend (BFF) owned by the client team" },
+        { "id": "c", "text": "In the TCP load balancer" },
+        { "id": "d", "text": "In Redis Lua scripts" }
+      ],
+      "answer": ["b"],
+      "explanation": "A BFF lets each client team evolve screen-shaped aggregations independently without coupling UI changes to the shared platform gateway."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With N = 3 independent gateway instances behind a healthy load balancer, each with failure probability p = 1%, what is the probability that all 3 are down simultaneously?",
+      "options": [
+        { "id": "a", "text": "10^-2 (1%)" },
+        { "id": "b", "text": "10^-4 (0.01%)" },
+        { "id": "c", "text": "10^-6 (0.0001%)" },
+        { "id": "d", "text": "3% (0.03)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Assuming independent failures, P(all down) = p^N = (0.01)^3 = 10^-6."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Under M/M/1-style queuing, what happens to the edge queue multiplier 1 / (1 - ρ) when gateway utilization ρ reaches 95%?",
+      "options": [
+        { "id": "a", "text": "2×" },
+        { "id": "b", "text": "3.3×" },
+        { "id": "c", "text": "20×" },
+        { "id": "d", "text": "100×" }
+      ],
+      "answer": ["c"],
+      "explanation": "1 / (1 - 0.95) = 20×; keeping edge utilization in the 60–70% band preserves headroom for JWKS/Redis blips."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why can alerting only on mean gateway latency hide an active edge outage?",
+      "options": [
+        { "id": "a", "text": "If 90% of calls take 4 ms and 1% take 800 ms, the mean is ~15.2 ms while p99 is already ~800 ms" },
+        { "id": "b", "text": "Mean latency cannot be computed for HTTP" },
+        { "id": "c", "text": "Load balancers strip timestamps" },
+        { "id": "d", "text": "p99 is always lower than the mean" }
+      ],
+      "answer": ["a"],
+      "explanation": "A small fraction of stalled calls (e.g., JWKS misses or Redis hangs) barely moves the mean but destroys p99."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If a gateway executes 10 synchronous edge policies and each has a 99.9% success rate, what is the probability a request passes all 10 policies?",
+      "options": [
+        { "id": "a", "text": "99.90%" },
+        { "id": "b", "text": "99.50%" },
+        { "id": "c", "text": "99.00% (~10,000 failures per 1M requests)" },
+        { "id": "d", "text": "90.00%" }
+      ],
+      "answer": ["c"],
+      "explanation": "0.999^10 ≈ 0.99004 (about 10,000 failures per million requests), showing why synchronous edge policies must be minimized."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Once an API gateway validates a JWT, backend microservices no longer need to perform object-level authorization checks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The gateway only validates token authenticity and coarse scopes; services must still enforce object-level ownership (e.g., owner_id = token_user) against their own data."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if an API gateway calls Redis for rate limiting without a configured timeout and Redis becomes unreachable?",
+      "options": [
+        { "id": "a", "text": "The gateway automatically switches to local memory" },
+        { "id": "b", "text": "Gateway worker threads hang until socket/request exhaustion, taking down every API behind it" },
+        { "id": "c", "text": "Clients automatically bypass the gateway" },
+        { "id": "d", "text": "Redis returns 429 immediately" }
+      ],
+      "answer": ["b"],
+      "explanation": "An unbounded synchronous call turns a Redis issue into a total gateway outage; always set a tight timeout and an explicit fail-open or fail-closed fallback."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the security risk of leaving backend microservices accessible on public IP addresses 'for debugging' behind an API gateway?",
+      "options": [
+        { "id": "a", "text": "TLS certificates expire faster" },
+        { "id": "b", "text": "Clients and attackers can hit the services directly, bypassing gateway auth, rate limits, and WAF rules" },
+        { "id": "c", "text": "DNS TTL becomes 0" },
+        { "id": "d", "text": "JWTs become longer" }
+      ],
+      "answer": ["b"],
+      "explanation": "Services must be locked to private networks so all external traffic is forced through the gateway's policy chain."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should risky gateway routing or policy configuration changes be deployed?",
+      "options": [
+        { "id": "a", "text": "Push to 100% of gateway instances simultaneously" },
+        { "id": "b", "text": "Canary to a small percentage (e.g., 5%) of instances/traffic with p99/5xx monitoring and one-click rollback" },
+        { "id": "c", "text": "Edit config files over SSH on live production pods" },
+        { "id": "d", "text": "Disable health checks during deployment" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the gateway sits in front of every public API, a bad config push has a 100% blast radius unless canaried."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What causes random 401 storms at an API gateway when verifying JWTs?",
+      "options": [
+        { "id": "a", "text": "JWKS cache expiry triggering a thundering herd of cold 50–200 ms fetches to the Identity Provider" },
+        { "id": "b", "text": "Running too many gateway instances" },
+        { "id": "c", "text": "Using HTTP/2" },
+        { "id": "d", "text": "Private VPC networking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use a long JWKS cache TTL with background/soft refresh so edge instances never stampede the IdP synchronously."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A typical local JWT verification with cached JWKS keys takes ~0.1–1 ms on gateway CPU, making it safe to run on every request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Signature verification with cached public keys is fast (~0.1–1 ms), whereas cold network fetches to the IdP (50–200 ms) must stay off the hot path."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For an endpoint with a 300 ms p99 SLO, what is a reasonable latency budget for the API gateway policies?",
+      "options": [
+        { "id": "a", "text": "10–20 ms" },
+        { "id": "b", "text": "200–250 ms" },
+        { "id": "c", "text": "295 ms" },
+        { "id": "d", "text": "500 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping the gateway policy hop within ~10–20 ms leaves the bulk of the 300 ms budget for service logic, downstream dependencies, and headroom."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you track gateway p99 separately from backend service p99?",
+      "options": [
+        { "id": "a", "text": "Service handlers only see post-gateway latency and miss edge delays like JWKS misses or Redis stalls" },
+        { "id": "b", "text": "Gateways cannot emit OpenTelemetry spans" },
+        { "id": "c", "text": "Service p99 includes DNS resolution time" },
+        { "id": "d", "text": "Gateway latency is always 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observing gateway p99 and tagging spans with gateway.policy exposes edge bottlenecks that service-only dashboards completely miss."
+    }
+  ]
+}

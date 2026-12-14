@@ -1,15 +1,33 @@
 # Lesson 10: API Request Validation — Pydantic, 422, Unknown Fields & Size Limits
 
-> **Prerequisites:** [Lesson 09: Idempotency Keys](../09-idempotency-keys/README.md), [Lesson 01: REST Principles](../01-rest-principles/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend engineers hardening public APIs against malformed bodies, mass assignment, and memory-exhausting payloads.  
-> **Free PDF Notes:** [Download SD-C-010.pdf](https://backendroadmap.com/notes/system-design/SD-C-010.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 10 of 23** · Prerequisites: [Lesson 09: Idempotency Keys](../09-idempotency-keys/README.md), [Lesson 01: REST Principles](../01-rest-principles/README.md).
 
-> [!NOTE]
-> **In one line:** Validate in layers, as early and cheaply as possible: coarse size and type limits at the proxy (`413`), schema rules at the service edge (`422`), and business rules in the domain layer (`409`); reject unknown fields, use strict types for money and IDs, and cap every size.
+> [!sixty]
+> 1. **Validate in layers—cheapest checks first.** Enforce body size and `Content-Type` at the proxy (`413` / `415`), types/formats/ranges at the schema edge (`422`), and DB-backed state rules in the domain layer (`409`).
+> 2. **Forbid unknown fields (`extra="forbid"`) to block mass assignment.** Without rejecting unexpected keys, an attacker sending `is_admin: true` or `role: "owner"` can overwrite privileged columns if models are unpacked into ORM objects.
+> 3. **Use strict types for money, IDs, and booleans.** Lax coercion turns `"1"` into `True` or `"1000"` into `1000`, masking client bugs and risking financial precision errors; use `StrictInt` / `StrictBool` and integer minor units (cents).
+> 4. **Cap every string length, array size, and JSON depth.** A 1 MB proxy limit alone still permits 500,000 tiny array items that spike validation CPU; bound `max_length`, `max_items`, and nesting depth in the schema.
+> 5. **Keep large file uploads off the JSON API.** Issue presigned object-storage URLs (S3/GCS) so API workers only parse small JSON payloads.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-010.pdf](/notes/system-design/SD-C-010.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
 > **The Golden Rule of Request Validation:** The server is the security boundary—client-side checks are UX only. Forbid extras (`extra="forbid"`), put **max length / max items / max depth** in the schema, and never put database lookups inside schema validators (those are `409` business rules).
+
+## Roadmap
+
+Every public endpoint faces malformed JSON, type-coercion edge cases, mass-assignment probes, and oversized payload attacks.
+
+After this lecture you will be able to:
+- Partition validation cleanly across proxy (`413`/`415`), schema edge (`422`), and domain/DB (`409`) layers.
+- Prevent mass assignment vulnerabilities using `extra="forbid"` and explicit DTO-to-entity mapping.
+- Eliminate silent type-coercion bugs using strict types (`StrictInt`, `StrictBool`) and integer minor units.
+- Defend API workers against memory and CPU exhaustion using proxy size caps, schema bounds, and presigned upload URLs.
+
+> [!key]
+> Layered request validation rejects oversized or wrong-media payloads at the proxy (`413`/`415`), enforces strict types, `extra="forbid"`, and size/depth caps at the schema edge (`422`), and leaves DB uniqueness/state checks to the domain layer (`409`).
 
 ---
 
@@ -29,6 +47,12 @@ What it is **not:** trusting the browser form, or returning `422` for “email a
 ---
 
 ## 2. Component Breakdown, Anatomy & Observability Gap
+
+> [!model]
+> Think of **layered validation** as airport security: the outer perimeter checks bag size and liquid limits (`413`/`415`), the scanner checks passport format and prohibited items (`422`), and the gate agent checks whether your seat is already taken (`409`).
+
+> [!pitfall]
+> **Putting database queries inside Pydantic/schema validators.** Doing `SELECT 1 FROM users WHERE email = ...` inside a schema validator couples parsing to DB I/O, turns state conflicts into `422` instead of `409`, and makes unit testing schemas without a database painful.
 
 ```
 POST /signup
@@ -352,6 +376,64 @@ print(M(flag='1'))  # lax may coerce — prefer StrictBool in prod"
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you decide between `413`, `415`, `422`, and `409` when rejecting a request?**  
+> `413 Payload Too Large` and `415 Unsupported Media Type` happen at the proxy/gateway before JSON parsing. `422 Unprocessable Entity` means the JSON parsed, but its shape, types, or ranges violate the schema (no DB needed). `409 Conflict` means the request is syntactically valid, but conflicts with current server/DB state (e.g., email already registered or stale version).
+
+> [!interview]
+> **What is mass assignment and how do you prevent it?**  
+> Mass assignment happens when a client sends unexpected fields like `"is_admin": true` or `"account_balance": 99999` and the backend blindly unpacks the request dictionary into a database model. Prevent it by setting `extra="forbid"` (rejecting unknown fields with `422`) and explicitly mapping validated DTO fields to domain entities.
+
+> [!interview]
+> **Why isn't a 1 MB proxy `client_max_body_size` cap enough by itself to protect your API?**  
+> An attacker can send a 900 KB JSON payload containing 300,000 array elements or deeply nested objects. It passes the proxy cap, but spikes app CPU and memory during JSON deserialization and schema validation loops—so you must also cap `max_length`, `max_items`, and JSON nesting depth.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Request Validation Quiz](/practice/quizzes/api-design-request-validation/).
+
+<details>
+<summary><strong>1. Why should `client_max_body_size 1m` be enforced at the reverse proxy (Nginx/gateway) rather than inside Python/Node?</strong></summary>
+
+The proxy rejects oversized payloads (`413`) from `Content-Length` or while streaming before the application process ever allocates memory or parses JSON.
+</details>
+
+<details>
+<summary><strong>2. What happens under Pydantic's default lax mode if a client sends `"amount_cents": "1000"` or `"active": "1"`?</strong></summary>
+
+Lax coercion silently converts `"1000"` to integer `1000` and `"1"` to `True`, hiding client serialization bugs; `StrictInt` and `StrictBool` reject wrong JSON types with `422`.
+</details>
+
+<details>
+<summary><strong>3. Which HTTP status code fits "email address is already registered" during `POST /signup`?</strong></summary>
+
+`409 Conflict` (e.g., `EMAIL_TAKEN`), because it is a domain/state rule checked against the database rather than a stateless schema error (`422`).
+</details>
+
+<details>
+<summary><strong>4. How do you handle 50 MB user avatar or video uploads without raising the JSON API's 1 MB body limit?</strong></summary>
+
+Issue a short-lived presigned upload URL from the API so the client uploads the binary file directly to object storage (S3/GCS), keeping the JSON API body limit small.
+</details>
+
+<details>
+<summary><strong>5. What is the observability gap when Nginx returns `413` for oversized payloads?</strong></summary>
+
+`413` responses are logged only at the proxy and never reach the application, so dashboards that only alert on app `5xx` or app `422` miss body-bomb attacks.
+</details>
+
+<details>
+<summary><strong>6. Why are browser/frontend form validations never sufficient for security?</strong></summary>
+
+Attackers bypass the browser completely using `curl` or scripts; the server is the only trust boundary.
+</details>
+
+---
+
 ## 15. Complete 12 System Design Interview Q&As
 
 <details>
@@ -442,28 +524,29 @@ It can enforce coarse JSON Schema early, but services should still validate with
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                 API REQUEST VALIDATION (SD-C-010)  —  MASTER CHEAT SHEET
-====================================================================================================
-LAYERS     Proxy: size/type → 413/415
-           Schema: types/ranges/extras → 422
-           Domain: DB rules → 409
-
-RULES      extra=forbid | StrictInt/Bool for money & IDs | max_length / max items / max depth
-UPLOADS    Presigned URL → object storage (API stays small JSON)
-
-MATH       100 RPS × 50 MB = 5 GB/s without proxy cap
-ANTI       X trust client validation  X lax money coerce  X DB in schema validators
-           X unbounded arrays under 1 MB body cap
-====================================================================================================
-```
+> [!cheatsheet] API Request Validation — Master Cheat Sheet
+> ### 1. Three-Layer Validation Pipeline
+> - **Proxy / Gateway:** Body size (`413`), `Content-Type` (`415`) — stops 100 RPS × 50 MB = 5 GB/s before app memory.
+> - **Schema Edge:** Types, required fields, ranges, `extra="forbid"` (`422`) — zero DB calls.
+> - **Domain Layer:** Uniqueness, balance, state transitions (`409 Conflict`).
+>
+> ### 2. Schema Hardening Rules
+> - **Mass Assignment:** Set `extra="forbid"` and map DTO fields explicitly.
+> - **Strict Types:** Use `StrictInt` / `StrictBool` for money (cents) and IDs; avoid lax coercion.
+> - **Bounds:** Cap string `max_length`, array `max_items`, and JSON nesting depth (`5–10`).
+> - **Large Files:** Use presigned URLs to object storage; keep JSON APIs ≤ 1 MB.
+>
+> ### 3. Validation Checklist
+> - [ ] Enforce `client_max_body_size` and `Content-Type: application/json` at the proxy
+> - [ ] Set `extra="forbid"` on all request schemas
+> - [ ] Bound every string, array, and nesting depth
+> - [ ] Keep DB lookups out of schema validators (return `409` from domain layer)
 
 ---
 
 ## Free PDF notes
 
-[SD-C-010.pdf](https://backendroadmap.com/notes/system-design/SD-C-010.pdf)
+[SD-C-010.pdf](/notes/system-design/SD-C-010.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
 
 ---
 

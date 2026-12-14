@@ -1,0 +1,213 @@
+{
+  "title": "GraphQL for System Design: Resolvers, N+1, DataLoader & Cost Limits",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/02-graphql-for-system-design/README.md",
+  "description": "Typed schemas, solving resolver N+1 with DataLoader, static depth and query-cost budgets, persisted queries for CDN caching, and BFF trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What primary problem does GraphQL solve for mobile clients over cellular networks (~100 ms RTT)?",
+      "options": [
+        { "id": "a", "text": "It replaces multiple sequential REST round trips and over-fetched fields with one client-shaped request" },
+        { "id": "b", "text": "It eliminates the need for database indexes" },
+        { "id": "c", "text": "It automatically caches all POST requests at edge CDNs" },
+        { "id": "d", "text": "It compresses TCP handshakes to 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fetching five resources sequentially over REST on a 100 ms cellular RTT costs ~500 ms in network round trips alone; GraphQL lets the client fetch the exact fields for a screen in one RTT."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A list resolver returns 50 products, and each product resolves reviews and seller naively without batching. How many database queries execute?",
+      "options": [
+        { "id": "a", "text": "101 queries (1 + 50 + 50)" },
+        { "id": "b", "text": "3 queries (1 + 1 + 1)" },
+        { "id": "c", "text": "50 queries" },
+        { "id": "d", "text": "2 queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using Q_naive = 1 + kN with N = 50 products and k = 2 child fields (reviews, seller), the server executes 1 + 2*50 = 101 queries."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does DataLoader reduce 101 naive resolver queries down to 3?",
+      "options": [
+        { "id": "a", "text": "It collects child keys across the tick and issues one batched WHERE id IN (...) query per relationship" },
+        { "id": "b", "text": "It caches every user's data globally across all HTTP requests for 24 hours" },
+        { "id": "c", "text": "It converts GraphQL into gRPC binary streams" },
+        { "id": "d", "text": "It disables resolver execution for nested fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "DataLoader batches keys requested within a single event-loop tick into one IN (...) query per edge (Q_batched = 1 + k) and deduplicates keys within that request."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A DataLoader instance should be created once at server startup and shared globally across all incoming HTTP requests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DataLoader caches results in memory for its lifetime. Sharing it globally serves stale data and risks leaking authorization-scoped data between users; it must be scoped per request."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Production War Story, a partner sent only 6 requests/minute and still saturated the primary database CPU. Why?",
+      "options": [
+        { "id": "a", "text": "Each nested query used first: 100 across 4 levels (>10^6 nodes), bypassing the RPS-only rate limiter" },
+        { "id": "b", "text": "The partner used HTTP/1.0 instead of HTTP/2" },
+        { "id": "c", "text": "Persisted queries were enabled on GET" },
+        { "id": "d", "text": "The CDN cached 404 responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Request-count rate limiting misses query complexity. One deeply nested GraphQL query can fan out into millions of rows if depth and node-cost budgets are missing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the estimated node cost of a query fetching 50 products, each with 10 reviews, each with 20 comments?",
+      "options": [
+        { "id": "a", "text": "10,000 nodes (50 x 10 x 20)" },
+        { "id": "b", "text": "80 nodes (50 + 10 + 20)" },
+        { "id": "c", "text": "3 nodes" },
+        { "id": "d", "text": "500 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Query cost multiplies list sizes along nested edges: 50 * 10 * 20 = 10,000 nodes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the hierarchical defense pipeline, when should depth limits, cost budgets, and persisted-query checks run?",
+      "options": [
+        { "id": "a", "text": "Before any resolver touches the database" },
+        { "id": "b", "text": "After all SQL queries finish, right before JSON serialization" },
+        { "id": "c", "text": "Only when database CPU exceeds 90%" },
+        { "id": "d", "text": "Inside the client browser after receiving the response" }
+      ],
+      "answer": ["a"],
+      "explanation": "Static validation (persisted hash, depth <= 7, cost <= budget, cost rate limit) must reject abusive queries before resolvers execute any DB queries."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does default POST /graphql bypass edge CDN caching?",
+      "options": [
+        { "id": "a", "text": "CDNs do not cache POST requests with query documents in the body by default" },
+        { "id": "b", "text": "GraphQL responses cannot be represented as JSON" },
+        { "id": "c", "text": "HTTP/2 forbids caching POST responses even with Cache-Control" },
+        { "id": "d", "text": "GraphQL requires WebSockets for every query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge CDNs cache GET/HEAD responses keyed by URI. Default POST /graphql puts the query in the body, bypassing standard CDN caches."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can teams enable CDN edge caching for first-party GraphQL reads?",
+      "options": [
+        { "id": "a", "text": "Use persisted queries sent over HTTP GET with a query hash in the URL" },
+        { "id": "b", "text": "Disable DataLoader on all resolvers" },
+        { "id": "c", "text": "Enable GraphQL introspection in production" },
+        { "id": "d", "text": "Return 202 Accepted for every query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Persisted queries register known query documents ahead of time; clients send GET /graphql?id=<hash>&variables=..., which CDNs can cache normally."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do GraphQL clients like Apollo maintain a normalized client-side cache across queries?",
+      "options": [
+        { "id": "a", "text": "By keying entities in a flat store using __typename + id" },
+        { "id": "b", "text": "By storing raw SQL strings in localStorage" },
+        { "id": "c", "text": "By polling the server every 100 ms" },
+        { "id": "d", "text": "By disabling mutations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalized client caches index objects by __typename and id so updating a Product in one query automatically updates all UI components displaying that Product."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which metric best reveals a GraphQL N+1 regression that HTTP gateway RPS hides?",
+      "options": [
+        { "id": "a", "text": "dataloader.batch_size and per-operation DB query count in pg_stat_statements" },
+        { "id": "b", "text": "HTTP 200 response count at the load balancer" },
+        { "id": "c", "text": "TLS handshake duration" },
+        { "id": "d", "text": "DNS lookup latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "The HTTP gateway only sees 1 POST per page; instrumenting resolver duration, DataLoader batch sizes, and DB query counts exposes N+1 fan-out."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Every internal microservice in a backend should expose a GraphQL endpoint for service-to-service communication.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Internal service-to-service contracts have fixed data shapes where gRPC is faster and simpler; GraphQL belongs at the BFF/edge where clients need flexible aggregates."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do GraphQL Subscriptions change your backend capacity model compared to Queries and Mutations?",
+      "options": [
+        { "id": "a", "text": "Capacity is driven by concurrent long-lived WebSocket connections, heartbeats, and fan-out bandwidth rather than just RPS" },
+        { "id": "b", "text": "Subscriptions are stateless HTTP GETs cached by the CDN" },
+        { "id": "c", "text": "Subscriptions eliminate the need for authentication" },
+        { "id": "d", "text": "Subscriptions automatically batch database writes across users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subscriptions hold open stateful connections (typically WebSockets), requiring connection-count sizing, heartbeats, backpressure, and auth on connect."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a key difference between GraphQL and a REST Backend-for-Frontend (BFF)?",
+      "options": [
+        { "id": "a", "text": "GraphQL lets clients declare the response shape on one typed schema; a REST BFF defines fixed aggregate endpoints per screen" },
+        { "id": "b", "text": "GraphQL cannot call multiple backend services" },
+        { "id": "c", "text": "A REST BFF always causes N+1 queries" },
+        { "id": "d", "text": "GraphQL only supports XML responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both aggregate data for screens, but GraphQL gives clients query-level field selection on one schema, while a REST BFF exposes server-defined endpoints."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is disabling GraphQL introspection in production recommended for public APIs?",
+      "options": [
+        { "id": "a", "text": "It prevents attackers or scrapers from automatically discovering deep nested edges to craft expensive queries" },
+        { "id": "b", "text": "It makes DataLoader run 10x faster" },
+        { "id": "c", "text": "It converts POST requests into GET requests" },
+        { "id": "d", "text": "It disables TLS encryption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaving introspection open in production lets external callers map out every nested relationship in your schema to construct worst-case cost queries."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is GraphQL the WRONG choice for an API?",
+      "options": [
+        { "id": "a", "text": "Simple CRUD services, public CDN-heavy read APIs, or internal service-to-service RPC" },
+        { "id": "b", "text": "A mobile app needing product, reviews, seller, and related items in one cellular RTT" },
+        { "id": "c", "text": "Multiple web and mobile clients with different field requirements over a shared domain graph" },
+        { "id": "d", "text": "A BFF aggregating data from several downstream microservices for rich UI screens" }
+      ],
+      "answer": ["a"],
+      "explanation": "For simple CRUD, CDN-heavy public APIs, or fixed internal RPCs, REST or gRPC is simpler, faster, and more cache-friendly than GraphQL."
+    }
+  ]
+}

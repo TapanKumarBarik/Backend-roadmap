@@ -1,14 +1,32 @@
 # Lesson 05: API Resource Modeling & URI Design — Nesting, Actions & Bulk
 
-> **Prerequisites:** [Lesson 04: REST vs GraphQL vs gRPC](../04-rest-vs-graphql-vs-grpc/README.md) and [Lesson 01: REST Principles](../01-rest-principles/README.md).  
-> **Estimated Reading Time:** 31 minutes  
-> **Target Audience:** API designers shaping predictable public REST surfaces—collections, nesting, non-CRUD actions, and bulk imports.  
-> **Free PDF Notes:** [Download SD-C-005.pdf](https://backendroadmap.com/notes/system-design/SD-C-005.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 5 of 23** · Prerequisites: [Lesson 04: REST vs GraphQL vs gRPC](../04-rest-vs-graphql-vs-grpc/README.md) and [Lesson 01: REST Principles](../01-rest-principles/README.md)
 
-> [!NOTE]
-> **In one line:** A good API is predictable: plural nouns and IDs, one level of nesting for true ownership, query parameters for filters, explicit POST actions for non-CRUD operations, and capped bulk endpoints with per-item results.
+> [!sixty]
+> 1. **Predictable URIs use plural nouns and consistent casing.** Use `/v1/users/42/shipping-addresses` (hyphenated lowercase paths, one JSON field casing everywhere) so developers can guess endpoints before reading docs.
+> 2. **Nest at most one level for true ownership.** Keep `/users/42/orders` for authz-scoped ownership, but promote globally unique IDs to top-level `/orders/1001` instead of `/users/42/orders/1001/items/7/reviews/9`.
+> 3. **Use query parameters for filtering, not path segments.** Express attribute searches as `/orders?user_id=42&status=shipped&limit=20`; reserve sub-resources for parent-owned collections.
+> 4. **Model non-CRUD actions as explicit `POST` endpoints.** Use `POST /orders/1001:cancel` (custom method) or `POST /orders/1001/cancellations` (auditable action resource)—never hide side effects behind a status `PATCH`.
+> 5. **Cap bulk endpoints and return per-item results.** Unbounded `:batchCreate` payloads melt primary DBs; cap sync batches at ~500 items with per-item status, and offload >500-item imports to `202 Accepted` + `/jobs/{id}`.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-005.pdf](/notes/system-design/SD-C-005.pdf)
+
+## Roadmap
+
+Clean resource modeling makes an API self-documenting, cacheable, and safe from N+1 authorization checks or unbounded batch outages.
+
+After this lecture you will be able to:
+- Structure collections, sub-resources, query filters, and top-level global IDs without deep URI nesting.
+- Choose between custom methods (`:cancel`) and auditable action resources (`/cancellations`) for non-CRUD operations.
+- Design bounded synchronous bulk endpoints with per-item results and asynchronous `202` + `/jobs/{id}` workflows.
+- Prevent gateway/DB outages caused by unbounded batch payloads and inconsistent JSON/path casing.
+
+> [!key]
+> Predictable REST URIs pair shallow ownership nesting (at most one level) and query-parameter filters with explicit `POST` actions and capped, per-item bulk/async job endpoints.
+
+> [!NOTE]
 > **The Golden Rule of URI Design:** If a developer can guess the endpoint before reading the docs, you modeled it well. Nest only true ownership (one level); promote globally identified resources to top-level paths; never hide cancel/refund behind a status `PATCH`.
 
 ---
@@ -36,6 +54,12 @@
 | **Custom method** vs **PATCH status** | Explicit action vs field write | `:cancel` vs `{"status":"cancelled"}` |
 | **Sync bulk** vs **async job** | Inline per-item results vs `202` + `/jobs/{id}` | ≤500 items vs 50k import |
 | **Deep nesting** vs **flat + filter** | Rigid chains vs guessable paths | `/users/42/orders/1001/items/7` vs `/items/7` |
+
+> [!model]
+> Think of URI design like a **file cabinet with direct serial numbers**: a user's folder holds their owned sub-items (`/users/42/shipping-addresses`), while any item with a globally unique serial number (`/orders/1001`) sits in its own top-level drawer so you never have to open four nested folders just to read one record.
+
+> [!pitfall]
+> **Unbounded bulk endpoints and single pass/fail booleans.** Allowing a client to `POST :batchCreate` with a 2 GB JSON array locks the primary database and stalls other tenants; returning a single `{"ok": false}` on partial failure forces clients to retry already-created items and create duplicates.
 
 ---
 
@@ -407,30 +431,91 @@ Custom method (`:cancel`) is terse when you don’t need to list/audit action en
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should you nest a URI (`/users/42/orders`) vs. promote it to top-level (`/orders/1001`)?**  
+> Nest at most **one level** when the parent owns the child and scopes authorization (e.g., `GET /users/42/shipping-addresses`). Once a child has a globally unique ID (`/orders/1001`), promote it to a top-level resource so callers don't need 3–4 ancestor IDs or trigger multi-level authz checks.
+
+> [!interview]
+> **How do you design a bulk import endpoint so it neither melts the database nor forces duplicate retries?**  
+> Enforce a hard payload/item cap (e.g., $\le 500$ items or `413 Payload Too Large` at the gateway), return **per-item status results** so callers only retry failed items, and route large imports ($>500$ items) to an async `202 Accepted` job resource (`/jobs/{id}`).
+
+> [!interview]
+> **When is a custom method (`POST /orders/1001:cancel`) better than an action sub-resource (`POST /orders/1001/cancellations`)?**  
+> Use `:cancel` when you want a terse, RPC-like state transition and don't need to list or query cancellation records later; use `/cancellations` when you need an auditable entity with its own ID, timestamp, reason, and `GET` history.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Resource Modeling & URI Design Quiz](/practice/quizzes/api-design-resource-modeling-uri-design/).
+
+<details>
+<summary><strong>1. Why is `/users/42/orders/1001/items/7/reviews/9` an anti-pattern?</strong></summary>
+
+Deep nesting forces callers to carry 4 parent IDs, creates rigid URLs, and forces the server to run ownership/authorization checks at 4 levels when `/reviews/9` is already globally unique.
+</details>
+
+<details>
+<summary><strong>2. What is the latency cost of creating 1,000 items serially at 50 ms per request vs. batching 500 items per bulk request?</strong></summary>
+
+Serial: $1{,}000 \times 50\,\text{ms} = 50\,\text{s}$. Bulk (2 calls of 500 at ~80 ms): $\sim 160\,\text{ms}$ (plus server processing).
+</details>
+
+<details>
+<summary><strong>3. Why must a bulk endpoint return per-item results instead of a single boolean or HTTP 400 for the whole batch?</strong></summary>
+
+Partial failure is common in batches. A single failure bit forces the client to re-send all 500 items, risking duplicate creations for the items that actually succeeded.
+</details>
+
+<details>
+<summary><strong>4. What HTTP status code should a gateway return when a partner sends a 2 GB JSON body to `:batchCreate`?</strong></summary>
+
+`413 Payload Too Large` (or `400 Bad Request` if item count exceeds the cap), rejecting it at the gateway before it reaches the database.
+</details>
+
+<details>
+<summary><strong>5. How should a 50,000-item bulk import be modeled instead of a synchronous `200 OK` call?</strong></summary>
+
+Return `202 Accepted` with a `Location` header pointing to a job resource (`/jobs/{id}`) that the client polls for progress and per-item failure reports.
+</details>
+
+<details>
+<summary><strong>6. Should an API support both `/users/42/orders` and `/orders?user_id=42`?</strong></summary>
+
+Yes, when appropriate: `/users/42/orders` expresses user-owned scoping, while `/orders?user_id=42` supports admin/cross-tenant filtering (gated by admin permissions).
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                 API RESOURCE MODELING & URI DESIGN  —  CHEAT SHEET
-====================================================================================================
-SHAPE        /v1/{collection}/{id}/{owned-collection}?filter&limit
-RULES        plural nouns | hyphen-case paths | one JSON casing | nest ≤1 | global IDs top-level
-
-ACTIONS      POST /orders/1001:cancel  OR  POST /orders/1001/cancellations
-             X PATCH {status:cancelled} for money/side-effect ops
-
-BULK         cap ~500 | per-item results | >threshold → 202 + /jobs/{id}
-MATH         serial T = N*(RTT+T_s)   1000×50ms = 50s → bulk/async
-
-ANTI-PATTERNS  X deep nests  X mixed casing  X unbounded batch  X single bulk failure bit
-====================================================================================================
-```
+> [!cheatsheet] API Resource Modeling & URI Design — Master Cheat Sheet
+> ### 1. URI Shape & Naming
+> - **Template:** `/v1/{collection}/{id}/{owned-collection}?filter&limit`
+> - **Rules:** Plural nouns, hyphenated lowercase paths (`shipping-addresses`), one JSON field casing everywhere, nest $\le 1$ level, promote global IDs to top-level.
+>
+> ### 2. Non-CRUD Actions & Filtering
+> - **Filtering:** Query parameters (`/orders?status=shipped&limit=20`).
+> - **Actions:** `POST /orders/1001:cancel` (custom method) or `POST /orders/1001/cancellations` (auditable resource). Never `PATCH` `status` for money/side-effect transitions.
+>
+> ### 3. Bulk & Async Jobs
+> - **Sync Bulk:** Cap at $\sim 500$ items, enforce gateway body-size limit (`413`), return **per-item** results.
+> - **Async Bulk ($> 500$ items):** Return `202 Accepted` + `/jobs/{id}` for polling.
+> - **RTT Math:** Serial $T = N \cdot (\text{RTT} + T_s)$ ($1{,}000 \times 50\,\text{ms} = 50\,\text{s}$) vs. Bulk ($20$ calls for $10{,}000$ items $\approx 1.6\,\text{s}$).
+>
+> ### 4. Design Checklist
+> - [ ] Shallow nesting ($\le 1$ level) and global IDs promoted to top-level
+> - [ ] Explicit `POST` actions for non-CRUD transitions
+> - [ ] Hard body-size and item caps on bulk endpoints (`413`/`400`)
+> - [ ] Per-item status array in bulk responses + `202` `/jobs/{id}` for large imports
 
 ---
 
 ## Free PDF notes
 
-[SD-C-005.pdf](https://backendroadmap.com/notes/system-design/SD-C-005.pdf)
+[SD-C-005.pdf](/notes/system-design/SD-C-005.pdf)
 
 ---
 

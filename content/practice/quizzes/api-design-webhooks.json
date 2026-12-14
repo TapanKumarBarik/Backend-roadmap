@@ -1,0 +1,211 @@
+{
+  "title": "Webhooks: Reliable Delivery, Signing, and Idempotency",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/20-webhooks/README.md",
+  "description": "Transactional outbox delivery, HMAC-SHA256 raw-body signing, replay protection, at-least-once deduplication, out-of-order handling, and SSRF prevention.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should a webhook provider write events to an outbox table in the same database transaction as the business write?",
+      "options": [
+        { "id": "a", "text": "It guarantees the event is recorded if and only if the business write commits, without blocking on slow customer URLs" },
+        { "id": "b", "text": "It eliminates the need to sign payloads with HMAC" },
+        { "id": "c", "text": "It guarantees exactly-once HTTP delivery over the public internet" },
+        { "id": "d", "text": "It lets the database send HTTP POST requests directly from SQL triggers" }
+      ],
+      "answer": ["a"],
+      "explanation": "A transactional outbox ties event creation atomically to the DB commit while keeping external HTTP delivery asynchronous in background workers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the recommended sequence on the webhook receiver's HTTP request path?",
+      "options": [
+        { "id": "a", "text": "Verify signature and timestamp -> dedupe event_id -> return 200 fast -> process in async worker" },
+        { "id": "b", "text": "Process business logic synchronously -> verify signature -> return 200" },
+        { "id": "c", "text": "Return 200 immediately -> skip signature verification -> process later" },
+        { "id": "d", "text": "Parse JSON -> re-serialize -> verify signature -> sleep 15 s -> return 201" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verifying, deduplicating, and returning 200 within 1–2 seconds prevents sender timeouts and retry storms while keeping processing safe."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Your HMAC signature check fails on valid events from a provider. What is the most common cause?",
+      "options": [
+        { "id": "a", "text": "Hashing parsed and re-serialized JSON instead of the exact raw request body bytes" },
+        { "id": "b", "text": "Using HTTPS instead of HTTP" },
+        { "id": "c", "text": "Returning 200 OK instead of 202 Accepted" },
+        { "id": "d", "text": "Using a unique constraint on event_id" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parsing JSON and re-dumping it changes key order or whitespace, producing a different byte sequence and breaking the HMAC."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do webhook signatures include a timestamp (e.g., t + '.' + raw_body) with a ~5-minute skew window?",
+      "options": [
+        { "id": "a", "text": "To prevent replay attacks where an attacker resends a previously captured valid request" },
+        { "id": "b", "text": "To synchronize database clocks between sender and receiver" },
+        { "id": "c", "text": "To compress the payload before sending" },
+        { "id": "d", "text": "To guarantee events arrive in strict chronological order" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signing the timestamp binds it to the payload so the receiver can reject stale captured requests older than the skew window."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "When a receiver detects a duplicate event_id that it has already processed, it should return HTTP 409 Conflict so the sender knows it was a duplicate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Non-2xx responses tell the sender delivery failed, causing continued retries. Returning 200 OK acknowledges receipt while idempotent storage prevents duplicate side effects."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must HMAC comparison use hmac.compare_digest or timingSafeEqual instead of standard ==?",
+      "options": [
+        { "id": "a", "text": "Standard == short-circuits on the first mismatch, leaking timing side-channel information" },
+        { "id": "b", "text": "Standard == cannot compare hexadecimal strings" },
+        { "id": "c", "text": "Constant-time comparison automatically decrypts the payload" },
+        { "id": "d", "text": "Standard == throws an exception on UTF-8 strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constant-time comparison prevents attackers from guessing a valid HMAC byte by byte via response timing differences."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A receiver sees payment.refunded arrive before payment.succeeded. How should it handle out-of-order delivery?",
+      "options": [
+        { "id": "a", "text": "Compare object versions/timestamps or fetch the latest state from the provider's API before acting" },
+        { "id": "b", "text": "Reject payment.refunded with 500 and assume TCP guarantees global event order" },
+        { "id": "c", "text": "Overwrite the database blindly in arrival order" },
+        { "id": "d", "text": "Disable retries on the sender side" }
+      ],
+      "answer": ["a"],
+      "explanation": "At-least-once webhook delivery across retries and multiple workers does not guarantee order; version checks or fetching authoritative state keeps state consistent."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What security risk arises if a webhook provider lets users register arbitrary callback URLs without IP filtering?",
+      "options": [
+        { "id": "a", "text": "Server-Side Request Forgery (SSRF) against internal services or cloud metadata (169.254.169.254)" },
+        { "id": "b", "text": "SQL injection in the outbox table" },
+        { "id": "c", "text": "Cross-Site Scripting (XSS) in the HMAC header" },
+        { "id": "d", "text": "Buffer overflow in the receiver's JSON parser" }
+      ],
+      "answer": ["a"],
+      "explanation": "An attacker could register http://169.254.169.254/latest/meta-data/ or internal RFC1918 addresses to probe or exfiltrate internal infrastructure."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Checking for private IPs only once when the customer registers the webhook URL completely prevents SSRF.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DNS rebinding can point a domain to a public IP at registration time and later resolve to 169.254.169.254 at delivery time; you must also validate resolved IPs on delivery."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If a receiver takes 15 s before returning 200 and the sender's HTTP timeout is 10 s, what happens?",
+      "options": [
+        { "id": "a", "text": "The sender times out, marks the delivery failed, and retries, creating duplicate work" },
+        { "id": "b", "text": "The sender automatically extends its timeout to 60 s" },
+        { "id": "c", "text": "TCP buffers the 200 and cancels the retry" },
+        { "id": "d", "text": "The outbox row is deleted immediately at 10 s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Whenever receiver ack time exceeds sender timeout, every delivery looks like a failure to the sender and triggers retries."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With 10,000 events during a degraded hour where each event averages 5 delivery attempts, how many POST requests does the sender fleet issue?",
+      "options": [
+        { "id": "a", "text": "About 50,000 POSTs" },
+        { "id": "b", "text": "Exactly 10,000 POSTs" },
+        { "id": "c", "text": "About 2,000 POSTs" },
+        { "id": "d", "text": "About 500,000 POSTs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fan-out load is lambda_POST ≈ E × A = 10,000 × 5 = 50,000 POSTs, which is why per-endpoint concurrency caps and backoff+jitter are vital."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Should a webhook sender retry a persistent HTTP 401 Unauthorized from a customer endpoint for 3 full days?",
+      "options": [
+        { "id": "a", "text": "No—alert quickly, mark the endpoint failing, and auto-disable after repeated auth/config errors" },
+        { "id": "b", "text": "Yes—401 always resolves itself after 48 hours" },
+        { "id": "c", "text": "Yes—retry every 100 ms until it returns 200" },
+        { "id": "d", "text": "No—delete the customer's account immediately on the first 401" }
+      ],
+      "answer": ["a"],
+      "explanation": "Persistent 401/404 indicates a misconfigured secret or URL; alerting and disabling saves delivery capacity and prompts the customer to fix it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which set of fields belongs in a well-designed webhook payload envelope?",
+      "options": [
+        { "id": "a", "text": "id, type, created, api_version, and data" },
+        { "id": "b", "text": "secret_key, password, sql_query, and raw_stacktrace" },
+        { "id": "c", "text": "Only an unnamed JSON array of values" },
+        { "id": "d", "text": "Only the HTTP status code" }
+      ],
+      "answer": ["a"],
+      "explanation": "id drives deduplication, type drives routing, created aids ordering/debugging, api_version supports evolution, and data carries the event payload."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which observability metric best catches a webhook endpoint that is silently falling behind or about to be disabled?",
+      "options": [
+        { "id": "a", "text": "Oldest pending outbox age and per-endpoint delivery success rate" },
+        { "id": "b", "text": "Average CPU temperature of the database server" },
+        { "id": "c", "text": "Global API 200 OK rate across unrelated GET endpoints" },
+        { "id": "d", "text": "Total number of registered users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Averages across all endpoints hide a single broken customer endpoint; tracking per-endpoint success and oldest pending outbox age surfaces stalls immediately."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Webhooks provide delivery guarantees equivalent to exactly-once delivery without any receiver-side deduplication.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Network timeouts, worker crashes, and retries make webhook delivery at-least-once; receivers must deduplicate using a unique event_id."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What SQL pattern cleanly implements idempotent event deduplication on a PostgreSQL webhook receiver?",
+      "options": [
+        { "id": "a", "text": "INSERT INTO webhook_events (id, ...) VALUES (...) ON CONFLICT (id) DO NOTHING" },
+        { "id": "b", "text": "SELECT COUNT(*) FROM webhook_events without any unique constraint" },
+        { "id": "c", "text": "TRUNCATE TABLE webhook_events before every POST" },
+        { "id": "d", "text": "Store event IDs only in a per-process Python dict" }
+      ],
+      "answer": ["a"],
+      "explanation": "A UNIQUE constraint on event_id with INSERT ... ON CONFLICT DO NOTHING atomically deduplicates across concurrent replicas."
+    }
+  ]
+}

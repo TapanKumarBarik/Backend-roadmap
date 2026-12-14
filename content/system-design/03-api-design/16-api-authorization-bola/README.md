@@ -1,14 +1,32 @@
 # Lesson 16: API Authorization & BOLA — Scopes, Ownership Checks and Where They Live
 
-> **Prerequisites:** [Lesson 15: API Authentication](../15-api-authentication/README.md), [Lesson 11: API Error Handling](../11-api-error-handling/README.md).  
-> **Estimated Reading Time:** 33 minutes  
-> **Target Audience:** Backend engineers closing IDOR/BOLA holes in multi-tenant HTTP APIs and placing the right checks at gateway vs service.  
-> **Free PDF Notes:** [Download SD-C-016.pdf](https://backendroadmap.com/notes/system-design/SD-C-016.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 16 of 23** · Prerequisites: [Lesson 15: API Authentication](../15-api-authentication/README.md), [Lesson 11: API Error Handling](../11-api-error-handling/README.md) · Estimated Reading Time: 33 minutes · Target Audience: Backend engineers closing IDOR/BOLA holes in multi-tenant HTTP APIs and placing the right checks at gateway vs service.
 
-> [!NOTE]
-> **In one line:** A valid token proves who the caller is, not what they may touch; check scopes at the gateway, but check that the caller **owns this object** in the service, **in the query itself**, on every request.
+> [!sixty]
+> 1. **Authentication is not authorization.** A valid JWT with `orders:read` only proves who the caller is and what action class they may attempt—never that they own `/orders/1002`.
+> 2. **Enforce ownership in the service data query itself.** Always take `user_id` and `tenant_id` from the verified token (never the request body) and filter every read/write with `AND owner_id = :token_user AND tenant_id = :token_tenant`.
+> 3. **Split coarse and fine checks by layer.** Check token validity and scopes at the API gateway (`403` if missing scope), and enforce object-level ownership in the service or database Row-Level Security (RLS).
+> 4. **Return `404` instead of `403` for cross-user IDs.** Returning `403 Forbidden` leaks that a foreign object exists (enumeration); returning `404 Not Found` makes "missing" and "not yours" indistinguishable.
+> 5. **UUIDs do not fix BOLA.** Random UUIDs only slow blind guessing; leaked IDs from emails, logs, or `Referer` headers remain exploitable unless ownership checks run on every external and internal call.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-016.pdf](/notes/system-design/SD-C-016.pdf)
+
+## Roadmap
+
+Every multi-tenant API must ensure that callers can only read or mutate objects they own, even when object IDs are guessed or leaked.
+
+After this lecture you will be able to:
+- Identify Broken Object Level Authorization (BOLA / IDOR, OWASP API #1) and distinguish it from authentication and coarse scopes.
+- Partition coarse scope checks (gateway) from object-level ownership predicates (service / RLS).
+- Prevent cross-tenant existence leaks (`404` vs `403`) and internal "god account" blast-radius bugs.
+- Structuralize ownership enforcement via repository layers, Row-Level Security, and cross-user integration tests.
+
+> [!key]
+> A valid token proves identity, not ownership: check coarse scopes at the gateway, enforce `owner_id` and `tenant_id` predicates from the verified token in every service query (and internal call), and return `404` for unauthorized object IDs.
+
+> [!NOTE]
 > **The Golden Rule of Object Authorization:** Take `user_id` / `tenant_id` from the **verified token**, never from the body. Filter every read/write with `AND owner_id = :token_user AND tenant_id = :token_tenant`. Missing that `AND` **is** BOLA. UUIDs are defense in depth—not a fix. Prefer **`404`** over **`403`** for cross-user IDs.
 
 ---
@@ -41,6 +59,12 @@ no scope → 403                      tenant_id = token tenant
 | Vulnerable | Fixed |
 | :--- | :--- |
 | `SELECT * FROM orders WHERE id = :order_id` | `… WHERE id = :id AND owner_id = :token_user AND tenant_id = :token_tenant` |
+
+> [!model]
+> Think of the **API gateway** as the building's front-desk security badge check (do you work here and have `orders:read` clearance?) and the **service SQL query** as the locked filing cabinet (does this specific folder have your `owner_id` and `tenant_id` on it?).
+
+> [!pitfall]
+> **Relying on UUIDs or `403` responses as BOLA controls.** UUIDs only slow down blind enumeration—they fail completely when an ID leaks in an email, log, or URL. Worse, returning `403` instead of `404` confirms to an attacker which IDs exist.
 
 > [!WARNING]
 > **The Observability Gap:** Gateway metrics show “auth success + scope OK” while BOLA succeeds quietly as **`200`**. You will not see it in `401`/`403` dashboards. Detect with **cross-user integration tests**, access logs joining `(actor_id, resource_owner_id)` mismatch rates, and canary IDs only owners should hit.
@@ -395,31 +419,88 @@ No. Roles don’t express “only your rows.” Combine RBAC with ownership/tena
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is BOLA (Broken Object Level Authorization), and why do API gateways alone fail to prevent it?**  
+> BOLA (OWASP API Top 10 #1, also known as IDOR) occurs when an authenticated user supplies another user's object ID (e.g., `/orders/1002`) and the backend returns or modifies it without checking ownership. An API gateway only has the token and coarse scopes (`orders:read`)—it lacks the database row's `owner_id` and `tenant_id`, so object-level checks must live in the service's data query or database RLS.
+
+> [!interview]
+> **Why should an API return `404 Not Found` instead of `403 Forbidden` when User B requests User A's order?**  
+> Returning `403` confirms that the order ID exists, allowing attackers to enumerate valid IDs. Returning `404` makes "does not exist" and "belongs to someone else" indistinguishable, eliminating the existence oracle.
+
+> [!interview]
+> **Your team switched from sequential integer IDs to random UUIDv4s. Is BOLA solved?**  
+> No. UUIDs are defense in depth against blind guessing ($2^{-122}$), but IDs routinely leak through support tickets, email links, server logs, and `Referer` headers. Without an ownership predicate (`AND owner_id = :token_user AND tenant_id = :token_tenant`) in the query, any leaked UUID is still immediately exploitable.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Authorization & BOLA Quiz](/practice/quizzes/api-design-authorization-bola/).
+
+<details>
+<summary><strong>1. A user holds a valid JWT with the `orders:read` scope and requests `GET /orders/1002`, which belongs to another user. What failed?</strong></summary>
+
+Object-level authorization (BOLA). Authentication and coarse scope checks passed, but the service failed to verify that the caller owns order `1002`.
+</details>
+
+<details>
+<summary><strong>2. Where should `user_id` and `tenant_id` come from when filtering a database query?</strong></summary>
+
+Always from the **verified authentication token**—never from the request body, query string, or unverified headers.
+</details>
+
+<details>
+<summary><strong>3. Why do standard `401`/`403` gateway dashboards miss active BOLA exploitation?</strong></summary>
+
+Because BOLA requests carry a valid token and valid scope, so the gateway passes them and the vulnerable service returns `200 OK` with someone else's data.
+</details>
+
+<details>
+<summary><strong>4. What is the risk of internal microservices using a shared "god" service account without forwarding end-user identity?</strong></summary>
+
+If any peer service is compromised or has a bug, the blast radius becomes the union of all customer data that the god account can read, bypassing per-user ownership checks.
+</details>
+
+<details>
+<summary><strong>5. How do you make it structurally impossible for developers to forget ownership filters on new endpoints?</strong></summary>
+
+Enforce tenant and owner predicates in a shared repository/data-access layer or via PostgreSQL Row-Level Security (RLS), and require cross-user integration tests (User B requesting User A's IDs $\to$ `404`) in CI.
+</details>
+
+<details>
+<summary><strong>6. When is RBAC alone insufficient for multi-tenant SaaS authorization?</strong></summary>
+
+RBAC expresses coarse roles (`admin`, `member`), not row-level relationships ("only your own orders"). Combine RBAC with ownership/tenant predicates, ABAC, or ReBAC (Zanzibar).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               API AUTHORIZATION & BOLA (SD-C-016)  —  MASTER CHEAT SHEET
-====================================================================================================
-AUTHN ≠ AUTHZ     token valid ≠ may touch this row
-SCOPE             coarse (orders:read) at gateway
-OBJECT CHECK      service query: id AND owner AND tenant from TOKEN
-DENY              404 for not-yours (avoid existence leak)
-
-BOLA              OWASP API #1 / IDOR — missing ownership AND
-FIX               RLS / repo always filters | cross-user tests | no god internal accounts
-UUID              defense in depth ONLY — not the fix
-
-ANTI              X trust scope alone  X IDs from body  X gateway-only object checks
-                  X skip internal authz  X 403 for hidden objects
-====================================================================================================
-```
+> [!cheatsheet] API Authorization & BOLA — Master Cheat Sheet
+> ### 1. Layer Split (Gateway vs Service)
+> - **Gateway (Coarse):** Verify token signature, audience, and scopes (`orders:read`) $\implies$ `403` on missing scope.
+> - **Service / DB (Fine):** Filter every query with `id = :id AND owner_id = :token_user AND tenant_id = :token_tenant` $\implies$ `404` on miss.
+>
+> ### 2. BOLA Rules & Policy Models
+> - **BOLA / IDOR:** OWASP API #1 — missing ownership `AND` in the query.
+> - **Deny Shape:** Prefer `404` over `403` to avoid existence enumeration.
+> - **UUIDs:** Defense in depth only — leaked UUIDs still require ownership checks.
+> - **Models:** RBAC + ownership, ABAC (attributes), ReBAC / Zanzibar (relationships).
+>
+> ### 3. BOLA Prevention Checklist
+> - [ ] Extract `user_id` and `tenant_id` exclusively from the verified token
+> - [ ] Enforce ownership via repository layer or DB Row-Level Security (RLS)
+> - [ ] Forward user context on internal service calls (no god service accounts)
+> - [ ] Run cross-user CI tests (`User B` + `User A`'s ID $\to$ `404`) on every ID endpoint
 
 ---
 
 ## Free PDF notes
 
-[SD-C-016.pdf](https://backendroadmap.com/notes/system-design/SD-C-016.pdf)
+[SD-C-016.pdf](/notes/system-design/SD-C-016.pdf)
 
 ---
 

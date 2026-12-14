@@ -1,14 +1,32 @@
 # Lesson 17: API Gateway Explained — What Belongs in It, BFFs & Avoiding a SPOF
 
-> **Prerequisites:** [Lesson 15: API Authentication](../15-api-authentication/README.md), [Lesson 16: API Authorization & BOLA](../16-api-authorization-bola/README.md), and [API Design Overview](../README.md) (Lesson 17 of 23).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend and platform engineers designing the public edge of a microservice fleet, choosing gateway vs BFF vs mesh boundaries, and hardening the edge so it never becomes a single point of failure.  
-> **Free PDF Notes:** [Download SD-C-017.pdf](https://backendroadmap.com/notes/system-design/SD-C-017.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 17 of 23** · Prerequisites: [Lesson 15: API Authentication](../15-api-authentication/README.md), [Lesson 16: API Authorization & BOLA](../16-api-authorization-bola/README.md), and [API Design Overview](../README.md) · Estimated Reading Time: 30–35 minutes · Target Audience: Backend and platform engineers designing the public edge of a microservice fleet, choosing gateway vs BFF vs mesh boundaries, and hardening the edge so it never becomes a single point of failure.
 
-> [!NOTE]
-> **In one line:** an API gateway is one front door that handles the cross-cutting work every request needs (TLS, auth, rate limits, routing, observability); keep business logic out of it, and run it as redundant stateless instances so it never becomes a single point of failure.
+> [!sixty]
+> 1. **One front door for cross-cutting concerns.** An API gateway centralizes TLS termination, authentication/scopes, rate limiting, routing, protocol transforms, and telemetry for north-south traffic so services stay private behind one hostname.
+> 2. **Keep business nouns out of the gateway.** If a rule is generic to any API (validate JWT, limit to 100 req/min), put it in the gateway; if it mentions a business noun (order total, discount, "owns order 1002"), put it in a service or a client-owned BFF to avoid a "god gateway."
+> 3. **Know the neighbors: LB vs Gateway vs Mesh vs BFF.** Load balancers spread TCP/HTTP connections; gateways enforce north-south API policies; service meshes handle east-west mTLS/retries; BFFs aggregate screen-specific calls for one client type.
+> 4. **Eliminate the gateway SPOF.** Run at least 3 stateless instances across 2+ availability zones ($P(\text{all down}) = p^N$), externalize rate-limit state to Redis with tight timeouts, and canary every config rollout.
+> 5. **Budget and monitor gateway p99 separately.** Every request pays $L_g + L_s$; synchronous JWKS misses or un-timeouted Redis calls at the edge quickly compound into fleet-wide tail latency or `502` storms.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-017.pdf](/notes/system-design/SD-C-017.pdf)
+
+## Roadmap
+
+Every microservice fleet needs a resilient public entry point that enforces edge policies cleanly without becoming a release bottleneck or single point of failure.
+
+After this lecture you will be able to:
+- Draw clean responsibility boundaries between a load balancer, API gateway, BFF, domain service, and service mesh.
+- Prevent the "god gateway" anti-pattern by keeping domain logic and synchronous service calls out of edge policies.
+- Size edge redundancy ($P(\text{all down}) = p^N$), utilization headroom ($\rho \le 70\%$), and latency budgets ($L_g \le 10\text{–}20\text{ ms}$).
+- Harden the edge against bypasses, Redis stalls, JWKS thundering herds, and bad config pushes.
+
+> [!key]
+> An API gateway is a stateless, multi-AZ front door for generic north-south policies (TLS, auth, rate limits, routing, telemetry); keep business logic in services, screen aggregation in BFFs, and canary every edge config change.
+
+> [!NOTE]
 > **The Golden Rule of API Gateways:** If a rule would be the same for *any* API (validate a token, limit to `100 req/min`, add a trace ID), it can live in the gateway. If it mentions a business noun (order total, discount, stock level, “owns order `1002`”), it belongs in a service. Keep the gateway thin, generic, multi-instance, and config-canaried.
 
 ---
@@ -48,6 +66,12 @@ flowchart TD
 ### Everyday Picture: One Building Lobby, Many Floors
 
 Think of a secure office tower. Visitors do not wander to every floor’s fire exit. They enter through **one lobby** (gateway): badge check (auth), metal detector throughput limit (rate limit), directory (routing), and cameras (observability). Floor teams still decide who may enter a specific office (object-level authorization)—the lobby cannot know every desk assignment.
+
+> [!model]
+> Use the **Lobby vs Floor Team** rule: the gateway (lobby) checks badges, scopes, and throughput for everyone entering the building; domain services (floor teams) enforce business rules and object ownership; and a BFF acts as a dedicated concierge for mobile or web screens.
+
+> [!pitfall]
+> **Building a "god gateway" with synchronous domain calls.** Embedding pricing checks or multi-service orchestration inside shared gateway policies couples every unrelated API to one slow dependency and turns a single bad config push into a 100% fleet outage.
 
 ### Policy Chain Anatomy & Observability Gap
 
@@ -618,37 +642,86 @@ Canary the config to a small fraction of gateway instances or traffic, watch gat
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you decide what belongs in an API gateway versus a microservice or BFF?**  
+> Put generic, cross-cutting north-south policies in the gateway: TLS termination, JWT/API-key validation, coarse scopes, rate limits, path/host routing, and consistent access logs/traces. Keep anything mentioning business nouns (pricing, workflows, object-level ownership like "owns order 1002") inside domain services, and put screen-specific response aggregation in a client-owned **BFF**.
+
+> [!interview]
+> **How do you prevent the API gateway from becoming a Single Point of Failure (SPOF) or a blast-radius amplifier?**  
+> Run at least 3 stateless gateway instances across 2+ availability zones behind a zone-redundant load balancer, externalize rate-limit counters to Redis with tight timeouts and explicit fail-open/fail-closed rules, lock backend services to private networks so nothing bypasses the gateway, and roll out config changes via canaries with one-click rollback.
+
+> [!interview]
+> **How do an API gateway, a load balancer, and a service mesh differ?**  
+> A **load balancer** distributes TCP/HTTP connections across backends with minimal API awareness. An **API gateway** handles **north-south** traffic entering from external clients (auth, quotas, developer portal, routing). A **service mesh** handles **east-west** service-to-service traffic inside the cluster (mTLS, retries, circuit breaking, internal telemetry).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Explained Quiz](/practice/quizzes/api-design-gateway-explained/).
+
+<details>
+<summary><strong>1. Why is embedding a synchronous call to the pricing service inside a gateway policy an anti-pattern?</strong></summary>
+
+It creates a "god gateway": if pricing slows down or fails, gateway worker threads block and unrelated endpoints (like `/users/me`) suffer collateral `502`/`504` outages.
+</details>
+
+<details>
+<summary><strong>2. If each gateway instance has an independent failure probability p = 1%, what is P(all down) with 3 instances?</strong></summary>
+
+`0.01^3 = 10^-6` (0.0001%), compared to `10^-2` (1%) with a single instance. Run $\ge 3$ stateless instances across $\ge 2$ AZs.
+</details>
+
+<details>
+<summary><strong>3. If 90% of gateway calls take 4 ms, 9% take 40 ms, and 1% take 800 ms, why does monitoring only the mean (~15.2 ms) mislead you?</strong></summary>
+
+The arithmetic mean looks healthy at 15.2 ms, but $p_{99}$ is already near 800 ms—always alert on **gateway p99** separately from service p99.
+</details>
+
+<details>
+<summary><strong>4. If a gateway runs 10 synchronous edge policies and each has 99.9% success probability, what is the combined success rate?</strong></summary>
+
+`0.999^10 ≈ 99.00%` (~10,000 failures per 1M requests). Compounding edge policies erode both reliability and latency.
+</details>
+
+<details>
+<summary><strong>5. Where should mobile-specific screen aggregation (fanning out to 4 microservices and merging JSON) live?</strong></summary>
+
+In a **Backend-for-Frontend (BFF)** owned by the mobile team, keeping the shared platform gateway thin and decoupled from UI release cycles.
+</details>
+
+<details>
+<summary><strong>6. What happens if backend microservices still have public IP addresses "for debugging"?</strong></summary>
+
+Attackers or misconfigured clients can call the services directly, bypassing the gateway's TLS, authentication, and rate-limiting policies entirely.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         API GATEWAY EXPLAINED  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   One front door for TLS/auth/limits/routing/telemetry; no business logic; multi-instance
-
-BELONGS       TLS, JWT/API-key + scopes, rate limits, routing, transforms, consistent logs/traces
-DOESN'T       Pricing, workflows, domain validation, object-level auth ("owns order 1002")
-RULE          Generic for any API → gateway | Mentions business noun → service / BFF
-
-VS OTHERS     LB = connections | Reverse proxy = forward/TLS | Gateway = API policies (N-S)
-              Mesh = mTLS/retries/telemetry (E-W)
-BFF           Per client type aggregation; owned by client team; keep shared gateway thin
-
-SPOF MATH     P(all down) ≈ p^N   Run ≥3 instances across ≥2 AZs; shared state outside process
-REDIS DOWN    Decide fail-open vs fail-closed per route; NEVER hang without timeout
-LATENCY       L_client ≈ L_gateway + L_service   Track gateway p99 separately (budget ~10–20 ms)
-
-HARDENING     Private services (no public bypass) | Canary config + rollback | Cache JWKS
-ANTI-PATTERNS X god gateway   X authz-by-gateway-only   X single instance memory counters
-              X big-bang config   X sync domain calls in policies   X public service IPs
-====================================================================================================
-```
+> [!cheatsheet] API Gateway Explained — Master Cheat Sheet
+> ### 1. Core Boundary Rule
+> - **In Gateway (Generic):** TLS, JWT/API-key + scopes, rate limits, routing, transforms, consistent logs/traces.
+> - **In Service / BFF (Domain):** Pricing, workflows, validation, object-level auth ("owns order 1002"), screen aggregation (BFF).
+>
+> ### 2. Neighbors & Math
+> - **Neighbors:** LB (connections) $\cdot$ Reverse Proxy (forward/TLS) $\cdot$ Gateway (N-S API policies) $\cdot$ Mesh (E-W mTLS/retries).
+> - **Availability:** $P(\text{all down}) = p^N$ $\implies$ run $\ge 3$ stateless instances across $\ge 2$ AZs; keep $\rho \le 70\%$.
+> - **Latency:** $L_{\text{client}} \approx L_g + L_s$; budget gateway p99 separately (~10–20 ms); cache JWKS.
+>
+> ### 3. Edge Hardening Checklist
+> - [ ] Lock backend services to private networks (zero public bypass IPs)
+> - [ ] Bound Redis/JWKS calls with tight timeouts + explicit fail-open/fail-closed policy
+> - [ ] Canary all gateway config changes with automated/one-click rollback
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the policy-chain diagrams and interview answers: [SD-C-017.pdf](https://backendroadmap.com/notes/system-design/SD-C-017.pdf).
+Download these notes as a printable PDF with the policy-chain diagrams and interview answers: [SD-C-017.pdf](/notes/system-design/SD-C-017.pdf).
 
 ---
 

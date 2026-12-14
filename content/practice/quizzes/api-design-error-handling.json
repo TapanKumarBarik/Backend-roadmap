@@ -1,0 +1,211 @@
+{
+  "title": "API Error Handling: 4xx vs 5xx & Problem Details",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/11-api-error-handling/README.md",
+  "description": "HTTP 4xx vs 5xx semantics, RFC 9457 Problem Details, stable error codes, traceId correlation, safe retries with jitter, and preventing information leaks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is returning HTTP 200 OK with {\"error\": true, \"message\": \"Validation failed\"} an API design anti-pattern?",
+      "options": [
+        { "id": "a", "text": "HTTP monitoring, gateways, and CDNs switch on the status code, so failures look like healthy 2xx traffic and may even be cached" },
+        { "id": "b", "text": "JSON does not allow boolean values in 200 responses" },
+        { "id": "c", "text": "Browsers automatically convert 200 responses with an error key into 500" },
+        { "id": "d", "text": "HTTP/2 forbids response bodies on 200 OK" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proxies, CDNs, and SLO alerts rely on 4xx/5xx status codes. Hiding failures inside 200 OK makes outages invisible to monitoring."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What should client SDKs switch on when deciding how to handle an API error?",
+      "options": [
+        { "id": "a", "text": "A stable machine-readable code enum (e.g., INSUFFICIENT_FUNDS), never the human-readable detail text" },
+        { "id": "b", "text": "Substring matching on the English detail message" },
+        { "id": "c", "text": "The server hostname in the stack trace" },
+        { "id": "d", "text": "The Content-Length header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Human-readable detail text can be reworded or localized at any time, whereas a stable code enum is part of the programmatic contract."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which media type is defined by RFC 9457 Problem Details for HTTP APIs?",
+      "options": [
+        { "id": "a", "text": "application/problem+json" },
+        { "id": "b", "text": "application/error+xml" },
+        { "id": "c", "text": "text/stacktrace" },
+        { "id": "d", "text": "application/vnd.retry+json" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 9457 standardizes application/problem+json with type, title, status, detail, and instance plus custom extensions like code and traceId."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which set of HTTP status codes is generally safe for a client to retry automatically with exponential backoff and jitter?",
+      "options": [
+        { "id": "a", "text": "502, 503, 504 (and 429 after waiting Retry-After)" },
+        { "id": "b", "text": "400, 403, 404, 422" },
+        { "id": "c", "text": "409 Conflict without re-reading state" },
+        { "id": "d", "text": "401 Unauthorized with the exact same expired token" }
+      ],
+      "answer": ["a"],
+      "explanation": "502, 503, 504, and connection resets are transient server/network failures; 429 is retryable after Retry-After. Client faults (400/403/404/422) will fail identically on retry."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Retrying a failed POST /payments request automatically without an Idempotency-Key is safe as long as the server returned 504 Gateway Timeout.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A 504 Gateway Timeout means the upstream server may have already processed the charge before the gateway timed out; retrying POST without an Idempotency-Key risks double charging."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "During a 30% 503 outage, if every client immediately retries 3 times with zero backoff or jitter, what happens to request load?",
+      "options": [
+        { "id": "a", "text": "Effective traffic amplifies up to ~4x (1 + 3), turning a blip into a sustained overload outage" },
+        { "id": "b", "text": "Load drops by 75% because failed requests are ignored" },
+        { "id": "c", "text": "Latency improves due to warm caches" },
+        { "id": "d", "text": "Nginx automatically drops all retries at the TCP layer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synchronized retries multiply arrival rate by (1 + r), starving healthy traffic and preventing overloaded backends from recovering."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should an API return 404 Not Found instead of 403 Forbidden when an authenticated user requests another tenant's private resource ID?",
+      "options": [
+        { "id": "a", "text": "Returning 403 confirms that the resource ID exists, leaking information; 404 hides existence" },
+        { "id": "b", "text": "403 Forbidden cannot carry a JSON body" },
+        { "id": "c", "text": "404 Not Found triggers automatic client retries" },
+        { "id": "d", "text": "HTTP proxies block 403 responses on HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using 404 for hidden/cross-tenant IDs prevents enumeration attacks that probe which IDs exist."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the role of traceId inside a Problem Details error response?",
+      "options": [
+        { "id": "a", "text": "It lets support and engineers correlate the user's client-side error report directly to server-side logs and distributed traces" },
+        { "id": "b", "text": "It contains the raw SQL query that failed" },
+        { "id": "c", "text": "It replaces the HTTP status code" },
+        { "id": "d", "text": "It authenticates the user on the next request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Detailed stack traces and SQL stay in secure server logs indexed by traceId, while the client receives only safe details plus traceId."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Including full stack traces and SQL error messages in production 500 response bodies is helpful because it saves developers from checking server logs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Exposing stack traces, SQL, or internal hostnames leaks implementation details and security posture to attackers; log them internally under traceId instead."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the difference between 401 Unauthorized and 403 Forbidden?",
+      "options": [
+        { "id": "a", "text": "401 means missing/invalid/expired authentication; 403 means the caller is authenticated but lacks permission" },
+        { "id": "b", "text": "401 is for POST requests and 403 is for GET requests" },
+        { "id": "c", "text": "401 is a server error and 403 is a network timeout" },
+        { "id": "d", "text": "They are identical in RFC 9110" }
+      ],
+      "answer": ["a"],
+      "explanation": "401 challenges unauthenticated callers; 403 denies authenticated callers who do not have authorization for the target resource."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does 'full jitter' backoff U(0, b * 2^k) help when retrying transient 503 errors?",
+      "options": [
+        { "id": "a", "text": "It spreads client retry timestamps randomly across an exponentially growing window, preventing thundering-herd spikes" },
+        { "id": "b", "text": "It forces all clients to retry at the exact same millisecond" },
+        { "id": "c", "text": "It eliminates the need for a retry cap" },
+        { "id": "d", "text": "It converts 503 errors into 200 OK" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exponential backoff reduces retry frequency while random jitter desynchronizes clients so they do not slam the server in lockstep."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which status code should a rate-limited client receive, and which header tells it when to try again?",
+      "options": [
+        { "id": "a", "text": "429 Too Many Requests with a Retry-After header" },
+        { "id": "b", "text": "500 Internal Server Error with a Host header" },
+        { "id": "c", "text": "400 Bad Request with an ETag header" },
+        { "id": "d", "text": "404 Not Found with a Location header" }
+      ],
+      "answer": ["a"],
+      "explanation": "429 Too Many Requests + Retry-After communicates throttling clearly so well-behaved clients wait before retrying."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What distinguishes 400 Bad Request from 422 Unprocessable Entity in many REST APIs?",
+      "options": [
+        { "id": "a", "text": "400 is for malformed syntax (e.g., broken JSON); 422 is for well-formed JSON that fails schema/semantic rules (e.g., age: -5)" },
+        { "id": "b", "text": "400 is a server error and 422 is a proxy timeout" },
+        { "id": "c", "text": "422 is only used for file uploads" },
+        { "id": "d", "text": "400 is retryable and 422 is not" }
+      ],
+      "answer": ["a"],
+      "explanation": "Syntax/parsing failures map to 400, whereas syntactically valid JSON that violates schema constraints maps cleanly to 422."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the headroom rule for client retry budgets during partial outages?",
+      "options": [
+        { "id": "a", "text": "Retry amplification (retry budget x error rate) must stay below remaining server capacity, or retries starve healthy traffic" },
+        { "id": "b", "text": "Clients should retry infinitely until they receive 200 OK" },
+        { "id": "c", "text": "Retries should never be capped" },
+        { "id": "d", "text": "Only 400 errors should count toward retry budgets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping attempts (e.g., max 3) and enforcing client/mesh retry budgets prevents retry storms from exhausting server capacity."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using one consistent Problem Details envelope across every endpoint allows client SDKs to implement a single shared error parser.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A uniform error shape across all endpoints eliminates per-endpoint error parsing hacks and makes SDK error handling predictable."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What causes an observability gap if the central exception handler does not attach the same traceId to both server logs and the HTTP error body?",
+      "options": [
+        { "id": "a", "text": "Support cannot join a user's bug report to the exact server-side exception log or distributed trace span" },
+        { "id": "b", "text": "HTTP clients refuse to parse JSON without a traceId" },
+        { "id": "c", "text": "TLS certificates expire faster" },
+        { "id": "d", "text": "The database drops the connection pool" }
+      ],
+      "answer": ["a"],
+      "explanation": "Propagating the same traceId into logs, traces, and the Problem Details body bridges user reports to root-cause diagnostics."
+    }
+  ]
+}

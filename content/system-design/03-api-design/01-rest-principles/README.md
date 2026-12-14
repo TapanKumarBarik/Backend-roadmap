@@ -1,14 +1,32 @@
 # Lesson 01: REST Principles — Resources, Verbs, HATEOAS & "Cancel Order"
 
-> **Prerequisites:** [Networking From Zero Overview](../../02-networking-from-zero/README.md) (especially [HTTP methods & status codes](../../02-networking-from-zero/18-http-requests-responses-and-methods/README.md)) and [API Design Overview](../README.md) (Lesson 1 of 23).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers designing public or partner HTTP APIs, and anyone who must defend “is this RESTful?” in a system-design interview.  
-> **Free PDF Notes:** [Download SD-C-001.pdf](https://backendroadmap.com/notes/system-design/SD-C-001.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 1 of 23** · Prerequisites: [Networking From Zero Overview](../../02-networking-from-zero/README.md) ([HTTP methods & status codes](../../02-networking-from-zero/18-http-requests-responses-and-methods/README.md)) and [API Design Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** REST means resources named by URIs, standard HTTP methods as the verbs, and Fielding’s constraints (stateless, cacheable, layered, uniform interface); “JSON over HTTP” alone is not REST.
+> [!sixty]
+> 1. **REST is constraints, not JSON over HTTP.** Fielding’s architectural style requires client–server separation, statelessness, cacheability, a layered system, and a uniform interface (plus optional HATEOAS).
+> 2. **Nouns in paths, HTTP methods as verbs.** Model `/orders/1001` as a resource and let `GET`, `POST`, `PUT`, `PATCH`, and `DELETE` express intent—never `POST /getOrder` or `GET /deleteUser`.
+> 3. **Safe vs. idempotent drives retry behavior.** `GET` is both safe and idempotent; `PUT` and `DELETE` are idempotent but unsafe; `POST` is neither unless backed by an `Idempotency-Key`.
+> 4. **Never hide side effects behind a status `PATCH`.** Model non-CRUD state transitions like order cancellation as `POST /orders/1001/cancellation` (or `:cancel`) returning `202 Accepted` or `409 Conflict`, never a silent `PATCH` that can double-refund on retry.
+> 5. **Use real HTTP status codes.** Return `201 Created` + `Location`, `202 Accepted`, `404 Not Found`, and `409 Conflict` so gateways, caches, and client retry stacks behave correctly—never `200 OK` with `{"error": ...}`.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-001.pdf](/notes/system-design/SD-C-001.pdf)
+
+## Roadmap
+
+REST is the default contract for public and partner HTTP APIs, and interviews routinely test whether you understand its constraints beyond "JSON over HTTP."
+
+After this lecture you will be able to:
+- Distinguish true REST constraints (stateless, cacheable, layered, uniform interface) from RPC-over-HTTP.
+- Classify HTTP methods by safety and idempotency and protect `POST` actions with `Idempotency-Key`.
+- Model non-CRUD operations like "cancel order" as explicit sub-resources or custom methods with `202` and `409` semantics.
+- Design stateless handlers and cacheable `GET` responses (`Cache-Control`, `ETag`, `Vary`) that scale behind load balancers and CDNs.
+
+> [!key]
+> REST pairs noun-based resource URIs with standard HTTP method semantics, stateless requests, cacheable representations, and explicit status codes—turning network retries and horizontal scaling from hazards into predictable behavior.
+
+> [!NOTE]
 > **The Golden Rule of REST:** Name the noun (`/orders/1001`), let the HTTP method be the verb, keep every request self-describing (stateless), and treat non-CRUD operations (`cancel`, `refund`) as explicit POSTs that are idempotent and return real status codes (`202`, `409`, `404`)—never hide them behind a silent `PATCH` of `status`.
 
 ---
@@ -40,6 +58,12 @@
 | **HATEOAS** vs **hardcoded URLs** | Hypermedia links drive the next step; clients don’t invent paths. | Pending: `"_links":{"cancel":"/orders/1001/cancellation"}`. Shipped: no cancel link. Most SDKs still hardcode URLs. |
 
 **Business impact.** Statelessness is what lets you scale horizontally without sticky sessions. Cacheability is what lets CDNs absorb read storms. Getting cancel wrong (status `PATCH` + double refund) is a payments SEV-1.
+
+> [!model]
+> Think of a REST API like a **postal and ledger system**: every entity has a permanent street address (URI), standard delivery verbs (`GET`, `PUT`, `DELETE`) have known retry guarantees, and irreversible actions like cancelling a shipment are filed as a formal, numbered cancellation slip (`POST /orders/1001/cancellation` + `Idempotency-Key`) rather than scribbling over a status line.
+
+> [!pitfall]
+> **Wrapping errors in `200 OK` or hiding actions in `PATCH`.** Returning `200 OK` with `{"error": "not found"}` blinds CDN caches, API gateways, and retry middleware; modeling `cancel` as `PATCH /orders/1001` `{"status": "cancelled"}` turns a mobile network timeout into a duplicate refund.
 
 ---
 
@@ -626,46 +650,94 @@ Yes, with an `Idempotency-Key` (or natural unique key like one cancellation per 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What separates a truly RESTful API from plain JSON-over-HTTP?**  
+> REST obeys Fielding’s architectural constraints: client–server separation, stateless requests (no server-side session affinity), cacheable `GET` responses (`Cache-Control`, `ETag`), a layered system (CDNs/gateways), and a uniform interface (noun URIs, standard HTTP methods, real status codes, and optionally HATEOAS). `POST /getUser` returning `200 OK` with `{"error": ...}` is RPC-over-HTTP, not REST.
+
+> [!interview]
+> **How do you model a non-CRUD action like "cancel order" in REST without risking duplicate refunds?**  
+> Model it as an explicit action resource `POST /orders/1001/cancellation` (or Google AIP custom method `POST /orders/1001:cancel`) backed by an `Idempotency-Key` or unique `(order_id)` constraint. Return `202 Accepted` for async refund, `409 Conflict` if already shipped, and `404 Not Found` if missing—never a generic `PATCH /orders/1001` setting `status=cancelled`.
+
+> [!interview]
+> **What is the difference between safe and idempotent HTTP methods, and why does it matter for retries?**  
+> Safe methods (`GET`, `HEAD`, `OPTIONS`) never mutate server state, so proxies and clients can retry them freely. Idempotent methods (`PUT`, `DELETE`, `GET`) may mutate state, but $N$ identical requests produce the same final state as 1. `POST` is neither safe nor idempotent unless you enforce an `Idempotency-Key`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question REST Principles Quiz](/practice/quizzes/api-design-rest-principles/).
+
+<details>
+<summary><strong>1. Why does storing user sessions in application server RAM violate REST?</strong></summary>
+
+REST requires statelessness: each request must carry all context needed to process it. In-memory sessions force sticky routing at the load balancer, break during rolling deploys, and prevent any replica from serving any request.
+</details>
+
+<details>
+<summary><strong>2. Which HTTP method is idempotent but NOT safe?</strong></summary>
+
+`DELETE` (and `PUT`): deleting `/orders/1001` mutates server state (not safe), but repeating `DELETE /orders/1001` leaves the resource deleted with no extra side effects (idempotent).
+</details>
+
+<details>
+<summary><strong>3. What should a REST API return when a client tries to cancel an order that has already shipped?</strong></summary>
+
+`409 Conflict`, because the request is syntactically valid but conflicts with the resource’s current state (`shipped`).
+</details>
+
+<details>
+<summary><strong>4. What header should accompany `201 Created` when a new resource is created?</strong></summary>
+
+The `Location` header pointing to the URI of the newly created resource (e.g., `Location: /v1/orders/1001`).
+</details>
+
+<details>
+<summary><strong>5. Why is returning `200 OK` with `{"error": "unauthorized"}` an anti-pattern?</strong></summary>
+
+CDNs, API gateways, monitoring dashboards, and HTTP client retry logic inspect status codes, not JSON bodies. A `200` status tells caches the response succeeded and hides errors from automated alerting.
+</details>
+
+<details>
+<summary><strong>6. How do you make a `POST /orders/1001/cancellation` endpoint safe against mobile network timeouts and retries?</strong></summary>
+
+Require an `Idempotency-Key` header (or enforce a unique constraint on `cancellation` per `order_id`), persist the key-to-response mapping, and return the stored `202`/`200` response on replay without triggering a second refund.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    REST PRINCIPLES — RESOURCES, VERBS, HATEOAS, CANCEL  —  CHEAT SHEET
-====================================================================================================
-REST ≠ JSON-over-HTTP     Constraints: client-server | stateless | cacheable | layered | uniform (+ HATEOAS)
-
-METHODS          Safe?   Idempotent?     USE
-  GET            yes     yes             read / list
-  POST           no      no*             create / actions (* yes with Idempotency-Key)
-  PUT            no      yes             replace whole resource
-  PATCH          no      maybe           partial update — NOT for cancel+refund
-  DELETE         no      yes             remove
-
-CANCEL OPTIONS
-  POST /orders/1001/cancellation     preferred — auditable, idempotent
-  POST /orders/1001:cancel           Google AIP custom method
-  PATCH {status:cancelled}           ANTI-PATTERN — hides refunds; double-charge risk
-
-STATUS CODES     201+Location create | 202 async accept | 404 missing | 409 conflict (shipped)
-
-MATH
-  P(page fail) = 1 - 0.99^N sequential REST calls
-  Duplicate risk without key ≈ p_timeout * attempts
-  Origin RPS = client_RPS * (1 - cache_hit_ratio)
-
-GOLDEN RULES
-  nouns in paths, verbs in methods | real 4xx/5xx | stateless replicas | cache GETs | idempotent money POSTs
-
-ANTI-PATTERNS
-  X /getUser  X 200+error body  X in-memory sessions  X cancel via status PATCH  X no idempotency on refund
-====================================================================================================
-```
+> [!cheatsheet] REST Principles — Master Cheat Sheet
+> ### 1. Core Constraints
+> REST ≠ JSON-over-HTTP. Fielding’s constraints: **client–server**, **stateless**, **cacheable**, **layered**, **uniform interface** (+ optional **HATEOAS**).
+>
+> ### 2. HTTP Methods: Safety & Idempotency
+> - **`GET`** — Safe: Yes | Idempotent: Yes — Read resource or collection
+> - **`POST`** — Safe: No | Idempotent: No* (*Yes with `Idempotency-Key`) — Create or explicit action
+> - **`PUT`** — Safe: No | Idempotent: Yes — Replace whole resource
+> - **`PATCH`** — Safe: No | Idempotent: Not guaranteed — Partial update (never for cancel+refund)
+> - **`DELETE`** — Safe: No | Idempotent: Yes — Remove resource
+>
+> ### 3. Modeling "Cancel Order" & Status Codes
+> - **Preferred:** `POST /orders/1001/cancellation` (auditable, idempotent) or `POST /orders/1001:cancel` (Google AIP).
+> - **Anti-pattern:** `PATCH /orders/1001` `{"status":"cancelled"}` (hides side effects, risks double refund).
+> - **Status Codes:** `201` + `Location` (created), `202` (async accepted), `404` (missing), `409` (state conflict, e.g., already shipped).
+>
+> ### 4. Key Formulas & Checklist
+> - **Duplicate risk without key:** $\approx p_{\text{timeout}} \times \text{attempts}$; **Origin RPS:** $\text{client RPS} \times (1 - \text{cache hit ratio})$.
+> - [ ] Nouns in paths (`/orders/1001`), verbs in HTTP methods
+> - [ ] Real `4xx`/`5xx` status codes (never `200` + error JSON)
+> - [ ] Stateless replicas (no in-memory sessions)
+> - [ ] Cacheable `GET`s (`Cache-Control`, `ETag`, `Vary`) and idempotent money `POST`s
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-C-001.pdf](https://backendroadmap.com/notes/system-design/SD-C-001.pdf).
+Download these notes as a printable PDF: [SD-C-001.pdf](/notes/system-design/SD-C-001.pdf).
 
 ---
 

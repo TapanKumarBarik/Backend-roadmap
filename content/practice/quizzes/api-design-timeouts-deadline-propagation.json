@@ -1,0 +1,211 @@
+{
+  "title": "API Timeouts & Deadline Propagation",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/19-api-timeouts-deadline-propagation/README.md",
+  "description": "Sizing timeouts from p99 latency, propagating deadlines across gRPC and HTTP hops, cancellation down to PostgreSQL statement_timeout, and avoiding retry storms.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended baseline for sizing a per-attempt timeout to a downstream dependency?",
+      "options": [
+        { "id": "a", "text": "About 1.5–2× the dependency's measured p99 latency, capped by your SLO and remaining budget" },
+        { "id": "b", "text": "Equal to the dependency's mean (average) latency" },
+        { "id": "c", "text": "A fixed 10 seconds at every service hop" },
+        { "id": "d", "text": "Half of the dependency's p50 latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sizing at 1.5–2× p99 avoids failing normal slow traffic while detecting genuinely stuck calls quickly. Mean latency hides tail spikes and causes false timeouts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do independent fixed timeouts (e.g., 10 s at every hop) fail in a multi-service call chain with a 2 s user budget?",
+      "options": [
+        { "id": "a", "text": "Downstream hops ignore time already spent upstream and keep working long after the user gave up" },
+        { "id": "b", "text": "Fixed timeouts automatically trigger infinite retries" },
+        { "id": "c", "text": "gRPC rejects any timeout smaller than 30 seconds" },
+        { "id": "d", "text": "Load balancers only allow one timeout per TCP connection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without propagating remaining budget, downstream services burn threads, connections, and DB CPU on answers the caller has already abandoned."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Given a parent remaining budget of 450 ms, a service's own timeout of 600 ms, and a 30 ms safety margin, what timeout should the child call receive?",
+      "options": [
+        { "id": "a", "text": "420 ms" },
+        { "id": "b", "text": "600 ms" },
+        { "id": "c", "text": "450 ms" },
+        { "id": "d", "text": "570 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Child timeout = min(own_timeout, parent_remaining - safety_margin) = min(600, 450 - 30) = 420 ms."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Three 1-second retry attempts can fit inside a 2-second end-to-end request budget.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "All attempts and backoff delays share the same end-to-end budget. Three 1 s attempts require at least 3 s, exceeding the 2 s budget."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An edge gateway returns 504 after 2 s, yet PostgreSQL CPU remains above 90% for minutes afterward. What is the root cause?",
+      "options": [
+        { "id": "a", "text": "Timeout occurred without downstream cancellation or a database statement_timeout" },
+        { "id": "b", "text": "The gateway returned 504 instead of 500" },
+        { "id": "c", "text": "The client used HTTP/2 instead of HTTP/1.1" },
+        { "id": "d", "text": "The safety margin was 20 ms too large" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timing out at the edge without propagating cancellation or setting statement_timeout leaves abandoned SQL queries running on the database."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is passing remaining milliseconds over HTTP often preferred over passing an absolute wall-clock timestamp?",
+      "options": [
+        { "id": "a", "text": "It avoids clock skew between servers corrupting the remaining budget" },
+        { "id": "b", "text": "Milliseconds compress better in gzip than ISO-8601 strings" },
+        { "id": "c", "text": "HTTP proxies strip all timestamp headers by default" },
+        { "id": "d", "text": "Remaining milliseconds automatically disable TLS verification" }
+      ],
+      "answer": ["a"],
+      "explanation": "If two servers' clocks differ by 300 ms, an absolute wall-clock deadline is off by 300 ms. Remaining-ms lets each receiver compute a local deadline on its own clock."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In gRPC, what status code should a service return when the propagated deadline expires?",
+      "options": [
+        { "id": "a", "text": "DEADLINE_EXCEEDED" },
+        { "id": "b", "text": "INTERNAL" },
+        { "id": "c", "text": "INVALID_ARGUMENT" },
+        { "id": "d", "text": "NOT_FOUND" }
+      ],
+      "answer": ["a"],
+      "explanation": "gRPC defines DEADLINE_EXCEEDED specifically for expired deadlines, allowing callers and observability to distinguish timeouts from internal bugs."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "When a downstream call fails with DEADLINE_EXCEEDED, the caller should immediately retry it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Once the deadline has passed, nobody is waiting for the answer. Retrying past the deadline only wastes backend capacity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If each of 10 independent hops exceeds its local timeout with probability 0.01, roughly what is the probability that at least one hop is slow?",
+      "options": [
+        { "id": "a", "text": "About 10%" },
+        { "id": "b", "text": "Exactly 1%" },
+        { "id": "c", "text": "About 0.1%" },
+        { "id": "d", "text": "About 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 - 0.99^10 ≈ 0.0956 (~10%). Tail latency compounds across hops, which is why an end-to-end deadline budget is essential."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where should PostgreSQL's statement_timeout sit relative to the remaining RPC deadline?",
+      "options": [
+        { "id": "a", "text": "At or below the remaining RPC budget (minus a small margin)" },
+        { "id": "b", "text": "At least 10× longer than the RPC deadline" },
+        { "id": "c", "text": "Disabled (0) so transactions always finish" },
+        { "id": "d", "text": "Equal to the load balancer's 60 s idle timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting statement_timeout at or below the remaining RPC budget ensures abandoned queries are killed instead of outliving the API request."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens to queuing latency as server utilization (rho) rises from 70% to 99% due to stuck requests?",
+      "options": [
+        { "id": "a", "text": "The latency multiplier jumps from ~3.3× to 100×" },
+        { "id": "b", "text": "Latency increases linearly by 29%" },
+        { "id": "c", "text": "Latency drops because batches get larger" },
+        { "id": "d", "text": "Latency stays constant until 100% CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under queuing theory, latency scales as 1 / (1 - rho): 1/(1-0.7)=3.33×, whereas 1/(1-0.99)=100×. Failing fast protects capacity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Your endpoint SLO is 300 ms p99, pricing p99 is 80 ms (timeout 120 ms), and retry jitter is 20 ms. How much budget remains for your own work after one retry?",
+      "options": [
+        { "id": "a", "text": "40 ms" },
+        { "id": "b", "text": "180 ms" },
+        { "id": "c", "text": "120 ms" },
+        { "id": "d", "text": "0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "300 - (120 + 20 + 120) = 40 ms remaining."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A proxy's 60-second idle timeout automatically cancels in-flight database queries when the user closes their browser.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Proxy idle timeouts only close the client-proxy socket after 60 s of silence; they do not cancel downstream application handlers or DB queries."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do server handlers often underreport latency compared to what the client experiences?",
+      "options": [
+        { "id": "a", "text": "Server handlers only measure time after accepting the request, missing network RTT and queue wait" },
+        { "id": "b", "text": "Servers measure in nanoseconds while clients measure in milliseconds" },
+        { "id": "c", "text": "TLS encryption doubles the server's clock speed" },
+        { "id": "d", "text": "Load balancers subtract 100 ms from server logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clients experience full RTT plus proxy/accept queue wait, whereas handler timers start only after the request is dequeued."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do you need both client timeouts and server deadlines?",
+      "options": [
+        { "id": "a", "text": "Client timeouts protect caller UX; server deadlines and cancellation protect backend capacity" },
+        { "id": "b", "text": "Client timeouts are only for GET requests and server deadlines are only for POST requests" },
+        { "id": "c", "text": "HTTP/1.1 requires two timeout headers to open a socket" },
+        { "id": "d", "text": "Server deadlines only work when the client disables its timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client timeouts prevent callers from hanging forever; server deadlines and cancellation prevent orphaned work from exhausting backend resources."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the example where 90 requests take 40 ms, 9 take 300 ms, and 1 takes 2,000 ms (mean ≈ 83 ms), why is a 100 ms timeout a bad idea?",
+      "options": [
+        { "id": "a", "text": "It fails ~10% of healthy-ish traffic because the mean hides the 300 ms tail" },
+        { "id": "b", "text": "100 ms is longer than 2,000 ms" },
+        { "id": "c", "text": "TCP cannot complete a handshake in 100 ms" },
+        { "id": "d", "text": "It violates HTTP/2 frame size limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 10% of requests at 300 ms and 2,000 ms are cut off by a 100 ms timeout derived from the 83 ms mean. Always size from the p99 histogram."
+    }
+  ]
+}

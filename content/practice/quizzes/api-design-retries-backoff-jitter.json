@@ -1,0 +1,213 @@
+{
+  "title": "Retries, exponential backoff, and jitter",
+  "topic": "api-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/18-retries-exponential-backoff-jitter/README.md",
+  "description": "Transient vs non-retryable errors, exponential backoff with full jitter, retry budgets, multi-layer amplification (R^L), and circuit breakers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which HTTP status codes are generally appropriate to retry automatically (assuming the operation is safe/idempotent)?",
+      "options": [
+        { "id": "a", "text": "400 Bad Request and 422 Unprocessable Entity" },
+        { "id": "b", "text": "401 Unauthorized and 403 Forbidden" },
+        { "id": "c", "text": "502, 503, 504, timeouts, and 429 after honoring Retry-After" },
+        { "id": "d", "text": "404 Not Found" }
+      ],
+      "answer": ["c"],
+      "explanation": "502/503/504, connection/timeout errors, and 429 (after Retry-After) are transient; 400/401/403/404/422 indicate client or missing-resource errors that will fail again."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A POST /charge payment request times out on the client. Under what condition is it safe to retry?",
+      "options": [
+        { "id": "a", "text": "Always retry POST /charge immediately" },
+        { "id": "b", "text": "Only if the request includes an idempotency key (otherwise check payment status first)" },
+        { "id": "c", "text": "Only if you remove the timeout" },
+        { "id": "d", "text": "Only if you switch to GET" }
+      ],
+      "answer": ["b"],
+      "explanation": "A timeout does not tell the client whether the charge succeeded on the server; an idempotency key ensures a retry returns the original result instead of double-charging."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What problem does adding random jitter to exponential backoff solve?",
+      "options": [
+        { "id": "a", "text": "It eliminates the need for TLS" },
+        { "id": "b", "text": "It breaks synchronized retry waves across thousands of clients that failed at the same time" },
+        { "id": "c", "text": "It guarantees every retry succeeds on attempt 2" },
+        { "id": "d", "text": "It compresses JSON payloads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without jitter, clients that fail together sleep for identical durations and hammer the recovering service in lockstep waves."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How is 'full jitter' calculated for attempt n?",
+      "options": [
+        { "id": "a", "text": "sleep = backoff(n) × 2" },
+        { "id": "b", "text": "sleep = random(0, backoff(n))" },
+        { "id": "c", "text": "sleep = backoff(n) / 2" },
+        { "id": "d", "text": "sleep = 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Full jitter chooses a uniform random sleep in [0, min(cap, base × 2^(n-1))], which AWS's analysis showed spreads load best."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With base = 100 ms and cap = 10 s, what is the capped backoff on attempt 8?",
+      "options": [
+        { "id": "a", "text": "800 ms" },
+        { "id": "b", "text": "6.4 s" },
+        { "id": "c", "text": "10 s (12.8 s capped)" },
+        { "id": "d", "text": "102.4 s" }
+      ],
+      "answer": ["c"],
+      "explanation": "100 ms × 2^7 = 12,800 ms (12.8 s), which is capped at 10 s."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If Gateway, Checkout Service, and DB Client each retry up to 3 times, how many worst-case DB calls can a single user request generate?",
+      "options": [
+        { "id": "a", "text": "3 calls" },
+        { "id": "b", "text": "9 calls" },
+        { "id": "c", "text": "27 calls" },
+        { "id": "d", "text": "81 calls" }
+      ],
+      "answer": ["c"],
+      "explanation": "Stacked retries multiply across layers as R^L = 3^3 = 27 downstream calls. Retry at one layer only and fail fast inside."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Normal traffic to a dependency is 2,000 RPS, and you configure a 10% retry budget. What does that mean?",
+      "options": [
+        { "id": "a", "text": "10% of requests are always dropped" },
+        { "id": "b", "text": "At most ~200 retries/s are allowed fleet-wide; beyond that, retries fail fast" },
+        { "id": "c", "text": "Each request retries 10 times" },
+        { "id": "d", "text": "Backoff is 10% of the timeout" }
+      ],
+      "answer": ["b"],
+      "explanation": "A 10% retry budget caps extra retry load at ~10% of normal RPS so an outage cannot double or triple traffic."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A dependency returns 429 Too Many Requests with Retry-After: 30, while your client's normal base backoff is 100 ms. What should the client do?",
+      "options": [
+        { "id": "a", "text": "Ignore Retry-After and retry in 100 ms" },
+        { "id": "b", "text": "Honor Retry-After (wait ~30 s, or fail fast if that exceeds the parent deadline)" },
+        { "id": "c", "text": "Switch to a tight 0 ms retry loop" },
+        { "id": "d", "text": "Send 3 parallel hedged requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ignoring Retry-After wastes attempts, burns the retry budget, and worsens rate-limit pressure."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Retrying at multiple layers in a microservice call chain is harmless as long as each layer uses exponential backoff.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Multi-layer retries multiply as R^L (e.g., 3^3 = 27), amplifying load dramatically even with backoff. Retry at one layer only."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do retries and circuit breakers complement each other?",
+      "options": [
+        { "id": "a", "text": "Retries fix brief transient blips; circuit breakers stop calling a dependency that is clearly down so retries don't keep hammering it" },
+        { "id": "b", "text": "Circuit breakers replace exponential backoff" },
+        { "id": "c", "text": "Retries are only for 4xx; circuit breakers are only for 2xx" },
+        { "id": "d", "text": "They are identical names for the same algorithm" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retries handle isolated hiccups; when error rates stay high (e.g., 50% over 10 s), the circuit breaker opens and fails fast to protect the dependency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Your endpoint SLO is 300 ms, dependency p99 is 150 ms, and attempt timeout is 225 ms. What should you do about retries?",
+      "options": [
+        { "id": "a", "text": "Run 3 attempts of 225 ms each" },
+        { "id": "b", "text": "Drop the retry (or renegotiate the SLO), because two 225 ms attempts (450 ms) already exceed the 300 ms parent deadline" },
+        { "id": "c", "text": "Set timeout to 10 s" },
+        { "id": "d", "text": "Disable deadlines" }
+      ],
+      "answer": ["b"],
+      "explanation": "All attempts plus jitter sleeps must fit within the parent deadline: n_max × T + sum(J_i) <= D."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the observability gap if you only monitor client 'success rate after retries'?",
+      "options": [
+        { "id": "a", "text": "Client success can stay green while upstream QPS has doubled or tripled from retries" },
+        { "id": "b", "text": "Client success rate cannot be plotted as a percentage" },
+        { "id": "c", "text": "Retries never affect upstream CPU" },
+        { "id": "d", "text": "Prometheus cannot count retry attempts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always export retry_attempts_total, retry_budget_exhausted_total, and upstream attempt errors—rising retries are an early warning of downstream saturation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does request hedging differ from retrying?",
+      "options": [
+        { "id": "a", "text": "Hedging sends a speculative parallel request after a delay; retrying is sequential after a failure" },
+        { "id": "b", "text": "Hedging never sends extra traffic" },
+        { "id": "c", "text": "Hedging is only for non-idempotent POSTs" },
+        { "id": "d", "text": "Hedging disables timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hedging fires a parallel speculative copy to cut tail latency on read-heavy idempotent paths, whereas retries run sequentially after a failed attempt."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In gRPC, why should you usually NOT retry DEADLINE_EXCEEDED?",
+      "options": [
+        { "id": "a", "text": "Because the caller's overall deadline has already expired" },
+        { "id": "b", "text": "Because gRPC does not support UNAVAILABLE" },
+        { "id": "c", "text": "Because DEADLINE_EXCEEDED means 200 OK" },
+        { "id": "d", "text": "Because gRPC uses UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once the deadline is exceeded, there is no time budget left for another attempt; retrying wastes upstream work."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With 1,000 clients failing simultaneously on attempt 3 (base 100 ms, backoff 400 ms) using full jitter, roughly what retry rate does the server see?",
+      "options": [
+        { "id": "a", "text": "1,000 retries in 1 ms" },
+        { "id": "b", "text": "~2.5 retries per ms spread across the 400 ms window" },
+        { "id": "c", "text": "0 retries" },
+        { "id": "d", "text": "400 retries per ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Spreading 1,000 retries uniformly across [0, 400 ms] yields 1,000 / 400 = 2.5 retries/ms instead of a 1,000-request spike."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Equal jitter (backoff/2 + random(0, backoff/2)) spreads load better than full jitter (random(0, backoff)).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "AWS's analysis showed full jitter spreads load best and completes work with fewer total calls than equal jitter."
+    }
+  ]
+}

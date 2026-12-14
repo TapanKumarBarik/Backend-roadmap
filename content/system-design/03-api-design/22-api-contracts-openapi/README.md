@@ -1,15 +1,34 @@
 # Lesson 22: API Contracts & OpenAPI — Contract-First, Typed Clients & Pact
 
-> **Prerequisites:** [Lesson 01: REST Principles](../01-rest-principles/README.md), [Lesson 10: API Request Validation](../10-api-request-validation/README.md), and [API Design Overview](../README.md) (Lesson 22 of 23).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend and platform engineers preventing silent contract breaks between services and clients with OpenAPI, generated clients, CI diffs, and consumer-driven contracts.  
-> **Free PDF Notes:** [Download SD-C-022.pdf](https://backendroadmap.com/notes/system-design/SD-C-022.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 22 of 23** · Prerequisites: [Lesson 01: REST Principles](../01-rest-principles/README.md), [Lesson 10: API Request Validation](../10-api-request-validation/README.md), and [API Design Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** an API contract (usually an OpenAPI file) says exactly what the API accepts and returns; generate docs, mocks and typed clients from it, diff it in CI, and use consumer-driven contract tests so a breaking change fails a build instead of a release.
+> [!sixty]
+> 1. **Treat OpenAPI as enforceable truth, not passive docs.** A field rename that passes every backend unit test can still crash every mobile client in production unless CI enforces the contract.
+> 2. **Pick code-first or contract-first deliberately.** Code-first (e.g., FastAPI `/openapi.json`) moves fast for single-team internal APIs; contract-first (spec PR → mock server → parallel build) unblocks public and cross-team APIs.
+> 3. **Generate typed clients instead of hand-writing models.** Tools like `openapi-typescript` and `oapi-codegen` turn breaking renames into compile-time errors before code ever ships.
+> 4. **Run `oasdiff` against production, not just `main`.** Diffing against `main` misses undeployed breaks or production hotfixes; gate PRs on removed fields, type changes, and new required parameters.
+> 5. **Pair schema diffs with Pact consumer-driven contracts.** `can-i-deploy` on a Pact Broker proves in seconds that a provider release won't break any consumer's actual expectations.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-022.pdf](/notes/system-design/SD-C-022.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
 > **The Golden Rule of API Contracts:** A rename that “passes all unit tests” can still brick every mobile user. Treat OpenAPI as enforceable truth: **diff against production**, regenerate typed clients, and let **Pact can-i-deploy** block providers from shipping breaks consumers still need.
+
+## Roadmap
+
+An API is a promise between services and clients; when that promise lives only in tribal knowledge or drifting docs, breaking changes reach production undetected.
+
+After this lecture you will be able to:
+- Structure an OpenAPI 3.x contract as the single source of truth for docs, mocks, typed clients, and CI validation.
+- Choose between code-first and contract-first workflows based on team boundaries and release speed.
+- Catch breaking schema changes automatically in CI using `oasdiff` against the live production spec.
+- Eliminate hand-written client DTO drift with generated typed SDKs (`openapi-typescript`, `oapi-codegen`).
+- Enforce consumer-provider compatibility across microservices using Pact and `can-i-deploy`.
+
+> [!key]
+> Make OpenAPI your single enforceable source of truth: generate mocks and typed clients from it, gate PRs with `oasdiff` against production, and verify consumer expectations with Pact `can-i-deploy`.
 
 ---
 
@@ -45,6 +64,12 @@ flowchart LR
 ### Everyday Picture: A Building Blueprint
 
 If electricians and plumbers each invent their own blueprint from memory, the pipes miss the walls. One reviewed blueprint (OpenAPI) lets both trades work in parallel; changing a load-bearing wall fails the inspection (oasdiff/Pact) before tenants move in (production).
+
+> [!model]
+> Think of OpenAPI + Pact as **pre-flight structural inspection**: `oasdiff` checks that the building's blueprint didn't remove a load-bearing wall, typed client codegen checks that every contractor's tools still fit, and Pact verifies each tenant's actual wiring.
+
+> [!pitfall]
+> **Diffing OpenAPI only against `main` instead of the production spec.** If `main` already holds an undeployed breaking change or diverged from a prod hotfix, `oasdiff` against `main` reports "no diff" and waves a mobile-crashing break straight into production.
 
 ### Code-First vs Contract-First
 
@@ -323,6 +348,64 @@ npx --yes openapi-typescript https://petstore3.swagger.io/api/v3/openapi.json -o
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should a team choose contract-first OpenAPI over code-first?**  
+> Choose code-first (e.g., FastAPI generating `/openapi.json`) for internal APIs owned by one team where iteration speed matters most. Choose contract-first (reviewing `openapi.yaml` in a PR before coding) for public, partner, or cross-team APIs so frontend/mobile teams can build against a mock server in parallel from day one.
+
+> [!interview]
+> **Why is diffing an OpenAPI PR against `main` insufficient, and what should you diff against instead?**  
+> `main` may contain undeployed breaking changes from an earlier PR or lag behind a production hotfix. Always diff against the **production spec artifact** (what live clients are actually calling) so breaking changes cannot slip through.
+
+> [!interview]
+> **If you already have end-to-end (E2E) tests across 12 microservices, why add Pact consumer-driven contract tests?**  
+> E2E tests require all 12 services deployed together, are slow and flaky, and rarely assert every response field. Pact tests each consumer-provider pair in isolation in seconds, pinpoints exactly which consumer a change breaks, and gates deploys via `can-i-deploy`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Contracts & OpenAPI Quiz](/practice/quizzes/api-design-contracts-openapi/).
+
+<details>
+<summary><strong>1. What happens when a backend engineer renames `total` to `total_amount` and updates all backend unit tests?</strong></summary>
+
+Backend tests pass, but deployed mobile or web clients expecting `total` crash at runtime unless CI contract gates (`oasdiff`, typed client codegen, Pact) block the breaking rename.
+</details>
+
+<details>
+<summary><strong>2. How does contract-first design unblock frontend and backend teams?</strong></summary>
+
+Both teams agree on `openapi.yaml` in a PR first, then generate a mock server so frontend/mobile can build and test immediately while backend implements the spec in parallel.
+</details>
+
+<details>
+<summary><strong>3. Which OpenAPI changes does `oasdiff` flag as breaking?</strong></summary>
+
+Removing or renaming response/request fields, changing field types, or adding a new required request parameter—whereas adding optional response fields or new endpoints is non-breaking.
+</details>
+
+<details>
+<summary><strong>4. How do generated typed clients (e.g., `openapi-typescript`, `oapi-codegen`) prevent runtime crashes?</strong></summary>
+
+When the spec changes, regenerating the client turns missing or renamed fields like `order.total` into compile-time (`tsc` / Go compiler) errors caught in CI.
+</details>
+
+<details>
+<summary><strong>5. What role does `can-i-deploy` play in a Pact workflow?</strong></summary>
+
+The provider CI queries the Pact Broker with `can-i-deploy` to verify that all registered consumers' pacts pass against the candidate provider build before allowing deployment.
+</details>
+
+<details>
+<summary><strong>6. Your OpenAPI spec marks `total` as required, but the server occasionally omits it while unit tests pass. Why?</strong></summary>
+
+The spec is acting as passive documentation rather than being enforced. Add response schema validation in tests/staging and contract tests asserting consumer-required fields.
+</details>
+
+---
+
 ## Interview Practice Questions
 
 <details>
@@ -425,32 +508,32 @@ Publish both `total` and `total_amount` (expand), migrate consumers, measure, th
 
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                       API CONTRACTS & OPENAPI  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   OpenAPI = truth; generate docs/mocks/clients; oasdiff vs prod; Pact can-i-deploy
-
-CODE-FIRST    Spec from code (FastAPI) — fast, internal
-CONTRACT-FIRST Spec PR first → mock → parallel — public/cross-team
-
-CI GATES      oasdiff (removed field / new required / type change = fail)
-              typed client compile   Pact verify   can-i-deploy
-DIFF TARGET   Production spec artifact — not only main
-
-BREAKING      remove/rename field, type change, new required request param
-SAFE          optional response fields, new endpoints, optional request fields (+ defaults)
-
-ANTI-PATTERNS X docs-only drifting spec   X hand-written clients   X provider-only unit tests
-              X diff vs main only   X unenforced response schemas
-====================================================================================================
-```
+> [!cheatsheet] API Contracts & OpenAPI — Master Cheat Sheet
+> ### 1. Core Principle
+> Treat OpenAPI as the single enforceable source of truth: generate docs, mocks, and typed clients from it, diff PRs against the **production** spec with `oasdiff`, and gate releases with Pact `can-i-deploy`.
+>
+> ### 2. Code-First vs. Contract-First
+> - **Code-first:** Spec generated from code (FastAPI `/openapi.json`) — fast start, best for single-team internal APIs.
+> - **Contract-first:** Spec PR reviewed first → mock server → parallel frontend/backend build — best for public, partner, and cross-team APIs.
+>
+> ### 3. CI Contract Gates & Compatibility
+> - **oasdiff:** Diff against **production spec artifact** (not just `main`); fail on removed/renamed fields, type changes, or new required request params.
+> - **Typed clients:** `openapi-typescript` / `oapi-codegen` / NSwag turn contract drift into compile errors.
+> - **Pact CDC:** Consumer records expectations → publishes to Pact Broker → Provider verifies → `can-i-deploy` gates release.
+> - **Safe changes:** Optional response fields, new endpoints, new optional request params with defaults.
+>
+> ### 4. Production Checklist
+> - [ ] Single OpenAPI 3.x spec checked into repo or generated deterministically
+> - [ ] `oasdiff` runs in CI against the **live production** spec artifact
+> - [ ] Typed client SDKs regenerated in CI (no hand-written DTO models)
+> - [ ] Pact verification + `can-i-deploy` gates cross-team/microservice deploys
+> - [ ] Response schema validation enforced in tests/staging so spec matches reality
 
 ---
 
 ## Free PDF notes
 
-[SD-C-022.pdf](https://backendroadmap.com/notes/system-design/SD-C-022.pdf)
+[SD-C-022.pdf](/notes/system-design/SD-C-022.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
 
 ---
 

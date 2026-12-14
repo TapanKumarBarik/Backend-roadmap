@@ -1,0 +1,211 @@
+{
+  "title": "API Pagination: Offset vs Cursor",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/07-api-pagination/README.md",
+  "description": "Offset pagination cost, keyset/cursor pagination, composite indexes, unique tie-breakers, opaque HMAC-signed cursors, and has_more.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does LIMIT 20 OFFSET 999980 become slow on a 50-million-row table?",
+      "options": [
+        { "id": "a", "text": "The database must walk and discard ~1,000,000 index or row entries before returning the 20 requested rows" },
+        { "id": "b", "text": "HTTP/2 does not allow query parameters larger than 65,535" },
+        { "id": "c", "text": "OFFSET forces the database to lock the entire table for writes" },
+        { "id": "d", "text": "JSON serialization slows down linearly with the OFFSET integer value" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offset pagination examines roughly OFFSET + LIMIT entries. At 5 microseconds per index entry, touching 1e6 entries takes around 5 seconds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A user scrolls a timeline with offset pagination (limit=20). While they read page 1, 5 new posts are inserted at the top. What happens when they request page 2 (offset=20)?",
+      "options": [
+        { "id": "a", "text": "They see 5 duplicate posts that were already on page 1" },
+        { "id": "b", "text": "The database automatically switches to a cursor snapshot" },
+        { "id": "c", "text": "The server returns 409 Conflict" },
+        { "id": "d", "text": "The 5 new posts are appended to the bottom of page 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "New inserts at the top push older rows down by 5 positions, so offset=20 starts 5 rows earlier in the old timeline and repeats them."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What SQL predicate implements descending keyset (cursor) pagination on (created_at, id)?",
+      "options": [
+        { "id": "a", "text": "WHERE (created_at, id) < ($t, $id) ORDER BY created_at DESC, id DESC LIMIT 21" },
+        { "id": "b", "text": "WHERE id != $id ORDER BY created_at DESC OFFSET 20" },
+        { "id": "c", "text": "WHERE created_at LIKE '%$t%' LIMIT 20" },
+        { "id": "d", "text": "WHERE COUNT(*) > $id LIMIT 20" }
+      ],
+      "answer": ["a"],
+      "explanation": "A tuple comparison (created_at, id) < ($t, $id) seeks directly in the composite B-tree index without scanning prior pages."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Sorting by created_at DESC alone without a unique tie-breaker such as id is safe for cursor pagination because timestamps rarely collide.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Timestamps do collide under concurrent writes or batch imports. Without a unique tie-breaker like id, rows sharing created_at at a page boundary can be skipped or duplicated."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the has_more pattern avoid running an expensive COUNT(*) query on every page?",
+      "options": [
+        { "id": "a", "text": "Fetch LIMIT M + 1 rows, return M rows, and set has_more = true if M + 1 rows were returned" },
+        { "id": "b", "text": "Run EXPLAIN ANALYZE before every SELECT and parse the estimated row count" },
+        { "id": "c", "text": "Cache COUNT(*) in local process memory for 24 hours" },
+        { "id": "d", "text": "Return HTTP 206 Partial Content whenever more rows exist" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asking for one extra row (LIMIT M + 1) costs only one additional row read and tells the API definitively whether a next page exists."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should a cursor API return an opaque, HMAC-signed next_cursor token rather than a raw ?after_id=123 parameter?",
+      "options": [
+        { "id": "a", "text": "Clients cannot couple to internal sort columns, and HMAC signing prevents forged cursors that probe data or bypass filters" },
+        { "id": "b", "text": "HMAC encryption compresses the SQL query plan inside the URL" },
+        { "id": "c", "text": "Raw integer query parameters are rejected by HTTP/1.1 proxies" },
+        { "id": "d", "text": "Opaque cursors eliminate the need for any database index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Opaque cursors let the backend evolve its sort key without breaking clients, and an HMAC signature guarantees the cursor was issued by the server."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is offset pagination still a reasonable choice?",
+      "options": [
+        { "id": "a", "text": "Small, low-churn admin tables (e.g., ~2,000 rows) where operators need to jump directly to page 7" },
+        { "id": "b", "text": "A high-throughput social media feed with 500M posts" },
+        { "id": "c", "text": "A background job exporting 50 million rows from a hot table" },
+        { "id": "d", "text": "Any public API where clients crawl all pages sequentially" }
+      ],
+      "answer": ["a"],
+      "explanation": "On small, low-churn admin tables, offset pagination is simple, fast, and supports arbitrary page jumps and exact page counts."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "With a matching composite index (created_at DESC, id DESC), cursor pagination latency stays flat (< 5 ms) even at depth 50,000.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "B-tree descent is O(log N) regardless of how far down the list the cursor points, so page 50,000 touches only ~20 entries plus 3-4 tree levels."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when a nightly export job uses offset pagination on a large, hot table?",
+      "options": [
+        { "id": "a", "text": "Each deeper page takes longer, causing job overruns, overlapping runs, and compounding DB CPU saturation" },
+        { "id": "b", "text": "PostgreSQL automatically converts OFFSET into a keyset seek after page 100" },
+        { "id": "c", "text": "Memory usage drops to zero as OFFSET grows" },
+        { "id": "d", "text": "Throughput increases because the buffer pool warms up" }
+      ],
+      "answer": ["a"],
+      "explanation": "Total work across P pages of offset pagination grows quadratically O(P^2 * M), leading to slow tail pages, job overruns, and database overload."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a sensible default and hard maximum for the limit parameter on a public list endpoint?",
+      "options": [
+        { "id": "a", "text": "Default 20, hard cap 100" },
+        { "id": "b", "text": "Default 5,000, uncapped maximum" },
+        { "id": "c", "text": "Default 1, hard cap 2" },
+        { "id": "d", "text": "Let the client pass limit=all" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping limit (commonly default 20, max 100) protects database I/O, memory, and response serialization from unbounded payloads."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can a cursor-paginated API support 'previous page' navigation?",
+      "options": [
+        { "id": "a", "text": "Issue a reverse keyset query with flipped comparison/sort order (or maintain a client/server prev-cursor stack)" },
+        { "id": "b", "text": "Add OFFSET -20 to the SQL query" },
+        { "id": "c", "text": "It is mathematically impossible to paginate backwards with keysets" },
+        { "id": "d", "text": "Delete the HMAC signature from the cursor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flipping the inequality and ORDER BY direction (and reversing the returned slice in app code) or tracking a cursor stack supports backward paging."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If a client changes the sort parameter mid-scroll, it can safely reuse the next_cursor returned for the previous sort order.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A cursor encodes a position in one specific sort order and filter set; changing the sort order requires starting a fresh cursor chain."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you must keep offset pagination for a legacy UI, what guardrail prevents a 5-second database cliff?",
+      "options": [
+        { "id": "a", "text": "Cap the maximum allowed offset (e.g., 10,000) and ask users to narrow filters beyond that" },
+        { "id": "b", "text": "Disable all indexes on the table" },
+        { "id": "c", "text": "Run COUNT(*) twice per request" },
+        { "id": "d", "text": "Set HTTP Keep-Alive to 10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping max offset bounds worst-case rows examined per query while encouraging users to refine filters or use search."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which SQL expression is equivalent to tuple comparison (created_at, id) < ($t, $id) for databases or ORMs that prefer explicit boolean logic?",
+      "options": [
+        { "id": "a", "text": "created_at < $t OR (created_at = $t AND id < $id)" },
+        { "id": "b", "text": "created_at < $t AND id < $id" },
+        { "id": "c", "text": "created_at <= $t OR id < $id" },
+        { "id": "d", "text": "created_at != $t AND id != $id" }
+      ],
+      "answer": ["a"],
+      "explanation": "Row-value comparison (a, b) < (x, y) means a < x, or a = x and b < y. Using AND on both would miss older rows with larger IDs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should next_cursor be in the JSON response when the database returns fewer than limit + 1 rows?",
+      "options": [
+        { "id": "a", "text": "null (and has_more: false)" },
+        { "id": "b", "text": "The cursor of the first item on the page" },
+        { "id": "c", "text": "An empty string that triggers an infinite loop" },
+        { "id": "d", "text": "HTTP 404 Not Found" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning fewer than M + 1 rows proves you reached the end of the dataset, so next_cursor is null and has_more is false."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric best indicates that offset pagination is hurting a list endpoint in production?",
+      "options": [
+        { "id": "a", "text": "p99 latency climbs linearly with page number" },
+        { "id": "b", "text": "p99 latency stays flat across all cursor depths" },
+        { "id": "c", "text": "Duplicate-item client events are near zero" },
+        { "id": "d", "text": "EXPLAIN shows an Index Scan with 21 rows touched" }
+      ],
+      "answer": ["a"],
+      "explanation": "A linear climb in p99 latency as page depth increases is the classic signature of deep OFFSET scans."
+    }
+  ]
+}

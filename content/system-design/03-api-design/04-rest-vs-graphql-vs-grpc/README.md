@@ -1,14 +1,32 @@
 # Lesson 04: REST vs GraphQL vs gRPC — How to Choose an API Style
 
-> **Prerequisites:** [Lesson 01: REST](../01-rest-principles/README.md), [Lesson 02: GraphQL](../02-graphql-for-system-design/README.md), [Lesson 03: gRPC](../03-grpc-protocol-buffers/README.md).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Engineers and interview candidates who must pick and **defend** an API style for a concrete caller—not recite a buzzword.  
-> **Free PDF Notes:** [Download SD-C-004.pdf](https://backendroadmap.com/notes/system-design/SD-C-004.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 4 of 23** · Prerequisites: [Lesson 01: REST](../01-rest-principles/README.md), [Lesson 02: GraphQL](../02-graphql-for-system-design/README.md), and [Lesson 03: gRPC](../03-grpc-protocol-buffers/README.md)
 
-> [!NOTE]
-> **In one line:** There is rarely a single winner—use REST for public/partner APIs, GraphQL as a BFF when clients need flexible aggregated views, and gRPC for fast typed calls between your own services. Most large systems run all three.
+> [!sixty]
+> 1. **Start from the caller, not the hype.** Unknown third-party partners need universal HTTP + OpenAPI; first-party mobile/web UIs need flexible screen aggregates; internal microservices need low-latency binary contracts.
+> 2. **Most production systems run all three styles together.** Partners hit a **REST** API Gateway, mobile/web apps hit a **GraphQL BFF**, and both fan out over an internal **gRPC** mesh.
+> 3. **HTTP caching and browser ergonomics favor REST at the edge.** REST works with `curl`, CDNs, and OpenAPI out of the box; public gRPC stalls partner onboarding behind `.proto` toolchains and mTLS.
+> 4. **Parallel internal gRPC + BFF beats sequential mobile REST.** A mobile screen via GraphQL BFF pays 1 cellular RTT ($\sim 100\,\text{ms}$) + $\max_i(T_{\text{grpc},i})$ ($1$–$3\,\text{ms}$) instead of $4 \times 100\,\text{ms}$ sequential REST hops.
+> 5. **Budget user-visible paths separately from internal RPC SLOs.** Track cache hit ratios on the REST gateway, node-cost points on the GraphQL BFF, and deadline exceedance on the gRPC mesh.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-004.pdf](/notes/system-design/SD-C-004.pdf)
+
+## Roadmap
+
+System design interviews rarely reward picking one API style dogmatically; they test whether you can match REST, GraphQL, and gRPC to each caller boundary and defend the trade-offs.
+
+After this lecture you will be able to:
+- Evaluate REST, GraphQL, and gRPC across payload efficiency, HTTP caching, browser support, coupling, and streaming.
+- Architect the three-tier hybrid pattern (REST Gateway + GraphQL BFF + internal gRPC mesh).
+- Calculate mobile screen latency under sequential REST vs. GraphQL BFF fanning out to parallel gRPC calls.
+- Avoid anti-patterns like exposing raw gRPC to external partners or running GraphQL between fixed-shape internal microservices.
+
+> [!key]
+> There is no single "best" API style—start from the caller's constraints and combine REST at the partner edge, GraphQL at the UI BFF, and gRPC across internal services.
+
+> [!NOTE]
 > **The Golden Rule of API Style Choice:** Start from the **caller** (unknown partners vs own UIs vs internal services), not from the technology. Match strengths to that caller; mixing styles at the right tier is a feature, not indecision.
 
 ---
@@ -45,6 +63,12 @@
 | Coupling | Loose | Shared graph | Shared `.proto` |
 | Streaming | SSE/WS aside | Subscriptions | First-class |
 | Team familiarity | Everyone | Some | Fewer |
+
+> [!model]
+> Think of the three-tier API architecture like an **international airport**: **REST + OpenAPI** is the public arrivals/departures hall any traveler can navigate with standard signage; **GraphQL BFF** is the concierge desk assembling a custom itinerary in one stop; **gRPC** is the high-speed internal baggage and crew rail running behind security where both ends are owned by the airport.
+
+> [!pitfall]
+> **Exposing raw gRPC to external partners or GraphQL between internal microservices.** Partners expect `curl`, JSON, and OpenAPI—forcing `.proto` toolchains and mTLS stalls onboarding for weeks, while putting GraphQL between internal services with fixed shapes adds resolver and cost-cap overhead for zero benefit.
 
 ---
 
@@ -410,34 +434,91 @@ Keep external REST stable; introduce internal gRPC as you split services; add a 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do most large production systems use REST, GraphQL, and gRPC together instead of standardizing on one?**  
+> Each caller has different constraints: external partners need universal `curl`/OpenAPI compatibility and CDN caching (**REST**); first-party mobile/web apps need flexible screen aggregates in one cellular RTT (**GraphQL BFF**); internal services need low-latency binary contracts, streaming, and propagating deadlines (**gRPC**).
+
+> [!interview]
+> **An interviewer asks: "Should we expose gRPC directly as our public partner API?" How do you respond?**  
+> No—unless partners specifically require high-throughput binary streaming and you can fund multi-language SDKs. External partners expect JSON, OpenAPI docs, `curl` debugging, and standard HTTP caching; public gRPC stalls onboarding. Expose REST+OpenAPI at the gateway and keep gRPC internal.
+
+> [!interview]
+> **How does a GraphQL BFF + parallel gRPC fan-out reduce mobile page latency?**  
+> Instead of 4 sequential REST calls over a $100\,\text{ms}$ cellular RTT ($\sim 400\,\text{ms}$), the mobile app makes 1 GraphQL call ($1 \times \text{RTT}$) to the BFF, which fans out 4 parallel gRPC calls inside the datacenter ($1$–$3\,\text{ms}$ each), cutting network wait by $\sim 4\times$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question REST vs GraphQL vs gRPC Quiz](/practice/quizzes/api-design-rest-vs-graphql-vs-grpc/).
+
+<details>
+<summary><strong>1. Which API style is the best default for an unknown third-party partner ecosystem?</strong></summary>
+
+REST with JSON, OpenAPI documentation, and an API gateway—every language and HTTP client supports it out of the box, and `GET` responses cache naturally at CDNs.
+</details>
+
+<details>
+<summary><strong>2. In the hybrid architecture, where does GraphQL typically sit?</strong></summary>
+
+At the Backend-for-Frontend (BFF) tier for first-party mobile and web UIs, aggregating multiple internal gRPC services into one screen-shaped response.
+</details>
+
+<details>
+<summary><strong>3. If a GraphQL BFF fans out 4 parallel gRPC calls (taking 2 ms, 3 ms, 1 ms, and 2 ms) over a 100 ms cellular RTT, what is the approximate mobile latency?</strong></summary>
+
+$T_{\text{mobile}} \approx 100\,\text{ms} + \max(2, 3, 1, 2)\,\text{ms} + T_{\text{assemble}} \approx 103\,\text{ms} + T_{\text{assemble}}$.
+</details>
+
+<details>
+<summary><strong>4. Why is GraphQL usually a poor fit for internal service-to-service communication?</strong></summary>
+
+Internal services have fixed, well-known data shapes, so GraphQL's dynamic query parsing, resolver overhead, and cost-limit complexity pay no benefit compared to strict, fast gRPC contracts.
+</details>
+
+<details>
+<summary><strong>5. Why is "we chose gRPC because it's modern" a red flag in a system design interview?</strong></summary>
+
+Technology choice must be justified from the **caller's constraints** (latency, payload, caching, browser/partner support, team skills), not buzzwords.
+</details>
+
+<details>
+<summary><strong>6. How should you migrate a legacy REST monolith toward the three-tier model without breaking existing partners?</strong></summary>
+
+Strangle incrementally: keep the external REST API stable at the gateway, introduce internal gRPC as you extract microservices, and add a GraphQL BFF for first-party apps.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                      REST vs GRAPHQL vs gRPC — CHOOSING  —  CHEAT SHEET
-====================================================================================================
-START FROM CALLER
-  Unknown partners     → REST + JSON + OpenAPI + gateway
-  Own UIs varied data  → GraphQL BFF (cost/depth caps)
-  Internal high volume → gRPC + deadlines + .proto
-
-COMMON ARCHITECTURE
-  Partners → REST GW → ┐
-  Mobile   → GQL BFF → ├── gRPC mesh (Orders, Inventory, …)
-                       ┘
-
-MOBILE MATH   T ≈ cellular_RTT + max(parallel gRPC) + assemble
-              4 sequential REST ≈ 4×RTT  vs  1 GQL ≈ 1×RTT
-
-ANTI-PATTERNS  X one style dogma  X public gRPC  X GraphQL between all services  X ignore team skill
-====================================================================================================
-```
+> [!cheatsheet] REST vs GraphQL vs gRPC — Master Cheat Sheet
+> ### 1. Start From the Caller
+> - **Unknown partners / public edge:** **REST** + JSON + OpenAPI + API Gateway.
+> - **First-party UIs with varied screens:** **GraphQL BFF** (with depth/cost caps).
+> - **Internal high-volume microservices:** **gRPC** + `.proto` + HTTP/2 + deadlines.
+>
+> ### 2. The Three-Tier Production Architecture
+> - `Partners` $\rightarrow$ `REST API Gateway` $\rightarrow$ `gRPC Mesh`
+> - `Mobile / Web` $\rightarrow$ `GraphQL BFF` $\rightarrow$ `gRPC Mesh (Orders, Inventory, Pricing, Users)`
+>
+> ### 3. Mobile Latency Math
+> - **GraphQL BFF + Parallel gRPC:** $T_{\text{mobile}} \approx \text{RTT}_{\text{cellular}} + \max_i(T_{\text{grpc},i}) + T_{\text{assemble}}$
+> - **Comparison:** 4 sequential REST calls $\approx 4 \times \text{RTT}$ vs. 1 GraphQL BFF call $\approx 1 \times \text{RTT}$.
+>
+> ### 4. Decision Checklist
+> - [ ] Justify choice from caller constraints, never dogma
+> - [ ] Budget user-visible SLOs (RTT + BFF) separately from internal RPC SLOs
+> - [ ] Keep gRPC internal (or gRPC-Web via Envoy for first-party SPAs)
+> - [ ] Match observability to tier (cache hit % vs cost points vs deadline exceeds)
 
 ---
 
 ## Free PDF notes
 
-[SD-C-004.pdf](https://backendroadmap.com/notes/system-design/SD-C-004.pdf)
+[SD-C-004.pdf](/notes/system-design/SD-C-004.pdf)
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "API Backward Compatibility and Expand-Contract",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/23-api-backward-compatibility/README.md",
+  "description": "Breaking vs additive API changes, Postel's law and tolerant readers, avoiding silent field repurposing, expand-contract migrations, and mobile fleet versioning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When shipping changes to an API consumed by multiple mobile app versions in production, which client dictates what you may safely change?",
+      "options": [
+        { "id": "a", "text": "The oldest supported client version still active in the wild" },
+        { "id": "b", "text": "The latest unreleased version on the main branch" },
+        { "id": "c", "text": "Only internal developer test scripts" },
+        { "id": "d", "text": "The version used by the engineering team's phones" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mobile users update slowly or never; any live response must remain compatible with the oldest supported client version."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which of the following API changes is safe (non-breaking) for existing tolerant-reader clients?",
+      "options": [
+        { "id": "a", "text": "Adding a new optional field such as delivery_eta to a JSON response" },
+        { "id": "b", "text": "Renaming total to total_amount in place" },
+        { "id": "c", "text": "Changing id from integer 17 to string \"17\"" },
+        { "id": "d", "text": "Making a previously optional request parameter required" }
+      ],
+      "answer": ["a"],
+      "explanation": "Additive optional response fields, new endpoints, and optional request parameters with defaults keep existing clients working."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the four ordered phases of the expand-contract pattern for replacing a field safely?",
+      "options": [
+        { "id": "a", "text": "Expand (send both) -> Migrate (clients switch, deprecate old) -> Measure (track by version) -> Contract (remove old at ~0 usage)" },
+        { "id": "b", "text": "Contract -> Delete -> Apologize -> Expand" },
+        { "id": "c", "text": "Rename -> Deploy -> Force-update -> Document" },
+        { "id": "d", "text": "Deprecate -> Remove on calendar date -> Measure -> Migrate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expand-contract keeps both old and new fields alive while clients migrate and only removes the old field once telemetry confirms usage is near zero."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is repurposing an existing field (e.g., reusing payment `status` for shipping state) worse than removing it?",
+      "options": [
+        { "id": "a", "text": "Repurposing breaks silently: old clients don't crash, they misinterpret the value and make wrong business decisions" },
+        { "id": "b", "text": "Repurposing uses more JSON bytes on the wire" },
+        { "id": "c", "text": "Removing a field is impossible in JSON" },
+        { "id": "d", "text": "Repurposing automatically triggers a 500 error in HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removal fails loudly in crash/error logs; repurposing passes schema parsing and silently corrupts UI and business logic."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What defines a 'tolerant reader' client under Postel's law?",
+      "options": [
+        { "id": "a", "text": "It ignores unknown JSON fields, does not depend on field order, and maps unknown enum values to a safe fallback" },
+        { "id": "b", "text": "It crashes immediately if any extra field appears in a response" },
+        { "id": "c", "text": "It skips TLS certificate validation" },
+        { "id": "d", "text": "It retries 400 Bad Request errors infinitely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tolerant readers make additive server evolution possible without crashing older client builds."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You need to change a `duration` field from seconds to milliseconds. What is the backward-compatible approach?",
+      "options": [
+        { "id": "a", "text": "Add `duration_ms` while keeping `duration` in seconds, dual-write both, migrate and measure, then contract `duration` later" },
+        { "id": "b", "text": "Multiply `duration` by 1,000 in place and mention it in release notes" },
+        { "id": "c", "text": "Return seconds on odd days and milliseconds on even days" },
+        { "id": "d", "text": "Remove `duration` immediately and return null" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changing units in place silently corrupts calculations on old clients; adding an explicitly named `duration_ms` field enables safe expand-contract."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Traffic telemetry shows v4.7 (14%), v4.1 (10%), and v3.0 (6%) still read deprecated `total`. What is your fleet exposure if you remove `total` today?",
+      "options": [
+        { "id": "a", "text": "About 30% of traffic breaks—do not contract yet" },
+        { "id": "b", "text": "0%, because 70% of users are on v5.x" },
+        { "id": "c", "text": "Only 6% breaks" },
+        { "id": "d", "text": "100% of traffic breaks" }
+      ],
+      "answer": ["a"],
+      "explanation": "f_v = 0.14 + 0.10 + 0.06 = 30%. Contracting while 30% of sessions still read the field causes a major outage."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Removing a deprecated field on a pre-announced calendar date is always safe even if telemetry shows 5% of active mobile sessions still read it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Contraction must be data-driven (usage ≈ 0 or below a gated minimum supported version), not driven blindly by a calendar date."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You add a new enum value `status = \"on_hold\"` and old Android apps crash. What caused the crash and what is the immediate mitigation?",
+      "options": [
+        { "id": "a", "text": "Old clients lacked an `else` branch for unknown enums; suppress/map `on_hold` for older X-App-Version headers via a feature flag" },
+        { "id": "b", "text": "JSON strings cannot contain underscores; rename it to `onhold`" },
+        { "id": "c", "text": "HTTP 200 forbids enum values longer than 5 characters" },
+        { "id": "d", "text": "Delete the Android app from the store immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exhaustive switches without a default branch crash on new enum values. Server-side mapping by X-App-Version stops the crash immediately while tolerant readers roll out."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Loosening request validation (such as raising a name max length from 50 to 200 characters) is always 100% risk-free.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Existing client inputs still pass, but downstream database columns, internal services, and older UI clients must also be verified to handle 200-character values."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should mobile clients send an `X-App-Version` header on every API request?",
+      "options": [
+        { "id": "a", "text": "It lets the backend measure deprecated field usage by version, gate new behavior with flags, and enforce minimum supported versions" },
+        { "id": "b", "text": "It replaces OAuth bearer tokens" },
+        { "id": "c", "text": "It compresses JSON responses automatically" },
+        { "id": "d", "text": "It prevents TCP packet loss" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slicing metrics and feature flags by X-App-Version prevents averages from hiding old cohorts like a 6% tail on v3.0."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does Postel's law advise for API servers and clients?",
+      "options": [
+        { "id": "a", "text": "Be conservative in what you send (additive, stable contracts) and liberal in what you accept (ignore unknown fields)" },
+        { "id": "b", "text": "Reject any request with extra headers and change response shapes weekly" },
+        { "id": "c", "text": "Accept invalid SQL directly from query parameters" },
+        { "id": "d", "text": "Never use schema validation anywhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Servers evolve conservatively with additive changes while clients remain liberal/tolerant when reading responses."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do OpenAPI `deprecated: true` and `oasdiff` interact during an expand-contract migration?",
+      "options": [
+        { "id": "a", "text": "Expand adds the new field alongside the deprecated old field (passes oasdiff); Contract removes the old field once usage is ~0" },
+        { "id": "b", "text": "Setting deprecated: true automatically deletes the field from JSON responses" },
+        { "id": "c", "text": "oasdiff rejects any spec that uses deprecated: true" },
+        { "id": "d", "text": "Expand-contract cannot be used with OpenAPI" }
+      ],
+      "answer": ["a"],
+      "explanation": "During expand, both fields exist (non-breaking for oasdiff), while deprecated: true signals consumers to migrate before contract."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Logs show 3% of requests still come from app v3.0, which relies on a deprecated field you want to remove. What should you do?",
+      "options": [
+        { "id": "a", "text": "Keep sending the field; if v3.0 is below the minimum supported version, trigger a force-update prompt and contract only after usage nears 0%" },
+        { "id": "b", "text": "Delete the field right away because 3% is a small number" },
+        { "id": "c", "text": "Return 200 OK with an empty JSON object `{}` to v3.0" },
+        { "id": "d", "text": "Stop logging X-App-Version" }
+      ],
+      "answer": ["a"],
+      "explanation": "You can deliberately raise the minimum supported version with a force-update gate, but until v3.0 traffic is gone you must preserve compatibility."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Tightening validation on an existing request field (for example, reducing max string length from 100 to 50) is a breaking change.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Previously valid 80-character requests from existing clients will now be rejected with 400/422."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why are global average error rates insufficient when monitoring backward compatibility after a deploy?",
+      "options": [
+        { "id": "a", "text": "Averages across the fleet hide crashes or silent bugs affecting a smaller cohort like 6% of users on v3.0" },
+        { "id": "b", "text": "HTTP 500 errors are excluded from averages" },
+        { "id": "c", "text": "Mobile clients do not send HTTP requests" },
+        { "id": "d", "text": "Monitoring tools cannot count JSON fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always slice crash rates, deprecated-field reads, and error metrics by X-App-Version so small older cohorts aren't masked by newer versions."
+    }
+  ]
+}

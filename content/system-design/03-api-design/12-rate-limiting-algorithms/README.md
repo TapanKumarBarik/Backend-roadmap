@@ -1,15 +1,33 @@
 # Lesson 12: Rate Limiting Algorithms — Token Bucket vs Sliding Window vs Fixed Window
 
-> **Prerequisites:** [Lesson 11: API Error Handling](../11-api-error-handling/README.md).  
-> **Estimated Reading Time:** 33 minutes  
-> **Target Audience:** Backend and platform engineers choosing how to count and enforce per-key API limits.  
-> **Free PDF Notes:** [Download SD-C-012.pdf](https://backendroadmap.com/notes/system-design/SD-C-012.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 12 of 23** · Prerequisites: [Lesson 11: API Error Handling](../11-api-error-handling/README.md).
 
-> [!NOTE]
-> **In one line:** Fixed window is cheap but allows double bursts at the boundary; sliding windows are stricter (exact with a log, approximate with two counters); token bucket allows controlled bursts with two numbers per key; leaky bucket smooths traffic to a steady rate. For a public API, a **token bucket per key** is the usual choice.
+> [!sixty]
+> 1. **Fixed window counters allow 2× boundary bursts.** Sending 100 requests at `12:00:59` and 100 at `12:01:00` passes both windows (`≤ 100` each) while slamming the backend with 200 requests in 2 seconds.
+> 2. **Token bucket is the standard choice for public APIs.** Storing just two numbers per key (`tokens` and `last_refill_ts`), it permits controlled bursts up to bucket capacity $C$ and sustains a steady average refill rate $r$.
+> 3. **Refill token buckets lazily on request arrival—never with per-key timers.** Compute `tokens = min(C, tokens + Δt * rate)` when a request arrives, keeping state at $O(K)$ across millions of keys.
+> 4. **Sliding window log is exact but memory-heavy ($O(K \cdot L)$).** Storing a timestamp per request blows up memory at high limits (1M keys × 1,000 req/min); **sliding window counter** approximates it with just 2 integers per key.
+> 5. **Leaky bucket smooths egress traffic to a fixed rate.** When protecting a strict downstream provider (like an SMS gateway), queue/drain requests at a constant rate instead of allowing bursts.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-012.pdf](/notes/system-design/SD-C-012.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
+
+> [!NOTE]
 > **The Golden Rule of Rate Algorithms:** Document limits as **rate + burst**, implement refill **lazily** from elapsed time (no background timer per key), and never claim a fixed window is “exact”—clients can get **2×** across a boundary.
+
+## Roadmap
+
+Choosing the wrong rate-limiting algorithm either lets 2× boundary spikes melt your origin or blows up Redis memory storing per-request timestamps.
+
+After this lecture you will be able to:
+- Compare Fixed Window, Sliding Window Log, Sliding Window Counter, Token Bucket, and Leaky Bucket across memory, accuracy, and burst behavior.
+- Explain why Fixed Window allows 2× bursts at minute boundaries and how Sliding Window Counter eliminates that cliff with two integers.
+- Implement lazy Token Bucket refill math (`tokens = min(C, tokens + Δt * rate)`) with $O(K)$ state per key.
+- Select the right algorithm for public APIs (Token Bucket), strict per-minute quotas (Sliding Counter), and smooth downstream egress (Leaky Bucket).
+
+> [!key]
+> Token Bucket (`tokens` + `last_refill_ts`, refilled lazily) is the go-to public API limiter for rate + controlled burst, Sliding Window Counter enforces strict per-window quotas in $O(1)$ space per key, and Leaky Bucket smooths bursty traffic into a steady egress rate.
 
 ---
 
@@ -28,6 +46,14 @@ Your public API allows 100 requests/minute per API key with short bursts up to 2
 ---
 
 ## 2. Component Breakdown, Anatomy & Observability Gap
+
+<!-- play: token-bucket -->
+
+> [!model]
+> Think of a **token bucket** as a coffee punch card that automatically earns fractional punches over time up to a max cap $C$: an idle user can spend a burst of $C$ punches at once, then is paced by the steady refill rate.
+
+> [!pitfall]
+> **Using Sliding Window Log at high limits or running a background timer to refill Token Buckets.** Storing 1,000 timestamps per key across 1M keys consumes gigabytes of Redis RAM (`O(K × L)`), and spawning background refill jobs for millions of keys wastes CPU on idle users—always refill lazily on arrival.
 
 **Fixed window boundary problem:** 100 at `12:00:59` + 100 at `12:01:00` ⇒ **200 in ~2 seconds**, yet each window says ≤ 100.
 
@@ -347,6 +373,64 @@ print(sum(b.allow(0) for _ in range(25)), 'of 25 at t=0')
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does a Fixed Window rate limiter allow 2× the documented rate, and how does Sliding Window Counter fix it?**  
+> Fixed Window resets at wall-clock boundaries (`12:00`, `12:01`), so a client can send 100 requests at `12:00:59` and 100 more at `12:01:00`—200 requests in 2 seconds. Sliding Window Counter weights the previous window's count by the overlap fraction: `curr + prev * (1 - t / W)`, smoothing out boundary spikes using only 2 integers per key.
+
+> [!interview]
+> **How do you implement Token Bucket without running a background timer for every API key?**  
+> Store `(tokens, last_ts)` per key and refill lazily on each incoming request: `tokens = min(C, tokens + (now - last_ts) * rate)`. If `tokens >= 1`, decrement by 1, update `last_ts = now`, and allow; otherwise reject with `429`.
+
+> [!interview]
+> **When would you choose Leaky Bucket over Token Bucket?**  
+> When protecting a downstream dependency that cannot tolerate bursts at all (e.g., an SMS provider or legacy payment gateway with a strict per-second ceiling). Leaky Bucket queues/shapes traffic into a constant output rate, whereas Token Bucket permits bursts up to capacity $C$.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rate Limiting Algorithms Quiz](/practice/quizzes/api-design-rate-limiting-algorithms/).
+
+<details>
+<summary><strong>1. In a Token Bucket with capacity $C = 20$ and refill rate $r = 100/\text{min}$, how many requests can a full bucket serve in its first minute?</strong></summary>
+
+Up to `120` requests (`N_max = C + rate * T = 20 + 100 * 1 = 120`), after which the long-run average settles to `100/min`.
+</details>
+
+<details>
+<summary><strong>2. Using Sliding Window Counter ($W = 60\text{ s}$, limit $= 100$), if `prev = 80`, `curr = 30`, and we are $t = 15\text{ s}$ into the current window, what is the estimated count?</strong></summary>
+
+`30 + 80 × (1 - 15/60) = 30 + 60 = 90`, which is under `100`, so the request is allowed.
+</details>
+
+<details>
+<summary><strong>3. Why does Sliding Window Log fail to scale for 1M API keys with a limit of 1,000 req/min?</strong></summary>
+
+Its memory is `O(K × L)`—storing up to 1,000 timestamps per key across 1M keys requires ~1 billion timestamp entries in Redis.
+</details>
+
+<details>
+<summary><strong>4. What is the memory complexity per key for Token Bucket and Sliding Window Counter?</strong></summary>
+
+`O(1)` per key (`O(K)` total)—Token Bucket stores 2 floats (`tokens`, `last_ts`) and Sliding Window Counter stores 2 integers (`prev`, `curr`).
+</details>
+
+<details>
+<summary><strong>5. Why is counting `429` rejections at the gateway insufficient to detect Fixed Window boundary bursts?</strong></summary>
+
+The 2× burst (`100` at `:59` + `100` at `:00`) is **allowed**, so it generates zero `429`s; you must measure rolling 1 s / 10 s request histograms per key.
+</details>
+
+<details>
+<summary><strong>6. Which algorithm is best when you want to smooth bursty internal jobs into a steady egress rate to a third-party SMS API?</strong></summary>
+
+Leaky Bucket, because it drains at a fixed output rate rather than forwarding bursts.
+</details>
+
+---
+
 ## 15. Complete 12 System Design Interview Q&As
 
 <details>
@@ -437,27 +521,29 @@ Leaky bucket queues/smooths—page loads that need 10 parallel calls feel slow. 
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-               RATE LIMITING ALGORITHMS (SD-C-012)  —  MASTER CHEAT SHEET
-====================================================================================================
-PICK       Public API → token bucket (rate + burst)
-           Strict /min → sliding counter | Exact low limit → sliding log
-           Smooth egress → leaky bucket | Approx OK → fixed window
-
-MATH       sliding: est = curr + prev*(1 - t/W)
-           token: tokens = min(C, tokens + dt*rate); Nmax = C + rate*T
-
-MEMORY     log O(K*L) vs bucket O(K)     1M×1000 ts >> 1M×2 floats
-ANTI       X fixed window as exact   X background refill   X sliding log at high L
-====================================================================================================
-```
+> [!cheatsheet] Rate Limiting Algorithms — Master Cheat Sheet
+> ### 1. Algorithm Selection Guide
+> - **Token Bucket:** Default for public APIs (rate + controlled burst $C$, $O(K)$ state).
+> - **Sliding Window Counter:** Strict per-window limit without 2× boundary spikes (2 ints/key).
+> - **Sliding Window Log:** Exact per-request timestamps ($O(K \cdot L)$ memory — low limits only).
+> - **Leaky Bucket:** Smooths bursty traffic into a constant egress rate.
+> - **Fixed Window:** Simplest (1 counter), but allows 2× bursts across window boundaries.
+>
+> ### 2. Core Equations
+> - **Token Bucket Lazy Refill:** `tokens = min(C, tokens + dt * rate)` · First-minute max: `N_max(T) = C + rate * T`.
+> - **Sliding Counter Estimate:** `est = curr + prev * (1 - t / W)`.
+>
+> ### 3. Rate Limiting Checklist
+> - [ ] Document limits explicitly as **rate + burst** (e.g., 100/min, burst 20)
+> - [ ] Implement Token Bucket refill lazily on request arrival (no per-key timers)
+> - [ ] Return `429 Too Many Requests` with `Retry-After` and rate-limit headers
+> - [ ] Monitor rolling 1 s / 10 s per-key histograms to catch boundary bursts
 
 ---
 
 ## Free PDF notes
 
-[SD-C-012.pdf](https://backendroadmap.com/notes/system-design/SD-C-012.pdf)
+[SD-C-012.pdf](/notes/system-design/SD-C-012.pdf) · [Phase 2, API Design (PDF)](/notes/system-design/Phase2_APIs_Notes.pdf)
 
 ---
 

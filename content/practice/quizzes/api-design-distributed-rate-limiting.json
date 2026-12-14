@@ -1,0 +1,211 @@
+{
+  "title": "Distributed rate limiting with Redis and Lua",
+  "topic": "api-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/13-distributed-rate-limiting/README.md",
+  "description": "Shared Redis counters, atomic Lua scripts, hybrid token batching, 429 headers, and fail-open vs fail-closed degradation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "You deploy 30 stateless API gateway instances, each configured with an in-memory limit of 1,000 req/min per tenant. Roughly how many requests per minute can a single tenant send if traffic is balanced evenly?",
+      "options": [
+        { "id": "a", "text": "1,000 req/min" },
+        { "id": "b", "text": "3,000 req/min" },
+        { "id": "c", "text": "30,000 req/min" },
+        { "id": "d", "text": "1,000,000 req/min" }
+      ],
+      "answer": ["c"],
+      "explanation": "Without shared state, each gateway tracks its own local counter, so 30 gateways allow up to 30 × 1,000 = 30,000 req/min."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What failure occurs if a gateway runs INCR and EXPIRE as two separate Redis commands and crashes between them?",
+      "options": [
+        { "id": "a", "text": "Redis automatically rolls back the INCR" },
+        { "id": "b", "text": "The key persists without a TTL (-1), potentially blocking the tenant permanently once over the limit" },
+        { "id": "c", "text": "Redis Cluster deletes the key on the next health check" },
+        { "id": "d", "text": "The gateway retries EXPIRE on a different key automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "If EXPIRE never runs, the key lives forever with TTL -1; once its count exceeds the limit, every subsequent request is rejected with 429."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Performing a GET followed by a conditional SET in application code is safe for distributed rate limiting as long as Redis is single-threaded.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Two gateways can both read 999 concurrently before either writes 1000, allowing both requests through and breaking the limit. The read-check-write must happen atomically inside one Lua script."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do distributed rate limiters prefer EVALSHA over sending the full Lua script on every request?",
+      "options": [
+        { "id": "a", "text": "EVALSHA runs scripts asynchronously without blocking Redis" },
+        { "id": "b", "text": "EVALSHA sends only the SHA-1 hash after SCRIPT LOAD, saving network bandwidth and parsing overhead" },
+        { "id": "c", "text": "EVALSHA automatically distributes keys across all cluster shards" },
+        { "id": "d", "text": "EVALSHA bypasses Redis authentication" }
+      ],
+      "answer": ["b"],
+      "explanation": "SCRIPT LOAD caches the compiled script in Redis and returns its SHA-1 hash; EVALSHA invokes it by hash on subsequent calls."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Redis Cluster, what is the purpose of wrapping the tenant ID in curly braces like rl:{tenant42}?",
+      "options": [
+        { "id": "a", "text": "It encrypts the tenant ID in memory" },
+        { "id": "b", "text": "It forces all keys sharing {tenant42} into the same hash slot so a Lua script can access them together" },
+        { "id": "c", "text": "It sets a default 42-second TTL on the key" },
+        { "id": "d", "text": "It tells Redis to replicate the key synchronously to all nodes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Redis Cluster hashes only the substring inside {...} when computing the slot, keeping related keys on one shard for multi-key Lua execution."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A fleet handles 60,000 RPS and switches to a hybrid limiter where each gateway claims batches of B = 50 tokens from Redis. Roughly how many Redis calls per second does this generate?",
+      "options": [
+        { "id": "a", "text": "60,000 calls/s" },
+        { "id": "b", "text": "12,000 calls/s" },
+        { "id": "c", "text": "1,200 calls/s" },
+        { "id": "d", "text": "50 calls/s" }
+      ],
+      "answer": ["c"],
+      "explanation": "Hybrid batching reduces Redis QPS to roughly λ / B = 60,000 / 50 = 1,200 calls/s."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "With G = 30 gateways and a hybrid batch size of B = 50 tokens, what is the upper bound on parked tokens across the fleet?",
+      "options": [
+        { "id": "a", "text": "50 tokens" },
+        { "id": "b", "text": "80 tokens" },
+        { "id": "c", "text": "1,500 tokens" },
+        { "id": "d", "text": "30,000 tokens" }
+      ],
+      "answer": ["c"],
+      "explanation": "Up to G × B = 30 × 50 = 1,500 tokens can sit unused in local gateway buckets, blurring short-term accuracy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "According to Little's Law (L = λW), if Redis latency degrades to 200 ms at 10,000 RPS and gateways wait without a tight timeout, how many extra in-flight requests accumulate?",
+      "options": [
+        { "id": "a", "text": "+10 in-flight requests" },
+        { "id": "b", "text": "+200 in-flight requests" },
+        { "id": "c", "text": "+2,000 in-flight requests" },
+        { "id": "d", "text": "+20,000 in-flight requests" }
+      ],
+      "answer": ["c"],
+      "explanation": "10,000 req/s × 0.2 s = 2,000 extra concurrent in-flight requests, which quickly exhausts thread or connection pools."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a typical in-zone Redis RTT and an appropriate limiter timeout before tripping a circuit breaker?",
+      "options": [
+        { "id": "a", "text": "0.5–1 ms RTT, 3–5 ms timeout" },
+        { "id": "b", "text": "20 ms RTT, 500 ms timeout" },
+        { "id": "c", "text": "50 ms RTT, 2,000 ms timeout" },
+        { "id": "d", "text": "100 ms RTT, no timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-zone Redis RTT is ~0.5–1 ms, so a 3–5 ms timeout quickly turns a slow Redis into a fast fallback without stalling request pools."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which endpoint should typically FAIL CLOSED (reject requests) if the distributed rate limiter store is unavailable?",
+      "options": [
+        { "id": "a", "text": "A public read-only product catalog endpoint" },
+        { "id": "b", "text": "A login, OTP/SMS, or payment endpoint with high abuse cost" },
+        { "id": "c", "text": "A static asset health-check endpoint" },
+        { "id": "d", "text": "A public search autocomplete endpoint" }
+      ],
+      "answer": ["b"],
+      "explanation": "High-abuse endpoints like login, SMS/OTP, and payments should fail closed (or enforce strict local caps) because unthrottled abuse costs outweigh brief unavailability."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Splitting a 1,000 req/min tenant limit evenly across 30 gateways (33 req/min each) works accurately even when clients use sticky sessions or uneven load balancing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Uneven routing or sticky sessions send most of a tenant's traffic to one gateway, starving them at 33 req/min while the other 29 gateways sit idle."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which HTTP status code and header combination is standard when rejecting a rate-limited API request?",
+      "options": [
+        { "id": "a", "text": "403 Forbidden with Cache-Control: no-store" },
+        { "id": "b", "text": "429 Too Many Requests with Retry-After and RateLimit / X-RateLimit-* headers" },
+        { "id": "c", "text": "500 Internal Server Error with X-Error-Code" },
+        { "id": "d", "text": "502 Bad Gateway with Connection: close" }
+      ],
+      "answer": ["b"],
+      "explanation": "429 Too Many Requests paired with Retry-After and rate-limit headers tells clients both that they hit a quota and when to retry."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should a token bucket Lua script set the key's idle TTL in Redis?",
+      "options": [
+        { "id": "a", "text": "Never set a TTL so historical usage is preserved forever" },
+        { "id": "b", "text": "Set PEXPIRE to roughly ceil(capacity / rate) so inactive buckets expire once full" },
+        { "id": "c", "text": "Set a 1-second TTL regardless of refill rate" },
+        { "id": "d", "text": "Use a cron job to flush the entire Redis database hourly" }
+      ],
+      "answer": ["b"],
+      "explanation": "Once a bucket has had enough idle time to refill to full capacity (ceil(capacity / rate)), deleting the key is equivalent to starting fresh at full capacity."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do HTTP 429 counts alone create an observability gap for a distributed rate limiter?",
+      "options": [
+        { "id": "a", "text": "429 metrics do not show Redis limiter p99 latency, timeout rates, fail-open events, or keys missing a TTL" },
+        { "id": "b", "text": "HTTP 429 responses cannot be logged by load balancers" },
+        { "id": "c", "text": "429 metrics only count GET requests" },
+        { "id": "d", "text": "Redis does not support Lua scripts when 429s are returned" }
+      ],
+      "answer": ["a"],
+      "explanation": "A slow Redis or a silent fail-open condition won't show up as HTTP 429s; you must monitor Redis RTT, timeouts, circuit-breaker state, and TTL-less keys separately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can a Lua token bucket avoid relying on potentially skewed clocks across multiple gateway servers?",
+      "options": [
+        { "id": "a", "text": "Disable token refilling" },
+        { "id": "b", "text": "Call redis.call('TIME') inside the Lua script so all refills use Redis's single clock" },
+        { "id": "c", "text": "Use the client's Date header" },
+        { "id": "d", "text": "Round timestamps to the nearest hour" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using Redis's own TIME command inside the Lua script gives all gateways a single consistent clock for token refill math."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When a Redis rate limiter fails open for a public API, keeping a conservative local per-instance backstop limit helps protect origin servers from total overload.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Failing open with a local per-instance backstop preserves availability for legitimate users while still preventing a single abusive client from saturating the backend."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "API authorization and BOLA (IDOR)",
+  "topic": "api-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/16-api-authorization-bola/README.md",
+  "description": "Preventing Broken Object Level Authorization (BOLA / IDOR), splitting coarse gateway scopes from service ownership checks, 404 vs 403, and RLS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "User 42 has a valid JWT for GET /orders/1001, changes the path to GET /orders/1002, and receives another user's order. What vulnerability is this?",
+      "options": [
+        { "id": "a", "text": "Broken Object Level Authorization (BOLA / IDOR)" },
+        { "id": "b", "text": "Cross-Site Scripting (XSS)" },
+        { "id": "c", "text": "DNS cache poisoning" },
+        { "id": "d", "text": "Clock skew" }
+      ],
+      "answer": ["a"],
+      "explanation": "Authentication succeeded, but the API trusted the object ID without checking whether User 42 owns order 1002—the #1 vulnerability in the OWASP API Security Top 10."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a gateway + microservices architecture, where should coarse token scopes (e.g., orders:read) vs object-level ownership checks be enforced?",
+      "options": [
+        { "id": "a", "text": "Both at the browser client" },
+        { "id": "b", "text": "Token validity and coarse scopes at the gateway; object-level ownership in the service data query (or DB RLS)" },
+        { "id": "c", "text": "Object-level ownership only at the gateway; nothing in the service" },
+        { "id": "d", "text": "Only in nightly batch audits" }
+      ],
+      "answer": ["b"],
+      "explanation": "The gateway has the token and scopes, while the service owns the database row and can filter by owner_id and tenant_id in the query."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When querying an order by ID, where must owner_id and tenant_id come from?",
+      "options": [
+        { "id": "a", "text": "The JSON request body" },
+        { "id": "b", "text": "An optional query parameter" },
+        { "id": "c", "text": "The verified authentication token" },
+        { "id": "d", "text": "The HTTP Referer header" }
+      ],
+      "answer": ["c"],
+      "explanation": "Request bodies and query parameters are attacker-controlled; always derive user_id and tenant_id from the verified token."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should an API return 404 Not Found rather than 403 Forbidden when User B requests User A's private resource ID?",
+      "options": [
+        { "id": "a", "text": "404 is faster to serialize" },
+        { "id": "b", "text": "403 confirms the object ID exists (existence leak), whereas 404 makes missing and unauthorized indistinguishable" },
+        { "id": "c", "text": "403 is only for POST requests" },
+        { "id": "d", "text": "Browsers automatically retry 403" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning 403 tells an attacker which IDs exist; returning 404 when the WHERE ... AND owner_id = :user query returns no rows hides existence."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Switching from sequential integer IDs to random UUIDv4s completely eliminates BOLA vulnerabilities.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "UUIDs only hinder blind guessing; IDs still leak via email links, logs, and referrers, so ownership checks in the query remain mandatory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the observability gap for BOLA vulnerabilities in standard API gateway dashboards?",
+      "options": [
+        { "id": "a", "text": "Gateway metrics show valid auth + valid scope and a 200 OK response, hiding the cross-user leak" },
+        { "id": "b", "text": "Gateways cannot log HTTP 200 responses" },
+        { "id": "c", "text": "BOLA always triggers a 500 Internal Server Error" },
+        { "id": "d", "text": "BOLA only happens over UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "BOLA succeeds as HTTP 200, so 401/403 dashboards stay green. Detection requires cross-user integration tests and actor-vs-owner log correlation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which SQL pattern properly prevents BOLA when fetching a single order?",
+      "options": [
+        { "id": "a", "text": "SELECT * FROM orders WHERE id = :order_id" },
+        { "id": "b", "text": "SELECT * FROM orders WHERE id = :order_id AND owner_id = :token_user AND tenant_id = :token_tenant" },
+        { "id": "c", "text": "SELECT * FROM orders WHERE id = :order_id OR owner_id = :body_user" },
+        { "id": "d", "text": "SELECT * FROM orders LIMIT 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Filtering on id, owner_id, and tenant_id from the verified token ensures no foreign row can ever be returned."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the risk when internal service-to-service calls use a single privileged 'god' service account without forwarding user context?",
+      "options": [
+        { "id": "a", "text": "It reduces database CPU usage" },
+        { "id": "b", "text": "Compromise or a bug in one peer service exposes all customers' data across the platform" },
+        { "id": "c", "text": "It automatically enables Row-Level Security" },
+        { "id": "d", "text": "It prevents BOLA in GraphQL" }
+      ],
+      "answer": ["b"],
+      "explanation": "Trusting internal calls blindly creates a massive blast radius; forward the end-user identity or signed tenant-scoped token and enforce least privilege."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which structural database or code mechanism prevents engineers from accidentally forgetting ownership filters on new queries?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL Row-Level Security (RLS) or a mandatory tenant/owner-scoped repository layer" },
+        { "id": "b", "text": "Increasing connection pool size" },
+        { "id": "c", "text": "Using HTTP/2 instead of HTTP/1.1" },
+        { "id": "d", "text": "Adding a comment in the README" }
+      ],
+      "answer": ["a"],
+      "explanation": "Structural enforcement via RLS or repository wrappers makes missing the owner/tenant predicate impossible by default."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should an automated CI cross-user integration test assert for every ID-addressed endpoint?",
+      "options": [
+        { "id": "a", "text": "User A can read User A's ID (200) and User B requesting User A's ID receives 404" },
+        { "id": "b", "text": "User B receives 200 with redacted fields" },
+        { "id": "c", "text": "User A receives 401 on their own ID" },
+        { "id": "d", "text": "Both users receive 500" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing User B × User A's ID -> 404 on every ID endpoint directly verifies that BOLA protections are active."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If a JWT carries the scope orders:read, the caller is automatically authorized to read any order ID in the database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Scopes only grant permission to perform a class of action (reading orders); the service must still verify that the caller owns the specific order."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should a support agent's legitimate cross-user read access be designed?",
+      "options": [
+        { "id": "a", "text": "Disable ownership checks globally for all endpoints" },
+        { "id": "b", "text": "Use a separate audited path that checks a support role/ticket scope and tenant boundary" },
+        { "id": "c", "text": "Share the customer's password with the support agent" },
+        { "id": "d", "text": "Pass ?is_admin=true in the query string" }
+      ],
+      "answer": ["b"],
+      "explanation": "Administrative or support access belongs on a dedicated, role-checked, and audit-logged path rather than weakening customer ownership filters."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is a GraphQL node(id) global resolver a common source of BOLA bugs?",
+      "options": [
+        { "id": "a", "text": "GraphQL does not support HTTPS" },
+        { "id": "b", "text": "A single entry point resolves arbitrary object types by global ID, so any type missing an ownership check leaks data" },
+        { "id": "c", "text": "GraphQL always returns 404" },
+        { "id": "d", "text": "GraphQL strips Authorization headers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Global ID resolvers must enforce type-specific ownership and tenant checks for every resolvable entity."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which authorization model expresses fine-grained relationships like 'user X is an editor of folder Y' (e.g., Google Zanzibar)?",
+      "options": [
+        { "id": "a", "text": "ReBAC (Relationship-Based Access Control)" },
+        { "id": "b", "text": "Round-robin DNS" },
+        { "id": "c", "text": "Fixed-window rate limiting" },
+        { "id": "d", "text": "HTTP/1.0 Keep-Alive" }
+      ],
+      "answer": ["a"],
+      "explanation": "ReBAC (popularized by Google's Zanzibar) models authorization as a graph of relationships between subjects and objects."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "RBAC (Role-Based Access Control) alone is usually sufficient for multi-tenant SaaS data isolation without ownership or tenant predicates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Roles like 'member' or 'user' don't specify which tenant's or user's rows a caller owns; you must pair RBAC with ownership/tenant filters or ReBAC."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is centralizing policy evaluation at the gateway for every object-level check usually impractical?",
+      "options": [
+        { "id": "a", "text": "The gateway would have to fetch resource owner/tenant attributes from backend stores on every request, recreating the service" },
+        { "id": "b", "text": "Gateways cannot read HTTP paths" },
+        { "id": "c", "text": "HTTP does not allow 404 from a gateway" },
+        { "id": "d", "text": "JWTs expire inside gateways" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the service already queries the resource row, enforcing ownership right in the service query (or DB RLS) avoids extra network hops and keeps the gateway coarse."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "API Request Validation",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/10-api-request-validation/README.md",
+  "description": "Layered request validation across proxy (413/415), schema edge (422), and domain (409), preventing mass assignment, lax coercion, and payload bombs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where should body size limits (e.g., 1 MB max) and Content-Type checks be enforced first?",
+      "options": [
+        { "id": "a", "text": "At the reverse proxy / API gateway (returning 413 or 415 before the app parses JSON)" },
+        { "id": "b", "text": "Inside the database trigger after inserting the row" },
+        { "id": "c", "text": "Only in the frontend React/Vue form" },
+        { "id": "d", "text": "Inside a nightly cron job" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rejecting oversized or wrong-media-type payloads at the proxy stops 100 RPS x 50 MB = 5 GB/s attacks before app workers allocate memory."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What security vulnerability does extra='forbid' in a Pydantic request model prevent?",
+      "options": [
+        { "id": "a", "text": "Mass assignment (e.g., an attacker sending is_admin: true in a signup payload)" },
+        { "id": "b", "text": "TLS downgrade attacks" },
+        { "id": "c", "text": "DNS cache poisoning" },
+        { "id": "d", "text": "TCP SYN floods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forbidding unknown fields rejects unexpected keys with 422 so clients cannot sneak privileged fields like is_admin or role into models."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which HTTP status code is most appropriate when a POST /signup request has valid JSON and valid email format, but the email is already registered in the database?",
+      "options": [
+        { "id": "a", "text": "409 Conflict (business/domain rule)" },
+        { "id": "b", "text": "413 Payload Too Large" },
+        { "id": "c", "text": "415 Unsupported Media Type" },
+        { "id": "d", "text": "200 OK with an error string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uniqueness against existing database state is a domain rule (409 Conflict), not a stateless schema syntax/type error (422)."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Performing database lookups inside Pydantic schema validators is a best practice because it keeps all validation in one place.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Schema validators should remain fast and stateless (no DB I/O). Mixing DB queries into schemas slows edge parsing, breaks pure unit tests, and conflates 422 with 409."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you use StrictInt and StrictBool instead of default lax coercion for money (cents) and boolean flags?",
+      "options": [
+        { "id": "a", "text": "Lax coercion silently converts '1000' to 1000 or '1' to True, hiding client type bugs and risking financial errors" },
+        { "id": "b", "text": "StrictInt allows floating-point numbers like 19.99 for currency" },
+        { "id": "c", "text": "StrictBool automatically hashes passwords" },
+        { "id": "d", "text": "Lax coercion is blocked by RFC 9110" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict types reject wrong JSON types (like strings where integers or booleans are required) immediately with 422."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is a 1 MB proxy body cap insufficient by itself to prevent CPU exhaustion during validation?",
+      "options": [
+        { "id": "a", "text": "A 900 KB JSON body can still contain hundreds of thousands of array items or deeply nested objects that spike parse and loop CPU" },
+        { "id": "b", "text": "Nginx ignores client_max_body_size on POST requests" },
+        { "id": "c", "text": "1 MB is smaller than a single TCP packet" },
+        { "id": "d", "text": "JSON does not support arrays" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must also cap max_length on strings, max_items on arrays, and maximum JSON nesting depth (e.g., 5-10) in the schema."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should an API support 50 MB user file uploads while keeping the JSON API's proxy body limit at 1 MB?",
+      "options": [
+        { "id": "a", "text": "Issue a presigned object-storage URL (S3/GCS) so the client uploads large binaries directly to storage" },
+        { "id": "b", "text": "Base64-encode the 50 MB file into a JSON string and split it across 100 query parameters" },
+        { "id": "c", "text": "Disable client_max_body_size globally for all endpoints" },
+        { "id": "d", "text": "Store the 50 MB binary inside an HTTP cookie" }
+      ],
+      "answer": ["a"],
+      "explanation": "Presigned URLs keep heavy binary streaming off API workers while preserving strict 1 MB limits on JSON endpoints."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Strong client-side validation in the browser or mobile app eliminates the need for server-side request validation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Client-side validation is for UX only; attackers can send arbitrary HTTP requests directly with curl or scripts, so the server is the only security boundary."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What HTTP status code should the proxy return if a client sends Content-Type: text/plain to an endpoint that only accepts application/json?",
+      "options": [
+        { "id": "a", "text": "415 Unsupported Media Type" },
+        { "id": "b", "text": "413 Payload Too Large" },
+        { "id": "c", "text": "201 Created" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "415 Unsupported Media Type indicates the server refuses to accept the request because the payload format/Content-Type is not supported."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If an attacker sends 100 RPS of 50 MB payloads to an API with no proxy body limit, how much ingress bandwidth hits the app workers?",
+      "options": [
+        { "id": "a", "text": "5 GB/s, quickly exhausting worker memory and CPU" },
+        { "id": "b", "text": "50 KB/s" },
+        { "id": "c", "text": "100 MB/hour" },
+        { "id": "d", "text": "0 bytes because JSON compresses to nothing" }
+      ],
+      "answer": ["a"],
+      "explanation": "100 requests/sec * 50 MB/request = 5,000 MB/s (5 GB/s), which rapidly OOMs application workers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is there an observability gap when Nginx returns 413 Payload Too Large?",
+      "options": [
+        { "id": "a", "text": "413s are logged at the proxy and never reach the app, so alerts watching only app 5xx or app 422 miss body-bomb attacks" },
+        { "id": "b", "text": "Nginx cannot write access logs for 4xx responses" },
+        { "id": "c", "text": "413 responses are automatically converted to 200 OK by browsers" },
+        { "id": "d", "text": "Pydantic overwrites Nginx logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlating proxy 413/415 metrics with app 422 metrics ensures you see attacks stopped at the outer perimeter."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which status code does FastAPI/Pydantic return by default when a JSON body fails schema validation (e.g., age: -5 or missing required field)?",
+      "options": [
+        { "id": "a", "text": "422 Unprocessable Entity with per-field error details" },
+        { "id": "b", "text": "500 Internal Server Error" },
+        { "id": "c", "text": "302 Found" },
+        { "id": "d", "text": "204 No Content" }
+      ],
+      "answer": ["a"],
+      "explanation": "422 Unprocessable Entity signals that the JSON was syntactically parseable but failed schema/semantic field validation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the headroom rule for setting client_max_body_size at the proxy?",
+      "options": [
+        { "id": "a", "text": "Set it above the largest legitimate JSON API body, but far below what would OOM a worker" },
+        { "id": "b", "text": "Set it equal to total host RAM" },
+        { "id": "c", "text": "Set it to 100 bytes so all POSTs fail" },
+        { "id": "d", "text": "Leave it unlimited and rely on swap memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "The proxy cap must accommodate valid API requests with comfortable margin while protecting worker memory from abuse."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Bounding string max_length in the API schema protects both JSON parsing memory and downstream database column limits.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Schema max_length bounds keep payloads small in memory and prevent oversized strings from triggering DB truncation or constraint errors."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if an API blindly passes request.json() directly into User(**payload) in an ORM?",
+      "options": [
+        { "id": "a", "text": "Clients can set internal fields like is_admin=True or verified=True (mass assignment)" },
+        { "id": "b", "text": "The ORM automatically enables extra='forbid'" },
+        { "id": "c", "text": "The database encrypts all fields automatically" },
+        { "id": "d", "text": "Proxy latency drops to 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unpacking raw request dictionaries into ORM models is the classic mass-assignment vulnerability."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which set of checks belongs in the Schema Edge layer (422)?",
+      "options": [
+        { "id": "a", "text": "Required fields, strict types, email format, numeric ranges, max_length, max_items, and extra='forbid'" },
+        { "id": "b", "text": "Checking whether the user's bank account has sufficient funds" },
+        { "id": "c", "text": "Checking whether an email already exists in the users table" },
+        { "id": "d", "text": "TLS handshake termination" }
+      ],
+      "answer": ["a"],
+      "explanation": "The schema edge validates structure, types, formats, and bounds without touching the database."
+    }
+  ]
+}

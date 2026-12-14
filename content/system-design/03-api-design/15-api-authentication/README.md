@@ -1,14 +1,32 @@
 # Lesson 15: API Authentication — API Keys vs JWT vs HMAC Signatures vs mTLS
 
-> **Prerequisites:** [Lesson 14: Throttling vs Rate Limiting vs Quotas](../14-throttling-vs-rate-limiting-vs-quotas/README.md), [Lesson 11: API Error Handling](../11-api-error-handling/README.md).  
-> **Estimated Reading Time:** 34 minutes  
-> **Target Audience:** Backend and security engineers choosing how callers prove identity for browsers, mobile apps, partners, webhooks, and service meshes.  
-> **Free PDF Notes:** [Download SD-C-015.pdf](https://backendroadmap.com/notes/system-design/SD-C-015.pdf)
+<!-- hero: hld -->
+**Track 03: API Design · Lesson 15 of 23** · Prerequisites: [Lesson 14: Throttling vs Rate Limiting vs Quotas](../14-throttling-vs-rate-limiting-vs-quotas/README.md), [Lesson 11: API Error Handling](../11-api-error-handling/README.md) · Estimated Reading Time: 34 minutes · Target Audience: Backend and security engineers choosing how callers prove identity for browsers, mobile apps, partners, webhooks, and service meshes.
 
-> [!NOTE]
-> **In one line:** API keys identify an app but are long-lived bearer secrets; session cookies suit browsers; bearer tokens (JWT or opaque) suit users and services; HMAC signing proves the sender and the body without sending the secret; mutual TLS proves service identity at the connection level.
+> [!sixty]
+> 1. **Match the credential to the caller.** Use `HttpOnly` session cookies (or OAuth PKCE) for browsers, OAuth PKCE for mobile, HMAC or client-credentials for server-to-server partners, and mTLS for internal meshes—never ship static API keys in mobile or JS bundles.
+> 2. **JWTs trade instant revocation for local verification.** A 15-minute JWT + refresh token limits leaked-token exposure by 672× compared to a 7-day JWT; use opaque tokens when instant revocation is mandatory.
+> 3. **Verify webhooks on raw bytes with constant-time comparison.** Parsing and re-serializing JSON breaks signatures; always compute HMAC over `timestamp + raw_body`, enforce a ~300 s replay window, and compare with `hmac.compare_digest` / `timingSafeEqual`.
+> 4. **Hash API keys at rest and support dual-key rotation.** Never pass keys in query strings (which leak into access logs and `Referer` headers); show them once on creation and allow two active keys during rotation.
+> 5. **mTLS proves service identity, not authorization.** Mutual TLS authenticates *which* service opened the connection (`spiffe://...`), but you still need policies and user context to decide *what* it may do.
 
 > [!TIP]
+> **Free PDF Notes:** [Download SD-C-015.pdf](/notes/system-design/SD-C-015.pdf)
+
+## Roadmap
+
+Every API boundary needs an authentication mechanism that fits its threat model, revocation requirements, and caller environment.
+
+After this lecture you will be able to:
+- Select the right authentication mechanism (API key, session cookie, JWT, opaque token, HMAC, or mTLS) for each caller type.
+- Quantify stolen-token exposure windows and introspection QPS at scale.
+- Implement replay-resistant webhook verification over raw request bytes using constant-time comparison.
+- Design zero-downtime key rotation and internal auth failure telemetry without leaking details to attackers.
+
+> [!key]
+> Match authentication to the caller: keep API keys off mobile/JS clients, keep JWTs short-lived (5–15 min), verify HMAC webhooks on raw bytes with a timestamp window and constant-time compare, and pair mTLS with explicit authorization.
+
+> [!NOTE]
 > **The Golden Rule of API Authentication:** Match the proof to the caller—**never ship API keys in mobile/JS**, keep JWTs **short-lived**, verify webhooks on the **raw body** with **constant-time** compare and a timestamp window, and remember **mTLS ≠ authorization**.
 
 ---
@@ -42,6 +60,12 @@ flowchart TD
 ```
 
 HMAC flow: sign `method + path + timestamp + SHA256(body)`; server recomputes; reject stale timestamps (replay).
+
+> [!model]
+> Think of **JWT** as a tamper-proof **passport** (any border agent with the public key can verify it locally until it expires), whereas an **opaque token** is a **coat-check ticket** (worthless without calling the central desk, which can cancel it instantly).
+
+> [!pitfall]
+> **Re-serializing JSON before verifying a webhook HMAC.** Formatting differences (key order, whitespace, Unicode escaping) alter the byte stream and cause intermittent `401`s—tempting engineers to disable verification altogether. Always hash the raw request body bytes.
 
 > [!WARNING]
 > **The Observability Gap:** Authn failures often appear as generic `401` at the edge while the real cause (bad sig, skew, wrong key id, expired JWT) lives in **auth service logs**. Emit reason codes internally (`sig_mismatch`, `ts_skew`, `unknown_kid`) without leaking them to attackers; metric `auth_fail_reason` separately from HTTP 401 rate.
@@ -382,29 +406,88 @@ Not without extra state (denylist/version/`jti` store)—which reintroduces look
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When would you choose opaque tokens over JWTs (or vice versa)?**  
+> Choose **JWTs** when many downstream microservices need to verify identity locally using cached JWKS public keys without hitting an auth database on every request. Choose **opaque tokens** when instant revocation (e.g., immediate session kill on logout or compromise) is mandatory and a fast lookup/introspection cache is acceptable.
+
+> [!interview]
+> **How do you securely verify incoming payment webhooks?**  
+> Read the **raw request bytes** before any JSON parsing, check that `|now - timestamp| <= 300 s` to block replay attacks, compute `HMAC-SHA256(secret, timestamp + "." + raw_body)`, compare with a constant-time function (`hmac.compare_digest` / `timingSafeEqual`), and deduplicate by event ID for idempotency.
+
+> [!interview]
+> **Why shouldn't you embed an API key in a mobile app or browser SPA?**  
+> Mobile binaries and JS bundles are public artifacts—anyone can extract the key in minutes. Use OAuth 2.0 Authorization Code flow with **PKCE** to issue short-lived user-scoped access tokens, and reserve static API keys for server-to-server callers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Authentication Quiz](/practice/quizzes/api-design-authentication/).
+
+<details>
+<summary><strong>1. How much longer is a leaked 7-day JWT exposed compared to a 15-minute JWT?</strong></summary>
+
+`672×` longer (`7 × 24 × 60 / 15 = 672`). Short-lived access tokens paired with refresh tokens sharply bound stolen-token abuse.
+</details>
+
+<details>
+<summary><strong>2. Why must webhook HMAC verification use the raw request body instead of `json.dumps(parsed)`?</strong></summary>
+
+Re-serializing parsed JSON can change whitespace, key ordering, or number formatting, causing valid signatures to fail verification.
+</details>
+
+<details>
+<summary><strong>3. Why use `hmac.compare_digest` or `timingSafeEqual` instead of `==` when checking signatures?</strong></summary>
+
+Standard `==` returns early on the first mismatched byte, leaking prefix match length via response timing and enabling byte-by-byte signature guessing.
+</details>
+
+<details>
+<summary><strong>4. If N microservices each introspect an opaque token without caching at fleet RPS λ, what is the auth service QPS?</strong></summary>
+
+Approximately `λ × N` QPS, which can turn the auth service into a bottleneck unless introspection results are cached briefly (e.g., 30 s) or JWTs with cached JWKS are used.
+</details>
+
+<details>
+<summary><strong>5. Why should API keys never be sent in URL query strings?</strong></summary>
+
+Query strings are recorded in web server access logs, browser history, `Referer` headers, and crash reports. Send keys only in `Authorization` or `X-API-Key` headers.
+</details>
+
+<details>
+<summary><strong>6. Does mTLS between Kubernetes services eliminate the need for authorization?</strong></summary>
+
+No. mTLS proves *which service* is calling (`spiffe://...`), not *what* it is allowed to do or on behalf of which user. You still need authorization policies and user context.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                  API AUTHENTICATION (SD-C-015)  —  MASTER CHEAT SHEET
-====================================================================================================
-PICK       Browser: cookie/OAuth | Mobile: PKCE tokens | Partner: HMAC/OAuth
-           Webhook: HMAC raw+ts | Mesh: mTLS | Public simple: hashed API keys
-
-JWT        short TTL (≈15m) + refresh | opaque when revoke-critical
-HMAC       raw body | ts window 300s | compare_digest | idempotent event ids
-KEYS       hash at rest | show once | dual-key rotate | never in app/URL
-
-ANTI       X key in mobile  X week-long JWT  X HMAC on re-serialized JSON
-           X mTLS implies authz  X == for secrets
-====================================================================================================
-```
+> [!cheatsheet] API Authentication — Master Cheat Sheet
+> ### 1. Mechanism Selection Matrix
+> - **Browser:** `HttpOnly`, `Secure`, `SameSite` session cookie or OAuth + PKCE.
+> - **Mobile:** OAuth + PKCE user tokens (never static API keys).
+> - **Partner / Webhook:** HMAC (`ts + "." + raw_body`) or OAuth client credentials.
+> - **Service Mesh:** mTLS (`spiffe://...`) + explicit authorization policies.
+>
+> ### 2. Security & Scale Rules
+> - **JWT vs Opaque:** Short-lived JWT (~5–15 min) + cached JWKS for local verify; opaque for instant revocation.
+> - **Webhook Replay Window:** Reject `|now - ts| > 300 s`; compare with constant-time equals; dedupe event IDs.
+> - **API Keys:** Hash at rest, show once, support dual-key rotation, headers only (never URLs).
+>
+> ### 3. Security Review Checklist
+> - [ ] Hash API keys at rest and never embed them in mobile/JS bundles or URLs
+> - [ ] Verify webhook HMACs on raw bytes with a 300 s timestamp window and constant-time compare
+> - [ ] Pair mTLS service identity with explicit authorization and user context propagation
 
 ---
 
 ## Free PDF notes
 
-[SD-C-015.pdf](https://backendroadmap.com/notes/system-design/SD-C-015.pdf)
+[SD-C-015.pdf](/notes/system-design/SD-C-015.pdf)
 
 ---
 

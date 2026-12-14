@@ -1,0 +1,213 @@
+{
+  "title": "Throttling vs rate limiting vs quotas",
+  "topic": "api-design",
+  "difficulty": "intermediate",
+  "module": "system-design/03-api-design/14-throttling-vs-rate-limiting-vs-quotas/README.md",
+  "description": "Distinguishing rate limiting, throttling, load shedding, and quotas, plus tier isolation, billing-grade accounting, and hard vs soft limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which mechanism slows down or queues excess requests so they still complete later, rather than rejecting them immediately?",
+      "options": [
+        { "id": "a", "text": "Rate limiting" },
+        { "id": "b", "text": "Throttling" },
+        { "id": "c", "text": "Load shedding" },
+        { "id": "d", "text": "Hard quota enforcement" }
+      ],
+      "answer": ["b"],
+      "explanation": "Throttling delays or queues excess traffic to drain steadily, whereas rate limiting rejects excess immediately with 429."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What triggers load shedding, even when individual clients are within their rate limits?",
+      "options": [
+        { "id": "a", "text": "A tenant's billing anchor date" },
+        { "id": "b", "text": "Server unhealthiness or overload (e.g., CPU at 95%)" },
+        { "id": "c", "text": "A client sending an expired JWT" },
+        { "id": "d", "text": "A 404 Not Found response" }
+      ],
+      "answer": ["b"],
+      "explanation": "Load shedding protects the server itself during overload by dropping low-priority work (such as batch or free-tier requests) first."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A free-tier user is limited to 5 RPS, but no daily quota is configured. How many requests can they send in a single 24-hour day?",
+      "options": [
+        { "id": "a", "text": "1,000 requests" },
+        { "id": "b", "text": "18,000 requests" },
+        { "id": "c", "text": "432,000 requests" },
+        { "id": "d", "text": "1,000,000 requests" }
+      ],
+      "answer": ["c"],
+      "explanation": "5 requests/s × 86,400 seconds/day = 432,000 requests/day while staying within the 5 RPS rate limit."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a free tier has a 5 RPS rate limit and a 1,000 req/day hard quota, how quickly can a client burn through their entire daily quota?",
+      "options": [
+        { "id": "a", "text": "20 seconds" },
+        { "id": "b", "text": "200 seconds (~3 min 20 s)" },
+        { "id": "c", "text": "2,000 seconds (~33 min)" },
+        { "id": "d", "text": "24 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "1,000 requests / 5 RPS = 200 seconds (3 minutes and 20 seconds)."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Throttling can replace monthly quotas because delaying requests limits total monthly cost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Throttling only shapes latency and burstiness; an abusive client can still consume huge total volume slowly over days or weeks without a quota."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In what order should an API gateway evaluate protections on the request hot path?",
+      "options": [
+        { "id": "a", "text": "Forward -> quota -> rate limit" },
+        { "id": "b", "text": "Rate limit -> quota -> forward" },
+        { "id": "c", "text": "Billing invoice -> load shed -> rate limit" },
+        { "id": "d", "text": "Quota -> forward -> rate limit" }
+      ],
+      "answer": ["b"],
+      "explanation": "Check short-term rate limits first, then plan quota, and only forward to upstream services if both pass."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should Redis NOT be used as the sole source of truth for billing-grade quotas?",
+      "options": [
+        { "id": "a", "text": "Redis cannot increment integer counters" },
+        { "id": "b", "text": "A Redis node failover can reset counters to zero, giving free unthrottled usage and losing billable overage" },
+        { "id": "c", "text": "Redis only supports 100 keys per database" },
+        { "id": "d", "text": "Redis cannot be accessed from an API gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use Redis for fast hot-path checks, but stream usage events to a durable store as the billing source of truth and reconcile Redis periodically."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the observability gap when monitoring only Redis quota gauges and HTTP 429s?",
+      "options": [
+        { "id": "a", "text": "They hide reconcile lag and drift between Redis and the durable billing store" },
+        { "id": "b", "text": "Redis gauges cannot display percentages" },
+        { "id": "c", "text": "HTTP 429s are never logged by gateways" },
+        { "id": "d", "text": "Durable stores do not support alerting" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Redis resets on failover, customers look 'under quota' in Redis while the durable store bills them later; you must alert on reconcile lag and Redis-vs-store delta."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do hard quotas differ from soft quotas in typical SaaS API tiers?",
+      "options": [
+        { "id": "a", "text": "Hard quotas stop requests (429/402) for free tiers; soft quotas keep serving and bill overage for paid tiers" },
+        { "id": "b", "text": "Hard quotas apply per second; soft quotas apply per millisecond" },
+        { "id": "c", "text": "Hard quotas use Redis; soft quotas never count usage" },
+        { "id": "d", "text": "Hard quotas only apply to GET requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Free tiers typically enforce hard stops with an upgrade prompt, while paid tiers use soft limits so production workloads don't break mid-month."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do mature API platforms reset monthly quotas on each tenant's billing anchor instead of the 1st of the calendar month?",
+      "options": [
+        { "id": "a", "text": "Calendar months cannot be represented in Unix timestamps" },
+        { "id": "b", "text": "It aligns with each customer's actual subscription cycle and avoids a global thundering herd of resets on the 1st" },
+        { "id": "c", "text": "Redis expires all keys on the 1st automatically" },
+        { "id": "d", "text": "HTTP 402 is only valid on billing anchor days" }
+      ],
+      "answer": ["b"],
+      "explanation": "A tenant who subscribed on the 14th expects their cycle from the 14th, and staggering resets avoids a massive synchronized spike on the 1st."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When a free-tier user exhausts their monthly quota, why might an API return 402 Payment Required (or a quota-specific error code) rather than a bare 429?",
+      "options": [
+        { "id": "a", "text": "Because 429 means 'retry in a few seconds,' whereas an exhausted monthly quota requires upgrading or waiting until the next billing cycle" },
+        { "id": "b", "text": "Because 429 is deprecated in HTTP/1.1" },
+        { "id": "c", "text": "Because 402 bypasses TLS" },
+        { "id": "d", "text": "Because 402 automatically charges the user's credit card" }
+      ],
+      "answer": ["a"],
+      "explanation": "429 tells clients to back off briefly and retry; when a monthly plan budget is spent, 402 (or a distinct quota_exceeded code) tells them to upgrade."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens when free and paid tiers share a single worker queue during a free-tier traffic spike?",
+      "options": [
+        { "id": "a", "text": "Paid-tier p99 latency degrades sharply as shared utilization approaches 1" },
+        { "id": "b", "text": "Free-tier requests are automatically dropped" },
+        { "id": "c", "text": "Paid-tier throughput doubles" },
+        { "id": "d", "text": "Redis automatically isolates the queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "With a shared queue, a free-tier burst fills the queue and drives up queuing delay for paid customers; separate queues and worker pools prevent this."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In what priority order should an overloaded service shed traffic?",
+      "options": [
+        { "id": "a", "text": "Paid -> free -> background" },
+        { "id": "b", "text": "Background -> free -> paid last" },
+        { "id": "c", "text": "Randomly across all tiers" },
+        { "id": "d", "text": "Only health-check endpoints" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shedding background jobs first, then free-tier traffic, protects paid customer SLOs during severe overload."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Standard quota warning thresholds are typically emitted at 80% and 100% of the plan budget via response headers and email.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Alerting customers at 80% and 100% prevents surprise cutoffs or unexpected overage bills."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A paid tier allows 100 RPS with a 1,000,000 req/month soft quota. How long would it take to reach 1,000,000 requests at a constant 100 RPS?",
+      "options": [
+        { "id": "a", "text": "100 seconds" },
+        { "id": "b", "text": "1,000 seconds" },
+        { "id": "c", "text": "10,000 seconds (~2.8 hours)" },
+        { "id": "d", "text": "100,000 seconds (~28 hours)" }
+      ],
+      "answer": ["c"],
+      "explanation": "1,000,000 / 100 = 10,000 seconds, which is approximately 2.78 hours."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which statement best contrasts rate limits and quotas?",
+      "options": [
+        { "id": "a", "text": "Rate limits operate over seconds–minutes with approximate fast counting; quotas operate over days–months with durable exact counting" },
+        { "id": "b", "text": "Rate limits are only for paid users; quotas are only for free users" },
+        { "id": "c", "text": "Rate limits require SQL; quotas require only in-memory dicts" },
+        { "id": "d", "text": "Rate limits and quotas are identical terms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate limits protect against short-term bursts using fast approximate counters; quotas enforce long-term business plans using durable billing-grade counts."
+    }
+  ]
+}
