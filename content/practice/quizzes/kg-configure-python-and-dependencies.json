@@ -1,0 +1,211 @@
+{
+  "title": "Configuring Python, virtual environments, and dependencies",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/00-environment-setup/05-configure-python-and-dependencies/README.md",
+  "description": "Reproducible .venv, requirements.txt version bounds, core KG Python packages (neo4j, rdflib, pyshacl, httpx, networkx), and health checks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Python library validates RDF graphs against closed-world SHACL shape contracts?",
+      "options": [
+        { "id": "a", "text": "pyshacl" },
+        { "id": "b", "text": "py2neo" },
+        { "id": "c", "text": "python-dotenv" },
+        { "id": "d", "text": "pytest" }
+      ],
+      "answer": ["a"],
+      "explanation": "pyshacl (>=0.40.2,<1.0) validates RDF graphs against SHACL shapes in Python."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do we pin version bounds like neo4j>=6.0,<7.0 in requirements.txt?",
+      "options": [
+        { "id": "a", "text": "To block breaking major-version changes while allowing safe minor and patch updates" },
+        { "id": "b", "text": "To disable pip caching" },
+        { "id": "c", "text": "To encrypt Python source files" },
+        { "id": "d", "text": "Because Cypher requires version numbers in comments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded SemVer ranges protect against breaking major-version releases while accepting bug fixes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which file must NEVER be committed to Git?",
+      "options": [
+        { "id": "a", "text": "requirements.txt" },
+        { "id": "b", "text": ".env (containing database credentials)" },
+        { "id": "c", "text": "src/health_check.py" },
+        { "id": "d", "text": "ontologies/00-smoke-test.ttl" }
+      ],
+      "answer": ["b"],
+      "explanation": ".env holds secrets like NEO4J_PASSWORD and must always be listed in .gitignore."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is networkx included in the course requirements.txt?",
+      "options": [
+        { "id": "a", "text": "As a pure-Python graph analytics fallback for Neo4j Aura Free learners without GDS" },
+        { "id": "b", "text": "To replace PostgreSQL" },
+        { "id": "c", "text": "To parse Turtle ontologies" },
+        { "id": "d", "text": "To start Protégé" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aura Free lacks Neo4j GDS, so networkx provides pure-Python equivalents for centrality and community algorithms."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which library is used for both OpenAlex REST API fetching and Fuseki SPARQL HTTP calls?",
+      "options": [
+        { "id": "a", "text": "httpx" },
+        { "id": "b", "text": "pyshacl" },
+        { "id": "c", "text": "rdflib" },
+        { "id": "d", "text": "networkx" }
+      ],
+      "answer": ["a"],
+      "explanation": "httpx (>=0.27,<1.0) is a modern sync/async HTTP client used for OpenAlex and Fuseki."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Installing both neo4j and the legacy neo4j-driver package in the same .venv is recommended for compatibility.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Both packages expose the neo4j module namespace and can conflict; uninstall neo4j-driver and keep only neo4j."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does python-dotenv do in src/health_check.py?",
+      "options": [
+        { "id": "a", "text": "Loads environment variables from .env into os.environ" },
+        { "id": "b", "text": "Starts a local Neo4j container" },
+        { "id": "c", "text": "Validates SHACL shapes" },
+        { "id": "d", "text": "Formats Turtle files" }
+      ],
+      "answer": ["a"],
+      "explanation": "load_dotenv() reads key-value pairs from .env so scripts can access NEO4J_URI and NEO4J_PASSWORD via os.environ."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which SPARQL query does check_fuseki() in src/health_check.py send to verify endpoint health?",
+      "options": [
+        { "id": "a", "text": "ASK { ?s ?p ?o }" },
+        { "id": "b", "text": "DROP ALL" },
+        { "id": "c", "text": "MATCH (n) RETURN n" },
+        { "id": "d", "text": "SELECT * FROM works" }
+      ],
+      "answer": ["a"],
+      "explanation": "ASK { ?s ?p ?o } is a lightweight boolean SPARQL query that quickly verifies the endpoint is responsive."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "The .venv/ directory should be committed to Git so teammates don't need to run pip install.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": ".venv/ is platform-specific and huge; commit requirements.txt instead and add .venv/ to .gitignore."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command installs all pinned dependencies from requirements.txt into the active virtual environment?",
+      "options": [
+        { "id": "a", "text": "pip install -r requirements.txt" },
+        { "id": "b", "text": "python -m venv requirements.txt" },
+        { "id": "c", "text": "pip freeze > requirements.txt" },
+        { "id": "d", "text": "git add requirements.txt" }
+      ],
+      "answer": ["a"],
+      "explanation": "pip install -r requirements.txt reads the manifest and installs every listed dependency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which rdflib version range is pinned in this course's requirements.txt?",
+      "options": [
+        { "id": "a", "text": "rdflib>=7.6.0,<8.0" },
+        { "id": "b", "text": "rdflib==4.2.2" },
+        { "id": "c", "text": "rdflib>=1.0,<2.0" },
+        { "id": "d", "text": "rdflib==0.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "The course pins rdflib>=7.6.0,<8.0."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if NEO4J_URI is not set in .env when running check_neo4j() in src/health_check.py?",
+      "options": [
+        { "id": "a", "text": "It prints 'SKIP Neo4j: NEO4J_URI not set in .env' and returns cleanly" },
+        { "id": "b", "text": "It deletes .env" },
+        { "id": "c", "text": "It starts Fuseki automatically" },
+        { "id": "d", "text": "It installs py2neo" }
+      ],
+      "answer": ["a"],
+      "explanation": "check_neo4j() checks os.getenv('NEO4J_URI') and skips gracefully if not configured."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Adding a --strict CLI flag to health_check.py that calls sys.exit(1) on unreachable endpoints makes it suitable for CI gates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "CI pipelines rely on non-zero exit codes to fail builds when required services are down."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Python standard-library module does check_imports() use to dynamically import and inspect package versions?",
+      "options": [
+        { "id": "a", "text": "importlib" },
+        { "id": "b", "text": "subprocess" },
+        { "id": "c", "text": "sqlite3" },
+        { "id": "d", "text": "urllib" }
+      ],
+      "answer": ["a"],
+      "explanation": "importlib.import_module(pkg) dynamically imports each package name to verify it is installed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command prints detailed metadata (including installed version and dependencies) for pyshacl?",
+      "options": [
+        { "id": "a", "text": "pip show pyshacl" },
+        { "id": "b", "text": "python --version" },
+        { "id": "c", "text": "git status" },
+        { "id": "d", "text": "docker ps" }
+      ],
+      "answer": ["a"],
+      "explanation": "pip show <package> displays the installed version, location, and dependencies."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which files/directories should be included in .gitignore for the kg-course workspace?",
+      "options": [
+        { "id": "a", "text": ".venv/, .env, __pycache__/, *.pyc, and data/*.jsonl" },
+        { "id": "b", "text": "src/ and ontologies/" },
+        { "id": "c", "text": "requirements.txt and README.md" },
+        { "id": "d", "text": "Only .ttl files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ignore virtual environments, secret .env files, Python bytecode caches, and large fetched data slices."
+    }
+  ]
+}

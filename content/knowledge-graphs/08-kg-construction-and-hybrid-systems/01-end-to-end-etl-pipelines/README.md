@@ -1,6 +1,29 @@
 # 8.1 · End-to-End KG ETL Pipelines (Structured APIs & Unstructured Text)
 
-> **Time:** ~55 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Modules 3, 5, 6, 7
+<!-- hero: hld -->
+**Track 08: KG Construction & Hybrid Systems · Lesson 1 of 6** · Prerequisites: Modules 3, 5, 6, 7 · Estimated Reading Time: 55 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Deterministic IRIs make retries safe.** Never mint `uuid4()` or anonymous blank nodes (`BNode()`) for entities or N-ary nodes like `:Authorship`; derive IRIs from stable source keys so re-running ETL 10 times yields the exact same graph.
+> 2. **Quarantine poison pills per record or small batch.** Validating 100k triples in one `pyshacl` call lets a single malformed record halt the entire nightly load; validate per record or chunk and route failures to `dead_letter.ttl`.
+> 3. **Always pass `ont_graph` and `inference="rdfs"` to `pyshacl`.** Without the ontology graph, subclass instances like `:JournalArticle` silently bypass shapes targeting `:Work`.
+> 4. **Normalize dirty source fields before emitting RDF.** Strip `https://doi.org/` prefixes, whitespace, and malformed values before serialization so regex and datatype shapes don't reject valid entities.
+> 5. **Gate dual-store loading behind one validation step.** Emit both Fuseki RDF triples and Neo4j `UNWIND` / `MERGE` rows from the *same* validated records so your RDF and property-graph stores never drift.
+
+---
+
+## Roadmap
+
+Every production Knowledge Graph starts with dirty, heterogeneous data from APIs, dumps, and text pipelines that must land cleanly in both RDF and property-graph stores.
+
+After this lecture you will be able to:
+- Design an idempotent **Extract → Normalize → Transform → Validate → Load / Quarantine** pipeline.
+- Mint deterministic IRIs for entities and N-ary reification nodes (`:Authorship`) to eliminate retry duplication.
+- Isolate malformed records using per-record `pyshacl` validation with `ont_graph` RDFS inference and `dead_letter.ttl` quarantine.
+- Drive synchronized dual-store loading into Apache Jena Fuseki (Named Graphs) and Neo4j (`UNWIND` + `MERGE` with `UNIQUE` constraints).
+
+> [!key]
+> A production KG ETL pipeline is idempotent by construction: normalize inputs, mint deterministic IRIs, validate per record against SHACL + `ont_graph`, quarantine failures to `dead_letter.ttl`, and load clean batches into Fuseki and Neo4j from the same gate.
 
 ---
 
@@ -30,6 +53,12 @@ flowchart TD
 
 > [!TIP]
 > **Idempotency Is Non-Negotiable:** Derive every IRI deterministically from a stable source key (`oa:W2741809807`, `oa:authorship_W2741809807_A5001`) for RDF, and back every Neo4j `MERGE` key with a `UNIQUE` constraint. Re-running the pipeline 10 times must produce the **exact same graph** as running it once.
+
+> [!model]
+> Think of a production KG ETL pipeline as a **customs inspection and dual-warehouse shipping line**: every parcel gets a deterministic tracking number (no random `uuid4()` stickers), passes through an automated SHACL customs scanner (`ont_graph` + shapes), sends damaged parcels to a quarantine bay (`dead_letter.ttl`) without stopping the conveyor belt, and dispatches only cleared parcels to both warehouses (Fuseki and Neo4j).
+
+> [!pitfall]
+> **Validating 100,000 triples in a single `pyshacl.validate()` call.** One poison-pill record with `publication_year: null` will fail the entire batch and block fresh data from reaching production, while `owlrl` inference over a massive graph can exhaust worker RAM. Validate per record or in small 500-record chunks.
 
 ---
 
@@ -229,6 +258,86 @@ Validating once and emitting both `valid_graph` and `neo4j_rows` from the same g
 Normalize source fields, mint deterministic IRIs from stable IDs (no `uuid4()` or blank nodes), validate each record/batch against SHACL + `ont_graph` using `pyshacl`, quarantine failing records to a dead-letter store for alerting, and load clean batches atomically into Fuseki Named Graphs and Neo4j via `UNWIND` + `MERGE` backed by unique constraints.
 
 </details>
+
+---
+
+## Quiz
+
+1. Why does a production KG ETL pipeline avoid `uuid4()` and `BNode()` when minting IRIs for works and `:Authorship` nodes?
+   - A) `uuid4()` and blank nodes break idempotency on retries and incremental updates
+   - B) `rdflib` does not support `uuid4()` strings
+   - C) Neo4j rejects deterministic IDs
+2. What happens if you call `pyshacl.validate()` on `:JournalArticle` records without passing `ont_graph` and `inference="rdfs"`?
+   - A) `:JournalArticle` instances silently bypass `:WorkShape` constraints
+   - B) `pyshacl` automatically downloads the ontology from the web
+   - C) All triples are routed to `dead_letter.ttl`
+3. Why should `neo4j_rows` be generated *after* `pyshacl` validation passes in the same pipeline gate?
+   - A) To guarantee Fuseki and Neo4j stay consistent and neither store receives quarantined poison-pill records
+   - B) Because Neo4j cannot run `MERGE` without Turtle files
+   - C) To double the number of `Authorship` nodes
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **A** — Deterministic IRIs ensure retries and incremental updates target the exact same node.
+2. **A** — Without `ont_graph` and RDFS inference, subclass relationships (`:JournalArticle rdfs:subClassOf :Work`) are invisible to SHACL.
+3. **A** — A single validation gate keeps both stores synchronized and free of poison-pill records.
+
+</details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-etl-pipelines/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> How do you make a Knowledge Graph ETL pipeline 100% idempotent across Airflow retries and incremental nightly runs?
+
+<details><summary>What a strong answer covers</summary>
+
+- Deterministic IRI minting from stable source keys (e.g., `oa:W1001`, `oa:authorship_W1001_A5001`) instead of `uuid4()` or anonymous blank nodes (`BNode()`).
+- Named Graph replacement or `DELETE/INSERT` patterns in Fuseki rather than blind `INSERT DATA`.
+- `UNWIND` + `MERGE` in Neo4j backed by `UNIQUE` constraints on every merge key so concurrent or retried batches never create duplicate nodes.
+
+</details>
+
+> [!interview]
+> A single malformed record in a 50,000-paper nightly batch crashes your `pyshacl` validation job. How do you redesign the validation stage?
+
+<details><summary>What a strong answer covers</summary>
+
+- Switch from whole-graph validation to per-record or small-chunk (e.g., 500-record) validation so one poison pill does not block 49,999 valid records.
+- Route failing record graphs into a dead-letter quarantine (`dead_letter.ttl` or a quarantine Named Graph) with structured SHACL validation reports for alerting.
+- Keep `ont_graph` + `inference="rdfs"` enabled on each slice so subclass shapes (`:JournalArticle` → `:Work`) still fire accurately without exhausting RAM.
+
+</details>
+
+> [!interview]
+> Your team maintains both an Apache Jena Fuseki RDF store and a Neo4j property graph. How do you prevent data drift between them?
+
+<details><summary>What a strong answer covers</summary>
+
+- Normalize and transform records once, then pass them through a single `pyshacl` validation gate.
+- Emit both `valid_graph` (RDF) and `neo4j_rows` (for `UNWIND` + `MERGE`) only when `conforms == True`.
+- Track batch provenance (`prov:wasGeneratedBy`, batch timestamp, record counts) so reconciliation checks can compare entity counts across both stores.
+
+</details>
+
+---
+
+> [!cheatsheet] End-to-End KG ETL Pipelines — Master Cheat Sheet
+> ### 1. Pipeline Stages
+> - **Extract & Normalize:** Clean DOIs, strip whitespace, handle `None` before RDF emission.
+> - **Transform:** Mint deterministic IRIs (`oa:W1001`, `oa:authorship_W1001_A5001`)—never `uuid4()` or `BNode()`.
+> - **Validate:** Run `pyshacl.validate(rec_g, shacl_graph=shapes_graph, ont_graph=ont_graph, inference="rdfs")` per record/chunk.
+> - **Load / Quarantine:** Route `conforms == True` to Fuseki + Neo4j `UNWIND`/`MERGE`; route `conforms == False` to `dead_letter.ttl`.
+>
+> ### 2. Production Readiness Checklist
+> - [ ] Every entity and N-ary reification node uses a deterministic IRI from a stable source key
+> - [ ] Every Neo4j `MERGE` key is backed by a `UNIQUE` constraint
+> - [ ] `pyshacl` runs per record/chunk with `ont_graph` and routes failures to `dead_letter.ttl`
+> - [ ] Both Fuseki and Neo4j loads are fed from the same validated gate
 
 ---
 

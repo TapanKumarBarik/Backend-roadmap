@@ -1,0 +1,211 @@
+{
+  "title": "Module 6 Review: Ontology Engineering",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/06-ontology-engineering/08-module-6-review-and-quiz/README.md",
+  "description": "Comprehensive review of RDFS, OWL 2 core axioms, defined classes, OWL 2 profiles (EL/QL/RL), Protégé & Competency Questions, ODPs, and SKOS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "You declare `:hasAuthor rdfs:domain :Work` and `:hasAuthor rdfs:domain :Dataset`, then insert `oa:x :hasAuthor oa:alice .`. What happens in RDFS/OWL?",
+      "options": [
+        { "id": "a", "text": "The database throws a validation error" },
+        { "id": "b", "text": "A reasoner infers `oa:x a :Work` AND `oa:x a :Dataset` (intersection)" },
+        { "id": "c", "text": "A reasoner infers `oa:x a :Work` OR `oa:x a :Dataset` (union)" },
+        { "id": "d", "text": "Nothing is inferred without SHACL" }
+      ],
+      "answer": ["b"],
+      "explanation": "RDFS/OWL treats `rdfs:domain` as an inference rule, and multiple `rdfs:domain` assertions combine via intersection (`AND`)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which property characteristic lets a reasoner infer `oa:bob :coauthoredWith oa:alice` from `oa:alice :coauthoredWith oa:bob`?",
+      "options": [
+        { "id": "a", "text": "owl:TransitiveProperty" },
+        { "id": "b", "text": "owl:FunctionalProperty" },
+        { "id": "c", "text": "owl:SymmetricProperty" },
+        { "id": "d", "text": "owl:InverseFunctionalProperty" }
+      ],
+      "answer": ["c"],
+      "explanation": "`owl:SymmetricProperty` holds in both directions between the same two resources."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `:FundedWork` modeled with `owl:equivalentClass` (`Work and (fundedBy some Grant)`) instead of only `rdfs:subClassOf`?",
+      "options": [
+        { "id": "a", "text": "`owl:equivalentClass` provides necessary & sufficient conditions so the reasoner automatically classifies qualifying `:Work` instances" },
+        { "id": "b", "text": "`owl:equivalentClass` is required by Turtle syntax" },
+        { "id": "c", "text": "`rdfs:subClassOf` is deprecated in OWL 2" },
+        { "id": "d", "text": "`owl:equivalentClass` prevents a `:Work` from having two grants" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rdfs:subClassOf` is only necessary; `owl:equivalentClass` is both necessary and sufficient, enabling automatic classification."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You need to model: 'Alice authored Paper X as 2nd author while affiliated with Stanford.' Which approach is cleanest?",
+      "options": [
+        { "id": "a", "text": "Add `:secondAuthorAtStanford` as a boolean on `oa:alice`" },
+        { "id": "b", "text": "Attach `:withAffiliation oa:stanford` directly to `oa:alice`" },
+        { "id": "c", "text": "Introduce an N-ary `:Authorship` node linking `:contributor`, `:forWork`, `:withAffiliation`, and `:authorPosition`" },
+        { "id": "d", "text": "Create a new `owl:Class` for every paper-author pair" }
+      ],
+      "answer": ["c"],
+      "explanation": "The N-ary Relation / Agent-Role ODP (`:Authorship`) binds researcher, work, affiliation, and position cleanly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which statement about SKOS is TRUE?",
+      "options": [
+        { "id": "a", "text": "Every `skos:Concept` must also be declared as an `owl:Class`" },
+        { "id": "b", "text": "A `skos:Concept` may have multiple `skos:prefLabel` values in English (`@en`)" },
+        { "id": "c", "text": "`skos:broader` is equivalent to `rdfs:subClassOf` for OWL class inference" },
+        { "id": "d", "text": "A `skos:Concept` should have at most one `skos:prefLabel` per language tag, with synonyms in `skos:altLabel`" }
+      ],
+      "answer": ["d"],
+      "explanation": "`skos:prefLabel` must be unique per language tag; synonyms belong in `skos:altLabel`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which OWL 2 Profile is optimized for rewriting SPARQL queries into SQL `JOIN`s over relational databases (OBDA / Ontop)?",
+      "options": [
+        { "id": "a", "text": "OWL 2 EL" },
+        { "id": "b", "text": "OWL 2 QL" },
+        { "id": "c", "text": "OWL 2 RL" },
+        { "id": "d", "text": "OWL 2 Full" }
+      ],
+      "answer": ["b"],
+      "explanation": "OWL 2 QL (Query Language) restricts axioms so SPARQL queries can be rewritten into flat SQL queries."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which OWL 2 Profile is used to classify massive biomedical taxonomies like SNOMED CT (350,000+ classes) in seconds?",
+      "options": [
+        { "id": "a", "text": "OWL 2 EL" },
+        { "id": "b", "text": "OWL 2 QL" },
+        { "id": "c", "text": "OWL 2 RL" },
+        { "id": "d", "text": "OWL 2 DL" }
+      ],
+      "answer": ["a"],
+      "explanation": "OWL 2 EL (Existential Logic) is optimized for huge TBox taxonomies with `someValuesFrom` and intersections."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Ontology Modeling Decision Flow, what should you choose when a concept is a subject tag or controlled vocabulary term?",
+      "options": [
+        { "id": "a", "text": "`skos:Concept` in a `skos:ConceptScheme`" },
+        { "id": "b", "text": "An N-ary `:Authorship` class" },
+        { "id": "c", "text": "An `owl:AllDisjointClasses` axiom" },
+        { "id": "d", "text": "An `owl:TransitiveProperty`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subject tags and controlled vocabularies belong in SKOS (`skos:Concept` inside `skos:ConceptScheme`)."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In `verify_module_6()`, checking `len(langs) == len(set(langs))` on `skos:prefLabel` objects detects duplicate `skos:prefLabel` language tags on a `skos:Concept`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If any language tag appears more than once on `skos:prefLabel` for a concept, `len(langs)` exceeds `len(set(langs))`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the role of Competency Questions (CQs) in Ontology 101?",
+      "options": [
+        { "id": "a", "text": "They define the natural-language queries the Knowledge Graph must answer, acting as schema unit tests" },
+        { "id": "b", "text": "They replace SPARQL completely" },
+        { "id": "c", "text": "They automatically generate `skos:altLabel` translations" },
+        { "id": "d", "text": "They enforce closed-world cardinality in OWL" }
+      ],
+      "answer": ["a"],
+      "explanation": "CQs keep ontology scope disciplined so every class and property serves a concrete query."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should `owl:AllDisjointClasses` be declared across top-level classes like `:Work`, `:Author`, and `:Grant`?",
+      "options": [
+        { "id": "a", "text": "So an instance typed as both `:Work` and `:Grant` is flagged as a logical contradiction rather than silently accepted" },
+        { "id": "b", "text": "To make all classes subclasses of `:Work`" },
+        { "id": "c", "text": "To allow `skos:broader` transitivity" },
+        { "id": "d", "text": "To disable `rdfs:domain`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without disjointness axioms, OWL allows an individual to belong to any combination of classes simultaneously."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "For 90% of industry Knowledge Graphs, aligning selectively to `Schema.org`, `PROV-O`, `DCTERMS`, and `SKOS` is preferred over importing BFO or DOLCE.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Lightweight industry vocabularies avoid the complexity and philosophical overhead of formal upper ontologies."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if you save a new ontology in Protégé without changing the default serialization format?",
+      "options": [
+        { "id": "a", "text": "It saves in RDF/XML instead of Turtle (`.ttl`)" },
+        { "id": "b", "text": "It saves in Parquet" },
+        { "id": "c", "text": "It saves in ShExC" },
+        { "id": "d", "text": "It refuses to save" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protégé defaults to RDF/XML; explicitly choose Turtle Syntax (`.ttl`) for clean Git diffs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which OWL 2 Profile restricts axioms to `IF -> THEN` Horn rules for fast forward-chaining materialization in triple stores and Python?",
+      "options": [
+        { "id": "a", "text": "OWL 2 EL" },
+        { "id": "b", "text": "OWL 2 QL" },
+        { "id": "c", "text": "OWL 2 RL" },
+        { "id": "d", "text": "OWL 2 DL" }
+      ],
+      "answer": ["c"],
+      "explanation": "OWL 2 RL (Rule Language) supports scalable rule-based materialization (`subClassOf`, `inverseOf`, `SymmetricProperty`, `TransitiveProperty`)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two schema artifacts are required by the Module 6 Guided Project milestone?",
+      "options": [
+        { "id": "a", "text": "`ontologies/openalex-ontology.ttl` and `ontologies/openalex-topics-skos.ttl`" },
+        { "id": "b", "text": "`schema.sql` and `docker-compose.yml`" },
+        { "id": "c", "text": "`shapes/openalex.shex` and `bfo.owl`" },
+        { "id": "d", "text": "`data/raw.csv` and `index.html`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Module 6 produces the core OWL 2 ontology (`openalex-ontology.ttl`) and the SKOS topic taxonomy (`openalex-topics-skos.ttl`)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If you declare two `owl:Class`es `:Work` and `:Dataset` in `rdfs:domain` on `:hasAuthor`, any entity with `:hasAuthor` is inferred to belong to `Work ∩ Dataset`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Multiple `rdfs:domain` triples are always interpreted as logical intersection (`AND`)."
+    }
+  ]
+}

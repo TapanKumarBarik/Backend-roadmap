@@ -1,0 +1,209 @@
+{
+  "title": "GraphRAG & Agentic LLM-to-KG Guardrails",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/08-kg-construction-and-hybrid-systems/04-graphrag-and-llm-kg-integration/README.md",
+  "description": "GraphRAG vs Vector-Only RAG, 'Pydantic at the door, Ontology at the ledger', pyshacl self-correction loops, and securing Text-to-Cypher/SPARQL.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does Vector-Only RAG fail on 'How many 2024 papers cite oa:W1001?'",
+      "options": [
+        { "id": "a", "text": "Top-k vector retrieval cannot perform exact global COUNT aggregations or set intersections" },
+        { "id": "b", "text": "Vector databases cannot store integers" },
+        { "id": "c", "text": "LLMs cannot read paper titles" },
+        { "id": "d", "text": "Embeddings only work on SPARQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Top-k chunk retrieval sees only a small sample of chunks, whereas GraphRAG executes an exact COUNT via Cypher or SPARQL."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does 'Pydantic at the door, Ontology at the ledger' mean?",
+      "options": [
+        { "id": "a", "text": "Pydantic checks single-payload JSON syntax, while OWL 2 + SHACL enforce graph-wide semantics and predicate allowlists" },
+        { "id": "b", "text": "Pydantic replaces SHACL for all graph queries" },
+        { "id": "c", "text": "Ontologies only validate HTTP headers" },
+        { "id": "d", "text": "LLMs should write directly to Fuseki without validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pydantic validates local JSON types, while pyshacl + ont_graph validates class targets, disjointness, and closed predicate allowlists."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the WorkShape example, which SHACL constraint catches a hallucinated predicate like :wrote_paper?",
+      "options": [
+        { "id": "a", "text": "sh:nodeKind sh:IRI" },
+        { "id": "b", "text": "sh:closed true" },
+        { "id": "c", "text": "sh:minCount 1" },
+        { "id": "d", "text": "sh:datatype xsd:string" }
+      ],
+      "answer": ["b"],
+      "explanation": "sh:closed true rejects any predicate on a :Work not explicitly listed in the shape or sh:ignoredProperties."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which SHACL constraints catch an LLM passing the literal string 'NSF' to :fundedBy instead of a :Grant IRI?",
+      "options": [
+        { "id": "a", "text": "sh:nodeKind sh:IRI and sh:class :Grant" },
+        { "id": "b", "text": "sh:maxCount 1" },
+        { "id": "c", "text": "sh:minLength 3" },
+        { "id": "d", "text": "owl:deprecated true" }
+      ],
+      "answer": ["a"],
+      "explanation": "sh:nodeKind sh:IRI rejects string literals, and sh:class :Grant requires the target node to be typed as :Grant."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Putting an English instruction like 'Only use :authored and :fundedBy' in an LLM system prompt is sufficient to prevent predicate drift in long agent loops.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "English prompts are probabilistic; in multi-turn loops LLMs frequently paraphrase predicates unless gated by SHACL."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In an agentic extraction loop, what should happen when pyshacl returns conforms == False?",
+      "options": [
+        { "id": "a", "text": "Insert the triples anyway" },
+        { "id": "b", "text": "Feed the structured SH.ValidationResult messages back to the agent so it can self-correct" },
+        { "id": "c", "text": "Restart the Neo4j server" },
+        { "id": "d", "text": "Disable sh:closed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning exact SHACL violation paths and messages lets the LLM repair the specific error on retry."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is GraphRAG better than Vector-Only RAG for multi-hop questions across researchers, papers, and grants?",
+      "options": [
+        { "id": "a", "text": "GraphRAG traverses explicit Researcher -> Authorship -> Work -> Grant edges in one query" },
+        { "id": "b", "text": "Vector RAG cannot index PDFs" },
+        { "id": "c", "text": "GraphRAG ignores entity IRIs" },
+        { "id": "d", "text": "Vector RAG requires Neo4j" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit graph edges connect facts across separate documents without relying on all hops appearing in one text chunk."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "LLM-generated Text-to-Cypher or Text-to-SPARQL queries should always execute on a read-only database role or endpoint.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Read-only roles block prompt-injected DELETE, DROP, MERGE, or SET statements."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Besides a read-only role, what two guardrails protect a Text-to-Cypher / Text-to-SPARQL endpoint?",
+      "options": [
+        { "id": "a", "text": "Validating predicates/labels against the ontology allowlist and enforcing timeouts + LIMIT bounds" },
+        { "id": "b", "text": "Disabling TLS and removing indexes" },
+        { "id": "c", "text": "Stuffing 500 triples into every prompt" },
+        { "id": "d", "text": "Using uuid4() for query IDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allowlist validation prevents hallucinated labels/predicates, and timeouts + LIMIT prevent unbounded Cartesian scans."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if you stuff 500 raw RDF triples into a GraphRAG prompt?",
+      "options": [
+        { "id": "a", "text": "Context window bloat and lost-in-the-middle hallucinations" },
+        { "id": "b", "text": "pyshacl runs faster" },
+        { "id": "c", "text": "Vector embeddings become deterministic" },
+        { "id": "d", "text": "Neo4j drops all constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retrieving compact, relevance-ranked 1-2 hop neighborhoods keeps LLM reasoning focused and accurate."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In check_agent_output(), passing ont_graph and inference='rdfs' ensures :JournalArticle is validated by :WorkShape.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RDFS inference connects :JournalArticle rdfs:subClassOf :Work so :WorkShape applies."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is sh:ignoredProperties ( rdf:type rdfs:label ) included when sh:closed true is set on :WorkShape?",
+      "options": [
+        { "id": "a", "text": "To allow rdf:type and rdfs:label triples without triggering closed-shape violations" },
+        { "id": "b", "text": "To delete rdf:type from the graph" },
+        { "id": "c", "text": "To disable SHACL validation" },
+        { "id": "d", "text": "To allow arbitrary predicates like :wrote_paper" }
+      ],
+      "answer": ["a"],
+      "explanation": "sh:closed true would otherwise reject rdf:type and rdfs:label unless they are listed in sh:ignoredProperties or sh:property."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does GraphRAG improve explainability compared to Vector-Only RAG?",
+      "options": [
+        { "id": "a", "text": "It cites exact entity IRIs, DOIs, and explicit graph paths instead of opaque chunk IDs" },
+        { "id": "b", "text": "It hides all source metadata" },
+        { "id": "c", "text": "It only returns boolean values" },
+        { "id": "d", "text": "It replaces DOIs with random UUIDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graph paths and canonical IRIs provide verifiable provenance for every claim."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Pydantic can verify whether an extracted :Grant IRI actually exists and is disjoint from :Work in your ontology.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Pydantic only validates local JSON schema of a single payload; OWL/SHACL validates graph-level semantics."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 'Neurosymbolic AI' in the context of Lesson 8.4?",
+      "options": [
+        { "id": "a", "text": "Combining probabilistic LLMs with deterministic symbolic guardrails (OWL 2, SHACL, SPARQL/Cypher)" },
+        { "id": "b", "text": "Training a neural network without any schema" },
+        { "id": "c", "text": "Replacing Python with Turtle" },
+        { "id": "d", "text": "Running Vector RAG without embeddings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Neurosymbolic architectures pair neural flexibility with symbolic determinism."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which two fields are extracted from results_g in check_agent_output() to build guardrail feedback for the LLM?",
+      "options": [
+        { "id": "a", "text": "SH.resultPath and SH.resultMessage" },
+        { "id": "b", "text": "PROV.wasGeneratedBy and XSD.dateTime" },
+        { "id": "c", "text": "OWL.sameAs and SKOS.prefLabel" },
+        { "id": "d", "text": "RDF.first and RDF.rest" }
+      ],
+      "answer": ["a"],
+      "explanation": "SH.resultPath identifies which property failed, and SH.resultMessage explains how to fix it."
+    }
+  ]
+}

@@ -1,14 +1,28 @@
 # 5.4 · Aggregation, `GROUP BY`, `HAVING`, and Subqueries in SPARQL
 
+<!-- hero: hld -->
+**Track 05: SPARQL · Lesson 4 of 7** · Prerequisites: [Lesson 5.2: `OPTIONAL`, `FILTER`, `UNION`, and `BIND`](../02-optional-filter-union-bind/README.md)
+
+> [!sixty]
+> 1. **SPARQL grouping is explicit, unlike Cypher.** Every non-aggregated variable in `SELECT` must appear in `GROUP BY` (or be wrapped in `SAMPLE(?v)`).
+> 2. **Filter groups with `HAVING`, never `WHERE`.** `WHERE` filters individual triples before grouping; `HAVING (COUNT(DISTINCT ?w) >= 2)` filters aggregated groups afterward.
+> 3. **Always use `DISTINCT` inside `COUNT` and `GROUP_CONCAT`.** Multi-valued joins fan out rows—`COUNT(DISTINCT ?w)` and `GROUP_CONCAT(DISTINCT STR(?yr); separator=", ")` prevent inflated counts and repeated values.
+> 4. **Push `LIMIT` into a bottom-up `SELECT` subquery.** Aggregate and slice the top 10 IRIs *first* inside `{ SELECT ... LIMIT 10 }`, then join heavy labels and names in the outer query.
+> 5. **Parenthesize aliased projections.** SPARQL requires `(COUNT(DISTINCT ?w) AS ?works)` in `SELECT`—omitting the outer parentheses is a syntax error.
+
 Unlike Cypher's implicit grouping, SPARQL uses explicit SQL-like **`GROUP BY`** and **`HAVING`** clauses—plus **`GROUP_CONCAT`** (SPARQL's equivalent of Cypher's `collect()`, joining strings with a delimiter) and **nested `SELECT` subqueries** for top-N filtering before joining extra labels.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Compute `COUNT`, `SUM`, `AVG`, and `GROUP_CONCAT` over RDF datasets.
 - Enforce SPARQL's strict `GROUP BY` projection rules and filter groups with `HAVING`.
 - Optimize analytical query shapes using bottom-up nested `SELECT` subqueries.
+
+> [!key]
+> Evaluate top-N aggregations in a tight inner `SELECT` subquery first—using `COUNT(DISTINCT ...)`, `GROUP BY`, `HAVING`, and `LIMIT`—and join display labels only in the outer query.
 
 ---
 
@@ -51,6 +65,12 @@ flowchart LR
 ```
 
 *Caption: SPARQL evaluates nested `SELECT` subqueries bottom-up first, shrinking intermediate rows before fetching extra labels.*
+
+> [!model]
+> **Two-Stage Leaderboard Model:** Think of a nested `SELECT` subquery as a **two-stage funnel**: Stage 1 (inner subquery) counts structural edges and picks only the Top-$N$ winner IRIs; Stage 2 (outer query) fetches human-readable labels, ROR IDs, and `GROUP_CONCAT` lists for just those $N$ winners.
+
+> [!pitfall]
+> **Missing `GROUP BY` Variables & Un-deduplicated `GROUP_CONCAT`:** Projecting `?authorName` without listing it in `GROUP BY` is a hard syntax/semantics error in SPARQL, and omitting `DISTINCT` in `GROUP_CONCAT(STR(?yr))` turns `"2024, 2025"` into `"2024, 2025, 2025"` whenever joins fan out.
 
 ---
 
@@ -197,30 +217,60 @@ ORDER BY DESC(?cites)
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does wrapping `GROUP BY` + `ORDER BY` + `LIMIT 10` inside a nested `SELECT` subquery make top-N SPARQL queries orders of magnitude faster?**  
+> SPARQL evaluates subqueries bottom-up. A flat query joins labels, names, and optional attributes for millions of entities before grouping and slicing `LIMIT 10`. A nested `SELECT` subquery aggregates only the structural IDs and reduces the intermediate set to 10 IRIs *before* the outer query joins display labels.
+
+> [!interview]
+> **What happens if you select `?authorName` alongside `COUNT(DISTINCT ?w)` while only grouping by `?a`, and how do you fix it?**  
+> SPARQL rejects the query because every non-aggregated variable in `SELECT` must be in `GROUP BY` (evaluation order is `WHERE -> GROUP BY -> HAVING -> SELECT`). Fix it by adding `?authorName` to `GROUP BY ?a ?authorName` or wrapping it in `SAMPLE(?authorName)`.
+
+> [!interview]
+> **How do `WHERE` and `HAVING` differ in SPARQL aggregation queries?**  
+> `WHERE` filters individual graph-pattern solutions *before* `GROUP BY` forms groups, and cannot contain aggregate functions. `HAVING` runs *after* `GROUP BY` to filter entire groups using aggregate expressions like `HAVING (COUNT(DISTINCT ?w) >= 2)`.
+
+---
+
 ## Quiz
 
-1. What happens in SPARQL if you write `SELECT ?a ?name (COUNT(?w) AS ?c)` with `GROUP BY ?a` (omitting `?name`)?
-   - A) Invalid query—every non-aggregated projected variable must be in `GROUP BY`
-   - B) It groups by `?name` automatically
-   - C) `?name` becomes `null`
-   - D) Returns 1 row
-2. Which SPARQL aggregate joins multiple string values into one delimited string?
-   - A) `GROUP_CONCAT`
-   - B) `collect()`
-   - C) `STRING_JOIN`
-   - D) `MERGE`
-3. In what order does SPARQL evaluate a nested `SELECT` subquery?
-   - A) Bottom-up (inner subquery first, then joined with outer patterns)
-   - B) Top-down
-   - C) Random
-   - D) Only after `LIMIT`
+Test your understanding with these 3 quick questions, or take the full [16-question Aggregation, GROUP BY, HAVING & Subqueries Quiz](/practice/quizzes/kg-sparql-aggregation-grouping-subqueries/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What happens in SPARQL if you write <code>SELECT ?a ?name (COUNT(?w) AS ?c)</code> with <code>GROUP BY ?a</code> (omitting <code>?name</code>)?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+**Invalid query** — every non-aggregated projected variable in `SELECT` must appear in `GROUP BY` (or be wrapped in an aggregate like `SAMPLE(?name)`).
 </details>
+
+<details>
+<summary><strong>2. Which SPARQL aggregate joins multiple string values into one delimited string?</strong></summary>
+
+**`GROUP_CONCAT`** — e.g., `(GROUP_CONCAT(DISTINCT STR(?yr); separator=", ") AS ?years)`.
+</details>
+
+<details>
+<summary><strong>3. In what order does SPARQL evaluate a nested <code>SELECT</code> subquery?</strong></summary>
+
+**Bottom-up** — the inner subquery is evaluated first, and its projected bindings are joined with the outer `WHERE` patterns.
+</details>
+
+---
+
+> [!cheatsheet] Aggregation, GROUP BY & Subqueries — Master Cheat Sheet
+> ### 1. Evaluation Pipeline
+> `WHERE` → `GROUP BY` → `HAVING` → `SELECT (expr AS ?alias)` → `ORDER BY` → `LIMIT`
+>
+> ### 2. Essential Aggregates
+> - **`COUNT(DISTINCT ?w)`** — Deduplicated count across fan-out joins
+> - **`GROUP_CONCAT(DISTINCT STR(?x); separator=", ")`** — Delimited string list
+> - **`SAMPLE(?label)`** — Pick one representative value per group
+>
+> ### 3. Verification Checklist
+> - [ ] Every non-aggregated `SELECT` variable is listed in `GROUP BY` (or wrapped in `SAMPLE`)
+> - [ ] Aggregate filters use `HAVING (...)`, not `WHERE`
+> - [ ] Top-N queries push `GROUP BY` + `ORDER BY` + `LIMIT` into an inner `SELECT` subquery
+> - [ ] `COUNT` and `GROUP_CONCAT` include `DISTINCT` when joins can fan out
 
 ---
 

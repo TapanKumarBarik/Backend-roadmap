@@ -1,0 +1,209 @@
+{
+  "title": "OWL 2 Profiles (EL, QL, RL): Expressivity vs Scalability",
+  "topic": "knowledge-graphs",
+  "difficulty": "advanced",
+  "module": "knowledge-graphs/06-ontology-engineering/04-owl2-profiles-el-ql-rl/README.md",
+  "description": "Why full OWL 2 DL hits N2EXPTIME-complete complexity, comparing OWL 2 EL (taxonomies), OWL 2 QL (SQL query rewriting / OBDA), and OWL 2 RL (rule materialization).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why did the W3C define the OWL 2 `EL`, `QL`, and `RL` profiles?",
+      "options": [
+        { "id": "a", "text": "To trade away exponential features like unrestricted disjunction/negation for fast, predictable polynomial-time reasoning at scale" },
+        { "id": "b", "text": "To replace Turtle serialization with JSON" },
+        { "id": "c", "text": "To disable global IRIs in RDF" },
+        { "id": "d", "text": "To add CSS styling to Protégé" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full OWL 2 DL has N2EXPTIME-complete worst-case complexity; EL, QL, and RL restrict syntax to achieve PTIME or AC0 scalability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which OWL 2 profile is designed for **rule-based engines** (`IF -> THEN` Horn rules) and triple-store or Python ABox materialization?",
+      "options": [
+        { "id": "a", "text": "OWL 2 RL" },
+        { "id": "b", "text": "OWL 2 EL" },
+        { "id": "c", "text": "OWL 2 QL" },
+        { "id": "d", "text": "JSON-LD" }
+      ],
+      "answer": ["a"],
+      "explanation": "OWL 2 RL (Rule Language) maps axioms to forward-chaining Horn rules (cax-sco, prp-inv, prp-symp, prp-trp) ideal for triple stores and ETL pipelines."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which OWL 2 profile is specifically designed for **rewriting SPARQL queries into SQL** over existing relational databases (OBDA)?",
+      "options": [
+        { "id": "a", "text": "OWL 2 QL" },
+        { "id": "b", "text": "OWL 2 EL" },
+        { "id": "c", "text": "OWL 2 RL" },
+        { "id": "d", "text": "OWL 2 Full" }
+      ],
+      "answer": ["a"],
+      "explanation": "OWL 2 QL (Query Language) enables Ontology-Based Data Access (OBDA) tools like Ontop to rewrite SPARQL into flat SQL JOINs without moving data."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which OWL 2 profile powers massive 350,000+ class clinical terminologies such as **SNOMED CT** using reasoners like ELK?",
+      "options": [
+        { "id": "a", "text": "OWL 2 EL" },
+        { "id": "b", "text": "OWL 2 QL" },
+        { "id": "c", "text": "OWL 2 RL" },
+        { "id": "d", "text": "RDFS-Lite" }
+      ],
+      "answer": ["a"],
+      "explanation": "OWL 2 EL keeps existential restrictions (someValuesFrom) and intersections while banning disjunction/allValuesFrom, classifying huge TBoxes in seconds."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Full OWL 2 DL has a worst-case reasoning complexity of N2EXPTIME-complete, largely because unrestricted disjunction (`owl:unionOf`) and negation (`owl:complementOf`) force tableaux reasoners to branch.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Disjunction and negation create exponential branching trees in tableaux reasoners, which is why the profiles restrict or ban them."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does **OWL 2 QL** disallow `owl:TransitiveProperty`?",
+      "options": [
+        { "id": "a", "text": "OWL 2 QL rewrites SPARQL into flat first-order SQL JOINs, and arbitrary-depth transitivity requires recursion" },
+        { "id": "b", "text": "Relational databases cannot store URIs" },
+        { "id": "c", "text": "TransitiveProperty is only valid for DatatypeProperties" },
+        { "id": "d", "text": "OWL 2 QL does not support classes" }
+      ],
+      "answer": ["a"],
+      "explanation": "QL guarantees AC0 data complexity by rewriting queries into non-recursive SQL JOINs; transitive closures require recursive CTEs or materialization."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If your ontology uses `:Contributor owl:equivalentClass [ owl:unionOf ( :Author :Editor ) ]`, how do you express upward classification in **OWL 2 RL** without `owl:unionOf`?",
+      "options": [
+        { "id": "a", "text": "Declare `:Author rdfs:subClassOf :Contributor` and `:Editor rdfs:subClassOf :Contributor`" },
+        { "id": "b", "text": "Replace owl:unionOf with owl:complementOf" },
+        { "id": "c", "text": "Declare :Contributor as owl:TransitiveProperty" },
+        { "id": "d", "text": "Use owl:AllDisjointClasses on :Author and :Contributor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Common superclass declarations (`subClassOf`) trigger the RL `cax-sco` rule to infer `:Contributor` without needing `owl:unionOf`."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In the OWL 2 RL profile, `owl:inverseOf`, `owl:SymmetricProperty`, `owl:TransitiveProperty`, and `rdfs:subClassOf` are all supported for forward-chaining materialization.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "All four correspond to standard OWL 2 RL Horn rules (`prp-inv1/2`, `prp-symp`, `prp-trp`, `cax-sco`)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which OWL 2 constructs should an `rdflib` pre-deployment audit flag as **disallowed** in OWL 2 RL?",
+      "options": [
+        { "id": "a", "text": "owl:unionOf, owl:complementOf, and owl:disjointUnionOf" },
+        { "id": "b", "text": "rdfs:subClassOf and owl:inverseOf" },
+        { "id": "c", "text": "owl:SymmetricProperty and owl:TransitiveProperty" },
+        { "id": "d", "text": "rdf:type and rdfs:label" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unrestricted disjunction (`unionOf`, `disjointUnionOf`) and negation (`complementOf`) violate OWL 2 RL's Horn-rule fragment."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a hybrid architecture with a rich TBox and millions of ABox instance triples, how do teams combine DL/EL and RL?",
+      "options": [
+        { "id": "a", "text": "Run HermiT or ELK on the small TBox in CI to check class consistency, and run OWL 2 RL materialization on the large ABox in ETL" },
+        { "id": "b", "text": "Run HermiT tableaux on all 100 million ABox triples on every HTTP request" },
+        { "id": "c", "text": "Disable all reasoning and delete the TBox" },
+        { "id": "d", "text": "Use OWL 2 QL inside Protégé without a database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating TBox classification (EL/DL in CI) from ABox materialization (RL in ETL) gives both logical rigor and linear-feel runtime scaling."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Materialization means pre-computing and storing inferred triples in the graph during ingestion rather than computing them at query time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Materialization shifts inference cost to ingestion/ETL so read queries hit indexed triples directly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does **OBDA** stand for in the context of OWL 2 QL?",
+      "options": [
+        { "id": "a", "text": "Ontology-Based Data Access" },
+        { "id": "b", "text": "Object-Backed Distributed Architecture" },
+        { "id": "c", "text": "Open Binary Data Archive" },
+        { "id": "d", "text": "Ordered B-Tree Dictionary Array" }
+      ],
+      "answer": ["a"],
+      "explanation": "OBDA exposes relational databases as virtual Knowledge Graphs by rewriting SPARQL queries into SQL via OWL 2 QL mappings."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which OWL 2 profile bans `owl:allValuesFrom` and `owl:unionOf`, while keeping `owl:someValuesFrom` and `owl:intersectionOf`?",
+      "options": [
+        { "id": "a", "text": "OWL 2 EL" },
+        { "id": "b", "text": "OWL 2 QL" },
+        { "id": "c", "text": "OWL 2 RL" },
+        { "id": "d", "text": "OWL 2 DL" }
+      ],
+      "answer": ["a"],
+      "explanation": "EL stands for Existential Logic—built around ∃ (`someValuesFrom`) and ⊓ (`intersectionOf`)."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Switching an ontology from full OWL 2 DL to OWL 2 RL guarantees that every subtle existential (`someValuesFrom`) contradiction in the ABox will still be caught.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "OWL 2 RL restricts existential quantifiers on the right-hand side, so TBox reasoning with HermiT/ELK in CI (plus SHACL on ABox) is still recommended."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the OWL 2 RL rule set, what does rule `cax-sco` infer?",
+      "options": [
+        { "id": "a", "text": "Class membership propagation upward along rdfs:subClassOf" },
+        { "id": "b", "text": "Inverse property triples from owl:inverseOf" },
+        { "id": "c", "text": "Symmetric edges from owl:SymmetricProperty" },
+        { "id": "d", "text": "Transitive closure from owl:TransitiveProperty" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cax-sco` handles class-hierarchy inheritance; `prp-inv1/2`, `prp-symp`, and `prp-trp` handle inverse, symmetric, and transitive properties."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why can small schema edits in full OWL 2 DL cause 100x latency spikes in CI pipelines?",
+      "options": [
+        { "id": "a", "text": "Disjunctions and negations interact combinatorially in tableaux reasoners, causing exponential search branching" },
+        { "id": "b", "text": "HermiT re-downloads Wikidata on every edit" },
+        { "id": "c", "text": "Turtle files cannot be cached" },
+        { "id": "d", "text": "OWL 2 DL forbids rdfs:subClassOf" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tableaux reasoners branch on OR/NOT axioms; adding a few interacting disjunctions can blow up the search space exponentially."
+    }
+  ]
+}

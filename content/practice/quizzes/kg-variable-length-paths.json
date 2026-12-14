@@ -1,0 +1,209 @@
+{
+  "title": "Variable-length paths, shortestPath, and cycle avoidance",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/04-variable-length-paths-and-shortest-path/README.md",
+  "description": "Bounded variable-length traversals (*1..3, *0..4), relationship isomorphism, preventing combinatorial path explosion, and shortestPath().",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does [:CITES*1..3] match in Cypher?",
+      "options": [
+        { "id": "a", "text": "Exactly 3 hops" },
+        { "id": "b", "text": "Paths of 1, 2, or 3 :CITES relationships" },
+        { "id": "c", "text": "0 hops only" },
+        { "id": "d", "text": "Unlimited hops" }
+      ],
+      "answer": ["b"],
+      "explanation": "*min..max matches any path whose hop count is between min and max inclusive."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is unbounded [*] dangerous on large production graphs?",
+      "options": [
+        { "id": "a", "text": "Combinatorial path explosion can exhaust memory and time out the transaction" },
+        { "id": "b", "text": "Cypher forbids the * character" },
+        { "id": "c", "text": "It deletes traversed nodes" },
+        { "id": "d", "text": "It ignores all WHERE clauses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a hop ceiling, dense hubs cause exponential path enumeration that can OOM the server."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the 0 in [:BROADER_THAN*0..4] include?",
+      "options": [
+        { "id": "a", "text": "The starting node itself (a 0-hop path)" },
+        { "id": "b", "text": "Null nodes" },
+        { "id": "c", "text": "Deleted relationships" },
+        { "id": "d", "text": "Inverse relationships" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 0-hop lower bound matches the starting node itself as well as 1..4 hops away—useful for taxonomy rollups."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does shortestPath((w1)-[:CITES*1..6]->(w2)) return?",
+      "options": [
+        { "id": "a", "text": "One shortest path connecting w1 and w2 within 6 hops" },
+        { "id": "b", "text": "Every path in the entire graph" },
+        { "id": "c", "text": "Only 0-hop paths" },
+        { "id": "d", "text": "The degree of w1" }
+      ],
+      "answer": ["a"],
+      "explanation": "shortestPath() searches outward from both ends and stops at the first shortest path within the hop bound."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What cycle protection does Cypher apply by default within a single MATCH?",
+      "options": [
+        { "id": "a", "text": "Relationship isomorphism (no relationship instance is traversed twice in the same path)" },
+        { "id": "b", "text": "It forbids cyclic data in the database" },
+        { "id": "c", "text": "It drops all node labels" },
+        { "id": "d", "text": "It converts the graph into a tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relationship isomorphism guarantees the same edge cannot repeat in a single path, preventing infinite loops."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Relationship isomorphism guarantees that a single path cannot visit the same node more than once.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Relationship isomorphism prevents reusing the same *edge*, not revisiting the same *node* via different edges."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is sorting all paths with ORDER BY length(p) LIMIT 1 worse than shortestPath(...)?",
+      "options": [
+        { "id": "a", "text": "ORDER BY length(p) enumerates every valid path up to max depth before sorting" },
+        { "id": "b", "text": "length(p) only works on lists" },
+        { "id": "c", "text": "ORDER BY is not allowed on paths" },
+        { "id": "d", "text": "shortestPath() ignores direction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enumerating all paths first can blow up memory; shortestPath() uses bidirectional BFS and stops early."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does length(p) return for a path p = (a)-[:CITES]->(b)-[:CITES]->(c)?",
+      "options": [
+        { "id": "a", "text": "2" },
+        { "id": "b", "text": "3" },
+        { "id": "c", "text": "1" },
+        { "id": "d", "text": "5" }
+      ],
+      "answer": ["a"],
+      "explanation": "length(path) returns the number of relationships (hops) in the path, which is 2."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does nodes(p) return for a matched path p?",
+      "options": [
+        { "id": "a", "text": "An ordered list of all nodes along the path p" },
+        { "id": "b", "text": "The count of nodes in p" },
+        { "id": "c", "text": "Only the start and end nodes" },
+        { "id": "d", "text": "The relationship types in p" }
+      ],
+      "answer": ["a"],
+      "explanation": "nodes(p) returns the list of nodes from start to end, which you can project with [n IN nodes(p) | n.title]."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Leaving shortestPath((a)-[*]-(b)) unbounded can still scan an entire connected component when no path exists between a and b.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If a and b are disconnected or far apart, an unbounded shortestPath explores the entire reachable component; always cap depth (e.g., *..6)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you use RETURN DISTINCT cited.title when querying (:Work {openalex_id: 'W1'})-[:CITES*1..2]->(cited:Work)?",
+      "options": [
+        { "id": "a", "text": "Multiple 1-hop or 2-hop paths can reach the same cited paper" },
+        { "id": "b", "text": "Cypher requires DISTINCT on all variable-length queries" },
+        { "id": "c", "text": "DISTINCT removes null properties" },
+        { "id": "d", "text": "DISTINCT caps hop count at 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "If W1 cites Paper B directly and also cites Paper A which cites Paper B, Paper B is reached twice unless deduplicated with DISTINCT."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Neo4j, how do you match a variable-length path allowing either :HAS_AUTHORSHIP or :FOR_WORK relationships up to 8 hops?",
+      "options": [
+        { "id": "a", "text": "-[:HAS_AUTHORSHIP|FOR_WORK*..8]-" },
+        { "id": "b", "text": "-[:HAS_AUTHORSHIP & :FOR_WORK*..8]-" },
+        { "id": "c", "text": "-[:HAS_AUTHORSHIP, :FOR_WORK*8]-" },
+        { "id": "d", "text": "-[:HAS_AUTHORSHIP + :FOR_WORK]-" }
+      ],
+      "answer": ["a"],
+      "explanation": "The pipe | separates multiple allowed relationship types inside a variable-length pattern."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Specifying an edge direction (->) in [:CITES*1..3]-> reduces the search frontier compared to undirected -[:CITES*1..3]-.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Directed traversal follows only outgoing (or incoming) edges, avoiding backward fan-out at every hop."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does [:CITES*3] (a single number without ..) match?",
+      "options": [
+        { "id": "a", "text": "Paths of exactly 3 hops" },
+        { "id": "b", "text": "Paths of 0 to 3 hops" },
+        { "id": "c", "text": "Paths of 3 or more hops" },
+        { "id": "d", "text": "A syntax error" }
+      ],
+      "answer": ["a"],
+      "explanation": "*N without a range matches paths of exact length N."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the taxonomy rollup query (w)-[:HAS_TOPIC]->(t)-[:BROADER_THAN*0..4]->(ancestor), what does length(path) - 1 represent?",
+      "options": [
+        { "id": "a", "text": "The number of :BROADER_THAN hops between t and ancestor" },
+        { "id": "b", "text": "The number of authors on w" },
+        { "id": "c", "text": "The total number of topics in the database" },
+        { "id": "d", "text": "The publication year" }
+      ],
+      "answer": ["a"],
+      "explanation": "The full path includes 1 :HAS_TOPIC hop plus 0..4 :BROADER_THAN hops, so length(path) - 1 is the taxonomy depth."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If you only need to know whether a path exists up to 3 hops without returning all paths, EXISTS { (a)-[:CITES*1..3]->(b) } avoids enumerating every path.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "EXISTS { ... } short-circuits as soon as one matching path is found."
+    }
+  ]
+}

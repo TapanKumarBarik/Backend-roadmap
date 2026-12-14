@@ -1,0 +1,211 @@
+{
+  "title": "Module 7 Review: Reasoning, Inference & Validation",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/07-reasoning-and-validation/07-module-7-review-and-quiz/README.md",
+  "description": "Comprehensive review of OWA vs. CWA, Non-UNA, HermiT reasoning, SHACL shapes, pyshacl production validation, sh:sparql, closed shapes, and ShEx.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "You add `oa:paper_1 a :JournalArticle .` with no `:title` into an OWL 2 ontology where `:Work` has `owl:minCardinality 1` on `:title`. Why does HermiT report Consistent?",
+      "options": [
+        { "id": "a", "text": "OWL operates under the Open World Assumption (OWA)—a missing triple means unknown, not missing/false" },
+        { "id": "b", "text": "HermiT ignores `:JournalArticle`" },
+        { "id": "c", "text": "`owl:minCardinality` only works on integers" },
+        { "id": "d", "text": "Turtle files cannot validate strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under OWA, OWL assumes a `:title` may exist elsewhere rather than raising a validation error."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Protégé + HermiT, a class turns red and moves under `owl:Nothing`. What does that mean?",
+      "options": [
+        { "id": "a", "text": "It is an unsatisfiable class whose axioms contradict each other (e.g., subclassing two disjoint classes)" },
+        { "id": "b", "text": "It has too many individuals" },
+        { "id": "c", "text": "It is a SHACL warning" },
+        { "id": "d", "text": "It is a SKOS concept" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unsatisfiable class can never have any instances without making the entire ontology inconsistent."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you pass `ont_graph` and `inference=\"rdfs\"` to `pyshacl.validate()` when validating `:WorkShape` (`sh:targetClass :Work`)?",
+      "options": [
+        { "id": "a", "text": "So `pyshacl` knows `:JournalArticle` is a subclass of `:Work` and applies `:WorkShape` to `:JournalArticle` instances" },
+        { "id": "b", "text": "To disable `sh:minCount`" },
+        { "id": "c", "text": "To convert Turtle to SQL" },
+        { "id": "d", "text": "To delete blank nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `ont_graph` and RDFS inference, SHACL won't know `:JournalArticle` instances are also `:Work` instances."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you set `sh:closed true` on `:WorkShape` without adding `sh:ignoredProperties ( rdf:type )`?",
+      "options": [
+        { "id": "a", "text": "Every `:Work` node fails validation because its own `rdf:type :Work` triple is treated as an unallowed property" },
+        { "id": "b", "text": "Nothing—`rdf:type` is always ignored automatically" },
+        { "id": "c", "text": "`pyshacl` deletes `rdf:type`" },
+        { "id": "d", "text": "It switches to OWA" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:closed true` checks every predicate on the focus node, so `rdf:type` must be listed in `sh:ignoredProperties`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When should you prefer SHACL over ShEx?",
+      "options": [
+        { "id": "a", "text": "For enterprise/backend Knowledge Graphs needing a W3C Recommendation, native RDF shapes, `pyshacl`, and `sh:sparql` cross-field rules" },
+        { "id": "b", "text": "Only when editing Wikidata EntitySchemas" },
+        { "id": "c", "text": "Only when writing Cypher queries" },
+        { "id": "d", "text": "Never—ShEx is the only W3C Recommendation" }
+      ],
+      "answer": ["a"],
+      "explanation": "SHACL is the W3C Recommendation and integrates seamlessly with `rdflib`/`pyshacl` and triple stores."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does OWL's Non-Unique Name Assumption (Non-UNA) do when an `owl:FunctionalProperty` links a paper to two distinct IRIs `oa:g1` and `oa:g2` without `owl:differentFrom`?",
+      "options": [
+        { "id": "a", "text": "Infers `oa:g1 owl:sameAs oa:g2` (silent merge)" },
+        { "id": "b", "text": "Throws a `400 Bad Request`" },
+        { "id": "c", "text": "Deletes both triples" },
+        { "id": "d", "text": "Emits a `sh:Warning`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under Non-UNA, OWL assumes the two IRIs must denote the same entity unless `owl:differentFrom` is declared."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `verify_module_7()`, what does the second `pyshacl.validate()` call assert on `INVALID_DATA` (`oa:W_BAD a onto:JournalArticle .` with no title)?",
+      "options": [
+        { "id": "a", "text": "`assert not conforms_bad` (missing title must fail under CWA + RDFS inference)" },
+        { "id": "b", "text": "`assert conforms_bad`" },
+        { "id": "c", "text": "`assert len(onto) == 0`" },
+        { "id": "d", "text": "`assert False`" }
+      ],
+      "answer": ["a"],
+      "explanation": "With `ont_graph=onto` and `inference=\"rdfs\"`, `oa:W_BAD` is recognized as `:Work` and fails `sh:minCount 1` on `:title`."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In `sh:sparql`, any row returned by `SELECT $this ...` represents a passing validation check.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In SHACL-SPARQL, returned rows represent **violations** on `$this`; 0 rows means the node conforms."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `SH.ValidationResult` severity leaves `conforms == True` so pipelines can log curation issues without blocking ingestion?",
+      "options": [
+        { "id": "a", "text": "`sh:Warning` (or `sh:Info`)" },
+        { "id": "b", "text": "`sh:Violation`" },
+        { "id": "c", "text": "`sh:Closed`" },
+        { "id": "d", "text": "`owl:Nothing`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only `sh:Violation` sets `conforms = False`; `sh:Warning` and `sh:Info` can be logged separately."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Lesson 7.4, how does `split_valid_and_quarantine()` keep 1 bad paper from blocking 499 valid papers?",
+      "options": [
+        { "id": "a", "text": "It extracts `SH.focusNode`s from `SH.ValidationResult` violations and routes their triples into `dead_letter.ttl` while keeping valid triples in `clean_g`" },
+        { "id": "b", "text": "It sets `abort_on_first=True`" },
+        { "id": "c", "text": "It turns off SHACL validation" },
+        { "id": "d", "text": "It uses `inference=\"owlrl\"` on every triple" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-node quarantine isolates failing `focusNode`s into a dead-letter graph so clean records load normally."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Protégé button reveals the minimal 2–3 conflicting axioms explaining why a class turned red under `owl:Nothing`?",
+      "options": [
+        { "id": "a", "text": "The `?` Explanation (Justification) button" },
+        { "id": "b", "text": "Save as RDF/XML" },
+        { "id": "c", "text": "New Prefix" },
+        { "id": "d", "text": "Export SKOS" }
+      ],
+      "answer": ["a"],
+      "explanation": "HermiT's `?` Explanation button computes the minimal justification for any unsatisfiable class."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Running HermiT on every live user-facing SPARQL query is the recommended way to keep query latency under 10 ms.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Run HermiT at design-time/CI on the TBox, and materialize inferences during ETL so live SPARQL queries stay sub-10ms."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In ShExC, what does `:title xsd:string + ; :publicationYear xsd:integer ?` mean?",
+      "options": [
+        { "id": "a", "text": "1 or more string `:title`s (`sh:minCount 1`) and 0 or 1 integer `:publicationYear` (`sh:maxCount 1`)" },
+        { "id": "b", "text": "0 `:title`s and 2 `:publicationYear`s" },
+        { "id": "c", "text": "Exactly 1 `:title` and 1+ `:publicationYear`s" },
+        { "id": "d", "text": "Both are `sh:nodeKind sh:IRI`" }
+      ],
+      "answer": ["a"],
+      "explanation": "In ShExC, `+` means 1 or more and `?` means 0 or 1."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why must you declare `sh:prefixes` inside a `sh:sparql` constraint?",
+      "options": [
+        { "id": "a", "text": "Because `@prefix` declarations at the top of the Turtle file are not automatically inherited inside `sh:select` strings" },
+        { "id": "b", "text": "Because `rdflib` does not support `@prefix`" },
+        { "id": "c", "text": "To enable `sh:closed true`" },
+        { "id": "d", "text": "To make `pyshacl` use `owlrl`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:select` is a literal string, so SHACL-SPARQL requires `sh:prefixes` (or full IRIs) to resolve prefixed names."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two artifacts are verified at the Module 7 Guided Project milestone?",
+      "options": [
+        { "id": "a", "text": "`shapes/openalex-shapes.ttl` and `ontologies/openalex-ontology.ttl`" },
+        { "id": "b", "text": "`package.json` and `index.html`" },
+        { "id": "c", "text": "`bfo.owl` and `dolce.ttl`" },
+        { "id": "d", "text": "`data.csv` and `schema.sql`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Module 7 pairs the OWL 2 ontology (`ontologies/openalex-ontology.ttl`) with the SHACL contract (`shapes/openalex-shapes.ttl`)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Use `sh:class :Grant` (not `sh:datatype :Grant`) when validating that `:fundedBy` points to an instance of `:Grant`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`sh:datatype` validates RDF literals (`xsd:*`), while `sh:class` validates linked resource types (`:Grant`)."
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "title": "Open World Assumption (OWA) vs. Closed World Assumption (CWA)",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/07-reasoning-and-validation/01-open-world-vs-closed-world-assumption/README.md",
+  "description": "Comparing OWA in OWL/RDFS with CWA in SQL/SHACL, Non-Unique Name Assumption (Non-UNA) merges, and combining OWL inference with pyshacl validation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Under the Open World Assumption (OWA), what does a missing `:title` triple on `oa:paper_1` mean?",
+      "options": [
+        { "id": "a", "text": "`oa:paper_1` has no title and must be rejected" },
+        { "id": "b", "text": "The title is currently unknown and may exist in another dataset" },
+        { "id": "c", "text": "`oa:paper_1` is automatically deleted" },
+        { "id": "d", "text": "The ontology is inconsistent" }
+      ],
+      "answer": ["b"],
+      "explanation": "Under OWA, an unstated fact is treated as unknown rather than false."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which assumption do SQL databases, JSON Schema, Pydantic, and W3C SHACL all share?",
+      "options": [
+        { "id": "a", "text": "Open World Assumption (OWA)" },
+        { "id": "b", "text": "Closed World Assumption (CWA)" },
+        { "id": "c", "text": "Non-Unique Name Assumption (Non-UNA)" },
+        { "id": "d", "text": "No-Schema Assumption" }
+      ],
+      "answer": ["b"],
+      "explanation": "SQL, JSON Schema, Pydantic, and SHACL all operate under CWA, treating missing data as invalid or false."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "`:primaryGrant` is declared `owl:FunctionalProperty`. Data asserts `oa:paper_1 :primaryGrant oa:grant_A, oa:grant_B .` without `owl:differentFrom`. What does an OWL reasoner do?",
+      "options": [
+        { "id": "a", "text": "Throws a `400 Bad Request` error" },
+        { "id": "b", "text": "Infers `oa:grant_A owl:sameAs oa:grant_B` (Non-UNA)" },
+        { "id": "c", "text": "Deletes `oa:grant_B`" },
+        { "id": "d", "text": "Converts `:primaryGrant` to a `DatatypeProperty`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because OWL uses Non-UNA, two values on a functional property cause the reasoner to merge the two IRIs via `owl:sameAs`."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Adding `owl:minCardinality 1` on `:title` in an OWL ontology will cause HermiT to reject any `:JournalArticle` that is missing `:title`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Under OWA, `owl:minCardinality 1` infers that a `:title` exists somewhere rather than raising an error."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you turn the `oa:grant_A` / `oa:grant_B` functional-property merge into a logical inconsistency in OWL?",
+      "options": [
+        { "id": "a", "text": "Assert `oa:grant_A owl:differentFrom oa:grant_B .` (or `owl:AllDifferent`)" },
+        { "id": "b", "text": "Add `rdfs:label` to both grants" },
+        { "id": "c", "text": "Declare `:primaryGrant` as `owl:SymmetricProperty`" },
+        { "id": "d", "text": "Use `skos:altLabel`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Declaring `owl:differentFrom` contradicts the inferred `owl:sameAs`, making the OWL graph inconsistent."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which SHACL constraint rejects a `:JournalArticle` that has two `:primaryGrant` IRIs (`oa:grant_A` and `oa:grant_B`)?",
+      "options": [
+        { "id": "a", "text": "`sh:minCount 1`" },
+        { "id": "b", "text": "`sh:maxCount 1`" },
+        { "id": "c", "text": "`sh:nodeKind sh:Literal`" },
+        { "id": "d", "text": "`sh:severity sh:Info`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`sh:maxCount 1` under CWA flags a violation whenever a node has more than one value for `:primaryGrant`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the `pyshacl.validate()` output from Lesson 7.1, what does `conforms = False` indicate?",
+      "options": [
+        { "id": "a", "text": "The Turtle file could not be parsed" },
+        { "id": "b", "text": "At least one `sh:Violation` occurred against the SHACL shapes" },
+        { "id": "c", "text": "An OWL `owl:sameAs` merge succeeded" },
+        { "id": "d", "text": "The graph is empty" }
+      ],
+      "answer": ["b"],
+      "explanation": "`conforms` is `False` whenever one or more `sh:Violation` results are produced."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A hospital database must verify that every admitted patient has a recorded blood type before surgery. Which assumption applies?",
+      "options": [
+        { "id": "a", "text": "Open World Assumption (OWL)" },
+        { "id": "b", "text": "Closed World Assumption (SHACL / application validation)" },
+        { "id": "c", "text": "Non-Unique Name Assumption" },
+        { "id": "d", "text": "SKOS conceptual scope" }
+      ],
+      "answer": ["b"],
+      "explanation": "Safety-critical missing data must be flagged as an immediate error under CWA."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In production Knowledge Graphs, teams typically pair OWL/RDFS for inference with SHACL (`pyshacl`) for closed-world data validation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "OWL and SHACL solve complementary halves: OWL infers new facts under OWA, while SHACL enforces data quality under CWA."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `MinCountConstraintComponent` in a `pyshacl` Validation Report mean?",
+      "options": [
+        { "id": "a", "text": "The focus node has fewer values for `sh:path` than `sh:minCount` requires" },
+        { "id": "b", "text": "The focus node has too many values" },
+        { "id": "c", "text": "Two IRIs were merged via `owl:sameAs`" },
+        { "id": "d", "text": "The ontology has an unsatisfiable class" }
+      ],
+      "answer": ["a"],
+      "explanation": "`MinCountConstraintComponent` fires when the count of values for `sh:path` is below `sh:minCount`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is an Airline Boarding Manifest a good analogy for the Closed World Assumption?",
+      "options": [
+        { "id": "a", "text": "If your name is not on the manifest, the gate agent treats 'On the flight?' as False and denies boarding" },
+        { "id": "b", "text": "The gate agent assumes your ticket exists on another airline's website" },
+        { "id": "c", "text": "Two different passenger names are merged into one person" },
+        { "id": "d", "text": "The manifest infers your seat number using `rdfs:domain`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under CWA, absence from the local dataset means False/invalid."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the dual-layer production pattern, what should an ETL batch do when `pyshacl.validate()` returns `conforms == False`?",
+      "options": [
+        { "id": "a", "text": "Load the broken triples into Fuseki anyway" },
+        { "id": "b", "text": "Fail the ETL gate (`assert conforms`) or quarantine failing `focusNode`s before loading" },
+        { "id": "c", "text": "Disable OWL reasoning permanently" },
+        { "id": "d", "text": "Convert the graph to RDF/XML" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ignoring `sh:Violation` reports lets corrupt triples enter the production triple store."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Under the Unique Name Assumption (UNA), two different IRIs (`oa:nature` and `oa:science`) are assumed to refer to two different entities unless explicitly stated otherwise.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SQL and SHACL follow UNA (distinct identifiers = distinct entities), whereas OWL follows Non-UNA."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the production failure story in Lesson 7.1 cause when 300 papers linked to both `oa:grant_NSF` and `oa:grant_NIH` on a functional `:primaryGrant`?",
+      "options": [
+        { "id": "a", "text": "The OWL reasoner silently merged NSF and NIH via `owl:sameAs`" },
+        { "id": "b", "text": "The OWL reasoner deleted all 300 papers" },
+        { "id": "c", "text": "SHACL crashed on `owl:Thing`" },
+        { "id": "d", "text": "Python raised a `SyntaxError`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `owl:differentFrom`, Non-UNA caused the OWL reasoner to infer `oa:grant_NSF owl:sameAs oa:grant_NIH`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `sh:property` constraint in Lesson 7.1's `:WorkShape` enforces that a `:JournalArticle` has at least one `:title`?",
+      "options": [
+        { "id": "a", "text": "`sh:path :title ; sh:minCount 1`" },
+        { "id": "b", "text": "`sh:path :title ; sh:maxCount 1`" },
+        { "id": "c", "text": "`sh:path :title ; sh:nodeKind sh:IRI`" },
+        { "id": "d", "text": "`sh:path :title ; owl:FunctionalProperty`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:minCount 1` requires at least one value for `:title` on every targeted `:JournalArticle`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Disabling OWL reasoning is the recommended way to prevent missing-field bugs in Knowledge Graphs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Disabling OWL loses valuable semantic inference; instead, keep OWL for inference and add SHACL (`pyshacl`) as a separate CWA gate."
+    }
+  ]
+}

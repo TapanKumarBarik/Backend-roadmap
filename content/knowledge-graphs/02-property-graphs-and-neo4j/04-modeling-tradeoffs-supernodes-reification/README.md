@@ -1,5 +1,15 @@
 # 2.4 · Property Graph Modeling Trade-Offs: Supernodes, Reification, and Refactoring
 
+<!-- hero: hld -->
+**Track 02: Property Graphs & Neo4j · Lesson 4 of 5** · Prerequisites: [Lesson 2.2: Designing a Property Graph Schema](../02-designing-property-graph-schema/README.md), [Lesson 2.3: Constraints and Indexes](../03-neo4j-constraints-indexes-identity/README.md) · Estimated Reading Time: 23 minutes · Target Audience: Graph engineers handling N-ary relationships, supernodes, and schema evolution.
+
+> [!sixty]
+> 1. **Reify N-ary facts into intermediate nodes.** When a relationship connects 3+ entities (like `Author` + `Work` + `Institution` at a point in time), promote it to an `:Authorship` node.
+> 2. **Mint deterministic composite keys for reified nodes.** Giving `:Authorship` an `authorship_id = f"{wid}::{aid}"` backed by `IS UNIQUE` keeps `MERGE` idempotent.
+> 3. **Beware of supernodes (dense nodes).** Nodes like `Language ("en")` or `Country ("US")` accumulate millions of edges, turning multi-hop traversals into degree-explosion bottlenecks.
+> 4. **Keep low-cardinality flags as node properties.** Storing `is_oa` or `language` as properties on `:Work` avoids creating massive hub nodes.
+> 5. **Start traversals from the sparsest anchor.** When a query must touch a dense node, enter from the selective side (`Author` or `Work`) and filter by relationship type and direction.
+
 Eventually every real Knowledge Graph hits two classic growing pains:
 1. **N-ary Relationships:** What if an `Author` writes a `Work` *while affiliated with* a specific `Institution` **at that time** (and later moves to a different university for their next paper)? A binary edge `(:Author)-[:AFFILIATED_WITH]->(:Institution)` loses *which paper* had *which affiliation*!
 2. **Supernodes (Dense Nodes):** A country node like `(:Country {code: "US"})` or a broad topic like `(:Topic {name: "Computer Science"})` can accumulate millions of incoming edges—turning simple neighborhood traversals into huge memory scans.
@@ -8,16 +18,16 @@ In this lesson, you will learn how to refactor schemas cleanly using **intermedi
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Refactor attributes into intermediate nodes (e.g., `Authorship` for affiliation/position).
-- Mitigate dense-node ("supernode") bottlenecks.
+Real-world graphs evolve as requirements add historical context and data scale exposes dense hub nodes.
 
----
+After this lesson you will be able to:
+- Refactor attributes and N-ary relationships into intermediate nodes (e.g., `:Authorship` for affiliation and position).
+- Identify and mitigate dense-node ("supernode") bottlenecks using properties, direction, and sparse entry points.
 
-## Prerequisites
-
-- [Lesson 2.2: Designing a Property Graph Schema](../02-designing-property-graph-schema/README.md) and [Lesson 2.3: Constraints and Indexes](../03-neo4j-constraints-indexes-identity/README.md).
+> [!key]
+> Use reified intermediate nodes with deterministic composite IDs for N-ary facts, and keep low-cardinality flags as properties to prevent supernode degree explosions.
 
 ---
 
@@ -34,6 +44,12 @@ In this lesson, you will learn how to refactor schemas cleanly using **intermedi
   1. **Specialize relationship types** by year or role (e.g., `:PUBLISHED_2025` instead of one giant `:PUBLISHED_IN` hub—when appropriate) or keep high-cardinality values like `country_code` as properties unless traversed.
   2. **Avoid traversing *through* a supernode** to find paths between two peers (start from the sparser side!).
   3. **Direction & label filtering** to touch only the needed relationship type.
+
+> [!model]
+> Think of **reification** as turning a handshake between two people into a signed **contract document** (`:Authorship`)—now a third party (`:Institution`) and metadata (`position`, `year`) can attach to that exact event without muddying the people themselves.
+
+> [!pitfall]
+> **Promoting booleans or languages into shared nodes.** Creating `(:Language {code: "en"})` connects 90% of works to a single supernode, causing lock contention during writes and huge fan-out during traversals. Keep `language` and `is_oa` as properties on `:Work`.
 
 ---
 
@@ -183,7 +199,25 @@ DELETE r
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you model an N-ary relationship in a Property Graph where edges only connect two nodes?**  
+> Reify the relationship into an intermediate node (e.g., `:Authorship`) with a deterministic composite key (`work_id::author_id`), then connect `(Author)-[:HAS_AUTHORSHIP]->(Authorship)-[:FOR_WORK]->(Work)` and `(Authorship)-[:AT_INSTITUTION]->(Institution)`.
+
+> [!interview]
+> **What is a supernode in Neo4j, and how do you mitigate its performance impact?**  
+> A supernode is a node with orders of magnitude more incident relationships than average (e.g., `Language: "en"`). Mitigate it by keeping low-cardinality attributes as node properties, specializing relationship types, and starting traversals from the sparser endpoint.
+
+> [!interview]
+> **Why must a reified node like `:Authorship` have a deterministic composite ID?**  
+> Without a deterministic key like `f"{work_id}::{author_id}"` backed by an `IS UNIQUE` constraint, re-running an ingestion pipeline with `MERGE` cannot reliably match the existing `:Authorship` node and will create duplicates.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Modeling Trade-Offs & Supernodes Quiz](/practice/quizzes/kg-modeling-tradeoffs-supernodes/).
 
 1. When do you promote a relationship into an intermediate node (reification)?
    - A) Always, for every edge
@@ -217,6 +251,24 @@ DELETE r
 1. **B** · 2. **B** · 3. **B** · 4. **A** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Modeling Trade-Offs, Supernodes & Reification — Master Cheat Sheet
+> ### 1. Reification Pattern
+> - **When:** Fact involves 3+ entities (`Author` + `Work` + `Institution`) or needs its own edges.
+> - **ID Strategy:** Deterministic composite key (`W::A`) + `IS UNIQUE` constraint.
+> - **Trade-Off:** +1 traversal hop in exchange for exact historical provenance.
+>
+> ### 2. Supernode Mitigation
+> - **Low-Cardinality Flags:** Keep `is_oa`, `language`, `country_code` as properties unless heavily traversed.
+> - **Query Anchoring:** Start patterns from the sparse side; filter by relationship type and direction.
+> - **Edge Specialization:** Split massive hubs by year or role when needed.
+>
+> ### 3. Refactoring Checklist
+> - [ ] Reified nodes have a deterministic composite key and `IS UNIQUE` constraint
+> - [ ] No boolean or low-cardinality enum is modeled as a shared hub node
+> - [ ] Migration scripts `DELETE` old direct edges after creating reified paths
 
 ---
 

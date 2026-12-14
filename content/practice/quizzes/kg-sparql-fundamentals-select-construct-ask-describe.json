@@ -1,0 +1,209 @@
+{
+  "title": "SPARQL Query Fundamentals: SELECT, CONSTRUCT, ASK & DESCRIBE",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/05-sparql/01-sparql-fundamentals-select-construct-ask-describe/README.md",
+  "description": "The four SPARQL 1.1 query forms (SELECT, CONSTRUCT, ASK, DESCRIBE), Turtle punctuation in WHERE clauses, and deterministic graph projection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which SPARQL query form returns a new RDF graph with a deterministic, caller-defined triple structure?",
+      "options": [
+        { "id": "a", "text": "CONSTRUCT" },
+        { "id": "b", "text": "SELECT" },
+        { "id": "c", "text": "ASK" },
+        { "id": "d", "text": "LIMIT" }
+      ],
+      "answer": ["a"],
+      "explanation": "CONSTRUCT builds and returns a new RDF graph using the exact triple template specified by the query author."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a SPARQL ASK query return?",
+      "options": [
+        { "id": "a", "text": "A boolean value (true or false)" },
+        { "id": "b", "text": "A Turtle serialization of matching subjects" },
+        { "id": "c", "text": "An integer count of matching triples" },
+        { "id": "d", "text": "A table of variable bindings" }
+      ],
+      "answer": ["a"],
+      "explanation": "ASK tests whether at least one solution matches the graph pattern and returns true or false without materializing bindings."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Unlike SQL, which only returns tabular result sets, SPARQL has query forms that return new RDF graphs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SPARQL provides SELECT and ASK for tables and booleans, and CONSTRUCT and DESCRIBE for returning RDF graphs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In `?w a schema:ScholarlyArticle ; dcterms:title ?t .`, what does the semicolon (`;`) indicate?",
+      "options": [
+        { "id": "a", "text": "Both predicate-object pairs share the same subject ?w" },
+        { "id": "b", "text": "The two triple patterns belong to separate subqueries" },
+        { "id": "c", "text": "The second pattern is an inline comment" },
+        { "id": "d", "text": "The query engine should perform a UNION" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPARQL WHERE clauses use Turtle punctuation: a semicolon `;` reuses the previous subject for the next predicate-object pair."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you avoid relying on `DESCRIBE <uri>` for strict production API contracts?",
+      "options": [
+        { "id": "a", "text": "The W3C spec leaves DESCRIBE graph boundaries implementation-defined across triple stores" },
+        { "id": "b", "text": "DESCRIBE mutates the underlying RDF graph" },
+        { "id": "c", "text": "DESCRIBE cannot accept an IRI parameter" },
+        { "id": "d", "text": "DESCRIBE only works on SQL databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Different triple stores return different neighborhood boundaries (e.g., Concise Bounded Description vs. symmetric triples) for DESCRIBE."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Turtle/SPARQL triple patterns, what does the keyword `a` stand for?",
+      "options": [
+        { "id": "a", "text": "rdf:type" },
+        { "id": "b", "text": "rdfs:subClassOf" },
+        { "id": "c", "text": "owl:sameAs" },
+        { "id": "d", "text": "schema:about" }
+      ],
+      "answer": ["a"],
+      "explanation": "`a` is standard Turtle and SPARQL shorthand for `rdf:type`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the comma (`,`) do in `?w dcterms:creator ?a1, ?a2 .`?",
+      "options": [
+        { "id": "a", "text": "Shares both the subject ?w and the predicate dcterms:creator across ?a1 and ?a2" },
+        { "id": "b", "text": "Concatenates ?a1 and ?a2 into a single literal string" },
+        { "id": "c", "text": "Marks ?a2 as an optional binding" },
+        { "id": "d", "text": "Starts a new PREFIX declaration" }
+      ],
+      "answer": ["a"],
+      "explanation": "A comma `,` in Turtle/SPARQL repeats the same subject and predicate for multiple objects."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Python's `rdflib`, running `g.query(q_construct).graph` returns a new `rdflib.Graph` containing the constructed triples.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A CONSTRUCT query result in rdflib exposes `.graph` with the newly materialized RDF triples."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which SPARQL query form is best suited for fast existence preconditions in CI pipelines?",
+      "options": [
+        { "id": "a", "text": "ASK" },
+        { "id": "b", "text": "DESCRIBE" },
+        { "id": "c", "text": "CONSTRUCT" },
+        { "id": "d", "text": "SELECT *" }
+      ],
+      "answer": ["a"],
+      "explanation": "ASK short-circuits as soon as it finds a single matching solution, making it ideal for fast boolean checks."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `SELECT ?title ?year WHERE { ... }`, how do you deduplicate identical result rows?",
+      "options": [
+        { "id": "a", "text": "SELECT DISTINCT ?title ?year" },
+        { "id": "b", "text": "SELECT UNIQUE ?title ?year" },
+        { "id": "c", "text": "FILTER DISTINCT(?title)" },
+        { "id": "d", "text": "GROUP DISTINCT ?title" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPARQL uses `SELECT DISTINCT` to eliminate duplicate solution rows."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When projecting co-authorship edges via `CONSTRUCT { ?a1 oa:coauthoredWith ?a2 }` from `?w dcterms:creator ?a1, ?a2`, why add `FILTER(STR(?a1) < STR(?a2))`?",
+      "options": [
+        { "id": "a", "text": "It prevents self-loops (?a1 = ?a2) and avoids emitting duplicate reversed pairs" },
+        { "id": "b", "text": "It sorts the output Turtle file alphabetically" },
+        { "id": "c", "text": "It is required syntax for every CONSTRUCT query" },
+        { "id": "d", "text": "It converts IRIs into integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing `STR(?a1) < STR(?a2)` ensures `?a1` and `?a2` are distinct and each unordered pair is emitted only once."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In SPARQL, `SELECT` is the only query form that can use a `WHERE` clause.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "SELECT, CONSTRUCT, ASK, and DESCRIBE can all use a WHERE clause to match graph patterns."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which use case is a classic fit for `CONSTRUCT`?",
+      "options": [
+        { "id": "a", "text": "Translating triples from one vocabulary to another or slicing a GraphRAG subgraph" },
+        { "id": "b", "text": "Computing a single boolean health check" },
+        { "id": "c", "text": "Returning a CSV table to a web grid" },
+        { "id": "d", "text": "Dropping a named graph from disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "CONSTRUCT excels at schema mapping, graph slicing, and materializing derived triples into a new RDF graph."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if you omit a trailing `.` or `;` between two triple patterns inside `WHERE { ... }`?",
+      "options": [
+        { "id": "a", "text": "The SPARQL parser raises a syntax error" },
+        { "id": "b", "text": "The engine treats the second pattern as OPTIONAL" },
+        { "id": "c", "text": "The engine merges both predicates into one IRI" },
+        { "id": "d", "text": "The query silently returns 0 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Triple patterns inside `WHERE { ... }` follow Turtle grammar and must be separated by `.` (new subject), `;` (same subject), or `,` (same subject and predicate)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you sort `SELECT` results in descending order of `?year`?",
+      "options": [
+        { "id": "a", "text": "ORDER BY DESC(?year)" },
+        { "id": "b", "text": "SORT BY ?year DESC" },
+        { "id": "c", "text": "ORDER ?year DESCENDING" },
+        { "id": "d", "text": "LIMIT DESC(?year)" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPARQL uses `ORDER BY DESC(?var)` after the `WHERE` clause to sort in descending order."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "PREFIX declarations in SPARQL allow you to write compact prefixed names like `schema:ScholarlyArticle` instead of full IRIs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "PREFIX binds a short namespace alias to a base IRI so queries stay concise and readable."
+    }
+  ]
+}

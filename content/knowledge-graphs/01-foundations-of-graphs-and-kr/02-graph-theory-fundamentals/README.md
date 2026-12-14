@@ -1,22 +1,30 @@
 # 1.2 · Graph Theory Fundamentals: Nodes, Edges, Paths, and Connectivity
 
+<!-- hero: hld -->
+**Track 01: Foundations of Graphs & Knowledge Representation · Lesson 2 of 6** · Prerequisites: [Lesson 1.1: Comparing Relational, Document, and Graph Data Models](../01-relational-document-and-graph-models/README.md)
+
+> [!sixty]
+> 1. **Knowledge graphs are directed labeled multigraphs.** Both Neo4j LPGs and RDF graphs allow multiple typed, directed edges between the same pair of vertices.
+> 2. **In-degree vs. out-degree depends on arrow direction.** In `(Paper)-[:CITES]->(CitedPaper)`, `in-degree` is citations received and `out-degree` is reference list length; by the handshake rule, $\sum_v \deg(v) = 2|E|$.
+> 3. **Real-world knowledge graphs are sparse and full of hubs.** Density is near zero, most nodes have few edges, and a few supernodes (hubs) dominate traversal fan-out.
+> 4. **Trees vs. DAGs vs. Bipartite graphs.** Trees give every node one parent ($n-1$ edges); DAGs allow multiple parents (like SKOS polyhierarchies); bipartite graphs have no odd cycles and project into co-occurrence graphs.
+> 5. **Always guard traversals with a `visited` set.** Even citation graphs can contain cycles from simultaneous preprints or dirty data.
+
 When a social network suggests *"People you may know,"* when Google Maps routes around traffic, or when a citation graph identifies a foundational paper, every one of those features relies on basic **graph theory**. Without knowing the difference between **directed** and **undirected** edges, **in-degree** vs. **out-degree**, or **cycles** vs. **DAGs**, it is easy to write graph queries that hang in infinite loops or miscount influence.
 
 In this lesson, you will build intuition for the core mathematical vocabulary of graphs and compute degree, shortest paths, and connected components in Python.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Define directed, undirected, weighted, unweighted, and multigraph structures.
-- Compute node degree (and check it with the handshake rule), shortest paths, and connected components on sample data.
-- Recognise trees, forests, bipartite graphs, and dense versus sparse graphs, and say which of them a knowledge graph usually is.
+- Compute node degree (verified with the handshake rule), shortest paths, and connected components in Python.
+- Recognise trees, forests, DAGs, bipartite graphs, and dense vs. sparse graphs, and explain which ones knowledge graphs exhibit.
 
----
-
-## Prerequisites
-
-- [Lesson 1.1: Comparing Relational, Document, and Graph Data Models](../01-relational-document-and-graph-models/README.md).
+> [!key]
+> Both Neo4j LPGs and RDF graphs are **sparse, directed labeled multigraphs**—understand **degree/hubs**, **trees vs. DAGs**, **bipartite projections**, and **`visited` cycle guards** before writing queries.
 
 ---
 
@@ -81,6 +89,12 @@ LIMIT 5;
 - **Bipartite graph:** the nodes fall into two groups, and every edge joins a node in one group to a node in the other, never two in the same group. Authors and the works they wrote, students and the courses they take, users and the movies they rated.
 - **How to test it:** colour one group red and the other blue. If every node can be coloured so that each edge joins a red to a blue, the graph is bipartite. The same thing, said another way: it has **no cycle of odd length** (in a simple graph the smallest odd cycle is a triangle, which is why a triangle is not bipartite). A breadth-first search that colours each new node opposite to the one it came from does the check in linear time, and that is the `two_colour` function below.
 - **Why it matters in a knowledge graph:** the `(:Author)-[:AUTHORED]->(:Work)` graph is bipartite by construction. Folding it into one group, authors linked when they share a work, gives the co-authorship graph. That fold is called a **projection**, and projections of user-and-item graphs are one way to build "people who liked this also liked" recommendations.
+
+> [!model]
+> **Handshake Rule & Sparse Scaling:** In any graph, $\sum_v \deg(v) = 2|E|$ (and $\sum \deg^- = \sum \deg^+ = |E|$ in digraphs). Because real knowledge graphs are **sparse** ($|E| \ll |V|^2$), adjacency lists take $O(|V| + |E|)$ space instead of $O(|V|^2)$ matrices.
+
+> [!pitfall]
+> **Cycles, Supernodes, and Odd-Cycle Traps:** Assuming a citation graph or SKOS taxonomy is a strict tree causes infinite loops or double-counted descendants. Always use a `visited` set, watch out for high-degree **hubs/supernodes**, and check for odd cycles before assuming bipartiteness.
 
 ---
 
@@ -505,74 +519,103 @@ This prints `None`, the function's answer for "cannot be coloured".
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between a Tree and a DAG, and which one do Knowledge Graph taxonomies usually form?**  
+> A **Tree** is a connected acyclic graph where every non-root node has exactly one parent ($n - 1$ edges). A **DAG (Directed Acyclic Graph)** is directed with no cycles, but allows a node to have *multiple* parents. Real-world KG taxonomies (such as SKOS concept schemes) are usually **DAGs**, not strict trees, because concepts often belong to multiple broader categories.
+
+> [!interview]
+> **How do you detect whether a graph is bipartite, and how are bipartite graphs used in Knowledge Graphs?**  
+> A graph is **bipartite** if and only if it contains **no odd-length cycles**—tested in $O(V + E)$ time via 2-coloring BFS. In Knowledge Graphs, event/interaction links like `(:Author)-[:AUTHORED]->(:Work)` or `(:User)-[:RATED]->(:Movie)` are bipartite; **projecting** them onto one side yields co-authorship or "people who liked this also liked" networks.
+
+> [!interview]
+> **Why do high-degree hubs ("supernodes") hurt graph query latency, and how does the handshake rule help sanity-check degree metrics?**  
+> A traversal passing through a hub must inspect all of its incident edges, causing fan-out explosions. The **handshake rule** ($\sum_v \deg(v) = 2|E|$) provides an instant $O(1)$ sanity check on degree computations: if the sum of degrees is odd or doesn't equal $2|E|$, you miscounted (often by forgetting that self-loops add 2).
+
+---
+
 ## Quiz
 
-1. In `(PaperA)-[:CITES]->(PaperB)`, what does `PaperB`'s **in-degree** measure?
-   - A) Number of papers `PaperB` cites
-   - B) Number of papers citing `PaperB`
-   - C) Number of authors on `PaperB`
-   - D) Length of `PaperB`'s abstract
-2. Which structure best describes both Neo4j LPGs and RDF graphs?
-   - A) Undirected simple tree
-   - B) Directed labeled multigraph
-   - C) Binary heap
-   - D) Unordered array
-3. What is a **DAG**?
-   - A) A graph with at least one self-loop
-   - B) A directed graph containing no cycles
-   - C) An undirected complete graph
-   - D) A disconnected graph
-4. What prevents infinite loops when traversing graphs that may contain cycles?
-   - A) Disabling recursion
-   - B) Maintaining a `visited` set
-   - C) Removing all labels
-   - D) Using floats instead of ints
-5. Two nodes in different **connected components** have:
-   - A) Path length 1
-   - B) No path connecting them
-   - C) Equal in-degree
-   - D) A self-loop
-6. An undirected graph with no self-loops has 5 edges. What do the degrees of all its nodes add up to?
-   - A) 5
-   - B) 10
-   - C) 25
-   - D) It depends on the graph
-7. A connected graph with 8 nodes and no cycles has how many edges?
-   - A) 6
-   - B) 7
-   - C) 8
-   - D) 9
-8. Which of these is **not** bipartite?
-   - A) Authors linked only to the works they wrote
-   - B) A square: `A-B`, `B-C`, `C-D`, `D-A`
-   - C) A triangle: `A-B`, `B-C`, `C-A`
-   - D) A path: `A-B`, `B-C`, `C-D`
-9. A directed graph has 4 nodes and 6 edges (no loops, no repeated edges). What is its density?
-   - A) 0.25
-   - B) 0.5
-   - C) 0.75
-   - D) 1
-10. Why can a SKOS hierarchy not be assumed to be a tree?
-    - A) SKOS forbids hierarchies
-    - B) A concept may have several broader concepts
-    - C) SKOS hierarchies always contain cycles
-    - D) SKOS concepts have no direction
+Test your understanding with these 10 quick questions, or take the full [16-question Graph Theory Fundamentals Quiz](/practice/quizzes/kg-graph-theory-fundamentals/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. In <code>(PaperA)-[:CITES]->(PaperB)</code>, what does <code>PaperB</code>'s in-degree measure?</strong></summary>
 
-1. **B** — Incoming `:CITES` edges count citations received.
-2. **B** — Both support multiple typed, directed edges between the same nodes.
-3. **B** — Directed Acyclic Graph.
-4. **B** — Tracking visited nodes/paths prevents revisiting cycles forever.
-5. **B** — Separate components have no connecting path.
-6. **B** — Every edge has two ends, so the degrees add up to twice the edges: 2 × 5 = 10.
-7. **B** — A tree on $n$ nodes has $n - 1$ edges: 8 − 1 = 7.
-8. **C** — A triangle is a cycle of odd length. The square is an even cycle and a path has no cycle, and authors-and-works is bipartite by construction.
-9. **B** — A directed graph on 4 nodes can have 4 × 3 = 12 edges, and 6 / 12 = 0.5. (Read as undirected, the same 6 edges would be a complete graph, density 1: always check which formula you are using.)
-10. **B** — The SKOS Primer says a concept can be attached to several broader concepts at the same time, so the hierarchy is a DAG, not necessarily a tree.
-
+Number of papers **citing** `PaperB` (incoming `:CITES` edges).
 </details>
+
+<details>
+<summary><strong>2. Which structure best describes both Neo4j LPGs and RDF graphs?</strong></summary>
+
+**Directed labeled multigraph** — both support multiple typed, directed edges between the same pair of nodes.
+</details>
+
+<details>
+<summary><strong>3. What is a DAG?</strong></summary>
+
+A **Directed Acyclic Graph** — a directed graph containing no cycles.
+</details>
+
+<details>
+<summary><strong>4. What prevents infinite loops when traversing graphs that may contain cycles?</strong></summary>
+
+Maintaining a **`visited`** set (tracking visited nodes or paths).
+</details>
+
+<details>
+<summary><strong>5. Two nodes in different connected components have:</strong></summary>
+
+**No path connecting them** — separate components are isolated islands.
+</details>
+
+<details>
+<summary><strong>6. An undirected graph with no self-loops has 5 edges. What do the degrees of all its nodes add up to?</strong></summary>
+
+**10** — by the handshake rule, every edge has two ends, so $\sum \deg(v) = 2 \times 5 = 10$.
+</details>
+
+<details>
+<summary><strong>7. A connected graph with 8 nodes and no cycles has how many edges?</strong></summary>
+
+**7** — a tree on $n$ nodes always has $n - 1 = 7$ edges.
+</details>
+
+<details>
+<summary><strong>8. Which of these is NOT bipartite?</strong></summary>
+
+**A triangle (`A-B`, `B-C`, `C-A`)** — it is an odd-length cycle (3 edges), so no 2-coloring can work.
+</details>
+
+<details>
+<summary><strong>9. A directed graph has 4 nodes and 6 edges (no loops, no repeated edges). What is its density?</strong></summary>
+
+**0.5** — a directed graph on 4 nodes has $4 \times 3 = 12$ possible edges, and $6 / 12 = 0.5$.
+</details>
+
+<details>
+<summary><strong>10. Why can a SKOS hierarchy not be assumed to be a tree?</strong></summary>
+
+A SKOS concept may have **several broader concepts** (polyhierarchy), making it a DAG rather than a strict single-parent tree.
+</details>
+
+---
+
+> [!cheatsheet] Graph Theory Fundamentals — Master Cheat Sheet
+> ### 1. Core Formulas & Rules
+> - **Handshake rule:** $\sum_v \deg(v) = 2|E|$ (self-loop adds 2); in digraphs $\sum \deg^- = \sum \deg^+ = |E|$.
+> - **Density:** Undirected $D = \frac{2|E|}{n(n-1)}$ · Directed $D = \frac{|E|}{n(n-1)}$.
+> - **Tree:** Connected, acyclic, $|E| = |V| - 1$, 1 parent per non-root node.
+>
+> ### 2. Structural Shapes in KGs
+> - **DAG:** Directed, acyclic, multiple parents allowed (SKOS hierarchies).
+> - **Bipartite:** 2 groups, no odd cycles; project onto 1 group for co-authorship / recommendations.
+> - **Sparse:** $|E| \ll |V|^2$ (store as adjacency lists, watch out for hub/supernode fan-out).
+>
+> ### 3. Traversal Safety Checklist
+> - [ ] Track a `visited` set in BFS/DFS to survive cycles
+> - [ ] Check `sum(degrees) == 2 * len(edges)` to verify degree counts
+> - [ ] Use BFS for unweighted shortest paths and Dijkstra (`heapq`) for non-negative weighted paths
 
 ---
 

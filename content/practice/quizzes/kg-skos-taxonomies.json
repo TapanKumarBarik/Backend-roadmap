@@ -1,0 +1,211 @@
+{
+  "title": "SKOS Taxonomies & Concept Schemes",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/06-ontology-engineering/07-skos-taxonomies-and-concept-schemes/README.md",
+  "description": "W3C SKOS ConceptSchemes, Concepts, prefLabel/altLabel/hiddenLabel uniqueness rules, broader/narrower/related relations, and SPARQL skos:broader+ traversal.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should 4,500+ OpenAlex research topics be modeled as `skos:Concept` instances rather than `owl:Class` subclasses?",
+      "options": [
+        { "id": "a", "text": "OWL classes cannot have labels" },
+        { "id": "b", "text": "Modeling thousands of evolving topics as OWL classes bloats TBox reasoning and lacks SKOS's prefLabel/altLabel/hiddenLabel synonym support" },
+        { "id": "c", "text": "Turtle does not support more than 100 OWL classes" },
+        { "id": "d", "text": "SPARQL cannot query `owl:Class`" }
+      ],
+      "answer": ["b"],
+      "explanation": "SKOS keeps subject vocabularies at the data level (`skos:Concept`), avoiding OWL class explosion while providing rich synonym properties."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which SKOS construct acts as the container for an entire taxonomy (e.g., `oa:OpenAlexTopicScheme`)?",
+      "options": [
+        { "id": "a", "text": "skos:ConceptScheme" },
+        { "id": "b", "text": "owl:Ontology" },
+        { "id": "c", "text": "sh:NodeShape" },
+        { "id": "d", "text": "skos:CollectionOnly" }
+      ],
+      "answer": ["a"],
+      "explanation": "`skos:ConceptScheme` represents the coherent taxonomy container, linked to concepts via `skos:inScheme`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which SKOS property marks the root nodes of a `skos:ConceptScheme`?",
+      "options": [
+        { "id": "a", "text": "skos:related" },
+        { "id": "b", "text": "skos:hasTopConcept / skos:topConceptOf" },
+        { "id": "c", "text": "skos:hiddenLabel" },
+        { "id": "d", "text": "owl:topObjectProperty" }
+      ],
+      "answer": ["b"],
+      "explanation": "`skos:hasTopConcept` (and its inverse `skos:topConceptOf`) designates the top-level entry concepts of a scheme."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A single `skos:Concept` may have two different `skos:prefLabel` values in English (`@en`) if one is an acronym.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "W3C SKOS Reference forbids more than one `skos:prefLabel` per language tag on a concept; acronyms belong in `skos:altLabel`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should common user typos (like `\"Machien Learning\"@en`) be stored so search indexes find them without showing them in UI dropdowns?",
+      "options": [
+        { "id": "a", "text": "skos:prefLabel" },
+        { "id": "b", "text": "skos:altLabel" },
+        { "id": "c", "text": "skos:hiddenLabel" },
+        { "id": "d", "text": "rdfs:comment" }
+      ],
+      "answer": ["c"],
+      "explanation": "`skos:hiddenLabel` is specifically designed for indexing misspellings or legacy strings that should never be displayed in the UI."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does `skos:broader` behave with respect to transitivity by default?",
+      "options": [
+        { "id": "a", "text": "It is transitive by default" },
+        { "id": "b", "text": "It is NOT transitive by default; use `skos:broader+` in SPARQL (or `skos:broaderTransitive`) for multi-hop ancestors" },
+        { "id": "c", "text": "It is symmetric" },
+        { "id": "d", "text": "It is identical to `rdfs:subClassOf`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`skos:broader` represents direct hierarchical links; `skos:broader+` or `skos:broaderTransitive` handles multi-hop traversal."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which SKOS property expresses a non-hierarchical, associative 'see also' link (e.g., Artificial Intelligence <-> Statistics)?",
+      "options": [
+        { "id": "a", "text": "skos:narrower" },
+        { "id": "b", "text": "skos:related" },
+        { "id": "c", "text": "skos:inScheme" },
+        { "id": "d", "text": "skos:altLabel" }
+      ],
+      "answer": ["b"],
+      "explanation": "`skos:related` links concepts that are associatively related without one being broader than the other."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should every `skos:Concept` carry `skos:inScheme`?",
+      "options": [
+        { "id": "a", "text": "So multiple taxonomies (e.g., OpenAlex Topics vs. MeSH) remain cleanly separated in the same triple store" },
+        { "id": "b", "text": "Because `rdflib` crashes without `skos:inScheme`" },
+        { "id": "c", "text": "To automatically infer `owl:disjointWith`" },
+        { "id": "d", "text": "To make `skos:prefLabel` optional" }
+      ],
+      "answer": ["a"],
+      "explanation": "`skos:inScheme` scopes each concept to its specific `skos:ConceptScheme`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In an e-commerce Knowledge Graph, how should you classify `:Customer`, `:Order`, and `:Invoice` vs. sustainability tags like `\"Organic Cotton\"` and `\"Vegan\"`?",
+      "options": [
+        { "id": "a", "text": "Both as `skos:Concept`" },
+        { "id": "b", "text": "`:Customer`, `:Order`, `:Invoice` as `owl:Class`; sustainability tags as `skos:Concept`" },
+        { "id": "c", "text": "Both as `owl:Class`" },
+        { "id": "d", "text": "Tags as `owl:FunctionalProperty`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Core structural entities with distinct schemas are `owl:Class`, whereas facet/tag vocabularies are `skos:Concept`."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "An OWL reasoner automatically infers `rdf:type` inheritance from `skos:broader` links just like it does from `rdfs:subClassOf`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`skos:broader` is for conceptual navigation, not logical class-membership inheritance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the SPARQL query `oa:OpenAlexTopicScheme skos:hasTopConcept ?concept . ?concept skos:prefLabel ?label . FILTER(LANG(?label) = \"en\")`, what does it return?",
+      "options": [
+        { "id": "a", "text": "All leaf topics in the scheme" },
+        { "id": "b", "text": "All root-level concepts in `oa:OpenAlexTopicScheme` and their English preferred labels" },
+        { "id": "c", "text": "All `skos:hiddenLabel` typos" },
+        { "id": "d", "text": "All OWL classes" }
+      ],
+      "answer": ["b"],
+      "explanation": "`skos:hasTopConcept` selects the root concepts of the scheme, and `LANG(?label) = \"en\"` filters to English labels."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In SPARQL, how can a search bar query match both canonical topic names and acronyms like `\"KG\"` in one pattern?",
+      "options": [
+        { "id": "a", "text": "`?topic (skos:prefLabel|skos:altLabel) ?label .`" },
+        { "id": "b", "text": "`?topic skos:inScheme ?label .`" },
+        { "id": "c", "text": "`?topic owl:sameAs ?label .`" },
+        { "id": "d", "text": "`?topic skos:related ?label .`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The alternative property path `(skos:prefLabel|skos:altLabel)` matches either preferred or alternative labels."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `build_skos_from_topics()` from Lesson 6.7, what output file is generated for the Guided Project?",
+      "options": [
+        { "id": "a", "text": "`ontologies/openalex-ontology.ttl`" },
+        { "id": "b", "text": "`ontologies/openalex-topics-skos.ttl`" },
+        { "id": "c", "text": "`shapes/openalex-shapes.ttl`" },
+        { "id": "d", "text": "`data/topics.csv`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`build_skos_from_topics()` serializes the topic taxonomy to `ontologies/openalex-topics-skos.ttl`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A single `skos:Concept` can have `\"Machine Learning\"@en` and `\"Apprentissage automatique\"@fr` both as `skos:prefLabel`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SKOS allows one `skos:prefLabel` per distinct language tag (`@en`, `@fr`, etc.)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the inverse relationship of `skos:broader`?",
+      "options": [
+        { "id": "a", "text": "skos:narrower" },
+        { "id": "b", "text": "skos:related" },
+        { "id": "c", "text": "skos:altLabel" },
+        { "id": "d", "text": "skos:inScheme" }
+      ],
+      "answer": ["a"],
+      "explanation": "If topic A has `skos:broader` field B, then field B has `skos:narrower` topic A."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `rdflib.namespace` imports are used in Lesson 6.7's SKOS generator script?",
+      "options": [
+        { "id": "a", "text": "`DCTERMS, SKOS` (plus `RDF`)" },
+        { "id": "b", "text": "`SH, OWL` only" },
+        { "id": "c", "text": "`FOAF, GEO`" },
+        { "id": "d", "text": "`SQL, CSV`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The script imports `RDF`, `DCTERMS` (for `dcterms:title` on the scheme), and `SKOS`."
+    }
+  ]
+}

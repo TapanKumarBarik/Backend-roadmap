@@ -1,0 +1,209 @@
+{
+  "title": "Labeled Property Graph (LPG) model",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/02-property-graphs-and-neo4j/01-lpg-model-nodes-relationships-properties/README.md",
+  "description": "Nodes, multi-label tagging, typed directed relationships, property value rules, Neo4j naming conventions, and DETACH DELETE.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which LPG primitive can attach zero or more classification tags to a single entity?",
+      "options": [
+        { "id": "a", "text": "Relationship type" },
+        { "id": "b", "text": "Node labels" },
+        { "id": "c", "text": "Property key" },
+        { "id": "d", "text": "Bolt port" }
+      ],
+      "answer": ["b"],
+      "explanation": "A single Neo4j node can carry zero or more labels (such as :Work:OpenAccess) to group it by role."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many types can a single Neo4j relationship have?",
+      "options": [
+        { "id": "a", "text": "Zero" },
+        { "id": "b", "text": "Exactly one" },
+        { "id": "c", "text": "Two" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every relationship in Neo4j has exactly one relationship type (such as :AUTHORED) and a stored direction."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which property value is invalid in Neo4j?",
+      "options": [
+        { "id": "a", "text": "\"2025\"" },
+        { "id": "b", "text": "[\"AI\", \"Graphs\"]" },
+        { "id": "c", "text": "{\"nested\": {\"key\": \"value\"}}" },
+        { "id": "d", "text": "42" }
+      ],
+      "answer": ["c"],
+      "explanation": "Neo4j properties only accept primitives or homogeneous lists of primitives, never nested dictionaries or JSON objects."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "In a Labeled Property Graph, relationships can store key-value properties directly on the edge.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike RDF 1.1 triples, LPG relationships are first-class records that can hold key-value properties such as {position: 'first'}."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does DELETE n fail when node n still has relationships?",
+      "options": [
+        { "id": "a", "text": "Relationships cannot exist without both start and end nodes; use DETACH DELETE n" },
+        { "id": "b", "text": "Neo4j is read-only by default" },
+        { "id": "c", "text": "Labels prevent node deletion" },
+        { "id": "d", "text": "DELETE only removes properties" }
+      ],
+      "answer": ["a"],
+      "explanation": "Neo4j forbids dangling relationships. DETACH DELETE removes the node together with all its incident relationships."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the standard Neo4j naming convention for relationship types?",
+      "options": [
+        { "id": "a", "text": "camelCase" },
+        { "id": "b", "text": "UPPER_SNAKE_CASE" },
+        { "id": "c", "text": "kebab-case" },
+        { "id": "d", "text": "PascalCase" }
+      ],
+      "answer": ["b"],
+      "explanation": "Neo4j conventions use UPPER_SNAKE_CASE verbs for relationship types (e.g., :AUTHORED, :AFFILIATED_WITH)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the standard Neo4j naming convention for node labels?",
+      "options": [
+        { "id": "a", "text": "PascalCase singular nouns" },
+        { "id": "b", "text": "UPPER_SNAKE_CASE plural nouns" },
+        { "id": "c", "text": "snake_case verbs" },
+        { "id": "d", "text": "lowercase abbreviations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Node labels follow PascalCase singular noun conventions such as :Work, :Author, and :Institution."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Because Neo4j requires every stored relationship to have a direction, Cypher queries must always specify an arrowhead when reading.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Direction is mandatory on storage, but optional on read: Cypher can match (a)-[:CO_AUTHORED]-(b) undirected."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where should authorship order (e.g., position: 'first') be stored in an Author–Work graph?",
+      "options": [
+        { "id": "a", "text": "As a property on (:Author)" },
+        { "id": "b", "text": "As a property on the [:AUTHORED] relationship" },
+        { "id": "c", "text": "As a node label on (:Work)" },
+        { "id": "d", "text": "As a database name" }
+      ],
+      "answer": ["b"],
+      "explanation": "An author can be first author on one paper and last on another, so position belongs on the [:AUTHORED] relationship."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should you handle a nested object like {\"venue\": {\"name\": \"NeurIPS\"}} in Neo4j?",
+      "options": [
+        { "id": "a", "text": "Store it as a nested dictionary on (:Work)" },
+        { "id": "b", "text": "Promote Venue/Source to its own connected node (:Work)-[:PUBLISHED_IN]->(:Source)" },
+        { "id": "c", "text": "Encode it as a binary blob" },
+        { "id": "d", "text": "Store it in the relationship type name" }
+      ],
+      "answer": ["b"],
+      "explanation": "Neo4j does not allow nested maps as properties; promoting nested entities to connected nodes enables graph traversal."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the relational-to-LPG mapping, what does a join table row with extra columns typically map to?",
+      "options": [
+        { "id": "a", "text": "A relationship with properties" },
+        { "id": "b", "text": "A database constraint" },
+        { "id": "c", "text": "A node label" },
+        { "id": "d", "text": "A full-text index" }
+      ],
+      "answer": ["a"],
+      "explanation": "A relational join table linking two tables with extra attributes maps naturally to a typed relationship carrying properties."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A Neo4j node is allowed to have multiple labels at the same time, such as :Work:OpenAccess.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Nodes can have zero, one, or multiple labels to represent overlapping classifications or sub-populations."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the Cypher function labels(w) return?",
+      "options": [
+        { "id": "a", "text": "A list of all property keys on node w" },
+        { "id": "b", "text": "A list of label strings attached to node w" },
+        { "id": "c", "text": "The relationship types incident to w" },
+        { "id": "d", "text": "The internal elementId of w" }
+      ],
+      "answer": ["b"],
+      "explanation": "labels(w) returns the list of labels on node w, such as ['Work', 'OpenAccess']."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which list value is valid as a Neo4j property?",
+      "options": [
+        { "id": "a", "text": "[\"AI\", 42, true]" },
+        { "id": "b", "text": "[{\"a\": 1}, {\"b\": 2}]" },
+        { "id": "c", "text": "[\"AI\", \"Graphs\"]" },
+        { "id": "d", "text": "[[1, 2], [3, 4]]" }
+      ],
+      "answer": ["c"],
+      "explanation": "Neo4j list properties must be homogeneous lists of primitives; mixed types, nested lists, and maps are rejected."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Neo4j, traversing a relationship in the reverse direction of how it was stored is significantly slower than traversing forward.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Neo4j maintains doubly-linked relationship pointers at both endpoints, so forward and reverse traversals run at identical O(1)-per-hop speed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Cypher clause safely deletes a node along with all of its relationships?",
+      "options": [
+        { "id": "a", "text": "REMOVE n" },
+        { "id": "b", "text": "DROP NODE n" },
+        { "id": "c", "text": "DETACH DELETE n" },
+        { "id": "d", "text": "CASCADE DELETE n" }
+      ],
+      "answer": ["c"],
+      "explanation": "DETACH DELETE n deletes all relationships connected to n and then deletes n itself."
+    }
+  ]
+}

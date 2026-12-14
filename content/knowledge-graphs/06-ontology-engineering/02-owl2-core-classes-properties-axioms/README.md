@@ -1,6 +1,26 @@
 # 6.2 · OWL 2 Core: Classes, Individuals, Object/Datatype Properties, and Characteristics
 
-> **Time:** ~45 minutes | **Level:** Intermediate | **Prerequisites:** [Lesson 6.1: RDFS Fundamentals](../01-rdfs-classes-subclasses-domain-range/README.md)
+<!-- hero: hld -->
+**Track 06: Ontology Engineering · Lesson 2 of 8** · Prerequisites: [Lesson 6.1: RDFS Fundamentals](../01-rdfs-classes-subclasses-domain-range/README.md)
+
+> [!sixty]
+> 1. **OWL 2 splits properties into three worlds.** Use `owl:ObjectProperty` (entity → entity), `owl:DatatypeProperty` (entity → literal), and `owl:AnnotationProperty` (metadata ignored by reasoners).
+> 2. **Algebraic axioms only apply to `ObjectProperty`.** Literals cannot be RDF subjects, so only `ObjectProperty` can be `Symmetric`, `Transitive`, `InverseOf`, or `InverseFunctional`.
+> 3. **Eliminate ETL edge duplication with `owl:inverseOf` and `SymmetricProperty`.** Store one canonical `:authored` or `:coauthoredWith` edge and let the reasoner derive the reverse.
+> 4. **Mind OWL's Non-Unique Name Assumption (Non-UNA).** A `Functional` `ObjectProperty` with two IRIs merges them via `owl:sameAs` unless `owl:differentFrom` is asserted; two distinct literals on a `Functional` `DatatypeProperty` trigger an inconsistency.
+> 5. **Never combine `TransitiveProperty` and `FunctionalProperty`.** Doing so makes OWL 2 DL reasoning undecidable; use `owl:hasKey` instead of `InverseFunctionalProperty` for literal keys.
+
+---
+
+## Roadmap
+
+After this lesson, you will be able to:
+- Distinguish `owl:Class`, `owl:NamedIndividual`, `owl:ObjectProperty`, `owl:DatatypeProperty`, and `owl:AnnotationProperty`.
+- Apply all 6 algebraic property characteristics (`inverseOf`, `Symmetric`, `Asymmetric`/`Irreflexive`, `Transitive`, `Functional`, `InverseFunctional`) without breaking OWL 2 DL decidability.
+- Materialize OWL 2 RL property axioms and check functional uniqueness in Python (`rdflib 7.6.0`).
+
+> [!key]
+> Encode domain laws once using `owl:ObjectProperty` algebraic axioms (`inverseOf`, `Symmetric`, `Transitive`, `Functional`, `InverseFunctional`) so reasoners derive missing edges and catch contradictions without duplicating ETL writes.
 
 ---
 
@@ -60,6 +80,12 @@ flowchart TD
     W -->|":publicationYear<br/>(Functional)"| Y["2025^^xsd:integer"]
   end
 ```
+
+> [!model]
+> **Two-World Property Model:** Think of `owl:ObjectProperty` as **graph edges** connecting two entity nodes (which can be reversed, chained, or mirrored), and `owl:DatatypeProperty` as **leaf attributes** pointing to immutable literal values (which can be functional, but never symmetric, transitive, or inverse).
+
+> [!pitfall]
+> **Expecting `FunctionalProperty` to Reject Duplicate Objects:** Under OWL's Non-Unique Name Assumption, giving `oa:ada` two different `:primaryInstitution` IRIs (`oa:mit` and `oa:MIT_univ`) does *not* raise an error—it infers `oa:mit owl:sameAs oa:MIT_univ`! Assert `owl:AllDifferent` or use SHACL `sh:maxCount 1` when you want rejection.
 
 ---
 
@@ -242,6 +268,73 @@ Why is `owl:InverseFunctionalProperty` on `:hasORCID` (modeled as an ObjectPrope
 Store only the canonical direction (`:authored`) in your source ETL to avoid drift, and declare `:authoredBy owl:inverseOf :authored` in your ontology. Depending on read latency requirements, either let your triple store materialize `:authoredBy` at ingest time (OWL 2 RL) or traverse `^:authored` in SPARQL property paths.
 
 </details>
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can't an `owl:DatatypeProperty` be declared `Symmetric`, `Transitive`, or `InverseOf`?**  
+> RDF triples cannot have a literal as their Subject, so reversing or chaining an edge that ends at a literal (like `"2025"^^xsd:integer`) would produce invalid RDF. Only `owl:ObjectProperty` supports those algebraic axioms.
+
+> [!interview]
+> **How does `owl:InverseFunctionalProperty` enable automatic entity resolution, and why doesn't it work on literals in OWL 2 DL?**  
+> An `InverseFunctionalProperty` guarantees at most one subject can point to a given object; if `oa:ada_1` and `cr:ada_2` both point to the same ORCID URI, the reasoner infers `oa:ada_1 owl:sameAs cr:ada_2`. OWL 2 DL restricts `InverseFunctionalProperty` to `ObjectProperty`—for literal keys, use `owl:hasKey`.
+
+> [!interview]
+> **What happens if you give a `Functional` `ObjectProperty` two different IRIs vs. giving a `Functional` `DatatypeProperty` two different literals?**  
+> On an `ObjectProperty`, OWL's Non-UNA merges the two IRIs with `owl:sameAs` (unless `owl:differentFrom` is asserted). On a `DatatypeProperty`, distinct literals (like `"10.1/a"` and `"10.1/b"`) are inherently disjoint, producing an immediate logical inconsistency.
+
+---
+
+## Quiz
+
+Test your understanding with these 4 quick questions, or take the full [16-question OWL 2 Core Quiz](/practice/quizzes/kg-owl2-core-classes-properties-axioms/).
+
+<details>
+<summary><strong>1. Which OWL 2 property type links an Individual to a Literal?</strong></summary>
+
+**`owl:DatatypeProperty`** (whereas `owl:ObjectProperty` links an Individual to another Individual, and `owl:AnnotationProperty` carries metadata ignored by reasoners).
+</details>
+
+<details>
+<summary><strong>2. Can a property in OWL 2 DL be both <code>TransitiveProperty</code> and <code>FunctionalProperty</code>?</strong></summary>
+
+**No** — combining transitivity with functionality (or cardinality restrictions) makes OWL 2 DL reasoning undecidable.
+</details>
+
+<details>
+<summary><strong>3. Which axiom infers <code>oa:ada_1 owl:sameAs cr:ada_2</code> when both point to the same ORCID URI?</strong></summary>
+
+**`owl:InverseFunctionalProperty`** on the object property linking researchers to their ORCID URI.
+</details>
+
+<details>
+<summary><strong>4. Why should you store only <code>:authored</code> in ETL and derive <code>:authoredBy</code> via <code>owl:inverseOf</code>?</strong></summary>
+
+Storing one canonical direction prevents out-of-sync edge drift across pipelines while letting the reasoner (or SPARQL `^:authored`) supply the inverse automatically.
+</details>
+
+---
+
+> [!cheatsheet] OWL 2 Core: Classes & Properties — Master Cheat Sheet
+> ### 1. Property Types
+> - **`owl:ObjectProperty`:** Individual → Individual (supports all 6 algebraic axioms)
+> - **`owl:DatatypeProperty`:** Individual → Literal (only `FunctionalProperty`)
+> - **`owl:AnnotationProperty`:** Human/tool metadata (`rdfs:label`, `rdfs:comment`), ignored by reasoners
+>
+> ### 2. Algebraic Property Axioms
+> - **`owl:inverseOf`:** `(x, p, y) ⇔ (y, p⁻¹, x)`
+> - **`owl:SymmetricProperty`:** `(x, p, y) ⇒ (y, p, x)`
+> - **`owl:AsymmetricProperty` / `IrreflexiveProperty`:** No mutual pairs / no self-loops
+> - **`owl:TransitiveProperty`:** `(x, p, y) ∧ (y, p, z) ⇒ (x, p, z)`
+> - **`owl:FunctionalProperty` / `InverseFunctionalProperty`:** At most 1 object / at most 1 subject
+>
+> ### 3. Verification Checklist
+> - [ ] `DatatypeProperty` has no `Symmetric`, `Transitive`, or `inverseOf` axioms
+> - [ ] `TransitiveProperty` is never combined with `FunctionalProperty`
+> - [ ] 1-to-Many edges (like `:authored`) are not marked `FunctionalProperty`
+> - [ ] Literal uniqueness keys use `owl:hasKey` (or SHACL) instead of `InverseFunctionalProperty`
 
 ---
 

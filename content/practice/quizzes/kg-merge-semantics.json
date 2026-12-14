@@ -1,0 +1,209 @@
+{
+  "title": "MERGE semantics and idempotent writes",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/05-merge-semantics-and-idempotent-writes/README.md",
+  "description": "Idempotent graph ingestion with MERGE, ON CREATE SET / ON MATCH SET, avoiding the full-pattern MERGE trap, and uniqueness constraints.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does idempotent mean for a graph ingestion script?",
+      "options": [
+        { "id": "a", "text": "Re-running the loader produces the exact same graph state with no duplicates" },
+        { "id": "b", "text": "The loader deletes the entire database before every run" },
+        { "id": "c", "text": "It runs without Bolt" },
+        { "id": "d", "text": "It can only be executed once" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency ensures that executing an ingestion job multiple times yields the exact same graph as executing it once."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which properties belong inside MERGE (w:Work { ... })?",
+      "options": [
+        { "id": "a", "text": "Only the immutable unique identity key (openalex_id)" },
+        { "id": "b", "text": "Every mutable property including cited_by_count" },
+        { "id": "c", "text": "Full abstract prose" },
+        { "id": "d", "text": "Audit timestamps like updated_at" }
+      ],
+      "answer": ["a"],
+      "explanation": "Putting mutable properties inside MERGE { ... } causes ConstraintValidationFailed errors when values change; update them in SET / ON MATCH SET."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is MERGE (a:Author {id: $aid})-[:AUTHORED]->(w:Work {id: $wid}) dangerous?",
+      "options": [
+        { "id": "a", "text": "If a and w already exist without :AUTHORED, MERGE tries to create the entire pattern including duplicate a and w nodes" },
+        { "id": "b", "text": "Cypher forbids arrows in MERGE" },
+        { "id": "c", "text": "It deletes node a" },
+        { "id": "d", "text": "It disables uniqueness constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "MERGE evaluates the whole pattern atomically; if the edge is missing, it attempts to create new endpoint nodes unless you MERGE nodes separately first."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When does ON CREATE SET execute?",
+      "options": [
+        { "id": "a", "text": "Only when MERGE actually creates a new node or relationship" },
+        { "id": "b", "text": "On every match" },
+        { "id": "c", "text": "Only on DELETE" },
+        { "id": "d", "text": "Never when a constraint exists" }
+      ],
+      "answer": ["a"],
+      "explanation": "ON CREATE SET runs exclusively when MERGE did not find an existing match and created the element."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When does ON MATCH SET execute?",
+      "options": [
+        { "id": "a", "text": "Only when the pattern already existed in the database" },
+        { "id": "b", "text": "Only when a new node is created" },
+        { "id": "c", "text": "On syntax errors" },
+        { "id": "d", "text": "Only on DETACH DELETE" }
+      ],
+      "answer": ["a"],
+      "explanation": "ON MATCH SET runs only when MERGE finds an existing node or relationship."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "MERGE (w:Work {openalex_id: $id}) without an IS UNIQUE constraint can still create duplicate nodes under concurrent writes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without an IS UNIQUE constraint, two concurrent threads can both miss on lookup and both insert a new :Work node."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you pass null as the key property in MERGE (w:Work {openalex_id: null})?",
+      "options": [
+        { "id": "a", "text": "Neo4j raises an error because MERGE cannot match or create on null property values" },
+        { "id": "b", "text": "Neo4j creates an anonymous node" },
+        { "id": "c", "text": "Neo4j skips the row silently" },
+        { "id": "d", "text": "Neo4j generates a random UUID" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cypher forbids null property values in MERGE patterns; filter out null IDs in Python or with WHERE row.id IS NOT NULL."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the safe way to link an Author and a Work with an :AUTHORED relationship using MERGE?",
+      "options": [
+        { "id": "a", "text": "MERGE (a:Author {openalex_id: $aid}) MERGE (w:Work {openalex_id: $wid}) MERGE (a)-[:AUTHORED]->(w)" },
+        { "id": "b", "text": "MERGE (a:Author {openalex_id: $aid})-[:AUTHORED]->(w:Work {openalex_id: $wid})" },
+        { "id": "c", "text": "CREATE (a)-[:AUTHORED]->(w)" },
+        { "id": "d", "text": "OPTIONAL MATCH (a)-[:AUTHORED]->(w)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Merging each endpoint node separately first guarantees the subsequent relationship MERGE binds to existing nodes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Neo4j's Python driver, how can you verify that a second run of your MERGE loader created zero new nodes?",
+      "options": [
+        { "id": "a", "text": "Check summary.counters.nodes_created == 0" },
+        { "id": "b", "text": "Check len(records) == 0" },
+        { "id": "c", "text": "Check summary.database == 'system'" },
+        { "id": "d", "text": "Catch ConstraintError" }
+      ],
+      "answer": ["a"],
+      "explanation": "execute_query returns a ResultSummary whose counters.nodes_created and relationships_created report exact write counts."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "You can attach both ON CREATE SET and ON MATCH SET to the same MERGE clause.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Combining ON CREATE SET (e.g., created_at = datetime()) and ON MATCH SET (e.g., updated_at = datetime()) on one MERGE is standard practice."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does putting cited_by_count inside MERGE (w:Work {openalex_id: $oid, cited_by_count: $cites}) fail when citations grow?",
+      "options": [
+        { "id": "a", "text": "MERGE fails to match the old node, tries to create a new :Work with the same openalex_id, and hits the UNIQUE constraint" },
+        { "id": "b", "text": "Integers cannot be used in MERGE" },
+        { "id": "c", "text": "MERGE deletes the old node first" },
+        { "id": "d", "text": "cited_by_count is a reserved keyword" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the combined property pair doesn't match, MERGE attempts an INSERT with an already-taken unique openalex_id."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Cypher clause runs unconditionally whether MERGE created or matched the node?",
+      "options": [
+        { "id": "a", "text": "SET" },
+        { "id": "b", "text": "ON CREATE SET" },
+        { "id": "c", "text": "ON MATCH SET" },
+        { "id": "d", "text": "ON UPSERT SET" }
+      ],
+      "answer": ["a"],
+      "explanation": "A plain SET immediately after MERGE updates properties in both the create and match cases."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If you run MERGE (a)-[r:AUTHORED]->(w) on already-bound variables a and w, running it a second time creates a second :AUTHORED edge.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "MERGE checks whether an :AUTHORED relationship already exists between a and w and reuses it instead of creating a duplicate."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What audit property is typically set inside ON CREATE SET?",
+      "options": [
+        { "id": "a", "text": "w.created_at = datetime()" },
+        { "id": "b", "text": "w.deleted_at = datetime()" },
+        { "id": "c", "text": "w.element_id = id(w)" },
+        { "id": "d", "text": "w.drop_flag = true" }
+      ],
+      "answer": ["a"],
+      "explanation": "created_at (or first_seen) is set once when the node is first created via ON CREATE SET."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When using CREATE instead of MERGE in a crash-prone ETL job, what happens if the job restarts from row 0?",
+      "options": [
+        { "id": "a", "text": "Every previously loaded node and edge is duplicated (unless blocked by a UNIQUE constraint)" },
+        { "id": "b", "text": "Neo4j automatically deduplicates CREATE statements" },
+        { "id": "c", "text": "CREATE updates existing properties" },
+        { "id": "d", "text": "CREATE skips rows that already exist" }
+      ],
+      "answer": ["a"],
+      "explanation": "CREATE unconditionally inserts new nodes and relationships on every execution."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "An IS UNIQUE constraint on Work.openalex_id also makes MERGE (w:Work {openalex_id: $oid}) faster by providing a backing range index.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The backing index lets MERGE locate existing nodes in O(log N) instead of scanning every :Work node."
+    }
+  ]
+}

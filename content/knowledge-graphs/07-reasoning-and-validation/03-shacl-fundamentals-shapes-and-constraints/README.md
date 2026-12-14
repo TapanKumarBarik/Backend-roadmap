@@ -1,6 +1,27 @@
 # 7.3 · SHACL Fundamentals: NodeShapes, PropertyShapes & Constraints
 
-> **Time:** ~50 minutes | **Level:** Intermediate | **Prerequisites:** [Lesson 7.1](../01-open-world-vs-closed-world-assumption/README.md), [Lesson 7.2](../02-owl-reasoning-hermit-consistency-and-classification/README.md)
+<!-- hero: hld -->
+**Track 07: Reasoning and Validation · Lesson 3 of 7** · Prerequisites: [Lesson 7.1](../01-open-world-vs-closed-world-assumption/README.md), [Lesson 7.2](../02-owl-reasoning-hermit-consistency-and-classification/README.md) · ~50 minutes · Intermediate
+
+> [!sixty]
+> 1. **SHACL validates the RDF graph directly under CWA.** Unlike Pydantic or JSON Schema (which only guard one API endpoint), SHACL shapes in `shapes/openalex-shapes.ttl` validate triples from any importer, SPARQL `INSERT`, or LLM extractor.
+> 2. **Target nodes with `sh:targetClass`, then constrain with `sh:property`.** Each `sh:NodeShape` selects focus nodes (e.g., `:Work`) and checks cardinality (`sh:minCount`, `sh:maxCount`), literals (`sh:datatype`, `sh:pattern`), and links (`sh:class`, `sh:nodeKind`).
+> 3. **Never confuse `sh:datatype` with `sh:class`.** `sh:datatype` validates RDF literals (`xsd:string`, `xsd:integer`), while `sh:class` + `sh:nodeKind sh:IRI` validates linked resources (`:Grant`, `:Researcher`).
+> 4. **Use `sh:severity` to separate hard blocks from warnings.** Only `sh:Violation` (default) sets `conforms = False`; `sh:Warning` logs curation gaps (like missing optional DOIs on preprints) without blocking ingestion.
+> 5. **Double-escape regexes in Turtle (`\\`) and pass `ont_graph` for subclasses.** Without `rdfs:subClassOf` (or `ont_graph` + `inference="rdfs"`), `:WorkShape` will skip `:JournalArticle` instances.
+
+## Roadmap
+
+Once you know OWL will never reject missing fields, you need a declarative, graph-native contract to gate data quality across all ingestion paths.
+
+After this lesson you will be able to:
+- Explain why JSON Schema and OWL alone cannot protect multi-source RDF graphs.
+- Author `sh:NodeShape` and `sh:PropertyShape` constraints (`sh:minCount`, `sh:maxCount`, `sh:datatype`, `sh:class`, `sh:nodeKind`, `sh:pattern`, `sh:severity`).
+- Assemble `shapes/openalex-shapes.ttl` for `:Work`, `:Authorship`, and `:Researcher`.
+- Validate good and corrupt RDF data in Python (`rdflib 7.6.0` + `pyshacl 0.40.2`).
+
+> [!key]
+> SHACL (`shapes/openalex-shapes.ttl`) enforces closed-world structural, datatype, regex, and linked-class contracts directly on RDF graphs—turning every importer, form, and LLM extractor into a verified pipeline.
 
 ---
 
@@ -61,6 +82,12 @@ flowchart TD
 
 > [!TIP]
 > **Design Rule — `sh:Violation` vs. `sh:Warning`:** Not every preprint has a DOI yet! Make `:title` `sh:minCount 1` with default `sh:Violation` (hard fail), while putting `sh:minCount 1` on `:hasDOI` with `sh:severity sh:Warning` (log for curation). Keep `sh:pattern` as `sh:Violation` so *whenever* a DOI is present, it must be valid!
+
+> [!model]
+> Think of **SHACL** as a **Customs Inspector at the Graph Border**: `sh:targetClass` pulls aside every `:Work` shipment, and `sh:property` blocks inspect each field on the manifest—issuing either a green stamp (`conforms = True`) or a detailed `sh:ValidationResult` ticket.
+
+> [!pitfall]
+> **Mixing Up `sh:datatype` and `sh:class`:** Using `sh:datatype :Grant` on `:fundedBy` fails because `:Grant` is an OWL class of IRI nodes, not an `xsd:` literal datatype. Always use `sh:class :Grant ; sh:nodeKind sh:IRI` for object links and `sh:datatype xsd:...` for literals.
 
 ---
 
@@ -267,6 +294,80 @@ OWL 2 operates under the Open World Assumption (OWA) and Non-UNA, making it idea
 - **SHACL (Shapes Constraint Language):** W3C standard for validating RDF graphs against closed-world structural and value constraints.
 - **`sh:NodeShape` / `sh:PropertyShape`:** SHACL constructs defining constraints on target focus nodes and their outgoing property paths.
 - **`sh:targetClass`:** SHACL selector targeting all instances of a given RDF/OWL class.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why isn't Pydantic or JSON Schema enough to validate a Knowledge Graph?**  
+> Pydantic and JSON Schema only validate flat JSON payloads at a single API endpoint. A Knowledge Graph receives triples from batch importers, SPARQL `INSERT`s, Turtle files, and LLM extractors—**SHACL** validates the RDF graph itself across arbitrary graph paths, datatypes, and linked `sh:class` targets.
+
+> [!interview]
+> **How do you use `sh:severity` to avoid blocking valid preprints that don't have a DOI yet?**  
+> Put `sh:minCount 1` on `:hasDOI` with `sh:severity sh:Warning` (so missing DOIs are logged to a curation queue while `conforms` remains `True`), and keep `sh:pattern "^10\\.[0-9]{4,9}/..."` at default `sh:Violation` (so any malformed DOI is still rejected).
+
+> [!interview]
+> **Why did `:JournalArticle` instances without `:title` pass `:WorkShape` (`sh:targetClass :Work`) in a naive `pyshacl` call?**  
+> Because `sh:targetClass :Work` only matches nodes known to have `rdf:type :Work`. Without `:JournalArticle rdfs:subClassOf :Work` in the data graph—or passing `ont_graph` with `inference="rdfs"`—SHACL does not know `:JournalArticle` is a `:Work`.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question SHACL Fundamentals Quiz](/practice/quizzes/kg-shacl-fundamentals/).
+
+<details>
+<summary><strong>1. Which constraint rejects `:fundedBy "NSF"` (a plain string instead of an IRI pointing to a `:Grant`)?</strong></summary>
+
+`sh:nodeKind sh:IRI` combined with `sh:class :Grant`.
+</details>
+
+<details>
+<summary><strong>2. What is `conforms` when `pyshacl` reports one `sh:Warning` and zero `sh:Violation`s?</strong></summary>
+
+`True`—only `sh:Violation` results cause `conforms` to become `False`.
+</details>
+
+<details>
+<summary><strong>3. Which SHACL constraint checks that `:publicationYear` is an integer between 1900 and 2030?</strong></summary>
+
+`sh:datatype xsd:integer ; sh:minInclusive 1900 ; sh:maxInclusive 2030`.
+</details>
+
+<details>
+<summary><strong>4. Why must regex backslashes be doubled (`\\.`) in Turtle `sh:pattern` strings?</strong></summary>
+
+Because Turtle string literals interpret single backslashes as escape sequences, so `\\.` in Turtle represents `\.` in the regex.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between `sh:NodeShape` and `sh:PropertyShape`?</strong></summary>
+
+`sh:NodeShape` targets focus nodes (e.g., via `sh:targetClass :Work`), while `sh:PropertyShape` (attached via `sh:property`) constrains values along a `sh:path` from those focus nodes.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] SHACL Fundamentals — Master Cheat Sheet
+> ### 1. Core Shape Anatomy
+> - **`sh:NodeShape` + `sh:targetClass :Work`:** Selects focus nodes to validate.
+> - **`sh:property [ sh:path ... ]`:** Constrains values along a property path.
+> - **Severities:** `sh:Violation` (default, fails `conforms`), `sh:Warning`, `sh:Info`.
+>
+> ### 2. Essential Constraint Components
+> - **Cardinality:** `sh:minCount 1`, `sh:maxCount 1`
+> - **Literals:** `sh:datatype xsd:string`, `sh:minLength`, `sh:minInclusive`, `sh:pattern "^10\\."`, `sh:in ( ... )`
+> - **Resources:** `sh:class :Grant`, `sh:nodeKind sh:IRI`
+>
+> ### 3. Authoring Checklist
+> - [ ] `sh:datatype` used only for literals; `sh:class` + `sh:nodeKind sh:IRI` for links
+> - [ ] Regexes double-escaped (`\\.`) in Turtle
+> - [ ] `sh:Warning` used for soft curation checks; `sh:Violation` for hard contract breaks
+
+---
 
 ## Next Lesson
 In [Lesson 7.4: Production SHACL Validation in Python with `pyshacl`](../04-shacl-validation-in-python-with-pyshacl/README.md), we build a full Python validation gate that combines `ont_graph`, `inference="rdfs"`, and structured error reporting.

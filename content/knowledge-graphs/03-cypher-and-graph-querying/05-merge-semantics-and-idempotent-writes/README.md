@@ -1,22 +1,32 @@
 # 3.5 · `MERGE` Semantics, `ON CREATE` / `ON MATCH`, and Idempotent Writes
 
+<!-- hero: hld -->
+**Track 03: Cypher & Graph Querying · Lesson 5 of 11** · Prerequisites: [Lesson 2.3: Constraints & Indexes](../../02-property-graphs-and-neo4j/03-neo4j-constraints-indexes-identity/README.md), [Lesson 3.1: Cypher Fundamentals](../01-cypher-fundamentals-match-where-return/README.md) · Estimated Reading Time: 22 minutes · Target Audience: Graph engineers building retry-safe, idempotent ingestion pipelines.
+
+> [!sixty]
+> 1. **Put only the immutable unique key inside `MERGE { ... }`.** Including mutable fields like `cited_by_count` inside `MERGE` causes `ConstraintValidationFailed` crashes when those values change.
+> 2. **Never `MERGE` a full `(a)-[:R]->(b)` pattern when `a` and `b` may already exist.** If `:R` is missing, `MERGE` treats the whole pattern as missing and tries to create duplicate `a` and `b` nodes.
+> 3. **Always `MERGE` nodes separately, then `MERGE` the relationship.** Bind `a` and `b` by their unique IDs first, then `MERGE (a)-[:AUTHORED]->(w)`.
+> 4. **Use `ON CREATE SET` and `ON MATCH SET` for conditional updates.** Set `created_at` only on first creation and update `updated_at` or mutable counters on match.
+> 5. **Back every `MERGE` key with an `IS UNIQUE` constraint.** Without a uniqueness constraint, concurrent threads both miss and create duplicate nodes under race conditions.
+
 Data pipelines crash halfway through. When you re-run your loader, `CREATE` blindly inserts duplicate nodes and relationships—corrupting every citation count in your Knowledge Graph.
 
 **`MERGE`** makes your ingestion **idempotent** (*running the script 10 times produces the exact same graph as running it once*). However, `MERGE` has one notorious trap that trips up almost every beginner: **the full-pattern `MERGE` pitfall**.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Retry-safe ingestion requires combining `MERGE` semantics with uniqueness constraints and separated node/edge clauses.
+
+After this lesson you will be able to:
 - Write idempotent ingestion queries using `MERGE` without creating duplicate nodes.
 - Use `ON CREATE SET` and `ON MATCH SET` cleanly for audit timestamps and mutable properties.
 - Avoid the classic `MERGE` full-pattern pitfall and mutable-key constraint errors.
 
----
-
-## Prerequisites
-
-- [Lesson 2.3: Constraints & Indexes](../../02-property-graphs-and-neo4j/03-neo4j-constraints-indexes-identity/README.md) and [Lesson 3.1: Cypher Fundamentals](../01-cypher-fundamentals-match-where-return/README.md).
+> [!key]
+> `MERGE` each node individually on its immutable, `IS UNIQUE`-backed key, update mutable attributes with `ON CREATE SET` / `ON MATCH SET`, and then `MERGE` relationships between bound variables.
 
 ---
 
@@ -44,6 +54,12 @@ Think of `MERGE` like **checking into a hotel with a reservation**:
 - **`MERGE (w:Work {openalex_id: $oid})`** checks the front desk for your **passport number (`openalex_id`)**—not your current haircut or suitcase count (`cited_by_count`).
 - If you aren't in the system yet, they create your profile (`ON CREATE SET`). If you already stayed before, they pull up your existing profile and update your last-visit date (`ON MATCH SET`).
 - **The Full-Pattern Trap** is like asking the hotel: *"Find me a room where Alice AND Bob AND their specific Tuesday dinner reservation all already exist together—and if the dinner reservation is missing, build a brand-new Alice and a brand-new Bob!"* Obviously you look up Alice first, look up Bob second, and *then* merge their dinner reservation.
+
+> [!model]
+> Think of `MERGE (w:Work {openalex_id: $oid})` as a **hotel front-desk lookup by passport number**: it matches your immutable ID, creates a profile only if missing (`ON CREATE SET`), and updates your latest stay details (`ON MATCH SET`).
+
+> [!pitfall]
+> **Putting mutable properties inside `MERGE { ... }`.** Writing `MERGE (w:Work {openalex_id: $oid, cited_by_count: $cites})` fails with a uniqueness constraint error as soon as `cited_by_count` changes from `10` to `12`. Keep only the immutable key in `MERGE { ... }`.
 
 ---
 
@@ -193,6 +209,24 @@ ON MATCH SET t.last_seen = datetime()
 
 </details>
 
+---
+
+> [!cheatsheet] `MERGE` Semantics & Idempotent Writes — Master Cheat Sheet
+> ### 1. Safe `MERGE` Pattern
+> - **Nodes First:** `MERGE (a:Author {openalex_id: $aid})` and `MERGE (w:Work {openalex_id: $wid})`.
+> - **Edges Second:** `MERGE (a)-[:AUTHORED]->(w)`.
+> - **Conditional Updates:** `ON CREATE SET` for initial creation; `ON MATCH SET` for refreshes.
+>
+> ### 2. Guardrails
+> - **Key-Only `MERGE`:** Never put mutable properties inside `MERGE { ... }`.
+> - **Concurrency Lock:** Every `MERGE` key requires an `IS UNIQUE` constraint.
+> - **Null Guard:** Filter `WHERE row.id IS NOT NULL` before `MERGE`.
+>
+> ### 3. Idempotency Checklist
+> - [ ] All `MERGE` node clauses specify only the immutable unique ID
+> - [ ] Relationships are merged in a separate `MERGE` after their endpoint nodes
+> - [ ] Re-running the loader yields `nodes_created = 0` and `relationships_created = 0`
+
 ### Medium: Fix the Broken `MERGE`
 Fix: `MERGE (a:Author {openalex_id: $aid, name: $name})-[:AFFILIATED_WITH]->(i:Institution {openalex_id: $iid})`.
 
@@ -206,6 +240,24 @@ MERGE (a)-[:AFFILIATED_WITH]->(i)
 ```
 
 </details>
+
+---
+
+> [!cheatsheet] `MERGE` Semantics & Idempotent Writes — Master Cheat Sheet
+> ### 1. Safe `MERGE` Pattern
+> - **Nodes First:** `MERGE (a:Author {openalex_id: $aid})` and `MERGE (w:Work {openalex_id: $wid})`.
+> - **Edges Second:** `MERGE (a)-[:AUTHORED]->(w)`.
+> - **Conditional Updates:** `ON CREATE SET` for initial creation; `ON MATCH SET` for refreshes.
+>
+> ### 2. Guardrails
+> - **Key-Only `MERGE`:** Never put mutable properties inside `MERGE { ... }`.
+> - **Concurrency Lock:** Every `MERGE` key requires an `IS UNIQUE` constraint.
+> - **Null Guard:** Filter `WHERE row.id IS NOT NULL` before `MERGE`.
+>
+> ### 3. Idempotency Checklist
+> - [ ] All `MERGE` node clauses specify only the immutable unique ID
+> - [ ] Relationships are merged in a separate `MERGE` after their endpoint nodes
+> - [ ] Re-running the loader yields `nodes_created = 0` and `relationships_created = 0`
 
 ### Hard: Idempotent Re-Run Test in Python
 Write a Python test running the `MERGE` loader twice on the same payload and asserting node count stays `1`.
@@ -222,6 +274,24 @@ assert s2.counters.nodes_created == 0
 
 </details>
 
+---
+
+> [!cheatsheet] `MERGE` Semantics & Idempotent Writes — Master Cheat Sheet
+> ### 1. Safe `MERGE` Pattern
+> - **Nodes First:** `MERGE (a:Author {openalex_id: $aid})` and `MERGE (w:Work {openalex_id: $wid})`.
+> - **Edges Second:** `MERGE (a)-[:AUTHORED]->(w)`.
+> - **Conditional Updates:** `ON CREATE SET` for initial creation; `ON MATCH SET` for refreshes.
+>
+> ### 2. Guardrails
+> - **Key-Only `MERGE`:** Never put mutable properties inside `MERGE { ... }`.
+> - **Concurrency Lock:** Every `MERGE` key requires an `IS UNIQUE` constraint.
+> - **Null Guard:** Filter `WHERE row.id IS NOT NULL` before `MERGE`.
+>
+> ### 3. Idempotency Checklist
+> - [ ] All `MERGE` node clauses specify only the immutable unique ID
+> - [ ] Relationships are merged in a separate `MERGE` after their endpoint nodes
+> - [ ] Re-running the loader yields `nodes_created = 0` and `relationships_created = 0`
+
 ### Architecture: 2-Minute Interview Answer
 *Prompt:* "We already have `MERGE (w:Work {openalex_id: $id})` in our ingestion pipeline, yet we still ended up with two duplicate `:Work` nodes under high concurrency. How is that possible?"
 
@@ -234,7 +304,43 @@ assert s2.counters.nodes_created == 0
 
 ---
 
+> [!cheatsheet] `MERGE` Semantics & Idempotent Writes — Master Cheat Sheet
+> ### 1. Safe `MERGE` Pattern
+> - **Nodes First:** `MERGE (a:Author {openalex_id: $aid})` and `MERGE (w:Work {openalex_id: $wid})`.
+> - **Edges Second:** `MERGE (a)-[:AUTHORED]->(w)`.
+> - **Conditional Updates:** `ON CREATE SET` for initial creation; `ON MATCH SET` for refreshes.
+>
+> ### 2. Guardrails
+> - **Key-Only `MERGE`:** Never put mutable properties inside `MERGE { ... }`.
+> - **Concurrency Lock:** Every `MERGE` key requires an `IS UNIQUE` constraint.
+> - **Null Guard:** Filter `WHERE row.id IS NOT NULL` before `MERGE`.
+>
+> ### 3. Idempotency Checklist
+> - [ ] All `MERGE` node clauses specify only the immutable unique ID
+> - [ ] Relationships are merged in a separate `MERGE` after their endpoint nodes
+> - [ ] Re-running the loader yields `nodes_created = 0` and `relationships_created = 0`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `MERGE (a:Author {id: $aid})-[:AUTHORED]->(w:Work {id: $wid})` fail or create duplicates when `a` and `w` already exist?**  
+> `MERGE` treats the entire pattern as an atomic unit. If `a` and `w` exist without `:AUTHORED`, `MERGE` sees the full pattern as missing and attempts to create new `a` and `w` nodes—either creating duplicates or throwing a `ConstraintError`. Always `MERGE (a)` and `MERGE (w)` separately first.
+
+> [!interview]
+> **How can `MERGE (w:Work {openalex_id: $id})` still produce duplicate nodes under concurrent writes?**  
+> Without an `IS UNIQUE` constraint on `Work.openalex_id`, Neo4j does not acquire an index lock on a non-existent key. Two concurrent threads can both check, see no match, and both insert a duplicate `:Work`.
+
+> [!interview]
+> **Why should mutable attributes like `cited_by_count` never appear inside `MERGE { ... }`?**  
+> If `cited_by_count` changes on a later run, `MERGE` won't match the existing node and will try to insert a new node with the same `openalex_id`, triggering a uniqueness constraint violation. Update mutable fields in `SET` or `ON MATCH SET`.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question MERGE Semantics & Idempotent Writes Quiz](/practice/quizzes/kg-merge-semantics/).
 
 1. What does **idempotent** mean for a graph loader?
    - A) Re-running the loader produces the exact same graph state with no duplicates
@@ -268,6 +374,24 @@ assert s2.counters.nodes_created == 0
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] `MERGE` Semantics & Idempotent Writes — Master Cheat Sheet
+> ### 1. Safe `MERGE` Pattern
+> - **Nodes First:** `MERGE (a:Author {openalex_id: $aid})` and `MERGE (w:Work {openalex_id: $wid})`.
+> - **Edges Second:** `MERGE (a)-[:AUTHORED]->(w)`.
+> - **Conditional Updates:** `ON CREATE SET` for initial creation; `ON MATCH SET` for refreshes.
+>
+> ### 2. Guardrails
+> - **Key-Only `MERGE`:** Never put mutable properties inside `MERGE { ... }`.
+> - **Concurrency Lock:** Every `MERGE` key requires an `IS UNIQUE` constraint.
+> - **Null Guard:** Filter `WHERE row.id IS NOT NULL` before `MERGE`.
+>
+> ### 3. Idempotency Checklist
+> - [ ] All `MERGE` node clauses specify only the immutable unique ID
+> - [ ] Relationships are merged in a separate `MERGE` after their endpoint nodes
+> - [ ] Re-running the loader yields `nodes_created = 0` and `relationships_created = 0`
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "ISO GQL (ISO/IEC 39075:2024) and Cypher",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/10-iso-gql-and-cypher/README.md",
+  "description": "The ISO/IEC 39075:2024 GQL property graph standard, boolean label expressions, quantified path patterns, FINISH, SQL/PGQ, and how GQL differs from GraphQL and SPARQL.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When was `ISO/IEC 39075` (GQL — Graph Query Language) officially published?",
+      "options": [
+        { "id": "a", "text": "April 2024" },
+        { "id": "b", "text": "1998" },
+        { "id": "c", "text": "2012" },
+        { "id": "d", "text": "It is still an unpublished draft" }
+      ],
+      "answer": ["a"],
+      "explanation": "ISO published ISO/IEC 39075:2024 (GQL) in April 2024 as the first international standard query language for Property Graphs."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "ISO GQL (`ISO/IEC 39075:2024`) and GraphQL are two names for the same query language.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "GraphQL is an application-layer API query language; ISO GQL is a full database query language for Labeled Property Graphs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which GQL/modern Cypher syntax expresses 1 to 4 hops along `:CITES`?",
+      "options": [
+        { "id": "a", "text": "-[:CITES]->{1,4}" },
+        { "id": "b", "text": "-[:CITES]->[1:4]" },
+        { "id": "c", "text": "-[:CITES]->(1..4)" },
+        { "id": "d", "text": "-[:CITES]->?" }
+      ],
+      "answer": ["a"],
+      "explanation": "ISO GQL uses curly-brace quantifiers like `->{1,4}` for bounded quantified path patterns."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you express 'nodes with label Work AND NOT label Retracted' using GQL label-expression syntax?",
+      "options": [
+        { "id": "a", "text": "(w:Work&!Retracted)" },
+        { "id": "b", "text": "(w:Work|Retracted)" },
+        { "id": "c", "text": "(w:Work-Retracted)" },
+        { "id": "d", "text": "(w:Work/!Retracted)" }
+      ],
+      "answer": ["a"],
+      "explanation": "GQL boolean label expressions use `&` for AND, `|` for OR, and `!` for NOT."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `(cited:Work|Preprint)` match in GQL / Neo4j 5.23+?",
+      "options": [
+        { "id": "a", "text": "Nodes carrying either the Work label or the Preprint label (or both)" },
+        { "id": "b", "text": "Only nodes with both Work and Preprint labels" },
+        { "id": "c", "text": "Nodes with neither label" },
+        { "id": "d", "text": "A relationship named Work|Preprint" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `|` operator in GQL label expressions represents logical OR across node labels."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the purpose of the GQL `FINISH` keyword at the end of a statement?",
+      "options": [
+        { "id": "a", "text": "Explicitly terminates a write-only statement that produces no result table" },
+        { "id": "b", "text": "Shuts down the Neo4j server" },
+        { "id": "c", "text": "Deletes all indexes" },
+        { "id": "d", "text": "Commits an RDF dataset to Turtle" }
+      ],
+      "answer": ["a"],
+      "explanation": "FINISH explicitly closes a side-effecting write query (such as MERGE or DELETE) without a RETURN clause."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which capability do GQL Quantified Path Patterns (QPPs) add beyond classic Cypher `[:REL*1..4]`?",
+      "options": [
+        { "id": "a", "text": "Repeating multi-node subpatterns such as `((:Author)-[:AUTHORED]->(:Work)<-[:AUTHORED]-(:Author)){1,3}`" },
+        { "id": "b", "text": "Automatic SQL table creation" },
+        { "id": "c", "text": "Running Python code inside MATCH" },
+        { "id": "d", "text": "Replacing IRIs in RDF" }
+      ],
+      "answer": ["a"],
+      "explanation": "Classic `*1..4` only repeats a single relationship type; GQL QPPs repeat arbitrary parenthesized multi-node patterns."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does `SQL/PGQ` (part of `SQL:2023`) relate to ISO GQL?",
+      "options": [
+        { "id": "a", "text": "SQL/PGQ enables read-only `GRAPH_TABLE` pattern matching inside relational SQL databases, whereas GQL is a standalone read-write graph database language" },
+        { "id": "b", "text": "SQL/PGQ replaces Neo4j Bolt" },
+        { "id": "c", "text": "SQL/PGQ is for RDF Turtle files" },
+        { "id": "d", "text": "SQL/PGQ is a JavaScript ORM" }
+      ],
+      "answer": ["a"],
+      "explanation": "SQL/PGQ brings read-only GQL-style pattern matching to relational tables inside SQL engines, while GQL is the full graph DB language."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which query language is the W3C standard for RDF triple/quad Knowledge Graphs?",
+      "options": [
+        { "id": "a", "text": "SPARQL" },
+        { "id": "b", "text": "ISO GQL" },
+        { "id": "c", "text": "GraphQL" },
+        { "id": "d", "text": "SQL/PGQ" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPARQL is the W3C query language for RDF graphs; ISO GQL is the ISO standard for Labeled Property Graphs."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Neo4j's Cypher was a major contributor to the design of `ISO/IEC 39075:2024` (GQL).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cypher's ASCII-art `(a)-[e]->(b)` pattern syntax heavily shaped ISO GQL, and Neo4j 5.23+/25 adopts GQL features back into Cypher."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What selective path mode in GQL replaces legacy `shortestPath(...)` function wrappers directly inside `MATCH`?",
+      "options": [
+        { "id": "a", "text": "`ANY SHORTEST` / `SHORTEST 1`" },
+        { "id": "b", "text": "`LIMIT 1`" },
+        { "id": "c", "text": "`OPTIONAL MATCH`" },
+        { "id": "d", "text": "`UNWIND`" }
+      ],
+      "answer": ["a"],
+      "explanation": "GQL standardizes selective path modes like `ANY SHORTEST` and `SHORTEST k` directly in MATCH clauses."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Before using `FINISH` or GQL quantified paths in a Neo4j deployment, what should you check?",
+      "options": [
+        { "id": "a", "text": "The Neo4j server version (e.g., via `CALL dbms.components()`) to ensure 5.23+ / 25+ support" },
+        { "id": "b", "text": "That APOC Extended is installed" },
+        { "id": "c", "text": "That all constraints are deleted" },
+        { "id": "d", "text": "That RDF/XML is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Older Neo4j 5.x releases (such as 5.15) do not support newer GQL syntax like `FINISH` or `->{1,3}`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Mixing legacy `[:CITES*1..3]` and GQL `->{1,3}` syntax inside the same pattern is good practice in Neo4j 5.23+.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Mixing old and new quantifier syntaxes in one pattern causes syntax errors or confusion; pick one style consistently per query."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Prior to ISO GQL (2024), why were Property Graph migrations between vendors (e.g., Gremlin to Neo4j) costly?",
+      "options": [
+        { "id": "a", "text": "Every vendor used an incompatible proprietary dialect (Cypher, Gremlin, GSQL) with no shared standard" },
+        { "id": "b", "text": "Property graphs could not store properties" },
+        { "id": "c", "text": "UTF-8 strings were not supported" },
+        { "id": "d", "text": "Graph databases had no indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without an ISO standard, queries written in Gremlin or GSQL had to be rewritten manually when migrating to Cypher."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which statement best describes when to evaluate `SQL/PGQ`?",
+      "options": [
+        { "id": "a", "text": "When your data already lives in a relational SQL engine and you only need read-only graph pattern matching" },
+        { "id": "b", "text": "When you need APOC Core procedures" },
+        { "id": "c", "text": "When you want to publish 5-Star Linked Data in Turtle" },
+        { "id": "d", "text": "When you need a REST API for a React frontend" }
+      ],
+      "answer": ["a"],
+      "explanation": "SQL/PGQ lets you run read-only graph pattern queries over existing relational tables without deploying a separate graph database."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In GQL, what do `CREATE GRAPH` and graph-type catalog operations provide?",
+      "options": [
+        { "id": "a", "text": "First-class typed graph schemas and multi-graph catalog management" },
+        { "id": "b", "text": "CSV file compression" },
+        { "id": "c", "text": "HTTP webhook signing" },
+        { "id": "d", "text": "JSON-LD `@context` expansion" }
+      ],
+      "answer": ["a"],
+      "explanation": "ISO GQL defines catalog and typed graph schema operations for managing multiple typed graphs cleanly."
+    }
+  ]
+}

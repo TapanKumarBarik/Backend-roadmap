@@ -1,22 +1,32 @@
 # 4.4 · RDF 1.2 and RDF-star: Statement-Level Metadata and Standard Status
 
+<!-- hero: hld -->
+**Track 04: RDF and Linked Data · Lesson 4 of 7** · Prerequisites: [Lesson 4.1](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md), [Lesson 4.2](../02-named-graphs-and-rdf-datasets/README.md) · Estimated Reading Time: 20 minutes · Target Audience: Knowledge graph engineers modeling per-edge confidence scores, temporal validity, and unasserted LLM claims in RDF.
+
+> [!sixty]
+> 1. **RDF 1.2 standardizes RDF-star.** Core RDF 1.2 specifications reached **W3C Candidate Recommendation (CR)** status in 2026, bringing first-class statement-level metadata to RDF.
+> 2. **Triple terms (`<<( s p o )>>`) let statements talk about statements.** Instead of 4 verbose RDF 1.1 `rdf:Statement` reification triples, a reifier points directly to a quoted triple term via `rdf:reifies`.
+> 3. **Distinguish asserted annotations (`{| ... |}`) from unasserted claims (`rdf:reifies`).** `rdf:reifies <<( s p o )>>` alone does *not* assert `s p o` as ground truth, preventing low-confidence LLM hallucinations from polluting normal queries.
+> 4. **Use Named Graphs for batch metadata; use RDF 1.2 for per-edge metadata.** Named Graphs handle source/license/rollback at zero per-edge cost, while RDF 1.2 handles per-statement confidence or `validFrom`/`validTo`.
+> 5. **Verify parser support before using Turtle 1.2 syntax.** Jena 5+, Oxigraph, and GraphDB support RDF 1.2; for older RDF 1.1 Python tooling, use explicit reifier IRIs as a portable fallback.
+
 For years, Property Graph advocates had one killer argument against RDF: *"In Neo4j, I can attach `{confidence: 0.92, source: 'LLM'}` directly onto an edge—in RDF 1.1, I have to explode one edge into 4 ugly reification triples!"*
 
 **RDF 1.2**—which officially standardizes **RDF-star**—fixes this directly. *(Standards Status Verified `2026-11-30`: Core RDF 1.2 specifications such as Concepts and Semantics reached **W3C Candidate Recommendation (CR)** status in April/November 2026; **Emerging / Active Standard** with growing support across Fuseki/Jena, Oxigraph, and GraphDB.)*
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+RDF 1.2 closes the statement-metadata gap with Property Graphs while preserving strict semantic separation between ground truth and disputed claims.
+
+After this lesson you will be able to:
 - Model statement-level metadata (confidence, dates, provenance) using RDF 1.2 triple terms & `rdf:reifies`.
 - Distinguish **asserted** annotations (`{| ... |}`) from **unasserted** claims (`rdf:reifies <<( ... )>>`).
 - Compare RDF 1.2 with Property Graph edge properties and legacy RDF 1.1 reification.
 
----
-
-## Prerequisites
-
-- [Lesson 4.1](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md) and [Lesson 4.2](../02-named-graphs-and-rdf-datasets/README.md).
+> [!key]
+> Use RDF 1.2 **triple terms** (`<<( s p o )>>`) with `rdf:reifies` to track unasserted or disputed claims safely, and Turtle 1.2 `{| ... |}` annotations for verified ground-truth edges—reserving Named Graphs for batch-level provenance.
 
 ---
 
@@ -43,6 +53,12 @@ Think of an **RDF 1.2 Triple Term** `<<( oa:W1 onto:hasTopic oa:T_KG )>>` as a *
 - Writing `oa:W1 onto:hasTopic oa:T_KG .` is like **signing a sworn affidavit**: you assert the fact is true.
 - Writing `_:claim1 rdf:reifies <<( oa:W1 onto:hasTopic oa:T_KG )>> ; onto:confidence 0.41 .` is like **a journalist quoting a rumor**: *"Extractor v1 claims 'W1 hasTopic T_KG' with 0.41 confidence."* You can query, filter, and audit the claim without polluting ground-truth queries!
 - Writing `oa:W1 onto:hasTopic oa:T_KG {| onto:score 0.92 |} .` in Turtle 1.2 is syntactic sugar that **both** asserts the triple *and* attaches the annotation to an implicit reifier.
+
+> [!model]
+> Think of an **RDF 1.2 Triple Term** `<<( s p o )>>` as a **quoted sentence inside quotation marks**: `rdf:reifies <<( s p o )>>` is a journalist reporting *"Extractor v1 claims X with 0.41 confidence"* without endorsing X as true, whereas `{| ... |}` both signs the affidavit *and* attaches metadata to it.
+
+> [!pitfall]
+> **Assuming `_:r rdf:reifies <<( s p o )>>` asserts `s p o`, or using RDF 1.2 syntax on an RDF 1.1-only parser.** Using `rdf:reifies` alone leaves `s p o` unasserted (queries for `?w onto:hasTopic ?t` return 0 rows), and older RDF 1.1 parsers will reject `<<(` or `{| ... |}`—check store support or use explicit reifier IRIs where needed.
 
 ---
 
@@ -194,7 +210,25 @@ _:claim1 rdf:reifies <<( oa:W1 onto:cites oa:W2 )>> ;
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does RDF 1.2 prevent low-confidence LLM extractions from polluting ground-truth SPARQL queries?**  
+> In RDF 1.2, `_:claim rdf:reifies <<( s p o )>> ; onto:score 0.38 .` records metadata about a **quoted triple term** *without* asserting `(s, p, o)` into the active graph. Only facts promoted to asserted triples (or written with `{| ... |}`) appear in standard `?w onto:hasTopic ?t` queries.
+
+> [!interview]
+> **How does RDF 1.2 compare to Neo4j edge properties and legacy RDF 1.1 reification?**  
+> Legacy RDF 1.1 reification requires 4 verbose triples (`rdf:Statement`, `rdf:subject`, `rdf:predicate`, `rdf:object`) per edge. Neo4j edge properties are concise but only attach flat key-values to *asserted* edges. RDF 1.2 matches Neo4j's conciseness with `{| ... |}` while also supporting **unasserted** claims and linking edges to full IRI entities.
+
+> [!interview]
+> **When should you store metadata in a Named Graph vs. an RDF 1.2 statement annotation?**  
+> Use **Named Graphs** for metadata shared by an entire batch, source, or tenant (`dcterms:license`, `graph/llm-v2` rollback). Use **RDF 1.2** for metadata that varies per individual statement (`confidence`, `validFrom`, `validTo`).
+
+---
+
 ## Quiz
+
+Test your understanding with these 3 quick questions, or take the full [16-question RDF 1.2 & RDF-star Quiz](/practice/quizzes/kg-rdf-12-and-rdf-star/).
 
 1. What is the W3C standards status of core RDF 1.2 specifications as of late 2026?
    - A) Candidate Recommendation (CR)
@@ -218,6 +252,25 @@ _:claim1 rdf:reifies <<( oa:W1 onto:cites oa:W2 )>> ;
 1. **A** · 2. **A** · 3. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] RDF 1.2 & RDF-star — Master Cheat Sheet
+> ### 1. Core Syntax (Turtle 1.2)
+> - **Triple Term:** `<<( s p o )>>` — quoted statement in Object position of `rdf:reifies`.
+> - **Unasserted Claim:** `_:c rdf:reifies <<( s p o )>> ; onto:score 0.38 .` (does NOT assert `s p o`).
+> - **Asserted Annotation:** `s p o {| onto:score 0.92 |} .` (asserts `s p o` AND annotates it).
+>
+> ### 2. Architectural Choice
+> - **Named Graphs:** Batch/source/license/rollback granularity.
+> - **RDF 1.2:** Per-edge confidence, temporal bounds, extractor lineage.
+> - **RDF 1.1 Fallback:** Explicit reifier IRI (`oa:claim/...`) when targeting RDF 1.1-only parsers.
+>
+> ### 3. Modeling Checklist
+> - [ ] Keep unverified or low-confidence LLM extractions unasserted via `rdf:reifies`
+> - [ ] Promote validated facts to asserted triples (or `{| ... |}` annotations)
+> - [ ] Attach `confidence`, `validFrom`, and `validTo` to the statement reifier, never the entity node
+> - [ ] Verify target triple store RDF 1.2 CR support (Jena 5+, Oxigraph, GraphDB)
 
 ---
 

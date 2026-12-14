@@ -1,0 +1,209 @@
+{
+  "title": "Bulk ingestion: LOAD CSV, UNWIND batching, and neo4j-admin import",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/07-bulk-ingestion-load-csv-unwind-admin-import/README.md",
+  "description": "High-throughput UNWIND $rows batching, LOAD CSV with IN TRANSACTIONS, offline neo4j-admin database import, and two-pass citation loading.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does UNWIND $rows AS row batching outperform 1-row-per-transaction loops?",
+      "options": [
+        { "id": "a", "text": "It amortizes Bolt network round-trips and transaction commit overhead across 200–1,000 rows" },
+        { "id": "b", "text": "It disables uniqueness constraints" },
+        { "id": "c", "text": "It deletes existing nodes automatically" },
+        { "id": "d", "text": "It bypasses Bolt authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching hundreds of rows per transaction eliminates per-row network latency and commit overhead."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which tool loads billions of rows fastest into a brand-new, empty offline Neo4j database?",
+      "options": [
+        { "id": "a", "text": "neo4j-admin database import" },
+        { "id": "b", "text": "A 1-row Python loop" },
+        { "id": "c", "text": "Protégé" },
+        { "id": "d", "text": "curl" }
+      ],
+      "answer": ["a"],
+      "explanation": "neo4j-admin database import writes store files directly offline at millions of records per second into an empty database."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you chunk UNWIND batches (e.g., 200–1,000 rows) instead of sending 500,000 rows in one transaction?",
+      "options": [
+        { "id": "a", "text": "Prevents transaction Java heap/memory exhaustion" },
+        { "id": "b", "text": "Cypher limits lists to 5 items" },
+        { "id": "c", "text": "Aura forbids batches" },
+        { "id": "d", "text": "Python cannot slice lists" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single huge transaction buffers all uncommitted state in Neo4j's heap and can trigger OOM."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Cypher clause expands a list parameter $rows into a stream of individual rows?",
+      "options": [
+        { "id": "a", "text": "UNWIND" },
+        { "id": "b", "text": "EXPAND" },
+        { "id": "c", "text": "SPLIT" },
+        { "id": "d", "text": "FOREACH" }
+      ],
+      "answer": ["a"],
+      "explanation": "UNWIND $rows AS row turns a list parameter into one row per element for subsequent MERGE/SET clauses."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why load :CITES edges in a second pass with MATCH on ref:Work rather than MERGE?",
+      "options": [
+        { "id": "a", "text": "So citations pointing outside our local dataset slice don't create empty stub :Work nodes" },
+        { "id": "b", "text": "Because :CITES cannot be created with MERGE" },
+        { "id": "c", "text": "To disable indexes" },
+        { "id": "d", "text": "Because Neo4j forbids self-referential edges in Pass 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using MATCH for the target ref:Work ignores out-of-slice citations instead of creating empty stub nodes."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "neo4j-admin database import can be used to incrementally MERGE new rows into a live Neo4j Aura Free database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "neo4j-admin database import is offline-only and only creates a brand-new empty database; it does not support MERGE or Aura Free."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which ingestion method is the course standard for live, idempotent ETL from Python?",
+      "options": [
+        { "id": "a", "text": "Chunked Python UNWIND $rows AS row batches with MERGE" },
+        { "id": "b", "text": "1-row-per-transaction CREATE loops" },
+        { "id": "c", "text": "neo4j-admin database import on every sync" },
+        { "id": "d", "text": "Manual copy-paste in Neo4j Browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chunked UNWIND batches with MERGE work on live DBs and Aura Free while staying fast and idempotent."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does FOREACH (au IN row.authorships | ...) do inside LOAD_WORKS_CYPHER?",
+      "options": [
+        { "id": "a", "text": "Iterates over a nested list inside each row to execute write clauses without expanding the outer row stream" },
+        { "id": "b", "text": "Reads a CSV file from disk" },
+        { "id": "c", "text": "Creates a FULLTEXT index" },
+        { "id": "d", "text": "Runs a read-only MATCH" }
+      ],
+      "answer": ["a"],
+      "explanation": "FOREACH runs write operations (MERGE, SET) over each element of a list property without multiplying outer rows."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "You can use LOAD CSV with IN TRANSACTIONS OF 500 ROWS to load clean tabular CSV files into a live database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "LOAD CSV combined with CALL { ... } IN TRANSACTIONS OF 500 ROWS batches commits cleanly on live Neo4j instances."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What must be in place before running bulk UNWIND + MERGE ingestion?",
+      "options": [
+        { "id": "a", "text": "IS UNIQUE constraints on every MERGE key" },
+        { "id": "b", "text": "All indexes must be dropped first" },
+        { "id": "c", "text": "The database must be offline" },
+        { "id": "d", "text": "All nodes must be deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "IS UNIQUE constraints provide O(log N) lookup and prevent duplicate nodes during bulk MERGE."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In src/load_neo4j_openalex.py, what does batched(rows, 200) yield?",
+      "options": [
+        { "id": "a", "text": "Slices of up to 200 row dictionaries per driver.execute_query call" },
+        { "id": "b", "text": "200 separate Neo4j drivers" },
+        { "id": "c", "text": "200 CSV files" },
+        { "id": "d", "text": "A single 200-column tuple" }
+      ],
+      "answer": ["a"],
+      "explanation": "batched() chunks the list into 200-item lists so each transaction stays well within memory limits."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where must local files live if you load them with LOAD CSV FROM 'file:///works.csv'?",
+      "options": [
+        { "id": "a", "text": "Inside Neo4j's configured import/ directory (or served over HTTPS)" },
+        { "id": "b", "text": "Anywhere on the OS root filesystem" },
+        { "id": "c", "text": "Inside the Python virtualenv" },
+        { "id": "d", "text": "Inside /tmp only" }
+      ],
+      "answer": ["a"],
+      "explanation": "For security, Neo4j restricts file:/// LOAD CSV paths to its configured import/ directory."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Using FOREACH inside Cypher allows you to run MATCH queries inside the FOREACH body.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "FOREACH only supports write clauses (CREATE, MERGE, SET, DELETE, REMOVE, FOREACH); use UNWIND or CALL { ... } if you need MATCH."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you verify loaded entity counts after running src/load_neo4j_openalex.py?",
+      "options": [
+        { "id": "a", "text": "Run MATCH (w:Work) RETURN count(w) and MATCH (a:Author) RETURN count(a)" },
+        { "id": "b", "text": "Run SHOW CONSTRAINTS" },
+        { "id": "c", "text": "Check the size of .env" },
+        { "id": "d", "text": "Run neo4j-admin database import --verify" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counting :Work and :Author nodes confirms the expected distinct entities from openalex_slice.jsonl were loaded."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main advantage of passing row.authorships as a nested list inside $rows rather than flattening everything into one giant table?",
+      "options": [
+        { "id": "a", "text": "You can MERGE each Work once and iterate its authorships in FOREACH in the same transaction" },
+        { "id": "b", "text": "It lets you store nested JSON directly as a node property" },
+        { "id": "c", "text": "It skips creating :Author nodes" },
+        { "id": "d", "text": "It disables Bolt protocol" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing structured dicts in $rows lets UNWIND MERGE the Work once and FOREACH MERGE its authorships cleanly."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a two-pass ingestion pipeline, Pass 1 loads all entities (Work, Author, Authorship, Institution) and Pass 2 links cross-Work :CITES edges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Loading all :Work nodes first ensures Pass 2 can safely MATCH both source and target works."
+    }
+  ]
+}

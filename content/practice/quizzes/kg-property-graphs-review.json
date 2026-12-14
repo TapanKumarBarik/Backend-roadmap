@@ -1,0 +1,209 @@
+{
+  "title": "Property graphs and Neo4j review",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/02-property-graphs-and-neo4j/05-module-2-review-and-quiz/README.md",
+  "description": "Comprehensive review of the v1 OpenAlex LPG schema, constraints, range/full-text indexes, reification, and supernode avoidance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should title and abstract have a Full-Text Index while openalex_id has a Uniqueness Constraint?",
+      "options": [
+        { "id": "a", "text": "openalex_id needs exact O(log N) lookup and duplicate prevention; title/abstract need tokenized keyword search" },
+        { "id": "b", "text": "Uniqueness constraints cannot index strings" },
+        { "id": "c", "text": "Full-text indexes prevent duplicate nodes" },
+        { "id": "d", "text": "Range indexes only work on booleans" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uniqueness constraints enforce identity and back exact MERGE lookups, whereas Lucene full-text indexes tokenize prose for keyword and phrase search."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which modeling choice creates a supernode bottleneck?",
+      "options": [
+        { "id": "a", "text": "Promoting is_open_access into a shared :OpenAccessStatus node linked to 5 million papers" },
+        { "id": "b", "text": "Storing publication_year as a property on :Work" },
+        { "id": "c", "text": "Adding an IS UNIQUE constraint on Author.openalex_id" },
+        { "id": "d", "text": "Using MERGE for idempotent writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A low-cardinality boolean node accumulates millions of edges, causing degree explosion during traversals and lock contention on writes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you model an Author's paper-specific university affiliation in the v1 OpenAlex LPG schema?",
+      "options": [
+        { "id": "a", "text": "Store all universities in a comma-separated string on :Author" },
+        { "id": "b", "text": "Reify :Authorship as an intermediate node connecting Author, Work, and Institution" },
+        { "id": "c", "text": "Delete the :Institution label" },
+        { "id": "d", "text": "Use DETACH DELETE on every paper" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because LPG edges connect only two nodes, an N-ary fact (Author + Work + Institution + position) is modeled via a reified :Authorship node."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do we store (:Author)-[:HAS_AUTHORSHIP]->(:Authorship) in one direction instead of also storing an inverse edge?",
+      "options": [
+        { "id": "a", "text": "Neo4j traverses incoming and outgoing relationships equally fast; storing both wastes space and risks drift" },
+        { "id": "b", "text": "Cypher cannot match <- arrows" },
+        { "id": "c", "text": "Neo4j Community only allows 1 relationship per node" },
+        { "id": "d", "text": "Inverse edges require SPARQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Neo4j stores doubly-linked relationship pointers at both endpoints, so <-[:HAS_AUTHORSHIP]- traverses as fast as -[:HAS_AUTHORSHIP]->."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On Neo4j Community or Aura Free, how should you enforce NOT NULL on Work.title?",
+      "options": [
+        { "id": "a", "text": "Validate in Python before running MERGE, since IS NOT NULL constraints are Enterprise-only" },
+        { "id": "b", "text": "Use CREATE FULLTEXT INDEX" },
+        { "id": "c", "text": "Ignore missing titles during ingestion" },
+        { "id": "d", "text": "Use internal elementId() values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Property existence (IS NOT NULL) constraints require Enterprise; validate non-null invariants in Python before writing."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In the v1 OpenAlex schema, all 6 core entity labels (Author, Work, Authorship, Institution, Source, Topic) require a UNIQUENESS constraint.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every entity node used in MERGE needs a uniqueness constraint (openalex_id for the 5 core entities, authorship_id for :Authorship)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which index type is created on Work(publication_year) in the v1 OpenAlex schema?",
+      "options": [
+        { "id": "a", "text": "RANGE index" },
+        { "id": "b", "text": "FULLTEXT index" },
+        { "id": "c", "text": "VECTOR index" },
+        { "id": "d", "text": "POINT index" }
+      ],
+      "answer": ["a"],
+      "explanation": "publication_year is filtered with equality and numeric inequalities (>=, <), which are served by a RANGE index."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does src/verify_module_2.py check before Module 3 begins?",
+      "options": [
+        { "id": "a", "text": "That all 6 UNIQUENESS constraints exist and Work RANGE/FULLTEXT indexes are ONLINE" },
+        { "id": "b", "text": "That 1 million rows are already loaded" },
+        { "id": "c", "text": "That SQLite is running on port 7687" },
+        { "id": "d", "text": "That all nodes have nested JSON properties" }
+      ],
+      "answer": ["a"],
+      "explanation": "verify_module_2.py queries SHOW CONSTRAINTS and SHOW INDEXES to confirm the schema is active and ONLINE."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the LPG modeling decision tree, what should a field become if it connects 2 nodes and carries pair metadata like score?",
+      "options": [
+        { "id": "a", "text": "A typed relationship with properties (e.g., [:HAS_TOPIC {score}])" },
+        { "id": "b", "text": "A reified intermediate node" },
+        { "id": "c", "text": "A boolean property on both nodes" },
+        { "id": "d", "text": "A separate Neo4j database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binary connections with pair-specific attributes map directly to a typed relationship carrying properties."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Running MERGE on a property without a UNIQUE constraint causes an O(N) full label scan on every write.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without a backing index from a UNIQUE constraint, Neo4j must scan all nodes of that label to check if the record exists."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which relationship models paper-to-paper citations in the v1 OpenAlex schema?",
+      "options": [
+        { "id": "a", "text": "(:Work)-[:CITES]->(:Work)" },
+        { "id": "b", "text": "(:Author)-[:CITES]->(:Topic)" },
+        { "id": "c", "text": "(:Source)-[:CITES]->(:Institution)" },
+        { "id": "d", "text": "(:Work)-[:CITES_AND_CITED_BY]->(:Work)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Citations are modeled as a single directed (:Work)-[:CITES]->(:Work) relationship."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the unique key property name for :Authorship in the v1 OpenAlex schema?",
+      "options": [
+        { "id": "a", "text": "openalex_id" },
+        { "id": "b", "text": "authorship_id" },
+        { "id": "c", "text": "element_id" },
+        { "id": "d", "text": "orcid" }
+      ],
+      "answer": ["b"],
+      "explanation": ":Authorship uses a deterministic composite authorship_id (e.g., W::A), while the 5 core OpenAlex entities use openalex_id."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Neo4j, an index must be ONLINE before queries can rely on it for fast anchor lookups.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Newly created indexes populate asynchronously; checking state == 'ONLINE' via SHOW INDEXES confirms they are ready."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which relationship connects a :Work to its journal or conference venue in OpenAlex v1?",
+      "options": [
+        { "id": "a", "text": "(:Work)-[:PUBLISHED_IN]->(:Source)" },
+        { "id": "b", "text": "(:Work)-[:AT_INSTITUTION]->(:Source)" },
+        { "id": "c", "text": "(:Source)-[:AUTHORED]->(:Work)" },
+        { "id": "d", "text": "(:Work)-[:BROADER_THAN]->(:Source)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Venues/journals are modeled as :Source nodes linked via (:Work)-[:PUBLISHED_IN]->(:Source)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main risk of creating both :CITES and :CITED_BY edges during ETL?",
+      "options": [
+        { "id": "a", "text": "Partial ETL failures can leave asymmetric, out-of-sync edges while doubling storage" },
+        { "id": "b", "text": "Cypher cannot return two relationship types" },
+        { "id": "c", "text": "Neo4j deletes :CITES automatically" },
+        { "id": "d", "text": "It prevents creating FULLTEXT indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing redundant inverse edges doubles write overhead and creates consistency drift if one direction fails to update."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Once a property graph schema is deployed, it can never be refactored using Cypher.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Graph schemas are flexible and can be refactored incrementally in Cypher (for example, migrating direct edges into reified nodes)."
+    }
+  ]
+}

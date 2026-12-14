@@ -1,0 +1,209 @@
+{
+  "title": "SPARQL Property Paths (+, *, /, ^) for Hierarchy & Citation Traversal",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/05-sparql/03-sparql-property-paths/README.md",
+  "description": "Traversing multi-hop SKOS hierarchies and inverse citation edges using SPARQL 1.1 property path operators (+, *, ?, /, |, ^) and avoiding unbounded fan-out.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the SPARQL property path `skos:broader*` match?",
+      "options": [
+        { "id": "a", "text": "Zero or more skos:broader hops, including the starting concept itself" },
+        { "id": "b", "text": "One or more skos:broader hops, excluding the starting concept" },
+        { "id": "c", "text": "Exactly one inverse skos:broader hop" },
+        { "id": "d", "text": "Zero or one skos:broader hops only" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Kleene star `*` matches 0 or more repetitions, so `?c skos:broader* ?anc` includes `?anc = ?c` at 0 hops."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `?w ^schema:citation ?citer` mean in SPARQL 1.1?",
+      "options": [
+        { "id": "a", "text": "Traverse schema:citation in reverse: ?citer cites ?w" },
+        { "id": "b", "text": "?w cites ?citer" },
+        { "id": "c", "text": "Exclude triples with schema:citation" },
+        { "id": "d", "text": "Match at least two schema:citation hops" }
+      ],
+      "answer": ["a"],
+      "explanation": "The caret `^` is the inverse path operator, matching triples of the form `?citer schema:citation ?w`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a fundamental difference between SPARQL 1.1 property paths and Cypher's `p = (a)-[*1..4]->(b)`?",
+      "options": [
+        { "id": "a", "text": "SPARQL 1.1 property paths compute endpoint reachability only and do not bind a path variable p or hop count" },
+        { "id": "b", "text": "SPARQL 1.1 property paths only support 1-hop sequences" },
+        { "id": "c", "text": "Cypher cannot traverse inverse relationships" },
+        { "id": "d", "text": "SPARQL 1.1 property paths automatically return shortest-path weights" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPARQL 1.1 property paths match pairs of endpoints `(start, end)` without exposing intermediate nodes, edges, or `length(p)`."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Using `skos:broader+` instead of `skos:broader*` excludes the starting concept itself from a hierarchy rollup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`+` requires 1 or more hops, so 0-hop self-matches are excluded; use `*` for inclusive rollups."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the sequence operator `/` do in `dcterms:subject/skos:broader*`?",
+      "options": [
+        { "id": "a", "text": "Follows dcterms:subject first, then 0 or more skos:broader hops without binding an intermediate variable" },
+        { "id": "b", "text": "Matches either dcterms:subject OR skos:broader" },
+        { "id": "c", "text": "Divides the numeric value of dcterms:subject by skos:broader" },
+        { "id": "d", "text": "Reverses the direction of dcterms:subject" }
+      ],
+      "answer": ["a"],
+      "explanation": "The slash `/` chains two path expressions in sequence, acting like a hidden intermediate join variable."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is running `?x schema:citation* ?y` with both `?x` and `?y` unbound dangerous on a large citation graph?",
+      "options": [
+        { "id": "a", "text": "It traverses reachability across the entire graph, causing OOM or query timeouts" },
+        { "id": "b", "text": "SPARQL forbids `*` unless `LIMIT 1` is present" },
+        { "id": "c", "text": "It mutates the graph's RDF indexes" },
+        { "id": "d", "text": "It always returns 0 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unanchored transitive closures compute all reachable pairs across the graph. Always anchor at least one side (e.g., with `VALUES` or a specific IRI)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you group an alternative path after a sequence step so it means `a` followed by either `b` or `c`?",
+      "options": [
+        { "id": "a", "text": "a/(b|c)" },
+        { "id": "b", "text": "a/b|c" },
+        { "id": "c", "text": "a|b/c" },
+        { "id": "d", "text": "(a/b)|c" }
+      ],
+      "answer": ["a"],
+      "explanation": "`/` binds tighter than `|`, so `a/b|c` parses as `(a/b)|c`. Use parentheses `a/(b|c)`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which SPARQL property path quantifier matches **zero or one** hop?",
+      "options": [
+        { "id": "a", "text": "?" },
+        { "id": "b", "text": "*" },
+        { "id": "c", "text": "+" },
+        { "id": "d", "text": "^" }
+      ],
+      "answer": ["a"],
+      "explanation": "`?` matches 0 or 1 occurrences of the path element, analogous to Cypher `[:REL*0..1]`."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "The pattern `?w (dcterms:title|schema:name) ?title` can replace a two-branch `UNION` when only the predicate differs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The `|` alternative operator matches either predicate cleanly in a single triple-pattern-like expression."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which property path matches works reachable in **1 or 2** `schema:citation` hops from `?seed`?",
+      "options": [
+        { "id": "a", "text": "?seed schema:citation/schema:citation? ?target" },
+        { "id": "b", "text": "?seed schema:citation* ?target" },
+        { "id": "c", "text": "?seed schema:citation+ ?target" },
+        { "id": "d", "text": "?seed ^schema:citation ?target" }
+      ],
+      "answer": ["a"],
+      "explanation": "`schema:citation/schema:citation?` requires 1 hop followed by an optional 2nd hop (0 or 1), giving bounded 1–2 hop reachability."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Cypher pattern is equivalent to SPARQL's `dcterms:subject/skos:broader`?",
+      "options": [
+        { "id": "a", "text": "-[:HAS_TOPIC]->()-[:BROADER_THAN]->" },
+        { "id": "b", "text": "<-[:HAS_TOPIC]-()-[:BROADER_THAN]->" },
+        { "id": "c", "text": "-[:HAS_TOPIC|BROADER_THAN]->" },
+        { "id": "d", "text": "-[:BROADER_THAN*0..]->" }
+      ],
+      "answer": ["a"],
+      "explanation": "`/` chains two directed hops in sequence without naming the intermediate node."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In SPARQL 1.1, you can filter each hop of a `+` property path by an edge property such as `confidence > 0.8`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard RDF edges do not carry inline edge properties, and SPARQL 1.1 property paths do not expose intermediate edges for per-hop filtering."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Starting from `?a a foaf:Person`, which path finds titles of works created by `?a` when works point to authors via `dcterms:creator`?",
+      "options": [
+        { "id": "a", "text": "?a ^dcterms:creator/dcterms:title ?title" },
+        { "id": "b", "text": "?a dcterms:creator/dcterms:title ?title" },
+        { "id": "c", "text": "?a dcterms:title/^dcterms:creator ?title" },
+        { "id": "d", "text": "?a ^dcterms:title/dcterms:creator ?title" }
+      ],
+      "answer": ["a"],
+      "explanation": "`^dcterms:creator` walks backward from author `?a` to work `?w`, and `/dcterms:title` walks forward to `?title`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a hybrid GraphRAG architecture, when is Neo4j Cypher preferred over SPARQL property paths?",
+      "options": [
+        { "id": "a", "text": "When you need the full path object, shortestPath, or per-hop edge-weight filtering" },
+        { "id": "b", "text": "When you only need to roll up SKOS broader concepts" },
+        { "id": "c", "text": "When you want to avoid binding intermediate nodes" },
+        { "id": "d", "text": "When querying public Wikidata endpoints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cypher returns path objects (`p = shortestPath(...)`) and supports `all(r IN relationships(p) ...)` per-hop edge filtering."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `^` combined with `+` (`^skos:broader+`) traverse?",
+      "options": [
+        { "id": "a", "text": "One or more hops in the inverse direction of skos:broader (walking down to narrower concepts)" },
+        { "id": "b", "text": "Zero hops only" },
+        { "id": "c", "text": "One forward hop followed by one backward hop" },
+        { "id": "d", "text": "It is invalid syntax in SPARQL 1.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "`^` reverses `skos:broader` and `+` repeats that inverse step 1 or more times."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Using `dcterms:subject/skos:broader*` replaces deeply nested `OPTIONAL` blocks for multi-level taxonomy rollups and handles arbitrary depth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Property paths eliminate fixed-depth `OPTIONAL` boilerplate and traverse taxonomies of any depth cleanly."
+    }
+  ]
+}

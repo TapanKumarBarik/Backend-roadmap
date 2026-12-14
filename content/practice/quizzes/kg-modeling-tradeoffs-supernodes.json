@@ -1,0 +1,209 @@
+{
+  "title": "Modeling trade-offs, supernodes, and reification",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/02-property-graphs-and-neo4j/04-modeling-tradeoffs-supernodes-reification/README.md",
+  "description": "Reifying N-ary relationships into intermediate nodes, deterministic composite IDs, and mitigating supernode bottlenecks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When should you promote a relationship into an intermediate node (reification)?",
+      "options": [
+        { "id": "a", "text": "Always, for every edge in the graph" },
+        { "id": "b", "text": "When a relationship connects 3+ entities (N-ary) or needs relationships of its own" },
+        { "id": "c", "text": "Only when migrating from MongoDB" },
+        { "id": "d", "text": "To reduce the number of nodes in the graph" }
+      ],
+      "answer": ["b"],
+      "explanation": "Property graph edges only connect two nodes; N-ary facts (like Author + Work + Institution) require a reified intermediate node such as :Authorship."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a supernode (dense node) in a property graph?",
+      "options": [
+        { "id": "a", "text": "A cluster leader node in Neo4j Fabric" },
+        { "id": "b", "text": "A node with orders of magnitude more incident relationships than average" },
+        { "id": "c", "text": "A node with zero properties" },
+        { "id": "d", "text": "A node protected by a uniqueness constraint" }
+      ],
+      "answer": ["b"],
+      "explanation": "A supernode (like Language: 'en' or Country: 'US') accumulates millions of edges and can bottleneck traversals and writes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which field is best kept as a node property rather than a separate node to avoid creating a supernode?",
+      "options": [
+        { "id": "a", "text": "Author" },
+        { "id": "b", "text": "is_oa (open-access boolean)" },
+        { "id": "c", "text": "Work" },
+        { "id": "d", "text": "Institution" }
+      ],
+      "answer": ["b"],
+      "explanation": "Low-cardinality boolean or enum flags like is_oa or language would connect millions of works to a single hub node if promoted."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should :Authorship nodes use a deterministic composite ID like authorship_id = f\"{wid}::{aid}\"?",
+      "options": [
+        { "id": "a", "text": "Because Neo4j forbids strings without '::'" },
+        { "id": "b", "text": "So MERGE can deduplicate :Authorship nodes idempotently with a uniqueness constraint" },
+        { "id": "c", "text": "To replace the :Author node completely" },
+        { "id": "d", "text": "To bypass index-free adjacency" }
+      ],
+      "answer": ["b"],
+      "explanation": "A deterministic composite key backed by IS UNIQUE lets re-runs of MERGE match the exact existing :Authorship node without duplicates."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the main read-query trade-off of reifying :AUTHORED into (:Author)-[:HAS_AUTHORSHIP]->(:Authorship)-[:FOR_WORK]->(:Work)?",
+      "options": [
+        { "id": "a", "text": "It adds an extra hop to traversal queries" },
+        { "id": "b", "text": "It deletes all properties from :Work" },
+        { "id": "c", "text": "It disables Bolt protocol compression" },
+        { "id": "d", "text": "It removes relationship directionality" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reification adds one extra hop per traversal in exchange for preserving exact N-ary historical context."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A direct binary edge (:Author)-[:AFFILIATED_WITH]->(:Institution) accurately preserves which university an author belonged to on each individual paper if they change jobs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without :Authorship linking Author, Work, and Institution together, you cannot tell which paper had which affiliation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Between Author, Work, and Language ('en'), which is most likely to become a supernode in an academic graph?",
+      "options": [
+        { "id": "a", "text": "Author" },
+        { "id": "b", "text": "Work" },
+        { "id": "c", "text": "Language ('en')" },
+        { "id": "d", "text": "Authorship" }
+      ],
+      "answer": ["c"],
+      "explanation": "Nearly every paper in an English-heavy corpus would point to Language ('en'), creating a massive dense hub."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does starting a multi-hop query from the sparsest node help with dense nodes?",
+      "options": [
+        { "id": "a", "text": "It avoids expanding millions of unrelated edges from the dense hub first" },
+        { "id": "b", "text": "It automatically deletes the supernode" },
+        { "id": "c", "text": "It converts the graph to RDF" },
+        { "id": "d", "text": "It disables uniqueness constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Anchoring at a sparse node (like a specific Author or Work) keeps the intermediate candidate set small instead of fanning out from a hub."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Filtering by specific relationship type and direction reduces the number of edges Neo4j must inspect on a dense node.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Specifying both relationship type and direction lets Neo4j read only the matching type/direction chain instead of all incident edges."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When refactoring (a:Author)-[r:AUTHORED]->(w:Work) into (:Authorship), what should you do with r after creating the reified paths?",
+      "options": [
+        { "id": "a", "text": "DELETE r so the old direct edge does not drift from :Authorship" },
+        { "id": "b", "text": "Duplicate r in the reverse direction" },
+        { "id": "c", "text": "Convert r into a full-text index" },
+        { "id": "d", "text": "Leave r without any properties forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "After migrating properties like position onto :Authorship and creating the new edges, DELETE r prevents dual-representation drift."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Cypher pattern is an example of specializing a relationship type to mitigate a supernode?",
+      "options": [
+        { "id": "a", "text": "Using :PUBLISHED_2025 instead of a single massive :PUBLISHED_IN hub when appropriate" },
+        { "id": "b", "text": "Renaming all relationships to :RELATED" },
+        { "id": "c", "text": "Removing all node labels" },
+        { "id": "d", "text": "Storing all edges in a JSON string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Specializing relationship types by time or role partitions edge chains so queries only traverse the relevant subset."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Neo4j, reified intermediate nodes are sometimes referred to as a hyperedge pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because LPG edges are strictly binary, modeling an N-ary hyperedge requires an intermediate node connecting all participating entities."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should position: 'first' and year: 2025 live in the reified Authorship model?",
+      "options": [
+        { "id": "a", "text": "On the :Authorship node" },
+        { "id": "b", "text": "On the :Institution node" },
+        { "id": "c", "text": "On the :Author node" },
+        { "id": "d", "text": "On a :Language node" }
+      ],
+      "answer": ["a"],
+      "explanation": "position and year describe that specific authorship event, so they belong as properties on :Authorship."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if you try to find paths between two peers by traversing *through* a supernode?",
+      "options": [
+        { "id": "a", "text": "Degree explosion forces Neo4j to scan millions of irrelevant paths" },
+        { "id": "b", "text": "The query runs in constant O(1) total time regardless of degree" },
+        { "id": "c", "text": "Neo4j automatically caches the answer forever" },
+        { "id": "d", "text": "Cypher refuses to compile the query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crossing a node with millions of edges explodes the search frontier and degrades memory and latency."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Keeping country_code as a property on :Institution instead of a :Country node avoids turning 'US' into a supernode when you don't traverse country-to-country edges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If you only filter or group by country_code, storing it as a property on :Institution avoids a dense :Country supernode."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which constraint should always accompany a reified :Authorship node?",
+      "options": [
+        { "id": "a", "text": "CREATE CONSTRAINT ... FOR (au:Authorship) REQUIRE au.authorship_id IS UNIQUE" },
+        { "id": "b", "text": "CREATE FULLTEXT INDEX ON au.position" },
+        { "id": "c", "text": "DETACH DELETE au" },
+        { "id": "d", "text": "No constraint is needed for intermediate nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backing authorship_id with IS UNIQUE ensures idempotent MERGE operations and fast lookups."
+    }
+  ]
+}

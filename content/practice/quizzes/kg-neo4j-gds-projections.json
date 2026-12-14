@@ -1,0 +1,209 @@
+{
+  "title": "Graph Data Science: Projections & Algorithm Modes",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/09-neo4j-in-depth/02-graph-data-science-projections-and-algorithm-modes/README.md",
+  "description": "GDS graph catalog, native vs Cypher projections, relationship orientations, stream/stats/mutate/write modes, memory estimation, and projection cleanup.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a GDS projection?",
+      "options": [
+        { "id": "a", "text": "A named in-memory copy of part of the graph stored in the graph catalog" },
+        { "id": "b", "text": "A new relationship type in the database" },
+        { "id": "c", "text": "A Cypher index" },
+        { "id": "d", "text": "A backup file on disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "GDS copies selected labels, relationships, and properties into a compressed in-memory structure in the graph catalog."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which GDS execution mode stores results back into the Neo4j database?",
+      "options": [
+        { "id": "a", "text": "write" },
+        { "id": "b", "text": "stream" },
+        { "id": "c", "text": "stats" },
+        { "id": "d", "text": "estimate" }
+      ],
+      "answer": ["a"],
+      "explanation": "write mode persists computed properties or relationships to the live database."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which GDS mode lets you chain one algorithm's output into the next without writing to the database?",
+      "options": [
+        { "id": "a", "text": "mutate" },
+        { "id": "b", "text": "write" },
+        { "id": "c", "text": "drop" },
+        { "id": "d", "text": "list" }
+      ],
+      "answer": ["a"],
+      "explanation": "mutate stores the algorithm output inside the in-memory projection only."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the .estimate procedure variant used for in GDS?",
+      "options": [
+        { "id": "a", "text": "Predicting memory use without running the algorithm" },
+        { "id": "b", "text": "Deleting the projection" },
+        { "id": "c", "text": "Creating an index" },
+        { "id": "d", "text": "Encrypting node properties" }
+      ],
+      "answer": ["a"],
+      "explanation": ".estimate reports requiredMemory, bytesMin, and bytesMax before allocating algorithm state."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if you never drop a GDS projection?",
+      "options": [
+        { "id": "a", "text": "It keeps consuming RAM until explicitly dropped or the server restarts" },
+        { "id": "b", "text": "It is dropped automatically after one query" },
+        { "id": "c", "text": "It corrupts the store files" },
+        { "id": "d", "text": "It uses zero memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forgotten projections act as a memory leak in the graph catalog; always drop them in cleanup."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should you use a Cypher projection instead of a Native projection?",
+      "options": [
+        { "id": "a", "text": "When the graph you want is derived, such as co-authorship via shared :Work nodes" },
+        { "id": "b", "text": "Whenever you want maximum projection speed on existing labels and types" },
+        { "id": "c", "text": "When you want to persist results to disk" },
+        { "id": "d", "text": "When you want to bypass Neo4j authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cypher projections build virtual/derived graphs from patterns not stored directly as relationships."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Changing a node in the live Neo4j database automatically updates an existing in-memory GDS projection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A projection is a point-in-time in-memory copy; live DB mutations do not propagate into it automatically."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which orientation allows each relationship to be traversed in both directions in GDS?",
+      "options": [
+        { "id": "a", "text": "NATURAL" },
+        { "id": "b", "text": "REVERSE" },
+        { "id": "c", "text": "UNDIRECTED" },
+        { "id": "d", "text": "DIRECTED_ONLY" }
+      ],
+      "answer": ["c"],
+      "explanation": "UNDIRECTED projects each edge in both directions, which algorithms like Louvain and Leiden require."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which mode returns only summary statistics (counts, convergence) without streaming rows or mutating state?",
+      "options": [
+        { "id": "a", "text": "stream" },
+        { "id": "b", "text": "stats" },
+        { "id": "c", "text": "mutate" },
+        { "id": "d", "text": "write" }
+      ],
+      "answer": ["b"],
+      "explanation": "stats lets you verify convergence and parameter behavior cheaply before committing writes."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Neo4j Community Edition, GDS runs with a concurrency cap of 4 and no graph persistence.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Community Edition caps concurrency at 4, whereas Enterprise removes concurrency and persistence limits."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is computing PageRank in GDS far faster than a Python loop issuing Cypher queries?",
+      "options": [
+        { "id": "a", "text": "GDS projects the graph once into compressed RAM and runs parallelized iterations without re-reading the store" },
+        { "id": "b", "text": "GDS skips convergence checks" },
+        { "id": "c", "text": "GDS deletes half the edges before running" },
+        { "id": "d", "text": "Cypher cannot return floating-point numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Iterative algorithms touch every node and edge each pass; a single in-memory projection eliminates repeated store/network overhead."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should you do if .estimate() shows requiredMemory exceeds your free heap?",
+      "options": [
+        { "id": "a", "text": "Shrink the projection (fewer labels/types/properties), drop unused projections, or run on a larger analytics instance" },
+        { "id": "b", "text": "Ignore .estimate() and run write mode anyway" },
+        { "id": "c", "text": "Set pagecache.size to 0" },
+        { "id": "d", "text": "Switch from NATURAL to REVERSE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Projecting only what is needed and freeing unused catalog entries prevents heap exhaustion."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Running heavy GDS algorithms on the primary database serving live user traffic can cause latency spikes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Heavy GDS jobs consume CPU and heap; in production, run them on a secondary or dedicated analytics instance."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which procedure lists all active projections and their memory usage in the graph catalog?",
+      "options": [
+        { "id": "a", "text": "CALL gds.graph.list()" },
+        { "id": "b", "text": "CALL gds.graph.drop()" },
+        { "id": "c", "text": "RETURN gds.version()" },
+        { "id": "d", "text": "SHOW CONSTRAINTS" }
+      ],
+      "answer": ["a"],
+      "explanation": "gds.graph.list() inspects graphName, nodeCount, relationshipCount, and memoryUsage."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the safest workflow before overwriting an existing production property with write mode?",
+      "options": [
+        { "id": "a", "text": "Run stats first, write to a new property name, verify, then swap" },
+        { "id": "b", "text": "Overwrite the property directly in stream mode" },
+        { "id": "c", "text": "Drop the database first" },
+        { "id": "d", "text": "Skip .estimate()" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating with stats and writing to a new property prevents a bad run from corrupting live scores."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In the Python GDS client, calling G.drop() inside a finally block ensures memory is released even if an algorithm raises an error.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "try ... finally: G.drop() guarantees cleanup of the in-memory projection."
+    }
+  ]
+}

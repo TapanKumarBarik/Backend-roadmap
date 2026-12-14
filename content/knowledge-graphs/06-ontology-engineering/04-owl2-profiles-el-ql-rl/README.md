@@ -1,6 +1,14 @@
 # 6.4 · OWL 2 Profiles (`EL`, `QL`, `RL`) and Expressivity vs. Scalability
 
-> **Time:** ~35 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** [Lesson 6.3: OWL 2 Restrictions & Defined Classes](../03-owl2-restrictions-and-defined-classes/README.md)
+<!-- hero: hld -->
+**Track 06: Ontology Engineering · Lesson 4 of 8** · Prerequisites: [Lesson 6.3: OWL 2 Restrictions & Defined Classes](../03-owl2-restrictions-and-defined-classes/README.md)
+
+> [!sixty]
+> 1. **Full OWL 2 DL is N2EXPTIME-complete.** Unrestricted `owl:unionOf` (`OR`) and `owl:complementOf` (`NOT`) force tableaux reasoners to branch exponentially as schemas grow.
+> 2. **OWL 2 Profiles trade expressivity for polynomial-time speed.** W3C standardized `EL`, `QL`, and `RL` so large-scale ontologies and triple stores run in predictable `PTIME` or `AC0`.
+> 3. **Use `EL` for massive class hierarchies.** Existential Logic keeps `someValuesFrom` and `intersectionOf`, classifying 350,000+ SNOMED CT classes in seconds with ELK.
+> 4. **Use `QL` for virtual SQL graphs (OBDA).** Query Language bans transitivity so tools like Ontop can rewrite SPARQL directly into flat SQL `JOIN`s over Postgres or Oracle.
+> 5. **Use `RL` for triple stores and Python ETL.** Rule Language compiles axioms into `IF -> THEN` Horn rules (`subClassOf`, `inverseOf`, `Symmetric`, `Transitive`) for fast forward-chaining materialization.
 
 *(Track Note: **Mostly academic or niche** outside large-scale healthcare/enterprise semantic platforms—important for architectural literacy.)*
 
@@ -8,12 +16,16 @@ Full **OWL 2 DL** is wonderfully expressive, **but** its worst-case reasoning co
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Explain why full OWL 2 DL reasoning hits exponential worst-case complexity.
 - Compare OWL 2 DL with the **`EL`**, **`QL`**, and **`RL`** profiles.
 - Select the right profile for massive taxonomies (`EL`), SQL-backed virtual graphs (`QL`), or triple-store rule pipelines (`RL`).
 - Implement a polynomial-time OWL 2 RL forward-chaining materializer in Python (`rdflib 7.6.0`).
+
+> [!key]
+> Match the OWL 2 Profile to your bottleneck: **`EL`** for huge taxonomies, **`QL`** for virtual SPARQL-to-SQL rewriting, and **`RL`** for fast rule-based ABox materialization in triple stores and Python ETL.
 
 ---
 
@@ -66,6 +78,12 @@ flowchart LR
 
 > [!TIP]
 > **Choosing a Profile in Practice:** If your graph lives in a triple store (Fuseki, GraphDB) or Python pipeline and you want fast rule materialization (`inverseOf`, `SymmetricProperty`, `TransitiveProperty`, `subClassOf`), target **OWL 2 RL**.
+
+> [!model]
+> **Expressivity vs. Branching Model:** Tableaux reasoners slow down when `OR` (`owl:unionOf`) and `NOT` (`owl:complementOf`) force them to fork parallel timelines ($2^k$). Each OWL 2 profile prunes a different source of branching—`EL` keeps $\exists$ for TBox trees, `QL` keeps flat joins for SQL rewriting, and `RL` keeps Horn rules for linear-feel ABox materialization.
+
+> [!pitfall]
+> **Leaking Non-Profile Axioms:** Dropping a single `owl:unionOf` into an **OWL 2 RL** ontology or an `owl:TransitiveProperty` into an **OWL 2 QL** ontology silently breaks rule engines or causes OBDA startup errors. Run an automated `rdflib` profile audit in CI before deployment.
 
 ---
 
@@ -216,30 +234,61 @@ Every `:Author` and `:Editor` is now entailed to be a `:Contributor` using pure 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can full OWL 2 DL reasoning time out on large ontologies, and how do the `EL`, `QL`, and `RL` profiles solve this?**  
+> Full OWL 2 DL is `N2EXPTIME-complete` because unrestricted disjunction (`owl:unionOf`) and negation (`owl:complementOf`) cause exponential branching in tableaux reasoners. `EL`, `QL`, and `RL` restrict those constructs to achieve polynomial (`PTIME`) or `AC0` complexity for specific workloads.
+
+> [!interview]
+> **How do you choose between OWL 2 `EL`, `QL`, and `RL` in an enterprise Knowledge Graph?**  
+> Choose **`EL`** for massive class taxonomies (100k+ classes like SNOMED CT) classified with ELK; choose **`QL`** when data must stay in relational SQL databases and be queried virtually via SPARQL-to-SQL rewriting (OBDA/Ontop); choose **`RL`** for triple stores and Python/Spark pipelines materializing Horn rules (`subClassOf`, `inverseOf`, `Symmetric`, `Transitive`).
+
+> [!interview]
+> **Why does OWL 2 `QL` forbid `owl:TransitiveProperty`, and how do you work around it?**  
+> `QL` guarantees `AC0` query rewriting into flat first-order SQL `JOIN`s, whereas arbitrary-depth transitivity requires recursion (`WITH RECURSIVE`). Either materialize transitive closures in SQL/ETL or switch to **OWL 2 RL**.
+
+---
+
 ## Quiz
 
-1. Why did W3C define `EL`, `QL`, and `RL` profiles?
-   - A) To trade some logical expressivity for fast, predictable polynomial-time reasoning at scale
-   - B) To replace Turtle
-   - C) To disable IRIs
-   - D) For CSS styling
-2. Which profile is designed for **rule-based engines** and triple-store materialization?
-   - A) OWL 2 RL
-   - B) OWL 2 EL
-   - C) OWL 2 QL
-   - D) JSON-LD
-3. Which profile is specifically designed for **rewriting SPARQL queries into SQL** over relational databases?
-   - A) OWL 2 QL
-   - B) OWL 2 EL
-   - C) OWL 2 RL
-   - D) OWL 2 Full
+Test your understanding with these 3 quick questions, or take the full [16-question OWL 2 Profiles Quiz](/practice/quizzes/kg-owl2-profiles-el-ql-rl/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Why did W3C define <code>EL</code>, <code>QL</code>, and <code>RL</code> profiles?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+To trade some logical expressivity (like unrestricted disjunction and negation) for **fast, predictable polynomial-time reasoning** at scale.
 </details>
+
+<details>
+<summary><strong>2. Which profile is designed for rule-based engines and triple-store materialization?</strong></summary>
+
+**OWL 2 RL** (Rule Language), which compiles ontology axioms into forward-chaining `IF -> THEN` Horn rules.
+</details>
+
+<details>
+<summary><strong>3. Which profile is specifically designed for rewriting SPARQL queries into SQL over relational databases?</strong></summary>
+
+**OWL 2 QL** (Query Language), powering Ontology-Based Data Access (OBDA) engines like Ontop.
+</details>
+
+---
+
+> [!cheatsheet] OWL 2 Profiles (EL, QL, RL) — Master Cheat Sheet
+> ### 1. Profile Selection Matrix
+> - **`OWL 2 EL`:** Huge **TBox** taxonomies (100k+ classes, SNOMED CT); keeps `someValuesFrom`, bans `allValuesFrom` & `unionOf`.
+> - **`OWL 2 QL`:** Virtual **ABox** in SQL (OBDA/Ontop); rewrites SPARQL → flat SQL `JOIN`s; bans `TransitiveProperty`.
+> - **`OWL 2 RL`:** Scalable **ABox** rule materialization (Fuseki/Python); `cax-sco`, `prp-inv`, `prp-symp`, `prp-trp`; bans `unionOf` & `complementOf`.
+>
+> ### 2. Hybrid Production Pattern
+> - **TBox (CI):** Validate small ontology schema with HermiT / ELK.
+> - **ABox (ETL):** Materialize inferences with **OWL 2 RL** + validate data quality with **SHACL**.
+>
+> ### 3. Verification Checklist
+> - [ ] Chosen profile matches where scale lives (TBox → `EL`, SQL → `QL`, Triple Store → `RL`)
+> - [ ] CI audit rejects `owl:unionOf` / `owl:complementOf` in `RL` ontologies
+> - [ ] No `owl:TransitiveProperty` in `QL` ontologies
+> - [ ] `RL` materialization is paired with SHACL for closed-world data validation
 
 ---
 

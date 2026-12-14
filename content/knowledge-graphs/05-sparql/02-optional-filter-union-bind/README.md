@@ -1,20 +1,28 @@
 # 5.2 · `OPTIONAL`, `FILTER`, `UNION`, and `BIND` in SPARQL
 
+<!-- hero: hld -->
+**Track 05: SPARQL · Lesson 2 of 7** · Prerequisites: [Lesson 5.1: SPARQL Query Fundamentals](../01-sparql-fundamentals-select-construct-ask-describe/README.md)
+
+> [!sixty]
+> 1. **`OPTIONAL` is a SQL `LEFT OUTER JOIN`.** It preserves outer rows even when optional triples are missing, leaving the unmatched variables `unbound`.
+> 2. **Scope `FILTER`s on optional variables inside `OPTIONAL { ... }`.** Placing `FILTER(?yr >= 2020)` outside `OPTIONAL` evaluates `unbound >= 2020` as an error/false and silently drops every row missing `?yr`.
+> 3. **Use `UNION` for heterogeneous schemas.** Combine `{ ?w dcterms:title ?t } UNION { ?w schema:name ?t }` instead of chaining `OPTIONAL`s with `||` filters.
+> 4. **Compute safe defaults with `BIND` and `COALESCE`.** `BIND(COALESCE(STR(?yr), "Unknown") AS ?displayYear)` always targets a fresh variable name—never rebind an existing variable.
+> 5. **Filter language tags and negation cleanly.** Use `LANGMATCHES(LANG(?t), "en")` for language tags and `FILTER NOT EXISTS { ... }` for missing relationships.
+
 Just like Cypher's `OPTIONAL MATCH`, RDF graphs frequently have missing properties—a paper might lack a `schema:datePublished` year or a `dcterms:subject` topic. In SPARQL, **`OPTIONAL`** keeps unmatched rows, **`FILTER`** applies expressions (`>=`, `REGEX`, `LANG`, `BOUND`), **`UNION`** combines alternative graph patterns, and **`BIND`** computes new variables cleanly.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Handle missing triples using `OPTIONAL` without accidentally dropping rows via outer `FILTER`s.
 - Combine heterogeneous graph patterns with `UNION` and compute derived variables with `BIND` + `COALESCE`.
 - Filter strings, language tags, and missing relationships using `FILTER`, `LANGMATCHES`, and `FILTER NOT EXISTS`.
 
----
-
-## Prerequisites
-
-- [Lesson 5.1: SPARQL Query Fundamentals](../01-sparql-fundamentals-select-construct-ask-describe/README.md).
+> [!key]
+> Treat `OPTIONAL` as a `LEFT OUTER JOIN`: keep `FILTER`s on optional variables inside the `OPTIONAL` block (or guard with `!BOUND(?var)`), normalize mixed predicates with `UNION`, and derive safe defaults with `BIND(COALESCE(...))`.
 
 ---
 
@@ -56,6 +64,12 @@ flowchart TD
 ```
 
 *Caption: Put `FILTER`s on optional variables **inside** the `OPTIONAL { ... }` block (or guard with `!BOUND(?yr)`) so rows missing the optional triple aren't dropped.*
+
+> [!model]
+> **Block-Scoped Gatekeeper:** Think of `{ ... }` in SPARQL as a lexical scope. A `FILTER` only gates solutions inside its enclosing `{ ... }` block. Inside `OPTIONAL { ... }`, a failed `FILTER` only discards the optional right-hand match; outside `OPTIONAL`, it discards the entire row.
+
+> [!pitfall]
+> **Rebinding a Variable with `BIND`:** Writing `BIND(COALESCE(?title, "Untitled") AS ?title)` when `?title` is already bound in `WHERE` triggers a SPARQL syntax/scope error. Always assign `BIND` to a **new** variable name such as `?displayTitle`.
 
 ---
 
@@ -202,30 +216,61 @@ SELECT ?w ?title WHERE {
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does placing `FILTER(?yr >= 2020)` outside `OPTIONAL { ?w schema:datePublished ?yr }` drop papers that have no publication year?**  
+> In SPARQL algebra, `OPTIONAL` is a left join that leaves `?yr` unbound when no `datePublished` triple exists. Evaluating `unbound >= 2020` produces a type error, which `FILTER` coerces to `false`, discarding the row. Moving the `FILTER` inside `OPTIONAL { ... }` or writing `FILTER(!BOUND(?yr) || ?yr >= 2020)` preserves those rows.
+
+> [!interview]
+> **When should you use `UNION` instead of `OPTIONAL` + `FILTER` with `||`?**  
+> When entities can use different predicates or graph shapes (e.g., `dcterms:title` vs. `schema:name`), `UNION` (or a predicate alternative `dcterms:title|schema:name`) lets the engine use predicate indexes directly. Chaining multiple `OPTIONAL`s with `||` forces extra left joins and full scans.
+
+> [!interview]
+> **How do you safely provide default values for missing optional fields in SPARQL?**  
+> Use `BIND(COALESCE(STR(?yr), "Unknown") AS ?displayYear)` after the `OPTIONAL` block. `COALESCE` skips unbound/error expressions and returns the first valid value, and binding to a fresh variable avoids SPARQL's rebinding error.
+
+---
+
 ## Quiz
 
-1. What happens if `FILTER(?x > 5)` runs *outside* `OPTIONAL { ... ?x }` when `?x` is unbound?
-   - A) The filter evaluates to error/false and drops the row
-   - B) `?x` defaults to `6`
-   - C) The row is kept with `null`
-   - D) Syntax error
-2. Which keyword computes a new variable from an expression in SPARQL?
-   - A) `BIND(expr AS ?var)`
-   - B) `SET ?var = expr`
-   - C) `LET ?var := expr`
-   - D) `AS` alone
-3. How do you test whether a variable is unbound in SPARQL?
-   - A) `!BOUND(?var)`
-   - B) `?var == None`
-   - C) `?var IS NULL`
-   - D) `EMPTY(?var)`
+Test your understanding with these 3 quick questions, or take the full [16-question OPTIONAL, FILTER, UNION & BIND Quiz](/practice/quizzes/kg-optional-filter-union-bind/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What happens if <code>FILTER(?x &gt; 5)</code> runs outside <code>OPTIONAL { ... ?x }</code> when <code>?x</code> is unbound?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+The filter evaluates to a type error (treated as `false`) and **silently drops the row**.
 </details>
+
+<details>
+<summary><strong>2. Which keyword computes a new variable from an expression in SPARQL?</strong></summary>
+
+**`BIND(expr AS ?var)`** — always targeting a fresh variable name not yet bound in that scope.
+</details>
+
+<details>
+<summary><strong>3. How do you test whether a variable is unbound in SPARQL?</strong></summary>
+
+**`!BOUND(?var)`** — `BOUND(?var)` returns `true` only when `?var` has a bound value.
+</details>
+
+---
+
+> [!cheatsheet] OPTIONAL, FILTER, UNION & BIND — Master Cheat Sheet
+> ### 1. Safe Left Joins (`OPTIONAL`)
+> - **Inside `OPTIONAL`:** `OPTIONAL { ?w schema:datePublished ?yr . FILTER(?yr >= 2023) }` keeps unmatched rows.
+> - **Guarded outside:** `FILTER(!BOUND(?yr) || ?yr >= 2023)`.
+>
+> ### 2. Combining & Computing
+> - **`UNION`:** `{ ?w dcterms:title ?t } UNION { ?w schema:name ?t }`
+> - **`BIND` + `COALESCE`:** `BIND(COALESCE(STR(?yr), "Unknown") AS ?displayYear)` (must use a new variable!)
+> - **Language & Negation:** `FILTER(LANGMATCHES(LANG(?t), "en"))`, `FILTER NOT EXISTS { ?w schema:citation ?x }`
+>
+> ### 3. Verification Checklist
+> - [ ] Every `FILTER` on an optional variable is inside `OPTIONAL` or guarded with `!BOUND(...)`
+> - [ ] `BIND` assigns to a fresh variable name
+> - [ ] Mixed predicates use `UNION` (or `p1|p2`) instead of multiple `OPTIONAL`s + `||`
+> - [ ] `OPTIONAL` is reserved for genuinely sparse properties
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Cypher fundamentals: MATCH, WHERE, RETURN, ORDER BY, and LIMIT",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",
+  "description": "ASCII-art pattern matching in MATCH, filtering with WHERE, deterministic pagination with ORDER BY/SKIP/LIMIT, keyset pagination, and parameterized queries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do parentheses (w:Work) represent in Cypher?",
+      "options": [
+        { "id": "a", "text": "A relationship" },
+        { "id": "b", "text": "A node with label Work bound to variable w" },
+        { "id": "c", "text": "A SQL subquery" },
+        { "id": "d", "text": "A comment" }
+      ],
+      "answer": ["b"],
+      "explanation": "Parentheses (...) denote nodes, :Work specifies the label, and w binds the matched node to a variable."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you add a unique tiebreaker (like w.openalex_id ASC) to ORDER BY w.publication_year DESC?",
+      "options": [
+        { "id": "a", "text": "Prevents duplicate or skipped rows across SKIP/LIMIT pages when years tie" },
+        { "id": "b", "text": "Required by Python httpx" },
+        { "id": "c", "text": "Deletes null nodes" },
+        { "id": "d", "text": "Enables full-text search" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a unique tiebreaker, rows with identical publication_year can appear in arbitrary order across consecutive SKIP/LIMIT calls."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which operator checks case-sensitive prefix matching in Cypher?",
+      "options": [
+        { "id": "a", "text": "STARTS WITH" },
+        { "id": "b", "text": "LIKE" },
+        { "id": "c", "text": "PREFIX" },
+        { "id": "d", "text": "BEGINS" }
+      ],
+      "answer": ["a"],
+      "explanation": "STARTS WITH performs case-sensitive prefix matching and can leverage a RANGE index on that property."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why pass $min_year as a query parameter instead of interpolating it with a Python f-string?",
+      "options": [
+        { "id": "a", "text": "Prevents Cypher injection and lets Neo4j reuse the compiled query plan" },
+        { "id": "b", "text": "Cypher forbids numbers in strings" },
+        { "id": "c", "text": "Required only in Turtle" },
+        { "id": "d", "text": "Parameters bypass indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parameterized queries neutralize injection and allow Neo4j to cache and reuse the query execution plan."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if the WHERE clause is omitted from a MATCH query?",
+      "options": [
+        { "id": "a", "text": "All matching patterns for the MATCH clause are returned" },
+        { "id": "b", "text": "Neo4j raises a syntax error" },
+        { "id": "c", "text": "Zero rows are returned" },
+        { "id": "d", "text": "Matched nodes are deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "WHERE is optional; omitting it returns every subgraph matching the MATCH pattern."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In Cypher, brackets -[r:AUTHORED]-> represent a directed relationship bound to variable r.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Square brackets inside -[]-> represent relationships, with optional variable name r and relationship type :AUTHORED."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is keyset pagination (WHERE w.openalex_id > $last_id ORDER BY w.openalex_id LIMIT 20) faster than SKIP 10000 LIMIT 20 on deep pages?",
+      "options": [
+        { "id": "a", "text": "SKIP 10000 still walks and discards 10,000 rows, whereas keyset pagination jumps via the index" },
+        { "id": "b", "text": "SKIP is deprecated in Neo4j 5" },
+        { "id": "c", "text": "Keyset pagination skips ORDER BY" },
+        { "id": "d", "text": "LIMIT 20 disables Bolt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deep SKIP offsets still traverse and discard skipped rows, while keyset pagination seeks directly into the sorted index."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Cypher clause renames a projected column in the output?",
+      "options": [
+        { "id": "a", "text": "AS" },
+        { "id": "b", "text": "ALIAS" },
+        { "id": "c", "text": "RENAME" },
+        { "id": "d", "text": "MAP" }
+      ],
+      "answer": ["a"],
+      "explanation": "RETURN w.title AS title projects w.title under the alias title."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you write a case-insensitive substring filter in Cypher WHERE?",
+      "options": [
+        { "id": "a", "text": "toLower(w.title) CONTAINS toLower($sub)" },
+        { "id": "b", "text": "w.title ILIKE $sub" },
+        { "id": "c", "text": "w.title ==* $sub" },
+        { "id": "d", "text": "CONTAINS_CI(w.title, $sub)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wrapping both sides in toLower(...) with CONTAINS performs case-insensitive substring matching."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Neo4j, using LIMIT without ORDER BY still guarantees consistent page ordering across consecutive requests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without ORDER BY, storage and index scan order is not guaranteed to remain stable across runs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Neo4j Python driver, which method executes a parameterized Cypher query?",
+      "options": [
+        { "id": "a", "text": "driver.execute_query(QUERY, min_year=2023, database_='neo4j')" },
+        { "id": "b", "text": "driver.sql(QUERY)" },
+        { "id": "c", "text": "driver.compile_fstring(QUERY)" },
+        { "id": "d", "text": "driver.fetch_all()" }
+      ],
+      "answer": ["a"],
+      "explanation": "driver.execute_query() accepts Cypher query text and keyword parameters safely."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Cypher operator checks whether a property matches any value in a list parameter $ids?",
+      "options": [
+        { "id": "a", "text": "w.openalex_id IN $ids" },
+        { "id": "b", "text": "w.openalex_id CONTAINS $ids" },
+        { "id": "c", "text": "w.openalex_id == $ids" },
+        { "id": "d", "text": "w.openalex_id MEMBER $ids" }
+      ],
+      "answer": ["a"],
+      "explanation": "The IN operator checks list membership and can use a range/unique index on w.openalex_id."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the correct order of clauses in a standard Cypher read pipeline?",
+      "options": [
+        { "id": "a", "text": "MATCH ... WHERE ... RETURN ... ORDER BY ... SKIP ... LIMIT" },
+        { "id": "b", "text": "RETURN ... MATCH ... WHERE ... LIMIT" },
+        { "id": "c", "text": "ORDER BY ... MATCH ... RETURN" },
+        { "id": "d", "text": "LIMIT ... WHERE ... MATCH" }
+      ],
+      "answer": ["a"],
+      "explanation": "MATCH binds patterns, WHERE filters, RETURN projects, and ORDER BY / SKIP / LIMIT sort and paginate."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Cypher, you can omit a node's variable name like (:Authorship) when you don't need to reference it in WHERE or RETURN.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Anonymous node patterns like (:Authorship) match the label without binding an unused variable."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you express an optional filter parameter $is_oa that is ignored when $is_oa is null?",
+      "options": [
+        { "id": "a", "text": "WHERE ($is_oa IS NULL OR w.is_oa = $is_oa)" },
+        { "id": "b", "text": "WHERE w.is_oa = $is_oa OR $is_oa = null" },
+        { "id": "c", "text": "WHERE IGNORE($is_oa)" },
+        { "id": "d", "text": "WHERE w.is_oa == ?" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking ($is_oa IS NULL OR w.is_oa = $is_oa) short-circuits to true when the parameter is null."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Cypher sorting keyword puts the highest publication_year first?",
+      "options": [
+        { "id": "a", "text": "DESC" },
+        { "id": "b", "text": "ASC" },
+        { "id": "c", "text": "TOP" },
+        { "id": "d", "text": "REVERSE" }
+      ],
+      "answer": ["a"],
+      "explanation": "ORDER BY w.publication_year DESC sorts in descending order (highest first)."
+    }
+  ]
+}

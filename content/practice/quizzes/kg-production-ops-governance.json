@@ -1,0 +1,209 @@
+{
+  "title": "Production KG Operations: Versioning, Provenance & CI/CD",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/08-kg-construction-and-hybrid-systems/05-production-ops-versioning-and-governance/README.md",
+  "description": "Ontology semantic versioning (owl:versionIRI, owl:deprecated), W3C PROV-O lineage on Named Graphs, DROP GRAPH rollbacks, and automated rdflib/pyshacl CI gates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should you mark a retired ontology class with owl:deprecated true instead of deleting it immediately?",
+      "options": [
+        { "id": "a", "text": "Deleting it silently breaks downstream SPARQL queries and historical RDF dumps" },
+        { "id": "b", "text": "owl:deprecated speeds up Fuseki indexing" },
+        { "id": "c", "text": "Turtle syntax forbids deleting lines" },
+        { "id": "d", "text": "pyshacl requires every class to be deprecated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deprecation with a migration rdfs:comment gives downstream consumers a grace period instead of returning silent 0-row HTTP 200s."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which W3C vocabulary records prov:wasGeneratedBy, prov:generatedAtTime, and prov:wasDerivedFrom?",
+      "options": [
+        { "id": "a", "text": "PROV-O" },
+        { "id": "b", "text": "SKOS" },
+        { "id": "c", "text": "ShEx" },
+        { "id": "d", "text": "DCAT" }
+      ],
+      "answer": ["a"],
+      "explanation": "W3C PROV-O is the standard ontology for data lineage and provenance."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when all ETL and LLM batches are dumped into Fuseki's Default Graph with no Named Graphs?",
+      "options": [
+        { "id": "a", "text": "A corrupt batch cannot be isolated easily, often forcing a slow full-database backup restore" },
+        { "id": "b", "text": "Fuseki automatically rolls back bad triples" },
+        { "id": "c", "text": "PROV-O timestamps are added automatically" },
+        { "id": "d", "text": "DROP GRAPH removes only the last batch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without Named Graph isolation, bad triples mix irreversibly with millions of valid triples."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which single SPARQL Update statement rolls back a corrupt batch loaded into oa:graph/2026_12_01?",
+      "options": [
+        { "id": "a", "text": "DROP GRAPH <https://kg.example.org/openalex/graph/2026_12_01>" },
+        { "id": "b", "text": "SELECT * WHERE { ?s ?p ?o }" },
+        { "id": "c", "text": "DROP ALL" },
+        { "id": "d", "text": "CONSTRUCT { ?s ?p ?o }" }
+      ],
+      "answer": ["a"],
+      "explanation": "DROP GRAPH deletes only that specific Named Graph in ~1 second without touching other batches."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Mutating owl:versionIRI in place without bumping the version number can leave cached clients and pipelines using mismatched schemas.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every schema release should bump owl:versionInfo and owl:versionIRI so consumers can detect changes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In PROV-O, what class represents the ETL job or LLM pipeline run that produced a batch?",
+      "options": [
+        { "id": "a", "text": "prov:Entity" },
+        { "id": "b", "text": "prov:Activity" },
+        { "id": "c", "text": "owl:Class" },
+        { "id": "d", "text": "sh:NodeShape" }
+      ],
+      "answer": ["b"],
+      "explanation": "The batch Named Graph is a prov:Entity, and the pipeline run that created it is a prov:Activity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which serialization format does ConjunctiveGraph use in the walkthrough to output multiple Named Graphs with PROV-O metadata?",
+      "options": [
+        { "id": "a", "text": "CSV" },
+        { "id": "b", "text": "TriG (format='trig')" },
+        { "id": "c", "text": "NTriples" },
+        { "id": "d", "text": "YAML" }
+      ],
+      "answer": ["b"],
+      "explanation": "TriG extends Turtle with Named Graph blocks ({ ... }), making it ideal for ConjunctiveGraph serialization."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What are the three automated checks in a CI/CD gate for PRs touching ontologies/ or shapes/?",
+      "options": [
+        { "id": "a", "text": "Turtle syntax parse (rdflib), label/CQ audit (audit_ontology), and SHACL regression validation (pyshacl)" },
+        { "id": "b", "text": "Only spellchecking comments" },
+        { "id": "c", "text": "Running DROP GRAPH on production" },
+        { "id": "d", "text": "Training a TransE model on every commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Those three checks catch syntax typos, missing human labels/CQ coverage, and contract regressions."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In ci_audit_ontology(), every owl:Class is checked to ensure it has at least one rdfs:label.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Human-readable rdfs:label annotations are essential for UI, documentation, and GraphRAG readability."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Ontology Governance, who owns core upper/shared classes like :Agent, :Work, and :Grant?",
+      "options": [
+        { "id": "a", "text": "An Ontology Steward, while domain teams propose extensions via PRs backed by Competency Questions" },
+        { "id": "b", "text": "Any LLM agent at runtime" },
+        { "id": "c", "text": "Nobody; every team edits core classes directly" },
+        { "id": "d", "text": "The database backup daemon" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clear stewardship prevents conflicting definitions when multiple teams extend a shared vocabulary."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which annotation property should accompany owl:deprecated true to guide downstream developers?",
+      "options": [
+        { "id": "a", "text": "rdfs:comment explaining the replacement term" },
+        { "id": "b", "text": "owl:disjointWith" },
+        { "id": "c", "text": "sh:closed true" },
+        { "id": "d", "text": "prov:generatedAtTime" }
+      ],
+      "answer": ["a"],
+      "explanation": "A migration rdfs:comment tells consumers which new class or property to adopt."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Using versioned Named Graphs allows zero-downtime rollbacks without touching unaffected graphs in Fuseki.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each Named Graph is isolated, so dropping or swapping one graph leaves the rest of the dataset intact."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which PROV-O predicate links a batch Named Graph to its input source file (e.g., 'openalex_slice.jsonl')?",
+      "options": [
+        { "id": "a", "text": "prov:wasDerivedFrom" },
+        { "id": "b", "text": "owl:sameAs" },
+        { "id": "c", "text": "skos:broader" },
+        { "id": "d", "text": "sh:targetClass" }
+      ],
+      "answer": ["a"],
+      "explanation": "prov:wasDerivedFrom records the upstream source dataset from which the batch was derived."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What datatype should prov:generatedAtTime use in RDF?",
+      "options": [
+        { "id": "a", "text": "xsd:integer" },
+        { "id": "b", "text": "xsd:dateTime" },
+        { "id": "c", "text": "xsd:boolean" },
+        { "id": "d", "text": "rdf:langString" }
+      ],
+      "answer": ["b"],
+      "explanation": "ISO-8601 UTC timestamps are typed with xsd:dateTime."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In the CI gate, pyshacl regression tests should only test valid records and never test known-bad records.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Testing both known-good and known-bad fixtures ensures relaxed shapes don't accidentally let invalid data pass."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does stamp_batch_provenance() write provenance triples into a separate *_meta Named Graph?",
+      "options": [
+        { "id": "a", "text": "To keep lineage metadata cleanly separated from domain ABox triples and easily queryable" },
+        { "id": "b", "text": "Because Fuseki forbids PROV-O in Named Graphs" },
+        { "id": "c", "text": "To delete the batch automatically" },
+        { "id": "d", "text": "Because rdflib cannot parse Turtle" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating batch metadata into a dedicated metadata graph keeps domain queries clean while preserving full auditability."
+    }
+  ]
+}

@@ -1,15 +1,31 @@
 # 9.5 · Using Neo4j from Applications: Drivers, Sessions and Managed Transactions
 
+<!-- hero: hld -->
+**Track 09: Neo4j in Depth · Lesson 5 of 8** · Prerequisites: [Lesson 9.1](../01-inside-neo4j-storage-transactions-and-memory/README.md), [Lesson 3.5](../../03-cypher-and-graph-querying/05-merge-semantics-and-idempotent-writes/README.md) · Estimated Reading Time: 35 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Create one `GraphDatabase.driver` per process.** The driver is thread-safe and owns the connection pool and routing table; creating a driver per request exhausts connections and adds TCP/auth overhead.
+> 2. **Sessions are short-lived and not thread-safe.** Open one session per unit of work (or use `driver.execute_query`), and never share a session across threads.
+> 3. **Use managed transactions (`execute_read` / `execute_write` / `execute_query`) for automatic retries.** Because transaction functions may re-run after transient errors, make them idempotent (`MERGE` on constrained keys) with zero external side effects inside.
+> 4. **Always parameterise queries (`$id`), never f-strings.** Parameters prevent Cypher injection and let Neo4j reuse compiled query plans; validate dynamic labels/types against an allow-list.
+> 5. **Use `neo4j://` + bookmarks on clusters.** `neo4j://` routes writes to the leader and reads to followers, while bookmarks guarantee read-your-writes across secondaries.
+
 Every lesson so far ran queries from a script. A real service runs thousands of them per second, from many threads, against a database that sometimes restarts or fails over. The official **driver** handles most of that for you, if you use it the way it was designed.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Building a resilient service layer on Neo4j requires proper driver lifecycle management, idempotent managed transactions, parameterised queries, and cluster-aware routing with bookmarks.
+
+After this lecture you will be able to:
 - Create **one driver per process** and understand its connection pool.
 - Use `execute_query` for simple calls and **managed transactions** (`execute_read`, `execute_write`) for retries.
 - Always **parameterise** queries, and map results to plain data.
 - Use **bookmarks** to read your own writes across servers.
+
+> [!key]
+> Instantiate one process-wide `Driver`, run parameterised queries inside idempotent managed transactions (`execute_query` / `execute_write`), connect to clusters via `neo4j://` with bookmarks, and surface `ServiceUnavailable` as HTTP 503 rather than an empty list.
 
 ---
 
@@ -36,6 +52,12 @@ A FastAPI service created `GraphDatabase.driver(...)` inside every request handl
 ## Real-World Analogy & First-Principles Mental Model
 
 The **driver** is a **taxi company** with a fleet of cars (connections) already running. A **session** is one trip booking. A **transaction** is the trip itself. You do not buy a new car for every trip: you call the company, it assigns a free car, and if a car breaks down in the middle of a trip it sends another and restarts the trip. That restart is why the trip must be **safe to repeat**, which is called *idempotent*.
+
+> [!model]
+> Think of **`neo4j://` + bookmarks** like a courier tracking slip: when your write finishes on the primary, you get receipt `b1`; handing `b1` to a secondary makes it wait until its ledger catches up to `b1` before answering your read.
+
+> [!pitfall]
+> **Calling external APIs or sending emails inside `execute_write`, or swallowing `ServiceUnavailable`.** Because managed transactions automatically retry on transient errors, side effects inside `execute_write` will fire twice—and returning `[]` on `ServiceUnavailable` disguises a database outage as "no data."
 
 ---
 
@@ -259,6 +281,64 @@ On a cluster, a user posts a comment, is redirected to a page that reads from a 
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-drivers-transactions/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> How do you structure the Neo4j driver in a high-throughput Python web service, and how do you handle transient failures?
+
+<details><summary>What a strong answer covers</summary>
+
+- Create one thread-safe `GraphDatabase.driver(...)` at startup and close it at shutdown so it manages the connection pool and routing table.
+- Open one short-lived session per request (never share across threads) or use `driver.execute_query`.
+- Use managed transactions (`execute_read`/`execute_write`) with idempotent Cypher (`MERGE` on constrained keys, no external side effects inside), parameterise all inputs, and return HTTP 503 if `ServiceUnavailable` escapes after retries.
+
+</details>
+
+> [!interview]
+> What happens if you use `CREATE` instead of `MERGE` inside `execute_write` during a network blip?
+
+<details><summary>What a strong answer covers</summary>
+
+- If the server commits the transaction but the TCP connection drops before the client receives the ACK, the driver cannot tell whether the commit succeeded.
+- The managed transaction automatically retries the function, executing `CREATE` a second time and creating duplicate nodes/edges.
+- Using `MERGE` backed by a `UNIQUE` constraint makes the retry a safe no-op.
+
+</details>
+
+> [!interview]
+> A user writes a record on a Neo4j cluster, is redirected to a read endpoint on a secondary, and does not see their write. How do you fix it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Pass the write session's **bookmark** into the read session (or use `driver.execute_query` with a shared `BookmarkManager`) so the secondary waits until it has replicated that transaction.
+- Alternatively, route that immediate follow-up read to the primary with `RoutingControl.WRITE`.
+
+</details>
+
+---
+
+> [!cheatsheet] Neo4j Drivers & Transactions — Master Cheat Sheet
+> ### 1. Driver & Transaction API
+> - **Driver:** One per process (`start()` / `stop()`); thread-safe; owns pool + routing table.
+> - **Session:** One per unit of work; **not** thread-safe.
+> - **`execute_query` / `execute_read` / `execute_write`:** Automatic retries on `TransientError` (must be idempotent, no side effects).
+> - **`session.run`:** Auto-commit, **no** retries (use for `CALL { } IN TRANSACTIONS` / DDL).
+>
+> ### 2. Security & Cluster Routing
+> - **Parameters:** Always `$param` (allow-list dynamic labels/types).
+> - **URI Scheme:** `neo4j://` / `neo4j+s://` for cluster routing; `bolt://` for single instance.
+> - **Read-Your-Writes:** Use shared `BookmarkManager` or pass `bookmarks=`.
+>
+> ### 3. Production Checklist
+> - [ ] Single `Driver` initialized at app startup and closed at shutdown
+> - [ ] All queries parameterised (`$param`) with no string interpolation
+> - [ ] `execute_write` functions are idempotent (`MERGE` + `UNIQUE` constraints) with no external side effects
+> - [ ] `ServiceUnavailable` surfaces as 503 + alert, never an empty result
 
 ---
 

@@ -1,0 +1,207 @@
+{
+  "title": "RDFS Fundamentals: Classes, Subclasses, rdfs:domain & rdfs:range",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/06-ontology-engineering/01-rdfs-classes-subclasses-domain-range/README.md",
+  "description": "RDFS class and property hierarchies (rdfs:subClassOf, rdfs:subPropertyOf), inference vs validation, conjunctive (AND) semantics of multiple rdfs:domain/range axioms, and fixed-point closure.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `:authored rdfs:domain :Author` do when `oa:X :authored oa:W1` is asserted without an explicit `rdf:type` on `oa:X`?",
+      "options": [
+        { "id": "a", "text": "Infers the new triple `oa:X a :Author`" },
+        { "id": "b", "text": "Rejects the triple with a 400 validation error" },
+        { "id": "c", "text": "Deletes `oa:X` from the triple store" },
+        { "id": "d", "text": "Creates a Neo4j uniqueness constraint" }
+      ],
+      "answer": ["a"],
+      "explanation": "RDFS is an inference vocabulary, not a validation gate: rdfs:domain entails that the subject belongs to the declared domain class."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does RDFS interpret two `rdfs:domain` statements on the same property (e.g., `onto:name rdfs:domain onto:Author` and `onto:name rdfs:domain onto:Work`)?",
+      "options": [
+        { "id": "a", "text": "Intersection (AND) — every subject with onto:name is inferred to be both an Author and a Work" },
+        { "id": "b", "text": "Union (OR) — the subject is inferred to be either an Author or a Work" },
+        { "id": "c", "text": "It raises a syntax error in Turtle" },
+        { "id": "d", "text": "The second rdfs:domain overwrites the first" }
+      ],
+      "answer": ["a"],
+      "explanation": "In set theory, multiple rdfs:domain axioms constrain the subject to the intersection of all declared classes, causing type pollution."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which W3C standard should you use when you want **closed-world validation** to reject malformed data at ingestion time instead of inferring types?",
+      "options": [
+        { "id": "a", "text": "SHACL" },
+        { "id": "b", "text": "RDFS rdfs:domain" },
+        { "id": "c", "text": "RDFS rdfs:range" },
+        { "id": "d", "text": "foaf:name" }
+      ],
+      "answer": ["a"],
+      "explanation": "SHACL (Shapes Constraint Language) validates RDF graphs under closed-world assumptions and rejects violations, whereas RDFS infers new triples."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "`rdfs:subClassOf` is transitive: if `JournalArticle rdfs:subClassOf Work` and `Work rdfs:subClassOf CreativeArtifact`, then `oa:W1 a JournalArticle` entails `oa:W1 a CreativeArtifact`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Class inheritance via rdfs:subClassOf is transitive (rule rdfs9 / rdfs11)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If `onto:leadAuthored rdfs:subPropertyOf onto:authored` and `oa:ada onto:leadAuthored oa:W1` is asserted, what does RDFS entail?",
+      "options": [
+        { "id": "a", "text": "oa:ada onto:authored oa:W1" },
+        { "id": "b", "text": "oa:W1 onto:leadAuthored oa:ada" },
+        { "id": "c", "text": "onto:authored rdfs:subPropertyOf onto:leadAuthored" },
+        { "id": "d", "text": "Nothing; subPropertyOf only applies to classes" }
+      ],
+      "answer": ["a"],
+      "explanation": "By rule rdfs7, any triple using a sub-property entails the same subject-object pair for its super-property."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `rdfs:range` specify in RDFS?",
+      "options": [
+        { "id": "a", "text": "The inferred class (or xsd: datatype) of the Object of a property" },
+        { "id": "b", "text": "The minimum and maximum numeric bounds of an integer" },
+        { "id": "c", "text": "The inferred class of the Subject of a property" },
+        { "id": "d", "text": "The HTTP endpoint URL of a SPARQL service" }
+      ],
+      "answer": ["a"],
+      "explanation": "rdfs:domain applies to the Subject of a triple; rdfs:range applies to the Object."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Declaring `onto:year rdfs:range xsd:integer` causes an RDFS reasoner to reject the string literal `\"2026\"` at write time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "RDFS does not act as a write-time validator; use a SHACL sh:datatype xsd:integer constraint to reject mistyped literals."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does a Python RDFS closure script need a `while changed:` fixed-point loop instead of a single pass over all triples?",
+      "options": [
+        { "id": "a", "text": "One inference (e.g., subPropertyOf) can trigger further inferences (e.g., domain, then subClassOf) across multiple hops" },
+        { "id": "b", "text": "rdflib only reads 10 triples per pass" },
+        { "id": "c", "text": "Turtle files are sorted backwards" },
+        { "id": "d", "text": "Python sets cannot store RDF tuples" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-hop entailments chain together (`subPropertyOf -> domain -> subClassOf`), so you iterate until a pass produces zero new triples."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you model a shared property like `onto:name` that can appear on Authors, Institutions, and Works without causing type pollution?",
+      "options": [
+        { "id": "a", "text": "Leave rdfs:domain off the shared property (or use owl:unionOf / SHACL sh:or)" },
+        { "id": "b", "text": "Add three separate rdfs:domain triples for Author, Institution, and Work" },
+        { "id": "c", "text": "Make Author a subclass of Work" },
+        { "id": "d", "text": "Use rdfs:range instead of rdfs:domain" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaving domain unrestricted (like schema:name or rdfs:label) or using an explicit union/SHACL shape avoids intersecting unrelated classes."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Attaching custom `rdfs:domain` axioms to third-party predicates like `dcterms:title` or `foaf:name` is a best practice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Adding local rdfs:domain axioms to reused external vocabularies pollutes external datasets that use those predicates on other entity types."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Detective vs. Club Bouncer analogy, which role represents RDFS?",
+      "options": [
+        { "id": "a", "text": "The Detective — deducing new rdf:type facts from observed property clues" },
+        { "id": "b", "text": "The Club Bouncer — blocking invalid payloads at the door with 400 Bad Request" },
+        { "id": "c", "text": "The Load Balancer — routing HTTP traffic" },
+        { "id": "d", "text": "The Garbage Collector — deleting unused triples" }
+      ],
+      "answer": ["a"],
+      "explanation": "RDFS deduces new facts (like a detective), whereas SHACL/JSON Schema/SQL act as a bouncer rejecting bad inputs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Given `:fundedLeadAuthored rdfs:subPropertyOf :authored`, `:authored rdfs:domain :Author`, and `:Author rdfs:subClassOf :Person`, what is inferred from `oa:ada :fundedLeadAuthored oa:w1`?",
+      "options": [
+        { "id": "a", "text": "oa:ada :authored oa:w1, oa:ada a :Author, and oa:ada a :Person" },
+        { "id": "b", "text": "Only oa:ada :authored oa:w1" },
+        { "id": "c", "text": "oa:w1 a :Author" },
+        { "id": "d", "text": "A domain violation error" }
+      ],
+      "answer": ["a"],
+      "explanation": "subPropertyOf infers :authored, rdfs:domain infers oa:ada a :Author, and rdfs:subClassOf infers oa:ada a :Person."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In set theory, `C1 rdfs:subClassOf C2` means every member of `C1` is also a member of `C2` ($C_1 \\subseteq C_2$).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Subclassing is subset inclusion: any instance of C1 is automatically an instance of C2."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which RDFS entailment rule derives `(s, rdf:type, sup_c)` from `(s, rdf:type, o)` and `(o, rdfs:subClassOf, sup_c)`?",
+      "options": [
+        { "id": "a", "text": "rdfs9 (subclass instance inheritance)" },
+        { "id": "b", "text": "rdfs2 (domain inference)" },
+        { "id": "c", "text": "rdfs3 (range inference)" },
+        { "id": "d", "text": "rdfs7 (subproperty inference)" }
+      ],
+      "answer": ["a"],
+      "explanation": "In the W3C RDF Semantics specification, rdfs9 propagates rdf:type up rdfs:subClassOf, while rdfs2/rdfs3 handle domain/range and rdfs7 handles subPropertyOf."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If `Preprint rdfs:subClassOf Work` and `oa:P1 a Preprint`, what triple does RDFS entail?",
+      "options": [
+        { "id": "a", "text": "oa:P1 a Work" },
+        { "id": "b", "text": "Work rdfs:subClassOf Preprint" },
+        { "id": "c", "text": "oa:P1 a Author" },
+        { "id": "d", "text": "No new triple is entailed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Instance membership propagates upward from subclass Preprint to superclass Work."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a well-designed Knowledge Graph pipeline, RDFS/OWL handles semantic inference while SHACL handles closed-world data quality validation at ingestion.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Separating inference (RDFS/OWL) from closed-world validation (SHACL) prevents both silent type pollution and malformed data ingestion."
+    }
+  ]
+}

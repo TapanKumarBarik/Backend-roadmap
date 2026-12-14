@@ -1,6 +1,14 @@
 # 6.1 · RDFS Fundamentals: Classes, Subclasses, `rdfs:domain`, and `rdfs:range`
 
-> **Time:** ~35 minutes | **Level:** Foundational–Intermediate | **Prerequisites:** [Lesson 4.6: Core Vocabularies](../../04-rdf-and-linked-data/06-core-vocabularies-schema-skos-dc-foaf-provo/README.md)
+<!-- hero: hld -->
+**Track 06: Ontology Engineering · Lesson 1 of 8** · Prerequisites: [Lesson 4.6: Core Vocabularies](../../04-rdf-and-linked-data/06-core-vocabularies-schema-skos-dc-foaf-provo/README.md)
+
+> [!sixty]
+> 1. **RDFS is an inference vocabulary, not a validation gate.** `rdfs:domain` and `rdfs:range` *infer* `rdf:type` triples on subjects and objects—they never reject untyped or mistyped data.
+> 2. **Multiple `rdfs:domain`s mean `AND`, not `OR`.** Declaring `onto:name rdfs:domain :Author, :Work` forces every named entity into `:Author ∩ :Work`, polluting the graph.
+> 3. **Hierarchies propagate transitively.** `rdfs:subClassOf` and `rdfs:subPropertyOf` let queries for `:Work` or `:authored` automatically include `:JournalArticle` and `:leadAuthored`.
+> 4. **Multi-hop closure requires a fixed-point loop.** Because `subPropertyOf` → `domain` → `subClassOf` chain together, compute closure iteratively until no new triples appear.
+> 5. **Separate inference from validation.** Use RDFS/OWL for semantic entailment and **SHACL** (`pyshacl`) as the closed-world bouncer at ingestion time.
 
 Every SQL developer who learns **RDFS (RDF Schema)** makes the exact same mistake at least once: they write `:authored rdfs:domain :Author` expecting the database to *reject* a triple if the subject isn't already typed as `:Author`. Instead, RDFS **infers** that the subject *must be* an `:Author`!
 
@@ -8,12 +16,16 @@ Understanding that **RDFS is an inference vocabulary, not a validation gate** is
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Define class and property hierarchies in RDF Schema (`rdfs:subClassOf`, `rdfs:subPropertyOf`).
 - Explain why `rdfs:domain` and `rdfs:range` infer types rather than reject data.
 - Explain from set theory why multiple `rdfs:domain` or `rdfs:range` statements mean intersection (`AND`), not union (`OR`).
 - Implement a fixed-point RDFS closure engine in Python (`rdflib 7.6.0`) and spot domain-pollution bugs before they hit production.
+
+> [!key]
+> Use RDFS (`rdfs:subClassOf`, `rdfs:subPropertyOf`, `rdfs:domain`, `rdfs:range`) for transitive hierarchy and type **inference**, never as a write-time validation gate—leave shared predicates domain-free and enforce data quality with SHACL.
 
 ---
 
@@ -81,6 +93,12 @@ flowchart TD
 ```
 
 *Caption: One explicit triple triggers property-hierarchy, domain, and range entailments in RDFS.*
+
+> [!model]
+> **Detective vs. Bouncer Model:** SHACL/SQL is a **club bouncer** that blocks bad IDs at the door (`400 Bad Request`). RDFS is a **detective** that sees `:leadAuthored` and deduces new `rdf:type` facts—which is why attaching multiple `rdfs:domain`s to `:name` causes the detective to stamp every paper as an `:Author`.
+
+> [!pitfall]
+> **Polluting Third-Party Predicates with `rdfs:domain`:** Never add local `rdfs:domain` or `rdfs:range` triples to reused vocabularies like `dcterms:title`, `foaf:name`, or `schema:name`. Doing so forces every external dataset that uses those predicates onto your local classes.
 
 ---
 
@@ -204,30 +222,62 @@ Given `:fundedLeadAuthored rdfs:subPropertyOf :authored`, `:authored rdfs:domain
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did adding three `rdfs:domain` triples to `onto:name` (`Author`, `Institution`, `Work`) cause every paper to appear in `SELECT ?x WHERE { ?x a onto:Author }`?**  
+> RDFS is an inference vocabulary, not a validation gate, and multiple `rdfs:domain` axioms are conjunctive (`AND`, intersection). Every entity with `onto:name` was inferred to belong to `Author ∩ Institution ∩ Work`. Keep shared properties domain-free (or use `owl:unionOf` / SHACL `sh:or`).
+
+> [!interview]
+> **How do RDFS `rdfs:domain`/`rdfs:range` differ from SHACL shapes?**  
+> RDFS operates under the Open World Assumption to **infer** missing `rdf:type` triples. SHACL operates under a closed-world validation model to **reject** triples that lack required types, datatypes, or cardinalities at ingestion time.
+
+> [!interview]
+> **Why does an RDFS materializer need a `while changed:` fixed-point loop rather than a single pass?**  
+> Entailment rules trigger each other in chains—for example, `rdfs:subPropertyOf` (rdfs7) produces `:authored`, which triggers `rdfs:domain` (rdfs2) to produce `a :Author`, which triggers `rdfs:subClassOf` (rdfs9) to produce `a :Agent`. You must iterate until a pass yields zero new triples.
+
+---
+
 ## Quiz
 
-1. What does `:authored rdfs:domain :Author` do when `oa:X :authored oa:W1` is asserted?
-   - A) Infers `oa:X a :Author`
-   - B) Rejects the triple with a 400 error
-   - C) Deletes `oa:X`
-   - D) Creates a Neo4j index
-2. How does RDFS interpret two `rdfs:domain` statements on the same property?
-   - A) Intersection (`AND`) — the subject belongs to *both* classes
-   - B) Union (`OR`)
-   - C) Syntax error
-   - D) Random choice
-3. Which standard should you use when you want **closed-world validation** instead of type inference?
-   - A) SHACL (Module 7)
-   - B) RDFS `rdfs:domain`
-   - C) `foaf:name`
-   - D) `BNode`
+Test your understanding with these 3 quick questions, or take the full [16-question RDFS Fundamentals Quiz](/practice/quizzes/kg-rdfs-classes-subclasses-domain-range/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What does <code>:authored rdfs:domain :Author</code> do when <code>oa:X :authored oa:W1</code> is asserted?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+It **infers `oa:X a :Author`** — RDFS deduces the subject's type rather than rejecting untyped data.
 </details>
+
+<details>
+<summary><strong>2. How does RDFS interpret two <code>rdfs:domain</code> statements on the same property?</strong></summary>
+
+**Intersection (`AND`)** — the subject is inferred to belong to *both* classes simultaneously.
+</details>
+
+<details>
+<summary><strong>3. Which standard should you use when you want closed-world validation instead of type inference?</strong></summary>
+
+**SHACL** (covered in Module 7), which validates graphs at ingestion and returns violation reports.
+</details>
+
+---
+
+> [!cheatsheet] RDFS Fundamentals — Master Cheat Sheet
+> ### 1. Core RDFS Entailment Rules
+> - **`rdfs:subClassOf` (`rdfs9`):** `(x a C1) ∧ (C1 subClassOf C2) ⇒ (x a C2)`
+> - **`rdfs:subPropertyOf` (`rdfs7`):** `(x p1 y) ∧ (p1 subPropertyOf p2) ⇒ (x p2 y)`
+> - **`rdfs:domain` (`rdfs2`):** `(x p y) ∧ (p domain D) ⇒ (x a D)`
+> - **`rdfs:range` (`rdfs3`):** `(x p y) ∧ (p range R) ⇒ (y a R)`
+>
+> ### 2. Set-Theoretic Guardrails
+> - Multiple `rdfs:domain`s = **Intersection (`AND`)**, never Union (`OR`).
+> - RDFS = **Inference** (Open World); SHACL = **Validation** (Closed World).
+>
+> ### 3. Verification Checklist
+> - [ ] Shared predicates (`name`, `title`, `label`) have no `rdfs:domain` pollution
+> - [ ] Third-party vocabularies (`dcterms:`, `foaf:`, `schema:`) are never given local `rdfs:domain`s
+> - [ ] Closure scripts iterate in a `while changed:` fixed-point loop
+> - [ ] Ingestion pipelines pair RDFS/OWL with SHACL (`pyshacl`) for data quality gates
 
 ---
 

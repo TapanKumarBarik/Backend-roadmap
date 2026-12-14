@@ -1,6 +1,29 @@
 # Lesson 6.7: SKOS Taxonomies & Concept Schemes
 
-> **Time:** ~45 minutes | **Level:** Intermediate | **Prerequisites:** Lessons 6.1–6.6
+<!-- hero: hld -->
+**Track 06: Ontology Engineering · Lesson 7 of 8** · Prerequisites: [Lesson 6.1](../01-rdfs-classes-subclasses-domain-range/README.md)–[Lesson 6.6](../06-ontology-design-patterns-and-upper-ontologies/README.md) · ~45 minutes · Intermediate
+
+> [!sixty]
+> 1. **Keep subject tags out of `owl:Class`.** Modeling 4,500+ OpenAlex research topics as OWL subclasses bloats the TBox and breaks reasoner performance; model them as data-level **`skos:Concept`** instances instead.
+> 2. **Organize concepts inside a `skos:ConceptScheme`.** Link every concept with `skos:inScheme` and mark root nodes with `skos:hasTopConcept` / `skos:topConceptOf` so multiple taxonomies never collide.
+> 3. **Enforce one `skos:prefLabel` per language tag.** Put the canonical display name in `skos:prefLabel`, synonyms/acronyms in `skos:altLabel`, and common typos in `skos:hiddenLabel` (indexed for search, hidden from UI).
+> 4. **`skos:broader` is NOT `rdfs:subClassOf`.** `skos:broader` / `skos:narrower` express conceptual scope for navigation and are **not** transitive by default; use `skos:broader+` in SPARQL to traverse multi-hop ancestors.
+> 5. **Generate `ontologies/openalex-topics-skos.ttl` in Python.** Automate SKOS generation from `data/openalex_slice.jsonl` with `rdflib 7.6.0` and query `(skos:prefLabel|skos:altLabel)` for synonym-aware search.
+
+## Roadmap
+
+Taxonomies, subject headings, and faceted tags evolve far faster than core domain classes and need rich synonym support that `owl:Class` does not provide.
+
+After this lesson you will be able to:
+- Decide when to model a term as an **`owl:Class`** versus a **`skos:Concept`**.
+- Structure controlled vocabularies using `skos:ConceptScheme`, `skos:broader`, `skos:narrower`, and `skos:related`.
+- Apply SKOS labeling rules (`skos:prefLabel`, `skos:altLabel`, `skos:hiddenLabel`) without violating per-language uniqueness.
+- Generate `ontologies/openalex-topics-skos.ttl` in Python (`rdflib 7.6.0`) and traverse hierarchies with `skos:broader+` in SPARQL.
+
+> [!key]
+> SKOS models evolving taxonomies and subject vocabularies as `skos:Concept` instances inside a `skos:ConceptScheme`, giving you clean synonyms (`prefLabel` / `altLabel`) and `skos:broader+` hierarchy queries without OWL class explosion.
+
+---
 
 Suppose your OpenAlex dataset tags one paper with `"Machine Learning"`, another with `"ML"`, and a third with `"Apprentissage automatique"`. Meanwhile, a user searches for `"Artificial Intelligence"` and expects to find all three!
 
@@ -46,6 +69,12 @@ flowchart TD
 
 > [!WARNING]
 > **The `skos:prefLabel` Uniqueness Rule:** Under the W3C SKOS Reference, a single `skos:Concept` must **never** have two `skos:prefLabel` values with the *same* language tag (for example, both `"ML"@en` and `"Machine Learning"@en` as `prefLabel`). Put the canonical name in `skos:prefLabel` and all synonyms in `skos:altLabel`.
+
+> [!model]
+> Think of **OWL vs. SKOS** like **database tables vs. tag dictionaries**: `:Work` and `:Researcher` are your core tables (`owl:Class`), while 4,500+ OpenAlex research topics are rows in a hierarchical tag dictionary (`skos:Concept` in `oa:OpenAlexTopicScheme`).
+
+> [!pitfall]
+> **Treating `skos:broader` as Transitive `rdfs:subClassOf`:** `skos:broader` is *not* transitive by default and does *not* trigger OWL class inheritance. Always use `skos:broader+` (or `skos:broaderTransitive`) in SPARQL when you need all descendant topics under a domain.
 
 ### C. Semantic Relations
 - **`skos:broader` / `skos:narrower`**: Hierarchical links (`oa:topic_ml skos:broader oa:field_ai`). Note that `skos:broader` is **not** transitive by default—if you want multi-hop ancestors in SPARQL, use `skos:broader+` (property path) or `skos:broaderTransitive`.
@@ -242,6 +271,78 @@ SELECT ?concept ?label WHERE {
 - **`skos:ConceptScheme`:** A container representing a coherent set of `skos:Concept` nodes (a taxonomy or controlled vocabulary).
 - **`skos:prefLabel` / `skos:altLabel`:** Preferred canonical label (max one per language) and alternative synonym labels for a concept.
 - **`skos:broader` / `skos:narrower`:** Hierarchical conceptual links between a narrower topic and a broader topic.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When should you model a hierarchy in SKOS (`skos:Concept`) instead of OWL (`owl:Class` + `rdfs:subClassOf`)?**  
+> Use **OWL** for tens to a few hundred stable structural entity types (`:Work`, `:Researcher`, `:Grant`) that carry distinct properties and disjointness axioms. Use **SKOS** for hundreds to tens of thousands of evolving subject headings, tags, or thesauri (`oa:topic_ml`) that need canonical labels, synonyms (`altLabel`), and flexible `broader`/`narrower` navigation without bloating TBox reasoning.
+
+> [!interview]
+> **What is the difference between `skos:prefLabel`, `skos:altLabel`, and `skos:hiddenLabel`?**  
+> `skos:prefLabel` is the single canonical display name per language tag; `skos:altLabel` stores valid synonyms, acronyms (`"ML"@en`), and variants; `skos:hiddenLabel` stores common misspellings or legacy terms indexed for search autocomplete without ever being displayed in the UI.
+
+> [!interview]
+> **Why does `SELECT ?t WHERE { ?t skos:broader oa:concept_D3 }` miss grandchild topics, and how do you fix it?**  
+> Because `skos:broader` is not transitive by default—it only matches direct parent links. Use the SPARQL 1.1 property path `skos:broader+` (or `skos:broaderTransitive`) to traverse arbitrary depths.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question SKOS Taxonomies Quiz](/practice/quizzes/kg-skos-taxonomies/).
+
+<details>
+<summary><strong>1. Why shouldn't you model 4,500 OpenAlex research topics as `owl:Class` subclasses?</strong></summary>
+
+It causes ontology bloat, slows down OWL reasoners, mixes TBox and ABox concerns, and lacks SKOS's built-in `prefLabel`/`altLabel`/`hiddenLabel` synonym model.
+</details>
+
+<details>
+<summary><strong>2. How many `skos:prefLabel` values with the `@en` language tag may a single `skos:Concept` have?</strong></summary>
+
+At most **one** per language tag; additional English synonyms or acronyms belong in `skos:altLabel`.
+</details>
+
+<details>
+<summary><strong>3. What property links a `skos:Concept` back to its parent `skos:ConceptScheme`?</strong></summary>
+
+`skos:inScheme` (and `skos:topConceptOf` / `skos:hasTopConcept` for root nodes).
+</details>
+
+<details>
+<summary><strong>4. Which SPARQL property path matches both `skos:prefLabel` and `skos:altLabel` for synonym-aware search?</strong></summary>
+
+`(skos:prefLabel|skos:altLabel)` (alternative property path).
+</details>
+
+<details>
+<summary><strong>5. What is `skos:related` used for?</strong></summary>
+
+Associative, non-hierarchical "see also" links between concepts (e.g., `Artificial Intelligence` `skos:related` `Statistics`).
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] SKOS Taxonomies & Concept Schemes — Master Cheat Sheet
+> ### 1. OWL vs. SKOS Decision Boundary
+> - **OWL (`owl:Class`):** Structural entity types (`:Work`, `:Grant`), strict `rdfs:subClassOf` *is-a* inheritance.
+> - **SKOS (`skos:Concept`):** Subject tags & taxonomies (`oa:topic_ml`), conceptual `skos:broader` / `skos:narrower`.
+>
+> ### 2. Labeling & Hierarchy Properties
+> - **Labels:** `skos:prefLabel` (max 1 per lang), `skos:altLabel` (synonyms/acronyms), `skos:hiddenLabel` (typos, search-only).
+> - **Structure:** `skos:ConceptScheme`, `skos:inScheme`, `skos:hasTopConcept` / `skos:topConceptOf`, `skos:related`.
+>
+> ### 3. SPARQL & Python Checklist
+> - [ ] Exactly one `skos:prefLabel` per language tag on each `skos:Concept`
+> - [ ] Every concept linked to `oa:OpenAlexTopicScheme` via `skos:inScheme`
+> - [ ] Multi-hop ancestor/descendant queries use `skos:broader+`
+
+---
 
 ## Next Lesson
 In [Lesson 6.8: Module 6 Review & Quiz](../08-module-6-review-and-quiz/README.md), we tie together RDFS, OWL 2 axioms, defined classes, profiles, Protégé, ODPs, and SKOS, and verify your Module 6 Guided Project milestone!

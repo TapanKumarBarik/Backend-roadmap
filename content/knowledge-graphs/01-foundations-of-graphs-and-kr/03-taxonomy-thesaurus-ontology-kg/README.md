@@ -1,21 +1,30 @@
 # 1.3 · The Semantic Spectrum: Taxonomy, Thesaurus, Ontology, and Knowledge Graph
 
+<!-- hero: hld -->
+**Track 01: Foundations of Graphs & Knowledge Representation · Lesson 3 of 6** · Prerequisites: [Lesson 1.1: Comparing Relational, Document, and Graph Data Models](../01-relational-document-and-graph-models/README.md)
+
+> [!sixty]
+> 1. **Semantic models sit on a spectrum of expressivity.** Controlled Vocabulary → Taxonomy → Thesaurus (SKOS) → Ontology (OWL 2) → Knowledge Graph.
+> 2. **Controlled vocabularies & taxonomies standardize hierarchy.** Vocabularies eliminate typos; taxonomies add `broader`/`narrower` parent-child trees (like `Computer Science → AI → Knowledge Graphs`).
+> 3. **Thesauri (SKOS) add synonyms and associative links.** `altLabel` maps `"GraphRAG"` or `"KG"` to canonical concepts, and `related` links across branches.
+> 4. **Ontologies add formal logic; Knowledge Graphs add instance data.** An ontology defines classes, properties, and axioms (the blueprint); a Knowledge Graph pairs that blueprint with millions of populated facts.
+> 5. **Start at the lowest point on the spectrum that solves your problem.** Don't spend six months building an OWL 2 ontology when a clean SKOS taxonomy answers your competency questions.
+
 Teams often say *"We need an ontology!"* when all they actually need is a **taxonomy** (a clean category tree)—or they build a **tag list** when they really need logical rules and instance facts. Mixing up these terms wastes months of engineering time.
 
 In Knowledge Engineering, semantic models sit along a **Semantic Spectrum** of increasing expressivity—from simple lists of terms all the way to machine-processable logic and populated Knowledge Graphs.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Distinguish controlled vocabularies, SKOS taxonomies, formal ontologies, and KGs.
-- Classify real-world enterprise artifacts along the semantic spectrum.
+After this lesson, you will be able to:
+- Distinguish controlled vocabularies, taxonomies, SKOS thesauri, formal ontologies, and Knowledge Graphs.
+- Classify real-world enterprise artifacts along the Semantic Spectrum.
+- Implement synonym resolution and taxonomy rollup in Python.
 
----
-
-## Prerequisites
-
-- [Lesson 1.1: Comparing Relational, Document, and Graph Data Models](../01-relational-document-and-graph-models/README.md).
+> [!key]
+> Start at the **lowest level of the Semantic Spectrum** (Vocabulary → Taxonomy → SKOS Thesaurus → OWL 2 Ontology → Knowledge Graph) that satisfies your competency questions—and never confuse a tag list with an ontology.
 
 ---
 
@@ -38,6 +47,12 @@ In Knowledge Engineering, semantic models sit along a **Semantic Spectrum** of i
 
 ### 4. Knowledge Graph (`KG`)
 - **Plain-English Explanation:** **Ontology/Schema + Populated Instance Data** connected together. An ontology is the blueprint; a Knowledge Graph is the blueprint *plus* millions of real facts (authors, papers, citations, institutions).
+
+> [!model]
+> **Blueprint vs. Building:** An **Ontology** is the architectural blueprint (`JournalArticle subClassOf Work`, `Author disjointWith Work`), while a **Knowledge Graph** is the blueprint *plus* all the concrete bricks (`oa:ada authored oa:paper_1`).
+
+> [!pitfall]
+> **Over-Engineering & Mislabeling:** Teams often demand a full OWL 2 ontology when a lightweight SKOS taxonomy suffices—or conversely, call an unlinked bag of string tags an "ontology." Match expressivity to actual reasoning needs.
 
 ---
 
@@ -154,44 +169,73 @@ Given `"Ada Lovelace authored 'Notes on the Analytical Engine', which is a Journ
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between a Taxonomy, a SKOS Thesaurus, and an OWL 2 Ontology?**  
+> A **Taxonomy** organizes terms in `broader`/`narrower` parent-child hierarchies. A **SKOS Thesaurus** adds synonyms (`altLabel`), definitions, and cross-branch associative links (`related`). An **OWL 2 Ontology** adds formal logic: typed classes, property domains/ranges, cardinality restrictions, and disjointness axioms for automated reasoning.
+
+> [!interview]
+> **How is a Knowledge Graph different from an Ontology?**  
+> An ontology defines the schema and logical rules (the TBox), whereas a **Knowledge Graph** combines the ontology/schema with populated real-world entity instances and relationships (the ABox).
+
+> [!interview]
+> **How do you decide where on the Semantic Spectrum to start a new enterprise project?**  
+> Start at the **lowest expressivity** that answers your competency questions: use a controlled vocabulary for canonical codes, a SKOS taxonomy/thesaurus for search facets and synonym expansion, and an OWL 2 ontology only when you need automated consistency checking or logical inference.
+
+---
+
 ## Quiz
 
-1. Which artifact adds synonyms (`altLabel`) and associative (`related`) links to a taxonomy?
-   - A) Controlled vocabulary
-   - B) Thesaurus (e.g., SKOS)
-   - C) Primary key
-   - D) CSV header
-2. What distinguishes a Knowledge Graph from a standalone Ontology?
-   - A) A Knowledge Graph includes populated real-world instance data alongside the schema/ontology
-   - B) An Ontology cannot have classes
-   - C) A Knowledge Graph cannot use IRIs
-   - D) They are identical
-3. Which standard is purpose-built by W3C for taxonomies and thesauri?
-   - A) SQL
-   - B) SKOS
-   - C) HTML
-   - D) YAML
-4. Moving right on the Semantic Spectrum increases:
-   - A) Ambiguity
-   - B) Formal semantics and machine reasoning capability
-   - C) Syntax errors
-   - D) Latency only
-5. An e-commerce site with `Electronics > Audio > Headphones` (no axioms, no synonyms) is best described as a:
-   - A) Taxonomy
-   - B) OWL 2 DL Reasoner
-   - C) SHACL Shape
-   - D) Bolt Protocol
+Test your understanding with these 5 quick questions, or take the full [16-question Semantic Spectrum Quiz](/practice/quizzes/kg-taxonomy-thesaurus-ontology-kg/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Which artifact adds synonyms (<code>altLabel</code>) and associative (<code>related</code>) links to a taxonomy?</strong></summary>
 
-1. **B** — Thesauri extend taxonomies with synonyms and associative relationships.
-2. **A** — KG = Schema/Ontology + Instance Facts.
-3. **B** — Simple Knowledge Organization System (SKOS).
-4. **B** — Expressivity and formal machine-interpretable semantics increase.
-5. **A** — A pure parent-child category tree is a taxonomy.
-
+A **Thesaurus** (e.g., W3C **SKOS**).
 </details>
+
+<details>
+<summary><strong>2. What distinguishes a Knowledge Graph from a standalone Ontology?</strong></summary>
+
+A Knowledge Graph includes **populated real-world instance data** alongside the schema/ontology (`KG = Ontology + Instance Facts`).
+</details>
+
+<details>
+<summary><strong>3. Which standard is purpose-built by W3C for taxonomies and thesauri?</strong></summary>
+
+**SKOS** (*Simple Knowledge Organization System*).
+</details>
+
+<details>
+<summary><strong>4. Moving right on the Semantic Spectrum increases:</strong></summary>
+
+**Formal semantics** and **machine reasoning capability**.
+</details>
+
+<details>
+<summary><strong>5. An e-commerce site with <code>Electronics &gt; Audio &gt; Headphones</code> (no axioms, no synonyms) is best described as a:</strong></summary>
+
+**Taxonomy** — a pure parent-child category tree.
+</details>
+
+---
+
+> [!cheatsheet] The Semantic Spectrum — Master Cheat Sheet
+> ### 1. Spectrum Ladder (Low → High Expressivity)
+> - **Controlled Vocabulary:** Approved term list (ISO codes).
+> - **Taxonomy:** Parent-child `broader`/`narrower` tree/DAG.
+> - **Thesaurus (SKOS):** Adds `altLabel` (synonyms) and `related` links.
+> - **Ontology (OWL 2):** Adds classes, properties, domains/ranges, and logical axioms.
+> - **Knowledge Graph:** Ontology/schema + populated instance facts.
+>
+> ### 2. Design Rule
+> - Pick the **simplest** layer that answers your competency questions; don't build OWL axioms if SKOS `altLabel` + `broader` already solves search.
+>
+> ### 3. Spectrum Checklist
+> - [ ] Separated schema/ontology axioms from instance facts
+> - [ ] Normalized synonyms (`altLabel`) before walking `broader` chains
+> - [ ] Run `python src/m1_semantic_spectrum.py` cleanly
 
 ---
 

@@ -1,21 +1,30 @@
 # 0.5 · Configuring Python, Virtual Environments, and Project Dependencies
 
+<!-- hero: hld -->
+**Track 00: Environment Setup · Lesson 5 of 7** · Prerequisites: [Lesson 0.2: Neo4j Setup](../02-install-and-configure-neo4j/README.md), [Lesson 0.4: Fuseki Setup](../04-setup-sparql-triple-store/README.md)
+
+> [!sixty]
+> 1. **Pin major/minor bounds in `requirements.txt`.** Knowledge Graph stacks span binary Bolt drivers, Turtle parsers, and SHACL validators—bounds like `neo4j>=6.0,<7.0` prevent breaking upgrades while allowing safe patches.
+> 2. **Isolate everything in `.venv`.** Never install course packages globally; keep `.venv/`, `.env`, and `__pycache__/` in `.gitignore`.
+> 3. **Know the 6 core libraries.** `neo4j` (Bolt), `rdflib` (RDF/Turtle), `pyshacl` (SHACL validation), `httpx` (OpenAlex & Fuseki HTTP), `python-dotenv` (secrets), and `networkx` (Aura Free analytics fallback).
+> 4. **Verify imports and live endpoints in one script.** `src/health_check.py` checks package imports, Bolt connectivity, and Fuseki SPARQL `ASK` in one pass.
+> 5. **Avoid `neo4j-driver` and `py2neo`.** Always keep only the official `neo4j` (`6.x`) package installed.
+
 Have you ever cloned a tutorial repository, run `python main.py`, and immediately hit `ImportError` or a breaking API change because the author forgot to pin their library versions? Knowledge Graph tooling spans binary Bolt drivers, XML/Turtle parsers, and SHACL validators—so **reproducible dependency pinning** is essential from day one.
 
 In this lesson, you will lock down `requirements.txt` with our verified course versions and write a single health-check script that tests Neo4j, RDFLib, PySHACL, and Fuseki together.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Set up a reproducible Python virtual environment with `neo4j`, `rdflib`, `pyshacl`, and `httpx`.
-- Verify driver connectivity to both Neo4j and the SPARQL endpoint.
+After this lesson, you will be able to:
+- Set up a reproducible Python `.venv` with pinned `neo4j`, `rdflib`, `pyshacl`, `httpx`, `python-dotenv`, and `networkx`.
+- Protect secrets and local artifacts with `.gitignore`.
+- Run a unified `src/health_check.py` verifying package imports, Neo4j Bolt connectivity, and Fuseki SPARQL readiness.
 
----
-
-## Prerequisites
-
-- [Lesson 0.2: Neo4j Setup](../02-install-and-configure-neo4j/README.md) and [Lesson 0.4: Fuseki Setup](../04-setup-sparql-triple-store/README.md).
+> [!key]
+> Pinning bounded versions in `requirements.txt` inside an isolated `.venv`—paired with a single `health_check.py`—keeps both the Neo4j LPG and W3C RDF/SHACL stacks reproducible across machines and CI.
 
 ---
 
@@ -30,6 +39,12 @@ In this lesson, you will lock down `requirements.txt` with our verified course v
 - **`pyshacl` (`>=0.40.2,<1.0`):** Validate RDF graphs against closed-world **SHACL** shape contracts.
 - **`httpx` (`>=0.27,<1.0`):** Modern sync/async HTTP client for OpenAlex API fetching and Fuseki SPARQL calls.
 - **`python-dotenv`:** Loads `.env` secrets safely without hard-coding passwords.
+
+> [!model]
+> **Bounded Pinning (`>=X.Y,<Z.0`):** Locking `neo4j>=6.0,<7.0` and `rdflib>=7.6.0,<8.0` follows Semantic Versioning: you automatically receive bug fixes and security patches while blocking breaking major-version API changes.
+
+> [!pitfall]
+> **Leaking `.env` or Mixing `neo4j-driver`:** Forgetting `.gitignore` exposes database passwords in Git history, and having both `neo4j` and legacy `neo4j-driver` installed in the same `.venv` causes import shadowing and broken Bolt handshakes.
 
 ```mermaid
 flowchart TD
@@ -155,40 +170,71 @@ Use `argparse` (`--strict`) and `sys.exit(1)` inside the `except` blocks when `a
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why pin upper bounds like `neo4j>=6.0,<7.0` in `requirements.txt` instead of unpinned package names?**  
+> Unpinned installs can silently pull a breaking major version months later in CI or on a teammate's laptop. Bounding `<7.0` blocks breaking major-version changes while still allowing safe minor/patch fixes.
+
+> [!interview]
+> **Why does this course include `networkx` alongside `neo4j` and `rdflib`?**  
+> Neo4j Aura Free does not include the Graph Data Science (GDS) plugin. `networkx` provides a pure-Python fallback so every learner can still run PageRank, Louvain, and centrality algorithms locally.
+
+> [!interview]
+> **How do you make a Python health-check script useful for CI/CD pipelines?**  
+> Support a `--strict` CLI flag (via `argparse`) that returns a non-zero exit code (`sys.exit(1)`) when required imports or live endpoints fail, while allowing graceful `SKIP` warnings in local dev.
+
+---
+
 ## Quiz
 
-1. Which library validates RDF graphs against SHACL shapes in Python?
-   - A) `pyshacl`
-   - B) `py2neo`
-   - C) `pytest`
-   - D) `python-dotenv`
-2. Why pin version bounds like `neo4j>=6.0,<7.0` in `requirements.txt`?
-   - A) Prevents breaking major-version surprises while allowing safe patch updates
-   - B) Disables `pip`
-   - C) Encrypts `.py` files
-   - D) Required by Cypher
-3. Which file should **never** be committed to Git?
-   - A) `requirements.txt`
-   - B) `.env` (database credentials)
-   - C) `ontologies/00-smoke-test.ttl`
-   - D) `src/health_check.py`
-4. Why is `networkx` included in `requirements.txt`?
-   - A) Pure-Python graph analytics fallback for Neo4j Aura Free learners without GDS
-   - B) To replace SQL
-   - C) To parse Turtle
-   - D) To launch Protégé
-5. Which library handles HTTP calls to OpenAlex and Fuseki?
-   - A) `httpx`
-   - B) `pyshacl`
-   - C) `turtle`
-   - D) `csv`
+Test your understanding with these 5 quick questions, or take the full [16-question Python & Dependencies Quiz](/practice/quizzes/kg-configure-python-and-dependencies/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Which library validates RDF graphs against SHACL shapes in Python?</strong></summary>
 
-1. **A** · 2. **A** · 3. **B** · 4. **A** · 5. **A**
-
+`pyshacl` (`>=0.40.2,<1.0`).
 </details>
+
+<details>
+<summary><strong>2. Why pin version bounds like <code>neo4j>=6.0,&lt;7.0</code> in <code>requirements.txt</code>?</strong></summary>
+
+It prevents breaking major-version surprises while still allowing safe minor and patch updates.
+</details>
+
+<details>
+<summary><strong>3. Which file should never be committed to Git?</strong></summary>
+
+`.env` (which stores database credentials), along with `.venv/` and `__pycache__/`.
+</details>
+
+<details>
+<summary><strong>4. Why is <code>networkx</code> included in <code>requirements.txt</code>?</strong></summary>
+
+It serves as a pure-Python graph analytics fallback for Neo4j Aura Free learners who do not have access to the GDS plugin.
+</details>
+
+<details>
+<summary><strong>5. Which library handles HTTP calls to OpenAlex and Fuseki?</strong></summary>
+
+`httpx` (`>=0.27,<1.0`).
+</details>
+
+---
+
+> [!cheatsheet] Python & Dependencies — Master Cheat Sheet
+> ### 1. Pinned Stack (`requirements.txt`)
+> - `neo4j>=6.0,<7.0` (Bolt) · `rdflib>=7.6.0,<8.0` (RDF) · `pyshacl>=0.40.2,<1.0` (SHACL)
+> - `httpx>=0.27,<1.0` (HTTP) · `python-dotenv>=1.0,<2.0` (`.env`) · `networkx>=3.3,<4.0` (analytics fallback)
+>
+> ### 2. Hygiene & Health Check
+> - **`.gitignore`:** `.venv/`, `.env`, `__pycache__/`, `*.pyc`, `data/*.jsonl`
+> - **Health check:** `python src/health_check.py` (imports + Bolt + Fuseki `ASK`)
+>
+> ### 3. Setup Checklist
+> - [ ] `.venv` active and `pip install -r requirements.txt` succeeded
+> - [ ] `.gitignore` created before any `git add`
+> - [ ] `python src/health_check.py` reports `OK` for all 5 core packages
 
 ---
 

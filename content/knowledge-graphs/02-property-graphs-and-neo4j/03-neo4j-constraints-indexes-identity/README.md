@@ -1,21 +1,32 @@
 # 2.3 · Neo4j Constraints, Indexes, and Identity Management
 
+<!-- hero: hld -->
+**Track 02: Property Graphs & Neo4j · Lesson 3 of 5** · Prerequisites: [Lesson 2.2: Designing a Property Graph Schema](../02-designing-property-graph-schema/README.md) · Estimated Reading Time: 22 minutes · Target Audience: Backend and data engineers enforcing entity identity and fast anchor lookups in Neo4j.
+
+> [!sixty]
+> 1. **Back every `MERGE` key with an `IS UNIQUE` constraint.** Without uniqueness constraints, concurrent or repeated `MERGE` calls create duplicate nodes and degrade to $O(N)$ full label scans.
+> 2. **Constraints protect identity; indexes accelerate entry points.** A uniqueness constraint automatically creates a backing range index, while standalone range and composite indexes speed up filter properties like `publication_year`.
+> 3. **Use Full-Text indexes for prose.** Lucene-backed `FULLTEXT` indexes tokenize `title` and `abstract` for keyword and phrase search that range indexes cannot do.
+> 4. **Never persist Neo4j's internal `elementId()`.** Internal IDs can be reassigned across backups, restores, and rebuilds—always reference your own domain key (`openalex_id`, `mbid`, `code`).
+> 5. **Validate required fields in Python on Community / Aura Free.** Property existence (`IS NOT NULL`) constraints require Neo4j Enterprise, so enforce non-null invariants in your ingestion layer before writing.
+
 Imagine loading 5,000 OpenAlex papers where two threads—or two batches—both run `MERGE (a:Author {openalex_id: "A5023888391"})` without a uniqueness constraint. Under load or typo drift, you end up with **two separate nodes** for the same researcher, splitting their citations in half. Worse, every `MATCH (w:Work {publication_year: 2025})` scans *every* `:Work` node on disk if no index exists!
 
 In Neo4j, **indexes** find your *starting nodes* fast, and **constraints** protect entity identity so duplicates can never sneak in.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Implement `UNIQUE` (and note Enterprise `NOT NULL`) constraints plus range/composite indexes in Cypher.
-- Measure how missing indexes cause full label scans.
+Every production graph needs schema rules that prevent duplicate entities and locate starting anchor nodes in $O(\log N)$ time before index-free adjacency takes over.
 
----
+After this lesson you will be able to:
+- Implement `UNIQUE` (and note Enterprise `NOT NULL`) constraints plus range, composite, and full-text indexes in Cypher.
+- Measure how missing indexes cause full label scans and duplicate `MERGE` records.
+- Enforce non-null invariants in Python when running Neo4j Community or Aura Free.
 
-## Prerequisites
-
-- [Lesson 2.2: Designing a Property Graph Schema](../02-designing-property-graph-schema/README.md).
+> [!key]
+> Back every `MERGE` key with an `IS UNIQUE` constraint, index only selective entry-point and filter properties, and always use domain IDs instead of internal `elementId()` values.
 
 ---
 
@@ -30,6 +41,12 @@ In Neo4j, **indexes** find your *starting nodes* fast, and **constraints** prote
 ### 2. Never Rely on Internal Neo4j Node IDs
 - Neo4j assigns internal numeric `elementId()` values, which **change** across backups, exports, and database rebuilds.
 - **Rule:** Always use your own **domain natural/surrogate key** (`openalex_id`, `mbid`, `code`) backed by an `IS UNIQUE` constraint.
+
+> [!model]
+> Think of **indexes** as a library's card catalog (getting you to the right starting shelf in $O(\log N)$), and **index-free adjacency** as the physical cross-reference links between books on the shelves ($O(1)$ per hop).
+
+> [!pitfall]
+> **Running `MERGE` without a uniqueness constraint.** Without `IS UNIQUE`, `MERGE (w:Work {openalex_id: $id})` performs a full `:Work` label scan on every write and can still insert duplicate nodes under concurrent transactions.
 
 ---
 
@@ -162,7 +179,25 @@ def validate_work(doc: dict) -> None:
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between a Neo4j uniqueness constraint and a range index?**  
+> Both create a range index for $O(\log N)$ lookups, but an `IS UNIQUE` constraint also enforces that no two nodes with that label share the same property value—preventing duplicate nodes under concurrent `MERGE` operations.
+
+> [!interview]
+> **Why should external applications never store Neo4j's `elementId()` as a foreign key?**  
+> `elementId()` is an internal storage locator that can be reassigned when a database is dumped, restored, or compacted. External systems should always store and query immutable domain identifiers (`openalex_id`, `uuid`) backed by a uniqueness constraint.
+
+> [!interview]
+> **How do you handle `NOT NULL` requirements on Neo4j Community Edition or Aura Free?**  
+> Property existence (`IS NOT NULL`) constraints are Enterprise-only. On Community or Aura Free, validate required properties in your application or ingestion pipeline (e.g., Pydantic or dataclass checks) before issuing `MERGE` or `CREATE`.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Constraints & Indexes Quiz](/practice/quizzes/kg-neo4j-constraints-indexes/).
 
 1. What does a `UNIQUE` constraint create automatically in Neo4j?
    - A) A backing index for fast lookups
@@ -196,6 +231,24 @@ def validate_work(doc: dict) -> None:
 1. **A** · 2. **A** · 3. **B** · 4. **B** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Neo4j Constraints, Indexes & Identity — Master Cheat Sheet
+> ### 1. Constraint & Index Matrix
+> - **`IS UNIQUE`:** Enforces uniqueness + creates backing range index (Community & Aura Free).
+> - **`RANGE` Index:** Speeds up `=`, `>=`, `<`, `STARTS WITH`, `IS NOT NULL` on filter keys.
+> - **`FULLTEXT` Index:** Lucene-backed tokenized search on prose (`title`, `abstract`).
+> - **`IS NOT NULL`:** Enterprise-only; validate in Python on Community/Aura Free.
+>
+> ### 2. Identity & Performance Rules
+> - **Domain Keys Only:** Never persist `elementId()`; always use `openalex_id` / natural keys.
+> - **Selective Indexing:** Index entry-point and filter properties only—avoid over-indexing write-heavy graphs.
+>
+> ### 3. Operations Checklist
+> - [ ] Every `MERGE` key has an `IS UNIQUE` constraint created `IF NOT EXISTS`
+> - [ ] `SHOW INDEXES YIELD name, type, state` confirms all indexes are `ONLINE`
+> - [ ] Required properties are validated in Python before bulk ingestion
 
 ---
 

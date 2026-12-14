@@ -1,20 +1,28 @@
 # 5.6 · Practical SPARQL Patterns and Performance Considerations
 
+<!-- hero: hld -->
+**Track 05: SPARQL · Lesson 6 of 7** · Prerequisites: [Lesson 5.3: Property Paths](../03-sparql-property-paths/README.md) and [Lesson 5.4: Aggregations & Subqueries](../04-sparql-aggregation-grouping-subqueries/README.md)
+
+> [!sixty]
+> 1. **Put the most selective pattern first.** Start `WHERE` with a concrete IRI, `VALUES` table, or narrow literal so subsequent joins touch dozens of triples instead of millions.
+> 2. **Use `VALUES ?w { ... }`, never `FILTER(STR(?w) IN (...))`.** Casting IRIs with `STR()` bypasses the triple store's B+Tree IRI dictionary index and forces a full linear scan.
+> 3. **Eliminate Cartesian products.** Disconnected triple groups (`?a :p ?b . ?c :q ?d .`) multiply $N \times M$ rows—always connect patterns or isolate independent counts in subqueries.
+> 4. **Defer `OPTIONAL` label joins until after `LIMIT`.** Push `ORDER BY` + `LIMIT` into an inner `SELECT` subquery so optional labels are fetched only for the top-$N$ winners.
+> 5. **Anchor `*`/`+` paths and offload `REGEX`.** Never leave both ends of a transitive property path unbound, and use full-text indexes (`jena:text`) instead of raw `REGEX` over all literals.
+
 Just like Cypher's `NodeByLabelScan` and `CartesianProduct` traps (Lesson 3.9), a poorly ordered SPARQL query can turn a 10 ms lookup into a 60-second timeout—especially when you start with an unselective pattern like `?s rdf:type schema:ScholarlyArticle` across millions of triples before filtering by one specific ID.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Eliminate `OPTIONAL` + `FILTER` traps, `STR()` index-bypass casts, and Cartesian-product patterns.
 - Tune triple-store queries using selectivity-first ordering, `VALUES`, and bottom-up subqueries.
 - Benchmark `VALUES` vs. `FILTER(STR(...))` in Python (`rdflib 7.6.0`).
 
----
-
-## Prerequisites
-
-- [Lesson 5.3: Property Paths](../03-sparql-property-paths/README.md) and [Lesson 5.4: Aggregations & Subqueries](../04-sparql-aggregation-grouping-subqueries/README.md).
+> [!key]
+> Keep triple-store queries fast at scale by anchoring `WHERE` on selective IRIs via `VALUES`, avoiding `STR()` casts in `FILTER`, preventing disconnected Cartesian products, and deferring `OPTIONAL` joins outside inner `LIMIT` subqueries.
 
 ---
 
@@ -52,6 +60,12 @@ flowchart LR
   BAD["Slow: ?w a ScholarlyArticle (1M) -> FILTER(?yr=2025) -> REGEX"] --> SLOW["Scans 1M rows"]
   GOOD["Fast: VALUES ?w { oa:W1 } -> ?w dcterms:title ?t"] --> FAST["Touches 1 indexed node"]
 ```
+
+> [!model]
+> **Card-Catalog Index Model:** Triple stores maintain sorted `SPO`, `POS`, and `OSP` indexes. `VALUES ?w { oa:W1 }` jumps straight to shelf `W1` in $O(\log N)$ time, whereas `FILTER(STR(?w) = "...")` pulls every book off every shelf and reads its string aloud in $O(N)$ time.
+
+> [!pitfall]
+> **The `FILTER(STR(?w) IN (...))` Index Bypass:** Casting IRIs to strings with `STR(?w)` inside `FILTER` blinds the triple store's IRI dictionary index, turning an 8 ms GraphRAG metadata lookup into a 14-second full-class scan. Always bind candidate IRIs with `VALUES ?w { ... }`.
 
 ---
 
@@ -198,30 +212,62 @@ SELECT ?w ?yr ?title ?author WHERE {
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is `VALUES ?w { oa:W1 oa:W2 }` orders of magnitude faster than `FILTER(STR(?w) IN (...))`?**  
+> `STR(?w)` casts every candidate IRI to a plain string and forces a linear scan, bypassing the triple store's B+Tree IRI dictionary index (`SPO`/`POS`/`OSP`). `VALUES` binds native IRIs directly so the engine performs instant indexed lookups.
+
+> [!interview]
+> **How do you debug a slow 50M-triple SPARQL query in production?**  
+> Check four things in order: (1) disconnected patterns causing Cartesian products, (2) selectivity-first ordering and replacing `FILTER(STR(...))` with `VALUES`, (3) pushing `ORDER BY` + `LIMIT` into an inner `SELECT` subquery before `OPTIONAL` label joins, and (4) anchoring `*`/`+` property paths and offloading `REGEX` to `jena:text`.
+
+> [!interview]
+> **What causes a Cartesian product in SPARQL, and how do you fix it when computing multiple independent counts?**  
+> Two triple patterns in `WHERE` that share no variables multiply $N \times M$ rows. To compute independent counts (like total works and total authors) in one query, wrap each count in its own nested `SELECT` subquery so each returns 1 row.
+
+---
+
 ## Quiz
 
-1. Which SPARQL pattern creates a **Cartesian product**?
-   - A) Two disconnected triple patterns sharing no variables
-   - B) `VALUES ?yr { 2025 }`
-   - C) `skos:broader+`
-   - D) `CONSTRUCT`
-2. Why is `VALUES ?w { oa:W1 oa:W2 }` faster than `FILTER(STR(?w) IN (...))`?
-   - A) `VALUES` binds IRIs directly so the engine uses native IRI indexes
-   - B) `FILTER` is deprecated
-   - C) `VALUES` skips `WHERE`
-   - D) Required by Turtle
-3. Where should the most selective triple pattern sit in a SPARQL `WHERE` block?
-   - A) First (anchored on a specific IRI or narrow literal/type)
-   - B) Last, after `REGEX`
-   - C) Inside `DESCRIBE`
-   - D) Nowhere
+Test your understanding with these 3 quick questions, or take the full [16-question SPARQL Patterns & Performance Quiz](/practice/quizzes/kg-sparql-patterns-and-performance/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Which SPARQL pattern creates a Cartesian product?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+Two **disconnected triple patterns** in the same `WHERE` block sharing no connecting variables (multiplying $N \times M$ rows).
 </details>
+
+<details>
+<summary><strong>2. Why is <code>VALUES ?w { oa:W1 oa:W2 }</code> faster than <code>FILTER(STR(?w) IN (...))</code>?</strong></summary>
+
+`VALUES` binds native IRIs directly so the triple store uses its **B+Tree IRI dictionary indexes**, whereas `STR(?w)` forces a linear string scan.
+</details>
+
+<details>
+<summary><strong>3. Where should the most selective triple pattern sit in a SPARQL <code>WHERE</code> block?</strong></summary>
+
+**First** (anchored on a specific IRI, `VALUES` list, or narrow literal/type) so every subsequent join operates on the smallest possible candidate set.
+</details>
+
+---
+
+> [!cheatsheet] SPARQL Patterns & Performance — Master Cheat Sheet
+> ### 1. Selectivity & Indexing
+> - **Use `VALUES ?w { ... }`** instead of `FILTER(STR(?w) IN (...))` or `FILTER(?yr = 2024 || ?yr = 2025)`.
+> - **Order `WHERE` selectively:** concrete IRI / `VALUES` → narrow literal → broad `rdf:type`.
+> - **Full-text search:** Use `jena:text` instead of `FILTER(REGEX(...))` over all literals.
+>
+> ### 2. Join & Subquery Hygiene
+> - **No disconnected patterns** (prevents $N \times M$ Cartesian products).
+> - **Defer `OPTIONAL` labels** outside `{ SELECT ?w WHERE { ... } ORDER BY ... LIMIT 10 }`.
+> - **Anchor `*`/`+` paths** on at least one endpoint.
+>
+> ### 3. Verification Checklist
+> - [ ] Candidate IRI lists use `VALUES`, never `FILTER(STR(?id) IN (...))`
+> - [ ] Every triple pattern in `WHERE` is connected (or isolated in a 1-row subquery)
+> - [ ] `OPTIONAL` label joins run *after* inner `LIMIT` slicing
+> - [ ] Transitive property paths (`*`, `+`) have at least one bound endpoint
 
 ---
 

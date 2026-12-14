@@ -1,0 +1,209 @@
+{
+  "title": "Running Neo4j in Production: Docker, Security, Backup & Monitoring",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/09-neo4j-in-depth/06-running-neo4j-in-production-docker-security-backup-and-monitoring/README.md",
+  "description": "Docker Compose configuration, env-var escaping, layered network/TLS/RBAC security, offline dump vs online backup, restore drills, and monitoring alerts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do you set server.memory.heap.max_size in the official Neo4j Docker image?",
+      "options": [
+        { "id": "a", "text": "NEO4J_server_memory_heap_max__size" },
+        { "id": "b", "text": "HEAP=4G" },
+        { "id": "c", "text": "NEO4J_HEAP.MAX" },
+        { "id": "d", "text": "It cannot be set via environment variables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dots become single underscores (_) and literal underscores become double underscores (__)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which backup command requires the Neo4j database to be stopped?",
+      "options": [
+        { "id": "a", "text": "neo4j-admin database dump" },
+        { "id": "b", "text": "SHOW TRANSACTIONS" },
+        { "id": "c", "text": "SHOW DATABASES" },
+        { "id": "d", "text": "EXPLAIN" }
+      ],
+      "answer": ["a"],
+      "explanation": "neo4j-admin database dump (Community & Enterprise) is an offline single-file snapshot."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In which Neo4j editions are custom RBAC roles and fine-grained privileges (e.g., DENY READ {email}) available?",
+      "options": [
+        { "id": "a", "text": "Enterprise and Aura" },
+        { "id": "b", "text": "Community only" },
+        { "id": "c", "text": "Only in Python" },
+        { "id": "d", "text": "Nowhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Custom roles and fine-grained graph privileges require Neo4j Enterprise or Aura; Community has built-in roles only."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Neo4j ports should NOT be exposed to the public internet?",
+      "options": [
+        { "id": "a", "text": "7474 (Browser HTTP) and 7687 (Bolt)" },
+        { "id": "b", "text": "443 on your application's public load balancer" },
+        { "id": "c", "text": "None" },
+        { "id": "d", "text": "Only port 22" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep Browser and Bolt inside a private subnet or VPN, exposing only your application tier publicly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What actually proves that a Neo4j backup is trustworthy?",
+      "options": [
+        { "id": "a", "text": "A scheduled restore drill into a scratch instance with verification queries" },
+        { "id": "b", "text": "Seeing a non-empty file in /backups" },
+        { "id": "c", "text": "Having a nightly cron job" },
+        { "id": "d", "text": "A large file size" }
+      ],
+      "answer": ["a"],
+      "explanation": "An untested backup can be empty, corrupt, or for the wrong database; monthly restore drills prove recoverability."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Storing /data inside a Docker container's writable layer without a named volume or persistent disk risks losing all data on container replacement.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Named volumes or persistent disks decouple database state from ephemeral containers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command performs online full and differential backups without stopping Neo4j (Enterprise)?",
+      "options": [
+        { "id": "a", "text": "neo4j-admin database backup" },
+        { "id": "b", "text": "neo4j-admin database dump" },
+        { "id": "c", "text": "cp -r /data /backups" },
+        { "id": "d", "text": "SHOW DATABASES" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enterprise supports online backups via neo4j-admin database backup."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Copying /data store files directly with cp or tar while Neo4j is running produces a safe, consistent backup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Live file copies capture half-flushed pages and transaction logs, resulting in a corrupt store."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can you stop a runaway Cypher query identified via SHOW TRANSACTIONS?",
+      "options": [
+        { "id": "a", "text": "TERMINATE TRANSACTIONS '<transactionId>'" },
+        { "id": "b", "text": "DROP DATABASE neo4j" },
+        { "id": "c", "text": "neo4j-admin database dump" },
+        { "id": "d", "text": "ALTER USER" }
+      ],
+      "answer": ["a"],
+      "explanation": "TERMINATE TRANSACTIONS cancels the specific long-running transaction cleanly."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "At what free-disk threshold should you typically alert on a Neo4j server?",
+      "options": [
+        { "id": "a", "text": "Under 20% free disk space" },
+        { "id": "b", "text": "Under 0.1% free disk space" },
+        { "id": "c", "text": "Under 95% free disk space" },
+        { "id": "d", "text": "Disk space does not affect Neo4j" }
+      ],
+      "answer": ["a"],
+      "explanation": "Store files and transaction logs grow continuously; if disk fills, the database stops accepting writes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the RBAC example, what does DENY READ {email} ON GRAPH neo4j NODES Author TO analyst do?",
+      "options": [
+        { "id": "a", "text": "Allows reading Author nodes while blocking access to the email property" },
+        { "id": "b", "text": "Deletes all email properties from the database" },
+        { "id": "c", "text": "Grants write access to Author.email" },
+        { "id": "d", "text": "Disables TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "DENY overrides MATCH grants on the specified property for least-privilege access."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In m9_health_check.py, SHOW DATABASES is queried against the 'system' database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Administrative database status commands run against database_='system'."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should you create one Neo4j user per service rather than sharing the neo4j admin account?",
+      "options": [
+        { "id": "a", "text": "For least-privilege access control, auditability, and blast-radius containment if one credential leaks" },
+        { "id": "b", "text": "Neo4j forbids the neo4j user from running Cypher" },
+        { "id": "c", "text": "It doubles the page cache" },
+        { "id": "d", "text": "It enables offline dumps while running" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-service accounts let you scope privileges and rotate/revoke credentials without breaking other services."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the environment variable name for server.memory.pagecache.size in Neo4j Docker?",
+      "options": [
+        { "id": "a", "text": "NEO4J_server_memory_pagecache_size" },
+        { "id": "b", "text": "NEO4J_server_memory_pagecache__size" },
+        { "id": "c", "text": "PAGECACHE_SIZE" },
+        { "id": "d", "text": "NEO4J.PAGECACHE" }
+      ],
+      "answer": ["a"],
+      "explanation": "There is no literal underscore in server.memory.pagecache.size, so each dot becomes a single underscore."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Backups should be copied off-host (e.g., to object storage or another volume) rather than kept only on the database server's disk.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If the host disk fails, backups stored on the same disk are lost with the database."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which command verifies the effective permissions granted to user ana?",
+      "options": [
+        { "id": "a", "text": "SHOW USER ana PRIVILEGES AS COMMANDS" },
+        { "id": "b", "text": "SHOW TRANSACTIONS" },
+        { "id": "c", "text": "CALL db.awaitIndexes()" },
+        { "id": "d", "text": "RETURN gds.version()" }
+      ],
+      "answer": ["a"],
+      "explanation": "SHOW USER ... PRIVILEGES AS COMMANDS audits the exact privileges assigned to a user."
+    }
+  ]
+}

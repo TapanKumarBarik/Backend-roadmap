@@ -1,6 +1,29 @@
 # Lesson 7.5: Advanced SHACL (`sh:sparql`, Closed Shapes & Property Paths)
 
-> **Time:** ~40 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Lessons 7.3–7.4
+<!-- hero: hld -->
+**Track 07: Reasoning and Validation · Lesson 5 of 7** · Prerequisites: [Lesson 7.3](../03-shacl-fundamentals-shapes-and-constraints/README.md)–[Lesson 7.4](../04-shacl-validation-in-python-with-pyshacl/README.md) · ~40 minutes · Intermediate–Advanced
+
+> [!sixty]
+> 1. **`sh:sparql` enforces cross-field and graph-pattern rules.** Embed a `SELECT $this ...` query inside a `sh:NodeShape`; any returned row flags a `sh:Violation` (or use built-in `sh:lessThanOrEquals` for simple comparisons).
+> 2. **Always declare `sh:prefixes` inside `sh:sparql`.** Prefix declarations at the top of your Turtle file are *not* inherited inside `sh:select` strings.
+> 3. **Use `sh:closed true` to catch predicate typos and LLM hallucinations.** Closed shapes reject any predicate not listed in `sh:property` or `sh:ignoredProperties`.
+> 4. **Always include `rdf:type` in `sh:ignoredProperties`.** Setting `sh:closed true` without `sh:ignoredProperties ( rdf:type )` causes every valid node's own `a :Grant` triple to fail!
+> 5. **Combine `sh:or`, `sh:xone`, and Property Paths (`sh:inversePath`).** Express mutually exclusive types (`sh:xone`), at-least-one rules (`sh:or`), and reverse edge checks (`[ sh:inversePath :authored ]`).
+
+## Roadmap
+
+Single-property constraints cannot catch inverted grant date ranges (`endYear < startYear`) or hallucinated typo predicates (`:titel`). Advanced SHACL closes those gaps declaratively.
+
+After this lesson you will be able to:
+- Write cross-field and graph-pattern validation rules using **`sh:sparql`** and `sh:prefixes`.
+- Lock down allowed predicates on a class using **`sh:closed true`** and **`sh:ignoredProperties`**.
+- Express conditional and mutually exclusive constraints using **`sh:or`**, **`sh:xone`**, and **SHACL Property Paths** (`sh:inversePath`).
+- Run combined `sh:sparql` + closed-shape + inverse-path validation in Python (`pyshacl 0.40.2`).
+
+> [!key]
+> Advanced SHACL pairs `sh:sparql` (cross-field rules where `SELECT $this` rows mean violations) with `sh:closed true` (predicate allow-lists that catch typos and LLM hallucinations) and `sh:xone`/`sh:inversePath` for complex graph patterns.
+
+---
 
 Standard SHACL property constraints (`sh:minCount`, `sh:datatype`, `sh:pattern`) validate **one property at a time**. What about real-world cross-field rules?
 - *"A Grant's `:endYear` must be greater than or equal to its `:startYear`."*
@@ -8,15 +31,6 @@ Standard SHACL property constraints (`sh:minCount`, `sh:datatype`, `sh:pattern`)
 - *"An `:Agent` must have either an `:orcid` OR a `:rorId` (`sh:or`)."*
 
 In this lesson, you will master **SHACL-SPARQL (`sh:sparql`)**, **Closed Shapes (`sh:closed true`)**, **Logical Constraint Components (`sh:or`, `sh:xone`)**, and **SHACL Property Paths**.
-
----
-
-## Learning Objectives
-
-- Write cross-field and graph-pattern validation rules using **`sh:sparql`** and `sh:prefixes`.
-- Lock down allowed predicates on a class using **`sh:closed true`** and **`sh:ignoredProperties`**.
-- Express conditional and mutually exclusive constraints using **`sh:or`**, **`sh:xone`**, and **SHACL Property Paths**.
-- Run combined `sh:sparql` + closed-shape + inverse-path validation in Python (`pyshacl 0.40.2`).
 
 ---
 
@@ -73,6 +87,12 @@ By default, SHACL shapes are **open**: extra predicates like `oa:w1 :titl "Typo"
 
 > [!WARNING]
 > **Always Include `rdf:type` in `sh:ignoredProperties`:** If you set `sh:closed true` and forget `rdf:type` in `sh:ignoredProperties`, SHACL will flag the node's own `a :Work` triple as an unexpected property!
+
+> [!model]
+> Think of **`sh:closed true`** as a **strict customs allow-list**: by default, SHACL only inspects the items you declared and ignores everything else in the suitcase. `sh:closed true` bans *every* undeclared predicate (`:funderTypo`, `:titel`) unless it is explicitly whitelisted in `sh:property` or `sh:ignoredProperties`.
+
+> [!pitfall]
+> **Using `sh:closed true` on Shared Multi-Source Graphs:** If external enrichment pipelines legitimately add `prov:` or `skos:` triples to the same nodes, `sh:closed true` will reject them. Apply `sh:closed true` on strict staging/ingestion shapes (such as LLM extraction outputs) rather than shared enrichment graphs.
 
 ### Logical Constraints (`sh:or`, `sh:xone`) & Property Paths
 - **`sh:or`**: At least one of the listed shapes must hold (e.g., an `:Agent` has `:orcid` OR `:rorId`).
@@ -157,22 +177,38 @@ Constraint Violation in SPARQLConstraintComponent:
 
 ---
 
-## 5. Quick Self-Check Quiz
+## 5. Quiz
 
-1. What happens if you set `sh:closed true` on a `NodeShape` and forget `sh:ignoredProperties ( rdf:type )`?
-   - A) Every node fails validation because its own `rdf:type` triple is flagged as an unexpected property
-   - B) `pyshacl` ignores `sh:closed`
-   - C) Only literals are checked
-2. Inside `sh:sparql`, what does a returned row from `SELECT $this ...` signify?
-   - A) A passing record
-   - B) A **constraint violation** on `$this`
-   - C) A new inferred triple
+Test your understanding with these 5 quick questions, or take the full [16-question Advanced SHACL Quiz](/practice/quizzes/kg-shacl-sparql-rules/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What happens if you set `sh:closed true` on a `NodeShape` and forget `sh:ignoredProperties ( rdf:type )`?</strong></summary>
 
-1. **A** · 2. **B**
+Every valid node fails validation because its own `rdf:type` triple is flagged as an unallowed predicate.
+</details>
 
+<details>
+<summary><strong>2. Inside `sh:sparql`, what does a returned row from `SELECT $this ...` signify?</strong></summary>
+
+A **constraint violation** on the focus node `$this`; returning 0 rows means the node passed.
+</details>
+
+<details>
+<summary><strong>3. Why must you declare `sh:prefixes` inside a `sh:sparql` constraint?</strong></summary>
+
+Because `@prefix` declarations at the top of the `.ttl` file are not automatically inherited inside the `sh:select` string literal.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between `sh:or` and `sh:xone`?</strong></summary>
+
+`sh:or` requires *at least one* of the listed shapes to hold, whereas `sh:xone` requires *exactly one* (mutually exclusive) to hold.
+</details>
+
+<details>
+<summary><strong>5. How do you require every `:Work` to have at least one incoming `:authored` edge from a `:Researcher`?</strong></summary>
+
+Use an inverse property path: `sh:property [ sh:path [ sh:inversePath :authored ] ; sh:minCount 1 ; sh:class :Researcher ]`.
 </details>
 
 ---
@@ -255,6 +291,41 @@ sh:property [
 - **`sh:sparql`:** A SHACL-SPARQL constraint executing a `SELECT $this` query where returned rows represent violations.
 - **Closed Shape (`sh:closed true`):** A SHACL shape rejecting any predicate on the focus node not listed in `sh:property` or `sh:ignoredProperties`.
 - **`sh:inversePath`:** A SHACL property path traversing a predicate in reverse (object to subject).
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you use Advanced SHACL to harden an LLM-to-KG extraction pipeline?**  
+> Place a `pyshacl` gate between the LLM extractor and the triple store: use **`sh:closed true`** (with `sh:ignoredProperties ( rdf:type )`) to reject hallucinated predicates like `:published_year`, **`sh:xone`** to prevent mutually exclusive types (`:Person` and `:Organization`), and **`sh:sparql`** / `sh:lessThanOrEquals` to catch cross-field contradictions like `endYear < startYear`.
+
+> [!interview]
+> **When should you use `sh:lessThanOrEquals` vs. `sh:sparql`?**  
+> Prefer built-in SHACL Core components like `sh:lessThan` or `sh:lessThanOrEquals` whenever comparing two direct properties on the same node—they are faster and have zero boilerplate. Reserve `sh:sparql` for multi-hop graph patterns, arithmetic, or conditional cross-field rules that Core SHACL cannot express.
+
+> [!interview]
+> **Why do all nodes fail immediately when someone adds `sh:closed true` to an existing shape?**  
+> By default, `sh:closed true` checks *every* outgoing predicate on the focus node, including `rdf:type` (and `rdfs:label` if present). You must whitelist them with `sh:ignoredProperties ( rdf:type rdfs:label )`.
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Advanced SHACL (`sh:sparql`, Closed Shapes & Paths) — Master Cheat Sheet
+> ### 1. Cross-Field & Logical Rules
+> - **`sh:sparql`:** `SELECT $this ...` where **1+ rows = violation**, **0 rows = valid**; always declare `sh:prefixes`.
+> - **Built-in Comparisons:** `sh:lessThan`, `sh:lessThanOrEquals`, `sh:equals` (prefer over `sh:sparql` when simple).
+> - **Logical Operators:** `sh:or` (at least 1), `sh:xone` (exactly 1).
+>
+> ### 2. Closed Shapes & Property Paths
+> - **`sh:closed true`:** Rejects undeclared predicates; always add `sh:ignoredProperties ( rdf:type ... )`.
+> - **Property Paths:** Sequence `( :a :b )`, inverse `[ sh:inversePath :authored ]`, alternative `[ sh:alternativePath ( :title rdfs:label ) ]`.
+>
+> ### 3. Advanced SHACL Checklist
+> - [ ] `sh:ignoredProperties ( rdf:type )` included on every `sh:closed true` shape
+> - [ ] `sh:prefixes` declared inside every `sh:sparql` constraint
+> - [ ] `sh:closed true` scoped to strict ingestion/staging shapes, not shared enrichment graphs
 
 ---
 

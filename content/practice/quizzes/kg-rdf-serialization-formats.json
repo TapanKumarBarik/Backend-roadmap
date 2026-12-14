@@ -1,0 +1,213 @@
+{
+  "title": "RDF serialization formats: Turtle, N-Triples, and JSON-LD",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/04-rdf-and-linked-data/03-rdf-serialization-turtle-ntriples-jsonld/README.md",
+  "description": "Choosing between Turtle, N-Triples, JSON-LD, and RDF/XML, Turtle punctuation (; and ,), JSON-LD @context/@id/@type, and lossless round-trip verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which RDF serialization format is safe to split line-by-line across parallel Spark or ETL workers?",
+      "options": [
+        { "id": "a", "text": "Turtle (`.ttl`)" },
+        { "id": "b", "text": "N-Triples (`.nt`)" },
+        { "id": "c", "text": "JSON-LD (`.jsonld`)" },
+        { "id": "d", "text": "RDF/XML (`.rdf`)" }
+      ],
+      "answer": ["b"],
+      "explanation": "N-Triples writes one self-contained `<S> <P> <O> .` triple per line with full IRIs and zero cross-line prefix state."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `@context` do in a JSON-LD document?",
+      "options": [
+        { "id": "a", "text": "Maps short JSON keys (`name`, `author`) to global IRIs (`schema:name`, `schema:author`)" },
+        { "id": "b", "text": "Encrypts the JSON payload" },
+        { "id": "c", "text": "Replaces Neo4j Bolt" },
+        { "id": "d", "text": "Runs OWL reasoning" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@context` bridges human-friendly JSON keys to global RDF IRIs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Turtle syntax, what does a semicolon `;` indicate?",
+      "options": [
+        { "id": "a", "text": "Continues with the same Subject and starts a new Predicate" },
+        { "id": "b", "text": "Ends the file" },
+        { "id": "c", "text": "Starts a comment" },
+        { "id": "d", "text": "Repeats both Subject and Predicate" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Turtle, `;` repeats the Subject with a new Predicate, `,` repeats Subject + Predicate with a new Object, and `.` ends the block."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Turtle syntax, what does a comma `,` indicate?",
+      "options": [
+        { "id": "a", "text": "Continues with the same Subject and Predicate for another Object" },
+        { "id": "b", "text": "Starts a new Named Graph" },
+        { "id": "c", "text": "Ends the triple block" },
+        { "id": "d", "text": "Declares a `@prefix`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A comma `,` lists multiple Objects sharing the same Subject and Predicate (e.g., `schema:keywords \"AI\", \"KG\" .`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why did byte-splitting a 40 GB Turtle (`.ttl`) file across Spark workers fail?",
+      "options": [
+        { "id": "a", "text": "Turtle depends on `@prefix` headers at the top of the file and multi-line `;`/`,` blocks" },
+        { "id": "b", "text": "Spark cannot read UTF-8 text" },
+        { "id": "c", "text": "Turtle files cannot exceed 1 GB" },
+        { "id": "d", "text": "N-Triples is compressed automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slicing a `.ttl` file mid-block strips `@prefix` headers and orphans predicates from their subjects."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens in JSON-LD if you omit `\"@type\": \"@id\"` for a relationship property like `\"author\"` in `@context`?",
+      "options": [
+        { "id": "a", "text": "Author IRI strings are parsed as plain `xsd:string` Literals instead of `URIRef` links, breaking graph joins" },
+        { "id": "b", "text": "JSON-LD raises a syntax error" },
+        { "id": "c", "text": "The property is deleted" },
+        { "id": "d", "text": "It converts to a Blank Node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `\"@type\": \"@id\"`, JSON string values are treated as text Literals rather than node references."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In JSON-LD, what is the difference between `@id` and `@type`?",
+      "options": [
+        { "id": "a", "text": "`@id` is the entity's unique IRI; `@type` is its class (equivalent to `rdf:type`)" },
+        { "id": "b", "text": "`@id` is a SQL primary key; `@type` is a JSON datatype only" },
+        { "id": "c", "text": "They are identical" },
+        { "id": "d", "text": "`@type` is used only for comments" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@id` identifies the resource IRI and `@type` assigns its RDF class (such as `schema:ScholarlyArticle`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which RDF format is the best default for authoring ontologies and reviewing clean diffs in Git?",
+      "options": [
+        { "id": "a", "text": "Turtle (`.ttl`)" },
+        { "id": "b", "text": "N-Triples (`.nt`)" },
+        { "id": "c", "text": "RDF/XML (`.rdf`)" },
+        { "id": "d", "text": "Binary Protobuf" }
+      ],
+      "answer": ["a"],
+      "explanation": "Turtle is compact, human-readable, and produces clean Git pull-request diffs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which RDF format is ideal for public REST APIs and `schema.org` web SEO?",
+      "options": [
+        { "id": "a", "text": "JSON-LD (`.jsonld`)" },
+        { "id": "b", "text": "N-Triples (`.nt`)" },
+        { "id": "c", "text": "RDF/XML (`.rdf`)" },
+        { "id": "d", "text": "N-Quads (`.nq`)" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSON-LD is valid JSON for web/JS/LLM clients while simultaneously encoding an RDF graph via `@context`."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Turtle, N-Triples, and JSON-LD express fundamentally different data models that cannot be converted into one another.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "All three serialize the exact same underlying `(S, P, O)` RDF triple set, enabling lossless round-trips."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Turtle, what is `a` in `oa:W1 a schema:ScholarlyArticle .`?",
+      "options": [
+        { "id": "a", "text": "A built-in shorthand for `rdf:type`" },
+        { "id": "b", "text": "A variable name" },
+        { "id": "c", "text": "A Blank Node" },
+        { "id": "d", "text": "An XSD datatype" }
+      ],
+      "answer": ["a"],
+      "explanation": "Turtle reserves the keyword `a` as a readable shorthand for `rdf:type`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is `sort -u` effective on an N-Triples (`.nt`) file?",
+      "options": [
+        { "id": "a", "text": "Each line is a canonical single triple, so `sort -u` deduplicates identical triples in streaming ETL" },
+        { "id": "b", "text": "It converts N-Triples into JSON-LD" },
+        { "id": "c", "text": "It validates OWL axioms" },
+        { "id": "d", "text": "It adds `@prefix` headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because N-Triples has one self-contained triple per line, standard Unix tools like `grep` and `sort -u` work directly."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When should you use RDF/XML (`.rdf`) in a modern Knowledge Graph project?",
+      "options": [
+        { "id": "a", "text": "Only when integrating with legacy tooling that specifically requires it" },
+        { "id": "b", "text": "For all REST APIs" },
+        { "id": "c", "text": "For Spark byte-range streaming" },
+        { "id": "d", "text": "As the primary Git format for ontologies" }
+      ],
+      "answer": ["a"],
+      "explanation": "RDF/XML is verbose and awkward for modern web/AI tooling; prefer Turtle, N-Triples, or JSON-LD."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In RDFLib, `g.serialize(format=\"json-ld\", context=CONTEXT)` lets you supply an explicit JSON-LD `@context`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Passing `context=CONTEXT` compacts the JSON-LD output using your chosen short keys and `@type: @id` mappings."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can you verify in Python that a Turtle → JSON-LD conversion did not drop any triples?",
+      "options": [
+        { "id": "a", "text": "Parse the serialized JSON-LD back into a new `Graph()` and assert `len(g_back) == len(g)`" },
+        { "id": "b", "text": "Check that the JSON string is shorter than the Turtle string" },
+        { "id": "c", "text": "Run `EXPLAIN` in Neo4j" },
+        { "id": "d", "text": "Count the `@prefix` lines" }
+      ],
+      "answer": ["a"],
+      "explanation": "Round-trip parsing back into RDFLib and checking triple count (or graph isomorphism) confirms lossless serialization."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which HTTP `Content-Type` header is standard when serving JSON-LD from a REST API?",
+      "options": [
+        { "id": "a", "text": "`application/ld+json`" },
+        { "id": "b", "text": "`text/csv`" },
+        { "id": "c", "text": "`application/x-turtle-stream`" },
+        { "id": "d", "text": "`text/xml`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`application/ld+json` is the standard media type for JSON-LD responses."
+    }
+  ]
+}

@@ -1,5 +1,15 @@
 # 1.1 · Comparing Relational, Document, and Graph Data Models
 
+<!-- hero: hld -->
+**Track 01: Foundations of Graphs & Knowledge Representation · Lesson 1 of 6** · Prerequisites: [Lesson 0.1: Course Roadmap, Learning Tracks, and Guided Project Overview](../../00-environment-setup/01-course-roadmap-and-guided-project/README.md)
+
+> [!sixty]
+> 1. **Every data model optimizes a different query shape.** Relational tables excel at tabular transactions and set aggregates; Document stores excel at self-contained nested payloads; Graph databases excel at multi-hop traversals.
+> 2. **SQL pays a join tax on deep hops.** Finding 3–6 hop blast radiuses or citation paths in PostgreSQL requires recursive CTEs (`WITH RECURSIVE`), cycle guards, and repeated global index lookups.
+> 3. **Document stores struggle with cross-document reverse hops.** Embedded ID arrays (`"authors": ["a1", "a2"]`) still require inverted indexes or expensive `$graphLookup` scans for reverse queries.
+> 4. **Graphs make relationships first-class citizens.** Direct adjacency pointers let traversals touch only the visited neighborhood rather than scanning whole tables.
+> 5. **Real systems are polyglot.** Keep flat accounting ledgers and append-only logs in SQL/columnar engines; use graphs where relationship patterns and hop depth drive value.
+
 Suppose you are building an internal developer portal that answers: *"If Microservice A goes down, which customer-facing checkout flows break—even three or four service hops away?"* In PostgreSQL, you store services in a `services` table and calls in a `service_dependencies` junction table. Finding 1-hop dependencies is easy; finding 4-hop blast radiuses requires recursive CTEs (`WITH RECURSIVE`), careful cycle guards, and repeated index lookups as the table grows.
 
 Every database model optimizes for a different shape of question. **Relational databases** optimize for tabular transactions and set-based aggregates; **Document databases** optimize for self-contained hierarchical payloads (like an order with its line items); and **Graph databases** optimize for connected traversals where relationships are first-class citizens.
@@ -8,16 +18,15 @@ In this lesson, you will compare all three models concretely—and simulate in P
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Compare SQL joins, JSON documents, and graph traversals on multi-hop queries.
-- Evaluate when a graph database outperforms or underperforms relational tables.
+- Quantify the multi-hop traversal advantage of direct adjacency over relational junction-table scans in Python.
+- Evaluate when a graph database outperforms or underperforms relational and document stores.
 
----
-
-## Prerequisites
-
-- [Lesson 0.1: Course Roadmap, Learning Tracks, and Guided Project Overview](../../00-environment-setup/01-course-roadmap-and-guided-project/README.md) — Python `3.12+` workspace ready.
+> [!key]
+> Use **Relational** for ACID tabular transactions, **Document** for self-contained nested trees, and **Graph** when multi-hop traversals and relationship patterns are central to your queries.
 
 ---
 
@@ -38,6 +47,12 @@ In this lesson, you will compare all three models concretely—and simulate in P
 - **Plain-English Explanation:** Entities (**nodes**) and connections (**edges**) are stored directly as connected structures. Traversing from a node to its neighbors does not require scanning a global foreign-key index.
 - **Analogy:** Relational is a filing cabinet with cross-reference slips; Document is a folder holding all pages for one case; Graph is a corkboard with yarn directly connecting related pins.
 - **Maturity:** **Widely used in industry.**
+
+> [!model]
+> **The Join Tax vs. Direct Adjacency:** A relational `JOIN` probes an index of size $O(\log N)$ at every hop and multiplies intermediate row sets. Direct adjacency follows pointers in $O(1)$ per edge, so traversal cost depends on local branching factor rather than total database size.
+
+> [!pitfall]
+> **Graph-Everything Syndrome:** Moving flat payroll tables, append-only logs, or simple key-value CRUD into a graph database adds operational complexity with zero traversal benefit. Always match the model to the query shape.
 
 ---
 
@@ -70,6 +85,8 @@ flowchart LR
 ```
 
 *Caption: Relational tables resolve connections via foreign-key joins at query time, whereas graph models store direct typed relationships.*
+
+<!-- play: kg-traversal -->
 
 ---
 
@@ -206,44 +223,72 @@ Explain how an e-commerce backend combines PostgreSQL (orders/payments), Documen
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When does a Graph Database significantly outperform a Relational Database (and when doesn't it)?**  
+> Graph databases outperform SQL when queries traverse 3+ hops across many-to-many relationships (fraud rings, dependency blast radius, citation paths, recommendations) because they avoid repeated global index joins. SQL outperforms graphs on flat tabular aggregations (`SUM`/`GROUP BY` over millions of rows) and strict ACID accounting ledgers.
+
+> [!interview]
+> **Why do Document Databases (like MongoDB) struggle with reverse multi-hop queries?**  
+> Document stores optimize for reading one self-contained nested tree by document ID. Storing foreign IDs in an embedded array (`authors: ["a1", "a2"]`) still requires scanning or maintaining secondary/inverted indexes to answer reverse queries ("all works by `a1`") and multi-hop joins.
+
+> [!interview]
+> **What happens if you run a recursive CTE (`WITH RECURSIVE`) in SQL over a citation or dependency graph that has cycles?**  
+> Without an explicit cycle guard (`CYCLE` clause or path array check), the recursive query can loop infinitely or blow up intermediate result sets. Graph traversals track visited nodes/paths natively.
+
+---
+
 ## Quiz
 
-1. Which workload is **least** suited for a graph database?
-   - A) Fraud-ring detection across 4 hops
-   - B) Summing monthly payroll tax across 100,000 flat employee rows
-   - C) Shortest citation path between two papers
-   - D) Impact analysis across microservice dependencies
-2. Why can recursive CTEs in SQL slow down on deep graphs?
-   - A) SQL does not support integers
-   - B) Each hop performs repeated index/table joins across growing intermediate sets
-   - C) SQL cannot store strings
-   - D) Graphs cannot have cycles
-3. What is the main strength of a Document database?
-   - A) Cross-document multi-hop joins
-   - B) Reading/writing a self-contained nested entity in one operation
-   - C) OWL 2 logical inference
-   - D) Automatic SHACL validation
-4. Which data model treats relationships as first-class stored elements?
-   - A) Relational
-   - B) Document
-   - C) Graph
-   - D) Key-Value
-5. When analyzing OpenAlex co-authorship across 3+ hops, which representation avoids scanning all rows per hop?
-   - A) Unindexed CSV
-   - B) Direct adjacency / graph edges
-   - C) Base64 blobs
-   - D) Plain text logs
+Test your understanding with these 5 quick questions, or take the full [16-question Relational, Document, and Graph Models Quiz](/practice/quizzes/kg-relational-document-and-graph-models/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Which workload is least suited for a graph database?</strong></summary>
 
-1. **B** — Flat tabular aggregations belong in SQL/columnar engines.
-2. **B** — Repeated join work grows quickly with hop depth and fan-out.
-3. **B** — Document stores excel at aggregate/nested payloads.
-4. **C** — Graph models store relationships directly.
-5. **B** — Adjacency pointers inspect only connected neighbors.
-
+Summing monthly payroll tax across 100,000 flat employee rows—flat tabular aggregations belong in SQL or columnar engines.
 </details>
+
+<details>
+<summary><strong>2. Why can recursive CTEs in SQL slow down on deep graphs?</strong></summary>
+
+Each hop performs repeated index/table joins across growing intermediate sets.
+</details>
+
+<details>
+<summary><strong>3. What is the main strength of a Document database?</strong></summary>
+
+Reading and writing a self-contained nested entity (e.g., an order with line items) in a single operation.
+</details>
+
+<details>
+<summary><strong>4. Which data model treats relationships as first-class stored elements?</strong></summary>
+
+The **Graph** data model (LPG or RDF).
+</details>
+
+<details>
+<summary><strong>5. When analyzing OpenAlex co-authorship across 3+ hops, which representation avoids scanning all rows per hop?</strong></summary>
+
+Direct adjacency / graph edges.
+</details>
+
+---
+
+> [!cheatsheet] Relational vs. Document vs. Graph — Master Cheat Sheet
+> ### 1. Model Selection Matrix
+> - **Relational (SQL):** Tabular ACID transactions, `SUM`/`GROUP BY` reporting, fixed schemas.
+> - **Document (JSON):** Self-contained hierarchical payloads fetched by primary ID.
+> - **Graph (LPG / RDF):** 3+ hop traversals, pathfinding, entity networks, and semantic reasoning.
+>
+> ### 2. Multi-Hop Traps
+> - **SQL:** `WITH RECURSIVE` needs explicit cycle guards and pays an index-join tax per hop.
+> - **Document:** Embedded ID arrays need inverted indexes for reverse lookups.
+>
+> ### 3. Architecture Checklist
+> - [ ] Identified which entities need ACID tabular storage vs. multi-hop graph traversal
+> - [ ] Verified `k_hop_neighbors` uses a `visited` set to prevent infinite loops
+> - [ ] Run `python src/m1_compare_models.py` cleanly
 
 ---
 

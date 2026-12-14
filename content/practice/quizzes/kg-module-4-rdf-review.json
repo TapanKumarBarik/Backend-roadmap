@@ -1,0 +1,211 @@
+{
+  "title": "Module 4 review: RDF, Linked Data, and serialization",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/04-rdf-and-linked-data/07-module-4-review-and-quiz/README.md",
+  "description": "Comprehensive review of RDF triples, Named Graphs, Turtle/TriG/N-Triples/N-Quads/JSON-LD selection, RDF 1.2, 5-Star FAIR Linked Data, and core vocabularies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which RDF term type is forbidden in the **Subject** position?",
+      "options": [
+        { "id": "a", "text": "Literal" },
+        { "id": "b", "text": "IRI" },
+        { "id": "c", "text": "Blank node" },
+        { "id": "d", "text": "`URIRef`" }
+      ],
+      "answer": ["a"],
+      "explanation": "RDF 1.1/1.2 allows IRIs or Blank Nodes as Subjects, IRIs only as Predicates, and IRIs, Blank Nodes, or Literals as Objects."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which format serializes **Named Graphs** in a human-readable Turtle-like syntax?",
+      "options": [
+        { "id": "a", "text": "TriG" },
+        { "id": "b", "text": "N-Triples" },
+        { "id": "c", "text": "CSV" },
+        { "id": "d", "text": "YAML" }
+      ],
+      "answer": ["a"],
+      "explanation": "TriG extends Turtle with graph blocks for RDF Datasets, whereas N-Triples only serializes a single graph."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In JSON-LD, what does `\"author\": {\"@id\": \"schema:author\", \"@type\": \"@id\"}` prevent?",
+      "options": [
+        { "id": "a", "text": "Treating an author IRI string as a plain text Literal instead of an object link" },
+        { "id": "b", "text": "Syntax highlighting" },
+        { "id": "c", "text": "Gzip compression" },
+        { "id": "d", "text": "Turtle parsing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `\"@type\": \"@id\"`, JSON-LD parses string values as `xsd:string` Literals, breaking graph traversal."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which vocabulary models `skos:broader` and `skos:altLabel`?",
+      "options": [
+        { "id": "a", "text": "SKOS" },
+        { "id": "b", "text": "PROV-O" },
+        { "id": "c", "text": "FOAF" },
+        { "id": "d", "text": "XSD" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simple Knowledge Organization System (SKOS) is the W3C standard for concept schemes, labels, and broader/narrower hierarchies."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What makes an open RDF dataset **5-Star** Linked Data?",
+      "options": [
+        { "id": "a", "text": "Linking its entities to external datasets such as Wikidata, ORCID, or ROR" },
+        { "id": "b", "text": "Exporting it as PDF" },
+        { "id": "c", "text": "Removing licenses" },
+        { "id": "d", "text": "Using blank nodes everywhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tim Berners-Lee's 5th star is achieved by linking your RDF entities to external authority datasets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which format should you choose for line-by-line parallel streaming of **Named Graphs** (quads)?",
+      "options": [
+        { "id": "a", "text": "N-Quads (`.nq`)" },
+        { "id": "b", "text": "Turtle (`.ttl`)" },
+        { "id": "c", "text": "TriG (`.trig`)" },
+        { "id": "d", "text": "JSON-LD" }
+      ],
+      "answer": ["a"],
+      "explanation": "N-Quads puts one self-contained `<S> <P> <O> <G> .` quad per line, making parallel splitting safe while preserving Graph IRIs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which format is the default choice for authoring ontologies and reviewing clean diffs in Git?",
+      "options": [
+        { "id": "a", "text": "Turtle (`.ttl`)" },
+        { "id": "b", "text": "N-Triples (`.nt`)" },
+        { "id": "c", "text": "RDF/XML (`.rdf`)" },
+        { "id": "d", "text": "N-Quads (`.nq`)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Turtle's `@prefix`, `;`, and `,` syntax is compact, readable, and diff-friendly in Git."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `src/verify_module_4.py`, which three predicates are explicitly asserted to exist in `data/openalex_slice.ttl`?",
+      "options": [
+        { "id": "a", "text": "`dcterms:license`, `skos:broader`, and `schema:citation`" },
+        { "id": "b", "text": "`foaf:knows`, `owl:sameAs`, and `dc:title`" },
+        { "id": "c", "text": "`rdf:reifies`, `prov:atTime`, and `xsd:boolean`" },
+        { "id": "d", "text": "`onto:temp`, `onto:flag`, and `onto:id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "verify_module_4.py verifies FAIR licensing (dcterms:license), topic hierarchy (skos:broader), and citation links (schema:citation)."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Minting Blank Nodes (`_:b0`) for core `Work` and `Author` entities prevents external datasets and subsequent ETL runs from linking cleanly against them.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Blank nodes are file-scoped; mint deterministic HTTP(S) IRIs like `oa:W2741809807` for all core entities."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Serializing an RDFLib `Dataset` containing Named Graphs as Turtle (`.ttl`) preserves all Graph IRIs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Turtle only represents a single graph and drops or rejects Named Graph IRIs; use TriG (`.trig`) or N-Quads (`.nq`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does RDF 1.2 represent an unasserted low-confidence claim without polluting ground-truth queries?",
+      "options": [
+        { "id": "a", "text": "`_:claim rdf:reifies <<( s p o )>> ; onto:score 0.38 .`" },
+        { "id": "b", "text": "`s p o .` with a comment `# low confidence`" },
+        { "id": "c", "text": "Putting `0.38` in the Subject position" },
+        { "id": "d", "text": "Using `owl:sameAs`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rdf:reifies` on a quoted triple term `<<( s p o )>>` records metadata without asserting `s p o` in the active graph."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you use `dcterms:` instead of legacy `dc:` in new Knowledge Graphs?",
+      "options": [
+        { "id": "a", "text": "`dcterms:` has formal domain/range definitions for IRIs and typed literals" },
+        { "id": "b", "text": "`dc:` is forbidden in JSON-LD" },
+        { "id": "c", "text": "`dcterms:` automatically creates Neo4j indexes" },
+        { "id": "d", "text": "They are unrelated" }
+      ],
+      "answer": ["a"],
+      "explanation": "`dcterms:` provides cleaner, formal semantics than legacy `dc:`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which FAIR principle is satisfied by attaching `dcterms:license` (`CC0 1.0`) and `prov:wasDerivedFrom`?",
+      "options": [
+        { "id": "a", "text": "Reusable (R)" },
+        { "id": "b", "text": "Findable (F) only" },
+        { "id": "c", "text": "Accessible (A) only" },
+        { "id": "d", "text": "None of them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clear machine-readable licensing and provenance satisfy the Reusable pillar of FAIR."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does `src/verify_module_4.py` check `[s for s in g.subjects() if isinstance(s, Literal)]`?",
+      "options": [
+        { "id": "a", "text": "To confirm no invalid Literal ended up in the Subject position" },
+        { "id": "b", "text": "To count how many titles exist" },
+        { "id": "c", "text": "To convert Literals into Blank Nodes" },
+        { "id": "d", "text": "To enable RDF/XML export" }
+      ],
+      "answer": ["a"],
+      "explanation": "Literals are forbidden in the Subject position by the W3C RDF Abstract Syntax."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Reusing `schema:`, `dcterms:`, `foaf:`, `skos:`, and `prov:` before minting custom `onto:` predicates maximizes interoperability across tools and external graphs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Standard vocabularies give external tools and federated SPARQL queries immediate semantic understanding."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which format should a public Knowledge Graph REST API serve so both standard JSON clients and RDF parsers can consume it?",
+      "options": [
+        { "id": "a", "text": "JSON-LD (`.jsonld`) with an explicit `@context`" },
+        { "id": "b", "text": "N-Triples (`.nt`)" },
+        { "id": "c", "text": "N-Quads (`.nq`)" },
+        { "id": "d", "text": "RDF/XML (`.rdf`)" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSON-LD is valid JSON for REST/JS/LLM consumers while preserving full RDF semantics via `@context`."
+    }
+  ]
+}

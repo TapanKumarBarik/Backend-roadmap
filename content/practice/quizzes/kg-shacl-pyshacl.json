@@ -1,0 +1,211 @@
+{
+  "title": "Production SHACL Validation in Python with pyshacl",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/07-reasoning-and-validation/04-shacl-validation-in-python-with-pyshacl/README.md",
+  "description": "Passing ont_graph and inference modes in pyshacl, parsing SH.ValidationResult from results_graph, dead-letter quarantine splitting, and CI meta-SHACL checks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens if you call `pyshacl.validate(data_graph, shacl_graph=shapes_graph)` without `ont_graph` when `:WorkShape` targets `:Work` and your batch only has `:JournalArticle` types?",
+      "options": [
+        { "id": "a", "text": "`pyshacl` silently skips every `:JournalArticle` and may return `conforms = True` on corrupt data" },
+        { "id": "b", "text": "`pyshacl` automatically downloads the ontology from the Web" },
+        { "id": "c", "text": "`pyshacl` raises a `KeyError`" },
+        { "id": "d", "text": "All triples are quarantined" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `ont_graph` and `inference=\"rdfs\"`, SHACL doesn't know `:JournalArticle` is a subclass of `:Work`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which `inference` setting in `pyshacl.validate()` is the recommended production default (~150 ms on 10k triples) when passing `ont_graph`?",
+      "options": [
+        { "id": "a", "text": "`\"none\"`" },
+        { "id": "b", "text": "`\"rdfs\"`" },
+        { "id": "c", "text": "`\"owlrl\"`" },
+        { "id": "d", "text": "`\"hermit\"`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`inference=\"rdfs\"` applies `rdfs:subClassOf`, `subPropertyOf`, `domain`, and `range` quickly."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Running `inference=\"owlrl\"` inside `pyshacl` on 100,000+ triples per API request is recommended for low-latency endpoints.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`owlrl` is much slower on large graphs; materialize OWL 2 RL upstream during ETL and validate with `inference=\"none\"` or `\"rdfs\"`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What three items are returned by `pyshacl.validate()`?",
+      "options": [
+        { "id": "a", "text": "`(conforms, results_graph, results_text)`" },
+        { "id": "b", "text": "`(clean_g, dead_g, stats)`" },
+        { "id": "c", "text": "`(ok, errors, warnings)`" },
+        { "id": "d", "text": "`(triples_added, triples_removed, latency)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pyshacl.validate()` returns a boolean `conforms`, an `rdflib.Graph` `results_graph`, and a formatted string `results_text`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should `abort_on_first=False` be used in ETL validation?",
+      "options": [
+        { "id": "a", "text": "So you get the complete list of all failing `focusNode`s in a single pass instead of stopping at the first error" },
+        { "id": "b", "text": "To disable `sh:Violation`" },
+        { "id": "c", "text": "To mutate `data_graph` in place" },
+        { "id": "d", "text": "To skip `ont_graph`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`abort_on_first=True` stops on the first violation, hiding the rest of the broken records in the batch."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In `validate_kg()`, which RDF class is queried on `results_graph` to extract structured violations and warnings?",
+      "options": [
+        { "id": "a", "text": "`SH.ValidationResult`" },
+        { "id": "b", "text": "`OWL.Class`" },
+        { "id": "c", "text": "`SKOS.Concept`" },
+        { "id": "d", "text": "`RDFS.Resource`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`results_graph.subjects(None, SH.ValidationResult)` iterates over every validation result node."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which predicates on a `SH.ValidationResult` give you the failing node, property path, severity, and message?",
+      "options": [
+        { "id": "a", "text": "`SH.focusNode`, `SH.resultPath`, `SH.resultSeverity`, `SH.resultMessage`" },
+        { "id": "b", "text": "`RDF.subject`, `RDF.predicate`, `RDF.object`" },
+        { "id": "c", "text": "`OWL.sameAs`, `OWL.disjointWith`" },
+        { "id": "d", "text": "`SKOS.prefLabel`, `SKOS.altLabel`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Those four `SH` predicates provide the structured fields needed for JSON APIs and quarantine."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does `validate_kg()` return `len(violations) == 0` instead of `pyshacl`'s `conforms` when separating warnings from violations?",
+      "options": [
+        { "id": "a", "text": "It ensures hard `SH.Violation`s fail the gate while `SH.Warning`s can be logged for curation without blocking loads" },
+        { "id": "b", "text": "`pyshacl` never sets `conforms` to `False`" },
+        { "id": "c", "text": "`SH.Warning` deletes triples automatically" },
+        { "id": "d", "text": "`conforms` is always `None`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating `violations` and `warnings` lets pipelines quarantine hard errors while logging warnings."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Setting `inplace=True` in `pyshacl.validate()` is recommended so inferred triples are written back into your raw input files.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Keep `inplace=False` during validation so inferred triples don't leak unexpectedly into raw input graphs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `meta_shacl=True` do in CI when someone edits `shapes/openalex-shapes.ttl`?",
+      "options": [
+        { "id": "a", "text": "It verifies that the SHACL shapes file itself is valid against the W3C meta-SHACL shapes" },
+        { "id": "b", "text": "It generates Python dataclasses" },
+        { "id": "c", "text": "It converts SHACL to ShExC" },
+        { "id": "d", "text": "It disables `sh:minCount`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`meta_shacl=True` validates the shapes graph itself so broken shape definitions fail CI."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `split_valid_and_quarantine()`, how are triples routed to `dead_g` vs. `clean_g`?",
+      "options": [
+        { "id": "a", "text": "Triples whose subject `s` is in `bad_nodes` (`SH.focusNode` of violations) go to `dead_g`; others go to `clean_g`" },
+        { "id": "b", "text": "All triples go to `dead_g` if any single violation occurs" },
+        { "id": "c", "text": "Only literals go to `dead_g`" },
+        { "id": "d", "text": "Only `rdf:type` triples go to `clean_g`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-node quarantine isolates failing `focusNode`s so valid records still load into production."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If `oa:art_bad` is quarantined by `split_valid_and_quarantine()`, what problem can occur if `oa:authorship_1 :forWork oa:art_bad` remains in `clean_g`?",
+      "options": [
+        { "id": "a", "text": "A dangling `:forWork` IRI pointing to a quarantined node; you should cascade quarantine to nodes whose object `o in bad_nodes`" },
+        { "id": "b", "text": "Turtle syntax becomes invalid" },
+        { "id": "c", "text": "`oa:art_bad` is automatically restored" },
+        { "id": "d", "text": "`pyshacl` crashes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cascading quarantine (or running a second validation pass) prevents dangling references in `clean_g`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is `inference=\"none\"` (~50 ms on 10k triples) the best choice in `pyshacl`?",
+      "options": [
+        { "id": "a", "text": "When RDFS/OWL inferences were already materialized upstream in ETL" },
+        { "id": "b", "text": "When you have never materialized subclass types" },
+        { "id": "c", "text": "When you want `pyshacl` to skip all shapes" },
+        { "id": "d", "text": "When validating ShExC files" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the data graph already contains all materialized `rdf:type` triples, `inference=\"none\"` is fastest."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "To validate 500,000 incoming RDF records without running out of RAM, you should stream records in small batches (500–1,000 entities) rather than loading all 500,000 into one `rdflib.Graph`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Batching 500–1,000 entities per `validate_kg()` call keeps memory bounded and isolates bad records per batch."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you make a GitHub Actions CI step fail if `validate_kg()` returns `ok == False`?",
+      "options": [
+        { "id": "a", "text": "Print each error in `errs` and call `sys.exit(1)`" },
+        { "id": "b", "text": "Return `True`" },
+        { "id": "c", "text": "Set `abort_on_first=False`" },
+        { "id": "d", "text": "Pass `ont_graph=None`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exiting with a non-zero exit code (`sys.exit(1)`) fails the CI workflow step."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Lesson 7.4 example with `oa:art_good` and `oa:art_bad` (both `:JournalArticle`, `oa:art_bad` missing `:title`), how many violations are reported when `inference=\"rdfs\"` and `ont_graph` are passed?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "1 (for `oa:art_bad`)" },
+        { "id": "c", "text": "2" },
+        { "id": "d", "text": "4" }
+      ],
+      "answer": ["b"],
+      "explanation": "`oa:art_good` conforms, while `oa:art_bad` triggers 1 violation for missing `:title`."
+    }
+  ]
+}

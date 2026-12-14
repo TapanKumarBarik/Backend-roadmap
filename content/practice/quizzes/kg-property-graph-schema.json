@@ -1,0 +1,209 @@
+{
+  "title": "Designing a property graph schema",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/02-property-graphs-and-neo4j/02-designing-property-graph-schema/README.md",
+  "description": "Question-driven LPG schema design, node vs. property decisions, single-direction edges, and avoiding SQL-clone anti-patterns.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When should a domain attribute become its own labeled Node instead of a Property?",
+      "options": [
+        { "id": "a", "text": "Whenever it is a boolean flag" },
+        { "id": "b", "text": "When it is shared across many entities and queries traverse or group by it" },
+        { "id": "c", "text": "Only when its string length exceeds 10 characters" },
+        { "id": "d", "text": "Never—keep everything as properties" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shared, traversable concepts like Topic, Institution, or Source belong as nodes so queries can traverse and aggregate across them without scanning."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is storing both (:Author)-[:AUTHORED]->(:Work) and (:Work)-[:AUTHORED_BY]->(:Author) an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Cypher forbids two relationship types between the same labels" },
+        { "id": "b", "text": "Neo4j traverses both directions at equal speed, so inverse edges double writes and risk drift" },
+        { "id": "c", "text": "Neo4j cannot traverse <- arrows" },
+        { "id": "d", "text": "It breaks Python driver serialization" }
+      ],
+      "answer": ["b"],
+      "explanation": "Index-free adjacency traverses incoming and outgoing edges equally fast; storing redundant inverse edges wastes storage and causes asymmetric updates."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should drive the design of a property graph schema?",
+      "options": [
+        { "id": "a", "text": "Copying SQL foreign keys verbatim" },
+        { "id": "b", "text": "Concrete Competency Questions the graph must answer" },
+        { "id": "c", "text": "Importing every raw JSON API field blindly" },
+        { "id": "d", "text": "Maximizing total node count" }
+      ],
+      "answer": ["b"],
+      "explanation": "Question-driven modeling starts from Competency Questions so every label and relationship serves real traversal patterns."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In (:Work)-[:HAS_TOPIC {score: 0.92}]->(:Topic), why is score stored on the relationship?",
+      "options": [
+        { "id": "a", "text": "Neo4j does not allow floats on nodes" },
+        { "id": "b", "text": "The relevance score describes that specific Work–Topic pairing" },
+        { "id": "c", "text": "Topics can only hold one property" },
+        { "id": "d", "text": "Scores are global constants" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pair-specific attributes like topic relevance score or authorship position belong on the relationship connecting the two entities."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which property belongs on :Work rather than :Author?",
+      "options": [
+        { "id": "a", "text": "orcid" },
+        { "id": "b", "text": "publication_year" },
+        { "id": "c", "text": "author_name" },
+        { "id": "d", "text": "affiliation_country" }
+      ],
+      "answer": ["b"],
+      "explanation": "publication_year is an attribute of a specific work, whereas orcid and author_name belong to :Author."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Storing topic names as a string array property like topic_list: [\"AI\", \"ML\"] on :Work is ideal for hierarchical topic rollups.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "String arrays force label scans and prevent traversing topic hierarchies; promoting :Topic to a node with [:BROADER_THAN] enables fast rollups."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the 4-step question-driven modeling method, what do nouns in Competency Questions typically become?",
+      "options": [
+        { "id": "a", "text": "Candidate nodes or properties" },
+        { "id": "b", "text": "Directed relationship types" },
+        { "id": "c", "text": "Cypher aggregation functions" },
+        { "id": "d", "text": "Lucene stop words" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nouns map to candidate nodes (if shared/traversable) or properties (if entity-specific), while verbs map to directed relationships."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you avoid generic relationship names like [:RELATED_TO] or [:HAS]?",
+      "options": [
+        { "id": "a", "text": "They are reserved Cypher keywords" },
+        { "id": "b", "text": "They prevent type-filtered traversal and force Neo4j to inspect unrelated edges" },
+        { "id": "c", "text": "They cannot hold properties" },
+        { "id": "d", "text": "They require Enterprise Edition" }
+      ],
+      "answer": ["b"],
+      "explanation": "Specific relationship verbs (e.g., :CITES, :PUBLISHED_IN) let Neo4j skip unrelated edge chains during traversal."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Every binary relationship in an RDBMS join table should be converted into an intermediate node in Neo4j.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Simple binary relationships should be direct edges with properties; intermediate nodes are only needed for N-ary (3+ entity) context."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the v1 OpenAlex schema, how is the topic hierarchy represented?",
+      "options": [
+        { "id": "a", "text": "(:Topic)-[:BROADER_THAN]->(:Topic)" },
+        { "id": "b", "text": "A nested JSON object inside (:Work)" },
+        { "id": "c", "text": "Separate :TopicLevel1, :TopicLevel2 labels only" },
+        { "id": "d", "text": "A comma-separated path string on (:Author)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Self-referential (:Topic)-[:BROADER_THAN]->(:Topic) edges model multi-level topic taxonomies cleanly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the first step of the 4-step question-driven modeling method?",
+      "options": [
+        { "id": "a", "text": "Create all full-text indexes" },
+        { "id": "b", "text": "List Competency Questions (CQs) the graph must answer" },
+        { "id": "c", "text": "Run LOAD CSV on raw files" },
+        { "id": "d", "text": "Write DETACH DELETE cleanup scripts" }
+      ],
+      "answer": ["b"],
+      "explanation": "You start by listing the Competency Questions so every schema decision is grounded in real query requirements."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does validate_schema(SCHEMA_V1) in Python check that every relationship's source and destination labels are declared?",
+      "options": [
+        { "id": "a", "text": "To catch typos and schema drift in version control before ingestion" },
+        { "id": "b", "text": "Because Neo4j rejects Python scripts without a SCHEMA_V1 dict" },
+        { "id": "c", "text": "To automatically create Bolt connections" },
+        { "id": "d", "text": "To bypass uniqueness constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating the schema contract in Python catches undeclared labels or missing canonical IDs before any data is written."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Neo4j, a single relationship can connect a :Work node to another :Work node, such as (:Work)-[:CITES]->(:Work).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Self-loops and same-label relationships like (:Work)-[:CITES]->(:Work) are completely standard in Neo4j."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which field in OpenAlex is best kept as a node property on :Work because it is unique to a single paper?",
+      "options": [
+        { "id": "a", "text": "title" },
+        { "id": "b", "text": "Topic" },
+        { "id": "c", "text": "Institution" },
+        { "id": "d", "text": "Source" }
+      ],
+      "answer": ["a"],
+      "explanation": "title is descriptive metadata unique to a single :Work, whereas Topic, Institution, and Source are shared across many works."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens when an author changes institutions over time and you only model (:Author)-[:AFFILIATED_WITH]->(:Institution)?",
+      "options": [
+        { "id": "a", "text": "You lose which paper corresponded to which historical affiliation" },
+        { "id": "b", "text": "Neo4j throws a ConstraintError" },
+        { "id": "c", "text": "The :Work node is automatically deleted" },
+        { "id": "d", "text": "The graph becomes undirected" }
+      ],
+      "answer": ["a"],
+      "explanation": "A direct Author–Institution edge cannot tie an affiliation to a specific Work; that requires reifying :Authorship."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Step 4 of question-driven modeling is tracing every Competency Question on your schema diagram before writing ingestion code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tracing CQs visually confirms that all required paths exist without missing hops or awkward scans."
+    }
+  ]
+}

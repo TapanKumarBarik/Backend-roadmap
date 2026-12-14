@@ -1,15 +1,31 @@
 # 9.2 · Graph Data Science: Projections and Algorithm Modes
 
+<!-- hero: hld -->
+**Track 09: Neo4j in Depth · Lesson 2 of 8** · Prerequisites: [Lesson 9.1](../01-inside-neo4j-storage-transactions-and-memory/README.md), [Lesson 3.3](../../03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md) · Estimated Reading Time: 35 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **GDS runs on an in-memory projection, not the live store.** Projecting once into the graph catalog avoids re-reading disk/page-cache edges on every algorithm iteration.
+> 2. **Choose native projections for speed, Cypher projections for derived graphs.** Native projections load labels and types directly; Cypher projections build virtual edges like co-authorship.
+> 3. **Pick the right mode (`stream`, `stats`, `mutate`, `write`).** Use `stats`/`stream` to explore, `mutate` to chain algorithms inside the projection, and `write` to persist properties for Cypher queries.
+> 4. **Always run `.estimate()` before executing.** If `requiredMemory` exceeds free heap, shrink the projection (fewer labels/properties) or scale an analytics instance.
+> 5. **Drop projections when done.** Projections stay in RAM until `gds.graph.drop()` or server restart—always clean up in a `finally` block.
+
 Cypher answers questions about *specific* nodes: "who wrote this paper". **Graph Data Science (GDS)** answers questions about the *shape of the whole graph*: "which papers are the most influential", "which authors form research communities". It does this by copying part of your graph into memory and running tuned algorithms on that copy.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Running iterative global algorithms in Cypher loops exhausts heap and stalls live traffic; Neo4j GDS solves this with compressed in-memory projections and four structured execution modes.
+
+After this lecture you will be able to:
 - Install the GDS library and understand the **graph catalog**.
 - Create **native** and **Cypher** projections of the OpenAlex graph.
 - Choose between the four execution modes: `stream`, `stats`, `mutate`, `write`.
 - Estimate memory before running, and drop projections when done.
+
+> [!key]
+> Estimate memory with `.estimate()`, project only the labels, types, and orientation an algorithm needs, chain steps with `mutate`, persist final scores with `write`, and always drop projections in cleanup.
 
 ---
 
@@ -36,6 +52,12 @@ A team wanted an influence score for 2 million papers. They wrote the PageRank l
 ## Real-World Analogy & First-Principles Mental Model
 
 Think of the production database as a **busy library** and GDS as **photocopying the chapters you need onto a big table** before studying them. You copy only the parts you care about (a *projection*), analyse the copies as fast as you like with many readers, and only then write your notes back into the library (*write mode*). The library keeps serving visitors while you work.
+
+> [!model]
+> Think of **`mutate` mode** as writing pencil notes onto your photocopy on the study table (fast, zero impact on the library), and **`write` mode** as stamping the final index card into the library catalog so every visitor can query it with plain Cypher.
+
+> [!pitfall]
+> **Using `write` before checking `stats`, or projecting with the wrong `orientation`.** Writing untested scores overwrites good production properties, and running Louvain on a `NATURAL` directed projection fails or produces broken communities. Always test with `stats`, verify orientation, and write to a new property name before swapping.
 
 ---
 
@@ -261,6 +283,64 @@ Use the Cypher aggregation form shown above: `MATCH (a:Author)-[:AUTHORED]->(:Wo
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-gds-projections/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> Why not compute iterative graph algorithms like PageRank directly in Cypher or a Python loop?
+
+<details><summary>What a strong answer covers</summary>
+
+- PageRank is iterative and needs every node's score and every edge on every pass.
+- Cypher is designed for pattern lookups from an entry point; looping in Python/Cypher re-reads the store repeatedly and can exhaust heap.
+- GDS copies the relevant subgraph once into a compressed in-memory projection, runs parallelized algorithms in seconds, and optionally writes scores back as indexed node properties.
+
+</details>
+
+> [!interview]
+> Explain the difference between `stream`, `stats`, `mutate`, and `write` modes in Neo4j GDS.
+
+<details><summary>What a strong answer covers</summary>
+
+- **`stream`:** Returns one row per node/pair to the client without mutating projection or DB (good for exploration).
+- **`stats`:** Returns aggregate summary metrics like convergence and distribution without mutating anything (good for sanity-checking parameters).
+- **`mutate`:** Writes results only into the in-memory projection (ideal for chaining algorithms, e.g., FastRP → KNN).
+- **`write`:** Persists results back to the Neo4j database as node properties or relationships for application Cypher queries.
+
+</details>
+
+> [!interview]
+> `gds.pageRank.stream.estimate` reports 6 GiB `bytesMax` on a server with 4 GiB free heap. How do you proceed?
+
+<details><summary>What a strong answer covers</summary>
+
+- Narrow the projection (filter by date/label/relationship type or drop unnecessary properties).
+- Drop unused projections currently sitting in `gds.graph.list()`.
+- Run GDS on a dedicated secondary/analytics instance with larger heap rather than starving the primary serving users.
+
+</details>
+
+---
+
+> [!cheatsheet] GDS Projections & Algorithm Modes — Master Cheat Sheet
+> ### 1. Projection & Mode Selection
+> - **Native Projection:** Fast, label + relationship type + `orientation` (`NATURAL`, `REVERSE`, `UNDIRECTED`).
+> - **Cypher Projection:** Derived virtual graphs (e.g., co-authorship via shared `:Work`).
+> - **Modes:** `stats` (check config) → `stream` (inspect) → `mutate` (chain in-memory) → `write` (persist to DB).
+>
+> ### 2. Lifecycle & Safety
+> - **Estimate First:** `gds.<algo>.<mode>.estimate(...)` before running.
+> - **Cleanup:** Always call `G.drop()` / `gds.graph.drop()` in a `finally` block.
+>
+> ### 3. Production Checklist
+> - [ ] Projected only required labels, relationship types, and properties
+> - [ ] Verified required `orientation` (`NATURAL` vs `UNDIRECTED`) for each algorithm
+> - [ ] Ran `.estimate()` and `stats` before `write`
+> - [ ] Wrapped projection usage in `try ... finally: G.drop()`
 
 ---
 

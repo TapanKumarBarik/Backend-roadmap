@@ -1,20 +1,30 @@
 # 4.7 · Module 4 Review & RDF Serialization Quiz
 
+<!-- hero: hld -->
+**Track 04: RDF and Linked Data · Lesson 7 of 7** · Prerequisites: Lessons `4.1` through `4.6` · Estimated Reading Time: 16 minutes · Target Audience: Knowledge engineers validating their exported OpenAlex RDF graph (`data/openalex_slice.ttl`), serialization choices, and FAIR compliance before SPARQL in Module 5.
+
+> [!sixty]
+> 1. **Never put Literals in Subject/Predicate positions or overuse Blank Nodes.** Mint deterministic `https://` IRIs for all core entities so graphs merge by pure set union.
+> 2. **Use Named Graphs (`TriG`/`N-Quads`) for dataset partitioning; use RDF 1.2 for per-edge metadata.** Separate `graph/ontology` (TBox) from `graph/openalex` (ABox) and experimental NLP batches.
+> 3. **Match serialization to the workload.** Author ontologies in **Turtle** (`.ttl`), stream parallel ETL in **N-Triples** (`.nt`) or **N-Quads** (`.nq`), and serve web/AI APIs in **JSON-LD** (`.jsonld`) with `"@type": "@id"`.
+> 4. **Reuse `schema:`, `dcterms:`, `foaf:`, `skos:`, and `prov:` before inventing `onto:` terms.** Attach `dcterms:license` (`CC0 1.0`) and external links for 5-Star FAIR compliance.
+> 5. **Run `src/verify_module_4.py` before Module 5.** It validates `data/openalex_slice.ttl` for zero Literal subjects, required vocabularies, and N-Triples/JSON-LD round-tripping.
+
 You have completed the RDF & Linked Data foundations! You can now model facts as global IRI triples, partition datasets into Named Graphs, serialize cleanly across Turtle/N-Triples/JSON-LD, understand RDF 1.2 statement metadata, and reuse `schema.org`, `SKOS`, `dcterms`, `FOAF`, and `PROV-O`.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+This review synthesizes Track 04 into a serialization decision gate and an automated RDFLib verification script for `data/openalex_slice.ttl`.
+
+After this lesson you will be able to:
 - Verify that `data/openalex_slice.ttl` parses cleanly in `rdflib 7.6.0` and adheres to 5-Star Linked Data & FAIR principles.
 - Select the right RDF serialization (`Turtle`, `TriG`, `N-Triples`, `JSON-LD`) for human authoring, streaming ETL, or API delivery.
 - Diagnose common RDF modeling pitfalls (literals in subject position, blank-node overuse, missing `@type: @id` in JSON-LD).
 
----
-
-## Prerequisites
-
-- Lessons `4.1` through `4.6`.
+> [!key]
+> A production RDF export uses deterministic `https://` IRIs, standard vocabularies (`schema:`, `dcterms:`, `skos:`, `foaf:`, `prov:`), explicit `dcterms:license`, and format-appropriate serialization (`Turtle` for Git, `N-Triples`/`N-Quads` for streaming, `JSON-LD` for APIs, `TriG` for Named Graphs).
 
 ---
 
@@ -40,6 +50,12 @@ flowchart LR
 ## Serialization & Format Decision Flow
 
 Choosing the wrong RDF serialization creates unnecessary parser overhead or breaks Named Graph provenance. Use this decision gate:
+
+> [!model]
+> Think of RDF format selection as a **two-question gate**: first, do you need **Named Graph IRIs** (`TriG` for humans, `N-Quads` for streaming)? If not (single graph), choose **JSON-LD** for web/API JSON clients, **N-Triples** for parallel line streaming, or **Turtle** as your default for ontologies and Git.
+
+> [!pitfall]
+> **Serializing Named Graphs as `.ttl` or omitting `"@type": "@id"` in JSON-LD `@context`.** Turtle silently drops Named Graph IRIs, and missing `"@type": "@id"` turns entity links like `schema:author` into plain string literals—always verify both in `src/verify_module_4.py`.
 
 #### Quads: Preserving Named Graph IRIs
 
@@ -138,7 +154,25 @@ if __name__ == "__main__":
 
 ---
 
-## Module 4 Mastery Quiz
+## Interview questions
+
+> [!interview]
+> **How do you decide between Turtle, N-Triples, TriG, N-Quads, and JSON-LD in a production Knowledge Graph?**  
+> If you need **Named Graph IRIs**, use **TriG** for human-readable configs or **N-Quads** for parallel line-streaming ETL. For single-graph data, use **Turtle** for ontologies and Git diffs, **N-Triples** for Spark/Unix streaming, and **JSON-LD** (with `"@type": "@id"`) for REST APIs and web SEO.
+
+> [!interview]
+> **Why does `src/verify_module_4.py` explicitly check that no `Literal` appears in `g.subjects()`?**  
+> W3C RDF 1.1/1.2 forbids Literals in the Subject position. Catching accidental `Literal` subjects early prevents downstream triple-store load failures in Fuseki or Oxigraph and ensures every subject is a valid `URIRef` (or `BNode`).
+
+> [!interview]
+> **What makes `data/openalex_slice.ttl` both 4-Star/5-Star ready and FAIR-compliant?**  
+> It uses deterministic `https://` IRIs (Findable), standard RDF/Turtle syntax (Accessible/Interoperable), established vocabularies (`schema:`, `dcterms:`, `skos:`, `foaf:`, `prov:`), and explicit `dcterms:license` (`CC0 1.0`) + `prov:wasDerivedFrom` links (Reusable).
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Module 4 RDF & Linked Data Review Quiz](/practice/quizzes/kg-module-4-rdf-review/).
 
 1. Which RDF term type is forbidden in the **Subject** position?
    - A) Literal
@@ -204,6 +238,25 @@ if __name__ == "__main__":
 **A) Linking its entities to external datasets such as Wikidata, ORCID, or ROR** — Tim Berners-Lee's 5-Star Linked Data scale builds from open license (1★) → structured (2★) → non-proprietary (3★) → RDF/URIs (4★) → **linking out to other people's data** (5★) for context and federation.
 
 </details>
+
+---
+
+> [!cheatsheet] Module 4: RDF & Linked Data — Master Cheat Sheet
+> ### 1. Data Model & Formats
+> - **Triples `(S, P, O)`:** Subject = IRI/BNode; Predicate = IRI; Object = IRI/BNode/Literal.
+> - **Quads `(S, P, O, G)`:** Add Graph IRI for TBox/ABox isolation and atomic `DROP GRAPH` rollbacks.
+> - **Formats:** `.ttl` (Git/humans), `.nt`/`.nq` (streaming), `.trig` (readable quads), `.jsonld` (REST APIs).
+>
+> ### 2. Vocabularies, RDF 1.2 & FAIR
+> - **Core Vocabs:** `schema:`, `dcterms:` (not `dc:`), `foaf:`, `skos:` (`skos:broader`), `prov:`.
+> - **RDF 1.2:** `rdf:reifies <<( s p o )>>` for unasserted claims; `{| ... |}` for inline annotations.
+> - **5-Star & FAIR:** Persistent `https://` IRIs + `dcterms:license` + `owl:sameAs` (strict) / `rdfs:seeAlso`.
+>
+> ### 3. Module 4 Verification Checklist
+> - [ ] `src/export_openalex_rdf.py` generates `data/openalex_slice.ttl`
+> - [ ] Zero `Literal` subjects and zero core entity `BNode()`s
+> - [ ] `dcterms:license`, `skos:broader`, and `schema:citation` triples verified
+> - [ ] `src/verify_module_4.py` passes N-Triples and JSON-LD round-trip checks
 
 ---
 

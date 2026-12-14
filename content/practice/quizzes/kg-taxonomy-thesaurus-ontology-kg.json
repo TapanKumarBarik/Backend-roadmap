@@ -1,0 +1,211 @@
+{
+  "title": "The semantic spectrum: taxonomy, thesaurus, ontology, and KG",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/01-foundations-of-graphs-and-kr/03-taxonomy-thesaurus-ontology-kg/README.md",
+  "description": "Controlled vocabularies, taxonomies, SKOS thesauri (altLabel/related), OWL 2 ontologies, and populated Knowledge Graphs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which artifact extends a taxonomy with synonyms (altLabel) and cross-branch associative (related) links?",
+      "options": [
+        { "id": "a", "text": "Controlled vocabulary" },
+        { "id": "b", "text": "Thesaurus (such as W3C SKOS)" },
+        { "id": "c", "text": "SQL primary key" },
+        { "id": "d", "text": "CSV header" }
+      ],
+      "answer": ["b"],
+      "explanation": "A thesaurus enriches a parent-child taxonomy with synonyms (altLabel), definitions, and associative (related) links."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What distinguishes a Knowledge Graph from a standalone Ontology?",
+      "options": [
+        { "id": "a", "text": "A Knowledge Graph combines the schema/ontology with populated real-world instance data" },
+        { "id": "b", "text": "An Ontology cannot define classes" },
+        { "id": "c", "text": "A Knowledge Graph cannot use IRIs" },
+        { "id": "d", "text": "They are identical terms" }
+      ],
+      "answer": ["a"],
+      "explanation": "An ontology is the blueprint (classes, properties, axioms), while a Knowledge Graph adds populated entity instances and facts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which W3C standard is purpose-built for representing taxonomies and thesauri in RDF?",
+      "options": [
+        { "id": "a", "text": "SQL" },
+        { "id": "b", "text": "SKOS (Simple Knowledge Organization System)" },
+        { "id": "c", "text": "HTML5" },
+        { "id": "d", "text": "YAML" }
+      ],
+      "answer": ["b"],
+      "explanation": "W3C SKOS provides standard predicates like skos:broader, skos:narrower, skos:altLabel, and skos:related."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Moving from left to right along the Semantic Spectrum (Vocabulary -> Taxonomy -> Thesaurus -> Ontology) increases:",
+      "options": [
+        { "id": "a", "text": "Ambiguity" },
+        { "id": "b", "text": "Formal semantics and machine reasoning capability" },
+        { "id": "c", "text": "Syntax errors" },
+        { "id": "d", "text": "Network latency only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each step right adds richer formal semantics, enabling stronger automated inference and validation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An e-commerce category tree 'Electronics > Audio > Headphones' with no synonyms or logical axioms is best classified as a:",
+      "options": [
+        { "id": "a", "text": "Taxonomy" },
+        { "id": "b", "text": "OWL 2 DL Ontology" },
+        { "id": "c", "text": "SHACL Shape Graph" },
+        { "id": "d", "text": "Bolt Protocol" }
+      ],
+      "answer": ["a"],
+      "explanation": "A pure parent-child category hierarchy without synonyms or formal axioms is a taxonomy."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "ISO-3166 country codes or HTTP status codes (an approved, unambiguous list of terms without hierarchy) are examples of a:",
+      "options": [
+        { "id": "a", "text": "Controlled Vocabulary" },
+        { "id": "b", "text": "Formal Ontology" },
+        { "id": "c", "text": "Knowledge Graph" },
+        { "id": "d", "text": "Bipartite projection" }
+      ],
+      "answer": ["a"],
+      "explanation": "A curated, standardized list of terms without hierarchy or axioms is a controlled vocabulary."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Calling a flat table of unlinked string tags an 'ontology' is accurate because any list of keywords is an ontology.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An ontology requires explicit classes, typed properties, and logical axioms—not just unlinked string tags."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Ontology vs. KG Split exercise, which statement belongs to the Ontology (rather than instance facts)?",
+      "options": [
+        { "id": "a", "text": "JournalArticle rdfs:subClassOf Work" },
+        { "id": "b", "text": "oa:ada a :Author" },
+        { "id": "c", "text": "oa:paper_1 a :JournalArticle" },
+        { "id": "d", "text": "oa:ada :authored oa:paper_1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subclass and property domain/range declarations define the ontology schema, whereas statements about oa:ada and oa:paper_1 are KG instance facts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In src/m1_semantic_spectrum.py, what does resolve_topic('GraphRAG') do first?",
+      "options": [
+        { "id": "a", "text": "Maps the synonym 'GraphRAG' to canonical 'Knowledge Graphs' via THESAURUS_SYNONYMS" },
+        { "id": "b", "text": "Deletes 'Knowledge Graphs' from TAXONOMY_PARENT" },
+        { "id": "c", "text": "Queries Neo4j over Bolt" },
+        { "id": "d", "text": "Runs HermiT" }
+      ],
+      "answer": ["a"],
+      "explanation": "resolve_topic() normalizes synonyms using THESAURUS_SYNONYMS before walking up TAXONOMY_PARENT."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "You should always build a full OWL 2 ontology even when a simple SKOS taxonomy already answers your competency questions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Start at the lowest point on the Semantic Spectrum that satisfies your competency questions to avoid unnecessary complexity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Who defined an ontology in 1993 as 'an explicit specification of a shared conceptualization'?",
+      "options": [
+        { "id": "a", "text": "Thomas R. Gruber" },
+        { "id": "b", "text": "E. F. Codd" },
+        { "id": "c", "text": "Ada Lovelace" },
+        { "id": "d", "text": "Leonhard Euler" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gruber (1993) coined the classic definition of an ontology in Knowledge Engineering."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which SKOS relationship links 'Large Language Model' to 'Information Retrieval' across different taxonomy branches?",
+      "options": [
+        { "id": "a", "text": "related" },
+        { "id": "b", "text": "owl:disjointWith" },
+        { "id": "c", "text": "rdf:type" },
+        { "id": "d", "text": "PRIMARY KEY" }
+      ],
+      "answer": ["a"],
+      "explanation": "skos:related expresses non-hierarchical associative links across branches of a thesaurus."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which pair are industry examples of formal OWL 2 / enterprise ontologies listed in this lesson?",
+      "options": [
+        { "id": "a", "text": "SNOMED CT and FIBO" },
+        { "id": "b", "text": "CSV and TSV" },
+        { "id": "c", "text": "JSONL and YAML" },
+        { "id": "d", "text": "HTTP and DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "SNOMED CT (healthcare) and FIBO (finance) are flagship formal ontologies."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In SKOS, 'LLM' as an alternative acronym for 'Large Language Model' is modeled using altLabel.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "skos:altLabel stores non-preferred lexical labels and synonyms for a concept."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What can an OWL 2 ontology express that a pure taxonomy cannot?",
+      "options": [
+        { "id": "a", "text": "Logical axioms such as 'Every JournalArticle has at least one Author' and 'Author is disjoint from JournalArticle'" },
+        { "id": "b", "text": "Parent-child category names" },
+        { "id": "c", "text": "UTF-8 strings" },
+        { "id": "d", "text": "File paths" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ontologies express cardinality restrictions, disjointness, property domains/ranges, and formal axioms."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In OpenAlex, 'Computer Science -> Artificial Intelligence -> Knowledge Graphs' is an example of a:",
+      "options": [
+        { "id": "a", "text": "Taxonomy" },
+        { "id": "b", "text": "Flat controlled vocabulary" },
+        { "id": "c", "text": "SHACL constraint" },
+        { "id": "d", "text": "Bolt transaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parent-child broader/narrower classification of research topics is a taxonomy."
+    }
+  ]
+}

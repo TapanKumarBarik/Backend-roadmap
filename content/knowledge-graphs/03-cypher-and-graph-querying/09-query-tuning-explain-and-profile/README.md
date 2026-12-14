@@ -1,5 +1,15 @@
 # 3.9 · Cypher Query Tuning with `EXPLAIN` and `PROFILE`
 
+<!-- hero: hld -->
+**Track 03: Cypher and Graph Querying · Lesson 9 of 11** · Prerequisites: [Lesson 3.3](../03-aggregations-grouping-and-with/README.md), [Lesson 3.7](../07-bulk-ingestion-load-csv-unwind-admin-import/README.md) · Estimated Reading Time: 22 minutes · Target Audience: Backend and graph engineers diagnosing slow Cypher queries, missing indexes, and `Eager` memory spikes.
+
+> [!sixty]
+> 1. **Use `EXPLAIN` for dry-runs and `PROFILE` for real metrics.** `EXPLAIN` shows the estimated plan without executing (safe for `DELETE`/`MERGE`); `PROFILE` runs the query and reports actual `Rows` and `DbHits`.
+> 2. **Aim for `NodeUniqueIndexSeek` at the leaf.** A `NodeByLabelScan` scans every node of that label ($O(N)$) and spikes `DbHits` as the graph grows.
+> 3. **Never wrap indexed properties in functions inside `WHERE`.** `WHERE toLower(a.name) = 'ada'` defeats a range index; store a pre-normalized `name_lower` property or use a Full-Text Index.
+> 4. **Eliminate `CartesianProduct` and `Eager` operators.** Disconnected `MATCH (a), (b)` patterns multiply rows ($N \times M$), while `Eager` buffers 100% of upstream rows in JVM heap before downstream writes.
+> 5. **Verify plans in Python CI via `summary.profile`.** Walk `summary.profile` in tests to assert `NodeUniqueIndexSeek` and fail fast if a schema migration drops an index.
+
 A Cypher query that returns in 15 milliseconds on 200 test papers can stall for 45 seconds on 2 million papers. Guessing why it's slow is futile—you need to inspect Neo4j's **query execution plan**.
 
 - **`EXPLAIN`** shows the *estimated* operator tree **without running the query** (safe for writes!).
@@ -7,17 +17,17 @@ A Cypher query that returns in 15 milliseconds on 200 test papers can stall for 
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Reading Cypher execution plans turns query tuning from guesswork into a repeatable `EXPLAIN` → fix → `PROFILE` engineering loop.
+
+After this lesson you will be able to:
 - Read `EXPLAIN` and `PROFILE` execution plans (`NodeUniqueIndexSeek`, `NodeByLabelScan`, `DbHits`, `Eager`).
 - Eliminate `CartesianProduct`, index-defeating function wrappers, and `Eager` operators.
 - Programmatically verify query plans in Python using `summary.profile`.
 
----
-
-## Prerequisites
-
-- [Lesson 3.3](../03-aggregations-grouping-and-with/README.md) and [Lesson 3.7](../07-bulk-ingestion-load-csv-unwind-admin-import/README.md).
+> [!key]
+> Always run `EXPLAIN` first (especially on writes), eliminate `NodeByLabelScan`, `CartesianProduct`, and `Eager` operators, and confirm minimal `DbHits` with `PROFILE` and `summary.profile` assertions.
 
 ---
 
@@ -43,6 +53,12 @@ Think of **`EXPLAIN`** and **`PROFILE`** like a **flight plan vs. a black-box fl
 - **`EXPLAIN`** is the **flight plan before takeoff**: it shows the route Neo4j *intends* to fly (`NodeByLabelScan` vs. `NodeUniqueIndexSeek`) without burning a drop of fuel or mutating a single node.
 - **`PROFILE`** is the **flight recorder after landing**: it actually flies the route and records exact fuel burned (**`DbHits`**) and passengers carried (**`Rows`**) at every leg.
 - **`DbHits`** is the universal currency of Cypher performance: every property read, label check, and relationship traversal costs `DbHits`. Fewer `DbHits` = faster query.
+
+> [!model]
+> Think of **`EXPLAIN`** as the **pre-flight route plan** (zero fuel burned, safe for writes) and **`PROFILE`** as the **black-box flight recorder** (flies the route and logs exact `DbHits` fuel burned and `Rows` carried at every hop).
+
+> [!pitfall]
+> **Running `PROFILE` on a `DELETE` or `MERGE` query in production.** Unlike `EXPLAIN`, `PROFILE` *actually executes* the statement and commits mutations. Always dry-run write plans with `EXPLAIN` first, or wrap `PROFILE` inside a rolled-back explicit transaction.
 
 ---
 
@@ -180,7 +196,25 @@ With `work_year_idx`, the plan uses `NodeIndexSeek` with $O(\log N)$ `dbHits` in
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **You run `EXPLAIN` on a bulk update query and see an `Eager` operator in the middle of the plan. Why did Neo4j insert it, and why is it risky at scale?**  
+> Neo4j prevents a query from reading its own mid-query writes in a feedback loop. To enforce snapshot isolation, the planner inserts `Eager`, which buffers **100% of upstream rows in JVM heap** before allowing downstream writes. On millions of rows this causes OOM crashes; fix it by splitting reads and writes into separate queries or batching with `CALL { ... } IN TRANSACTIONS`.
+
+> [!interview]
+> **Why does `WHERE toLower(a.name) = 'ada'` cause a `NodeByLabelScan` even when a range index exists on `a.name`?**  
+> Wrapping an indexed property in a function prevents the planner from seeking directly into the B-tree/range index because the index stores raw `a.name` values, not transformed strings. Store a pre-lowercased `a.name_lower` property with its own index, or use a Full-Text Index.
+
+> [!interview]
+> **How do you prevent performance regressions from accidentally dropped indexes in a Python/Neo4j CI pipeline?**  
+> Execute critical read queries with `PROFILE` in integration tests and traverse `summary.profile` recursively to assert that `NodeUniqueIndexSeek` or `NodeIndexSeek` is present and `NodeByLabelScan` is absent.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Query Tuning (`EXPLAIN` & `PROFILE`) Quiz](/practice/quizzes/kg-query-tuning-explain-and-profile/).
 
 1. Which keyword shows the execution plan **without** executing the query?
    - A) `EXPLAIN`
@@ -214,6 +248,25 @@ With `work_year_idx`, the plan uses `NodeIndexSeek` with $O(\log N)$ `dbHits` in
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Query Tuning (`EXPLAIN` & `PROFILE`) — Master Cheat Sheet
+> ### 1. Plan Inspection Tools
+> - **`EXPLAIN`:** Dry-run estimated operator tree; zero execution; safe for writes.
+> - **`PROFILE`:** Executes query; reports actual `Rows` and `DbHits` per operator.
+> - **Reading Order:** Bottom-up from leaf seeks (`NodeUniqueIndexSeek`) to `ProduceResults`.
+>
+> ### 2. Plan Red Flags & Fixes
+> - **`NodeByLabelScan`:** Add `UNIQUE` constraint or `INDEX`, and remove `toLower()` wrappers.
+> - **`CartesianProduct`:** Connect comma-separated `MATCH (a), (b)` patterns or filter early.
+> - **`Eager`:** Split read and write stages or batch with `CALL { ... } IN TRANSACTIONS`.
+>
+> ### 3. Tuning Checklist
+> - [ ] Run `EXPLAIN` before executing any new bulk write or `DELETE`
+> - [ ] Confirm `NodeUniqueIndexSeek` / `NodeIndexSeek` at all entry-point leaves
+> - [ ] Keep `LIMIT` close to `ORDER BY` so Neo4j uses the `Top` operator
+> - [ ] Assert `summary.profile` in CI tests for latency-critical endpoints
 
 ---
 

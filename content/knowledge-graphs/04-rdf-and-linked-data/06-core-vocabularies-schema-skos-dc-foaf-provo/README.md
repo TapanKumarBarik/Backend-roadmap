@@ -1,19 +1,29 @@
 # 4.6 · Core Vocabularies: `schema.org`, `SKOS`, `Dublin Core`, `FOAF`, and `PROV-O`
 
+<!-- hero: hld -->
+**Track 04: RDF and Linked Data · Lesson 6 of 7** · Prerequisites: [Lesson 4.3: RDF Formats](../03-rdf-serialization-turtle-ntriples-jsonld/README.md), [Lesson 4.5: Linked Data & FAIR](../05-linked-data-and-fair-principles/README.md) · Estimated Reading Time: 20 minutes · Target Audience: Knowledge engineers modeling bibliographic, taxonomic, and provenance graphs with standard W3C and web vocabularies.
+
+> [!sixty]
+> 1. **Never invent a custom predicate when a global standard exists.** Reusing `dcterms:title`, `schema:ScholarlyArticle`, and `foaf:name` makes your graph immediately understandable to external tools and SPARQL queries.
+> 2. **Use `dcterms:` (`DCTERMS`), not legacy `dc:`.** Dublin Core Terms (`http://purl.org/dc/terms/`) defines formal domains and ranges for IRIs and typed literals.
+> 3. **Model topic taxonomies with `SKOS`, not `rdfs:subClassOf`.** Topics are `skos:Concept` individuals linked via `skos:broader` / `skos:narrower` and labeled with `skos:prefLabel` / `skos:altLabel`.
+> 4. **Track data lineage with `PROV-O`.** `prov:wasDerivedFrom` links a work to its upstream OpenAlex API URL, while `prov:wasGeneratedBy` links to a `prov:Activity` ETL run.
+> 5. **`rdflib.namespace` ships built-in constants for `DCTERMS`, `FOAF`, `SKOS`, `RDF`, `RDFS`, and `XSD`.** You only need `Namespace(...)` for `schema:` and `prov:`.
+
 One of the golden rules of Knowledge Engineering is: **never invent a new predicate when a global standard already exists.** If you invent `:paperTitle` and `:authorName`, nobody outside your team understands them. If you reuse `dcterms:title` and `foaf:name` (or `schema:name`), any RDF tool, search engine, or SPARQL query immediately understands your data!
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Reusing battle-tested vocabularies turns custom OpenAlex JSONL records into an interoperable, self-describing RDF Knowledge Graph ready for SPARQL in Module 5.
+
+After this lesson you will be able to:
 - Reuse standard predicates from `schema.org`, `dcterms`, `foaf`, `skos`, and `prov`.
 - Map OpenAlex works, authors, and topics to standard vocabularies.
 
----
-
-## Prerequisites
-
-- [Lesson 4.3: RDF Formats](../03-rdf-serialization-turtle-ntriples-jsonld/README.md) and [Lesson 4.5: Linked Data & FAIR](../05-linked-data-and-fair-principles/README.md).
+> [!key]
+> Reuse **`schema:`** (entities & citations), **`dcterms:`** (title, creator, license), **`foaf:`** (people), **`skos:`** (concept hierarchies via `skos:broader`), and **`prov:`** (ETL & API lineage) before minting any custom `onto:` predicate.
 
 ---
 
@@ -41,6 +51,12 @@ flowchart TD
 ```
 
 *Caption: Reusing `schema:`, `dcterms:`, `foaf:`, `skos:`, and `prov:` makes one OpenAlex work instantly interoperable.*
+
+> [!model]
+> Think of these 5 vocabularies as **standard Lego bricks** for Knowledge Graphs: `schema:` and `foaf:` name the nouns (`ScholarlyArticle`, `Person`), `dcterms:` handles library-card metadata (`title`, `license`), `skos:` builds thesaurus trees (`broader`, `altLabel`), and `prov:` stamps the audit trail (`wasDerivedFrom`, `wasGeneratedBy`).
+
+> [!pitfall]
+> **Using legacy `dc:` instead of `dcterms:`, or `rdfs:subClassOf` for `skos:Concept`s.** Legacy `dc:` lacks formal IRI/datatype ranges, and `rdfs:subClassOf` turns topic individuals into OWL classes—always use `DCTERMS` (`dcterms:`) and `skos:broader` / `skos:narrower` for topic hierarchies.
 
 ---
 
@@ -213,7 +229,25 @@ Iterate over the first 10 JSONL lines, mint `OA[f"work/{short_id}"]`, bind `DCTE
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should you model a 4-level topic taxonomy with `SKOS` (`skos:Concept`, `skos:broader`) instead of `rdfs:subClassOf`?**  
+> `rdfs:subClassOf` models *ontological class inheritance* (every instance of Subclass is an instance of Superclass). Topics and subject tags are **individuals** (`skos:Concept`), not classes—using `skos:broader`, `skos:prefLabel`, and `skos:altLabel` avoids unintended OWL class-inference explosions while cleanly supporting synonyms and thesaurus trees.
+
+> [!interview]
+> **Why do knowledge engineers prefer `dcterms:` (`http://purl.org/dc/terms/`) over legacy `dc:` (`http://purl.org/dc/elements/1.1/`)?**  
+> `dcterms:` defines formal domains and ranges (distinguishing IRI resources vs. typed literals), whereas legacy `dc:` leaves property ranges unconstrained.
+
+> [!interview]
+> **How do you track which ETL script or LLM pipeline produced a set of RDF triples using `PROV-O`?**  
+> Model the ETL run as a `prov:Activity` (`oa:run/2026-11-30`), link generated entities via `prov:wasGeneratedBy`, and link back to the upstream API or source record via `prov:wasDerivedFrom`.
+
+---
+
 ## Quiz
+
+Test your understanding with these 3 quick questions, or take the full [16-question Core RDF Vocabularies Quiz](/practice/quizzes/kg-core-rdf-vocabularies/).
 
 1. Which vocabulary is W3C's standard for **provenance and lineage**?
    - A) `PROV-O` (`prov:`)
@@ -237,6 +271,27 @@ Iterate over the first 10 JSONL lines, mint `OA[f"work/{short_id}"]`, bind `DCTE
 1. **A** · 2. **A** · 3. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Core RDF Vocabularies — Master Cheat Sheet
+> ### 1. The 5 Essential Vocabularies
+> - **`schema:` (`schema.org`):** `schema:ScholarlyArticle`, `schema:datePublished`, `schema:citation`.
+> - **`dcterms:` (`Dublin Core Terms`):** `dcterms:title`, `dcterms:creator`, `dcterms:subject`, `dcterms:license`.
+> - **`foaf:` (`FOAF`):** `foaf:Person`, `foaf:name`.
+> - **`skos:` (`SKOS`):** `skos:Concept`, `skos:prefLabel`, `skos:altLabel`, `skos:broader`.
+> - **`prov:` (`PROV-O`):** `prov:Activity`, `prov:wasDerivedFrom`, `prov:wasGeneratedBy`.
+>
+> ### 2. OpenAlex Export Mapping
+> - **Works:** `rdf:type schema:ScholarlyArticle`, `dcterms:title`, `schema:datePublished`, `dcterms:license`, `prov:wasDerivedFrom`.
+> - **Authors:** `rdf:type foaf:Person`, `foaf:name`, linked via `dcterms:creator`.
+> - **Topics:** `rdf:type skos:Concept`, `skos:prefLabel`, `skos:broader` (subfield/field tree).
+>
+> ### 3. Vocabulary Checklist
+> - [ ] Use `dcterms:` instead of legacy `dc:` for all new graphs
+> - [ ] Use `skos:broader` / `skos:narrower` for topic hierarchies (not `rdfs:subClassOf`)
+> - [ ] Attach `prov:wasDerivedFrom` and `dcterms:license` in `src/export_openalex_rdf.py`
+> - [ ] Generate `data/openalex_slice.ttl` for Module 5 SPARQL queries
 
 ---
 

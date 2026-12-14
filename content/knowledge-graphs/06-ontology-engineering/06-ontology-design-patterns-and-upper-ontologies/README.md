@@ -1,6 +1,29 @@
 # Lesson 6.6: Ontology Design Patterns & Upper Ontologies
 
-> **Time:** ~40 minutes | **Level:** Intermediate | **Prerequisites:** Lessons 6.1–6.5
+<!-- hero: hld -->
+**Track 06: Ontology Engineering · Lesson 6 of 8** · Prerequisites: [Lesson 6.1](../01-rdfs-classes-subclasses-domain-range/README.md)–[Lesson 6.5](../05-ontology-engineering-in-protege/README.md) · ~40 minutes · Intermediate
+
+> [!sixty]
+> 1. **RDF triples are strictly binary (`subject, predicate, object`).** To attach attributes like `authorPosition`, `isCorresponding`, or `withAffiliation` to a relationship, reify it into a first-class node using the **N-ary Relation / Agent-Role ODP** (`:Authorship`).
+> 2. **Mark `:Authorship` links with `owl:FunctionalProperty`.** Making `:contributor`, `:forWork`, and `:authorPosition` functional ensures a single `:Authorship` record cannot point to two different papers or researchers.
+> 3. **Know when to use RDF-star vs. N-ary ODP.** Use RDF-star for lightweight provenance or confidence metadata on a single triple; use a full N-ary class when a relationship connects 3+ entities and needs SHACL/OWL validation.
+> 4. **Prefer lightweight industry vocabularies over heavy Upper Ontologies.** Align to **Schema.org**, **SKOS**, and **PROV-O** for 90% of industry KGs; reserve **BFO** and **DOLCE** `[Academic/Niche]` for strict biomedical or defense interoperability.
+> 5. **Query N-ary patterns cleanly with SPARQL property paths.** Traverse `:Authorship` nodes using `:contributor/rdfs:label` and `:forWork/:title` in `rdflib 7.6.0`.
+
+## Roadmap
+
+Binary triples break down as soon as a relationship carries role, time, or affiliation metadata. You need reusable modeling patterns and a clear strategy for vocabulary reuse.
+
+After this lesson you will be able to:
+- Model multi-attribute relationships in RDF using the **N-ary Relation** and **Agent-Role** Ontology Design Patterns (ODPs).
+- Implement and query an `:Authorship` ODP in Turtle and Python (`rdflib 7.6.0`).
+- Distinguish when to use RDF-star versus a reified N-ary class.
+- Choose pragmatically between lightweight web vocabularies (`Schema.org`, `PROV-O`, `SKOS`) and formal upper ontologies (`BFO`, `DOLCE`).
+
+> [!key]
+> When a relationship connects three or more entities or carries its own attributes (like author position and paper-specific affiliation), turn the relationship itself into a first-class N-ary node—and reuse `Schema.org`/`SKOS`/`PROV-O` before reaching for a formal upper ontology.
+
+---
 
 Every RDF triple has **one subject, one predicate, and one object**—a binary relationship. That works great for `"Alice authored Paper X"`.
 
@@ -34,6 +57,9 @@ Look how clean that is:
 
 > [!NOTE]
 > **Remember RDF-star (Lesson 4.4)?** RDF 1.2 / RDF-star (`<< oa:alice :authored oa:paperX >> :authorPosition 1 .`) is great for lightweight *provenance* or *confidence* metadata on a single triple. When a relationship itself connects **3+ entities** (Researcher + Work + Institution + Position), a full **N-ary `:Authorship` class** is much easier to query, validate with SHACL, and reason over in OWL 2.
+
+> [!model]
+> Think of an **N-ary `:Authorship` node** like a **join table with payload columns** (`authorships(researcher_id, work_id, institution_id, author_position)`) in a relational database: instead of cramming paper-specific attributes onto `Researcher`, you promote the event/contribution to its own entity.
 
 ---
 
@@ -140,6 +166,9 @@ flowchart TD
 > [!TIP]
 > **Pragmatic Rule of Thumb:** For 90% of industry Knowledge Graphs (including our OpenAlex Guided Project), align selectively to **Schema.org**, **DCTERMS**, **PROV-O**, and **SKOS** instead of importing a heavy upper ontology like BFO or DOLCE. Only adopt BFO/DOLCE if you work in regulated biomedical/defense interoperability where foundational alignment is mandated.
 
+> [!pitfall]
+> **Overloading Binary Properties for Time-Varying Facts:** Attaching `:affiliatedWith oa:MIT` and `:authorPosition 1` directly onto `oa:alice` corrupts the graph the moment Alice publishes a second paper as 3rd author at Stanford. Always hang paper-specific role metadata off `:Authorship`.
+
 ---
 
 ## 4. Common Mistakes & How to Avoid Them
@@ -208,6 +237,79 @@ SELECT DISTINCT ?r1 ?r2 ?work WHERE {
 - **Ontology Design Pattern (ODP):** A reusable modeling solution to a recurring ontology engineering problem (such as N-ary relations or Agent-Role).
 - **N-ary Relation Pattern:** Representing a relationship that connects 3+ entities or carries attributes by introducing an intermediate class (e.g., `:Authorship`).
 - **Upper Ontology (Foundational Ontology):** A domain-independent ontology defining abstract top-level categories such as Continuant and Occurrent (e.g., BFO, DOLCE).
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you model an N-ary relationship like "Alice was 1st author on Paper X while at MIT in 2024" in RDF?**  
+> Introduce a reified intermediate class (`:Authorship`) representing the contribution event. Link it via `owl:FunctionalProperty` predicates (`:contributor oa:alice`, `:forWork oa:paperX`, `:authorPosition 1`) and attach `:withAffiliation oa:mit`. This avoids polluting `oa:alice` when she changes institutions or author positions on future papers.
+
+> [!interview]
+> **When should you use RDF-star vs. a full N-ary Relation ODP?**  
+> Use **RDF-star** for statement-level metadata (provenance, extraction confidence, source URL) attached to a single binary triple. Use a **full N-ary ODP** (`:Authorship`, `:Employment`) when the relationship itself connects 3+ entities or requires strict OWL domain/range axioms and SHACL validation.
+
+> [!interview]
+> **Should a startup or enterprise KG import BFO or DOLCE?**  
+> Almost never. Importing formal upper ontologies adds hundreds of abstract philosophical classes (`Continuant`, `Occurrent`, `FiatObjectPart`) that slow down reasoners and confuse engineers. Reuse **Schema.org**, **SKOS**, **DCTERMS**, and **PROV-O** unless regulated biomedical or defense interoperability mandates BFO/DOLCE.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Ontology Design Patterns Quiz](/practice/quizzes/kg-ontology-design-patterns/).
+
+<details>
+<summary><strong>1. Why can't a plain binary triple `oa:alice :authored oa:paperX` cleanly store Alice's affiliation at the time of that paper?</strong></summary>
+
+RDF triples only have subject, predicate, and object; attaching `:affiliatedWith` directly to `oa:alice` loses which paper each affiliation applied to when Alice moves institutions.
+</details>
+
+<details>
+<summary><strong>2. Why should `:contributor` and `:forWork` on `:Authorship` be declared `owl:FunctionalProperty`?</strong></summary>
+
+To guarantee that each `:Authorship` record refers to at most one `:Researcher` and at most one `:Work`.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between a Continuant and an Occurrent in BFO?</strong></summary>
+
+A Continuant (e.g., a `:Researcher` or `:Institution`) persists as a whole through time, whereas an Occurrent (e.g., a publication event or grant period) unfolds over time.
+</details>
+
+<details>
+<summary><strong>4. Which lightweight vocabularies are preferred over BFO/DOLCE for 90% of industry Knowledge Graphs?</strong></summary>
+
+**Schema.org**, **SKOS**, **DCTERMS**, and **PROV-O**.
+</details>
+
+<details>
+<summary><strong>5. How do you find co-authors in SPARQL when using the `:Authorship` ODP?</strong></summary>
+
+Match two `:Authorship` nodes `?a1` and `?a2` sharing the same `:forWork ?work`, project `:contributor ?r1` and `:contributor ?r2`, and filter `FILTER(?r1 != ?r2)`.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Ontology Design Patterns & Upper Ontologies — Master Cheat Sheet
+> ### 1. Core ODPs
+> - **N-ary Relation / Agent-Role:** Promote multi-attribute links (`:Authorship`, `:Employment`) to first-class nodes.
+> - **Time-Indexed Situation:** Model roles/affiliations valid over `[startYear, endYear]` without mutating the entity.
+> - **RDF-star vs. N-ary:** RDF-star for single-triple provenance/confidence; N-ary class for 3+ entities & SHACL.
+>
+> ### 2. Vocabulary Reuse vs. Upper Ontologies
+> - **Industry Default:** `Schema.org` (entities), `SKOS` (taxonomies), `PROV-O` (lineage), `DCTERMS` (metadata).
+> - **Upper Ontologies (`BFO`, `DOLCE`) `[Academic/Niche]`:** `Continuant`/`Endurant` vs. `Occurrent`/`Perdurant` for strict scientific/defense alignment.
+>
+> ### 3. ODP Checklist
+> - [ ] No paper- or time-specific attributes attached directly to `:Researcher`
+> - [ ] `:contributor` and `:forWork` marked `owl:FunctionalProperty` on `:Authorship`
+> - [ ] Reused `Schema.org` / `PROV-O` / `SKOS` before inventing custom classes
+
+---
 
 ## Next Lesson
 In [Lesson 6.7: SKOS Taxonomies & Concept Schemes](../07-skos-taxonomies-and-concept-schemes/README.md), we build controlled vocabularies and hierarchical topic trees using **SKOS**, and generate `ontologies/openalex-topics-skos.ttl` from our OpenAlex slice in Python!

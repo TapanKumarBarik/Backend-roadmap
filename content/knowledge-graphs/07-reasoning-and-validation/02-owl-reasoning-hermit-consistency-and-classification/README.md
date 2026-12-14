@@ -1,21 +1,35 @@
 # Lesson 7.2: OWL Reasoning in Practice (HermiT, Consistency & Classification)
 
-> **Time:** ~40 minutes | **Level:** Intermediate | **Prerequisites:** Lessons 6.1–6.5, 7.1
+<!-- hero: hld -->
+**Track 07: Reasoning and Validation · Lesson 2 of 7** · Prerequisites: [Lessons 6.1–6.5](../../06-ontology-engineering/05-ontology-engineering-in-protege/README.md), [Lesson 7.1](../01-open-world-vs-closed-world-assumption/README.md) · ~40 minutes · Intermediate
+
+> [!sixty]
+> 1. **OWL reasoners perform three jobs:** **Consistency Checking** (ABox vs. TBox clashes), **Classification** (computing the inferred class hierarchy and finding unsatisfiable classes), and **Realization** (assigning individuals to defined classes like `:FundedWork`).
+> 2. **Red classes (`owl:Nothing`) are dormant time bombs.** An unsatisfiable class won't break an empty ontology, but the first instance typed with it makes the *entire* graph inconsistent.
+> 3. **HermiT proves unsatisfiability by contradiction.** As a hypertableau reasoner, it assumes a hypothetical individual $x \in C$; if every branch hits a clash (e.g., $\text{Work} \cap \text{Agent} = \emptyset$), $C \equiv \bot$ (`owl:Nothing`).
+> 4. **Use Protégé's `?` Justification button to debug red classes.** It pinpoints the exact 2–3 conflicting axioms (e.g., two `rdfs:subClassOf` triples + `owl:disjointWith`).
+> 5. **Materialize inferences during ETL, not at query time.** Run HermiT on the TBox in CI, then materialize OWL 2 RL rules (`inverseOf`, `SymmetricProperty`, `:FundedWork`) into a dedicated Named Graph during ETL so SPARQL stays sub-10ms.
+
+## Roadmap
+
+Writing an ontology without running a reasoner leaves hidden contradictions and unmaterialized inferences. You need both design-time verification in Protégé/CI and fast ETL-time materialization in Python.
+
+After this lesson you will be able to:
+- Distinguish the three reasoning tasks: **Consistency Checking**, **Classification**, and **Realization**.
+- Explain how a hypertableau reasoner (HermiT) detects unsatisfiable classes (`owl:Nothing`) by contradiction.
+- Debug red unsatisfiable classes in Protégé `5.6.9` using minimal justifications.
+- Materialize OWL 2 RL inferences and guard disjointness in Python (`rdflib 7.6.0`).
+
+> [!key]
+> Split OWL reasoning into design-time **TBox verification** (HermiT catching `owl:Nothing` unsatisfiable classes in Protégé/CI) and ETL-time **ABox materialization** (Python/OWL 2 RL writing inferred triples into a dedicated Named Graph for sub-10ms SPARQL queries).
+
+---
 
 You have written `ontologies/openalex-ontology.ttl` with subclasses, disjointness, property inverses, and defined classes. How do you *prove* your ontology has no hidden contradictions—and how do you extract all the new triples it entails?
 
 You run an **OWL 2 Reasoner** such as **HermiT** (built into Protégé `5.6.9`) or a rule engine in Python.
 
 In this lesson, you will learn the three core jobs of a reasoner—**Consistency Checking**, **Class Satisfiability**, and **Realization/Classification**—and how to debug an **unsatisfiable class** (when a class turns red in Protégé!).
-
----
-
-## Learning Objectives
-
-- Distinguish the three reasoning tasks: **Consistency Checking**, **Classification**, and **Realization**.
-- Explain how a hypertableau reasoner (HermiT) detects unsatisfiable classes (`owl:Nothing`) by contradiction.
-- Debug red unsatisfiable classes in Protégé `5.6.9` using minimal justifications.
-- Materialize OWL 2 RL inferences and guard disjointness in Python (`rdflib 7.6.0`).
 
 ---
 
@@ -76,6 +90,12 @@ When you click **Reasoner -> Start reasoner** in Protégé `5.6.9`:
 
 > [!TIP]
 > **Always Check Satisfiability Before Loading Data:** An unsatisfiable class won't break an empty ontology until an individual is typed with it—at which point the *entire* ontology becomes **inconsistent**! Run HermiT on your TBox alone first.
+
+> [!model]
+> Think of **HermiT** as a **structural bridge stress-tester**: before a single car (ABox individual) drives onto the bridge, it tests whether the blueprint (TBox) could ever hold one hypothetical vehicle without collapsing into `owl:Nothing`.
+
+> [!pitfall]
+> **Materializing Inferences Directly into the Raw Source Graph:** Mixing inferred triples into the same Named Graph as raw ingested facts makes rollback and provenance auditing impossible. Always write materialized triples into a dedicated Named Graph (e.g., `oa:graph/inferred`).
 
 ---
 
@@ -152,26 +172,38 @@ Inferred FundedWork: True
 
 ---
 
-## 5. Quick Self-Check Quiz
+## 5. Quiz
 
-1. What does it mean when a class turns **red** and moves under `owl:Nothing` in Protégé?
-   - A) It has too many instances
-   - B) It is **unsatisfiable**—its axioms contradict each other so zero individuals can belong to it
-   - C) It is missing an `rdfs:label`
-2. Which reasoning task assigns `oa:w1` to the defined class `:FundedWork`?
-   - A) Realization
-   - B) Syntax parsing
-   - C) Blocking
-3. Why do production teams **materialize** inferences during ETL instead of running HermiT on every SPARQL query?
-   - A) Tableaux reasoning at query time adds seconds of latency; materialization keeps SPARQL `SELECT` sub-10ms
-   - B) HermiT cannot read Turtle
-   - C) Materialization deletes all blank nodes
+Test your understanding with these 5 quick questions, or take the full [16-question OWL Reasoning & HermiT Quiz](/practice/quizzes/kg-owl-reasoning-hermit/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What does it mean when a class turns red and moves under `owl:Nothing` in Protégé?</strong></summary>
 
-1. **B** · 2. **A** · 3. **A**
+It is **unsatisfiable**—its axioms contradict each other (e.g., subclassing two `owl:disjointWith` classes) so zero individuals can belong to it.
+</details>
 
+<details>
+<summary><strong>2. Which reasoning task assigns `oa:w1` to the defined class `:FundedWork`?</strong></summary>
+
+**Realization** (assigning ABox individuals to their most specific inferred classes).
+</details>
+
+<details>
+<summary><strong>3. Why do production teams materialize inferences during ETL instead of running HermiT on every SPARQL query?</strong></summary>
+
+Running a tableaux reasoner at query time adds seconds of latency; materializing inferences during ETL keeps live SPARQL `SELECT` queries sub-10ms.
+</details>
+
+<details>
+<summary><strong>4. What happens if you add an instance `oa:t1 a :Thesis .` to an ontology where `:Thesis` is unsatisfiable?</strong></summary>
+
+The **entire ontology becomes inconsistent**, because an empty (`owl:Nothing`) class now has a member.
+</details>
+
+<details>
+<summary><strong>5. How does the Python disjointness guard catch inherited disjointness (e.g., `oa:w1 a :JournalArticle` and `oa:w1 a :Agent`)?</strong></summary>
+
+By running `rdfs:subClassOf` closure first so `oa:w1` receives `rdf:type :Work` before checking `OWL.disjointWith` pairs.
 </details>
 
 ---
@@ -242,6 +274,41 @@ Adding `oa:w1 a :Agent .` causes `assert not clash` to raise an `AssertionError`
 - **Unsatisfiable Class:** A class whose axioms contradict each other, forcing it to be equivalent to `owl:Nothing` (empty set).
 - **Materialization:** Pre-computing and storing inferred triples in the graph during ingestion/build rather than at query time.
 - **Realization:** The reasoning task of determining the most specific classes each individual belongs to.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between an unsatisfiable class and an inconsistent ontology?**  
+> An **unsatisfiable class** (`owl:Nothing`) is a TBox defect where a class's axioms contradict each other so it can have zero instances; the ontology itself remains consistent as long as that class has no individuals. An **inconsistent ontology** occurs when an ABox individual violates TBox axioms (for example, instantiating an unsatisfiable class or two disjoint classes), rendering the entire graph logically contradictory.
+
+> [!interview]
+> **How do you debug a red class in Protégé?**  
+> Run **Reasoner -> HermiT -> Start reasoner**, locate the red class under `owl:Nothing`, and click the **`?` (Explanation)** button. HermiT computes a minimal **justification**—the exact 2–3 conflicting axioms (such as two `rdfs:subClassOf` parents plus an `owl:disjointWith` axiom) causing the contradiction.
+
+> [!interview]
+> **When should you run HermiT vs. ETL rule materialization?**  
+> Run **HermiT** at design-time and in CI/CD PR checks on the TBox to prove zero unsatisfiable classes and verify defined-class hierarchies. In production, target **OWL 2 RL** and **materialize** inferred triples during ETL into a dedicated Named Graph (`oa:graph/inferred`) so user-facing SPARQL queries stay under 10 ms.
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] OWL Reasoning & HermiT — Master Cheat Sheet
+> ### 1. Three Core Reasoner Tasks
+> - **Consistency Checking:** Do ABox individuals violate TBox axioms (`owl:disjointWith`)?
+> - **Classification (TBox):** Compute inferred `rdfs:subClassOf` hierarchy and flag `owl:Nothing` classes.
+> - **Realization (ABox):** Assign individuals to most specific defined classes (e.g., `:FundedWork`).
+>
+> ### 2. Debugging & Production Pattern
+> - **Protégé `?` Justification:** Isolates the minimal 2–3 clashing axioms for any red class.
+> - **CI vs. ETL:** HermiT on TBox in CI; Python/OWL 2 RL materialization into `oa:graph/inferred` during ETL.
+>
+> ### 3. Reasoning Checklist
+> - [ ] TBox passes HermiT with zero red (`owl:Nothing`) classes before loading ABox data
+> - [ ] Top-level classes declare `owl:disjointWith` / `owl:AllDisjointClasses`
+> - [ ] Inferred triples materialized into a separate Named Graph (`oa:graph/inferred`)
 
 ---
 

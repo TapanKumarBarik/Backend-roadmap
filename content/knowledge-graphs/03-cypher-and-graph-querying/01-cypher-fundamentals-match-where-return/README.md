@@ -1,21 +1,32 @@
 # 3.1 · Cypher Fundamentals: `MATCH`, `WHERE`, `RETURN`, `ORDER BY`, and `LIMIT`
 
+<!-- hero: hld -->
+**Track 03: Cypher & Graph Querying · Lesson 1 of 11** · Prerequisites: [Lesson 2.5: Module 2 Review & Finalized v1 Schema](../../02-property-graphs-and-neo4j/05-module-2-review-and-quiz/README.md) · Estimated Reading Time: 20 minutes · Target Audience: Backend and data engineers writing their first parameterized Cypher read queries.
+
+> [!sixty]
+> 1. **Draw patterns with ASCII art in `MATCH`.** Parentheses `(:Label)` bind nodes and brackets `-[:TYPE]->` bind directed relationships without writing SQL `JOIN` chains.
+> 2. **Filter early and cleanly with `WHERE`.** Use `=`, `>=`, `IN`, `STARTS WITH`, and `CONTAINS` to narrow bound patterns before sorting or projecting.
+> 3. **Always pair `LIMIT` with `ORDER BY` + a unique tiebreaker.** Sorting by `w.publication_year DESC, w.openalex_id ASC` guarantees deterministic pagination across `SKIP`/`LIMIT` pages.
+> 4. **Always use `$parameters` instead of string interpolation.** Parameterized queries prevent Cypher injection and let Neo4j cache and reuse compiled execution plans.
+> 5. **Prefer keyset pagination for deep offsets.** `WHERE w.openalex_id > $last_id ORDER BY w.openalex_id LIMIT 20` jumps via the index instead of scanning and discarding `SKIP 10000` rows.
+
 In SQL, querying a three-table relationship forces your brain to mentally stitch together `FROM works w JOIN authorships a ON ... JOIN authors au ON ...`. **Cypher** flips that around: you *draw* the pattern you want to find using ASCII art—`(a:Author)-[:HAS_AUTHORSHIP]->(:Authorship)-[:FOR_WORK]->(w:Work)`—and let Neo4j match it directly on the graph.
 
 In this lesson, you will master Cypher's core read pipeline (`MATCH`, `WHERE`, `RETURN`, `ORDER BY`, `SKIP`/`LIMIT`) and execute parameterized queries cleanly from Python.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Cypher's read pipeline mirrors the mental flow of finding a subgraph, filtering its matches, ordering them deterministically, and projecting the exact fields your application needs.
+
+After this lesson you will be able to:
 - Write pattern-matching queries with label, relationship, and property filters.
-- Paginate and sort results cleanly.
+- Paginate and sort results cleanly with `ORDER BY`, `SKIP`, and `LIMIT`.
+- Execute parameterized Cypher queries safely from Python.
 
----
-
-## Prerequisites
-
-- [Lesson 2.5: Module 2 Review & Finalized v1 Schema](../../02-property-graphs-and-neo4j/05-module-2-review-and-quiz/README.md).
+> [!key]
+> Express graph traversals as ASCII-art `MATCH` patterns, filter with `WHERE`, paginate deterministically with `ORDER BY ... SKIP ... LIMIT`, and pass all runtime values as `$parameters`.
 
 ---
 
@@ -29,6 +40,12 @@ In this lesson, you will master Cypher's core read pipeline (`MATCH`, `WHERE`, `
 - **`WHERE`:** Filters matched patterns using comparisons (`=`, `>=`, `IN`, `STARTS WITH`, `CONTAINS`), boolean logic (`AND`, `OR`, `NOT`), or pattern predicates.
 - **`RETURN`:** Selects which properties, nodes, or computed aliases (`AS`) to send back.
 - **`ORDER BY` + `SKIP` / `LIMIT`:** Sorts results (`DESC` / `ASC`) and paginates deterministically. Always pair `LIMIT` with `ORDER BY` (and a unique tiebreaker like `w.openalex_id`) so pagination never shuffles between calls!
+
+> [!model]
+> Think of a Cypher read query as a **5-stage conveyor belt**: `MATCH` stamps out matching subgraphs, `WHERE` drops non-matching rows, `ORDER BY` lines them up, `SKIP`/`LIMIT` slices a page, and `RETURN` packs the JSON response.
+
+> [!pitfall]
+> **Interpolating Python variables into Cypher f-strings.** Writing `f"WHERE w.publication_year >= {min_year}"` opens Cypher injection risks and forces Neo4j to recompile a fresh query plan on every distinct value; always pass `$min_year` as a query parameter.
 
 ---
 
@@ -111,6 +128,8 @@ if __name__ == "__main__":
     main()
 ```
 
+<!-- play: kg-cypher-match -->
+
 ---
 
 ## Common Mistakes
@@ -165,7 +184,25 @@ WHERE w.publication_year >= $min_year
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should you always include a unique tiebreaker in `ORDER BY` when paginating with `SKIP` and `LIMIT`?**  
+> If multiple works share the same `publication_year`, Neo4j makes no guarantee about their relative order across separate queries. Adding a unique property like `w.openalex_id ASC` makes page boundaries deterministic.
+
+> [!interview]
+> **Why is keyset pagination (`WHERE w.openalex_id > $last_id`) preferred over `SKIP 10000 LIMIT 20` for deep pages?**  
+> `SKIP 10000` still materializes and discards the first 10,000 rows on every request ($O(offset + limit)$), whereas keyset pagination seeks directly into the backing index in $O(\log N + limit)$.
+
+> [!interview]
+> **What are the two main benefits of using `$parameters` instead of string interpolation in Cypher?**  
+> Parameters prevent Cypher injection attacks and allow Neo4j to cache and reuse the compiled query execution plan across calls with different argument values.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Cypher Fundamentals Quiz](/practice/quizzes/kg-cypher-fundamentals/).
 
 1. What do parentheses `(w:Work)` represent in Cypher?
    - A) A relationship
@@ -199,6 +236,24 @@ WHERE w.publication_year >= $min_year
 1. **B** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Cypher Fundamentals (`MATCH`, `WHERE`, `RETURN`) — Master Cheat Sheet
+> ### 1. Core Read Pipeline
+> - **`MATCH`:** Bind node `(w:Work)` and edge `-[:AUTHORED]->` patterns.
+> - **`WHERE`:** Filter with `=`, `>=`, `IN`, `STARTS WITH`, `CONTAINS`, `IS NOT NULL`.
+> - **`ORDER BY` + `SKIP`/`LIMIT`:** Sort with a unique tiebreaker (`w.openalex_id ASC`).
+> - **`RETURN`:** Project properties and aliases (`AS`).
+>
+> ### 2. Safety & Pagination Rules
+> - **Parameters:** Always pass `$param` values—never f-strings.
+> - **Deep Pages:** Use keyset pagination (`WHERE w.openalex_id > $last_id`) over large `SKIP`.
+>
+> ### 3. Query Review Checklist
+> - [ ] All runtime inputs are passed as `$parameters`
+> - [ ] Every `LIMIT` query has an `ORDER BY` with a unique tiebreaker
+> - [ ] String prefix filters use `STARTS WITH` so range indexes can be leveraged
 
 ---
 

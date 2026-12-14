@@ -1,21 +1,30 @@
 # 0.4 · Setting Up a Local SPARQL Triple Store (Apache Jena Fuseki)
 
+<!-- hero: hld -->
+**Track 00: Environment Setup · Lesson 4 of 7** · Prerequisites: [Lesson 0.1](../01-course-roadmap-and-guided-project/README.md), [Lesson 0.3: Installing Protégé & RDFLib](../03-install-protege-and-reasoners/README.md)
+
+> [!sixty]
+> 1. **Triple stores persist and index RDF at scale.** Instead of re-parsing `.ttl` files in Python on every run, a triple store like **Apache Jena Fuseki 6.3.0** persists triples on disk using **TDB2** B+Tree indexes.
+> 2. **SPARQL speaks standard HTTP.** Any language (Python `httpx`, TypeScript, `curl`) can query a SPARQL 1.1 endpoint (`http://localhost:3030/kg/sparql`) via `GET` or `POST`.
+> 3. **Always distinguish `--mem` from `--loc=...`.** `--mem` is ephemeral and wipes data on restart; use `--loc=data/tdb2` when triples must survive restarts.
+> 4. **Set `Accept: application/sparql-results+json`.** Without it, Fuseki may return XML or plain text instead of structured JSON bindings.
+> 5. **Upload Turtle programmatically over HTTP.** POSTing `text/turtle` to `/kg/data` automates graph loading in CI and ETL scripts without clicking through the Web UI.
+
 In Lesson 0.3, you parsed a 14-triple Turtle file in Python memory using `rdflib`. That works great for small files—just like loading a 10 KB CSV into a Python dictionary. But what happens when your Knowledge Graph grows to 5 million triples, multiple services need to query it over HTTP simultaneously, and updates must survive server restarts?
 
 You need a **Triple Store**—a dedicated database engineered to store, index, and query RDF triples via **SPARQL** (the W3C standard query language for RDF, pronounced *"sparkle"*). In this lesson, you will launch **Apache Jena Fuseki 6.3.0** locally, upload `ontologies/00-smoke-test.ttl`, and query it over HTTP from Python.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Deploy a local SPARQL 1.1 endpoint using Apache Jena Fuseki (or Oxigraph).
-- Execute a verification query against a local named dataset.
+After this lesson, you will be able to:
+- Deploy a local SPARQL 1.1 endpoint using Apache Jena Fuseki `6.3.0` (or Oxigraph).
+- Upload `ontologies/00-smoke-test.ttl` and execute a verification `SELECT` query over HTTP from Python (`httpx`).
+- Choose between ephemeral `--mem` and persistent TDB2 (`--loc=...`) storage modes.
 
----
-
-## Prerequisites
-
-- [Lesson 0.1](../01-course-roadmap-and-guided-project/README.md) and [Lesson 0.3: Installing Protégé & RDFLib](../03-install-protege-and-reasoners/README.md) (`ontologies/00-smoke-test.ttl` created).
+> [!key]
+> A **Triple Store** like **Apache Jena Fuseki** turns static `.ttl` files into a persistent, multi-client HTTP **SPARQL 1.1** database backed by **TDB2** disk indexes.
 
 ---
 
@@ -28,6 +37,12 @@ You need a **Triple Store**—a dedicated database engineered to store, index, a
 
 ### 2. SPARQL Endpoint (HTTP Protocol)
 - **Plain-English Explanation:** A **SPARQL Endpoint** is an HTTP API URL that accepts SPARQL queries (via `GET` or `POST`) and returns structured JSON, CSV, or Turtle results. Because it speaks standard HTTP, *any* language—Python, curl, or a browser UI—can query it.
+
+> [!model]
+> **In-Memory `rdflib` vs. Triple Store Server:** `rdflib` is like SQLite-in-memory for small scripts and unit tests; **Fuseki + TDB2** is like PostgreSQL—a long-running, disk-backed HTTP server supporting concurrent readers/writers and millions of triples.
+
+> [!pitfall]
+> **Ephemeral `--mem` & Missing `Accept` Header:** Launching Fuseki with `--mem /kg` loses all uploaded triples on server restart—use `--loc=data/tdb2 /kg` for persistence. And always send `Accept: application/sparql-results+json` so Python receives parseable JSON bindings.
 
 ---
 
@@ -172,40 +187,73 @@ print("Uploaded:", r.status_code)
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should you move from in-memory `rdflib` to a dedicated Triple Store like Fuseki or Oxigraph?**  
+> Move to a dedicated triple store when your graph grows beyond a few hundred thousand triples, needs persistent disk indexes (`TDB2`) across restarts, or must serve concurrent HTTP SPARQL queries from multiple services.
+
+> [!interview]
+> **How does the SPARQL 1.1 HTTP protocol work for `SELECT` queries?**  
+> Clients send an HTTP `GET` or `POST` (`application/x-www-form-urlencoded` with `query=...` or `application/sparql-query`) to the endpoint URL with an `Accept: application/sparql-results+json` header, and receive a JSON payload containing `results.bindings`.
+
+> [!interview]
+> **How can you automate loading Turtle files into Fuseki without using the Web UI?**  
+> Use the SPARQL Graph Store HTTP Protocol (`POST` or `PUT` to `http://localhost:3030/kg/data` with `Content-Type: text/turtle`), which lets ETL scripts and CI pipelines load `.ttl` files idempotently.
+
+---
+
 ## Quiz
 
-1. What is a **Triple Store**?
-   - A) A database specialized for storing and querying `(Subject, Predicate, Object)` RDF triples
-   - B) A 3-column CSV file
-   - C) A Neo4j Bolt port
-   - D) A Python list
-2. Which HTTP header asks Fuseki to return JSON results for a `SELECT` query?
-   - A) `Accept: application/sparql-results+json`
-   - B) `Accept: text/html`
-   - C) `Content-Type: image/png`
-   - D) `Authorization: Basic`
-3. What does `--mem /kg` mean when launching Fuseki?
-   - A) Data is stored in memory only and disappears when Fuseki stops
-   - B) Data is encrypted on AWS S3
-   - C) It starts Neo4j
-   - D) It disables SPARQL
-4. Which Apache Jena storage engine provides persistent disk-backed triple storage?
-   - A) TDB2
-   - B) InnoDB
-   - C) RocksDB
-   - D) SQLite
-5. Why is a SPARQL endpoint useful across teams?
-   - A) Any language (Python, TypeScript, curl) can query it over standard HTTP
-   - B) It removes the need for schemas
-   - C) It only works inside Protégé
-   - D) It disables network access
+Test your understanding with these 5 quick questions, or take the full [16-question SPARQL Triple Store Quiz](/practice/quizzes/kg-setup-sparql-triple-store/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What is a Triple Store?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
-
+A database engine specialized for storing, indexing, and querying `(Subject, Predicate, Object)` RDF triples via SPARQL.
 </details>
+
+<details>
+<summary><strong>2. Which HTTP header asks Fuseki to return JSON results for a <code>SELECT</code> query?</strong></summary>
+
+`Accept: application/sparql-results+json`.
+</details>
+
+<details>
+<summary><strong>3. What does <code>--mem /kg</code> mean when launching Fuseki?</strong></summary>
+
+Data is stored in memory only and disappears when Fuseki stops.
+</details>
+
+<details>
+<summary><strong>4. Which Apache Jena storage engine provides persistent disk-backed triple storage?</strong></summary>
+
+**TDB2** (enabled via `--loc=data/tdb2`).
+</details>
+
+<details>
+<summary><strong>5. Why is a SPARQL endpoint useful across teams?</strong></summary>
+
+Any language (Python, TypeScript, `curl`) can query it over standard HTTP using the W3C SPARQL 1.1 protocol.
+</details>
+
+---
+
+> [!cheatsheet] SPARQL Triple Store (Fuseki) — Master Cheat Sheet
+> ### 1. Server Modes & Endpoints
+> - **In-memory (dev):** `./fuseki-server --mem /kg` (ephemeral)
+> - **Persistent TDB2:** `./fuseki-server --loc=data/tdb2 /kg` (survives restarts)
+> - **Query endpoint:** `POST http://localhost:3030/kg/sparql`
+> - **Graph upload:** `POST http://localhost:3030/kg/data` (`Content-Type: text/turtle`)
+>
+> ### 2. Python `httpx` Query Pattern
+> - Send `data={"query": QUERY}` with `headers={"Accept": "application/sparql-results+json"}`.
+> - Read rows from `resp.json()["results"]["bindings"]`.
+>
+> ### 3. Setup Checklist
+> - [ ] Fuseki `6.3.0` (or Docker `stain/jena-fuseki` / Oxigraph) running on port `3030`
+> - [ ] `ontologies/00-smoke-test.ttl` uploaded to `/kg`
+> - [ ] `python src/verify_fuseki.py` prints `Ada Lovelace --> Notes on the Analytical Engine`
 
 ---
 

@@ -1,8 +1,16 @@
 # Lesson 8.3: Knowledge Graph Embeddings & Link Prediction `[Advanced/ML]`
 
-> **Time:** ~35 minutes | **Level:** Advanced | **Prerequisites:** Modules 1, 4, 6
+<!-- hero: hld -->
+**Track 08: KG Construction & Hybrid Systems · Lesson 3 of 6** · Prerequisites: Modules 1, 4, 6 · Estimated Reading Time: 35 minutes · Level: Advanced
 
 *(Track Note: **Advanced / ML** — Essential if you build recommendation systems, citation prediction, or hybrid neural-symbolic AI over Knowledge Graphs.)*
+
+> [!sixty]
+> 1. **KGEs complement—never replace—symbolic reasoning.** OWL/SPARQL deduce 100%-certain facts from rules, while KGEs embed entities and relations into $\mathbb{R}^d$ to rank plausible missing links.
+> 2. **TransE ($\mathbf{h} + \mathbf{r} \approx \mathbf{t}$) fails on 1-to-N and symmetric relations.** If $A \to B$ and $B \to A$, TransE forces $\mathbf{r} = \mathbf{0}$ and collapses $\mathbf{a} = \mathbf{b}$; use **RotatE** for symmetric, inverse, and compositional patterns.
+> 3. **Always evaluate with Filtered Ranking (MRR, Hits@K).** Unfiltered metrics penalize a model for ranking already-known training triples ahead of the held-out test triple.
+> 4. **Never write raw KGE predictions into your ground-truth graph.** Statistical plausibility is not truth; a model can predict `:cites` pointing to an `:Author` unless filtered.
+> 5. **Gate predictions with SHACL + Named Graph isolation.** Type-filter candidates with SHACL and store them in `oa:graph/kge_candidates` with `prov:wasGeneratedBy` metadata until verified.
 
 OWL reasoners and SPARQL rules excel at **exact, deterministic logic** (*"If Alice co-authored with Bob, Bob co-authored with Alice"*).
 
@@ -14,12 +22,18 @@ But what about **probabilistic, fuzzy questions**?
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Symbolic rules cannot rank novel, unstated links, while unconstrained ML predictions pollute production graphs with schema violations; hybrid neural-symbolic pipelines combine both safely.
+
+After this lecture you will be able to:
 - Contrast **symbolic reasoning** (OWL/SPARQL) with **sub-symbolic link prediction** (KGEs).
 - Explain the geometry and trade-offs of **TransE**, **DistMult**, and **RotatE**.
 - Implement TransE scoring and **Filtered Ranking** (MRR / Hits@K) in Python.
 - Enforce **SHACL + provenance guardrails** before promoting predicted links into a production KG.
+
+> [!key]
+> Use KGEs (like RotatE) for statistical candidate discovery, evaluate with Filtered MRR/Hits@K, and enforce SHACL type-checks plus candidate Named Graph isolation before promoting any predicted link to production.
 
 ---
 
@@ -65,6 +79,12 @@ flowchart TD
 | **TransE** | Vector translation ($\mathbf{h} + \mathbf{r} \approx \mathbf{t}$) | Simple, fast baseline for 1-to-1 & hierarchical links | Struggles with 1-to-N (*one author -> 50 papers*) and symmetric relations |
 | **RotatE** | Complex-plane rotation ($\mathbf{h} \circ \mathbf{r} \approx \mathbf{t}$) | Captures **symmetric, antisymmetric, inverse, and compositional** patterns | Higher compute than TransE |
 | **DistMult** | Bilinear dot product | Great for **symmetric** relations (`:coauthoredWith`) | Cannot distinguish link direction (`A -> B` vs. `B -> A`) |
+
+> [!model]
+> Think of **TransE** as walking a straight arrow in 3D space ($\mathbf{h} + \mathbf{r} \approx \mathbf{t}$), whereas **RotatE** spins a clock hand in the complex plane ($\mathbf{h} \circ \mathbf{r} \approx \mathbf{t}$): a $180^\circ$ rotation applied twice returns you to the start (symmetry!), and rotating backward gives the exact inverse relation.
+
+> [!pitfall]
+> **Evaluating KGEs with Raw (Unfiltered) Ranking.** If `oa:w1` already cites `oa:w_known` in the training set, an unfiltered evaluator penalizes your model for ranking `oa:w_known` at #1 ahead of a held-out test citation. Always filter out known train/valid triples before computing MRR and Hits@K.
 
 ---
 
@@ -141,7 +161,7 @@ When benchmarking KGE models on held-out test triples $(h, r, t)$, engineers rep
 
 ---
 
-## 4. Quick Self-Check Quiz
+## 4. Quiz
 
 1. In **TransE**, what geometric relationship should hold for a true triple $(h, r, t)$?
    - A) $\mathbf{h} + \mathbf{r} \approx \mathbf{t}$
@@ -161,6 +181,8 @@ When benchmarking KGE models on held-out test triples $(h, r, t)$, engineers rep
 1. **A** · 2. **A** · 3. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-embeddings-link-prediction/)
 
 ---
 
@@ -218,6 +240,60 @@ If a KGE model predicts `oa:w1 :fundedBy oa:grant_99` with high confidence, what
 **2-Minute Answer:** Symbolic tools (**OWL** and **SHACL**) are deterministic: OWL deduces 100%-certain facts from rules, and SHACL enforces strict data contracts, but neither can generalize to predict novel, unstated collaborations or citations. **KGEs** (like **RotatE**) fill that gap by embedding entities and relations into continuous vectors to rank plausible missing links. In production, we run a **neural-symbolic loop**: KGEs generate ranked candidate links, **SHACL** filters out schema-invalid candidates (`sh:class`, `sh:disjointWith`), and only verified or confidence-tagged candidates are promoted into the Knowledge Graph.
 
 </details>
+
+---
+
+## Interview questions
+
+> [!interview]
+> Why does TransE fail on symmetric relations like `:coauthoredWith` and 1-to-N relations like `:authored`, and which KGE model fixes this?
+
+<details><summary>What a strong answer covers</summary>
+
+- For symmetric relations ($A \to B$ and $B \to A$), TransE requires $\mathbf{a} + \mathbf{r} = \mathbf{b}$ and $\mathbf{b} + \mathbf{r} = \mathbf{a}$, forcing $2\mathbf{r} = \mathbf{0}$ and collapsing $\mathbf{a} = \mathbf{b}$.
+- For 1-to-N relations (one author writing 50 papers), TransE pushes all 50 paper vectors toward the same point $\mathbf{a} + \mathbf{r}$.
+- **RotatE** models relations as complex-plane rotations ($\mathbf{h} \circ \mathbf{r} \approx \mathbf{t}$), handling symmetry ($180^\circ$ rotation), inverses (complex conjugate), and composition cleanly.
+
+</details>
+
+> [!interview]
+> How do you safely integrate KGE link predictions into a production Knowledge Graph without corrupting GraphRAG answers?
+
+<details><summary>What a strong answer covers</summary>
+
+- Filter out schema-invalid candidates using SHACL (`sh:class`, `sh:disjointWith`) so `:cites` never points to an `:Author`.
+- Isolate top-$K$ predictions in a dedicated candidate Named Graph (`oa:graph/kge_candidates`) with `prov:wasGeneratedBy` and confidence scores.
+- Require human or source-document verification before promoting triples into the ground-truth graph.
+
+</details>
+
+> [!interview]
+> Explain the difference between Raw and Filtered MRR / Hits@K when evaluating a link prediction model.
+
+<details><summary>What a strong answer covers</summary>
+
+- **Hits@K** measures the fraction of test triples where the true target ranks in the top $K$; **MRR** averages $\frac{1}{\text{rank}_i}$ across test triples.
+- **Filtered Ranking** removes already-known training and validation triples from the candidate list before ranking, preventing the model from being penalized for ranking true existing edges ahead of the test edge.
+
+</details>
+
+---
+
+> [!cheatsheet] Knowledge Graph Embeddings & Link Prediction — Master Cheat Sheet
+> ### 1. Model Selection
+> - **TransE ($\mathbf{h} + \mathbf{r} \approx \mathbf{t}$):** Fast baseline for 1-to-1 / hierarchical links; fails on symmetric and 1-to-N.
+> - **DistMult:** Bilinear dot product; good for symmetric relations, blind to edge direction.
+> - **RotatE ($\mathbf{h} \circ \mathbf{r} \approx \mathbf{t}$):** Complex-plane rotation; handles symmetric, antisymmetric, inverse, and compositional patterns.
+>
+> ### 2. Evaluation & Guardrails
+> - **Filtered Metrics:** Remove known train/valid triples before computing **MRR** and **Hits@K**.
+> - **Neural-Symbolic Loop:** KGE ranks candidates → **SHACL** filters invalid types → `oa:graph/kge_candidates` Named Graph stores `prov:` metadata → verify before promotion.
+>
+> ### 3. Production Checklist
+> - [ ] Model choice matches relation cardinality and symmetry (use RotatE over TransE for symmetric/inverse edges)
+> - [ ] Evaluation uses Filtered MRR and Hits@K
+> - [ ] SHACL type constraints filter out impossible target classes before storage
+> - [ ] Unverified predictions stay isolated in a candidate Named Graph with `prov:wasGeneratedBy`
 
 ---
 

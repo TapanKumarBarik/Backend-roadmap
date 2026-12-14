@@ -1,0 +1,211 @@
+{
+  "title": "Fetching and inspecting the guided project dataset (OpenAlex slice)",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/00-environment-setup/06-load-guided-project-dataset/README.md",
+  "description": "OpenAlex CC0 1.0 dataset, JSON Lines (.jsonl), cursor pagination, abstract_inverted_index reconstruction, and topic hierarchies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What license applies to OpenAlex bibliographic metadata?",
+      "options": [
+        { "id": "a", "text": "CC0 1.0 Universal (Public Domain)" },
+        { "id": "b", "text": "Proprietary commercial license" },
+        { "id": "c", "text": "GPLv3" },
+        { "id": "d", "text": "CC BY-NC-ND" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenAlex dedicates its metadata to the public domain under CC0 1.0 Universal."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do we store the fetched dataset as JSON Lines (.jsonl) instead of a single .json array?",
+      "options": [
+        { "id": "a", "text": "JSONL allows line-by-line streaming without loading the entire file into RAM" },
+        { "id": "b", "text": "JSONL automatically encrypts PII" },
+        { "id": "c", "text": "Python's json module cannot parse .json arrays" },
+        { "id": "d", "text": "Neo4j only imports .jsonl files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each line in .jsonl is an independent JSON object, enabling fast, memory-safe streaming ETL."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does the OpenAlex /works API represent paper abstracts?",
+      "options": [
+        { "id": "a", "text": "As an abstract_inverted_index mapping word tokens to lists of integer positions" },
+        { "id": "b", "text": "As a base64-encoded PDF" },
+        { "id": "c", "text": "As a SQL BLOB" },
+        { "id": "d", "text": "As Turtle RDF triples" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenAlex stores abstract_inverted_index as {word: [pos1, pos2, ...]} so abstracts can be reconstructed by sorting positions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which pagination mechanism does OpenAlex require for deep paging past 10,000 results?",
+      "options": [
+        { "id": "a", "text": "Cursor pagination (cursor=* then meta.next_cursor)" },
+        { "id": "b", "text": "page=1, 2, 3..." },
+        { "id": "c", "text": "random_seed=42" },
+        { "id": "d", "text": "HTTP Range headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Basic page= offsets fail past 10,000 results; cursor pagination using meta.next_cursor is stable and scalable."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Saving data/openalex_slice.jsonl locally makes downstream Cypher, RDF, SHACL, and GraphRAG lessons deterministic and runnable offline.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A local slice decouples experiments from network latency and upstream API changes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In reconstruct_abstract(), what happens if abstract_inverted_index is None or empty?",
+      "options": [
+        { "id": "a", "text": "It returns an empty string ''" },
+        { "id": "b", "text": "It raises a KeyError" },
+        { "id": "c", "text": "It deletes the work record" },
+        { "id": "d", "text": "It retries the HTTP request forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "reconstruct_abstract() guards with 'if not inv_idx: return \"\"' to handle works without abstracts safely."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the 4 levels of OpenAlex's topic hierarchy in order from broadest to most specific?",
+      "options": [
+        { "id": "a", "text": "Domain -> Field -> Subfield -> Topic" },
+        { "id": "b", "text": "Topic -> Subfield -> Field -> Domain" },
+        { "id": "c", "text": "Author -> Work -> Institution -> Journal" },
+        { "id": "d", "text": "Class -> Property -> Individual -> Literal" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenAlex structures primary_topic into Domain -> Field -> Subfield -> Topic."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In src/fetch_openalex.py, what does ensure_ascii=False in json.dumps(work, ensure_ascii=False) preserve?",
+      "options": [
+        { "id": "a", "text": "Readable UTF-8 characters (such as accented author names) instead of \\uXXXX escapes" },
+        { "id": "b", "text": "Binary Bolt headers" },
+        { "id": "c", "text": "SQL NULLs" },
+        { "id": "d", "text": "Turtle prefix declarations" }
+      ],
+      "answer": ["a"],
+      "explanation": "ensure_ascii=False writes native UTF-8 characters cleanly into the .jsonl file."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A single word token in abstract_inverted_index can map to multiple integer positions if it appears more than once in the abstract.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each token maps to a list of all 0-based positions where that token occurs in the abstract."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which OpenAlex query filter in fetch_slice() restricts results to recent works that actually have an abstract?",
+      "options": [
+        { "id": "a", "text": "has_abstract:true,publication_year:2022-2026" },
+        { "id": "b", "text": "is_paratext:true" },
+        { "id": "c", "text": "type:dataset" },
+        { "id": "d", "text": "cited_by_count:0" }
+      ],
+      "answer": ["a"],
+      "explanation": "The filter parameter requests has_abstract:true and publication_year:2022-2026."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where are author IDs nested inside an OpenAlex work JSON object?",
+      "options": [
+        { "id": "a", "text": "work['authorships'][i]['author']['id']" },
+        { "id": "b", "text": "work['abstract_inverted_index']['author']" },
+        { "id": "c", "text": "work['meta']['next_cursor']" },
+        { "id": "d", "text": "work['license']['author_id']" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenAlex stores authorship entries in work['authorships'], each containing an 'author' object with an 'id'."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which 5 canonical fields does a Domain Adapter normalizer emit for Tracks B/C/D?",
+      "options": [
+        { "id": "a", "text": "{id, title, agents, topics, abstract}" },
+        { "id": "b", "text": "{host, port, user, password, database}" },
+        { "id": "c", "text": "{subject, predicate, object, graph, blank}" },
+        { "id": "d", "text": "{cpu, ram, disk, network, gpu}" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalizing any dataset to {id, title, agents, topics, abstract} aligns with the 5 Domain Adapter roles."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If you want a larger local graph later, you can bump target=200 to target=5000 in fetch_slice().",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "target=200 is the fast smoke-test default and can be increased to 5000+ anytime."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should data/*.jsonl be listed in .gitignore?",
+      "options": [
+        { "id": "a", "text": "Fetched data slices can be megabytes/gigabytes and are reproducibly regenerated by src/fetch_openalex.py" },
+        { "id": "b", "text": "Git cannot track text files" },
+        { "id": "c", "text": "Python cannot read tracked files" },
+        { "id": "d", "text": "OpenAlex forbids storing files locally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep large fetched datasets out of Git history and regenerate them deterministically with the fetch script."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does OUT_PATH.parent.mkdir(parents=True, exist_ok=True) guarantee before writing data/openalex_slice.jsonl?",
+      "options": [
+        { "id": "a", "text": "The data/ directory exists and won't raise FileExistsError if it already exists" },
+        { "id": "b", "text": "It deletes all existing files in data/" },
+        { "id": "c", "text": "It starts Apache Jena Fuseki" },
+        { "id": "d", "text": "It validates SHACL shapes" }
+      ],
+      "answer": ["a"],
+      "explanation": "mkdir(parents=True, exist_ok=True) safely ensures the parent directory exists."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is reconstructing abstract_text important for Module 8 and Module 10?",
+      "options": [
+        { "id": "a", "text": "Module 8 NLP entity extraction and Module 10 GraphRAG embeddings require clean plain-text abstracts" },
+        { "id": "b", "text": "Neo4j requires abstracts to start Bolt" },
+        { "id": "c", "text": "Protégé only opens JSONL files" },
+        { "id": "d", "text": "SPARQL endpoints cannot index IRIs without abstracts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean plain-text abstracts feed NLP extraction (Module 8) and vector+graph Hybrid GraphRAG (Module 10)."
+    }
+  ]
+}

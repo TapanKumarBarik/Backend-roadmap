@@ -1,22 +1,32 @@
 # 3.4 · Variable-Length Paths, `shortestPath`, and Cycle Avoidance
 
+<!-- hero: hld -->
+**Track 03: Cypher & Graph Querying · Lesson 4 of 11** · Prerequisites: [Lesson 3.1: Cypher Fundamentals](../01-cypher-fundamentals-match-where-return/README.md) · Estimated Reading Time: 22 minutes · Target Audience: Graph developers traversing multi-hop hierarchies, citation chains, and shortest paths safely.
+
+> [!sixty]
+> 1. **Never run unbounded `[*]` on production graphs.** Unbounded variable-length traversals across dense citation or social hubs trigger combinatorial path blowup and transaction OOMs.
+> 2. **Always bind relationship type, direction, and hop cap.** Write `[:CITES*1..3]` or `[:BROADER_THAN*0..4]` to keep the search frontier bounded.
+> 3. **Use `*0..N` when the starting node itself qualifies.** A 0-hop lower bound includes the leaf `Topic` itself during taxonomy rollups.
+> 4. **Relationship isomorphism prevents edge loops, not node revisits.** Cypher never traverses the exact same edge twice in one path, but dense triangles can still explode path counts without an upper bound.
+> 5. **Use `shortestPath()` for reachability and distance.** `shortestPath((a)-[:CITES*1..6]->(b))` stops at the first shortest hit instead of enumerating all paths and sorting.
+
 Suppose you want to know: *"Which broad Domain does this granular paper topic belong to, even if the taxonomy is 3 or 4 levels deep?"* or *"How many citation hops separate Paper A from Paper B?"* Writing four nested `MATCH` patterns breaks as soon as a hierarchy has five levels.
 
 Cypher's **variable-length path syntax** (`-[:BROADER_THAN*1..5]->`) traverses arbitrary hop ranges cleanly—and Neo4j automatically prevents infinite edge cycles by ensuring **no relationship is traversed twice in the same path**.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Multi-hop traversals unlock hierarchies and citation chains, provided you bound depth, direction, and path enumeration.
+
+After this lesson you will be able to:
 - Traverse bounded multi-hop paths (`*1..4`, `*0..4`) for citation and taxonomy chains.
 - Prevent combinatorial path explosion using hop bounds, directionality, and `shortestPath()`.
-- Understand relationship isomorphism vs. node revisitation in cyclic graphs.
+- Explain relationship isomorphism vs. node revisitation in cyclic graphs.
 
----
-
-## Prerequisites
-
-- [Lesson 3.1: Cypher Fundamentals](../01-cypher-fundamentals-match-where-return/README.md).
+> [!key]
+> Always bound variable-length paths with a specific type, direction, and max hop count (`[:TYPE*1..4]`), and use `shortestPath()` for distance or reachability queries.
 
 ---
 
@@ -42,6 +52,12 @@ Think of variable-length paths like **exploring a subway network**:
 - **Bounded Traversal (`*1..4`)** is saying: *"Show me every station I can reach in 1 to 4 stops."* Adding a hop cap (`4`) and a line filter (`:CITES`) keeps you from wandering across the entire continent.
 - **0-Hop Bound (`*0..4`)** includes the **station you are already standing in** (super useful when a paper is already tagged at a top-level `Topic`!).
 - **Relationship Isomorphism** means you can never ride the exact same track segment twice in one trip—preventing infinite loops—though in a dense grid you *could* still visit the same station via different tracks, which is why **upper bounds** and **`shortestPath`** are essential.
+
+> [!model]
+> Think of `[:TYPE*1..4]` as a **metro trip with a 4-stop ticket**: you can't ride the same track segment twice in one trip (relationship isomorphism), and the 4-stop cap guarantees you never wander across the whole network.
+
+> [!pitfall]
+> **Sorting all paths to find the shortest (`ORDER BY length(p) LIMIT 1`).** Enumerating every 1–5 hop path first and sorting afterward can blow up memory on dense hubs; use `shortestPath((a)-[:CITES*1..6]->(b))` so Neo4j stops as soon as it finds a shortest path.
 
 ---
 
@@ -160,6 +176,24 @@ RETURN DISTINCT cited.title
 
 </details>
 
+---
+
+> [!cheatsheet] Variable-Length Paths & `shortestPath` — Master Cheat Sheet
+> ### 1. Path Syntax
+> - **`[:TYPE*1..3]`:** 1 to 3 hops of `:TYPE`.
+> - **`[:TYPE*0..4]`:** 0 to 4 hops (includes the starting node itself).
+> - **`shortestPath((a)-[:TYPE*1..6]->(b))`:** Bounded shortest connection.
+>
+> ### 2. Safety & Cycle Rules
+> - **Relationship Isomorphism:** Same edge never traversed twice in one path.
+> - **Cap Everything:** Always specify relationship type, direction (`->`), and max depth.
+> - **Deduplicate Endpoints:** Use `RETURN DISTINCT` when multiple paths reach the same node.
+>
+> ### 3. Traversal Checklist
+> - [ ] No unbounded `[*]` or `[*..]` exists in production queries
+> - [ ] `shortestPath()` includes a hop ceiling (`*1..6`)
+> - [ ] `DISTINCT` is applied when only unique reachable nodes are needed
+
 ### Medium: All Ancestor Topics
 Return all ancestor topics (`level`, `name`) for a leaf topic using `[:BROADER_THAN*1..5]`.
 
@@ -172,6 +206,24 @@ RETURN anc.level, anc.name ORDER BY anc.level
 ```
 
 </details>
+
+---
+
+> [!cheatsheet] Variable-Length Paths & `shortestPath` — Master Cheat Sheet
+> ### 1. Path Syntax
+> - **`[:TYPE*1..3]`:** 1 to 3 hops of `:TYPE`.
+> - **`[:TYPE*0..4]`:** 0 to 4 hops (includes the starting node itself).
+> - **`shortestPath((a)-[:TYPE*1..6]->(b))`:** Bounded shortest connection.
+>
+> ### 2. Safety & Cycle Rules
+> - **Relationship Isomorphism:** Same edge never traversed twice in one path.
+> - **Cap Everything:** Always specify relationship type, direction (`->`), and max depth.
+> - **Deduplicate Endpoints:** Use `RETURN DISTINCT` when multiple paths reach the same node.
+>
+> ### 3. Traversal Checklist
+> - [ ] No unbounded `[*]` or `[*..]` exists in production queries
+> - [ ] `shortestPath()` includes a hop ceiling (`*1..6`)
+> - [ ] `DISTINCT` is applied when only unique reachable nodes are needed
 
 ### Hard: Co-Authorship Degrees of Separation
 Find the shortest co-authorship path (max 4 paper hops) between two researchers via `:HAS_AUTHORSHIP` / `:FOR_WORK`.
@@ -188,6 +240,24 @@ RETURN length(p) / 2 AS coauthor_hops
 
 </details>
 
+---
+
+> [!cheatsheet] Variable-Length Paths & `shortestPath` — Master Cheat Sheet
+> ### 1. Path Syntax
+> - **`[:TYPE*1..3]`:** 1 to 3 hops of `:TYPE`.
+> - **`[:TYPE*0..4]`:** 0 to 4 hops (includes the starting node itself).
+> - **`shortestPath((a)-[:TYPE*1..6]->(b))`:** Bounded shortest connection.
+>
+> ### 2. Safety & Cycle Rules
+> - **Relationship Isomorphism:** Same edge never traversed twice in one path.
+> - **Cap Everything:** Always specify relationship type, direction (`->`), and max depth.
+> - **Deduplicate Endpoints:** Use `RETURN DISTINCT` when multiple paths reach the same node.
+>
+> ### 3. Traversal Checklist
+> - [ ] No unbounded `[*]` or `[*..]` exists in production queries
+> - [ ] `shortestPath()` includes a hop ceiling (`*1..6`)
+> - [ ] `DISTINCT` is applied when only unique reachable nodes are needed
+
 ### Architecture: 2-Minute Interview Answer
 *Prompt:* "If Neo4j already prevents infinite loops via relationship isomorphism, why can `MATCH (a)-[:CITES*1..6]-(b)` still blow up memory in a production graph?"
 
@@ -200,7 +270,43 @@ RETURN length(p) / 2 AS coauthor_hops
 
 ---
 
+> [!cheatsheet] Variable-Length Paths & `shortestPath` — Master Cheat Sheet
+> ### 1. Path Syntax
+> - **`[:TYPE*1..3]`:** 1 to 3 hops of `:TYPE`.
+> - **`[:TYPE*0..4]`:** 0 to 4 hops (includes the starting node itself).
+> - **`shortestPath((a)-[:TYPE*1..6]->(b))`:** Bounded shortest connection.
+>
+> ### 2. Safety & Cycle Rules
+> - **Relationship Isomorphism:** Same edge never traversed twice in one path.
+> - **Cap Everything:** Always specify relationship type, direction (`->`), and max depth.
+> - **Deduplicate Endpoints:** Use `RETURN DISTINCT` when multiple paths reach the same node.
+>
+> ### 3. Traversal Checklist
+> - [ ] No unbounded `[*]` or `[*..]` exists in production queries
+> - [ ] `shortestPath()` includes a hop ceiling (`*1..6`)
+> - [ ] `DISTINCT` is applied when only unique reachable nodes are needed
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Cypher prevent infinite loops in cyclic graphs during a variable-length `MATCH`?**  
+> By default, Cypher enforces **relationship isomorphism** within a single `MATCH`: no relationship instance can be traversed more than once in the same path.
+
+> [!interview]
+> **Why can `MATCH (a)-[:CITES*1..6]-(b)` still cause an OOM even with relationship isomorphism?**  
+> Relationship isomorphism prevents reusing the same *edge*, not revisiting the same *node* via different edges, and it still enumerates every valid path. In a dense graph, branching factor $d^6$ explodes combinatorially unless you bound direction, depth, or use `shortestPath()`.
+
+> [!interview]
+> **When would you use `*0..4` instead of `*1..4`?**  
+> Use `*0..4` when the starting node itself is a valid answer—for example, rolling up a `Work`'s `Topic` where the paper might already be tagged at the top-level ancestor `Topic` (0 hops away).
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Variable-Length Paths Quiz](/practice/quizzes/kg-variable-length-paths/).
 
 1. What does `[:CITES*1..3]` match?
    - A) Exactly 3 hops
@@ -234,6 +340,24 @@ RETURN length(p) / 2 AS coauthor_hops
 1. **B** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Variable-Length Paths & `shortestPath` — Master Cheat Sheet
+> ### 1. Path Syntax
+> - **`[:TYPE*1..3]`:** 1 to 3 hops of `:TYPE`.
+> - **`[:TYPE*0..4]`:** 0 to 4 hops (includes the starting node itself).
+> - **`shortestPath((a)-[:TYPE*1..6]->(b))`:** Bounded shortest connection.
+>
+> ### 2. Safety & Cycle Rules
+> - **Relationship Isomorphism:** Same edge never traversed twice in one path.
+> - **Cap Everything:** Always specify relationship type, direction (`->`), and max depth.
+> - **Deduplicate Endpoints:** Use `RETURN DISTINCT` when multiple paths reach the same node.
+>
+> ### 3. Traversal Checklist
+> - [ ] No unbounded `[*]` or `[*..]` exists in production queries
+> - [ ] `shortestPath()` includes a hop ceiling (`*1..6`)
+> - [ ] `DISTINCT` is applied when only unique reachable nodes are needed
 
 ---
 

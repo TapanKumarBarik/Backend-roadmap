@@ -1,0 +1,209 @@
+{
+  "title": "Inside Neo4j: Storage, Transactions & Memory",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/09-neo4j-in-depth/01-inside-neo4j-storage-transactions-and-memory/README.md",
+  "description": "Index-free adjacency, fixed-size record stores, write-ahead transaction logs and checkpoints, JVM heap vs page cache sizing, and deadlock retries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does index-free adjacency mean in Neo4j?",
+      "options": [
+        { "id": "a", "text": "Nodes hold direct pointers to their relationships, so hops need no index lookup" },
+        { "id": "b", "text": "The database has no indexes" },
+        { "id": "c", "text": "Relationships are stored in a separate SQL table" },
+        { "id": "d", "text": "Indexes are rebuilt on every query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each node record points to its doubly linked relationship chain, making each hop a pointer follow rather than an O(log N) index lookup."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where does Neo4j's durable commit point happen?",
+      "options": [
+        { "id": "a", "text": "When the command batch is appended to the transaction log and flushed to disk" },
+        { "id": "b", "text": "When the checkpoint runs" },
+        { "id": "c", "text": "When the client disconnects" },
+        { "id": "d", "text": "When the JVM heap is garbage-collected" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential writes to the transaction log are flushed on commit; checkpoints flush dirty page-cache pages to store files later."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should the Neo4j page cache ideally be sized?",
+      "options": [
+        { "id": "a", "text": "To the store size plus expected growth so the working graph fits in RAM" },
+        { "id": "b", "text": "Exactly 1 GB regardless of store size" },
+        { "id": "c", "text": "Smaller than the JVM heap" },
+        { "id": "d", "text": "Zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping the working graph in the page cache prevents pointer follows from turning into slow disk reads."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Neo.TransientError.Transaction.DeadlockDetected tell your application to do?",
+      "options": [
+        { "id": "a", "text": "Retry the whole transaction" },
+        { "id": "b", "text": "Restart the Neo4j server" },
+        { "id": "c", "text": "Drop all indexes" },
+        { "id": "d", "text": "Switch to a smaller heap" }
+      ],
+      "answer": ["a"],
+      "explanation": "TransientError indicates a temporary conflict that is safe to retry (managed transactions do this automatically)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is setting a very large JVM heap (e.g., 48 GB out of 64 GB RAM) harmful in Neo4j?",
+      "options": [
+        { "id": "a", "text": "It starves the page cache and causes long garbage-collection pauses" },
+        { "id": "b", "text": "Cypher forbids heaps above 16 GB" },
+        { "id": "c", "text": "It disables ACID transactions" },
+        { "id": "d", "text": "It deletes the transaction log" }
+      ],
+      "answer": ["a"],
+      "explanation": "A huge heap steals RAM from the page cache and increases GC stop-the-world pause times."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In Neo4j, server.memory.heap.initial_size and server.memory.heap.max_size should be set to the same value.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Setting initial and max heap equal prevents dynamic heap resizing and latency spikes under load."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the role of indexes in Neo4j traversals?",
+      "options": [
+        { "id": "a", "text": "They find the starting node(s), after which traversal follows direct pointers" },
+        { "id": "b", "text": "They are consulted on every single hop" },
+        { "id": "c", "text": "They replace the node store" },
+        { "id": "d", "text": "They only store long strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hence the tuning rule: one selective index seek, then expand via pointers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Neo4j handle dense nodes (supernodes) with millions of relationships?",
+      "options": [
+        { "id": "a", "text": "It switches them to a group layout organized by relationship type and direction" },
+        { "id": "b", "text": "It deletes older relationships" },
+        { "id": "c", "text": "It moves them to the JVM heap permanently" },
+        { "id": "d", "text": "It disables locking on them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grouping by type and direction lets queries like MATCH (t)-[:HAS_TOPIC]->() skip unrelated relationship types."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A healthy production Neo4j graph typically has a page-cache hit ratio above 98–99%.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A low page-cache hit ratio indicates frequent disk faults and usually means pagecache.size is too small."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Neo4j locate record number 1,000,000 in the node or relationship store?",
+      "options": [
+        { "id": "a", "text": "By direct offset arithmetic, because records are fixed-size" },
+        { "id": "b", "text": "By scanning from record 0" },
+        { "id": "c", "text": "By querying a B-tree index" },
+        { "id": "d", "text": "By parsing JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed-size records allow O(1) offset calculation (record_id * record_size)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which CLI command suggests heap and page cache settings for a given machine RAM?",
+      "options": [
+        { "id": "a", "text": "neo4j-admin server memory-recommendation" },
+        { "id": "b", "text": "cypher-shell --memory" },
+        { "id": "c", "text": "gds.graph.estimate" },
+        { "id": "d", "text": "neo4j-admin database check" }
+      ],
+      "answer": ["a"],
+      "explanation": "neo4j-admin server memory-recommendation outputs recommended heap and page cache sizes for your RAM."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can two concurrent jobs avoid deadlocking when both update nodes (a) and (b)?",
+      "options": [
+        { "id": "a", "text": "Acquire locks on hot nodes in the same deterministic order (e.g., sorted by node ID) and retry TransientError" },
+        { "id": "b", "text": "Increase JVM heap to 48 GB" },
+        { "id": "c", "text": "Disable transaction logs" },
+        { "id": "d", "text": "Run on spinning disks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent lock ordering prevents circular wait conditions, and retries handle any remaining transient conflicts."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "During crash recovery, Neo4j replays the transaction log from the last checkpoint.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Checkpoints flush dirty pages to store files so recovery only needs to replay log entries after the checkpoint."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should huge write imports be structured to avoid heap pressure and long-held locks?",
+      "options": [
+        { "id": "a", "text": "Batch writes with CALL { ... } IN TRANSACTIONS OF 10000 ROWS" },
+        { "id": "b", "text": "Execute all 10 million rows in one single transaction" },
+        { "id": "c", "text": "Set pagecache.size to 0" },
+        { "id": "d", "text": "Remove all UNIQUE constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batched transactions keep transaction state small and release locks periodically."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where are long strings and arrays stored in Neo4j's record store?",
+      "options": [
+        { "id": "a", "text": "In separate dynamic stores linked from the fixed-size property record" },
+        { "id": "b", "text": "Inline inside the node record" },
+        { "id": "c", "text": "In the transaction log only" },
+        { "id": "d", "text": "In the JVM heap permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small property values are inlined, while long strings and arrays spill to dynamic stores to keep base records fixed-size."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Leaving 1 to 2 GB of RAM for the OS and file system cache is recommended when sizing Neo4j memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The OS needs headroom for kernel, network buffers, and transaction log caching."
+    }
+  ]
+}

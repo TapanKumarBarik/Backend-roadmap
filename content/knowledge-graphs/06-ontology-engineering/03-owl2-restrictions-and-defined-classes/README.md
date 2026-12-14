@@ -1,6 +1,28 @@
 # 6.3 · OWL 2 Restrictions, Defined Classes, and Logical Axioms
 
+<!-- hero: hld -->
+**Track 06: Ontology Engineering · Lesson 3 of 8** · Prerequisites: [Lesson 6.2: OWL 2 Core](../02-owl2-core-classes-properties-axioms/README.md)
+
+> [!sixty]
+> 1. **Defined classes (`owl:equivalentClass`) enable automatic classification.** Unlike `rdfs:subClassOf` (necessary only), `owl:equivalentClass` states necessary *and sufficient* conditions so reasoners classify qualifying individuals automatically.
+> 2. **Use `owl:someValuesFrom` ($\exists$) for existence.** `:Work ⊓ ∃:fundedBy.:Grant` means a `:Work` with *at least one* `:Grant` link.
+> 3. **Beware the `owl:allValuesFrom` ($\forall$) vacuous-truth trap.** Under OWA, an individual with *zero* `:fundedBy` edges vacuously satisfies `allValuesFrom :Grant`—always pair `allValuesFrom` with `someValuesFrom` or `minQualifiedCardinality 1`.
+> 4. **Close open-world classes with a Closure Axiom.** Pair `someValuesFrom` restrictions with `allValuesFrom (AllowedA or AllowedB)` when no other property targets should be allowed.
+> 5. **Add `owl:AllDisjointClasses` between distinct entity types.** Making `:Work`, `:Author`, and `:Institution` disjoint turns accidental multi-typing ETL bugs into immediate reasoner inconsistencies.
+
 In Lesson 6.2, you declared classes manually (`oa:W1 a :JournalArticle`). What if you want the ontology reasoner to **automatically classify** any `:Work` that has at least one `:fundedBy` link to a `:Grant` as a **`:FundedWork`**—without anyone manually tagging it?
+
+---
+
+## Roadmap
+
+After this lesson, you will be able to:
+- Author existential (`owl:someValuesFrom`), universal (`owl:allValuesFrom`), and qualified cardinality restrictions.
+- Build defined classes (`owl:equivalentClass`) and closure axioms without falling into the vacuous-truth trap.
+- Catch cross-entity typing bugs using `owl:AllDisjointClasses`.
+
+> [!key]
+> Express automatic classification rules once in the ontology using `owl:equivalentClass` + `owl:someValuesFrom`, guard against vacuous `allValuesFrom` matches, and enforce `owl:AllDisjointClasses` across core domain types.
 
 ### Why Hard-Coded `if/else` Classification Fails (Old Way vs. New Way)
 - **Old Way (Hard-coded Python/SQL tags):** A developer writes `if work.get("grants"): work["type"] = "FundedWork"` inside one ETL script. Six months later, a second team loads grants from Crossref without running that script—now half your funded papers are missing the `:FundedWork` tag, and every downstream dashboard undercounts!
@@ -25,19 +47,6 @@ That is the superpower of **OWL 2 Defined Classes (`owl:equivalentClass`)** and 
 
 ---
 
-## Learning Objectives
-
-- Author existential (`someValuesFrom`), universal (`allValuesFrom`), and cardinality restrictions.
-- Build defined classes (`owl:equivalentClass`) and disjointness axioms.
-
----
-
-## Prerequisites
-
-- [Lesson 6.2: OWL 2 Core](../02-owl2-core-classes-properties-axioms/README.md).
-
----
-
 ## Primitive vs. Defined Classes
 
 | Type | OWL Axiom | Reasoning Direction | Example |
@@ -56,6 +65,12 @@ flowchart TD
 ```
 
 *Caption: A defined class (`owl:equivalentClass`) provides necessary-and-sufficient conditions so a reasoner classifies qualifying individuals automatically.*
+
+> [!model]
+> **Primitive vs. Defined Class Model:** A **primitive class** (`rdfs:subClassOf`, $\sqsubseteq$) is a one-way implication (*"If it's a Margherita, it has tomato"*). A **defined class** (`owl:equivalentClass`, $\equiv$) is a two-way definition (*"Any pizza whose toppings are only vegetarian IS a VegetarianPizza"*), letting the reasoner classify individuals automatically.
+
+> [!pitfall]
+> **The `allValuesFrom` Vacuous-Truth Trap:** Under OWL's Open-World Assumption, an unfunded paper with **zero** `:fundedBy` edges has no counterexamples and therefore vacuously satisfies `owl:allValuesFrom :Grant`! Always require existence with `owl:someValuesFrom` or `owl:minQualifiedCardinality 1`.
 
 ---
 
@@ -183,30 +198,62 @@ Under the Open-World Assumption (Module 7.1), a missing triple means *"unknown,"
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between a Primitive Class (`rdfs:subClassOf`) and a Defined Class (`owl:equivalentClass`) in OWL 2?**  
+> `rdfs:subClassOf` provides necessary conditions only (one-way: if `x` is a `JournalArticle`, it's a `Work`, but being a `Work` never infers `JournalArticle`). `owl:equivalentClass` provides necessary **and sufficient** conditions, allowing a reasoner to automatically classify any individual meeting the criteria.
+
+> [!interview]
+> **Why does `owl:allValuesFrom :Grant` accidentally classify an unfunded paper with zero `:fundedBy` edges?**  
+> Universal quantification ($\forall$) is vacuously true when the set of edges is empty. To require at least one `:Grant` link, use `owl:someValuesFrom :Grant` (or `owl:minQualifiedCardinality 1`), and only add `owl:allValuesFrom` as a closure axiom alongside it.
+
+> [!interview]
+> **How does `owl:AllDisjointClasses` improve data quality in an OWL 2 ontology?**  
+> By declaring `:Work`, `:Author`, and `:Institution` mutually disjoint, any ETL bug or `rdfs:domain` mistake that types the same IRI as two incompatible classes causes an immediate logical inconsistency in HermiT/Pellet.
+
+---
+
 ## Quiz
 
-1. What does `owl:equivalentClass` give you that `rdfs:subClassOf` does not?
-   - A) Necessary **and sufficient** conditions enabling automatic classification by a reasoner
-   - B) Faster CSV exports
-   - C) Closed-world validation
-   - D) Bolt connections
-2. Which restriction means *"at least one value from class C"*?
-   - A) `owl:someValuesFrom`
-   - B) `owl:allValuesFrom`
-   - C) `owl:disjointWith`
-   - D) `owl:inverseOf`
-3. Why is `owl:allValuesFrom` tricky in OWL 2?
-   - A) It is vacuously satisfied by individuals with 0 values for that property
-   - B) It deletes triples
-   - C) It only works on integers
-   - D) It disables HermiT
+Test your understanding with these 3 quick questions, or take the full [16-question OWL 2 Restrictions & Defined Classes Quiz](/practice/quizzes/kg-owl2-restrictions-and-defined-classes/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What does <code>owl:equivalentClass</code> give you that <code>rdfs:subClassOf</code> does not?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+**Necessary and sufficient conditions** ($\equiv$), enabling automatic classification of qualifying individuals by an OWL reasoner.
 </details>
+
+<details>
+<summary><strong>2. Which restriction means <em>"at least one value from class C"</em>?</strong></summary>
+
+**`owl:someValuesFrom`** (existential restriction $\exists$).
+</details>
+
+<details>
+<summary><strong>3. Why is <code>owl:allValuesFrom</code> tricky in OWL 2?</strong></summary>
+
+It is **vacuously satisfied** by individuals with `0` values for that property—pair it with `owl:someValuesFrom` or `minQualifiedCardinality 1` when existence is required.
+</details>
+
+---
+
+> [!cheatsheet] OWL 2 Restrictions & Defined Classes — Master Cheat Sheet
+> ### 1. Description Logic & OWL 2 Mapping
+> - **`⊑` (`rdfs:subClassOf`):** Primitive class (necessary only)
+> - **`≡` (`owl:equivalentClass`):** Defined class (necessary & sufficient)
+> - **`⊓` / `⊔`:** `owl:intersectionOf` (`AND`) / `owl:unionOf` (`OR`)
+> - **`∃` / `∀`:** `owl:someValuesFrom` (at least 1) / `owl:allValuesFrom` (only, vacuous on 0!)
+>
+> ### 2. Key Patterns
+> - **Existential Defined Class:** `:FundedWork owl:equivalentClass [ owl:intersectionOf ( :Work [ owl:onProperty :fundedBy ; owl:someValuesFrom :Grant ] ) ]`
+> - **Disjointness:** `[ a owl:AllDisjointClasses ; owl:members ( :Work :Author :Institution ) ]`
+>
+> ### 3. Verification Checklist
+> - [ ] Defined classes use `owl:equivalentClass`, not just `rdfs:subClassOf`
+> - [ ] Existence requirements use `owl:someValuesFrom` or `minQualifiedCardinality 1`
+> - [ ] Core sibling classes are guarded by `owl:AllDisjointClasses`
+> - [ ] Closure axioms pair `someValuesFrom` with `allValuesFrom (union)`
 
 ---
 

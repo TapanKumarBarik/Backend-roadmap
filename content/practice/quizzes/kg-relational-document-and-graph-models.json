@@ -1,0 +1,211 @@
+{
+  "title": "Comparing relational, document, and graph data models",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/01-foundations-of-graphs-and-kr/01-relational-document-and-graph-models/README.md",
+  "description": "Relational SQL JOINs vs. Document JSON trees vs. Graph adjacency, recursive CTEs, multi-hop traversal cost, and polyglot architectures.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which workload is LEAST suited for a graph database?",
+      "options": [
+        { "id": "a", "text": "Fraud-ring detection across 4 hops" },
+        { "id": "b", "text": "Summing monthly payroll tax across 100,000 flat employee rows" },
+        { "id": "c", "text": "Shortest citation path between two research papers" },
+        { "id": "d", "text": "Blast-radius impact analysis across microservice dependencies" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flat tabular aggregations belong in SQL or columnar analytical engines, not graph databases."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can recursive CTEs (WITH RECURSIVE) in SQL slow down on deep multi-hop graphs?",
+      "options": [
+        { "id": "a", "text": "SQL does not support integer keys" },
+        { "id": "b", "text": "Each hop performs repeated index/table joins across growing intermediate result sets" },
+        { "id": "c", "text": "SQL tables cannot store strings" },
+        { "id": "d", "text": "Relational databases forbid foreign keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every hop in a recursive CTE re-probes global indexes and joins intermediate sets, causing cost to grow with table size and fan-out."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the primary strength of a Document database?",
+      "options": [
+        { "id": "a", "text": "Cross-document 6-hop traversals" },
+        { "id": "b", "text": "Reading and writing a self-contained nested entity in a single operation" },
+        { "id": "c", "text": "OWL 2 open-world logical inference" },
+        { "id": "d", "text": "Closed-world SHACL validation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Document stores optimize for fetching or updating a complete nested JSON/BSON aggregate (like a blog post + comments) in one disk operation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which data model treats relationships as first-class stored elements rather than join-time foreign keys?",
+      "options": [
+        { "id": "a", "text": "Relational" },
+        { "id": "b", "text": "Document" },
+        { "id": "c", "text": "Graph" },
+        { "id": "d", "text": "CSV" }
+      ],
+      "answer": ["c"],
+      "explanation": "Graph models store nodes and relationships directly, making traversal a local neighborhood lookup."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "In a polyglot architecture, it is common to pair PostgreSQL (for ACID payments/orders) with a Graph DB (for recommendations and fraud rings).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each database model excels at a different query shape; polyglot backends use SQL for transactions and Graphs for connected traversals."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Document Nesting Trap exercise, what is the time complexity of scanning N unindexed JSON documents to find works by a given author_id?",
+      "options": [
+        { "id": "a", "text": "O(1)" },
+        { "id": "b", "text": "O(N * avg_authors)" },
+        { "id": "c", "text": "O(log N)" },
+        { "id": "d", "text": "O(1 / N)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without an inverted index, every document's author list must be scanned linearly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a recursive SQL CTE traverses a citation or dependency graph that contains a cycle without a cycle guard?",
+      "options": [
+        { "id": "a", "text": "It automatically converts the cycle into a tree" },
+        { "id": "b", "text": "It can enter an infinite loop or blow up intermediate rows until hitting a recursion limit" },
+        { "id": "c", "text": "It deletes the cyclic rows" },
+        { "id": "d", "text": "It switches to Bolt protocol" }
+      ],
+      "answer": ["b"],
+      "explanation": "Graphs with cycles require explicit CYCLE clauses or visited-set tracking to prevent infinite traversal."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In src/m1_compare_models.py, what does two_hop_graph(graph, 'a1') subtract from hop2 before returning?",
+      "options": [
+        { "id": "a", "text": "hop1 and {start}" },
+        { "id": "b", "text": "All works in AUTHORSHIPS" },
+        { "id": "c", "text": "Only 'a4'" },
+        { "id": "d", "text": "Nothing" }
+      ],
+      "answer": ["a"],
+      "explanation": "hop2 - hop1 - {start} excludes 1-hop co-authors and the starting author himself so only true 2-hop neighbors remain."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Storing comma-separated IDs inside a JSON document array automatically gives O(1) reverse lookups without any index.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Reverse lookups ('who cites this paper?') require either a secondary/inverted index or a graph edge."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which data structure is used in k_hop_neighbors(adj, start, k) to perform breadth-first traversal safely?",
+      "options": [
+        { "id": "a", "text": "collections.deque + a visited set" },
+        { "id": "b", "text": "A global SQL cursor" },
+        { "id": "c", "text": "A Turtle serializer" },
+        { "id": "d", "text": "An unguarded while True loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "A FIFO deque explores hop-by-hop (BFS) while the visited set guarantees each node is processed at most once."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Who formalized the Relational Data Model in 1970?",
+      "options": [
+        { "id": "a", "text": "E. F. Codd" },
+        { "id": "b", "text": "Tim Berners-Lee" },
+        { "id": "c", "text": "Leonhard Euler" },
+        { "id": "d", "text": "Alan Turing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edgar F. Codd published 'A Relational Model of Data for Large Shared Data Banks' in 1970."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which acronym describes all-or-nothing safe transactions in relational databases?",
+      "options": [
+        { "id": "a", "text": "ACID (Atomicity, Consistency, Isolation, Durability)" },
+        { "id": "b", "text": "SPARQL" },
+        { "id": "c", "text": "SHACL" },
+        { "id": "d", "text": "SKOS" }
+      ],
+      "answer": ["a"],
+      "explanation": "ACID guarantees reliable transactional semantics for financial ledgers, inventory, and orders."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Graph databases are always faster and simpler than PostgreSQL for every possible backend workload.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Graph databases excel at connected traversals; flat reporting, accounting sums, and simple CRUD belong in SQL or Document stores."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does a Relational Database represent a many-to-many relationship between Authors and Works?",
+      "options": [
+        { "id": "a", "text": "Via a junction/join table (e.g., authorships) holding foreign keys to both tables" },
+        { "id": "b", "text": "Via direct physical pointers on disk without tables" },
+        { "id": "c", "text": "Via OWL 2 owl:disjointWith axioms" },
+        { "id": "d", "text": "Via Turtle prefixes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relational schemas normalize many-to-many relationships into a separate junction table."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Model Comparison table, how does Graph schema flexibility compare to Relational DDL?",
+      "options": [
+        { "id": "a", "text": "Graphs offer flexible labels/properties with optional constraints or SHACL, whereas SQL uses strict ALTER TABLE DDL" },
+        { "id": "b", "text": "Graphs forbid all constraints" },
+        { "id": "c", "text": "SQL has no schemas" },
+        { "id": "d", "text": "Documents require ALTER TABLE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graph engines allow flexible schema evolution while still supporting uniqueness constraints or SHACL contracts where needed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In an e-commerce polyglot architecture, which store is best suited for multi-hop co-purchase recommendations and shared-device fraud rings?",
+      "options": [
+        { "id": "a", "text": "A Graph Database" },
+        { "id": "b", "text": "A flat CSV log" },
+        { "id": "c", "text": "A DNS cache" },
+        { "id": "d", "text": "A static HTML file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-purchase networks and shared-device fraud rings are classic multi-hop graph traversal workloads."
+    }
+  ]
+}

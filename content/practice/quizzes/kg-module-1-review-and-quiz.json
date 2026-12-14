@@ -1,0 +1,211 @@
+{
+  "title": "Module 1 review and knowledge representation quiz",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/01-foundations-of-graphs-and-kr/06-module-1-review-and-quiz/README.md",
+  "description": "Module 1 synthesis covering SQL vs. Doc vs. Graph, digraph metrics, Semantic Spectrum, TBox vs. ABox, KG fit gates, and ADR-01.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which graph metric equals a paper's total received citations in (PaperA)-[:CITES]->(PaperB)?",
+      "options": [
+        { "id": "a", "text": "Out-degree" },
+        { "id": "b", "text": "In-degree" },
+        { "id": "c", "text": "Path diameter" },
+        { "id": "d", "text": "Connected component count" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because :CITES points from citing paper to cited paper, incoming edges into PaperB measure received citations (in-degree)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Author rdfs:subClassOf Agent belong in the TBox rather than the ABox?",
+      "options": [
+        { "id": "a", "text": "It is a terminological rule about classes, not a fact about one individual" },
+        { "id": "b", "text": "It is a temporary log line" },
+        { "id": "c", "text": "It cannot be represented in Turtle" },
+        { "id": "d", "text": "It is a SQL primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "The TBox defines classes, hierarchies, and property constraints, whereas the ABox stores assertions about specific individuals."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which progression is ordered from LEAST to MOST formal semantic expressivity?",
+      "options": [
+        { "id": "a", "text": "Ontology -> Taxonomy -> Controlled Vocabulary" },
+        { "id": "b", "text": "Controlled Vocabulary -> Taxonomy -> Thesaurus -> Ontology" },
+        { "id": "c", "text": "Knowledge Graph -> Controlled Vocabulary -> Taxonomy" },
+        { "id": "d", "text": "Thesaurus -> Controlled Vocabulary -> Ontology" }
+      ],
+      "answer": ["b"],
+      "explanation": "Expressivity increases from Controlled Vocabulary -> Taxonomy -> Thesaurus (SKOS) -> Ontology (OWL)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is a Knowledge Graph NOT recommended?",
+      "options": [
+        { "id": "a", "text": "Multi-hop fraud-ring detection" },
+        { "id": "b", "text": "Cross-team enterprise metadata lineage" },
+        { "id": "c", "text": "Simple flat time-series sensor logging with no cross-entity hops" },
+        { "id": "d", "text": "GraphRAG over connected research papers" }
+      ],
+      "answer": ["c"],
+      "explanation": "Append-only telemetry with no entity relationships or multi-hop queries is faster and cheaper in a time-series or columnar store."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Both Neo4j Labeled Property Graphs and RDF graphs are mathematically:",
+      "options": [
+        { "id": "a", "text": "Unweighted trees" },
+        { "id": "b", "text": "Directed labeled multigraphs" },
+        { "id": "c", "text": "Undirected planar graphs" },
+        { "id": "d", "text": "Relational tables" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both models support directed, typed/labeled edges and multiple distinct edges between the same pair of nodes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Module 1 Architecture Decision Flow, if a workload has 3+ hops or evolving cross-silo schemas AND requires OWL reasoning or global IRIs, which stack is selected?",
+      "options": [
+        { "id": "a", "text": "RDF + OWL / SHACL" },
+        { "id": "b", "text": "PostgreSQL only" },
+        { "id": "c", "text": "CSV files" },
+        { "id": "d", "text": "Document store only" }
+      ],
+      "answer": ["a"],
+      "explanation": "OWL reasoning and global IRIs route the decision gate to RDF + OWL / SHACL."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In schemas/ADR-01.md for Track A (OpenAlex), which five core ABox entities are listed?",
+      "options": [
+        { "id": "a", "text": "Work, Author, Institution, Source, Topic" },
+        { "id": "b", "text": "User, Cart, Order, Payment, Invoice" },
+        { "id": "c", "text": "Sensor, Metric, Alert, Log, Pod" },
+        { "id": "d", "text": "Table, Row, Column, Index, View" }
+      ],
+      "answer": ["a"],
+      "explanation": "Track A models Work, Author, Institution, Source, and Topic."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In src/verify_module_1.py, verify_adr() checks that schemas/ADR-01.md exists and contains 'Base IRI', 'ABox', and 'TBox'.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "verify_adr() reads schemas/ADR-01.md and asserts those three required terms are present."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In verify_citation_digraph() in src/verify_module_1.py, what does nx.is_directed_acyclic_graph(g) verify?",
+      "options": [
+        { "id": "a", "text": "That the sample citation digraph contains no cycles" },
+        { "id": "b", "text": "That the graph is complete" },
+        { "id": "c", "text": "That every node has equal degree" },
+        { "id": "d", "text": "That the graph is undirected" }
+      ],
+      "answer": ["a"],
+      "explanation": "nx.is_directed_acyclic_graph(g) verifies that the directed citation sample is acyclic (a DAG)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In verify_tbox_abox_separation(), which triple represents a TBox rule rather than an ABox fact?",
+      "options": [
+        { "id": "a", "text": "(onto.JournalArticle, RDFS.subClassOf, onto.Work)" },
+        { "id": "b", "text": "(oa.W2741809807, RDF.type, onto.JournalArticle)" },
+        { "id": "c", "text": "(oa.ada, onto.authored, oa.paper_1)" },
+        { "id": "d", "text": "(oa.berlin, RDF.type, onto.City)" }
+      ],
+      "answer": ["a"],
+      "explanation": "rdfs:subClassOf links classes in the TBox, whereas rdf:type on oa.W2741809807 is an ABox instance assertion."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you mix TBox axioms and ABox instances in the same ad-hoc JSON blob?",
+      "options": [
+        { "id": "a", "text": "Schema rules cannot be reasoned over or validated independently of instance data" },
+        { "id": "b", "text": "HermiT runs 10x faster" },
+        { "id": "c", "text": "Neo4j automatically converts it to Cypher" },
+        { "id": "d", "text": "SQL JOINs become O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping TBox (ontologies/) separate from ABox (data/) allows clean versioning, reuse, and independent validation."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Calling a flat tag list an 'Ontology' is misleading because stakeholders may expect logical inference where only keywords exist.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Place artifacts accurately on the Semantic Spectrum (Controlled Vocabulary -> Taxonomy -> SKOS -> OWL)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In ADR-01 for Track A (OpenAlex), which layer is assigned to the 4-level Domain -> Field -> Subfield -> Topic hierarchy?",
+      "options": [
+        { "id": "a", "text": "Taxonomy Layer (SKOS)" },
+        { "id": "b", "text": "ABox timestamp logs" },
+        { "id": "c", "text": "Bolt binary header" },
+        { "id": "d", "text": "TimescaleDB hypertable" }
+      ],
+      "answer": ["a"],
+      "explanation": "ADR-01 maps OpenAlex's 4-level topic hierarchy to the SKOS Taxonomy layer."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In verify_citation_digraph() with edges W2->W1, W3->W1, W3->W2, what is g.out_degree('W3')?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "2" },
+        { "id": "d", "text": "3" }
+      ],
+      "answer": ["c"],
+      "explanation": "W3 has 2 outgoing :CITES edges (to W1 and W2), so out_degree('W3') == 2."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a polyglot architecture, SQL/Document stores and Knowledge Graphs can coexist cleanly—each handling the query shape it optimizes for.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SQL handles ACID transactions and flat aggregates; Graphs handle multi-hop traversals and semantic integration."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which module immediately follows Lesson 1.6 in the course?",
+      "options": [
+        { "id": "a", "text": "Module 2: Property Graphs & Neo4j (Labeled Property Graph Model)" },
+        { "id": "b", "text": "Module 0: Environment Setup" },
+        { "id": "c", "text": "Module 12: Capstone" },
+        { "id": "d", "text": "SQLite Setup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lesson 2.1 opens Module 2 on the Labeled Property Graph (LPG) model in Neo4j."
+    }
+  ]
+}

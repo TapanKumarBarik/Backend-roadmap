@@ -1,21 +1,30 @@
 # 0.6 · Fetching and Inspecting the Guided Project Dataset (OpenAlex Slice)
 
+<!-- hero: hld -->
+**Track 00: Environment Setup · Lesson 6 of 7** · Prerequisites: [Lesson 0.5: Configuring Python & Dependencies](../05-configure-python-and-dependencies/README.md)
+
+> [!sixty]
+> 1. **Use a deterministic local slice, not a 300 GB dump.** Fetching 200–5,000 OpenAlex works (`CC0 1.0`) into `data/openalex_slice.jsonl` keeps every future lesson fast, offline-capable, and reproducible.
+> 2. **Stream with JSON Lines (`.jsonl`).** Storing one JSON object per line avoids loading a giant array into RAM during ETL.
+> 3. **Use cursor pagination (`cursor=*` -> `meta.next_cursor`).** Standard `page=` pagination fails past 10,000 results in OpenAlex.
+> 4. **Reconstruct `abstract_inverted_index` at fetch time.** OpenAlex stores `{"word": [pos1, pos2]}` rather than plain prose; sorting by position produces clean `abstract_text` for NLP and GraphRAG.
+> 5. **Map Tracks B/C/D with the Domain Adapter.** Whether you use OpenAlex, MusicBrainz, Open Food Facts, or a custom CSV, normalize to `{id, title, agents, topics, abstract}`.
+
 Tutorials that hard-code 5 toy nodes give you a false sense of confidence—real Knowledge Graphs have missing fields, authors with multiple affiliations, and text stored in quirks like inverted indexes. At the same time, downloading a 300 GB bulk snapshot isn't practical on a laptop.
 
 In this lesson, you will fetch a deterministic, reproducible **slice of scholarly works** from the **OpenAlex REST API** (`CC0 1.0` Public Domain), reconstruct their plain-text abstracts, and save them locally to `data/openalex_slice.jsonl` so every future lesson runs offline in seconds. *(Track B/C/D learners: the Domain Adapter notes below show how to slice MusicBrainz, Open Food Facts, or your own CSV/JSON equivalently.)*
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Fetch a deterministic slice from the OpenAlex API into local JSONL.
-- Verify `CC0 1.0` license metadata, base IRI conventions, and repository layout.
+After this lesson, you will be able to:
+- Fetch a deterministic slice from the OpenAlex REST API into local `.jsonl` using cursor pagination.
+- Reconstruct plain-text abstracts from OpenAlex's `abstract_inverted_index`.
+- Verify `CC0 1.0` license metadata, 4-level topic hierarchies, and Domain Adapter readiness.
 
----
-
-## Prerequisites
-
-- [Lesson 0.5: Configuring Python & Dependencies](../05-configure-python-and-dependencies/README.md) (`httpx` installed).
+> [!key]
+> Save a deterministic **`.jsonl` slice** with cursor pagination and reconstructed `abstract_text` so every downstream Cypher, RDF, SHACL, and GraphRAG lesson runs fast and offline.
 
 ---
 
@@ -26,6 +35,12 @@ In this lesson, you will fetch a deterministic, reproducible **slice of scholarl
 
 ### 2. OpenAlex Inverted-Index Abstracts
 - **Real-World Quirk:** To respect publisher text rules while remaining indexable, OpenAlex stores `abstract_inverted_index` as `{"word": [pos1, pos2, ...]}` instead of a single string. Reconstructing the abstract takes a simple 6-line Python sort by position!
+
+> [!model]
+> **Why `.jsonl` + Local Slice:** A local `.jsonl` file decouples upstream API rate limits and network flakiness from your graph modeling, Cypher/SPARQL queries, and SHACL tests—making every experiment deterministic.
+
+> [!pitfall]
+> **Page-Offset Limits & Missing Abstracts:** Using `page=1, 2, ...` breaks past 10,000 results in OpenAlex; always use `cursor=*` and `meta.next_cursor`. Also never skip reconstructing `abstract_inverted_index`, or Module 10 GraphRAG will have no text to embed.
 
 ```mermaid
 flowchart TD
@@ -160,40 +175,71 @@ Map `work["id"]`, `work["title"]`, `[a["author"]["id"] for a in work["authorship
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do data engineering pipelines prefer JSON Lines (`.jsonl`) over a single `.json` array?**  
+> A single JSON array requires parsing the entire file into memory at once, whereas `.jsonl` puts one independent JSON object per line so Python can stream and process gigabytes line-by-line with constant memory.
+
+> [!interview]
+> **Why does the OpenAlex fetcher use cursor pagination (`cursor=*`) instead of `page=` offsets?**  
+> Deep offset pagination (`page=101...`) is slow and capped at 10,000 results in OpenAlex. Cursor pagination (`meta.next_cursor`) is stateless, fast, and scales to arbitrarily large slices without missing or duplicating records.
+
+> [!interview]
+> **How do you reconstruct readable prose from OpenAlex's `abstract_inverted_index`?**  
+> Invert the `{token: [positions]}` dictionary into `{pos: token}`, sort by integer position `pos`, and join the tokens with spaces into `abstract_text`.
+
+---
+
 ## Quiz
 
-1. What license applies to OpenAlex metadata?
-   - A) CC0 1.0 Universal (Public Domain)
-   - B) Proprietary
-   - C) GPLv3
-   - D) CC BY-NC-ND
-2. Why use `.jsonl` instead of one giant `.json` array?
-   - A) Enables line-by-line streaming without loading the entire file into memory
-   - B) JSONL is encrypted
-   - C) Python cannot parse `.json`
-   - D) Required by Turtle
-3. How does OpenAlex store abstracts in its API responses?
-   - A) As an `abstract_inverted_index` mapping word tokens to integer positions
-   - B) As a PDF attachment
-   - C) As SQL `BLOB`
-   - D) Base64 PNG
-4. Which pagination parameter does OpenAlex recommend for deep paging?
-   - A) `cursor` (`cursor=*` then `meta.next_cursor`)
-   - B) `offset=999999`
-   - C) `random=true`
-   - D) None
-5. Why save the slice locally to `data/openalex_slice.jsonl`?
-   - A) Makes all later ETL, Cypher, RDF, and GraphRAG lessons deterministic and runnable offline
-   - B) Avoids using Python
-   - C) Required by Protégé
-   - D) Deletes Neo4j
+Test your understanding with these 5 quick questions, or take the full [16-question Guided Project Dataset Quiz](/practice/quizzes/kg-load-guided-project-dataset/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What license applies to OpenAlex metadata?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
-
+**CC0 1.0 Universal (Public Domain)** — zero attribution or share-alike friction.
 </details>
+
+<details>
+<summary><strong>2. Why use <code>.jsonl</code> instead of one giant <code>.json</code> array?</strong></summary>
+
+It enables **line-by-line streaming** without loading the entire file into memory.
+</details>
+
+<details>
+<summary><strong>3. How does OpenAlex store abstracts in its API responses?</strong></summary>
+
+As an `abstract_inverted_index` mapping word tokens to lists of integer positions.
+</details>
+
+<details>
+<summary><strong>4. Which pagination parameter does OpenAlex recommend for deep paging?</strong></summary>
+
+`cursor` (starting with `cursor=*` and advancing via `meta.next_cursor`).
+</details>
+
+<details>
+<summary><strong>5. Why save the slice locally to <code>data/openalex_slice.jsonl</code>?</strong></summary>
+
+It makes all later ETL, Cypher, RDF, and GraphRAG lessons deterministic and runnable offline.
+</details>
+
+---
+
+> [!cheatsheet] Guided Project Dataset (OpenAlex) — Master Cheat Sheet
+> ### 1. OpenAlex Fetch Pattern
+> - **Endpoint:** `https://api.openalex.org/works` (`CC0 1.0`)
+> - **Pagination:** Start `cursor="*"`, advance with `data["meta"]["next_cursor"]`
+> - **Abstract:** Invert `{word: [pos...]}` → sort by `pos` → `" ".join(...)`
+>
+> ### 2. 4-Level Topic Hierarchy
+> - `Domain -> Field -> Subfield -> Topic` (available under `work["primary_topic"]` and `work["topics"]`)
+>
+> ### 3. Dataset Checklist
+> - [ ] `python src/fetch_openalex.py` saves `data/openalex_slice.jsonl`
+> - [ ] Each line parses cleanly with `json.loads` and includes `abstract_text`
+> - [ ] `data/*.jsonl` is gitignored so large slices aren't committed to Git
 
 ---
 

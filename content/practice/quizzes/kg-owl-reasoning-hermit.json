@@ -1,0 +1,211 @@
+{
+  "title": "OWL Reasoning in Practice: HermiT, Consistency & Classification",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/07-reasoning-and-validation/02-owl-reasoning-hermit-consistency-and-classification/README.md",
+  "description": "Consistency checking, TBox classification, ABox realization, debugging unsatisfiable owl:Nothing classes in Protégé with HermiT, and ETL materialization in Python.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three core tasks performed by an OWL 2 reasoner like HermiT?",
+      "options": [
+        { "id": "a", "text": "Parsing, Indexing, and Sharding" },
+        { "id": "b", "text": "Consistency Checking, Classification, and Realization" },
+        { "id": "c", "text": "Tokenization, Embedding, and Retrieval" },
+        { "id": "d", "text": "Serialization, Compression, and Caching" }
+      ],
+      "answer": ["b"],
+      "explanation": "OWL reasoners check consistency (ABox vs. TBox), classify the TBox hierarchy (spotting unsatisfiable classes), and realize ABox individuals."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Protégé, what does it mean when a class turns red and appears under `owl:Nothing`?",
+      "options": [
+        { "id": "a", "text": "It is an unsatisfiable class whose axioms contradict each other so zero individuals can belong to it" },
+        { "id": "b", "text": "It has more than 10,000 instances" },
+        { "id": "c", "text": "It is missing an `rdfs:comment`" },
+        { "id": "d", "text": "It is a SKOS concept" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unsatisfiable class is logically equivalent to `owl:Nothing` (the empty set)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which reasoning task assigns `oa:w1` (a `:Work` with `:fundedBy oa:g1`) to the defined class `:FundedWork`?",
+      "options": [
+        { "id": "a", "text": "Realization" },
+        { "id": "b", "text": "Syntax validation" },
+        { "id": "c", "text": "Disjointness checking" },
+        { "id": "d", "text": "Turtle serialization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Realization computes the most specific inferred classes that each ABox individual belongs to."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "An ontology with an unsatisfiable class (`owl:Nothing`) can still be logically consistent as long as no individual is typed with that class.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "An unsatisfiable class is a dormant time bomb: the ontology only becomes inconsistent once an individual is asserted to belong to it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Given `:Thesis rdfs:subClassOf :Work`, `:Thesis rdfs:subClassOf :Person`, and `:Work owl:disjointWith :Person`, what happens when you add `oa:t1 a :Thesis .`?",
+      "options": [
+        { "id": "a", "text": "Nothing changes" },
+        { "id": "b", "text": "The entire ontology becomes logically inconsistent" },
+        { "id": "c", "text": "HermiT deletes `:Work owl:disjointWith :Person`" },
+        { "id": "d", "text": "`oa:t1` is converted to a `skos:Concept`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Instantiating an unsatisfiable class creates a contradiction (`oa:t1` is both `:Work` and `:Person` despite disjointness)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does HermiT (a hypertableau reasoner) test whether a class `C` is satisfiable?",
+      "options": [
+        { "id": "a", "text": "By running SQL `COUNT(*)`" },
+        { "id": "b", "text": "By proof by contradiction: assuming a hypothetical individual `x` in `C` and checking if every expansion branch hits a clash" },
+        { "id": "c", "text": "By checking `rdfs:label` strings" },
+        { "id": "d", "text": "By sampling 10% of the ABox" }
+      ],
+      "answer": ["b"],
+      "explanation": "If every branch from assuming `x ∈ C` hits a contradiction, no such `x` can exist, proving `C ≡ owl:Nothing`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Protégé feature pinpoints the exact 2–3 conflicting axioms responsible for a red unsatisfiable class?",
+      "options": [
+        { "id": "a", "text": "The `?` Explanation (Justification) button next to the red class" },
+        { "id": "b", "text": "File -> Export to CSV" },
+        { "id": "c", "text": "Active Ontology -> Prefix tab" },
+        { "id": "d", "text": "Deleting `owl:Ontology`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protégé's Explanation (`?`) button computes a minimal justification showing the exact axioms causing the clash."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do production Knowledge Graph platforms materialize inferences during ETL instead of running HermiT on every SPARQL query?",
+      "options": [
+        { "id": "a", "text": "HermiT cannot parse Turtle" },
+        { "id": "b", "text": "Query-time tableaux reasoning adds seconds of latency; ETL materialization keeps live SPARQL `SELECT` sub-10ms" },
+        { "id": "c", "text": "Materialization removes all `rdf:type` triples" },
+        { "id": "d", "text": "SPARQL endpoints forbid `owl:inverseOf`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pre-computing inferred triples during ETL trades a small amount of storage for fast, predictable query latency."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where should materialized inferred triples be stored in a production triple store so you can audit provenance or roll back cleanly?",
+      "options": [
+        { "id": "a", "text": "Mixed directly into the raw source graph" },
+        { "id": "b", "text": "In a dedicated Named Graph (e.g., `oa:graph/inferred`)" },
+        { "id": "c", "text": "In `rdfs:comment` literals" },
+        { "id": "d", "text": "In a local `.env` file" }
+      ],
+      "answer": ["b"],
+      "explanation": "Storing inferred triples in a dedicated Named Graph keeps asserted facts cleanly separated from derived facts."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Lesson 7.2's Python materializer, `for inv_p, _, p in list(g.triples((None, OWL.inverseOf, None))):` materializes inverse edges like `:authoredBy` from `:authored`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For each `(s, p, o)`, it adds `(o, inv_p, s)` to materialize the inverse relationship."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Lesson 7.2's Python script, what happens if you add `oa:w1 a :Agent .` when `oa:w1 a :Work` and `:Agent owl:disjointWith :Work` are present?",
+      "options": [
+        { "id": "a", "text": "The script silently ignores it" },
+        { "id": "b", "text": "The disjointness guard raises an `AssertionError` reporting the clash" },
+        { "id": "c", "text": "The script deletes `:Agent`" },
+        { "id": "d", "text": "It infers `oa:w1 owl:sameAs oa:alice`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The intersection of subjects typed `:Agent` and `:Work` is non-empty, triggering `assert not clash`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you extend a Python disjointness guard to catch *inherited* disjointness (e.g., `oa:w1 a :JournalArticle` and `oa:w1 a :Agent`, where `JournalArticle subClassOf Work`)?",
+      "options": [
+        { "id": "a", "text": "Run `rdfs:subClassOf` closure first so `oa:w1` receives `rdf:type :Work` before checking `OWL.disjointWith` pairs" },
+        { "id": "b", "text": "Remove `:JournalArticle`" },
+        { "id": "c", "text": "Replace `owl:disjointWith` with `skos:related`" },
+        { "id": "d", "text": "Use `owl:SymmetricProperty`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Materializing `rdfs:subClassOf` types first ensures subclass instances are checked against superclass disjointness axioms."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What caused the 'Dormant Time-Bomb Class' production outage in Lesson 7.2?",
+      "options": [
+        { "id": "a", "text": "`:GrantReport` was declared a subclass of both `:Work` and `:Grant` (which were disjoint), and HermiT was never run in CI" },
+        { "id": "b", "text": "A developer forgot to install `rdflib`" },
+        { "id": "c", "text": "Turtle files exceeded 1 MB" },
+        { "id": "d", "text": "A `skos:prefLabel` had two languages" }
+      ],
+      "answer": ["a"],
+      "explanation": "`:GrantReport` sat as an unsatisfiable class for months until the first `:GrantReport` instance arrived and broke consistency."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Never declaring `owl:disjointWith` across top-level classes prevents a reasoner from catching absurd dual-typing like `oa:w1 a :Work, :Person`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without explicit disjointness axioms, OWL assumes classes can overlap freely."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `pyshacl` parameter (previewed in Lesson 7.2) can run RDFS or OWL 2 RL closure before checking SHACL constraints?",
+      "options": [
+        { "id": "a", "text": "`inference=\"rdfs\"` or `inference=\"owlrl\"`" },
+        { "id": "b", "text": "`hermit=True`" },
+        { "id": "c", "text": "`materialize_only=True`" },
+        { "id": "d", "text": "`disjoint=False`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pyshacl.validate(..., inference=\"rdfs\" | \"owlrl\")` runs closure before evaluating SHACL shapes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Python materialization snippet, which rule infers `(OA.bob, ONTO.coauthoredWith, OA.alice)` from `(OA.alice, ONTO.coauthoredWith, OA.bob)`?",
+      "options": [
+        { "id": "a", "text": "`OWL.SymmetricProperty` loop" },
+        { "id": "b", "text": "`OWL.disjointWith` loop" },
+        { "id": "c", "text": "`OWL.FunctionalProperty` loop" },
+        { "id": "d", "text": "`RDFS.range` loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "For every `OWL.SymmetricProperty`, `(s, p, o)` entails `(o, p, s)`."
+    }
+  ]
+}

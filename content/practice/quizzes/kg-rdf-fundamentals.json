@@ -1,0 +1,211 @@
+{
+  "title": "RDF fundamentals: triples, IRIs, literals, and blank nodes",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/04-rdf-and-linked-data/01-rdf-fundamentals-triples-iris-literals-blanks/README.md",
+  "description": "Core W3C RDF 1.1 triple model (Subject, Predicate, Object), global IRIs, typed and language-tagged literals, blank node trade-offs, and set-union graph merging.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three components of an RDF triple?",
+      "options": [
+        { "id": "a", "text": "Table, Column, Row" },
+        { "id": "b", "text": "Subject, Predicate, Object" },
+        { "id": "c", "text": "Node, Label, Property" },
+        { "id": "d", "text": "Key, Value, Timestamp" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every RDF fact is an atomic 3-part statement: (Subject, Predicate, Object)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which RDF term type is allowed ONLY in the Object position of a triple?",
+      "options": [
+        { "id": "a", "text": "IRI" },
+        { "id": "b", "text": "Blank Node" },
+        { "id": "c", "text": "Literal" },
+        { "id": "d", "text": "Prefix" }
+      ],
+      "answer": ["c"],
+      "explanation": "Literals (strings, integers, booleans, dates) can never appear in the Subject or Predicate position in RDF 1.1/1.2."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which RDF term type is the ONLY one allowed in the Predicate position?",
+      "options": [
+        { "id": "a", "text": "IRI" },
+        { "id": "b", "text": "Blank Node" },
+        { "id": "c", "text": "Literal" },
+        { "id": "d", "text": "Any of the above" }
+      ],
+      "answer": ["a"],
+      "explanation": "Predicates must always be IRIs so relationship meanings are globally unambiguous."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when you merge two RDF graphs (`g1 + g2`) that share the same IRIs?",
+      "options": [
+        { "id": "a", "text": "Matching entities connect automatically and identical triples deduplicate" },
+        { "id": "b", "text": "An IRI collision exception is raised" },
+        { "id": "c", "text": "Blank nodes merge by their internal _:b0 label" },
+        { "id": "d", "text": "Duplicate triples are kept as a list" }
+      ],
+      "answer": ["a"],
+      "explanation": "An RDF graph is a mathematical set of triples, so merging is pure set union: shared IRIs join and identical triples deduplicate."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should production Knowledge Graphs avoid Blank Nodes (`BNode`) for core domain entities?",
+      "options": [
+        { "id": "a", "text": "Blank nodes are file-scoped and cannot be referenced externally or merged cleanly across separate imports" },
+        { "id": "b", "text": "Blank nodes cannot have predicates" },
+        { "id": "c", "text": "RDFLib forbids BNode()" },
+        { "id": "d", "text": "Blank nodes cannot be serialized to Turtle" }
+      ],
+      "answer": ["a"],
+      "explanation": "Re-importing a file with blank nodes creates new _:b0 identifiers that do not merge with previous imports; mint deterministic IRIs instead."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `\"2025\"^^xsd:integer` represent in RDF?",
+      "options": [
+        { "id": "a", "text": "A typed literal representing the integer 2025" },
+        { "id": "b", "text": "A language-tagged literal" },
+        { "id": "c", "text": "A blank node" },
+        { "id": "d", "text": "A Turtle comment" }
+      ],
+      "answer": ["a"],
+      "explanation": "`^^xsd:integer` attaches an XML Schema datatype to the literal so queries can sort and compare it numerically."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `\"GraphRAG Survey\"@en` represent?",
+      "options": [
+        { "id": "a", "text": "A language-tagged literal in English" },
+        { "id": "b", "text": "An email address" },
+        { "id": "c", "text": "An IRI prefix" },
+        { "id": "d", "text": "A blank node label" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `@en` suffix marks the string as an English language-tagged literal."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "An RDF Graph is a mathematical set of triples, so adding the exact same `(S, P, O)` triple twice leaves the graph size unchanged.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RDF graphs are sets, never bags—identical triples automatically deduplicate."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a prefix like `schema:` in Turtle or RDFLib?",
+      "options": [
+        { "id": "a", "text": "A shorthand alias for a full namespace IRI (e.g., https://schema.org/)" },
+        { "id": "b", "text": "A SQL schema name" },
+        { "id": "c", "text": "A Neo4j node label" },
+        { "id": "d", "text": "A file extension" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefixes are syntactic shortcuts so you can write `schema:name` instead of `<https://schema.org/name>` everywhere."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In RDFLib, `g.add((Literal(\"Ada\"), SCHEMA.name, OA[\"A1\"]))` is a valid RDF 1.1 triple.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Literals are forbidden in the Subject position; Subjects must be URIRef (IRI) or BNode."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Every RDF IRI must point to a live HTML webpage to be valid in an RDF graph.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "IRIs serve primarily as globally unambiguous identifiers; dereferenceable HTTP(S) IRIs are Linked Data best practice, not a syntax requirement."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which RDFLib class represents an IRI in Python?",
+      "options": [
+        { "id": "a", "text": "`URIRef`" },
+        { "id": "b", "text": "`Literal`" },
+        { "id": "c", "text": "`BNode`" },
+        { "id": "d", "text": "`Dataset`" }
+      ],
+      "answer": ["a"],
+      "explanation": "RDFLib represents IRIs as `URIRef` instances (or via `Namespace['local_name']`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If File 1 defines `_:b0 schema:name \"MIT\"` and File 2 defines `_:b0 schema:country \"US\"`, what happens when you merge them?",
+      "options": [
+        { "id": "a", "text": "They remain two separate blank nodes because blank node labels are local to each file" },
+        { "id": "b", "text": "They automatically merge into one node" },
+        { "id": "c", "text": "RDFLib converts `_:b0` into a Literal" },
+        { "id": "d", "text": "The second triple is deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blank node identifiers are scoped per graph/file, so _:b0 in File 1 is distinct from _:b0 in File 2."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should you model an `Authorship` node for Work `W1` and Author `A1` in a production RDF graph?",
+      "options": [
+        { "id": "a", "text": "Mint a deterministic IRI such as `oa:authorship_W1_A1`" },
+        { "id": "b", "text": "Use a random `BNode()` on every run" },
+        { "id": "c", "text": "Use a string `Literal(\"W1_A1\")` as the Subject" },
+        { "id": "d", "text": "Store it as a Turtle comment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic IRIs ensure repeated ETL runs and external datasets refer to the exact same Authorship entity."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In RDFLib, which operator computes the set union of two `Graph` objects `g1` and `g2`?",
+      "options": [
+        { "id": "a", "text": "`g1 + g2`" },
+        { "id": "b", "text": "`g1 * g2`" },
+        { "id": "c", "text": "`g1 / g2`" },
+        { "id": "d", "text": "`g1 ** g2`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`g1 + g2` returns a new Graph containing the union of triples from both graphs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does RDF solve the problem where University A names a column `pub_yr` and University B names it `year_of_publication`?",
+      "options": [
+        { "id": "a", "text": "Both map their predicates to the same shared global IRI (e.g., `schema:datePublished`)" },
+        { "id": "b", "text": "RDF renames columns alphabetically" },
+        { "id": "c", "text": "RDF converts all data to CSV" },
+        { "id": "d", "text": "RDF ignores predicates during merges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global predicate IRIs give both datasets an identical, machine-readable meaning for the relationship."
+    }
+  ]
+}

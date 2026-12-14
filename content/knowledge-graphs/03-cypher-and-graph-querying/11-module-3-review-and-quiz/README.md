@@ -1,20 +1,30 @@
 # 3.11 · Module 3 Review & Cypher Querying Quiz
 
+<!-- hero: hld -->
+**Track 03: Cypher and Graph Querying · Lesson 11 of 11** · Prerequisites: Lessons `3.1` through `3.10` · Estimated Reading Time: 16 minutes · Target Audience: Backend and graph engineers consolidating Cypher read/write patterns, batch ETL, and `PROFILE` verification before Module 4.
+
+> [!sixty]
+> 1. **`MERGE` only on immutable natural keys.** Putting mutable properties like `title` inside `MERGE (w:Work {openalex_id: $oid, title: $t})` causes constraint collisions or duplicate nodes; set mutable fields via `ON CREATE SET` / `ON MATCH SET`.
+> 2. **Prevent `OPTIONAL MATCH` row multiplication with `COUNT { ... }` or `WITH`.** Chaining multiple `OPTIONAL MATCH` clauses before `count()` inflates counts via Cartesian cross-products; use inline `COUNT { (w)<-[:CITES]-(:Work) }` or `CALL { ... }`.
+> 3. **Always bound variable-length paths.** Unbounded `[:CITES*]` can exhaust memory on cyclic citation graphs; bound hops (`[:CITES*1..4]` / `->{1,4}`) or use `shortestPath(...)`.
+> 4. **Batch live ETL with `UNWIND $rows AS row` (200–1,000 rows/tx).** Single-row transactions pay huge Bolt latency, while 1M-row transactions risk JVM heap OOM.
+> 5. **Verify `NodeUniqueIndexSeek` via `PROFILE` in Python.** Assert `summary.profile` in `src/verify_module_3.py` so `NodeByLabelScan` never sneaks into production.
+
 You can now ingest, query, aggregate, traverse, and performance-tune a live Neo4j Knowledge Graph from Python. Before pivoting to **W3C RDF, Turtle, JSON-LD, and SPARQL** in Module 4, lock in Module 3 with this synthesis review and automated `PROFILE` verification.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+This review consolidates every production Cypher habit from Track 03 into a repeatable `PROFILE`-driven triage loop and automated verification script.
+
+After this lesson you will be able to:
 - Audit Cypher read/write patterns for index usage, cardinality safety, and idempotent batch ingestion.
 - Programmatically verify via `PROFILE` in Python (`neo4j 6.x`) that entry-point lookups use `NodeUniqueIndexSeek`.
 - Diagnose and eliminate common Cypher performance traps before moving to RDF & SPARQL.
 
----
-
-## Prerequisites
-
-- Lessons `3.1` through `3.10`.
+> [!key]
+> Production Cypher boils down to four invariants: `MERGE` on immutable keys only, isolate optional/multi-hop cardinality with `COUNT {}` and bounded paths, batch writes in 200–1,000-row `UNWIND` or `IN TRANSACTIONS` chunks, and verify `NodeUniqueIndexSeek` with `PROFILE`.
 
 ---
 
@@ -33,6 +43,12 @@ flowchart TD
 ## Cypher Performance & Ingestion Triage Flow
 
 When a Cypher query slows down or an ETL script stalls, follow this `PROFILE`-driven diagnostic loop:
+
+> [!model]
+> Treat Cypher tuning as a **three-gate triage**: (1) **Entry gate** — confirm `NodeUniqueIndexSeek` instead of `NodeByLabelScan`; (2) **Cardinality gate** — prevent `OPTIONAL MATCH` / unbounded path fan-out; (3) **Transaction gate** — chunk writes into 200–1,000-row batches.
+
+> [!pitfall]
+> **Ignoring `OPTIONAL MATCH` cross-product inflation during aggregations.** Two consecutive `OPTIONAL MATCH` clauses multiply $M \times N$ rows before `count()` runs, silently over-counting citations or authorships—always aggregate across a `WITH` boundary or use `COUNT { ... }`.
 
 ```mermaid
 flowchart TD
@@ -128,7 +144,25 @@ if __name__ == "__main__":
 
 ---
 
-## Module 3 Mastery Quiz
+## Interview questions
+
+> [!interview]
+> **A dashboard query returns inflated citation counts when you add a second `OPTIONAL MATCH` for institutions. Why, and how do you fix it?**  
+> Each `OPTIONAL MATCH` multiplies the working row table (e.g., 5 citations × 3 institutions = 15 rows), so `count(c)` counts 15 instead of 5. Fix it by using inline `COUNT { (w)<-[:CITES]-(:Work) }` subqueries or aggregating each branch across a `WITH` boundary.
+
+> [!interview]
+> **Why did `MERGE (w:Work {openalex_id: $oid, title: $title})` fail with `ConstraintValidationFailed` on a re-run?**  
+> `MERGE` matches on *all* properties inside `{...}`. If `title` changed upstream, `MERGE` finds no exact match and tries to `CREATE` a second `:Work` node with the same `openalex_id`, violating the `UNIQUE` constraint. Always `MERGE` on the immutable key only and update mutable fields with `ON CREATE SET` / `ON MATCH SET`.
+
+> [!interview]
+> **How do you choose between `UNWIND` batching, `apoc.periodic.iterate`, and `neo4j-admin database import`?**  
+> Use `neo4j-admin database import` only for initial offline billion-edge bootstraps into an empty self-hosted DB. For live production ETL and Aura Free, use `UNWIND $rows AS row` in 200–1,000-row transactions; use `apoc.periodic.iterate` (with `parallel: false` for edge writes) or `CALL { ... } IN TRANSACTIONS` for in-DB bulk cleanups.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Module 3 Cypher Review Quiz](/practice/quizzes/kg-module-3-cypher-review/).
 
 1. Which Cypher clause keeps rows when an optional pattern is missing?
    - A) `OPTIONAL MATCH`
@@ -194,6 +228,25 @@ if __name__ == "__main__":
 **A) Multiplying outer rows and distorting aggregations** — A `COUNT { ... }` subquery evaluates per row without expanding the working table, preventing cross-product inflation when you later aggregate other relationships.
 
 </details>
+
+---
+
+> [!cheatsheet] Module 3: Cypher & Graph Querying — Master Cheat Sheet
+> ### 1. Core Read & Traversal Rules
+> - **Entry Lookup:** Always hit a `UNIQUE` constraint or `INDEX` (`NodeUniqueIndexSeek`).
+> - **Missing Data:** Use `OPTIONAL MATCH` (preserves row with `null`) or `COUNT { ... }` (zero row multiplication).
+> - **Multi-Hop:** Always bound paths (`[:CITES*1..4]` or GQL `->{1,4}`) or use `shortestPath(...)`.
+>
+> ### 2. Idempotent Write & Batching Rules
+> - **Key-Only `MERGE`:** `MERGE (w:Work {openalex_id: $oid})` + `ON CREATE SET` / `ON MATCH SET`.
+> - **Batch Size:** `200–1,000` rows per `UNWIND` or `IN TRANSACTIONS` chunk.
+> - **APOC Core:** Use `parallel: false` when mutating edges and always `YIELD errorMessages`.
+>
+> ### 3. Module 3 Verification Checklist
+> - [ ] `src/load_neo4j_openalex.py` loads `data/openalex_slice.jsonl` idempotently
+> - [ ] `PROFILE` confirms `NodeUniqueIndexSeek` and zero `NodeByLabelScan` / `CartesianProduct` / `Eager`
+> - [ ] All multi-hop queries have explicit hop bounds or `shortestPath`
+> - [ ] `src/verify_module_3.py` passes cleanly against your Neo4j instance
 
 ---
 

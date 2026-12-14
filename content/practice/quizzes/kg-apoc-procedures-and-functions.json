@@ -1,0 +1,211 @@
+{
+  "title": "APOC procedures, functions, and safe batching",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/08-apoc-procedures-and-functions/README.md",
+  "description": "Chunked graph mutations with apoc.periodic.iterate and native IN TRANSACTIONS, APOC Core vs. Extended, entity merging with apoc.refactor.mergeNodes, and deadlock avoidance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which APOC distribution is included out of the box on Neo4j Aura Free as well as Community and Docker?",
+      "options": [
+        { "id": "a", "text": "APOC Extended" },
+        { "id": "b", "text": "APOC Core" },
+        { "id": "c", "text": "APOC Enterprise-Only" },
+        { "id": "d", "text": "Neither distribution is available" }
+      ],
+      "answer": ["b"],
+      "explanation": "APOC Core ships with Neo4j Community, Docker, and Aura Free, whereas APOC Extended requires self-hosted plugin installation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does running `MATCH (n:StaleWork) DETACH DELETE n` on 2 million nodes in a single transaction risk an OutOfMemoryError?",
+      "options": [
+        { "id": "a", "text": "Cypher forbids deleting more than 1,000 nodes" },
+        { "id": "b", "text": "Neo4j buffers all uncommitted locks, deleted records, and index updates in JVM heap until COMMIT" },
+        { "id": "c", "text": "DETACH DELETE writes every node to Python RAM first" },
+        { "id": "d", "text": "Indexes automatically rebuild on every row" }
+      ],
+      "answer": ["b"],
+      "explanation": "All uncommitted transaction state lives in JVM heap until commit, so giant single-transaction deletes can exhaust heap space."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should `parallel: false` be set in `apoc.periodic.iterate` when creating or deleting relationships?",
+      "options": [
+        { "id": "a", "text": "Parallel workers can lock shared endpoint nodes in opposite orders, causing DeadlockDetected errors" },
+        { "id": "b", "text": "APOC does not support parallel: true in Neo4j 5" },
+        { "id": "c", "text": "parallel: false doubles the batchSize automatically" },
+        { "id": "d", "text": "Python's neo4j driver requires parallel: false" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relationship writes acquire write locks on both endpoint nodes; concurrent threads touching shared hub nodes can deadlock."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if an inner batch fails inside `apoc.periodic.iterate` and you do not `YIELD errorMessages`?",
+      "options": [
+        { "id": "a", "text": "The outer call always rolls back the entire job" },
+        { "id": "b", "text": "Failed batches are recorded in `errorMessages` without aborting the outer call, hiding partial failures" },
+        { "id": "c", "text": "Neo4j automatically retries forever" },
+        { "id": "d", "text": "The database restarts" }
+      ],
+      "answer": ["b"],
+      "explanation": "apoc.periodic.iterate captures inner batch errors in errorMessages; always YIELD errorMessages and assert it is empty."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which native Neo4j 5+ Cypher syntax replaces `apoc.periodic.iterate` for simple chunked updates without needing any plugin?",
+      "options": [
+        { "id": "a", "text": "OPTIONAL MATCH ... LIMIT 500" },
+        { "id": "b", "text": "CALL { ... } IN TRANSACTIONS OF 500 ROWS" },
+        { "id": "c", "text": "UNWIND ... MERGE ALL" },
+        { "id": "d", "text": "PROFILE BATCH 500" }
+      ],
+      "answer": ["b"],
+      "explanation": "Neo4j 5+ supports native CALL { ... } IN TRANSACTIONS OF N ROWS to commit work in bounded sub-transactions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which APOC Core procedure safely collapses duplicate nodes while preserving and transferring their relationships?",
+      "options": [
+        { "id": "a", "text": "apoc.text.clean" },
+        { "id": "b", "text": "apoc.refactor.mergeNodes" },
+        { "id": "c", "text": "apoc.coll.flatten" },
+        { "id": "d", "text": "apoc.load.jdbc" }
+      ],
+      "answer": ["b"],
+      "explanation": "apoc.refactor.mergeNodes combines properties and transfers incoming/outgoing relationships onto the surviving node."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which APOC category does `apoc.load.jdbc` belong to?",
+      "options": [
+        { "id": "a", "text": "APOC Core" },
+        { "id": "b", "text": "APOC Extended (self-hosted only)" },
+        { "id": "c", "text": "Native Cypher 5" },
+        { "id": "d", "text": "ISO GQL Core" }
+      ],
+      "answer": ["b"],
+      "explanation": "External database connectors like apoc.load.jdbc and file-system/trigger procedures live in APOC Extended, not Aura Free."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If a batch fails at 90% progress inside `apoc.periodic.iterate`, all previously committed batches are rolled back.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each batch commits independently in its own mini-transaction, so already-committed batches remain persisted."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `apoc.coll.toSet(['AI', 'KG', 'AI'])` return?",
+      "options": [
+        { "id": "a", "text": "['AI', 'KG']" },
+        { "id": "b", "text": "3" },
+        { "id": "c", "text": "['AI', 'KG', 'AI']" },
+        { "id": "d", "text": "null" }
+      ],
+      "answer": ["a"],
+      "explanation": "apoc.coll.toSet deduplicates a list into unique elements."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which APOC function normalizes noisy strings by stripping punctuation and whitespace?",
+      "options": [
+        { "id": "a", "text": "apoc.text.clean()" },
+        { "id": "b", "text": "apoc.coll.flatten()" },
+        { "id": "c", "text": "apoc.version()" },
+        { "id": "d", "text": "apoc.periodic.iterate()" }
+      ],
+      "answer": ["a"],
+      "explanation": "apoc.text.clean() strips non-alphanumeric characters and lowercases text for normalization."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a typical recommended `batchSize` range for `apoc.periodic.iterate`?",
+      "options": [
+        { "id": "a", "text": "1 row" },
+        { "id": "b", "text": "500 to 2,000 rows" },
+        { "id": "c", "text": "500,000 rows" },
+        { "id": "d", "text": "10,000,000 rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "500–2,000 rows per transaction balances commit overhead against bounded JVM heap usage."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can you check the installed APOC version in Cypher?",
+      "options": [
+        { "id": "a", "text": "RETURN apoc.version() AS version" },
+        { "id": "b", "text": "SHOW APOC STATUS" },
+        { "id": "c", "text": "EXPLAIN APOC" },
+        { "id": "d", "text": "MATCH (a:APOC) RETURN a" }
+      ],
+      "answer": ["a"],
+      "explanation": "apoc.version() is a scalar function returning the installed APOC Core version string."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "`apoc.coll.flatten()` is useful for flattening nested lists produced by multi-hop `collect()` pipelines.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "apoc.coll.flatten() collapses nested lists (list of lists) into a single flat list."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When using `apoc.refactor.mergeNodes([n1, n2], {properties: 'combine', mergeRels: true})`, what does `mergeRels: true` do?",
+      "options": [
+        { "id": "a", "text": "Deletes all relationships on both nodes" },
+        { "id": "b", "text": "Transfers and merges relationships onto the surviving node" },
+        { "id": "c", "text": "Exports relationships to CSV" },
+        { "id": "d", "text": "Converts relationships into node labels" }
+      ],
+      "answer": ["b"],
+      "explanation": "mergeRels: true preserves relationships by moving them to the merged node and combining duplicates."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which config option in `apoc.periodic.iterate` helps handle transient lock conflicts when `parallel` is used on disjoint shards?",
+      "options": [
+        { "id": "a", "text": "retries" },
+        { "id": "b", "text": "ignoreSchema" },
+        { "id": "c", "text": "noTx" },
+        { "id": "d", "text": "forceOOM" }
+      ],
+      "answer": ["a"],
+      "explanation": "apoc.periodic.iterate accepts a `retries` option in its config map to retry transient failures."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "On Neo4j 5+, you should always install APOC Extended even if native `CALL { ... } IN TRANSACTIONS` already meets your batching needs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Native CALL { ... } IN TRANSACTIONS avoids external plugin dependencies and works out of the box on Aura Free and self-hosted Neo4j 5+."
+    }
+  ]
+}

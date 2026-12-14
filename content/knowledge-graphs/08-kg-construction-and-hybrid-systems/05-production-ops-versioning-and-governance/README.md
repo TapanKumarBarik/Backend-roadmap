@@ -1,6 +1,14 @@
 # Lesson 8.5: Production KG Operations (Versioning, Provenance & CI/CD)
 
-> **Time:** ~35 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Lessons 8.1–8.4
+<!-- hero: hld -->
+**Track 08: KG Construction & Hybrid Systems · Lesson 5 of 6** · Prerequisites: Lessons 8.1–8.4 · Estimated Reading Time: 35 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Never delete ontology terms in place.** Bump `owl:versionInfo` / `owl:versionIRI` and mark retired classes or properties with `owl:deprecated true` plus a migration `rdfs:comment` for at least one release cycle.
+> 2. **Isolate every ETL or LLM batch in its own Named Graph.** Loading everything into the Default Graph forces 6-hour full-backup restores on bad batches; Named Graphs enable 1-second `DROP GRAPH` rollbacks.
+> 3. **Stamp every Named Graph with W3C `PROV-O` lineage.** Record `prov:wasGeneratedBy`, `prov:generatedAtTime`, and `prov:wasDerivedFrom` so you can audit which script or LLM version wrote any triple.
+> 4. **Gate every `.ttl` Pull Request with automated CI.** Run `rdflib` syntax parsing, `audit_ontology()` (`rdfs:label` + competency questions), and `pyshacl` regression tests before merging.
+> 5. **Pair Named Graph isolation with staging swaps for zero-downtime releases.** Validate in staging, stamp provenance, and swap or drop cleanly without interrupting live reads.
 
 A Knowledge Graph is not a one-time script—it is a living production system. Six months after launch:
 - Someone asks: *"Which ETL run or LLM version added this wrong grant link?"* (**Provenance / `PROV-O`**).
@@ -9,12 +17,18 @@ A Knowledge Graph is not a one-time script—it is a living production system. S
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Operating a living Knowledge Graph requires safe schema evolution, batch-level data lineage, instant rollbacks, and automated CI quality gates.
+
+After this lecture you will be able to:
 - Govern ontology evolution safely using **`owl:versionInfo`**, **`owl:versionIRI`**, and **`owl:deprecated true`**.
 - Track batch data lineage using W3C **`PROV-O`** (`prov:Entity`, `prov:Activity`, `prov:wasGeneratedBy`) on **Named Graphs**.
 - Build an automated Python CI/CD gate (`rdflib 7.6.0` + `pyshacl 0.40.2`) and `ConjunctiveGraph` TriG provenance stamper.
 - Execute zero-downtime rollbacks using atomic Named-Graph swaps (`DROP GRAPH`).
+
+> [!key]
+> Treat ontologies like versioned APIs (`owl:versionIRI` + `owl:deprecated true` + CI gates) and treat data batches like immutable shipping containers (Named Graphs + `PROV-O` metadata for 1-second `DROP GRAPH` rollbacks).
 
 ---
 
@@ -41,6 +55,12 @@ Because there were no **Named Graphs** and no **`PROV-O`** timestamps, engineers
 ### Immutable Shipping Containers vs. Dumping Cargo in One Warehouse Pile
 - **Default Graph = Dumping every delivery onto one giant warehouse floor:** If one shipment of tomatoes is rotten, you can't tell which truck brought them or sweep them out without shutting down the whole warehouse.
 - **Named Graphs + `PROV-O` = Labeled Shipping Containers with Bills of Lading:** Every ETL batch arrives in its own sealed container (`oa:graph/batch_2026_12_01`) with a manifest (`PROV-O` metadata: which truck/activity delivered it, exact timestamp, and source file). If a container is bad, you forklift that single container out in seconds!
+
+> [!model]
+> Think of **Named Graphs + `PROV-O`** as immutable shipping containers with bills of lading, and **`owl:deprecated true`** as an API deprecation header: clients get a grace period to migrate, and any spoiled shipment can be forklifted out with `DROP GRAPH` without emptying the warehouse.
+
+> [!pitfall]
+> **Mutating `owl:versionIRI` in place or deleting a class IRI directly.** Downstream BI queries and SPARQL clients will silently return empty results with `HTTP 200` instead of failing loudly. Always bump `owl:versionInfo` / `owl:versionIRI` and keep deprecated terms marked `owl:deprecated true` for at least one release cycle.
 
 ---
 
@@ -142,7 +162,7 @@ CI Ontology Audit: PASSED
 
 ---
 
-## 5. Quick Self-Check Quiz
+## 5. Quiz
 
 1. Why should you mark a retired class with `owl:deprecated true` instead of deleting it immediately?
    - A) Deleting it silently breaks downstream SPARQL queries and historical RDF dumps
@@ -159,6 +179,8 @@ CI Ontology Audit: PASSED
 1. **A** · 2. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-production-ops-governance/)
 
 ---
 
@@ -222,6 +244,62 @@ List the 3 automated checks that should run on every Pull Request touching `onto
 **2-Minute Answer:** We treat the Knowledge Graph like versioned software and immutable data containers. First, **Schema Governance**: the ontology uses `owl:versionInfo` and `owl:versionIRI`, retired terms are marked `owl:deprecated true` for a grace period instead of deleted, and every PR to `ontologies/` or `shapes/` must pass a CI gate (`rdflib` syntax/label audit + `pyshacl` regression tests). Second, **Batch Provenance & Isolation**: every ETL or LLM run writes into a dedicated **Named Graph** (`oa:graph/batch_id`) stamped with **`PROV-O`** lineage (`prov:wasGeneratedBy`, `prov:generatedAtTime`, `prov:wasDerivedFrom`). If a bad batch slips into production, we execute a 1-second `DROP GRAPH` rollback with zero downtime to the rest of the graph.
 
 </details>
+
+---
+
+## Interview questions
+
+> [!interview]
+> A buggy LLM extraction batch inserted 400,000 bad triples into your Fuseki Default Graph. How do you prevent this from ever requiring a 6-hour backup restore again?
+
+<details><summary>What a strong answer covers</summary>
+
+- Load every ETL or LLM batch into its own versioned **Named Graph** (`oa:graph/batch_2026_12_01`) rather than the Default Graph.
+- Stamp each Named Graph in a metadata graph with **`PROV-O`** (`prov:wasGeneratedBy`, `prov:generatedAtTime`, `prov:wasDerivedFrom`).
+- Roll back any bad batch in 1 second with `DROP GRAPH <https://kg.example.org/openalex/graph/batch_2026_12_01>`.
+
+</details>
+
+> [!interview]
+> How do you safely evolve an enterprise OWL ontology when downstream teams depend on it?
+
+<details><summary>What a strong answer covers</summary>
+
+- Assign an Ontology Steward and review extensions via PRs backed by Competency Questions.
+- Use Semantic Versioning (`owl:versionInfo` and `owl:versionIRI`) on every release rather than mutating IRIs in place.
+- Mark retired classes/properties with `owl:deprecated true` and a migration `rdfs:comment` for at least one release cycle.
+
+</details>
+
+> [!interview]
+> What automated checks belong in a CI/CD gate for Pull Requests touching `ontologies/` or `shapes/`?
+
+<details><summary>What a strong answer covers</summary>
+
+- **Syntax check:** `rdflib.Graph().parse(..., format="turtle")` to catch syntax errors.
+- **Label & CQ audit:** `audit_ontology()` to verify every `owl:Class` and property has `rdfs:label`s and CQ coverage.
+- **SHACL regression suite:** `pyshacl.validate()` against known-good and known-bad sample fixtures to prevent accidental contract regressions.
+
+</details>
+
+---
+
+> [!cheatsheet] Production KG Operations & Governance — Master Cheat Sheet
+> ### 1. Versioning & Provenance
+> - **Ontology Evolution:** Bump `owl:versionInfo` + `owl:versionIRI`; mark retired terms `owl:deprecated true` + `rdfs:comment`.
+> - **Batch Lineage (`PROV-O`):** Stamp each Named Graph with `prov:wasGeneratedBy`, `prov:generatedAtTime`, and `prov:wasDerivedFrom`.
+> - **Instant Rollback:** `DROP GRAPH <oa:graph/batch_id>` removes a corrupt batch in seconds.
+>
+> ### 2. CI/CD Gate
+> - **Step 1:** `rdflib` Turtle syntax parse.
+> - **Step 2:** `ci_audit_ontology()` (`rdfs:label` + CQ coverage).
+> - **Step 3:** `pyshacl` regression validation on good & bad fixtures.
+>
+> ### 3. Production Checklist
+> - [ ] Every batch loads into a versioned Named Graph with `PROV-O` metadata
+> - [ ] Retired ontology terms use `owl:deprecated true` instead of immediate deletion
+> - [ ] `owl:versionInfo` and `owl:versionIRI` are bumped on every schema release
+> - [ ] CI blocks `.ttl` PRs that fail `rdflib` parse, label audit, or `pyshacl` regression tests
 
 ---
 

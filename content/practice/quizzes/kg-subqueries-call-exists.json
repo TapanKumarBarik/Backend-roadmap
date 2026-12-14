@@ -1,0 +1,207 @@
+{
+  "title": "Subqueries (CALL, EXISTS, COUNT) in Cypher",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/06-subqueries-call-exists-count/README.md",
+  "description": "Correlated CALL { ... } subqueries for top-N-per-group, post-UNION sorting, zero-row handling, and inline EXISTS { ... } / COUNT { ... } predicates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What problem does CALL { WITH t ... ORDER BY cites DESC LIMIT 3 } solve?",
+      "options": [
+        { "id": "a", "text": "Top-N results per group (t) in a single query" },
+        { "id": "b", "text": "Global LIMIT 3 across the whole database" },
+        { "id": "c", "text": "Creating uniqueness constraints" },
+        { "id": "d", "text": "Exporting RDF Turtle" }
+      ],
+      "answer": ["a"],
+      "explanation": "A correlated CALL subquery runs its ORDER BY and LIMIT 3 independently for each outer t row."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is EXISTS { ... } preferred over OPTIONAL MATCH for existence checks?",
+      "options": [
+        { "id": "a", "text": "It evaluates to a boolean without multiplying outer rows" },
+        { "id": "b", "text": "It deletes unmatched edges" },
+        { "id": "c", "text": "It bypasses all constraints" },
+        { "id": "d", "text": "It runs only in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "EXISTS { ... } returns true/false inline without expanding the outer row stream."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does COUNT { (w)<-[:CITES]-(:Work) } return?",
+      "options": [
+        { "id": "a", "text": "An integer count of incoming :CITES edges on w" },
+        { "id": "b", "text": "A list of citing :Work nodes" },
+        { "id": "c", "text": "A boolean" },
+        { "id": "d", "text": "null when there are 0 citations" }
+      ],
+      "answer": ["a"],
+      "explanation": "COUNT { ... } evaluates the pattern inline and returns an integer (0 if no matches)."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "You can wrap a UNION query inside CALL { ... } so that outer ORDER BY and LIMIT apply to the combined result.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Classic top-level UNION cannot be followed by ORDER BY or LIMIT, but wrapping it in CALL { ... } lets the outer query sort and limit."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if a standard correlated CALL { ... } subquery returns 0 rows for an outer row?",
+      "options": [
+        { "id": "a", "text": "That outer row is dropped (use OPTIONAL CALL or OPTIONAL MATCH inside CALL to keep it)" },
+        { "id": "b", "text": "Neo4j crashes" },
+        { "id": "c", "text": "It returns 1 dummy row" },
+        { "id": "d", "text": "It deletes the outer node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Like an inner join, CALL { ... } drops outer rows that produce 0 inner rows unless OPTIONAL CALL or OPTIONAL MATCH is used."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What error occurs if you write CALL { WITH t MATCH (w)-[:HAS_TOPIC]->(t) RETURN t, w.title }?",
+      "options": [
+        { "id": "a", "text": "Variable 't' already declared, because imported variables cannot be re-returned" },
+        { "id": "b", "text": "Missing LIMIT clause" },
+        { "id": "c", "text": "ConstraintError" },
+        { "id": "d", "text": "Bolt timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Variables imported via WITH t are already in the outer scope; only RETURN newly produced columns from CALL."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In Neo4j 5.23+ / GQL syntax, CALL (t) { ... } can import outer variable t directly without a leading WITH t inside the braces.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Modern Cypher supports the explicit variable scope list CALL (t) { ... } as a cleaner alternative to CALL { WITH t ... }."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does replacing N+1 Python topic queries with one correlated CALL { WITH t ... LIMIT 3 } query cut latency?",
+      "options": [
+        { "id": "a", "text": "It eliminates N separate Bolt network round-trips and runs per-topic sorting inside Neo4j" },
+        { "id": "b", "text": "It disables all indexes" },
+        { "id": "c", "text": "It caches results in localStorage" },
+        { "id": "d", "text": "It skips ORDER BY" }
+      ],
+      "answer": ["a"],
+      "explanation": "One Bolt round-trip executes all per-topic subqueries inside Neo4j's engine without N+1 network overhead."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where can COUNT { ... } be used in a Cypher query?",
+      "options": [
+        { "id": "a", "text": "Inline inside RETURN, WHERE, or ORDER BY" },
+        { "id": "b", "text": "Only inside CREATE CONSTRAINT" },
+        { "id": "c", "text": "Only at the top of a script before MATCH" },
+        { "id": "d", "text": "Only inside DETACH DELETE" }
+      ],
+      "answer": ["a"],
+      "explanation": "COUNT { ... } is a subquery expression that can be used anywhere an integer expression is valid, including RETURN, WHERE, and ORDER BY."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Inside EXISTS { (w)-[:CITES]->(w2:Work) WHERE w2.is_oa = true }, you can include a nested WHERE filter on w2.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "EXISTS { ... } supports full graph patterns with inline WHERE clauses."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why shouldn't you use OPTIONAL MATCH (w)<-[:CITES]-(c) just to count citations alongside another aggregation like sum(w.score)?",
+      "options": [
+        { "id": "a", "text": "OPTIONAL MATCH multiplies the outer rows by the number of citing papers, distorting sibling aggregations" },
+        { "id": "b", "text": "OPTIONAL MATCH cannot traverse <- arrows" },
+        { "id": "c", "text": "OPTIONAL MATCH always returns 0" },
+        { "id": "d", "text": "count() does not work after OPTIONAL MATCH" }
+      ],
+      "answer": ["a"],
+      "explanation": "COUNT { (w)<-[:CITES]-(:Work) } computes the count without multiplying outer rows."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What requirement must all branches of a UNION inside CALL { ... } satisfy?",
+      "options": [
+        { "id": "a", "text": "Every UNION branch must return the exact same column names" },
+        { "id": "b", "text": "Each branch must use a different LIMIT" },
+        { "id": "c", "text": "Branches cannot use WITH" },
+        { "id": "d", "text": "Branches must delete nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cypher UNION requires identical projected column names across all branches."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A correlated CALL { WITH t ... } subquery shares its LIMIT 3 across all topics combined.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The LIMIT 3 inside CALL runs independently for each outer row t, yielding up to 3 rows per topic."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which mental model best describes a correlated CALL { WITH t ... } subquery?",
+      "options": [
+        { "id": "a", "text": "A per-row function call executed inside a loop over each outer row t" },
+        { "id": "b", "text": "A global table lock" },
+        { "id": "c", "text": "An offline bulk importer" },
+        { "id": "d", "text": "A Lucene tokenizer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each outer row enters CALL one at a time, runs its pipeline in isolation, and emits results back."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you order authors by their number of :HAS_AUTHORSHIP edges without writing a separate WITH?",
+      "options": [
+        { "id": "a", "text": "RETURN a.name, COUNT { (a)-[:HAS_AUTHORSHIP]->(:Authorship) } AS papers ORDER BY papers DESC" },
+        { "id": "b", "text": "RETURN a.name ORDER BY EXISTS { (a)-[:HAS_AUTHORSHIP]->(:Authorship) }" },
+        { "id": "c", "text": "RETURN a.name GROUP BY COUNT" },
+        { "id": "d", "text": "CALL { DELETE a }" }
+      ],
+      "answer": ["a"],
+      "explanation": "COUNT { ... } computes the edge count inline as an integer alias that ORDER BY can sort directly."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "OPTIONAL CALL { ... } (introduced in Neo4j 5.24+) preserves outer rows with null values when the subquery returns 0 rows.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "OPTIONAL CALL { ... } acts like OPTIONAL MATCH for subqueries, keeping outer rows even on 0 inner matches."
+    }
+  ]
+}

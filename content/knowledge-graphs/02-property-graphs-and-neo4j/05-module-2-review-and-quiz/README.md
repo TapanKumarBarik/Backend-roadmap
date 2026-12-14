@@ -1,20 +1,30 @@
 # 2.5 · Module 2 Review & Property Graph Modeling Quiz
 
+<!-- hero: hld -->
+**Track 02: Property Graphs & Neo4j · Lesson 5 of 5** · Prerequisites: Lessons `2.1` through `2.4` · Estimated Reading Time: 18 minutes · Target Audience: Graph engineers verifying the v1 OpenAlex Neo4j schema before bulk Cypher ingestion.
+
+> [!sixty]
+> 1. **Lock down all 6 entity keys with `IS UNIQUE`.** `Author`, `Work`, `Institution`, `Source`, `Topic`, and `Authorship` must all have uniqueness constraints before bulk loading.
+> 2. **Pair range and full-text indexes with workload queries.** Index `Work.publication_year` with a `RANGE` index for timeline filters and `Work(title, abstract)` with a `FULLTEXT` index for keyword search.
+> 3. **Reify `:Authorship` to preserve historical affiliations.** Connecting `Author -> Authorship -> Work` and `Authorship -> Institution` prevents affiliation drift across career moves.
+> 4. **Keep low-cardinality flags as properties.** Attributes like `is_oa` stay on `:Work` so they never create million-edge supernodes.
+> 5. **Verify schema readiness programmatically.** Run `src/verify_module_2.py` to confirm every constraint and index is `ONLINE` before starting Module 3.
+
 You have now mastered Neo4j's **Labeled Property Graph** model from primitives (`Node`, `Label`, `Relationship`, `Property`) through question-driven schema design, uniqueness constraints, range/full-text indexes, and reification/supernode trade-offs.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Before moving to Cypher querying and bulk ingestion in Module 3, this review consolidates the finalized v1 OpenAlex schema and verifies that your database constraints and indexes are live.
+
+After this lesson you will be able to:
 - Diagnose schema flaws (supernodes, missing constraints, un-reified $N$-ary facts) in property graph designs.
 - Verify that your v1 OpenAlex Neo4j schema constraints and indexes are live and active via Python.
 - Finalize the v1 OpenAlex Neo4j schema before bulk Cypher ingestion in Module 3.
 
----
-
-## Prerequisites
-
-- Lessons `2.1` through `2.4`.
+> [!key]
+> A production-ready LPG schema combines question-driven labels, single-direction relationships, reified N-ary nodes, `IS UNIQUE` constraints on every `MERGE` key, and selective range/full-text indexes.
 
 ---
 
@@ -44,6 +54,12 @@ flowchart TD
 ## LPG Modeling Decision Flow: Node, Property, or Reified Entity?
 
 Use this decision tree whenever a new OpenAlex field or business requirement arrives so you never accidentally create a supernode or lose $N$-ary context:
+
+> [!model]
+> Use a **3-question filter** for every new field: (1) Is it a low-cardinality flag? → **Property**. (2) Does it link 3+ entities or carry temporal context? → **Reified Node**. (3) Is it shared and traversed across entities? → **Labeled Node**.
+
+> [!pitfall]
+> **Skipping schema verification before bulk ingestion.** Loading thousands of rows before `SHOW INDEXES` reports `ONLINE` causes slow full-label scans and can leave duplicate nodes if a `UNIQUE` constraint wasn't applied.
 
 ```mermaid
 flowchart TD
@@ -146,7 +162,25 @@ if __name__ == "__main__":
 
 ---
 
-## Module 2 Mastery Quiz
+## Interview questions
+
+> [!interview]
+> **Walk through how you would review a proposed Neo4j schema before approving it for production ingestion.**  
+> Check four things: (1) every label and relationship maps to a real Competency Question, (2) every `MERGE` identifier has an `IS UNIQUE` constraint, (3) no low-cardinality flags (`is_oa`, `language`) are modeled as supernodes, and (4) N-ary relationships (like paper-specific affiliations) are reified with deterministic composite keys.
+
+> [!interview]
+> **Why does the v1 OpenAlex schema use both a `RANGE` index on `publication_year` and a `FULLTEXT` index on `title, abstract`?**  
+> `RANGE` indexes handle exact equality and numeric inequalities (`>= 2023`) in $O(\log N)$, while `FULLTEXT` indexes use Apache Lucene to tokenize prose for keyword, phrase, and relevance-ranked search.
+
+> [!interview]
+> **How do you prevent duplicate `:Authorship` nodes when re-running an ETL pipeline?**  
+> Assign each `:Authorship` node a deterministic `authorship_id` (e.g., `work_id::author_id`) backed by a uniqueness constraint, and write with `MERGE (au:Authorship {authorship_id: $id})`.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Property Graphs & Neo4j Review Quiz](/practice/quizzes/kg-property-graphs-review/).
 
 1. Why should `title` and `abstract` have a **Full-Text Index** while `openalex_id` has a **Uniqueness Constraint**?
    - A) `openalex_id` needs exact $O(\log N)$ lookup and duplicate prevention; `title`/`abstract` need tokenized keyword search
@@ -212,6 +246,24 @@ if __name__ == "__main__":
 **A) Validate in Python before running `MERGE` (since `IS NOT NULL` constraints are Enterprise-only)** — Property existence (`IS NOT NULL`) and property type constraints require Neo4j Enterprise; on Community/Aura Free, enforce non-null invariants in your Python Pydantic/ingestion layer before writing.
 
 </details>
+
+---
+
+> [!cheatsheet] Property Graphs & Neo4j (Module 2) — Master Cheat Sheet
+> ### 1. Finalized v1 OpenAlex Entities & Keys
+> - **Core Nodes (`IS UNIQUE` on `openalex_id`):** `:Author`, `:Work`, `:Institution`, `:Source`, `:Topic`.
+> - **Reified Node (`IS UNIQUE` on `authorship_id`):** `:Authorship` (`W::A`, `{position, year}`).
+> - **Relationships (Single Direction):** `:HAS_AUTHORSHIP`, `:FOR_WORK`, `:AT_INSTITUTION`, `:CITES`, `:PUBLISHED_IN`, `:HAS_TOPIC {score}`, `:BROADER_THAN`.
+>
+> ### 2. Index & Validation Strategy
+> - **Range Index:** `Work(publication_year)` and `Author(name)`.
+> - **Full-Text Index:** `Work(title, abstract)`.
+> - **Community / Aura Free:** Enforce `NOT NULL` invariants in Python before `MERGE`.
+>
+> ### 3. Pre-Ingestion Readiness Checklist
+> - [ ] All 6 `UNIQUENESS` constraints are active (`SHOW CONSTRAINTS`)
+> - [ ] `Work` `RANGE` and `FULLTEXT` indexes report `state = 'ONLINE'`
+> - [ ] `src/verify_module_2.py` exits with `[OK]` for all checks
 
 ---
 

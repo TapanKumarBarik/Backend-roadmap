@@ -1,0 +1,211 @@
+{
+  "title": "Ontology Design Patterns & Upper Ontologies",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/06-ontology-engineering/06-ontology-design-patterns-and-upper-ontologies/README.md",
+  "description": "N-ary Relation and Agent-Role Ontology Design Patterns, Time-Indexed Situations, RDF-star vs. N-ary reification, Schema.org reuse, and BFO/DOLCE upper ontologies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a naive binary triple `oa:alice :authored oa:paperX` fail when you also need to record `authorPosition = 1` and `affiliatedWith = MIT`?",
+      "options": [
+        { "id": "a", "text": "RDF only supports binary triples, so paper-specific role attributes have nowhere to attach without mixing across Alice's other papers" },
+        { "id": "b", "text": "Turtle cannot store integers" },
+        { "id": "c", "text": "OWL forbids researchers from having affiliations" },
+        { "id": "d", "text": "SPARQL cannot join more than two triples" }
+      ],
+      "answer": ["a"],
+      "explanation": "Attaching affiliation or author position directly to `oa:alice` breaks as soon as Alice publishes another paper with a different position or institution."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Ontology Design Pattern turns a multi-attribute relationship (like `:Authorship`) into a first-class node?",
+      "options": [
+        { "id": "a", "text": "Singleton Pattern" },
+        { "id": "b", "text": "N-ary Relation / Agent-Role Pattern" },
+        { "id": "c", "text": "Closed World Pattern" },
+        { "id": "d", "text": "OWL 2 EL Profile" }
+      ],
+      "answer": ["b"],
+      "explanation": "The N-ary Relation / Agent-Role ODP introduces an intermediate node (`:Authorship`) that holds `:contributor`, `:forWork`, `:withAffiliation`, and `:authorPosition`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the `:Authorship` ODP, why should `:contributor` and `:forWork` be declared `owl:FunctionalProperty`?",
+      "options": [
+        { "id": "a", "text": "So each `:Authorship` node links to at most one `:Researcher` and at most one `:Work`" },
+        { "id": "b", "text": "To make them symmetric" },
+        { "id": "c", "text": "To allow multiple papers per authorship record" },
+        { "id": "d", "text": "To automatically convert them to strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Functional properties ensure a single `:Authorship` record cannot point to two different papers or two different contributors."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "RDF-star (`<< s p o >>`) is generally preferred over a full N-ary class when a relationship connects 3+ entities and needs SHACL validation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "RDF-star is great for single-triple provenance/confidence metadata; a full N-ary class is much cleaner for 3+ entities, SPARQL queries, and SHACL validation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which ODP is specifically designed for facts that change over time (e.g., an employment or affiliation valid from 2020 to 2024)?",
+      "options": [
+        { "id": "a", "text": "Time-Indexed Situation" },
+        { "id": "b", "text": "Transitive Closure" },
+        { "id": "c", "text": "AllDisjointClasses" },
+        { "id": "d", "text": "InverseFunctional" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Time-Indexed Situation pattern models temporal validity (`startYear`, `endYear`) as a first-class situation node."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the SPARQL query over `:Authorship`, what does the property path `:contributor/rdfs:label ?researcherName` do?",
+      "options": [
+        { "id": "a", "text": "Deletes the researcher's label" },
+        { "id": "b", "text": "Traverses `:contributor` from `:Authorship` to the `:Researcher`, then reads `rdfs:label`" },
+        { "id": "c", "text": "Matches either `:contributor` or `rdfs:label`" },
+        { "id": "d", "text": "Negates `rdfs:label`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A slash `/` in SPARQL property paths chains two predicates in sequence."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which vocabulary is the pragmatic industry default for web interoperability, SEO, and fast app/LLM integration?",
+      "options": [
+        { "id": "a", "text": "BFO (Basic Formal Ontology)" },
+        { "id": "b", "text": "DOLCE" },
+        { "id": "c", "text": "Schema.org" },
+        { "id": "d", "text": "SUMO" }
+      ],
+      "answer": ["c"],
+      "explanation": "Schema.org (`schema:Person`, `schema:ScholarlyArticle`, `schema:Organization`) is widely adopted across web and enterprise KGs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which standard vocabulary should you reuse for data lineage and provenance (`wasGeneratedBy`, `Entity`, `Activity`)?",
+      "options": [
+        { "id": "a", "text": "PROV-O" },
+        { "id": "b", "text": "SKOS" },
+        { "id": "c", "text": "BFO" },
+        { "id": "d", "text": "SHACL" }
+      ],
+      "answer": ["a"],
+      "explanation": "W3C PROV-O is the standard ontology for provenance and data lineage."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In BFO (Basic Formal Ontology), what is the difference between a `Continuant` and an `Occurrent`?",
+      "options": [
+        { "id": "a", "text": "Continuants are strings; Occurrents are integers" },
+        { "id": "b", "text": "Continuants persist through time (e.g., a researcher), while Occurrents unfold in time (e.g., a conference or publication event)" },
+        { "id": "c", "text": "Continuants are OWL classes; Occurrents are SKOS concepts" },
+        { "id": "d", "text": "There is no difference; they are synonyms" }
+      ],
+      "answer": ["b"],
+      "explanation": "BFO partitions reality into Continuants (things that persist) and Occurrents (processes/events that unfold in time)."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Importing all of BFO or DOLCE into a small startup Knowledge Graph is recommended because it reduces the number of classes developers must learn.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Importing BFO or DOLCE adds hundreds of abstract philosophical classes that slow down reasoners and confuse application developers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When IS adopting an Upper Ontology like BFO justified?",
+      "options": [
+        { "id": "a", "text": "When building a simple 1-week fintech product catalog" },
+        { "id": "b", "text": "When integrating dozens of regulated biomedical or defense ontologies (e.g., OBO Foundry) that require strict foundational alignment" },
+        { "id": "c", "text": "Whenever you use Turtle syntax" },
+        { "id": "d", "text": "When you want to avoid SPARQL" }
+      ],
+      "answer": ["b"],
+      "explanation": "BFO shines in large-scale scientific/biomedical (OBO Foundry) and defense interoperability."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Employment ODP exercise (`Bob worked at Acme Corp as Senior Engineer from 2022 to 2025`), what is the reified class?",
+      "options": [
+        { "id": "a", "text": ":SeniorEngineer" },
+        { "id": "b", "text": ":Employment (or :Tenure)" },
+        { "id": "c", "text": ":Year2022" },
+        { "id": "d", "text": ":SalaryString" }
+      ],
+      "answer": ["b"],
+      "explanation": "`:Employment` (or `:Tenure`) is the intermediate N-ary node holding `:employee`, `:employer`, `:roleTitle`, `:startYear`, and `:endYear`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In DOLCE, what are the two primary top-level categories analogous to BFO's Continuant and Occurrent?",
+      "options": [
+        { "id": "a", "text": "Endurant and Perdurant" },
+        { "id": "b", "text": "Subject and Object" },
+        { "id": "c", "text": "TBox and ABox" },
+        { "id": "d", "text": "Class and Literal" }
+      ],
+      "answer": ["a"],
+      "explanation": "DOLCE distinguishes Endurants (in space) from Perdurants (in time), plus Qualities."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you query pairs of distinct co-authors (`?r1`, `?r2`) using `:Authorship` nodes in SPARQL?",
+      "options": [
+        { "id": "a", "text": "Match `?a1` and `?a2` with the same `:forWork ?work`, bind `:contributor ?r1` and `?r2`, and add `FILTER(?r1 != ?r2)`" },
+        { "id": "b", "text": "Query `?r1 :forWork ?r2`" },
+        { "id": "c", "text": "Use `owl:disjointWith` in SELECT" },
+        { "id": "d", "text": "Check `rdfs:domain` in SPARQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Joining two `:Authorship` nodes on `:forWork` with `FILTER(?r1 != ?r2)` finds all distinct co-author pairs."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In the `:Authorship` ODP, `:authorPosition` is a `DatatypeProperty` with `owl:FunctionalProperty` and range `xsd:integer`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "An authorship entry has a single integer position (`1`, `2`, etc.) modeled as a functional datatype property."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does an Agent-Role pattern separate?",
+      "options": [
+        { "id": "a", "text": "Turtle from JSON-LD" },
+        { "id": "b", "text": "Who someone is (`:Researcher`) from the temporary role they played (`:Authorship` on a specific work)" },
+        { "id": "c", "text": "SPARQL from Python" },
+        { "id": "d", "text": "Classes from literals" }
+      ],
+      "answer": ["b"],
+      "explanation": "Agent-Role separates persistent identity (`:Researcher`) from context-specific roles (`:Authorship`)."
+    }
+  ]
+}

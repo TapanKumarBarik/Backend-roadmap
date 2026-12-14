@@ -1,0 +1,209 @@
+{
+  "title": "Federated SPARQL Queries (SERVICE) & Querying Wikidata",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/05-sparql/05-federated-sparql-and-wikidata/README.md",
+  "description": "Federated SPARQL 1.1 queries with SERVICE and SERVICE SILENT, Wikidata wd:/wdt: modeling, User-Agent politeness, VALUES batching, and local Turtle caching.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `SERVICE <url> { ... }` do in SPARQL 1.1?",
+      "options": [
+        { "id": "a", "text": "Delegates the inner graph pattern to a remote SPARQL endpoint and joins its bindings locally" },
+        { "id": "b", "text": "Starts a local Apache Jena Fuseki container" },
+        { "id": "c", "text": "Deletes triples from the remote endpoint" },
+        { "id": "d", "text": "Converts Turtle files into JSON-LD" }
+      ],
+      "answer": ["a"],
+      "explanation": "SERVICE sends the sub-pattern to the specified remote SPARQL endpoint over HTTP and joins the returned variable bindings with your local graph."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you pass a descriptive `User-Agent` header when querying Wikidata's SPARQL endpoint from Python?",
+      "options": [
+        { "id": "a", "text": "Wikidata's API policy requires an identifying User-Agent and blocks generic botless clients with HTTP 403/429" },
+        { "id": "b", "text": "It is required by rdflib's Turtle parser" },
+        { "id": "c", "text": "It enables binary Bolt protocol compression" },
+        { "id": "d", "text": "It disables SPARQL PREFIX resolution" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wikimedia's User-Agent policy enforces identifying headers on automated scripts so operators can contact owners if a query misbehaves."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should production federated queries use `SERVICE SILENT <url>` instead of plain `SERVICE <url>`?",
+      "options": [
+        { "id": "a", "text": "It prevents remote endpoint timeouts or 504/429 errors from aborting the entire local query" },
+        { "id": "b", "text": "It suppresses Python stdout logging" },
+        { "id": "c", "text": "It bypasses all local FILTER clauses" },
+        { "id": "d", "text": "It caches remote results on disk automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "SERVICE SILENT acts like a circuit breaker: if the remote endpoint fails or times out, it returns an empty binding set instead of failing the whole query."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Running `SERVICE <https://query.wikidata.org/sparql> { ?wdEntity wdt:P17 ?country }` before binding `?wdEntity` locally can trigger HTTP 429 or 504 timeouts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "An unconstrained SERVICE block asks Wikidata to stream millions of matching triples across the network; always bind `?wdEntity` locally first via VALUES or a tight inner LIMIT."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Wikidata's RDF model, what is the difference between the `wd:` and `wdt:` prefixes?",
+      "options": [
+        { "id": "a", "text": "wd: identifies entities (e.g., wd:Q49108 for MIT), while wdt: identifies direct truthy properties (e.g., wdt:P17 for country)" },
+        { "id": "b", "text": "wd: is for strings and wdt: is for integers" },
+        { "id": "c", "text": "wd: is deprecated in favor of wdt:" },
+        { "id": "d", "text": "wdt: only works in Neo4j Cypher" }
+      ],
+      "answer": ["a"],
+      "explanation": "`wd:` (`http://www.wikidata.org/entity/`) names items (`Q...`), while `wdt:` (`http://www.wikidata.org/prop/direct/`) names direct truthy property links (`P...`)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which SPARQL clause is best for passing a small, explicit batch of IRIs (e.g., `wd:Q49108 wd:Q34433`) into a Wikidata query?",
+      "options": [
+        { "id": "a", "text": "VALUES ?inst { wd:Q49108 wd:Q34433 }" },
+        { "id": "b", "text": "DESCRIBE wd:Q49108 wd:Q34433" },
+        { "id": "c", "text": "ASK { wd:Q49108 wd:Q34433 }" },
+        { "id": "d", "text": "GROUP BY wd:Q49108" }
+      ],
+      "answer": ["a"],
+      "explanation": "VALUES provides an inline binding table so the endpoint looks up only those specific entity IRIs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For high-traffic user-facing APIs and GraphRAG retrieval, what is the recommended alternative to running live `SERVICE` joins on every request?",
+      "options": [
+        { "id": "a", "text": "Batch-enrich via Python or CONSTRUCT and cache the triples into a local Named Graph or .ttl file" },
+        { "id": "b", "text": "Remove SILENT from SERVICE so errors surface faster" },
+        { "id": "c", "text": "Send 100 concurrent unthrottled requests to Wikidata" },
+        { "id": "d", "text": "Disable all HTTP timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Materializing remote enrichments into a local cache (e.g., `data/wikidata_cache.ttl` or a Named Graph) gives single-digit millisecond joins and 100% offline reproducibility."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In `http://www.wikidata.org/prop/direct/P6782`, `P6782` is an example of a Wikidata property identifier (such as ROR ID).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Wikidata properties use `P`-prefixed IDs (`P17` country, `P571` inception, `P6782` ROR ID)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which HTTP `Accept` header is commonly used when requesting tabular SPARQL `SELECT` results from Wikidata in Python `httpx`?",
+      "options": [
+        { "id": "a", "text": "application/sparql-results+json" },
+        { "id": "b", "text": "text/turtle" },
+        { "id": "c", "text": "application/octet-stream" },
+        { "id": "d", "text": "text/csv-rdf" }
+      ],
+      "answer": ["a"],
+      "explanation": "`application/sparql-results+json` returns the W3C standard JSON format with `results.bindings`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you link a local OpenAlex institution IRI (`oa:I1`) to its corresponding Wikidata entity (`wd:Q49108`) in RDF?",
+      "options": [
+        { "id": "a", "text": "oa:I1 owl:sameAs wd:Q49108 ." },
+        { "id": "b", "text": "oa:I1 rdf:type wd:Q49108 ." },
+        { "id": "c", "text": "oa:I1 rdfs:subClassOf wd:Q49108 ." },
+        { "id": "d", "text": "oa:I1 skos:broader wd:Q49108 ." }
+      ],
+      "answer": ["a"],
+      "explanation": "`owl:sameAs` asserts that two IRIs refer to the exact same real-world individual, bridging local and external graphs."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Wrapping a remote query in `SERVICE SILENT` guarantees that your local query will return stale cached data when Wikidata is down.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "SERVICE SILENT does not cache data; it simply treats a remote failure as returning empty bindings so the local part of the query still succeeds."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a federated query, where should `SELECT ?localInst ?wdEntity WHERE { ?localInst owl:sameAs ?wdEntity } LIMIT 10` be placed relative to `SERVICE SILENT`?",
+      "options": [
+        { "id": "a", "text": "Before the SERVICE SILENT block as an inner subquery so ?wdEntity is bound and capped to 10 IRIs first" },
+        { "id": "b", "text": "Inside the SERVICE SILENT block so Wikidata scans your local graph" },
+        { "id": "c", "text": "After ORDER BY at the bottom of the query" },
+        { "id": "d", "text": "Inside a PREFIX declaration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding and limiting `?wdEntity` locally first ensures only 10 specific IRIs are sent to the remote endpoint."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When querying `rdfs:label` on Wikidata, why do we add `FILTER(LANG(?label) = \"en\")`?",
+      "options": [
+        { "id": "a", "text": "Wikidata stores labels in hundreds of languages, so filtering avoids returning dozens of duplicate rows per entity" },
+        { "id": "b", "text": "Wikidata rejects queries without a LANG filter as syntax errors" },
+        { "id": "c", "text": "LANG(?label) converts IRIs to English" },
+        { "id": "d", "text": "It is required by owl:sameAs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entities like MIT have labels in scores of languages; filtering to `\"en\"` keeps one row per English label."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `rdflib` method serializes an in-memory cache graph to `data/wikidata_cache.ttl`?",
+      "options": [
+        { "id": "a", "text": "cache.serialize(destination=\"data/wikidata_cache.ttl\", format=\"turtle\")" },
+        { "id": "b", "text": "cache.export_sparql(\"data/wikidata_cache.ttl\")" },
+        { "id": "c", "text": "cache.dump_json(\"data/wikidata_cache.ttl\")" },
+        { "id": "d", "text": "cache.write_csv(\"data/wikidata_cache.ttl\")" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Graph.serialize(destination=..., format=\"turtle\")` writes the RDF graph to disk in Turtle format."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "5-Star Linked Data encourages linking local entities to external hubs like Wikidata using global HTTP IRIs so federated queries can enrich them on demand.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The 5th star of Linked Data is linking your data to other people's data to provide context across the web."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is live `SERVICE SILENT` federation preferred over batch ETL caching?",
+      "options": [
+        { "id": "a", "text": "Low-volume ad-hoc exploration or rapidly changing external facts where staleness is unacceptable" },
+        { "id": "b", "text": "High-traffic public dashboards serving 1,000 requests per second" },
+        { "id": "c", "text": "Offline CI unit tests" },
+        { "id": "d", "text": "Bulk joining 10 million local triples" }
+      ],
+      "answer": ["a"],
+      "explanation": "Live federation shines for ad-hoc exploration and fresh remote lookups, while batch ETL caching is best for high-traffic production and offline tests."
+    }
+  ]
+}

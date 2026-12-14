@@ -1,21 +1,30 @@
 # 5.1 · SPARQL Query Fundamentals: `SELECT`, `CONSTRUCT`, `ASK`, and `DESCRIBE`
 
+<!-- hero: hld -->
+**Track 05: SPARQL · Lesson 1 of 7** · Prerequisites: [Lesson 4.3: RDF Serialization Formats](../../04-rdf-and-linked-data/03-rdf-serialization-turtle-ntriples-jsonld/README.md) and [Lesson 4.6: Core Vocabularies](../../04-rdf-and-linked-data/06-core-vocabularies-schema-skos-dc-foaf-provo/README.md)
+
+> [!sixty]
+> 1. **SPARQL has four distinct query forms.** Unlike SQL's table-only `SELECT`, SPARQL offers `SELECT` (tables), `ASK` (booleans), `CONSTRUCT` (deterministic new RDF graphs), and `DESCRIBE` (exploratory resource summaries).
+> 2. **`WHERE` clauses speak Turtle.** Use `.` to end a triple pattern, `;` to share a subject across predicates, `,` to share subject and predicate across objects, and `a` as shorthand for `rdf:type`.
+> 3. **`CONSTRUCT` is your RDF ETL workhorse.** Use it to translate vocabularies, slice subgraphs for GraphRAG, or materialize derived relationships without mutating the source graph.
+> 4. **`ASK` short-circuits existence checks.** It returns `true` or `false` as soon as one match is found, making it ideal for CI preconditions and data-presence gates.
+> 5. **Avoid `DESCRIBE` in strict API contracts.** The W3C spec leaves `DESCRIBE` graph boundaries up to each triple store; always use `CONSTRUCT` when downstream consumers expect deterministic triples.
+
 You now have `data/openalex_slice.ttl` packed with thousands of RDF triples. How do you ask questions across them—or reshape a slice of those triples into a brand-new RDF graph for a downstream service?
 
 **SPARQL** (*SPARQL Protocol and RDF Query Language*) is the W3C standard query language for RDF. While SQL only returns **tables** (`SELECT`), SPARQL gives you **four distinct query forms**: two that return tables/booleans (`SELECT`, `ASK`) and two that return **new RDF graphs** (`CONSTRUCT`, `DESCRIBE`).
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Write `SELECT` queries with triple patterns and prefixes.
-- Construct new RDF graphs with `CONSTRUCT` and check existence with `ASK`.
+After this lesson, you will be able to:
+- Write `SELECT` queries with triple patterns, `PREFIX` declarations, `DISTINCT`, `ORDER BY`, and `LIMIT`.
+- Construct new deterministic RDF graphs with `CONSTRUCT` for schema translation and subgraph extraction.
+- Run fast boolean existence checks with `ASK` and understand when to avoid `DESCRIBE`.
 
----
-
-## Prerequisites
-
-- [Lesson 4.3: RDF Serialization Formats](../../04-rdf-and-linked-data/03-rdf-serialization-turtle-ntriples-jsonld/README.md) and [Lesson 4.6: Core Vocabularies](../../04-rdf-and-linked-data/06-core-vocabularies-schema-skos-dc-foaf-provo/README.md).
+> [!key]
+> Master all four SPARQL query forms—especially `SELECT` for tabular bindings, `ASK` for fast boolean preconditions, and `CONSTRUCT` for deterministic RDF graph projection.
 
 ---
 
@@ -41,6 +50,12 @@ flowchart LR
 ```
 
 *Caption: Unlike SQL, SPARQL can return either tabular bindings (`SELECT`), booleans (`ASK`), or new RDF graphs (`CONSTRUCT`, `DESCRIBE`).*
+
+> [!model]
+> **Graph-In, Graph-Out Mental Model:** SQL always flattens data into rows (`SELECT`). SPARQL lets you stay inside the RDF data model when you want to (`CONSTRUCT` takes a graph and emits a new graph) or project out to rows (`SELECT`) and booleans (`ASK`) at application boundaries.
+
+> [!pitfall]
+> **Using `DESCRIBE` in Production Contracts:** Because the W3C spec does not standardize how many hops or blank nodes `DESCRIBE <uri>` returns, switching from Fuseki to GraphDB or Neptune can silently change your payload. Use `CONSTRUCT` for deterministic graph responses.
 
 ---
 
@@ -159,35 +174,67 @@ WHERE {
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do SPARQL's four query forms differ from SQL, and when do you use `CONSTRUCT` over `SELECT`?**  
+> SQL `SELECT` always returns tabular rows. SPARQL offers `SELECT` (tables), `ASK` (boolean existence), `CONSTRUCT` (a new RDF graph from a template), and `DESCRIBE` (server-defined resource summary). Use `CONSTRUCT` when you need vocabulary translation, subgraph extraction for GraphRAG, or derived triples that stay in RDF; use `SELECT` for UI tables, IDs, and aggregations.
+
+> [!interview]
+> **Why is `DESCRIBE` discouraged in production APIs?**  
+> The W3C SPARQL 1.1 specification leaves the boundary of a `DESCRIBE` result (e.g., outgoing triples only vs. Concise Bounded Description) up to each triple store vendor. `CONSTRUCT` gives you an explicit, deterministic triple template across every engine.
+
+> [!interview]
+> **How do you prevent duplicate reversed edges when projecting a symmetric relationship like co-authorship in `CONSTRUCT`?**  
+> When matching `?w dcterms:creator ?a1, ?a2 .`, add `FILTER(STR(?a1) < STR(?a2))`. That eliminates self-loops (`?a1 = ?a2`) and ensures each co-author pair is emitted only once.
+
+---
+
 ## Quiz
 
-1. Which SPARQL query form returns a **new RDF graph** with deterministic structure?
-   - A) `CONSTRUCT`
-   - B) `SELECT`
-   - C) `ASK`
-   - D) `LIMIT`
-2. What does an `ASK` query return?
-   - A) Boolean `true` or `false`
-   - B) A Turtle file
-   - C) Row counts
-   - D) Error codes
-3. Why does `?w a schema:ScholarlyArticle ; dcterms:title ?t .` use a semicolon `;`?
-   - A) Both predicates share the same Subject `?w`
-   - B) It separates two unrelated queries
-   - C) It starts a comment
-   - D) Required by Python
-4. Why avoid `DESCRIBE` in strict production contracts?
-   - A) Different triple stores return different neighborhoods for `DESCRIBE`
-   - B) `DESCRIBE` deletes data
-   - C) `DESCRIBE` cannot take an IRI
-   - D) `DESCRIBE` is SQL-only
+Test your understanding with these 4 quick questions, or take the full [16-question SPARQL Query Fundamentals Quiz](/practice/quizzes/kg-sparql-fundamentals-select-construct-ask-describe/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Which SPARQL query form returns a new RDF graph with deterministic structure?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A** · 4. **A**
-
+**`CONSTRUCT`** — it materializes triples matching your exact template, unlike `DESCRIBE` (vendor-dependent), `SELECT` (tables), or `ASK` (boolean).
 </details>
+
+<details>
+<summary><strong>2. What does an <code>ASK</code> query return?</strong></summary>
+
+Boolean **`true` or `false`**, short-circuiting as soon as at least one matching solution is found.
+</details>
+
+<details>
+<summary><strong>3. Why does <code>?w a schema:ScholarlyArticle ; dcterms:title ?t .</code> use a semicolon <code>;</code>?</strong></summary>
+
+Both predicate-object pairs share the same Subject **`?w`** (standard Turtle punctuation inside `WHERE { ... }`).
+</details>
+
+<details>
+<summary><strong>4. Why avoid <code>DESCRIBE</code> in strict production contracts?</strong></summary>
+
+Different triple stores return different neighborhood boundaries for `DESCRIBE`; use `CONSTRUCT` when deterministic triples are required.
+</details>
+
+---
+
+> [!cheatsheet] SPARQL Query Fundamentals — Master Cheat Sheet
+> ### 1. The 4 Query Forms
+> - **`SELECT ?x ?y WHERE { ... }`** — Returns tabular variable bindings (`DISTINCT`, `ORDER BY`, `LIMIT`).
+> - **`CONSTRUCT { ?s ?p ?o } WHERE { ... }`** — Returns a **new RDF graph** (ideal for ETL & GraphRAG subgraphs).
+> - **`ASK WHERE { ... }`** — Returns `true` / `false` (fast existence precondition).
+> - **`DESCRIBE <iri>`** — Returns server-defined neighborhood graph (exploratory only).
+>
+> ### 2. Turtle Shorthand in `WHERE`
+> - **`.`** ends a triple pattern; **`;`** reuses Subject; **`,`** reuses Subject + Predicate; **`a`** = `rdf:type`.
+>
+> ### 3. Verification Checklist
+> - [ ] Declare all `PREFIX` namespaces cleanly at the top of the query
+> - [ ] Use `CONSTRUCT` instead of `DESCRIBE` for deterministic graph outputs
+> - [ ] Guard symmetric `CONSTRUCT` projections with `FILTER(STR(?a1) < STR(?a2))`
+> - [ ] Use `ASK` for fast CI/pipeline preconditions instead of `SELECT (COUNT(*) ...)`
 
 ---
 

@@ -1,0 +1,209 @@
+{
+  "title": "OWL 2 Core: Classes, Properties & Algebraic Axioms",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/06-ontology-engineering/02-owl2-core-classes-properties-axioms/README.md",
+  "description": "OWL 2 ObjectProperty vs DatatypeProperty vs AnnotationProperty, inverseOf, SymmetricProperty, AsymmetricProperty, IrreflexiveProperty, TransitiveProperty, FunctionalProperty, and InverseFunctionalProperty.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which OWL 2 property type connects an Individual to a Literal (such as `xsd:string` or `xsd:integer`)?",
+      "options": [
+        { "id": "a", "text": "owl:DatatypeProperty" },
+        { "id": "b", "text": "owl:ObjectProperty" },
+        { "id": "c", "text": "owl:SymmetricProperty" },
+        { "id": "d", "text": "owl:TransitiveProperty" }
+      ],
+      "answer": ["a"],
+      "explanation": "owl:DatatypeProperty links an Individual to a Literal, whereas owl:ObjectProperty links an Individual to another Individual."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "An `owl:DatatypeProperty` can be declared as `owl:SymmetricProperty` or `owl:TransitiveProperty` in OWL 2 DL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Literals can never be the Subject of an RDF triple, so only owl:ObjectProperty can be Symmetric, Transitive, or InverseOf."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If `:authoredBy owl:inverseOf :authored` is declared and `oa:ada :authored oa:W1` is in the graph, what does an OWL 2 reasoner infer?",
+      "options": [
+        { "id": "a", "text": "oa:W1 :authoredBy oa:ada" },
+        { "id": "b", "text": "oa:W1 :authored oa:ada" },
+        { "id": "c", "text": "oa:ada owl:sameAs oa:W1" },
+        { "id": "d", "text": "A logical inconsistency" }
+      ],
+      "answer": ["a"],
+      "explanation": "owl:inverseOf flips subject and object: (x, p, y) implies (y, p^-1, x)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which property characteristic automatically infers `(y, p, x)` whenever `(x, p, y)` is asserted (e.g., `:coauthoredWith`)?",
+      "options": [
+        { "id": "a", "text": "owl:SymmetricProperty" },
+        { "id": "b", "text": "owl:AsymmetricProperty" },
+        { "id": "c", "text": "owl:IrreflexiveProperty" },
+        { "id": "d", "text": "owl:FunctionalProperty" }
+      ],
+      "answer": ["a"],
+      "explanation": "SymmetricProperty models mutual relationships where direction is symmetric."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens in OWL 2 when an `owl:FunctionalProperty` that is an `owl:ObjectProperty` has two different target IRIs (`oa:mit` and `oa:MIT_univ`) for the same subject?",
+      "options": [
+        { "id": "a", "text": "Under Non-UNA, the reasoner infers `oa:mit owl:sameAs oa:MIT_univ` unless `owl:differentFrom` was asserted" },
+        { "id": "b", "text": "The reasoner immediately deletes both triples" },
+        { "id": "c", "text": "The reasoner throws a syntax error" },
+        { "id": "d", "text": "The second value overwrites the first" }
+      ],
+      "answer": ["a"],
+      "explanation": "OWL uses the Non-Unique Name Assumption (Non-UNA), so a functional ObjectProperty merges the two IRIs via owl:sameAs unless they are declared different."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when a functional `owl:DatatypeProperty` (like `:hasDOI`) is given two distinct string literals (`\"10.1/a\"` and `\"10.1/b\"`) on the same Work?",
+      "options": [
+        { "id": "a", "text": "An immediate logical inconsistency because distinct literals can never be equal" },
+        { "id": "b", "text": "OWL merges the two strings with owl:sameAs" },
+        { "id": "c", "text": "Both strings are concatenated" },
+        { "id": "d", "text": "The reasoner ignores the second string" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike IRIs, distinct literal values are inherently disjoint, so two different literals on a Functional DatatypeProperty cause a contradiction."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which OWL 2 axiom is a superpower for entity resolution when two datasets point to the same canonical ORCID URI via `:hasORCIDRecord`?",
+      "options": [
+        { "id": "a", "text": "owl:InverseFunctionalProperty" },
+        { "id": "b", "text": "owl:IrreflexiveProperty" },
+        { "id": "c", "text": "owl:AnnotationProperty" },
+        { "id": "d", "text": "owl:AsymmetricProperty" }
+      ],
+      "answer": ["a"],
+      "explanation": "InverseFunctionalProperty means at most one subject can point to a given object, so two author IRIs sharing the same ORCID object are inferred to be owl:sameAs."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In OWL 2 DL, a single property can be declared both `owl:TransitiveProperty` and `owl:FunctionalProperty`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Combining TransitiveProperty with FunctionalProperty (or cardinality restrictions) makes OWL 2 DL reasoning undecidable and is forbidden."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you NOT declare `:authored` as an `owl:FunctionalProperty`?",
+      "options": [
+        { "id": "a", "text": "A researcher can author many papers; FunctionalProperty would force all their papers to merge via owl:sameAs" },
+        { "id": "b", "text": "FunctionalProperty only works on AnnotationProperties" },
+        { "id": "c", "text": "FunctionalProperty makes :authored symmetric" },
+        { "id": "d", "text": "FunctionalProperty disables SPARQL SELECT" }
+      ],
+      "answer": ["a"],
+      "explanation": "FunctionalProperty means 'at most one value per subject', which only fits 1-to-1 or N-to-1 properties like :hasDOI, not 1-to-many :authored."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which pair of characteristics prevents circular org charts (`A parentOf B` and `B parentOf A`) and self-citations (`W1 cites W1`)?",
+      "options": [
+        { "id": "a", "text": "owl:AsymmetricProperty and owl:IrreflexiveProperty" },
+        { "id": "b", "text": "owl:SymmetricProperty and owl:TransitiveProperty" },
+        { "id": "c", "text": "owl:AnnotationProperty and owl:Class" },
+        { "id": "d", "text": "owl:FunctionalProperty and owl:inverseOf" }
+      ],
+      "answer": ["a"],
+      "explanation": "AsymmetricProperty forbids mutual pairs (x->y and y->x), and IrreflexiveProperty forbids self-loops (x->x)."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "`owl:AnnotationProperty` triples (such as `rdfs:label`, `rdfs:comment`, and `owl:versionInfo`) are ignored by logical OWL 2 DL reasoners.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Annotation properties carry human/tooling metadata and do not participate in logical entailment or consistency checking."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If `:subTopicOf` is an `owl:TransitiveProperty`, and `topic_gnn :subTopicOf topic_ml` and `topic_ml :subTopicOf topic_ai`, what is entailed?",
+      "options": [
+        { "id": "a", "text": "topic_gnn :subTopicOf topic_ai" },
+        { "id": "b", "text": "topic_ai :subTopicOf topic_gnn" },
+        { "id": "c", "text": "topic_gnn owl:sameAs topic_ai" },
+        { "id": "d", "text": "Nothing without rdfs:domain" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transitivity chains (x, p, y) and (y, p, z) to infer (x, p, z)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In OWL 2 DL, why can't you declare an `owl:DatatypeProperty` like `:hasORCIDString` as `owl:InverseFunctionalProperty`? What should you use instead for literal keys?",
+      "options": [
+        { "id": "a", "text": "OWL 2 DL restricts InverseFunctionalProperty to ObjectProperties; use owl:hasKey for literal uniqueness keys" },
+        { "id": "b", "text": "Use owl:SymmetricProperty on the DatatypeProperty" },
+        { "id": "c", "text": "Use rdfs:subPropertyOf on the literal" },
+        { "id": "d", "text": "Convert the class to owl:AnnotationProperty" }
+      ],
+      "answer": ["a"],
+      "explanation": "OWL 2 DL only allows InverseFunctionalProperty on ObjectProperties and provides `owl:hasKey` for key constraints involving DatatypeProperties."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A property declared as `owl:AsymmetricProperty` automatically implies that it is also `owl:IrreflexiveProperty`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If (x, p, x) held, then flipping x and x would violate asymmetry; therefore asymmetry implies irreflexivity."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which OWL 2 construct represents a concrete entity instance such as `oa:ada` or `oa:paper_1`?",
+      "options": [
+        { "id": "a", "text": "owl:NamedIndividual" },
+        { "id": "b", "text": "owl:Class" },
+        { "id": "c", "text": "owl:ObjectProperty" },
+        { "id": "d", "text": "owl:AnnotationProperty" }
+      ],
+      "answer": ["a"],
+      "explanation": "owl:NamedIndividual denotes concrete domain entities (ABox instances), whereas owl:Class denotes sets of individuals (TBox)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When designing an ETL pipeline, what is the cleanest way to handle bidirectional relationships like `:authored` and `:authoredBy`?",
+      "options": [
+        { "id": "a", "text": "Store only the canonical direction (:authored) in ETL and declare :authoredBy owl:inverseOf :authored in the ontology" },
+        { "id": "b", "text": "Manually insert both edges in every ETL script without an ontology axiom" },
+        { "id": "c", "text": "Declare :authored as a DatatypeProperty" },
+        { "id": "d", "text": "Declare :authored as FunctionalProperty" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing one canonical direction prevents out-of-sync drift, while owl:inverseOf lets reasoners or SPARQL (`^:authored`) supply the reverse."
+    }
+  ]
+}

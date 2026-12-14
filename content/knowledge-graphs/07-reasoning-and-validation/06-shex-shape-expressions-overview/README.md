@@ -1,19 +1,33 @@
 # Lesson 7.6: ShEx (Shape Expressions) Overview `[Niche/Interoperability]`
 
-> **Time:** ~25 minutes | **Level:** Intermediate | **Prerequisites:** Lessons 7.3–7.5
+<!-- hero: hld -->
+**Track 07: Reasoning and Validation · Lesson 6 of 7** · Prerequisites: [Lesson 7.3](../03-shacl-fundamentals-shapes-and-constraints/README.md)–[Lesson 7.5](../05-shacl-sparql-constraints-and-advanced-rules/README.md) · ~25 minutes · Intermediate
 
-*(Track Note: **Niche / Interoperability** — **SHACL** is the W3C Recommendation and our course standard via `pyshacl`, while **ShEx** is important for interoperability with **Wikidata EntitySchemas** and **HL7 FHIR** healthcare graphs.)*
+> [!sixty]
+> 1. **SHACL is the W3C Recommendation and enterprise default; ShEx is for Wikidata & FHIR interoperability.** Standardize internal KG gates on SHACL (`pyshacl`), and learn ShEx to read `EntitySchema`s in Wikidata or HL7 FHIR RDF.
+> 2. **ShEx uses a compact, TypeScript-like grammar DSL (`ShExC`).** Instead of Turtle triples, ShExC writes `:WorkShape { :title xsd:string + ; :publicationYear xsd:integer ? }`.
+> 3. **ShExC cardinality operators map directly to SHACL.** `+` (1 or more) = `sh:minCount 1`, `?` (0 or 1) = `sh:maxCount 1`, `*` (0 or more) = unbounded, and `1` = `minCount 1, maxCount 1`.
+> 4. **Use `@:ShapeRef` for recursive/nested shapes.** In ShExC, `:fundedBy @:GrantShape *` maps to SHACL `sh:node :GrantShape`.
+> 5. **Never mix ShExC and Turtle in the same `.ttl` file.** Keep `.shex` files separate from `.ttl` ontologies/shapes, or translate ShExC specs into SHACL in Python (`rdflib` + `pyshacl`).
 
-If you have ever looked at a Wikidata EntitySchema (like `E10` for *Human*) and seen a compact, TypeScript-like syntax instead of Turtle triples, you were looking at **ShEx (Shape Expressions)**.
+## Roadmap
 
----
+When your Knowledge Graph ingests external data from Wikidata or HL7 FHIR, you will encounter schemas written in **ShExC** rather than Turtle.
 
-## Learning Objectives
-
+After this lesson you will be able to:
 - Contrast **ShEx** (grammar-based, ShExC DSL) with **SHACL** (constraint-based, RDF/Turtle).
 - Read and write basic **ShExC** shapes using `+`, `?`, `*`, regex facets, and `@ShapeRef` recursion.
 - Translate cardinality and datatype rules between ShExC and SHACL in Python (`rdflib 7.6.0` / `pyshacl 0.40.2`).
 - Decide when to adopt SHACL vs. when to interoperate with ShEx ecosystems.
+
+> [!key]
+> Use **SHACL (`pyshacl`)** as your default enterprise validation standard (native RDF, W3C Recommendation, `sh:sparql`), and use **ShEx (`ShExC`)** literacy to read and map external schemas from **Wikidata** and **HL7 FHIR**.
+
+---
+
+*(Track Note: **Niche / Interoperability** — **SHACL** is the W3C Recommendation and our course standard via `pyshacl`, while **ShEx** is important for interoperability with **Wikidata EntitySchemas** and **HL7 FHIR** healthcare graphs.)*
+
+If you have ever looked at a Wikidata EntitySchema (like `E10` for *Human*) and seen a compact, TypeScript-like syntax instead of Turtle triples, you were looking at **ShEx (Shape Expressions)**.
 
 ---
 
@@ -79,6 +93,12 @@ Notice the TypeScript/regex-inspired cardinality markers:
 
 > [!NOTE]
 > **When to Choose Which:** Use **SHACL (`pyshacl`)** for all new enterprise and backend Knowledge Graphs—it is a full W3C Recommendation, lives natively in Turtle alongside your ontology, and supports `sh:sparql`. Learn to *read* **ShEx** when consuming or contributing schemas to **Wikidata** or **FHIR**.
+
+> [!model]
+> Think of **ShEx vs. SHACL** as **TypeScript `interface` vs. Building Inspector's Checklist**: ShEx checks whether a node's outgoing edges match a compact structural grammar (`+`, `?`, `*`, `@ShapeRef`), while SHACL runs independent RDF constraint rules (`sh:minCount`, `sh:sparql`) and emits `sh:ValidationResult` tickets.
+
+> [!pitfall]
+> **Mixing ShExC into `.ttl` Files:** Because ShExC looks superficially like Turtle (`PREFIX`, braces `{ }`), teams sometimes paste ShExC blocks into `.ttl` files—causing `rdflib.Graph().parse()` to crash with a Turtle syntax error. Always keep `.shex` files separate or translate them to SHACL.
 
 ---
 
@@ -147,25 +167,38 @@ Constraint Violation in MinCountConstraintComponent:
 
 ---
 
-## 5. Quick Self-Check Quiz
+## 5. Quiz
 
-1. Which ShExC operator means **1 or more** (`sh:minCount 1`)?
-   - A) `?`
-   - B) `+`
-   - C) `*`
-2. Which two major ecosystems rely heavily on **ShEx**?
-   - A) Wikidata (`EntitySchema`) and HL7 FHIR RDF
-   - B) PostgreSQL and MongoDB
-   - C) CSS and HTML5
-3. For a new enterprise Knowledge Graph in Python (`rdflib` + `pyshacl`), which standard should be your default?
-   - A) **SHACL** (W3C Recommendation)
-   - B) ShExC only
+Test your understanding with these 5 quick questions, or take the full [16-question ShEx Overview Quiz](/practice/quizzes/kg-shex-overview/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Which ShExC operator means 1 or more (`sh:minCount 1`)?</strong></summary>
 
-1. **B** · 2. **A** · 3. **A**
+`+` (whereas `?` means 0 or 1, and `*` means 0 or more).
+</details>
 
+<details>
+<summary><strong>2. Which two major ecosystems rely heavily on ShEx?</strong></summary>
+
+**Wikidata** (`EntitySchema`) and **HL7 FHIR** RDF (plus bioinformatics).
+</details>
+
+<details>
+<summary><strong>3. For a new enterprise Knowledge Graph in Python (`rdflib` + `pyshacl`), which standard should be your default?</strong></summary>
+
+**SHACL**—it is the W3C Recommendation, lives natively in RDF/Turtle, and supports `sh:sparql` cross-field rules.
+</details>
+
+<details>
+<summary><strong>4. How does ShExC's `@:GrantShape` translate into SHACL?</strong></summary>
+
+`sh:node :GrantShape` on the `sh:PropertyShape` (nested/recursive shape validation).
+</details>
+
+<details>
+<summary><strong>5. What happens if you paste ShExC syntax into a `.ttl` file parsed by `rdflib`?</strong></summary>
+
+`rdflib.Graph().parse(..., format="turtle")` raises a syntax error because ShExC is a separate DSL, not Turtle RDF.
 </details>
 
 ---
@@ -245,6 +278,40 @@ sh:property [
 ## Glossary
 - **ShEx (Shape Expressions):** A concise, grammar-oriented schema language for validating and describing RDF graphs, widely used in Wikidata and FHIR.
 - **ShExC:** Shape Expressions Compact Syntax, a human-readable DSL using `+`, `?`, and `*` cardinality operators.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do SHACL and ShEx differ in mental model and syntax?**  
+> **SHACL** is a W3C Recommendation using a **constraint-based** mental model written directly in **RDF** (Turtle/JSON-LD), with built-in `sh:sparql` for cross-field rules. **ShEx** is a **grammar-based** schema language using a compact TypeScript/regex-like DSL (**ShExC**) or JSON (**ShExJ**) that describes the shape of a node's neighborhood.
+
+> [!interview]
+> **When would you choose ShEx vs. SHACL in production?**  
+> Choose **SHACL (`pyshacl`)** as the default for enterprise/backend Knowledge Graphs—it versions cleanly in Turtle alongside your OWL ontology and supports `sh:sparql`. Use **ShEx** literacy (or a ShEx validator) when interoperating with **Wikidata `EntitySchema`s** or **HL7 FHIR RDF** healthcare graphs.
+
+> [!interview]
+> **How do ShExC cardinality operators and shape references map to SHACL?**  
+> `+` maps to `sh:minCount 1`, `?` maps to `sh:maxCount 1`, `*` maps to unbounded (no min/max), `1` maps to `sh:minCount 1 ; sh:maxCount 1`, regex facets like `/^10\./` map to `sh:pattern`, and `@:GrantShape` maps to `sh:node :GrantShape`.
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] ShEx (Shape Expressions) Overview — Master Cheat Sheet
+> ### 1. ShEx vs. SHACL
+> - **SHACL (Enterprise Default):** W3C Recommendation, native RDF/Turtle, `pyshacl`, `sh:sparql`.
+> - **ShEx (Interoperability):** Compact grammar DSL (`ShExC`) used by **Wikidata** & **HL7 FHIR**.
+>
+> ### 2. ShExC → SHACL Mapping
+> - **`+` (1+):** `sh:minCount 1` | **`?` (0–1):** `sh:maxCount 1` | **`*` (0+):** unbounded | **`1`:** `minCount 1, maxCount 1`
+> - **`/^10\./`:** `sh:pattern "^10\\."` | **`@:GrantShape`:** `sh:node :GrantShape`
+>
+> ### 3. Interoperability Checklist
+> - [ ] Standardize internal ETL validation on **SHACL (`pyshacl`)**
+> - [ ] Keep `.shex` files separate from `.ttl` files
+> - [ ] Map `@ShapeRef` to `sh:node` when translating Wikidata/FHIR schemas to SHACL
 
 ---
 

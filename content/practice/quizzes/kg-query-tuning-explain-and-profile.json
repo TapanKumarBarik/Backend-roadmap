@@ -1,0 +1,211 @@
+{
+  "title": "Cypher query tuning with EXPLAIN and PROFILE",
+  "topic": "knowledge-graphs",
+  "difficulty": "advanced",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/09-query-tuning-explain-and-profile/README.md",
+  "description": "Reading Neo4j execution plans, eliminating NodeByLabelScan, CartesianProduct, and Eager operators, avoiding index-defeating functions, and asserting summary.profile in Python.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Cypher prefix shows the estimated execution plan without running the query or mutating data?",
+      "options": [
+        { "id": "a", "text": "PROFILE" },
+        { "id": "b", "text": "EXPLAIN" },
+        { "id": "c", "text": "ANALYZE" },
+        { "id": "d", "text": "DRYRUN" }
+      ],
+      "answer": ["b"],
+      "explanation": "EXPLAIN returns the planner's estimated operator tree without executing the query, making it safe for write statements."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Running `PROFILE` on a `DELETE` or `MERGE` query actually executes the write and mutates the database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "PROFILE runs the query to measure real Rows and DbHits, so any write clauses in it will execute unless rolled back."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `DbHits` measure in a `PROFILE` execution plan?",
+      "options": [
+        { "id": "a", "text": "The number of Bolt TCP connections opened" },
+        { "id": "b", "text": "Storage-engine read/write operations performed by each operator" },
+        { "id": "c", "text": "Total nodes in the database" },
+        { "id": "d", "text": "JVM garbage collection pauses" }
+      ],
+      "answer": ["b"],
+      "explanation": "DbHits counts storage-engine operations (property reads, label checks, traversals) and is the primary metric for Cypher cost."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which leaf operator indicates an O(log N) lookup backed by a uniqueness constraint?",
+      "options": [
+        { "id": "a", "text": "NodeByLabelScan" },
+        { "id": "b", "text": "NodeUniqueIndexSeek" },
+        { "id": "c", "text": "CartesianProduct" },
+        { "id": "d", "text": "Eager" }
+      ],
+      "answer": ["b"],
+      "explanation": "NodeUniqueIndexSeek jumps directly to the matching node using a uniqueness constraint index."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does `WHERE toLower(a.name) = 'ada'` defeat a standard range index on `a.name`?",
+      "options": [
+        { "id": "a", "text": "Range indexes only support integers" },
+        { "id": "b", "text": "Wrapping the indexed property in a function prevents direct index seek, forcing a NodeByLabelScan" },
+        { "id": "c", "text": "toLower() is deprecated in Neo4j 5" },
+        { "id": "d", "text": "String equality cannot use indexes" }
+      ],
+      "answer": ["b"],
+      "explanation": "The index stores raw `a.name` values, so applying `toLower()` forces Neo4j to scan every node and compute the function per row."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should you fix `WHERE toLower(a.name) STARTS WITH 'ada'` so it uses an index?",
+      "options": [
+        { "id": "a", "text": "Store and index a pre-lowercased `a.name_lower` property (or use a Full-Text Index)" },
+        { "id": "b", "text": "Replace WHERE with WITH" },
+        { "id": "c", "text": "Add LIMIT 100000" },
+        { "id": "d", "text": "Use CartesianProduct" }
+      ],
+      "answer": ["a"],
+      "explanation": "Querying an indexed pre-normalized `name_lower` property or a Full-Text Index restores O(log N) index seeks."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What causes a `CartesianProduct` operator in a Cypher plan?",
+      "options": [
+        { "id": "a", "text": "Using `RETURN DISTINCT`" },
+        { "id": "b", "text": "Comma-separated or disconnected `MATCH (a), (b)` patterns that multiply N × M rows" },
+        { "id": "c", "text": "Creating a UNIQUE constraint" },
+        { "id": "d", "text": "Using `PROFILE` instead of `EXPLAIN`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Disconnected MATCH patterns force the planner to form the Cartesian product of both sets before filtering."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Neo4j insert an `Eager` operator in certain read-then-write queries?",
+      "options": [
+        { "id": "a", "text": "To parallelize writes across CPU cores" },
+        { "id": "b", "text": "To buffer all upstream rows in memory so a query cannot read its own mid-query writes" },
+        { "id": "c", "text": "To skip index updates" },
+        { "id": "d", "text": "To stream results faster to Python" }
+      ],
+      "answer": ["b"],
+      "explanation": "Eager enforces snapshot isolation by materializing all upstream rows in memory before downstream writes begin, risking OOM at scale."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In what direction should you read a Neo4j `EXPLAIN` or `PROFILE` operator tree?",
+      "options": [
+        { "id": "a", "text": "Bottom-up, from leaf seeks/scans upward to ProduceResults" },
+        { "id": "b", "text": "Top-down, starting at ProduceResults" },
+        { "id": "c", "text": "Alphabetically by operatorType" },
+        { "id": "d", "text": "Right-to-left by dbHits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Execution starts at the leaf operators (like NodeUniqueIndexSeek) and flows upward through Expand/Filter to ProduceResults."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `neo4j` Python driver attribute holds the execution plan after running a `PROFILE` query?",
+      "options": [
+        { "id": "a", "text": "records[0].plan" },
+        { "id": "b", "text": "summary.profile" },
+        { "id": "c", "text": "driver.explain_tree" },
+        { "id": "d", "text": "keys.profile" }
+      ],
+      "answer": ["b"],
+      "explanation": "`_, summary, _ = driver.execute_query(\"PROFILE ...\")` exposes the operator tree on `summary.profile`."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Seeing `NodeByLabelScan` on a 2-million-node `:Work` label for a single-entity lookup means you are missing an index or bypassing it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "NodeByLabelScan scans all nodes with that label; single-entity lookups should use NodeUniqueIndexSeek or NodeIndexSeek."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can you eliminate a dangerous `Eager` operator in a large read-then-write pipeline?",
+      "options": [
+        { "id": "a", "text": "Separate the read and write into two queries or batch with `CALL { ... } IN TRANSACTIONS`" },
+        { "id": "b", "text": "Wrap all properties in `toLower()`" },
+        { "id": "c", "text": "Remove all constraints" },
+        { "id": "d", "text": "Use `OPTIONAL MATCH` everywhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting reads from writes or batching inside `IN TRANSACTIONS` removes the need to buffer the entire graph in heap."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should `LIMIT` be placed right after `ORDER BY` whenever possible?",
+      "options": [
+        { "id": "a", "text": "So Neo4j can use a `Top` operator instead of sorting all rows in memory first" },
+        { "id": "b", "text": "Because Cypher forbids `ORDER BY` without `LIMIT`" },
+        { "id": "c", "text": "To disable `ProduceResults`" },
+        { "id": "d", "text": "To force a `NodeByLabelScan`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping LIMIT adjacent to ORDER BY lets Neo4j maintain a bounded top-K heap instead of sorting the entire result set."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `Rows` in a `PROFILE` operator represent?",
+      "options": [
+        { "id": "a", "text": "The number of rows emitted by that operator to its parent" },
+        { "id": "b", "text": "The number of lines in the Python script" },
+        { "id": "c", "text": "The number of indexes on the database" },
+        { "id": "d", "text": "The size of the JVM heap in MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rows shows actual intermediate cardinality at each operator, helping spot unexpected fan-out explosions."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Connecting `(a:Author)` and `(i:Institution)` explicitly via a relationship pattern prevents an unnecessary `CartesianProduct`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Replacing disconnected `MATCH (a), (i)` patterns with an explicit graph path avoids N × M Cartesian multiplication."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the `EXPLAIN` → Fix → `PROFILE` workflow, why do we run `EXPLAIN` first?",
+      "options": [
+        { "id": "a", "text": "To catch full scans, Cartesian products, and Eager operators before burning execution time or mutating data" },
+        { "id": "b", "text": "Because `PROFILE` does not work on `MATCH` queries" },
+        { "id": "c", "text": "Because `EXPLAIN` creates missing indexes automatically" },
+        { "id": "d", "text": "Because `EXPLAIN` reports exact `DbHits`" }
+      ],
+      "answer": ["a"],
+      "explanation": "EXPLAIN inspects the planned operator tree instantaneously with zero side effects, catching structural plan flaws before execution."
+    }
+  ]
+}

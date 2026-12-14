@@ -1,20 +1,30 @@
 # 3.3 · Aggregations, Grouping, and List Comprehensions in Cypher
 
+<!-- hero: hld -->
+**Track 03: Cypher & Graph Querying · Lesson 3 of 11** · Prerequisites: [Lesson 3.1](../01-cypher-fundamentals-match-where-return/README.md), [Lesson 3.2](../02-optional-match-and-missing-data/README.md) · Estimated Reading Time: 23 minutes · Target Audience: Graph engineers computing metrics, `HAVING`-style filters, and nested JSON payloads in Cypher.
+
+> [!sixty]
+> 1. **Cypher groups implicitly on non-aggregated expressions.** There is no `GROUP BY` keyword—every non-aggregated expression in `RETURN` or `WITH` automatically forms the grouping key.
+> 2. **Stage aggregations before fan-out joins.** Joining `Topic`s before summing `w.cited_by_count` multiplies citation totals by the number of topics per paper; aggregate `w` first in a `WITH` stage.
+> 3. **Use `WITH` as a pipeline pipe (`|`).** `WITH` passes only named variables forward and lets you filter post-aggregation (`WITH a, count(w) AS works WHERE works >= 3`), replacing SQL `HAVING`.
+> 4. **Use `DISTINCT` inside `count()` and `collect()`.** `count(DISTINCT w)` and `collect(DISTINCT t.name)` prevent duplicate entries when paths fan out.
+> 5. **Shape nested lists in-database with list comprehensions.** `[x IN works WHERE x.publication_year >= 2023 | x.title]` filters and projects lists without extra Python post-processing.
+
 Unlike SQL, Cypher has **no `GROUP BY` keyword**. Any non-aggregated expression in your `RETURN` or `WITH` clause *automatically* becomes the grouping key! Understanding this implicit grouping rule—along with `collect()`, `WITH` chaining, and list comprehensions—lets you transform graph neighborhoods directly into clean nested API payloads.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Multi-stage `WITH` pipelines let you aggregate cleanly, avoid Cartesian fan-out inflation, and return structured lists in a single database round-trip.
+
+After this lesson you will be able to:
 - Compute counts, sums, and `collect()` projections across graph neighborhoods using implicit grouping.
 - Chain multi-stage `WITH` pipelines to filter post-aggregation (the Cypher equivalent of SQL `HAVING`).
 - Prevent Cartesian fan-out inflation using `DISTINCT` and staged `WITH` boundaries.
 
----
-
-## Prerequisites
-
-- [Lesson 3.1](../01-cypher-fundamentals-match-where-return/README.md) and [Lesson 3.2](../02-optional-match-and-missing-data/README.md).
+> [!key]
+> Use `WITH` to stage aggregations before fan-out joins, apply `DISTINCT` in `count()`/`collect()`, and shape nested responses directly with list comprehensions.
 
 ---
 
@@ -46,6 +56,12 @@ Think of Cypher's **`WITH` clause** like a **Unix shell pipe (`|`)** between ass
 - Station 1 (`MATCH`) gathers raw parts (`Author`, `Work`).
 - The `WITH` pipe **summarizes and narrows** what moves to Station 2 (`WITH a, count(DISTINCT w) AS works WHERE works >= 2`). Anything not explicitly passed through the pipe is **dropped from scope**.
 - Inside any `WITH` or `RETURN` that contains an aggregating function (`count()`, `sum()`, `collect()`), **every non-aggregated column automatically becomes the grouping key**—just as if SQL wrote `GROUP BY` on all of them for you.
+
+> [!model]
+> Think of `WITH` as a **Unix shell pipe (`|`)**: each stage summarizes, filters, and drops unneeded variables before passing a clean stream to the next stage.
+
+> [!pitfall]
+> **Summing across an unstaged multi-branch `MATCH`.** If a `Work` has 3 `Topic`s, running `OPTIONAL MATCH (w)-[:HAS_TOPIC]->(t)` before `sum(w.cited_by_count)` counts every paper's citations 3 times. Always `collect(DISTINCT w)` or aggregate `w` in an earlier `WITH` stage first.
 
 ---
 
@@ -178,6 +194,24 @@ ORDER BY works DESC LIMIT 5
 
 </details>
 
+---
+
+> [!cheatsheet] Aggregations, Grouping & `WITH` — Master Cheat Sheet
+> ### 1. Grouping & Pipeline Rules
+> - **Implicit Grouping:** All non-aggregated expressions in `RETURN`/`WITH` form the group key.
+> - **Post-Aggregation Filter (`HAVING`):** `WITH a, count(DISTINCT w) AS c WHERE c >= 3`.
+> - **Scope Hygiene:** Any variable omitted from `WITH` is dropped from subsequent clauses.
+>
+> ### 2. Fan-Out & List Shaping
+> - **Prevent Double-Counting:** Stage `collect(DISTINCT w)` before joining `Topic` / `Source` branches.
+> - **List Comprehension:** `[x IN works WHERE x.publication_year >= 2024 | x.title]`.
+> - **`collect(x)`:** Automatically ignores `null` values.
+>
+> ### 3. Aggregation Checklist
+> - [ ] `sum()` / `avg()` is staged before any 1-to-many `OPTIONAL MATCH` fan-out
+> - [ ] `count(DISTINCT ...)` and `collect(DISTINCT ...)` are used on multi-branch patterns
+> - [ ] Large `collect()` results are bounded or sliced (`[0..20]`)
+
 ### Medium: `HAVING` via `WITH`
 Find all `Institution` nodes with at least 5 distinct affiliated authors.
 
@@ -193,6 +227,24 @@ RETURN i.name, authors ORDER BY authors DESC
 
 </details>
 
+---
+
+> [!cheatsheet] Aggregations, Grouping & `WITH` — Master Cheat Sheet
+> ### 1. Grouping & Pipeline Rules
+> - **Implicit Grouping:** All non-aggregated expressions in `RETURN`/`WITH` form the group key.
+> - **Post-Aggregation Filter (`HAVING`):** `WITH a, count(DISTINCT w) AS c WHERE c >= 3`.
+> - **Scope Hygiene:** Any variable omitted from `WITH` is dropped from subsequent clauses.
+>
+> ### 2. Fan-Out & List Shaping
+> - **Prevent Double-Counting:** Stage `collect(DISTINCT w)` before joining `Topic` / `Source` branches.
+> - **List Comprehension:** `[x IN works WHERE x.publication_year >= 2024 | x.title]`.
+> - **`collect(x)`:** Automatically ignores `null` values.
+>
+> ### 3. Aggregation Checklist
+> - [ ] `sum()` / `avg()` is staged before any 1-to-many `OPTIONAL MATCH` fan-out
+> - [ ] `count(DISTINCT ...)` and `collect(DISTINCT ...)` are used on multi-branch patterns
+> - [ ] Large `collect()` results are bounded or sliced (`[0..20]`)
+
 ### Hard: List Comprehension Slice
 Collect all works for an author and return only titles from 2024+ using a Cypher list comprehension.
 
@@ -207,6 +259,24 @@ RETURN a.name, [x IN works WHERE x.publication_year >= 2024 | x.title] AS recent
 
 </details>
 
+---
+
+> [!cheatsheet] Aggregations, Grouping & `WITH` — Master Cheat Sheet
+> ### 1. Grouping & Pipeline Rules
+> - **Implicit Grouping:** All non-aggregated expressions in `RETURN`/`WITH` form the group key.
+> - **Post-Aggregation Filter (`HAVING`):** `WITH a, count(DISTINCT w) AS c WHERE c >= 3`.
+> - **Scope Hygiene:** Any variable omitted from `WITH` is dropped from subsequent clauses.
+>
+> ### 2. Fan-Out & List Shaping
+> - **Prevent Double-Counting:** Stage `collect(DISTINCT w)` before joining `Topic` / `Source` branches.
+> - **List Comprehension:** `[x IN works WHERE x.publication_year >= 2024 | x.title]`.
+> - **`collect(x)`:** Automatically ignores `null` values.
+>
+> ### 3. Aggregation Checklist
+> - [ ] `sum()` / `avg()` is staged before any 1-to-many `OPTIONAL MATCH` fan-out
+> - [ ] `count(DISTINCT ...)` and `collect(DISTINCT ...)` are used on multi-branch patterns
+> - [ ] Large `collect()` results are bounded or sliced (`[0..20]`)
+
 ### Architecture: 2-Minute Interview Answer
 *Prompt:* "Why did our `sum(w.cited_by_count)` query return 3x the real citation count when we added `OPTIONAL MATCH (w)-[:HAS_TOPIC]->(t)`?"
 
@@ -219,7 +289,43 @@ RETURN a.name, [x IN works WHERE x.publication_year >= 2024 | x.title] AS recent
 
 ---
 
+> [!cheatsheet] Aggregations, Grouping & `WITH` — Master Cheat Sheet
+> ### 1. Grouping & Pipeline Rules
+> - **Implicit Grouping:** All non-aggregated expressions in `RETURN`/`WITH` form the group key.
+> - **Post-Aggregation Filter (`HAVING`):** `WITH a, count(DISTINCT w) AS c WHERE c >= 3`.
+> - **Scope Hygiene:** Any variable omitted from `WITH` is dropped from subsequent clauses.
+>
+> ### 2. Fan-Out & List Shaping
+> - **Prevent Double-Counting:** Stage `collect(DISTINCT w)` before joining `Topic` / `Source` branches.
+> - **List Comprehension:** `[x IN works WHERE x.publication_year >= 2024 | x.title]`.
+> - **`collect(x)`:** Automatically ignores `null` values.
+>
+> ### 3. Aggregation Checklist
+> - [ ] `sum()` / `avg()` is staged before any 1-to-many `OPTIONAL MATCH` fan-out
+> - [ ] `count(DISTINCT ...)` and `collect(DISTINCT ...)` are used on multi-branch patterns
+> - [ ] Large `collect()` results are bounded or sliced (`[0..20]`)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Cypher perform grouping without a `GROUP BY` keyword?**  
+> Whenever a `RETURN` or `WITH` clause includes an aggregation function (`count()`, `sum()`, `collect()`), Cypher automatically groups by every non-aggregated expression in that same projection.
+
+> [!interview]
+> **Why does `sum(DISTINCT w.cited_by_count)` fail as a fix for fan-out inflation?**  
+> If two *different* papers by the same author happen to have the exact same citation count (e.g., 10 citations each), `sum(DISTINCT ...)` deduplicates the numeric value and undercounts! The right fix is `WITH a, collect(DISTINCT w) AS works` and `reduce()` over the distinct `Work` nodes.
+
+> [!interview]
+> **How do you prevent `collect()` from causing out-of-memory errors on high-degree supernodes?**  
+> Filter and `ORDER BY` + `LIMIT` *before* calling `collect()`, or avoid collecting huge node objects when you only need a bounded slice of scalar properties (`[0..20]`).
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Aggregations & WITH Pipelines Quiz](/practice/quizzes/kg-aggregations-with/).
 
 1. How does Cypher determine grouping keys in `RETURN a.name, count(w)`?
    - A) Every non-aggregated expression (`a.name`) is automatically the grouping key
@@ -253,6 +359,24 @@ RETURN a.name, [x IN works WHERE x.publication_year >= 2024 | x.title] AS recent
 1. **A** · 2. **B** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Aggregations, Grouping & `WITH` — Master Cheat Sheet
+> ### 1. Grouping & Pipeline Rules
+> - **Implicit Grouping:** All non-aggregated expressions in `RETURN`/`WITH` form the group key.
+> - **Post-Aggregation Filter (`HAVING`):** `WITH a, count(DISTINCT w) AS c WHERE c >= 3`.
+> - **Scope Hygiene:** Any variable omitted from `WITH` is dropped from subsequent clauses.
+>
+> ### 2. Fan-Out & List Shaping
+> - **Prevent Double-Counting:** Stage `collect(DISTINCT w)` before joining `Topic` / `Source` branches.
+> - **List Comprehension:** `[x IN works WHERE x.publication_year >= 2024 | x.title]`.
+> - **`collect(x)`:** Automatically ignores `null` values.
+>
+> ### 3. Aggregation Checklist
+> - [ ] `sum()` / `avg()` is staged before any 1-to-many `OPTIONAL MATCH` fan-out
+> - [ ] `count(DISTINCT ...)` and `collect(DISTINCT ...)` are used on multi-branch patterns
+> - [ ] Large `collect()` results are bounded or sliced (`[0..20]`)
 
 ---
 

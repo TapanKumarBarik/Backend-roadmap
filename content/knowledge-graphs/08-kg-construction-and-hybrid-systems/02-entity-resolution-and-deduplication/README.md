@@ -1,6 +1,14 @@
 # Lesson 8.2: Entity Resolution, Record Linkage & Canonicalization
 
-> **Time:** ~40 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Lesson 8.1
+<!-- hero: hld -->
+**Track 08: KG Construction & Hybrid Systems · Lesson 2 of 6** · Prerequisites: Lesson 8.1 · Estimated Reading Time: 40 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Blocking turns $O(N^2)$ into near-$O(N)$.** Never compare every entity against every other entity; group candidates by surname + initial, ORCID, or compound keys (`surname + first_initial + institution`) first.
+> 2. **Prefer Canonical IRI Merging over `owl:sameAs` in ETL.** Because `owl:sameAs` is transitive and symmetric, a single false positive chains hundreds of unrelated entities into one mega-node and breaks functional properties.
+> 3. **Use `skos:exactMatch` or `skos:closeMatch` for external links.** They express conceptual equivalence without dragging external OWL axioms into your local consistency check.
+> 4. **Multi-pass blocking catches missing IDs.** Blocking *only* on ORCID misses records without ORCIDs; pair Pass 1 (exact ORCID) with Pass 2 (`surname + first_initial`).
+> 5. **Make winner selection deterministic and keep provenance.** Always pick the canonical IRI deterministically (`ORCID > OpenAlex ID > lexicographical min`) and record merged source IDs with `prov:wasDerivedFrom`.
 
 Suppose OpenAlex lists an author as `"A. Lovelace"` (no ORCID), Crossref lists `"Ada Lovelace"` (with ORCID `0000-0002-1825-0097`), and your university HR system lists `"Augusta Ada King"` at `"University of London"`.
 
@@ -10,12 +18,18 @@ If you mint three separate nodes, your graph fragments: citation counts split in
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Design a scalable **Blocking $\to$ Similarity Scoring $\to$ Canonicalization** ER pipeline that avoids $O(N^2)$ comparisons.
+Merging multi-source knowledge requires scalable candidate generation, calibrated similarity scoring, and safe identity representation that avoids reasoner collapse.
+
+After this lecture you will be able to:
+- Design a scalable **Blocking → Similarity Scoring → Canonicalization** ER pipeline that avoids $O(N^2)$ comparisons.
 - Choose correctly between **Canonical IRI Merging**, **`owl:sameAs`**, and **`skos:exactMatch`**.
 - Implement deterministic blocking, fuzzy scoring, and canonical RDF graph rewriting in Python (`rdflib 7.6.0`).
 - Prevent `owl:sameAs` transitive explosion and false-positive entity merges in production.
+
+> [!key]
+> Scale Entity Resolution with multi-pass blocking, score pairs only inside blocks, and rewrite triples to a deterministic Canonical IRI internally (reserving `skos:exactMatch` for external links) instead of chaining risky `owl:sameAs` assertions.
 
 ---
 
@@ -69,6 +83,12 @@ flowchart TD
 
 > [!CAUTION]
 > **The `owl:sameAs` Explosion Trap:** Because `owl:sameAs` is transitive and symmetric in OWL, linking two slightly different entities with `owl:sameAs` merges *all* their properties, labels, and conflicting functional values—often making your entire ontology inconsistent! Prefer **canonical IRI merging** inside ETL or **`skos:exactMatch`** for external links.
+
+> [!model]
+> Think of **Canonical IRI Merging** as consolidating duplicate bank accounts into one primary account number and archiving the old numbers in an audit ledger (`prov:wasDerivedFrom`), whereas **`owl:sameAs`** is like legally declaring two people are the exact same human—every debt, address, and SSN of one immediately becomes the other's.
+
+> [!pitfall]
+> **Blocking *only* by ORCID or persistent ID.** If Crossref has an ORCID and OpenAlex does not, they will never land in the same block. Always run **multi-pass blocking** (Pass 1: exact persistent ID; Pass 2: `surname + first_initial` or `surname + first_initial + institution`).
 
 ---
 
@@ -150,7 +170,7 @@ Instead of losing the source ID `oa:cr_A9`, record it in a provenance graph or `
 
 ---
 
-## 5. Quick Self-Check Quiz
+## 5. Quiz
 
 1. Why do production ER pipelines use **Blocking** before similarity scoring?
    - A) To avoid $O(N^2)$ all-pairs comparisons across millions of entities
@@ -167,6 +187,8 @@ Instead of losing the source ID `oa:cr_A9`, record it in a provenance graph or `
 1. **A** · 2. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-entity-resolution/)
 
 ---
 
@@ -224,6 +246,60 @@ Use **compound or multi-pass blocking**:
 **2-Minute Answer:** We implement a three-stage **Blocking $\to$ Scoring $\to$ Canonicalization** pipeline. First, **multi-pass blocking** (exact persistent IDs like ORCID, then compound keys like `surname + first_initial + institution`) reduces $O(N^2)$ comparisons to near-linear candidate pairs. Second, **weighted similarity scoring** combines exact ID matches, normalized string similarity, and co-authorship/affiliation overlap, routing borderline scores (e.g., 0.70–0.85) to human/LLM review rather than auto-merging. Third, instead of asserting risky **`owl:sameAs`** chains that cause transitive mega-clusters, we **deterministically pick one Canonical IRI** (preferring persistent OpenAlex/ORCID IDs), rewrite all triples in ETL, and preserve source IDs as `prov:wasDerivedFrom` metadata.
 
 </details>
+
+---
+
+## Interview questions
+
+> [!interview]
+> Your Entity Resolution job hangs at 500,000 authors and later crashes the OWL reasoner after merging `"J. Smith"` records. What went wrong and how do you fix both issues?
+
+<details><summary>What a strong answer covers</summary>
+
+- **O(N²) Hang:** All-pairs comparison scales quadratically ($2.5 \times 10^{11}$ pairs). Fix with multi-pass blocking (Pass 1: exact ORCID; Pass 2: `surname + first_initial + institution`).
+- **Reasoner Crash:** Using `owl:sameAs` on fuzzy matches creates transitive chains that merge hundreds of distinct `"J. Smith"`s into one mega-node with conflicting functional properties. Fix by rewriting triples to a **Canonical IRI** in ETL and preserving source IDs via `prov:wasDerivedFrom`.
+
+</details>
+
+> [!interview]
+> When should you use Canonical IRI Merging vs. `owl:sameAs` vs. `skos:exactMatch`?
+
+<details><summary>What a strong answer covers</summary>
+
+- **Canonical IRI Merging:** Default inside an enterprise/internal KG so queries hit one clean IRI without `owl:sameAs*` join overhead.
+- **`skos:exactMatch` / `skos:closeMatch`:** Best for linking external vocabularies or uncertain cross-dataset concepts without importing external OWL axioms.
+- **`owl:sameAs`:** Reserve strictly for 100%-verified logical identity where all properties of A truly belong to B.
+
+</details>
+
+> [!interview]
+> How do you prevent non-deterministic canonical IRI flips across incremental nightly ETL runs?
+
+<details><summary>What a strong answer covers</summary>
+
+- Define a strict, deterministic winner-selection hierarchy (e.g., `has ORCID > has OpenAlex ID > lexicographical min IRI`).
+- Persist the alias-to-canonical mapping table and provenance (`prov:wasDerivedFrom`) so future incremental batches resolve aliases to the same master IRI.
+
+</details>
+
+---
+
+> [!cheatsheet] Entity Resolution & Canonicalization — Master Cheat Sheet
+> ### 1. Three-Stage ER Pipeline
+> - **Stage 1 — Multi-Pass Blocking:** Pass 1 on exact IDs (`ORCID`, `DOI`); Pass 2 on compound keys (`surname + first_initial + institution`).
+> - **Stage 2 — Similarity Scoring:** Combine exact ID matches, normalized string similarity (`SequenceMatcher`), and affiliation/co-author overlap.
+> - **Stage 3 — Canonicalization:** Rewrite triples to one deterministic master IRI; log `prov:wasDerivedFrom` for auditability.
+>
+> ### 2. Identity Strategy Selection
+> - **Internal KG:** Canonical IRI Merge (fastest queries, zero `owl:sameAs` explosion).
+> - **External Taxonomies:** `skos:exactMatch` / `skos:closeMatch`.
+> - **Strict Identity Only:** `owl:sameAs` (never on fuzzy matches).
+>
+> ### 3. Production Checklist
+> - [ ] Multi-pass blocking avoids $O(N^2)$ comparisons and catches records missing persistent IDs
+> - [ ] Compound blocking keys prevent hot-bucket blowups (e.g., `"smith_j"`)
+> - [ ] Winner selection is deterministic across incremental ETL runs
+> - [ ] Provenance links (`prov:wasDerivedFrom`) preserve merged source IRIs
 
 ---
 

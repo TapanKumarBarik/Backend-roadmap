@@ -1,21 +1,31 @@
 # 4.1 · RDF Fundamentals: Triples, IRIs, Literals, and Blank Nodes
 
+<!-- hero: hld -->
+**Track 04: RDF and Linked Data · Lesson 1 of 7** · Prerequisites: [Lesson 1.4: Knowledge Representation Fundamentals](../../01-foundations-of-graphs-and-kr/04-knowledge-representation-fundamentals/README.md) (`TBox` vs. `ABox`, `IRI`, `Triple`) · Estimated Reading Time: 18 minutes · Target Audience: Backend and data engineers learning W3C RDF's global-identity triple model.
+
+> [!sixty]
+> 1. **Every RDF fact is a `(Subject, Predicate, Object)` triple.** Subjects are IRIs or blank nodes, Predicates are always IRIs, and Objects are IRIs, blank nodes, or Literals.
+> 2. **Literals live only in the Object position.** You can never put a string or integer (`"Ada"@en`, `"2025"^^xsd:integer`) in the Subject or Predicate position.
+> 3. **IRIs enable zero-guesswork graph merging.** Because two datasets using `https://schema.org/datePublished` share the exact same global identifier, merging them (`g1 + g2`) is a mathematical set union of triples.
+> 4. **RDF graphs are sets, not bags.** Identical `(S, P, O)` triples automatically deduplicate when added or merged.
+> 5. **Prefer minted deterministic IRIs over Blank Nodes (`BNode`).** Blank nodes (`_:b0`) are file-scoped and cannot be linked or merged cleanly across separate imports.
+
 Suppose two universities exchange research spreadsheets. University A calls a column `pub_yr`, and University B calls it `year_of_publication`. Even if both export JSON, a computer cannot automatically merge `"2025"` from both files without guessing.
 
 **RDF (Resource Description Framework)** solves global data merging by replacing local table/JSON keys with **globally unique web-style identifiers (IRIs)** and breaking every fact down into atomic 3-part sentences called **triples**: `(Subject, Predicate, Object)`. Because two datasets using the same predicate IRI (`https://schema.org/datePublished`) mean the exact same thing, merging two RDF graphs is literally **taking the mathematical set union of their triples**!
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Understanding RDF's three term types—IRIs, Literals, and Blank Nodes—is the foundation for every Semantic Web format, SPARQL query, and OWL/SHACL schema.
+
+After this lesson you will be able to:
 - Model facts as `(Subject, Predicate, Object)` triples with dereferenceable IRIs.
 - Explain when to use blank nodes vs. minted IRIs.
 
----
-
-## Prerequisites
-
-- [Lesson 1.4: Knowledge Representation Fundamentals](../../01-foundations-of-graphs-and-kr/04-knowledge-representation-fundamentals/README.md) (`TBox` vs. `ABox`, `IRI`, `Triple`).
+> [!key]
+> Model every RDF fact as `(Subject IRI, Predicate IRI, Object IRI|Literal)`—keep Literals strictly in the Object position and mint deterministic IRIs instead of Blank Nodes so graphs merge via pure set union.
 
 ---
 
@@ -38,6 +48,12 @@ Suppose two universities exchange research spreadsheets. University A calls a co
 ### 4. Blank Nodes (`_:b0`)
 - **Plain-English Explanation:** An anonymous node with no global IRI, useful for temporary structural grouping (like an unnamed street address `{street, city}`), **but** dangerous if you ever need to reference or merge that node later from another file!
 - **Rule of Thumb:** Prefer **minted deterministic IRIs** (e.g., `oa:authorship_W1_A1`) over blank nodes in production Knowledge Graphs.
+
+> [!model]
+> Think of an **IRI** like a **global ISBN or GPS coordinate**—anyone in the world referencing `https://schema.org/ScholarlyArticle` points to the exact same concept—whereas a **Blank Node (`_:b0`)** is like saying *"that guy over there"* inside one room: it works locally, but breaks as soon as two rooms compare notes.
+
+> [!pitfall]
+> **Minting `BNode()` for core domain entities (`Work`, `Author`, `Authorship`).** Re-importing the same dataset generates a brand-new `_:b1` that never merges with `_:b0` from the first import, silently duplicating entities. Mint deterministic IRIs like `OA["authorship_W1_A1"]` instead.
 
 ---
 
@@ -154,7 +170,25 @@ def mint_iri(kind: str, raw_id: str) -> URIRef:
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is merging two RDF graphs (`g1 + g2`) simpler than merging two JSON documents or SQL tables?**  
+> RDF replaces local column/JSON keys with globally unique IRIs and models data as a mathematical **set** of `(Subject, Predicate, Object)` triples. When two graphs use the same entity and predicate IRIs, their union automatically connects shared nodes and deduplicates identical triples without schema-mapping heuristics.
+
+> [!interview]
+> **When are Blank Nodes (`_:b0`) acceptable in RDF, and why are they risky in production pipelines?**  
+> Blank nodes are acceptable for anonymous, local structural groupings (like an OWL class restriction or a one-off street address you will never reference externally). In production ETL, they are risky because blank node labels are file-scoped—re-ingesting the same data creates duplicate anonymous nodes instead of merging them.
+
+> [!interview]
+> **What is the difference between a typed literal (`"2025"^^xsd:integer`) and a language-tagged literal (`"GraphRAG Survey"@en`)?**  
+> Typed literals attach an XML Schema datatype (`xsd:integer`, `xsd:boolean`, `xsd:date`) for numeric/logical comparison and sorting, whereas language-tagged literals attach an `@lang` tag (defaulting its datatype to `rdf:langString`) for multilingual labels and search.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question RDF Fundamentals Quiz](/practice/quizzes/kg-rdf-fundamentals/).
 
 1. Which RDF term type is allowed **only** in the Object position?
    - A) IRI
@@ -188,6 +222,25 @@ def mint_iri(kind: str, raw_id: str) -> URIRef:
 1. **C** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] RDF Fundamentals — Master Cheat Sheet
+> ### 1. Triple Position Rules
+> - **Subject:** IRI or Blank Node (never Literal).
+> - **Predicate:** IRI only (never Blank Node or Literal).
+> - **Object:** IRI, Blank Node, or Literal (`^^xsd:...` or `@lang`).
+>
+> ### 2. Identity & Merging
+> - **Set Semantics:** RDF graphs are sets—duplicate `(S, P, O)` triples deduplicate automatically.
+> - **Deterministic IRIs:** Mint `https://.../<kind>/<id>` instead of `BNode()` for entities.
+> - **Prefixes:** `oa:`, `schema:`, `xsd:` are syntactic shortcuts for full IRIs.
+>
+> ### 3. Modeling Checklist
+> - [ ] Verify no `Literal` is placed in the Subject or Predicate position
+> - [ ] Mint deterministic IRIs for all `Work`, `Author`, `Institution`, and `Authorship` entities
+> - [ ] Attach `xsd:` datatypes to numbers/booleans/dates and `@lang` tags to human text
+> - [ ] Bind clean prefixes (`oa`, `schema`, `dcterms`) before serializing
 
 ---
 

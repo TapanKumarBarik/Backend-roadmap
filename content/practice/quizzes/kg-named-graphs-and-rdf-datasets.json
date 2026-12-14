@@ -1,0 +1,211 @@
+{
+  "title": "Named graphs and RDF datasets (TriG and N-Quads)",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/04-rdf-and-linked-data/02-named-graphs-and-rdf-datasets/README.md",
+  "description": "Quad model (S, P, O, G), RDF Datasets vs. RDF Graphs, TBox/ABox isolation, atomic graph rollbacks, TriG vs. N-Quads, and SPARQL GRAPH queries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an **RDF Dataset**?",
+      "options": [
+        { "id": "a", "text": "One unnamed Default Graph plus zero or more Named Graphs identified by Graph IRIs" },
+        { "id": "b", "text": "A single Turtle file" },
+        { "id": "c", "text": "A relational SQL database" },
+        { "id": "d", "text": "A Neo4j Bolt session" }
+      ],
+      "answer": ["a"],
+      "explanation": "An RDF Dataset groups one Default Graph and any number of (Graph IRI, RDF Graph) pairs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What fourth element does a Named Graph add to an `(S, P, O)` triple to form a quad?",
+      "options": [
+        { "id": "a", "text": "A Graph IRI (`G`)" },
+        { "id": "b", "text": "A timestamp integer" },
+        { "id": "c", "text": "A SQL primary key" },
+        { "id": "d", "text": "A Python dict key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Named Graphs turn `(S, P, O)` triples into `(S, P, O, G)` quads where `G` is the Graph IRI."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which format extends Turtle with `{ ... }` blocks to serialize Named Graphs in a human-readable way?",
+      "options": [
+        { "id": "a", "text": "TriG (`.trig`)" },
+        { "id": "b", "text": "N-Triples (`.nt`)" },
+        { "id": "c", "text": "CSV" },
+        { "id": "d", "text": "YAML" }
+      ],
+      "answer": ["a"],
+      "explanation": "TriG extends Turtle with graph blocks (`oa:graph/openalex { ... }`) for RDF Datasets."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which format writes one self-contained `<S> <P> <O> <G> .` quad per line for parallel streaming ETL?",
+      "options": [
+        { "id": "a", "text": "N-Quads (`.nq`)" },
+        { "id": "b", "text": "Turtle (`.ttl`)" },
+        { "id": "c", "text": "TriG (`.trig`)" },
+        { "id": "d", "text": "JSON-LD" }
+      ],
+      "answer": ["a"],
+      "explanation": "N-Quads is the line-based streaming counterpart to TriG, putting all 4 IRIs/terms on each line."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a major operational benefit of storing an LLM extractor's output in its own Named Graph (`graph/nlp-v1`)?",
+      "options": [
+        { "id": "a", "text": "You can atomically drop and reload `graph/nlp-v1` without touching curated facts in other graphs" },
+        { "id": "b", "text": "It removes all IRIs from the dataset" },
+        { "id": "c", "text": "It disables SPARQL queries" },
+        { "id": "d", "text": "It converts RDF into PNG" }
+      ],
+      "answer": ["a"],
+      "explanation": "Named Graphs allow instant graph-level `DROP GRAPH` or `ds.remove_graph(...)` rollbacks without affecting curated data."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Serializing an RDFLib `Dataset` using `format=\"turtle\"` preserves all Named Graph IRIs cleanly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Turtle only represents a single graph; use `format=\"trig\"` or `format=\"nquads\"` to preserve Named Graphs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you separate `graph/ontology` (TBox) from `graph/openalex` (ABox)?",
+      "options": [
+        { "id": "a", "text": "So you can upgrade ontology classes and properties without reloading millions of instance triples" },
+        { "id": "b", "text": "Because RDFS classes cannot be stored in RDF" },
+        { "id": "c", "text": "Because Turtle forbids classes and instances in the same file" },
+        { "id": "d", "text": "To disable reasoning" }
+      ],
+      "answer": ["a"],
+      "explanation": "TBox/ABox separation lets schema teams version and reload the ontology graph independently of the data graph."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if you mint a separate Named Graph for every single triple in a 50M-triple store?",
+      "options": [
+        { "id": "a", "text": "The triple store's graph index explodes and `GRAPH ?g` queries slow down drastically" },
+        { "id": "b", "text": "Query latency drops to 0 ms" },
+        { "id": "c", "text": "The dataset automatically converts to N-Triples" },
+        { "id": "d", "text": "Nothing changes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Named Graphs should be scoped to sources, batches, or tenants (thousands of triples per graph), not 1 triple per graph."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If all triples are loaded into Named Graphs and `unionDefaultGraph` is off, why does `SELECT * WHERE { ?s ?p ?o }` return 0 rows?",
+      "options": [
+        { "id": "a", "text": "Plain patterns query only the Default Graph unless wrapped in `GRAPH ?g { ... }`" },
+        { "id": "b", "text": "SPARQL cannot query Named Graphs" },
+        { "id": "c", "text": "The dataset was corrupted" },
+        { "id": "d", "text": "`?s ?p ?o` requires `LIMIT 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `GRAPH ?g { ... }` or `unionDefaultGraph`, SPARQL evaluates triple patterns only against the Default Graph."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where is dataset-level metadata like `<graph/openalex> dcterms:license <cc0>` typically stored?",
+      "options": [
+        { "id": "a", "text": "In the Default Graph (`ds.default_context`)" },
+        { "id": "b", "text": "In a CSV sidecar file only" },
+        { "id": "c", "text": "Inside a Blank Node predicate" },
+        { "id": "d", "text": "In Neo4j Bolt headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Default Graph commonly stores metadata about each Named Graph (license, creation date, pipeline version)."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Two different Named Graphs in the same RDF Dataset can hold conflicting values (e.g., `nlp-v1` vs. `nlp-v2` scores) without colliding.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because quads are scoped by `(S, P, O, G)`, each Named Graph isolates its own set of statements."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `rdflib 7.6.0`, which method removes an entire Named Graph from a `Dataset` `ds`?",
+      "options": [
+        { "id": "a", "text": "`ds.remove_graph(GRAPH_NLP)`" },
+        { "id": "b", "text": "`ds.drop_all()`" },
+        { "id": "c", "text": "`ds.serialize(format='turtle')`" },
+        { "id": "d", "text": "`ds.bind('nlp', ...)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ds.remove_graph(graph_iri)` removes all quads belonging to that Named Graph while leaving other graphs intact."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In N-Quads output, how do Default Graph triples differ from Named Graph quads?",
+      "options": [
+        { "id": "a", "text": "Default Graph lines have 3 terms (`<S> <P> <O> .`), while Named Graph lines have 4 terms (`<S> <P> <O> <G> .`)" },
+        { "id": "b", "text": "Default Graph lines start with `#`" },
+        { "id": "c", "text": "Named Graph lines omit the trailing period" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "In N-Quads, the 4th element is the Graph IRI and is omitted for triples in the Default Graph."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do Named Graphs and RDF 1.2 statement annotations complement each other?",
+      "options": [
+        { "id": "a", "text": "Named Graphs track coarse source/batch provenance; RDF 1.2 tracks per-edge confidence or dates within a graph" },
+        { "id": "b", "text": "Named Graphs replace RDF 1.2 completely" },
+        { "id": "c", "text": "RDF 1.2 cannot be used inside Named Graphs" },
+        { "id": "d", "text": "Named Graphs are only for SQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining batch-level Named Graphs with edge-level RDF 1.2 metadata gives atomic rollbacks plus fine-grained confidence scores."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Named Graphs are a clean mechanism for multi-tenancy and graph-level access control in RDF stores.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Enforcing permissions at the Graph IRI boundary avoids tagging or reifying every individual triple."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a SPARQL query joining Default Graph provenance with Named Graph triples, what does `GRAPH ?g { ?w onto:title ?title }` do?",
+      "options": [
+        { "id": "a", "text": "Binds `?g` to each Named Graph IRI containing a matching `?w onto:title ?title` triple" },
+        { "id": "b", "text": "Deletes the Named Graph" },
+        { "id": "c", "text": "Exports the graph to JSON-LD" },
+        { "id": "d", "text": "Converts quads into Neo4j nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `GRAPH ?g { ... }` clause matches patterns inside Named Graphs and binds `?g` to the matching Graph IRI."
+    }
+  ]
+}

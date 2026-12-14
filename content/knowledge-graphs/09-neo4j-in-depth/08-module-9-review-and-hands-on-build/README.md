@@ -1,14 +1,30 @@
 # 9.8 · Module 9 Review and the Hands-On Build: A Measured Neo4j Knowledge Graph
 
+<!-- hero: hld -->
+**Track 09: Neo4j in Depth · Lesson 8 of 8** · Prerequisites: Lessons [9.1](../01-inside-neo4j-storage-transactions-and-memory/README.md)–[9.7](../07-clustering-high-availability-and-read-scaling/README.md), [Lesson 0.6](../../00-environment-setup/06-load-guided-project-dataset/README.md) · Estimated Reading Time: 40 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **A production graph is a 5-stage pipeline with an explicit check at every stage.** Schema → Idempotent Load → GDS Analytics → Measured Serving (`PROFILE`) → Operations (health + restore drill).
+> 2. **Prove idempotency by running the load twice.** `MERGE` on a `UNIQUE`-constrained key must leave node and relationship counts unchanged on the second run.
+> 3. **Assert analytics quality before serving.** Verify `communityCount >= 2`, `modularity > 0.3`, and `didConverge == True` before promoting GDS properties.
+> 4. **Assert `IndexSeek` in `PROFILE` for live read paths.** Catching accidental label scans in CI or build verification prevents 500-row laptop demos from timing out at 2 million nodes.
+> 5. **Operations are part of the build.** Combine `neo4j://` managed transactions, sized page cache, `m9_health_check.py`, and monthly backup restore drills.
+
 This lesson ties the Neo4j track together. You will build, from an empty database, a small citation knowledge graph that is loaded idempotently, indexed, analysed with GDS, served through a repository layer and *measured* against explicit targets. Then a review checklist and a final quiz.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Turning a Neo4j prototype into a production system requires a repeatable 5-stage build where every stage ends in an automated, loud-failing verification check.
+
+After this lecture you will be able to:
 - Run one end-to-end build: schema, load, analytics, serving, verification.
 - Prove each stage with a check that fails loudly.
 - Review the whole Neo4j skill set: model, Cypher, tuning, GDS, drivers, operations, clustering.
+
+> [!key]
+> Enforce a "definition of done" at every stage of your Neo4j pipeline—constraints in code, idempotent `MERGE` loads, converged GDS analytics, `PROFILE`-verified index seeks, and operational health/restore drills.
 
 ---
 
@@ -36,6 +52,12 @@ A team demoed a knowledge-graph recommender on 500 hand-picked papers. In produc
 ## Real-World Analogy & First-Principles Mental Model
 
 Building a knowledge-graph service is like **opening a restaurant, not cooking one dinner**. A good dinner (a working demo) is not an operation. The operation is the repeatable kitchen: ingredients checked in (load), recipes written down (schema and queries), a health inspection (checks), a backup generator (cluster) and a way to find out when something is wrong (monitoring).
+
+> [!model]
+> Think of the 5-stage build as a **CI/CD assembly line with automated quality gates**: Stage 1 checks the blueprint (`SHOW CONSTRAINTS`), Stage 2 tests idempotency (`counts() == first`), Stage 3 checks analytics (`communityCount`, `modularity`), Stage 4 inspects query plans (`IndexSeek` in `PROFILE`), and Stage 5 verifies uptime (`m9_health_check.py` + restore drill).
+
+> [!pitfall]
+> **Using `CREATE` or merging on mutable properties (like timestamps) in Stage 2.** Re-running the loader will fail `assert counts() == first` and create duplicate nodes. Always `MERGE` on the `UNIQUE`-constrained business key and apply mutable attributes with `SET`.
 
 ---
 
@@ -234,7 +256,7 @@ Use a `neo4j://` URI, pass `database_="openalex"`, send the GDS job to a seconda
 
 ---
 
-## Final Quiz
+## Quiz
 
 1. Why does the load use `MERGE` on a uniquely constrained key?
    - A) Reruns and retries create no duplicates, and the constraint backs the lookup with an index
@@ -268,6 +290,61 @@ Use a `neo4j://` URI, pass `database_="openalex"`, send the GDS job to a seconda
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-review/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> Walk me through taking a Neo4j knowledge-graph prototype from a 500-node laptop script to a production service.
+
+<details><summary>What a strong answer covers</summary>
+
+- **Schema & Load:** Define `UNIQUE` constraints and entry-point indexes in code (`SHOW CONSTRAINTS`), then load in batches with `MERGE` on constrained keys and assert idempotency across reruns.
+- **Serving & Analytics:** Verify hot read queries with `PROFILE` (`IndexSeek`, low DbHits), run GDS on a secondary/analytics instance (checking `didConverge`/modularity) and write results back for plain Cypher serving.
+- **Drivers & Ops:** Use one `neo4j://` driver per process with managed transactions, sized page cache (>98% hit ratio), least-privilege RBAC + TLS, off-host backups with monthly restore drills, and a 3-primary + secondary cluster for HA and read scaling.
+
+</details>
+
+> [!interview]
+> In `m9_build.py`, Stage 2 raises `AssertionError: load is not idempotent`. What are the most common root causes?
+
+<details><summary>What a strong answer covers</summary>
+
+- Using `CREATE` instead of `MERGE` for nodes or relationships.
+- Including mutable properties (such as `updated_at` timestamps) inside the `MERGE` pattern instead of merging solely on the `UNIQUE`-constrained key (`openalex_id`) and setting other properties with `SET`.
+- Missing `UNIQUE` constraints under concurrent writes.
+
+</details>
+
+> [!interview]
+> What changes are needed to run `m9_build.py` safely against a 3-primary, 2-secondary Neo4j cluster?
+
+<details><summary>What a strong answer covers</summary>
+
+- Connect with `neo4j://` (or `neo4j+s://`) and pass `database_="openalex"` explicitly.
+- Route the Stage 3 GDS job to a secondary or dedicated analytics instance so it does not evict hot page-cache data on the primaries.
+- Rely on `execute_query`'s shared bookmark manager so Stage 2's `counts()` verification waits for any secondary reads to catch up.
+
+</details>
+
+---
+
+> [!cheatsheet] Module 9 Neo4j in Depth — Master Cheat Sheet
+> ### 1. Five-Stage Production Build
+> - **Stage 1 (Schema):** `CREATE CONSTRAINT ... IS UNIQUE`, `CREATE INDEX`, `CALL db.awaitIndexes(60)`, verify `SHOW CONSTRAINTS`.
+> - **Stage 2 (Load):** Batched `UNWIND` + `MERGE` on constrained keys; rerun and assert `counts() == first`.
+> - **Stage 3 (Analytics):** GDS projection + `stats` check + `write` (`didConverge`, `modularity`) + `G.drop()`.
+> - **Stage 4 (Serve):** One `Driver` per process, parameterised managed transactions, `PROFILE` asserts `IndexSeek`.
+> - **Stage 5 (Operate):** Sized page cache (>98% hit ratio), RBAC + TLS, off-host backups + restore drill, 3-primary cluster.
+>
+> ### 2. End-to-End Verification Checklist
+> - [ ] All business keys have `UNIQUE` constraints verified by `SHOW CONSTRAINTS`
+> - [ ] Loader is proven idempotent across consecutive runs (`counts() == first`)
+> - [ ] GDS projections are estimated, checked (`didConverge` / `modularity`), written back, and dropped
+> - [ ] `PROFILE` confirms `IndexSeek` on primary read paths, and health/restore drills pass
 
 ---
 

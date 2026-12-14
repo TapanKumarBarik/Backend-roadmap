@@ -1,5 +1,15 @@
 # 0.1 · Course Roadmap, Learning Tracks, and Guided Project Overview
 
+<!-- hero: hld -->
+**Track 00: Environment Setup · Lesson 1 of 7** · Prerequisites: None (basic Python syntax & elementary SQL tables)
+
+> [!sixty]
+> 1. **Knowledge Graphs model things, not strings.** Entities (nodes) and typed relationships (edges) carry explicit meaning so queries and LLMs can traverse and reason without brittle keyword matching.
+> 2. **Master both major graph paradigms.** Labeled Property Graphs (Neo4j/Cypher) excel at fast operational traversals and analytics; W3C Semantic Web (RDF/SPARQL/OWL/SHACL) excels at shared semantics, logical inference, and cross-org integration.
+> 3. **One Guided Project across four domain tracks.** Every module extends a real project—OpenAlex (Track A, `CC0 1.0`), MusicBrainz (Track B), Open Food Facts (Track C), or your own dataset (Track D).
+> 4. **Dual tracks converge in Module 8.** Modules 0–7 build LPG and RDF/OWL skills in parallel before unifying them with `n10s`, `PROV-O`, Graph Data Science, and Hybrid GraphRAG.
+> 5. **Isolate dependencies from day one.** Use Python `3.12+` inside a dedicated `.venv` and a clean `kg-course/` directory layout (`data/`, `schemas/`, `ontologies/`, `queries/`, `src/`, `tests/`).
+
 Imagine asking a traditional SQL database or a keyword search engine: *"Which researchers at European universities co-authored open-access papers on GraphRAG with industry labs in 2025, and what datasets did their papers cite?"* A keyword search returns thousands of PDFs containing the words "European" and "GraphRAG." A relational database forces you to write seven nested `JOIN`s across junction tables—and still misses synonyms like *"Knowledge Graph Retrieval"* unless you hard-code them.
 
 In 2012, Google publicly introduced the **Google Knowledge Graph** with the slogan *"Things, not strings."* Instead of matching disconnected text fragments, a Knowledge Graph models real-world entities (people, papers, organizations, concepts), their typed relationships, and their formal meaning. Over the past decade, Knowledge Graphs have moved from academic Semantic Web labs into everyday production infrastructure—powering **recommendation engines**, **financial fraud rings**, **biomedical drug discovery**, and **modern AI GraphRAG systems** that ground Large Language Models in verified facts.
@@ -8,16 +18,15 @@ This 62-lesson course takes you from zero graph background to building, reasonin
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Explain the dual-track (**Neo4j Property Graph** + **W3C RDF/OWL**) architecture of the course.
-- Identify which modules map to your career goals (Graph Databases, Ontology Engineering, or GraphRAG).
+- Identify which modules and Guided Project track map to your career goals (Graph Databases, Ontology Engineering, or GraphRAG).
+- Initialize a reproducible `kg-course/` workspace with Python `3.12+` and a `.venv`.
 
----
-
-## Prerequisites
-
-- **None** for this opening lesson. You only need basic familiarity with Python syntax (variables, functions, dictionaries/lists) and elementary SQL tables.
+> [!key]
+> Learn both **Labeled Property Graphs (Neo4j)** for fast multi-hop traversal and **W3C RDF/OWL/SHACL** for formal semantics and validation—they converge in Module 8 to power Graph Data Science and Hybrid GraphRAG.
 
 ---
 
@@ -35,6 +44,12 @@ This 62-lesson course takes you from zero graph background to building, reasonin
   1. **Labeled Property Graphs (LPGs)** like **Neo4j** store nodes and directed relationships that each carry arbitrary key-value properties (for example, `(:Author)-[:AUTHORED {year: 2025, position: "first"}]->(:Work)`). They excel at fast multi-hop traversals, analytics, and operational APIs.
   2. **RDF & Semantic Web Graphs** (W3C standards: **RDF**, **SPARQL**, **RDFS**, **OWL 2**, **SKOS**, **SHACL**) store atomic `(Subject, Predicate, Object)` **triples** identified by global **IRIs** (web-style identifiers). They excel at cross-organization data integration, formal logical reasoning, and strict schema validation.
 - **Industry Relevance:** **Both are widely used in industry**, often together (which is why Module 8 bridges Neo4j and RDF with `n10s`).
+
+> [!model]
+> **LPG vs. RDF Mental Model:** Think of a **Labeled Property Graph (Neo4j)** as an application-friendly network optimized for fast hops and edge attributes, and **RDF/OWL** as a web-scale, logic-backed assertion ledger where every term has a global IRI and formal meaning.
+
+> [!pitfall]
+> **Premature GraphRAG:** Jumping straight to LLM GraphRAG before entity resolution and schema constraints produces duplicate nodes (`"MIT"` vs `"Mass. Inst. of Tech."`) and hallucinated traversals. Retrieval quality is bounded by graph quality.
 
 ### 3. Guided Project & Multi-Dataset Graduation Architecture
 To make sure you never build toy "foo/bar" graphs, every module extends a real **Guided Project** from ingestion through GraphRAG deployment. You can choose **any of four tracks**:
@@ -216,44 +231,71 @@ print(cfg)
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When would you choose a Labeled Property Graph (Neo4j) over an RDF Triple Store (or vice versa)?**  
+> Choose an **LPG** when you need fast multi-hop traversals, edge properties (like `year` or `weight` directly on relationships), graph analytics, and developer-friendly Cypher queries. Choose **RDF/OWL/SHACL** when you need global IRI identifiers, cross-organization data integration, formal logical reasoning (entailment), and standardized W3C validation.
+
+> [!interview]
+> **Why does Google's "Things, not strings" matter for enterprise search and AI?**  
+> Keyword search matches surface text fragments and fails on synonyms, homonyms, and multi-hop questions. Modeling canonical entities and typed relationships lets systems disambiguate entities, traverse connections deterministically, and ground LLM answers in verifiable facts.
+
+> [!interview]
+> **Why shouldn't you build GraphRAG on top of an unconstrained, un-resolved graph?**  
+> Without uniqueness constraints, entity resolution, and clear relationship semantics, the same real-world entity splits into multiple nodes. Both vector+graph retrieval and text-to-Cypher/SPARQL generation will miss connections or return contradictory facts.
+
+---
+
 ## Quiz
 
-1. What did Google's 2012 slogan *"Things, not strings"* emphasize?
-   - A) Storing only uppercase strings in indexes
-   - B) Representing real-world entities and their relationships rather than matching raw text keywords
-   - C) Replacing all SQL databases with CSV files
-   - D) Encrypting database columns
-2. Which ecosystem represents every fact as a `(Subject, Predicate, Object)` triple with global IRIs?
-   - A) Labeled Property Graphs (LPG)
-   - B) Document databases
-   - C) RDF / Semantic Web
-   - D) Key-value caches
-3. Why is OpenAlex (`CC0 1.0`) recommended as Track A?
-   - A) It requires commercial licensing fees
-   - B) It has no share-alike/attribution restrictions and includes citations, topic hierarchies, and abstracts
-   - C) It only works in Neo4j and not RDF
-   - D) It contains no text fields
-4. What is the main purpose of the Domain Adapter Contract?
-   - A) To lock every learner into a single dataset
-   - B) To let learners plug any dataset (MusicBrainz, Open Food Facts, or BYOD) into every module milestone
-   - C) To convert Python code into Java
-   - D) To disable schema validation
-5. Which statement best describes Neo4j vs. RDF/OWL?
-   - A) They solve identical problems with identical syntax
-   - B) LPGs excel at fast operational traversals and analytics; RDF/OWL excels at shared semantics, formal reasoning, and interoperability
-   - C) RDF cannot be queried
-   - D) Neo4j requires OWL 2 reasoners to run Cypher
+Test your understanding with these 5 quick questions, or take the full [16-question Course Roadmap & KG Architecture Quiz](/practice/quizzes/kg-course-roadmap-and-guided-project/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What did Google's 2012 slogan <em>"Things, not strings"</em> emphasize?</strong></summary>
 
-1. **B** — Knowledge Graphs model real-world entities (*things*) and their typed relationships rather than raw text strings.
-2. **C** — RDF models knowledge as `(Subject, Predicate, Object)` triples using IRIs.
-3. **B** — OpenAlex is `CC0 1.0` Public Domain and naturally supports both graph analytics and ontology/GraphRAG tasks.
-4. **B** — Mapping any dataset to the 5 universal roles keeps all course milestones consistent across tracks.
-5. **B** — Both ecosystems have complementary strengths and are bridged in Module 8.
-
+Representing real-world entities and their typed relationships rather than matching raw text keywords.
 </details>
+
+<details>
+<summary><strong>2. Which ecosystem represents every fact as a <code>(Subject, Predicate, Object)</code> triple with global IRIs?</strong></summary>
+
+**RDF / Semantic Web** (W3C standards: RDF, SPARQL, RDFS, OWL 2, SKOS, SHACL).
+</details>
+
+<details>
+<summary><strong>3. Why is OpenAlex (<code>CC0 1.0</code>) recommended as Track A?</strong></summary>
+
+It is Public Domain (`CC0 1.0`) with zero licensing friction and includes rich citation networks, 4-level topic hierarchies, and paper abstracts for GraphRAG.
+</details>
+
+<details>
+<summary><strong>4. What is the main purpose of the Domain Adapter Contract?</strong></summary>
+
+To let learners plug any dataset (OpenAlex, MusicBrainz, Open Food Facts, or BYOD) into every module milestone by mapping 5 universal domain roles.
+</details>
+
+<details>
+<summary><strong>5. Which statement best describes Neo4j vs. RDF/OWL?</strong></summary>
+
+LPGs excel at fast operational traversals and analytics; RDF/OWL excels at shared semantics, formal reasoning, and interoperability—and both are bridged in Module 8.
+</details>
+
+---
+
+> [!cheatsheet] Course Roadmap & Architecture — Master Cheat Sheet
+> ### 1. Two Graph Paradigms
+> - **Labeled Property Graph (Neo4j):** Nodes + directed typed relationships, both carrying key-value properties; queried with Cypher.
+> - **RDF / Semantic Web:** Atomic `(Subject, Predicate, Object)` triples with global IRIs; queried with SPARQL; reasoned with OWL 2; validated with SHACL.
+>
+> ### 2. The 5 Domain Adapter Roles
+> - **Primary Entity** (`Work`), **Agent/Creator** (`Author`, `Institution`), **Many-to-Many Relation** (`AUTHORED`, `CITES`), **Taxonomy** (`Domain -> Field -> Subfield -> Topic`), **Unstructured Text** (`title`, `abstract`).
+>
+> ### 3. Workspace Setup Checklist
+> - [ ] Python `3.12+` installed and `.venv` activated inside `kg-course/`
+> - [ ] Directories created: `data/`, `schemas/`, `ontologies/`, `queries/`, `src/`, `tests/`
+> - [ ] Chosen Guided Project track (Track A OpenAlex or alternative) and base IRI (`https://...`)
+> - [ ] `python src/check_env.py` passes cleanly
 
 ---
 

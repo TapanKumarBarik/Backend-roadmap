@@ -1,0 +1,209 @@
+{
+  "title": "End-to-End KG ETL Pipelines",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/08-kg-construction-and-hybrid-systems/01-end-to-end-etl-pipelines/README.md",
+  "description": "Deterministic IRIs, per-record pyshacl validation with ont_graph, dead-letter quarantine, and idempotent dual-store loading into Fuseki and Neo4j.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when an Airflow retry re-runs a KG loader that mints uuid4() IRIs or uses Neo4j CREATE instead of MERGE?",
+      "options": [
+        { "id": "a", "text": "Duplicate nodes and inflated citation/authorship counts are created" },
+        { "id": "b", "text": "Fuseki automatically deduplicates uuid4() IRIs" },
+        { "id": "c", "text": "Neo4j converts CREATE into MERGE on retry" },
+        { "id": "d", "text": "pyshacl blocks the retry before any data is read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-deterministic IRIs and CREATE statements create fresh nodes on every run, breaking idempotency."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should an ETL pipeline mint IRIs for N-ary reification nodes like :Authorship?",
+      "options": [
+        { "id": "a", "text": "Use anonymous blank nodes (BNode())" },
+        { "id": "b", "text": "Derive a deterministic IRI from stable source keys, such as oa:authorship_W1001_A5001" },
+        { "id": "c", "text": "Generate a random uuid4() per batch" },
+        { "id": "d", "text": "Use the current UTC timestamp in milliseconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deterministic IRIs allow incremental updates and retries to target the exact same :Authorship node."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Anonymous blank nodes (BNode()) can be reliably matched by IRI during incremental SPARQL updates the next day.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Blank nodes have no stable external identifier across loads, so incremental runs create duplicate blank nodes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is validating 100,000 triples in a single pyshacl.validate() call an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "pyshacl only supports Turtle files under 1 KB" },
+        { "id": "b", "text": "One malformed poison-pill record fails the entire batch and owlrl inference can exhaust RAM" },
+        { "id": "c", "text": "pyshacl ignores sh:minCount on large graphs" },
+        { "id": "d", "text": "It automatically deletes the Fuseki Named Graph" }
+      ],
+      "answer": ["b"],
+      "explanation": "Per-record or small-chunk validation isolates bad records into dead_letter.ttl without halting valid records or exhausting memory."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if you validate :JournalArticle instances against :WorkShape without passing ont_graph and inference='rdfs'?",
+      "options": [
+        { "id": "a", "text": ":JournalArticle records silently bypass :WorkShape constraints" },
+        { "id": "b", "text": "pyshacl infers rdfs:subClassOf automatically from the ABox" },
+        { "id": "c", "text": "All :JournalArticle records are quarantined" },
+        { "id": "d", "text": "rdflib raises a SyntaxError" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without ont_graph and RDFS inference, pyshacl does not know that :JournalArticle is a subclass of :Work."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the production ETL architecture, what is the purpose of dead_letter.ttl?",
+      "options": [
+        { "id": "a", "text": "Storing archived papers older than 10 years" },
+        { "id": "b", "text": "Quarantining records that fail SHACL validation so clean records can still load" },
+        { "id": "c", "text": "Caching Neo4j Cypher query plans" },
+        { "id": "d", "text": "Storing OWL ontology axioms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dead-letter quarantine isolates poison-pill records for inspection and alerting while keeping the main pipeline flowing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does normalize_doi() strip 'https://doi.org/' before emitting onto:hasDOI?",
+      "options": [
+        { "id": "a", "text": "Neo4j cannot store URLs in string properties" },
+        { "id": "b", "text": "So the literal matches the SHACL sh:pattern '^10\\.[0-9]{4,9}/' constraint" },
+        { "id": "c", "text": "rdflib strips all HTTP prefixes automatically" },
+        { "id": "d", "text": "DOIs are invalid in Turtle unless prefixed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Source APIs often return full DOI URLs, which fail a strict DOI regex unless normalized first."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Neo4j, MERGE should always be backed by a UNIQUE constraint on the merge key to guarantee idempotency and speed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without a UNIQUE constraint, MERGE scans labels slowly and can create duplicates under concurrent writes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should Neo4j UNWIND/MERGE rows be emitted from the same pyshacl validation gate as valid_graph?",
+      "options": [
+        { "id": "a", "text": "To keep Fuseki and Neo4j synchronized and prevent poison-pill records from entering Neo4j" },
+        { "id": "b", "text": "Because Neo4j natively executes pyshacl" },
+        { "id": "c", "text": "To convert Cypher queries into SPARQL" },
+        { "id": "d", "text": "Because UNWIND only accepts rdflib Graph objects" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single validation gate ensures both stores receive the exact same clean, validated entities."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which sequence accurately describes the 5 stages of a production KG ETL pipeline?",
+      "options": [
+        { "id": "a", "text": "Load -> Extract -> Quarantine -> Normalize -> Validate" },
+        { "id": "b", "text": "Extract -> Normalize -> Transform -> Validate -> Load / Quarantine" },
+        { "id": "c", "text": "Validate -> Extract -> Load -> Transform -> Normalize" },
+        { "id": "d", "text": "Transform -> Load -> Validate -> Extract -> Delete" }
+      ],
+      "answer": ["b"],
+      "explanation": "Data is extracted, normalized, transformed into deterministic RDF, validated with SHACL, and then loaded or quarantined."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In run_etl_batch(), what happens when record W1002_BAD has title=None and W1001 is valid?",
+      "options": [
+        { "id": "a", "text": "Both W1001 and W1002_BAD are quarantined" },
+        { "id": "b", "text": "W1001 goes to valid_graph and neo4j_rows; W1002_BAD goes to quarantine_graph" },
+        { "id": "c", "text": "An uncaught exception aborts the function" },
+        { "id": "d", "text": "W1002_BAD is loaded into Neo4j only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Per-record validation isolates W1002_BAD into quarantine_graph while allowing W1001 to proceed."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Re-running an idempotent KG ETL pipeline 10 times on the same input should produce the exact same graph as running it once.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Idempotency guarantees that retries and replays never duplicate nodes or edges."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In transform_work(), what fallback is used if an author object in OpenAlex has no 'id' field?",
+      "options": [
+        { "id": "a", "text": "uuid4()" },
+        { "id": "b", "text": "A deterministic fallback key f'anon_{wid}_{idx}'" },
+        { "id": "c", "text": "An anonymous BNode()" },
+        { "id": "d", "text": "The author is skipped entirely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using the work ID and 1-based author position produces a deterministic fallback IRI."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which SHACL property constraint in shapes/openalex-shapes.ttl catches a missing paper title?",
+      "options": [
+        { "id": "a", "text": "sh:maxCount 1" },
+        { "id": "b", "text": "sh:minCount 1" },
+        { "id": "c", "text": "sh:pattern '^10\\.'" },
+        { "id": "d", "text": "sh:closed true" }
+      ],
+      "answer": ["b"],
+      "explanation": "sh:minCount 1 on :title requires at least one title literal on every :Work."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Passing ont_graph with inference='rdfs' to pyshacl.validate() ensures subclass shapes like :WorkShape apply to :JournalArticle.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RDFS inference materializes the subclass relationship so :WorkShape targets :JournalArticle instances."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main risk of validating an uncoordinated Neo4j script separately from an RDF script?",
+      "options": [
+        { "id": "a", "text": "Neo4j might load poison-pill records that Fuseki quarantined, causing cross-store drift" },
+        { "id": "b", "text": "Python cannot import both rdflib and neo4j in one file" },
+        { "id": "c", "text": "Fuseki rejects UNWIND queries" },
+        { "id": "d", "text": "SHACL shapes cannot validate strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uncoordinated loaders diverge whenever one store rejects or skips records the other accepts."
+    }
+  ]
+}

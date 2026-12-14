@@ -1,0 +1,211 @@
+{
+  "title": "Installing Protégé and configuring ontology reasoners",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/00-environment-setup/03-install-protege-and-reasoners/README.md",
+  "description": "Protégé 5.6.9, OWL 2 ontologies, HermiT/Pellet/ELK reasoners, Turtle (.ttl) serialization, and rdflib 7.6.0.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three core reasoning tasks performed by an OWL 2 reasoner like HermiT?",
+      "options": [
+        { "id": "a", "text": "Indexing, sharding, and replication" },
+        { "id": "b", "text": "Consistency checking, classification, and realization" },
+        { "id": "c", "text": "Tokenization, chunking, and embedding" },
+        { "id": "d", "text": "Compression, encryption, and backup" }
+      ],
+      "answer": ["b"],
+      "explanation": "OWL 2 reasoners check whether axioms are consistent, compute the inferred class hierarchy (classification), and infer individual types (realization)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which RDF/OWL serialization format is standardized across this course for readability and clean Git diffs?",
+      "options": [
+        { "id": "a", "text": "RDF/XML (.owl)" },
+        { "id": "b", "text": "Turtle (.ttl)" },
+        { "id": "c", "text": "Binary Protocol Buffers" },
+        { "id": "d", "text": "CSV" }
+      ],
+      "answer": ["b"],
+      "explanation": "Turtle (Terse RDF Triple Language) uses compact prefix shortcuts and punctuation, making diffs clean and human-readable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If :Researcher is a subclass of :Agent and oa:ada is typed as :Researcher, what does HermiT infer?",
+      "options": [
+        { "id": "a", "text": "oa:ada is also an instance of :Agent" },
+        { "id": "b", "text": ":Agent is deleted from the ontology" },
+        { "id": "c", "text": "oa:ada becomes an owl:ObjectProperty" },
+        { "id": "d", "text": "The ontology becomes inconsistent" }
+      ],
+      "answer": ["a"],
+      "explanation": "By rdfs:subClassOf semantics, every instance of :Researcher is automatically realized as an instance of :Agent."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when two classes are declared owl:disjointWith and an individual is assigned to both?",
+      "options": [
+        { "id": "a", "text": "HermiT silently drops one of the rdf:type assertions" },
+        { "id": "b", "text": "HermiT flags the ontology as inconsistent" },
+        { "id": "c", "text": "Protégé merges the two classes into one" },
+        { "id": "d", "text": "rdflib refuses to parse the file" }
+      ],
+      "answer": ["b"],
+      "explanation": "Disjoint classes cannot share any individuals; assigning an individual to both creates a logical contradiction (inconsistency)."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "In Protégé, inferred class hierarchies and contradictions appear automatically as you type without starting or synchronizing the reasoner.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must click Reasoner -> Start reasoner (or Synchronize reasoner) after editing axioms to update inferences."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which reasoner is optimized for ultra-fast polynomial-time classification of massive OWL 2 EL biomedical taxonomies (100k+ classes)?",
+      "options": [
+        { "id": "a", "text": "ELK" },
+        { "id": "b", "text": "SQLite" },
+        { "id": "c", "text": "APOC" },
+        { "id": "d", "text": "TDB2" }
+      ],
+      "answer": ["a"],
+      "explanation": "ELK is a specialized polynomial-time reasoner for the OWL 2 EL profile, ideal for huge taxonomies like SNOMED CT."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Python library is used in this lesson to parse ontologies/00-smoke-test.ttl and inspect triples?",
+      "options": [
+        { "id": "a", "text": "rdflib 7.6.0" },
+        { "id": "b", "text": "py2neo" },
+        { "id": "c", "text": "pandas" },
+        { "id": "d", "text": "beautifulsoup4" }
+      ],
+      "answer": ["a"],
+      "explanation": "rdflib is the standard Python library for parsing, serializing, and querying RDF/Turtle graphs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Turtle syntax, what does the keyword 'a' stand for?",
+      "options": [
+        { "id": "a", "text": "owl:AnnotationProperty" },
+        { "id": "b", "text": "rdf:type" },
+        { "id": "c", "text": "rdfs:subClassOf" },
+        { "id": "d", "text": "owl:sameAs" }
+      ],
+      "answer": ["b"],
+      "explanation": "In Turtle and SPARQL, 'a' is shorthand for rdf:type (e.g., :Agent a owl:Class)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Turtle syntax, what does a semicolon (;) between predicate-object pairs indicate?",
+      "options": [
+        { "id": "a", "text": "The end of the file" },
+        { "id": "b", "text": "Another predicate-object pair sharing the same Subject" },
+        { "id": "c", "text": "A comment line" },
+        { "id": "d", "text": "A syntax error" }
+      ],
+      "answer": ["b"],
+      "explanation": "A semicolon (;) repeats the same Subject for the next Predicate-Object pair, while a comma (,) repeats both Subject and Predicate."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Protégé 5.6.9 is mandatory even for learners who are only studying Neo4j Labeled Property Graphs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Protégé and OWL 2 reasoners are optional for Neo4j-only learners focusing strictly on Labeled Property Graphs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the '?' button next to an inconsistency in Protégé show?",
+      "options": [
+        { "id": "a", "text": "A random Wikipedia article" },
+        { "id": "b", "text": "An explanation trace listing the exact axioms causing the contradiction" },
+        { "id": "c", "text": "The Python stack trace of rdflib" },
+        { "id": "d", "text": "The Neo4j Bolt port" }
+      ],
+      "answer": ["b"],
+      "explanation": "Protégé's explanation feature isolates the minimal subset of axioms that triggered the logical contradiction."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which OWL 2 construct links one individual to another individual (such as :authored linking :Agent to :Work)?",
+      "options": [
+        { "id": "a", "text": "owl:ObjectProperty" },
+        { "id": "b", "text": "owl:DatatypeProperty" },
+        { "id": "c", "text": "rdfs:Literal" },
+        { "id": "d", "text": "owl:Ontology" }
+      ],
+      "answer": ["a"],
+      "explanation": "Object properties relate individuals to individuals, whereas datatype properties relate individuals to literal values."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which reasoner plugin in Protégé supports SWRL rules in addition to OWL 2 DL?",
+      "options": [
+        { "id": "a", "text": "Pellet (Openllet)" },
+        { "id": "b", "text": "ELK" },
+        { "id": "c", "text": "TDB2" },
+        { "id": "d", "text": "Bolt" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pellet (Openllet) supports full OWL 2 DL, SWRL rules, and explanation trees."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In rdflib, calling g.parse(path, format='turtle') loads the triples from a .ttl file into an in-memory Graph object.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "rdflib.Graph.parse() reads and parses Turtle files into an in-memory RDF graph."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In ontologies/00-smoke-test.ttl, what does rdfs:domain :Agent ; rdfs:range :Work on :authored mean?",
+      "options": [
+        { "id": "a", "text": "It is a SQL foreign key constraint that rejects inserts" },
+        { "id": "b", "text": "Any subject of :authored is inferred to be an :Agent, and any object is inferred to be a :Work" },
+        { "id": "c", "text": "It hides :authored from SPARQL queries" },
+        { "id": "d", "text": "It converts :authored into a Neo4j label" }
+      ],
+      "answer": ["b"],
+      "explanation": "In RDFS/OWL, domain and range are inference axioms: they entail the types of subjects and objects using the property."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which real-world domain heavily uses large-scale OWL 2 ontologies like SNOMED CT and the Gene Ontology?",
+      "options": [
+        { "id": "a", "text": "Biomedical and healthcare informatics" },
+        { "id": "b", "text": "Video game frame-buffer shaders" },
+        { "id": "c", "text": "DNS packet routing" },
+        { "id": "d", "text": "CSS grid layout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Biomedical and life sciences rely heavily on OWL 2 ontologies such as SNOMED CT and the Gene Ontology."
+    }
+  ]
+}

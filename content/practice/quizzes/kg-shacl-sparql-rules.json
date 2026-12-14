@@ -1,0 +1,211 @@
+{
+  "title": "Advanced SHACL: sh:sparql, Closed Shapes & Property Paths",
+  "topic": "knowledge-graphs",
+  "difficulty": "advanced",
+  "module": "knowledge-graphs/07-reasoning-and-validation/05-shacl-sparql-constraints-and-advanced-rules/README.md",
+  "description": "Cross-field validation with sh:sparql and sh:prefixes, closed shapes (sh:closed true, sh:ignoredProperties), logical constraints (sh:or, sh:xone), and SHACL property paths.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Inside a `sh:sparql` constraint, what does a row returned by `SELECT $this ...` signify?",
+      "options": [
+        { "id": "a", "text": "A passing record" },
+        { "id": "b", "text": "A constraint violation on the focus node `$this`" },
+        { "id": "c", "text": "A new inferred triple" },
+        { "id": "d", "text": "An ignored property" }
+      ],
+      "answer": ["b"],
+      "explanation": "In SHACL-SPARQL, each row returned by `SELECT $this` represents a validation violation; 0 rows means valid."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if you set `sh:closed true` on a `sh:NodeShape` and forget `sh:ignoredProperties ( rdf:type )`?",
+      "options": [
+        { "id": "a", "text": "Every valid node fails because its own `rdf:type` triple is flagged as an unexpected property" },
+        { "id": "b", "text": "`pyshacl` automatically ignores `rdf:type`" },
+        { "id": "c", "text": "Only string literals are checked" },
+        { "id": "d", "text": "The shape switches to Open World mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:closed true` rejects every predicate not in `sh:property` or `sh:ignoredProperties`, including `rdf:type`."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Prefix declarations (`@prefix : <...>`) at the top of a Turtle shapes file are automatically inherited inside `sh:select` strings.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must explicitly declare `sh:prefixes [ sh:declare [ sh:prefix ... ; sh:namespace ... ] ]` (or use full IRIs) for `sh:sparql`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which built-in SHACL Core constraint can check `startYear <= endYear` without writing a custom `sh:sparql` query?",
+      "options": [
+        { "id": "a", "text": "`sh:lessThanOrEquals`" },
+        { "id": "b", "text": "`sh:minLength`" },
+        { "id": "c", "text": "`sh:nodeKind`" },
+        { "id": "d", "text": "`sh:closed`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Putting `sh:lessThanOrEquals :endYear` on `:startYear` checks the ordering declaratively."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which logical constraint requires **exactly one** of the listed shapes to hold (e.g., an entity is either `:Researcher` OR `:Institution`, never both)?",
+      "options": [
+        { "id": "a", "text": "`sh:or`" },
+        { "id": "b", "text": "`sh:xone`" },
+        { "id": "c", "text": "`sh:and`" },
+        { "id": "d", "text": "`sh:in`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`sh:xone` is exclusive OR (exactly one shape must conform), whereas `sh:or` requires at least one."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you require every `:Work` to have at least one incoming `:authored` edge from a `:Researcher` in SHACL?",
+      "options": [
+        { "id": "a", "text": "`sh:path [ sh:inversePath :authored ] ; sh:minCount 1 ; sh:class :Researcher`" },
+        { "id": "b", "text": "`sh:path :authored ; sh:minCount 1`" },
+        { "id": "c", "text": "`sh:closed true`" },
+        { "id": "d", "text": "`sh:datatype :Researcher`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:inversePath` traverses `:authored` in reverse (from `:Work` back to `:Researcher`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Lesson 7.5's runnable Python example, why did `oa:grant_bad` trigger `ClosedConstraintComponent`?",
+      "options": [
+        { "id": "a", "text": "It had `:funderTypo \"NSF\"`, which was not listed in `:GrantShape`'s `sh:property` or `sh:ignoredProperties`" },
+        { "id": "b", "text": "Its `:startYear` was 2025" },
+        { "id": "c", "text": "It had `rdf:type :Grant`" },
+        { "id": "d", "text": "It lacked `rdfs:label`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:closed true` caught the undeclared `:funderTypo` predicate via `ClosedConstraintComponent`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the same `oa:grant_bad` example (`:startYear 2025 ; :endYear 2022`), which constraint component caught the inverted dates?",
+      "options": [
+        { "id": "a", "text": "`SPARQLConstraintComponent`" },
+        { "id": "b", "text": "`DatatypeConstraintComponent`" },
+        { "id": "c", "text": "`MinCountConstraintComponent`" },
+        { "id": "d", "text": "`NodeKindConstraintComponent`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `sh:sparql` rule `FILTER(?end < ?start)` returned a row for `oa:grant_bad`, firing `SPARQLConstraintComponent`."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "SHACL shapes are closed by default, so any extra undeclared predicate on a node is automatically rejected unless you set `sh:closed false`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "SHACL shapes are **open** by default; you must explicitly set `sh:closed true` to reject undeclared predicates."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you avoid putting `sh:closed true` on shared multi-source graphs where external enrichment pipelines add `prov:` or `skos:` triples?",
+      "options": [
+        { "id": "a", "text": "Because `sh:closed true` will reject legitimate enrichment predicates unless every single one is listed" },
+        { "id": "b", "text": "Because `sh:closed true` only works on `xsd:integer`" },
+        { "id": "c", "text": "Because `pyshacl` does not support `prov:`" },
+        { "id": "d", "text": "Because `sh:closed true` deletes `skos:` triples" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserve `sh:closed true` for strict staging/ingestion shapes (e.g., LLM extraction outputs) rather than shared enrichment graphs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which SHACL property path syntax expresses 'either `:title` or `rdfs:label`'?",
+      "options": [
+        { "id": "a", "text": "`[ sh:alternativePath ( :title rdfs:label ) ]`" },
+        { "id": "b", "text": "`[ sh:inversePath ( :title rdfs:label ) ]`" },
+        { "id": "c", "text": "`sh:xone ( :title rdfs:label )`" },
+        { "id": "d", "text": "`sh:ignoredProperties ( :title rdfs:label )`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:alternativePath` matches values reachable via any of the listed predicates."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which SHACL property path syntax expresses a two-hop sequence `:authored` followed by `:fundedBy`?",
+      "options": [
+        { "id": "a", "text": "`( :authored :fundedBy )`" },
+        { "id": "b", "text": "`[ sh:inversePath :authored :fundedBy ]`" },
+        { "id": "c", "text": "`sh:or ( :authored :fundedBy )`" },
+        { "id": "d", "text": "`sh:closed ( :authored :fundedBy )`" }
+      ],
+      "answer": ["a"],
+      "explanation": "An RDF list `( :authored :fundedBy )` in `sh:path` represents a sequence path."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does `sh:or` differ from `sh:xone` when validating an `:Agent` that has *both* an `:orcid` and a `:rorId`?",
+      "options": [
+        { "id": "a", "text": "`sh:or` passes (at least one holds), while `sh:xone` fails (more than one holds)" },
+        { "id": "b", "text": "Both fail" },
+        { "id": "c", "text": "Both pass" },
+        { "id": "d", "text": "`sh:or` fails while `sh:xone` passes" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:or` is inclusive OR (1 or more); `sh:xone` is exclusive OR (exactly 1)."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In `sh:sparql`, you can interpolate bound query variables into `sh:message` using `{?var}` syntax (e.g., `Grant endYear ({?end}) cannot be earlier than startYear ({?start}).`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SHACL-SPARQL substitutes `{?var}` placeholders in `sh:message` with the bound values from the violating `SELECT` row."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which problem in an LLM-to-KG extraction pipeline is `sh:closed true` specifically designed to catch?",
+      "options": [
+        { "id": "a", "text": "Hallucinated predicate names like `:published_year` instead of `:publicationYear`" },
+        { "id": "b", "text": "Slow SPARQL `JOIN`s" },
+        { "id": "c", "text": "Missing `owl:AllDisjointClasses`" },
+        { "id": "d", "text": "Duplicate `skos:prefLabel`s" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:closed true` immediately rejects any predicate not declared in the shape's allow-list."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why did `:GrantShape` in Lesson 7.5 pass `sh:ignoredProperties ( rdf:type )`?",
+      "options": [
+        { "id": "a", "text": "So the node's own `a :Grant` (`rdf:type`) triple is permitted under `sh:closed true`" },
+        { "id": "b", "text": "To disable `rdf:type` everywhere in the graph" },
+        { "id": "c", "text": "To ignore `:startYear`" },
+        { "id": "d", "text": "To allow arbitrary typo predicates" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:ignoredProperties ( rdf:type )` whitelists `rdf:type` on a closed shape."
+    }
+  ]
+}

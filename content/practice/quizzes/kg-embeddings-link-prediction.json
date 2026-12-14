@@ -1,0 +1,209 @@
+{
+  "title": "Knowledge Graph Embeddings & Link Prediction",
+  "topic": "knowledge-graphs",
+  "difficulty": "advanced",
+  "module": "knowledge-graphs/08-kg-construction-and-hybrid-systems/03-knowledge-graph-embeddings-and-link-prediction/README.md",
+  "description": "Comparing symbolic reasoning with KGE link prediction (TransE, DistMult, RotatE), Filtered MRR/Hits@K evaluation, and SHACL + candidate-graph guardrails.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In TransE, what geometric relationship should hold for a true triple (h, r, t)?",
+      "options": [
+        { "id": "a", "text": "h + r ≈ t" },
+        { "id": "b", "text": "h * t = 0" },
+        { "id": "c", "text": "r = 0" },
+        { "id": "d", "text": "h - t = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "TransE models relations as vector translations in R^d such that h + r lands close to t."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does TransE struggle on symmetric relations like :coauthoredWith?",
+      "options": [
+        { "id": "a", "text": "a + r = b and b + r = a forces 2r = 0, collapsing a = b" },
+        { "id": "b", "text": "TransE cannot embed more than 100 entities" },
+        { "id": "c", "text": "TransE only works on directed acyclic graphs" },
+        { "id": "d", "text": "TransE ignores head entities" }
+      ],
+      "answer": ["a"],
+      "explanation": "Translating forward and backward with the same vector forces r = 0 and collapses the two entity embeddings together."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which KGE model uses complex-plane rotations to capture symmetric, antisymmetric, inverse, and compositional patterns?",
+      "options": [
+        { "id": "a", "text": "TransE" },
+        { "id": "b", "text": "DistMult" },
+        { "id": "c", "text": "RotatE" },
+        { "id": "d", "text": "TF-IDF" }
+      ],
+      "answer": ["c"],
+      "explanation": "RotatE models each relation as a rotation in complex space, supporting 180-degree symmetry and conjugate inverses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the main limitation of DistMult?",
+      "options": [
+        { "id": "a", "text": "It cannot represent symmetric relations" },
+        { "id": "b", "text": "Its bilinear dot product is symmetric, so it cannot distinguish edge direction (A -> B vs B -> A)" },
+        { "id": "c", "text": "It requires OWL-DL reasoning" },
+        { "id": "d", "text": "It cannot produce ranking scores" }
+      ],
+      "answer": ["b"],
+      "explanation": "DistMult's dot-product score is identical for (h, r, t) and (t, r, h), making it blind to directionality."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A high KGE plausibility score guarantees that a predicted triple is factually true.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "KGE scores are statistical plausibility ranks, not deductive truth; they require SHACL and source/human verification."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if you inject raw KGE predictions directly into Fuseki without SHACL type filtering?",
+      "options": [
+        { "id": "a", "text": "Type-invalid triples like (paper_1, :cites, author_ada) can corrupt the graph and fail SHACL" },
+        { "id": "b", "text": "Fuseki automatically retrains RotatE" },
+        { "id": "c", "text": "TransE vectors are deleted" },
+        { "id": "d", "text": "MRR becomes 1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pure vector similarity can rank an :Author close to h + r for :cites, violating range constraints unless SHACL-filtered."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does 'Filtered Ranking' do when computing MRR and Hits@K?",
+      "options": [
+        { "id": "a", "text": "Removes already-known train/valid triples from the candidate list before ranking" },
+        { "id": "b", "text": "Deletes all test triples" },
+        { "id": "c", "text": "Filters out entities with degree > 1" },
+        { "id": "d", "text": "Rounds all L2 distances to integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtered evaluation avoids penalizing the model for ranking true known edges ahead of the held-out test edge."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If a model ranks the true test triple at #2 on every test example, what is its Mean Reciprocal Rank (MRR)?",
+      "options": [
+        { "id": "a", "text": "1.0" },
+        { "id": "b", "text": "0.5" },
+        { "id": "c", "text": "0.2" },
+        { "id": "d", "text": "2.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reciprocal rank for #2 is 1/2 = 0.5."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where should unverified top-K KGE predictions be stored before human or source-document verification?",
+      "options": [
+        { "id": "a", "text": "Directly in the ground-truth default graph" },
+        { "id": "b", "text": "In a dedicated candidate Named Graph (e.g., oa:graph/kge_candidates) with prov:wasGeneratedBy metadata" },
+        { "id": "c", "text": "In dead_letter.ttl" },
+        { "id": "d", "text": "In the OWL TBox" }
+      ],
+      "answer": ["b"],
+      "explanation": "Named Graph isolation keeps statistical hypotheses separate from verified ground-truth facts."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "TransE struggles with 1-to-N relations (such as one author writing 50 papers) because it pushes all 50 paper vectors toward the same h + r point.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A single translation h + r has only one target point, forcing multiple valid tails to collapse near each other."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the Python TransE walkthrough, what does a smaller L2 distance ||h + r - t|| indicate?",
+      "options": [
+        { "id": "a", "text": "Lower plausibility" },
+        { "id": "b", "text": "Higher plausibility that (h, r, t) is a valid link" },
+        { "id": "c", "text": "A SHACL violation" },
+        { "id": "d", "text": "An inverse relation" }
+      ],
+      "answer": ["b"],
+      "explanation": "The closer h + r is to t in vector space, the more plausible the triple."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is recomputing KGE embeddings on every single triple insert an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Training blocks real-time ingestion; KGEs should be retrained on a batch schedule" },
+        { "id": "b", "text": "Embeddings can only be trained once per year" },
+        { "id": "c", "text": "rdflib forbids updating embeddings" },
+        { "id": "d", "text": "Vectors cannot be stored in memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "KGE training is batch-oriented; real-time ingestion should not block on full embedding retraining."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Hits@10 measures the fraction of test triples where the true target ranks within the top 10 candidates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Hits@K is the proportion of test queries whose ground-truth entity appears in the top K ranked predictions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do OWL/SHACL and KGEs complement each other in a neural-symbolic KG?",
+      "options": [
+        { "id": "a", "text": "KGEs rank novel candidate links; SHACL enforces type/schema contracts before promotion" },
+        { "id": "b", "text": "KGEs replace SHACL entirely" },
+        { "id": "c", "text": "OWL computes L2 vector distances" },
+        { "id": "d", "text": "SHACL trains RotatE models" }
+      ],
+      "answer": ["a"],
+      "explanation": "KGEs generalize latent patterns for discovery while symbolic SHACL/OWL enforce hard domain rules."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which relation pattern does RotatE handle via complex conjugate rotation?",
+      "options": [
+        { "id": "a", "text": "Inverse relations such as :authored and :authoredBy" },
+        { "id": "b", "text": "Only self-loops" },
+        { "id": "c", "text": "String regex matching" },
+        { "id": "d", "text": "Datatype XSD casting" }
+      ],
+      "answer": ["a"],
+      "explanation": "In RotatE, rotating by the complex conjugate reverses the relation angle, naturally modeling inverses."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Pure symbolic SPARQL heuristics can easily rank unstated cross-disciplinary citations by continuous plausibility score.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Symbolic rules are binary/deterministic and miss novel patterns outside explicit rules; KGEs provide continuous ranking."
+    }
+  ]
+}

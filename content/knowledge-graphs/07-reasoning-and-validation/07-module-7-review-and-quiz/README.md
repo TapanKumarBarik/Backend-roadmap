@@ -1,6 +1,29 @@
 # Lesson 7.7: Module 7 Review & Quiz
 
-> **Time:** ~30 minutes | **Level:** Intermediate | **Prerequisites:** Lessons 7.1–7.6
+<!-- hero: hld -->
+**Track 07: Reasoning and Validation · Lesson 7 of 7** · Prerequisites: [Lesson 7.1](../01-open-world-vs-closed-world-assumption/README.md)–[Lesson 7.6](../06-shex-shape-expressions-overview/README.md) · ~30 minutes · Intermediate
+
+> [!sixty]
+> 1. **OWL infers under OWA/Non-UNA; SHACL validates under CWA/UNA.** Missing triples are *unknown* to OWL (`Consistent`) and *invalid* to SHACL (`sh:minCount 1` violation).
+> 2. **Debug TBox contradictions with HermiT before loading data.** Red `owl:Nothing` classes are unsatisfiable; use Protégé's `?` justification to fix conflicting `owl:disjointWith` or `rdfs:domain` axioms.
+> 3. **Always pass `ont_graph` + `inference="rdfs"` to `pyshacl.validate()`.** Without it, `sh:targetClass :Work` silently skips `:JournalArticle` instances.
+> 4. **Use `sh:sparql`, `sh:closed true`, and `sh:inversePath` for complex contracts.** Always include `sh:ignoredProperties ( rdf:type )` on closed shapes and `sh:prefixes` inside `sh:sparql`.
+> 5. **Verify your Module 7 pipeline with `verify_module_7()`.** Confirm that valid `:JournalArticle`s pass and untitled `:JournalArticle`s fail under CWA + RDFS inference before moving to Module 8.
+
+## Roadmap
+
+This capstone review synthesizes OWA vs. CWA, HermiT reasoning, SHACL core and advanced rules, `pyshacl` production gates, and ShEx interoperability.
+
+After this lesson you will be able to:
+- Troubleshoot OWL reasoning and SHACL/`pyshacl` failures using the Module 7 troubleshooting flowcharts.
+- Spot and fix the four most common Module 7 reasoning and validation pitfalls.
+- Run `verify_module_7()` in Python (`rdflib 7.6.0` + `pyshacl 0.40.2`) to verify `shapes/openalex-shapes.ttl` against `ontologies/openalex-ontology.ttl`.
+- Confirm all Module 7 Guided Project deliverables are ready for Module 8.
+
+> [!key]
+> Trustworthy Knowledge Graphs pair **OWL 2 inference** (materialized cleanly during ETL after TBox HermiT checks) with **SHACL (`pyshacl`) closed-world validation** (passing `ont_graph` + `inference="rdfs"` and quarantining bad `focusNode`s).
+
+---
 
 Congratulations on completing **Module 7: Reasoning, Inference & Validation**! You now understand the two complementary halves of Knowledge Graph governance: **OWL reasoning** (open-world inference) and **SHACL validation** (closed-world quality gates).
 
@@ -16,13 +39,26 @@ flowchart TD
     SHACL -->|"Fail"| QUAR["Quarantine / CI Failure"]
 ```
 
-### Quick Reference Cheat Sheet
-- **OWA vs. CWA (`7.1`):** OWL assumes missing triples are *unknown* (no error on missing `:title`); SHACL assumes missing triples are *invalid* (`sh:minCount 1`).
-- **OWL Reasoning (`7.2`):** HermiT checks **Consistency**, **Class Satisfiability** (catching `owl:Nothing` red classes), and **Realization** (`:FundedWork`).
-- **SHACL Core (`7.3`):** `sh:NodeShape`, `sh:targetClass`, `sh:minCount`/`sh:maxCount`, `sh:datatype`, `sh:pattern`, `sh:class`, `sh:severity`.
-- **`pyshacl` (`7.4`):** Pass `ont_graph` + `inference="rdfs"` so subclass targets (`:JournalArticle -> :Work`) are checked, and parse `SH.ValidationResult` for structured errors.
-- **Advanced SHACL (`7.5`):** `sh:sparql` (`SELECT $this` + `sh:prefixes`), `sh:closed true` (+ `sh:ignoredProperties ( rdf:type )`), and `sh:inversePath`.
-- **ShEx (`7.6`):** `[Niche/Interoperability]` Grammar-style validation (`+`, `?`, `*`) used by Wikidata and FHIR.
+> [!cheatsheet] Reasoning & Validation (Module 7) — Master Cheat Sheet
+> ### 1. OWL Reasoning & OWA (7.1–7.2)
+> - **OWA vs. CWA (`7.1`):** OWL assumes missing triples are *unknown* (no error on missing `:title`); SHACL assumes missing triples are *invalid* (`sh:minCount 1`).
+> - **Non-UNA (`7.1`):** Functional properties with 2 IRIs infer `owl:sameAs` unless `owl:differentFrom` / `owl:AllDifferent` is asserted.
+> - **OWL Reasoning (`7.2`):** HermiT checks **Consistency**, **Class Satisfiability** (`owl:Nothing` red classes), and **Realization** (`:FundedWork`).
+>
+> ### 2. SHACL, `pyshacl` & ShEx (7.3–7.6)
+> - **SHACL Core (`7.3`):** `sh:NodeShape`, `sh:targetClass`, `sh:minCount`/`sh:maxCount`, `sh:datatype`, `sh:pattern`, `sh:class`, `sh:severity`.
+> - **`pyshacl` (`7.4`):** Pass `ont_graph` + `inference="rdfs"` so subclass targets (`:JournalArticle -> :Work`) are checked; parse `SH.ValidationResult` for quarantine.
+> - **Advanced SHACL (`7.5`):** `sh:sparql` (`SELECT $this` + `sh:prefixes`), `sh:closed true` (+ `sh:ignoredProperties ( rdf:type )`), and `sh:inversePath`.
+> - **ShEx (`7.6`):** `[Niche/Interoperability]` Grammar-style validation (`+`, `?`, `*`, `@ShapeRef`) used by Wikidata and FHIR.
+>
+> ### 3. Module 7 Verification Checklist
+> - [ ] TBox passes HermiT with zero red (`owl:Nothing`) classes
+> - [ ] `pyshacl.validate()` receives `ont_graph` and `inference="rdfs"`
+> - [ ] Closed shapes include `sh:ignoredProperties ( rdf:type )`
+> - [ ] `verify_module_7()` passes valid `:JournalArticle` and rejects missing `:title`
+
+> [!model]
+> Think of Module 7's pipeline as a **two-stage quality and enrichment gate**: **OWL/RL** enriches the graph with inferred types and inverse links (`:FundedWork`, `:authoredBy`), and **SHACL (`pyshacl`)** acts as the closed-world border inspector that quarantines incomplete or malformed `focusNode`s before production load.
 
 ---
 
@@ -49,6 +85,9 @@ flowchart TD
 ```
 
 ---
+
+> [!pitfall]
+> **Calling `pyshacl` Without `ont_graph`:** If `shapes/openalex-shapes.ttl` targets `:Work` and your ETL batch types records as `:JournalArticle`, omitting `ont_graph` + `inference="rdfs"` causes `pyshacl` to silently skip validation and report `conforms = True` on corrupt data.
 
 ## 3. Common Module 7 Pitfalls
 
@@ -144,7 +183,25 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Module 7 Quiz (5 Questions)
+## Interview questions
+
+> [!interview]
+> **How do you explain the division of labor between OWL and SHACL in one minute?**  
+> **OWL** operates under the Open World Assumption (OWA) and Non-Unique Name Assumption (Non-UNA), making it ideal for *inferring* new facts (`subClassOf`, `inverseOf`, defined classes like `:FundedWork`) and checking logical consistency. **SHACL** operates under the Closed World Assumption (CWA), acting as the strict data-quality gate (`sh:minCount`, `sh:datatype`, `sh:closed`, `sh:sparql`) that rejects or quarantines incomplete/malformed records before they enter production.
+
+> [!interview]
+> **Why would an untitled `:JournalArticle` pass `pyshacl.validate(data_g, shacl_graph=shapes_g)` even when `:WorkShape` has `sh:minCount 1` on `:title`?**  
+> Because `:WorkShape` targets `:Work`, and without passing `ont_graph=onto_g` and `inference="rdfs"`, `pyshacl` does not know that `:JournalArticle rdfs:subClassOf :Work`.
+
+> [!interview]
+> **What are the two most common gotchas when enabling `sh:closed true` and `sh:sparql` in SHACL?**  
+> First, forgetting `sh:ignoredProperties ( rdf:type )` on a `sh:closed true` shape causes every valid node's own `rdf:type` triple to fail. Second, forgetting `sh:prefixes` inside a `sh:sparql` constraint causes a SPARQL parse error because top-level Turtle `@prefix` declarations are not inherited inside `sh:select`.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Module 7 Review Quiz](/practice/quizzes/kg-reasoning-validation-review/).
 
 ### Question 1
 You add `oa:paper_1 a :JournalArticle .` with no `:title` into an OWL 2 ontology where `:Work` has `owl:minCardinality 1` on `:title`. Why does HermiT report **Consistent**?

@@ -1,0 +1,211 @@
+{
+  "title": "Knowledge representation fundamentals: assertions, schemas, and semantics",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/01-foundations-of-graphs-and-kr/04-knowledge-representation-fundamentals/README.md",
+  "description": "Description Logics TBox vs. ABox separation, explicit semantics, interoperability, and subclass type inference.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What belongs in the TBox (Terminological Box)?",
+      "options": [
+        { "id": "a", "text": "Specific customer orders and timestamps" },
+        { "id": "b", "text": "Class hierarchies, property definitions, and domain axioms" },
+        { "id": "c", "text": "Raw server IP access logs" },
+        { "id": "d", "text": "Database passwords" }
+      ],
+      "answer": ["b"],
+      "explanation": "The TBox contains intensional schema knowledge: classes, properties, and general axioms."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What belongs in the ABox (Assertional Box)?",
+      "options": [
+        { "id": "a", "text": "Assertions about specific named individuals and their relationships" },
+        { "id": "b", "text": "Only SQL ALTER TABLE statements" },
+        { "id": "c", "text": "Python compiler flags" },
+        { "id": "d", "text": "CSS layout rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "The ABox holds extensional facts about concrete individuals (e.g., oa:ada a :Researcher)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do explicit semantics matter when merging two independent datasets?",
+      "options": [
+        { "id": "a", "text": "They make JSON payloads larger" },
+        { "id": "b", "text": "Shared IRIs and TBox axioms prevent ambiguous key collisions like 'creator' vs. 'author'" },
+        { "id": "c", "text": "They disable database indexing" },
+        { "id": "d", "text": "They remove all relationships" }
+      ],
+      "answer": ["b"],
+      "explanation": "Explicit machine-readable IRIs and TBox axioms eliminate guesswork when integrating schemas across teams."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the Turtle statement 'oa:ada a :Researcher', which layer does oa:ada belong to?",
+      "options": [
+        { "id": "a", "text": "ABox" },
+        { "id": "b", "text": "TBox only" },
+        { "id": "c", "text": "Bolt protocol header" },
+        { "id": "d", "text": "Virtual environment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Assertions typing or linking named individuals belong to the ABox."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which layer changes more frequently in a live production Knowledge Graph?",
+      "options": [
+        { "id": "a", "text": "The ABox (new facts and entities arrive continuously via ETL/APIs)" },
+        { "id": "b", "text": "The TBox (rewritten every second)" },
+        { "id": "c", "text": "Neither ever changes" },
+        { "id": "d", "text": "Both are static" }
+      ],
+      "answer": ["a"],
+      "explanation": "The ABox grows continuously with new instance facts, while the TBox evolves carefully via versioned ontology releases."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which statement is a TBox axiom?",
+      "options": [
+        { "id": "a", "text": ":JournalArticle rdfs:subClassOf :Work" },
+        { "id": "b", "text": "oa:W123 a :JournalArticle" },
+        { "id": "c", "text": "oa:ada :authored oa:paper_1" },
+        { "id": "d", "text": "oa:berlin a :City" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subclass declarations define relationships between classes, which is TBox knowledge."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In src/m1_tbox_abox.py, if Professor is a subclass of Researcher and Researcher is a subclass of Agent, infer_all_types() returns all three classes for an instance of Professor.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "infer_all_types() walks the TBOX_SUBCLASS chain iteratively until all ancestor classes are collected."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the best practice for organizing TBox and ABox files in your repository?",
+      "options": [
+        { "id": "a", "text": "Keep TBox ontology files in ontologies/ and ABox instance data in data/" },
+        { "id": "b", "text": "Concatenate everything into one giant .env file" },
+        { "id": "c", "text": "Hardcode ABox individuals inside Python docstrings" },
+        { "id": "d", "text": "Store TBox rules in .gitignore" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating ontologies/ (TBox) from data/ (ABox) keeps schemas reusable, clean, and independently testable."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the SQL analogy, what does the TBox correspond to?",
+      "options": [
+        { "id": "a", "text": "CREATE TABLE DDL and business constraints" },
+        { "id": "b", "text": "INSERT INTO data rows" },
+        { "id": "c", "text": "Database backups" },
+        { "id": "d", "text": "Network sockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "TBox is analogous to schema DDL/class definitions, while ABox is analogous to INSERT INTO rows/object instances."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Description Logics, 'intensional' knowledge refers to general schema rules (TBox) and 'extensional' knowledge refers to specific instance assertions (ABox).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "TBox = intensional definitions; ABox = extensional assertions about individuals."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In traditional REST JSON APIs without TBox/IRIs, where does the meaning of a key like 'creator' usually live?",
+      "options": [
+        { "id": "a", "text": "Implicitly in application code or developer memory" },
+        { "id": "b", "text": "In an OWL 2 DL reasoner" },
+        { "id": "c", "text": "In a TDB2 index" },
+        { "id": "d", "text": "In SHACL constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without explicit semantics, field meanings are implicit and easily diverge across teams."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which standard vocabularies can you bind 'creator' to so external systems recognize its meaning?",
+      "options": [
+        { "id": "a", "text": "dcterms:creator or schema:author" },
+        { "id": "b", "text": "sys.argv" },
+        { "id": "c", "text": "pip.freeze" },
+        { "id": "d", "text": "localhost:7687" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reusing standard IRIs like dcterms:creator or schema:author provides immediate cross-system interoperability."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which of the following is an ABox assertion?",
+      "options": [
+        { "id": "a", "text": "oa:berlin a :City" },
+        { "id": "b", "text": ":City rdfs:subClassOf :Place" },
+        { "id": "c", "text": ":bornIn rdfs:domain :Person" },
+        { "id": "d", "text": ":Agent owl:disjointWith :Work" }
+      ],
+      "answer": ["a"],
+      "explanation": "oa:berlin a :City asserts a fact about the specific individual oa:berlin."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In a typical Knowledge Graph, the TBox is much smaller in triple count than the ABox.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A TBox usually has dozens to thousands of axioms, whereas an ABox can hold thousands to billions of instance facts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can an ETL pipeline normalize raw predicates like 'creator' and 'wrote' into a canonical TBox predicate 'authored'?",
+      "options": [
+        { "id": "a", "text": "Using a TBox property-equivalence mapping during normalization" },
+        { "id": "b", "text": "Deleting all triples with 'creator'" },
+        { "id": "c", "text": "Renaming the Neo4j database" },
+        { "id": "d", "text": "Disabling UTF-8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mapping equivalent predicates (or declaring owl:equivalentProperty) unifies heterogeneous raw sources into canonical TBox terms."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Given TBox rule 'Researcher rdfs:subClassOf Agent' and ABox fact 'oa:ada a Researcher', what does a reasoner entail?",
+      "options": [
+        { "id": "a", "text": "oa:ada a Agent" },
+        { "id": "b", "text": "Agent a oa:ada" },
+        { "id": "c", "text": "Researcher owl:disjointWith Agent" },
+        { "id": "d", "text": "An inconsistency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subclass transitivity entails that any instance of Researcher is also an instance of Agent."
+    }
+  ]
+}

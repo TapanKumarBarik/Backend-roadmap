@@ -1,0 +1,211 @@
+{
+  "title": "Module 3 review: Cypher querying, ETL, and tuning",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/11-module-3-review-and-quiz/README.md",
+  "description": "Comprehensive review of Cypher fundamentals, OPTIONAL MATCH, aggregations, bounded paths, idempotent MERGE, UNWIND batching, APOC, PROFILE tuning, and ISO GQL.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Cypher clause preserves the incoming row with `null` when an optional pattern has no match?",
+      "options": [
+        { "id": "a", "text": "MATCH" },
+        { "id": "b", "text": "OPTIONAL MATCH" },
+        { "id": "c", "text": "UNWIND" },
+        { "id": "d", "text": "MERGE" }
+      ],
+      "answer": ["b"],
+      "explanation": "Like a SQL LEFT OUTER JOIN, OPTIONAL MATCH keeps unmatched rows and binds missing pattern variables to null."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should `MERGE (w:Work {openalex_id: $oid})` contain only `openalex_id` inside `{...}`?",
+      "options": [
+        { "id": "a", "text": "Cypher forbids more than one property per node" },
+        { "id": "b", "text": "Putting mutable properties in MERGE causes duplicate-key ConstraintValidationFailed errors or unintended duplicate nodes when those properties change" },
+        { "id": "c", "text": "It disables RETURN" },
+        { "id": "d", "text": "It is required by rdflib" }
+      ],
+      "answer": ["b"],
+      "explanation": "MERGE matches the entire map pattern; if a mutable property like title differs, MERGE tries to CREATE a new node and collides with the UNIQUE constraint."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which operator in `PROFILE` signals a missing or bypassed index on an entry-point lookup?",
+      "options": [
+        { "id": "a", "text": "NodeUniqueIndexSeek" },
+        { "id": "b", "text": "NodeByLabelScan" },
+        { "id": "c", "text": "ProduceResults" },
+        { "id": "d", "text": "Top" }
+      ],
+      "answer": ["b"],
+      "explanation": "NodeByLabelScan scans every node with that label (O(N)), whereas NodeUniqueIndexSeek jumps directly in O(log N)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which batching pattern is recommended for live Python ETL into Neo4j?",
+      "options": [
+        { "id": "a", "text": "1 transaction per row for 100,000 rows" },
+        { "id": "b", "text": "`UNWIND $rows AS row` in chunks of 200–1,000 rows" },
+        { "id": "c", "text": "1 giant transaction for 1,000,000 rows" },
+        { "id": "d", "text": "neo4j-admin database import on a live Aura Free DB" }
+      ],
+      "answer": ["b"],
+      "explanation": "Chunked UNWIND amortizes Bolt round-trip latency while keeping JVM heap transaction state bounded."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `COUNT { (w)<-[:CITES]-(:Work) }` avoid compared to chaining `OPTIONAL MATCH`?",
+      "options": [
+        { "id": "a", "text": "Multiplying outer rows and distorting aggregations" },
+        { "id": "b", "text": "Using Bolt" },
+        { "id": "c", "text": "Creating constraints" },
+        { "id": "d", "text": "Sorting results" }
+      ],
+      "answer": ["a"],
+      "explanation": "A COUNT { ... } subquery evaluates per row without expanding the working table, preventing cross-product inflation."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Using an unbounded variable-length path `MATCH (a)-[:CITES*]->(b)` on a cyclic citation graph can cause memory exhaustion or query timeouts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unbounded traversals explore exponentially many paths; always bound hops (e.g., `[:CITES*1..4]`) or use `shortestPath(...)`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `src/verify_module_3.py`, what two operators are checked on `summary.profile`?",
+      "options": [
+        { "id": "a", "text": "`NodeUniqueIndexSeek` must be present and `NodeByLabelScan` must be absent" },
+        { "id": "b", "text": "`CartesianProduct` must be present and `Projection` absent" },
+        { "id": "c", "text": "`Eager` must be present and `Limit` absent" },
+        { "id": "d", "text": "`AllNodesScan` must be present" }
+      ],
+      "answer": ["a"],
+      "explanation": "verify_module_3.py asserts that the Work.openalex_id lookup uses NodeUniqueIndexSeek and does not fall back to NodeByLabelScan."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When pairing `SKIP` and `LIMIT` for pagination in Cypher, what else must you include so pages never shuffle?",
+      "options": [
+        { "id": "a", "text": "`ORDER BY` with a unique tiebreaker property (such as `w.openalex_id`)" },
+        { "id": "b", "text": "`OPTIONAL MATCH`" },
+        { "id": "c", "text": "`DETACH DELETE`" },
+        { "id": "d", "text": "`EXPLAIN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a deterministic ORDER BY and unique tiebreaker, Neo4j does not guarantee row ordering across paginated calls."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which clause is used in Cypher to chain aggregation results into a subsequent `MATCH` or filter?",
+      "options": [
+        { "id": "a", "text": "`WITH`" },
+        { "id": "b", "text": "`GROUP BY`" },
+        { "id": "c", "text": "`HAVING`" },
+        { "id": "d", "text": "`FINISH`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cypher has no GROUP BY or HAVING; `WITH` pipes aggregated results to subsequent `WHERE`, `ORDER BY`, or `MATCH` clauses."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Setting `parallel: true` in `apoc.periodic.iterate` is always safe when creating relationships between shared hub nodes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Creating relationships locks both endpoints, so parallel threads touching shared hub nodes can deadlock; use `parallel: false`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which tool is best suited for an initial offline billion-edge import into a brand-new self-hosted Neo4j database?",
+      "options": [
+        { "id": "a", "text": "`neo4j-admin database import`" },
+        { "id": "b", "text": "1-row-per-tx Python loop" },
+        { "id": "c", "text": "`OPTIONAL MATCH`" },
+        { "id": "d", "text": "`EXPLAIN`" }
+      ],
+      "answer": ["a"],
+      "explanation": "neo4j-admin database import loads CSVs offline at millions of rows/sec into an empty database, though it is not idempotent and cannot run on Aura Free."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you safely set properties that should only be written on node creation vs. updated on every `MERGE`?",
+      "options": [
+        { "id": "a", "text": "`ON CREATE SET` for creation-only fields and `ON MATCH SET` for updates" },
+        { "id": "b", "text": "Put all mutable fields inside `MERGE { ... }`" },
+        { "id": "c", "text": "Use `FINISH`" },
+        { "id": "d", "text": "Use `SKIP 0`" }
+      ],
+      "answer": ["a"],
+      "explanation": "ON CREATE SET runs only when MERGE inserts a new node, while ON MATCH SET runs when the node already existed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does an `Eager` operator in a Cypher execution plan indicate?",
+      "options": [
+        { "id": "a", "text": "Neo4j is buffering all upstream rows in memory before proceeding, risking OOM on large writes" },
+        { "id": "b", "text": "A uniqueness constraint is active" },
+        { "id": "c", "text": "The query is using ISO GQL" },
+        { "id": "d", "text": "Zero DbHits were incurred" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eager materializes 100% of intermediate rows to preserve snapshot isolation between reads and writes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which ISO GQL (`ISO/IEC 39075:2024`) feature lets you write `(w:Work&!Retracted)`?",
+      "options": [
+        { "id": "a", "text": "Boolean label expressions" },
+        { "id": "b", "text": "RDF reification" },
+        { "id": "c", "text": "APOC Extended" },
+        { "id": "d", "text": "CartesianProduct" }
+      ],
+      "answer": ["a"],
+      "explanation": "GQL and Neo4j 5.23+ support boolean label expressions using `&` (AND), `|` (OR), and `!` (NOT)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Running `EXPLAIN` on a `DETACH DELETE` query is safe because `EXPLAIN` does not execute the query.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "EXPLAIN only generates the estimated plan without executing or mutating data, unlike PROFILE."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you prefer `ON CREATE SET` / `UNWIND` parameterized queries (`$rows`) over string-interpolated Cypher?",
+      "options": [
+        { "id": "a", "text": "Parameterized queries prevent Cypher injection and allow Neo4j to cache and reuse compiled query plans" },
+        { "id": "b", "text": "String interpolation is not valid Python" },
+        { "id": "c", "text": "Parameters disable indexes" },
+        { "id": "d", "text": "Parameters automatically convert Cypher to SPARQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Query parameters prevent injection attacks and let Neo4j's query plan cache reuse the compiled execution plan across calls."
+    }
+  ]
+}

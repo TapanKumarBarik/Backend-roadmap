@@ -1,15 +1,31 @@
 # 9.7 · Clustering, High Availability and Read Scaling
 
+<!-- hero: hld -->
+**Track 09: Neo4j in Depth · Lesson 7 of 8** · Prerequisites: [Lesson 9.5](../05-using-neo4j-from-applications-drivers-and-transactions/README.md), [Lesson 9.6](../06-running-neo4j-in-production-docker-security-backup-and-monitoring/README.md) · Estimated Reading Time: 35 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Primaries vote via Raft; secondaries scale reads asynchronously.** Writes go to one **leader** primary and commit once a majority **quorum** ($\lfloor n/2 \rfloor + 1$) acknowledges them; secondaries copy asynchronously and serve reads/GDS.
+> 2. **Always use an odd number of primaries (usually 3), never 2.** A 3-primary cluster tolerates 1 failure (quorum = 2); a 2-primary cluster has quorum = 2 and tolerates **0** failures.
+> 3. **A cluster provides HA and read scale-out—not write scale-out or backups.** All writes funnel through one leader, and a bad `DELETE` replicates everywhere; you still need scheduled backups.
+> 4. **Pin heavy GDS and reporting jobs to secondaries.** Running analytics on the leader or primary serving nodes evicts hot page-cache data and spikes API latency.
+> 5. **Use `neo4j://` + bookmarks for automatic failover and read-your-writes.** Managed transactions refresh the routing table on leader change, and bookmarks ensure secondaries catch up before reading.
+
 One Neo4j server is a single point of failure and a single ceiling for read traffic. A **cluster** removes both: if a server dies, another takes over within seconds, and extra servers share the read load. This lesson explains how, and what it costs you in design.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Designing a highly available Neo4j cluster requires understanding Raft quorum math, primary vs. secondary roles, driver routing tables, and what clustering does *not* solve.
+
+After this lecture you will be able to:
 - Explain **primaries**, **secondaries**, the **Raft** protocol and **quorum**.
 - Create a database with a chosen **topology** and read cluster state.
 - Route reads and writes correctly from the driver, and handle failover.
 - Choose between a cluster, a single instance and **Aura**, and know what a cluster does *not* give you.
+
+> [!key]
+> Deploy 3 primaries in one region for Raft quorum (surviving 1 failure), add secondaries for read scale-out and GDS isolation, connect via `neo4j://` with bookmarks, and keep off-host backups.
 
 ---
 
@@ -37,6 +53,12 @@ A marketplace ran one Neo4j server for both its recommendation API and a nightly
 ## Real-World Analogy & First-Principles Mental Model
 
 Think of a **committee that keeps the official minutes**. Nothing is official until a **majority** of the committee has written it down. One member leads the meeting (the **leader**). If the leader falls ill, the rest vote for a new one, and because any decision needed a majority, the new leader is guaranteed to have every official decision. **Secretaries** (secondaries) copy the minutes later, so they can answer questions about the past but cannot vote.
+
+> [!model]
+> Think of **Raft quorum** as majority rule: with 3 primaries, 2 votes pass a commit—so losing 1 primary still leaves 2 votes. With 2 primaries, 2 votes are still required for a majority, meaning losing *either* server halts all writes.
+
+> [!pitfall]
+> **Spreading 3 primaries across distant regions or connecting with `bolt://`.** Cross-region primaries force every write to wait on a slow WAN round-trip for Raft quorum, and `bolt://` bypasses the routing table so writes fail whenever they hit a follower or secondary. Keep primaries in one region across availability zones and always use `neo4j://`.
 
 ---
 
@@ -246,6 +268,64 @@ A product needs: survive one zone failure, a nightly 2-hour GDS job, and an EU r
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-clustering-ha/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> Does a Neo4j cluster make writes faster? What does it actually give you, and what are its limits?
+
+<details><summary>What a strong answer covers</summary>
+
+- **No:** Every write still goes through a single leader per database and must replicate to a majority of primaries before committing, so write throughput is bounded by one leader.
+- **What it gives:** High availability (automatic leader election in seconds) and horizontal **read scale-out** via asynchronous secondaries.
+- **What it does not replace:** Backups (a bad `DELETE` replicates everywhere) or multi-server disk sharding (use **composite databases** to federate domain-split databases).
+
+</details>
+
+> [!interview]
+> Why is a 2-primary cluster worse for write availability than a 1-primary server?
+
+<details><summary>What a strong answer covers</summary>
+
+- Raft quorum is $\lfloor n/2 \rfloor + 1$. For $n = 2$, quorum is 2.
+- Losing *either* server drops available voters below quorum and turns the database read-only—doubling the hardware failure risk with zero fault tolerance.
+- With 3 primaries (quorum = 2), the cluster survives 1 primary failure transparently.
+
+</details>
+
+> [!interview]
+> Design a cluster topology for a graph that must survive one availability-zone failure, run a heavy nightly GDS job, and serve low-latency reads in the EU.
+
+<details><summary>What a strong answer covers</summary>
+
+- **3 primaries** spread across 3 availability zones in one primary region (low-latency Raft quorum, survives 1 zone failure).
+- **1 secondary** dedicated to GDS/analytics so batch jobs never evict hot API page-cache pages.
+- **1 secondary** placed in the EU region for local read latency, with apps connecting via `neo4j+s://` and passing bookmarks for read-your-writes.
+
+</details>
+
+---
+
+> [!cheatsheet] Neo4j Clustering & HA — Master Cheat Sheet
+> ### 1. Topology & Quorum
+> - **Primaries ($n$ odd, usually 3):** Synchronous Raft replication; quorum = $\lfloor n/2 \rfloor + 1$; tolerates $\lfloor (n-1)/2 \rfloor$ failures.
+> - **Secondaries:** Asynchronous read replicas; no votes; ideal for read scaling and GDS jobs.
+> - **Command:** `CREATE DATABASE openalex TOPOLOGY 3 PRIMARIES 2 SECONDARIES;`
+>
+> ### 2. Driver & Limits
+> - **URI:** `neo4j://` / `neo4j+s://` (routing table + automatic failover retries).
+> - **Read-Your-Writes:** Shared `BookmarkManager` or explicit `bookmarks=`.
+> - **Not a Backup / Not Write Scaling:** Keep scheduled backups; shard by domain with composite databases if needed.
+>
+> ### 3. Production Checklist
+> - [ ] Odd number of primaries (3 or 5) placed across zones in one region
+> - [ ] Heavy GDS and reporting workloads isolated onto secondaries
+> - [ ] Applications connect via `neo4j+s://` with idempotent managed transactions and bookmarks
+> - [ ] Scheduled off-host backups and restore drills maintained independently of the cluster
 
 ---
 

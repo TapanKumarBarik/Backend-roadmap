@@ -1,6 +1,29 @@
 # Lesson 6.8: Module 6 Review & Quiz
 
-> **Time:** ~30 minutes | **Level:** Intermediate | **Prerequisites:** Lessons 6.1–6.7
+<!-- hero: hld -->
+**Track 06: Ontology Engineering · Lesson 8 of 8** · Prerequisites: [Lesson 6.1](../01-rdfs-classes-subclasses-domain-range/README.md)–[Lesson 6.7](../07-skos-taxonomies-and-concept-schemes/README.md) · ~30 minutes · Intermediate
+
+> [!sixty]
+> 1. **RDFS infers types; it does not validate.** `rdfs:domain` and `rdfs:range` infer `rdf:type` triples, and multiple declarations mean **intersection (`AND`)**, never union (`OR`).
+> 2. **OWL 2 Core + Defined Classes automate classification.** Combine `owl:AllDisjointClasses`, `owl:inverseOf`, `owl:SymmetricProperty`, and `owl:equivalentClass` (`Work and (fundedBy some Grant)`) so reasoners classify `:FundedWork` automatically.
+> 3. **Pick the right OWL 2 Profile at scale.** Use **EL** for massive taxonomies (SNOMED CT), **QL** for SQL query rewriting, and **RL** for scalable triple-store rule materialization.
+> 4. **Use ODPs for N-ary facts and SKOS for topic trees.** Reify multi-attribute relations into `:Authorship` (with `owl:FunctionalProperty` links) and keep thousands of topics in `skos:ConceptScheme` with one `skos:prefLabel` per language.
+> 5. **Verify both Module 6 artifacts before Module 7.** Run `verify_module_6()` in Python (`rdflib 7.6.0`) to audit `ontologies/openalex-ontology.ttl` and `ontologies/openalex-topics-skos.ttl`.
+
+## Roadmap
+
+This capstone review ties together RDFS, OWL 2 axioms, defined classes, profiles, Protégé, Ontology Design Patterns, and SKOS before you move into reasoning and SHACL validation.
+
+After this lesson you will be able to:
+- Select the right modeling construct (`skos:Concept`, N-ary ODP, `owl:equivalentClass`, or `rdfs:subClassOf` + `AllDisjoint`) using the Ontology Modeling Decision Flow.
+- Spot and fix the four most common Module 6 ontology and SKOS pitfalls.
+- Run the `verify_module_6()` Python audit against `ontologies/openalex-ontology.ttl` and `ontologies/openalex-topics-skos.ttl`.
+- Confirm all Module 6 Guided Project deliverables are ready for Module 7.
+
+> [!key]
+> A production-ready ontology separates structural OWL 2 classes (`ontologies/openalex-ontology.ttl`) from controlled SKOS taxonomies (`ontologies/openalex-topics-skos.ttl`), uses N-ary ODPs for multi-attribute relationships, and verifies every axiom against Competency Questions.
+
+---
 
 Congratulations on completing **Module 6: Ontology Engineering**! You moved beyond raw RDF triples and learned how to give a Knowledge Graph **formal meaning**, **automated classification**, **reusable design patterns**, and **controlled taxonomies**.
 
@@ -17,14 +40,26 @@ flowchart TD
     CQ --> SKOS["SKOS (6.7)<br/>ConceptScheme,<br/>broader"]
 ```
 
-### Quick Reference Cheat Sheet
-- **RDFS (`6.1`)** is **inferential, not validating**: `rdfs:domain` and `rdfs:range` infer *new* `rdf:type` triples rather than rejecting bad data. Multiple domains/ranges mean **AND** (intersection).
-- **OWL 2 Core (`6.2`)** adds **disjointness** (`owl:disjointWith` / `owl:AllDisjointClasses`) and **property characteristics** (`owl:inverseOf`, `owl:SymmetricProperty`, `owl:TransitiveProperty`, `owl:FunctionalProperty`).
-- **Defined Classes (`6.3`)** use `owl:equivalentClass` (`iff`) + existential (`owl:someValuesFrom`) or universal (`owl:allValuesFrom`) restrictions so a reasoner automatically classifies instances (e.g., `:FundedWork`).
-- **OWL 2 Profiles (`6.4`)** `[Academic/Niche]` trade expressivity for speed: **EL** (large taxonomies), **QL** (SQL query rewriting), **RL** (scalable rule materialization).
-- **Protégé & CQs (`6.5`)** keep schemas disciplined: every class and property answers a Competency Question and lives in `ontologies/openalex-ontology.ttl`.
-- **ODPs (`6.6`)** solve N-ary facts (`:Authorship` with position + affiliation); **Schema.org / PROV-O / SKOS** beat heavy upper ontologies (`BFO` / `DOLCE`) for most industry KGs.
-- **SKOS (`6.7`)** keeps thousands of subject tags out of `owl:Class` via `skos:ConceptScheme`, `skos:Concept`, `skos:broader`, `skos:prefLabel`, and `skos:altLabel`.
+> [!cheatsheet] Ontology Engineering (Module 6) — Master Cheat Sheet
+> ### 1. RDFS & OWL 2 Core (6.1–6.4)
+> - **RDFS (`6.1`):** `rdfs:domain` and `rdfs:range` are **inferential, not validating**; multiple domains/ranges mean **AND** (intersection).
+> - **OWL 2 Core (`6.2`):** `owl:disjointWith` / `owl:AllDisjointClasses`, `owl:inverseOf`, `owl:SymmetricProperty`, `owl:TransitiveProperty`, `owl:FunctionalProperty`.
+> - **Defined Classes (`6.3`):** `owl:equivalentClass` (`iff`) + `owl:someValuesFrom` / `owl:allValuesFrom` for automatic classification (`:FundedWork`).
+> - **OWL 2 Profiles (`6.4`) `[Academic/Niche]`:** **EL** (large taxonomies), **QL** (SQL query rewriting), **RL** (scalable rule materialization).
+>
+> ### 2. Authoring, ODPs & SKOS (6.5–6.7)
+> - **Protégé & CQs (`6.5`):** Every class/property answers a Competency Question and lives in `ontologies/openalex-ontology.ttl` (TBox separate from ABox).
+> - **ODPs (`6.6`):** N-ary `:Authorship` node for position + affiliation; prefer `Schema.org` / `PROV-O` / `SKOS` over `BFO` / `DOLCE`.
+> - **SKOS (`6.7`):** `skos:ConceptScheme`, `skos:Concept`, `skos:broader+`, max one `skos:prefLabel` per language + `skos:altLabel`.
+>
+> ### 3. Module 6 Verification Checklist
+> - [ ] `owl:AllDisjointClasses` declared across top-level classes (`:Agent`, `:Work`, `:Grant`)
+> - [ ] At least one `owl:inverseOf` or `owl:SymmetricProperty` present
+> - [ ] `:FundedWork` uses `owl:equivalentClass` (not only `rdfs:subClassOf`)
+> - [ ] `skos:ConceptScheme` has `skos:broader` links and unique `skos:prefLabel` per language
+
+> [!model]
+> Think of Module 6 as a **three-layer blueprint**: **CQs** define the requirements, **OWL 2** (`openalex-ontology.ttl`) defines the structural entities, disjointness, and N-ary ODPs, and **SKOS** (`openalex-topics-skos.ttl`) supplies the evolving tag vocabulary.
 
 ---
 
@@ -43,6 +78,9 @@ flowchart TD
 ```
 
 ---
+
+> [!pitfall]
+> **Mixing Up `rdfs:subClassOf` and `owl:equivalentClass` on Defined Classes:** Declaring `:FundedWork rdfs:subClassOf [ ... ]` only states a *necessary* condition—a reasoner will never infer `oa:W1001 a :FundedWork` from `:fundedBy`. Always use `owl:equivalentClass` for automatic classification.
 
 ## 3. Common Module 6 Pitfalls
 
@@ -128,9 +166,25 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Module 6 Quiz (5 Questions)
+## Interview questions
 
-Test your understanding before checking the answers!
+> [!interview]
+> **Walk through how you decide whether a new concept belongs in OWL (`owl:Class`), an N-ary ODP, or SKOS (`skos:Concept`).**  
+> If it is a subject tag or evolving taxonomy term (e.g., 4,500 research topics), model it as a `skos:Concept` inside a `skos:ConceptScheme`. If it is a relationship carrying extra attributes like role, rank, or time (`:Authorship`), model it as an N-ary ODP class. If it is a structural entity type that should be auto-classified by axioms, use `owl:equivalentClass`; otherwise use `rdfs:subClassOf` with `owl:AllDisjointClasses`.
+
+> [!interview]
+> **Why did `:FundedWork` fail to classify `oa:W1001` when modeled with `rdfs:subClassOf` instead of `owl:equivalentClass`?**  
+> `rdfs:subClassOf` only asserts a one-way *necessary* condition (`FundedWork => Work and fundedBy some Grant`). `owl:equivalentClass` asserts *necessary and sufficient* (`iff`) conditions, allowing an OWL reasoner to infer `:FundedWork` whenever a `:Work` has `:fundedBy` to a `:Grant`.
+
+> [!interview]
+> **What are the two biggest schema-level bugs caught by `verify_module_6()`?**  
+> First, missing `owl:AllDisjointClasses`, `owl:equivalentClass`, or inverse/symmetric axioms in the OWL TBox. Second, duplicate `skos:prefLabel` values with the same language tag on a single `skos:Concept`, which violates SKOS integrity constraints.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Module 6 Review Quiz](/practice/quizzes/kg-ontology-engineering-review/).
 
 ### Question 1
 You declare `:hasAuthor rdfs:domain :Work` and `:hasAuthor rdfs:domain :Dataset`. Then you insert `oa:x :hasAuthor oa:alice .`. What happens in RDFS/OWL?

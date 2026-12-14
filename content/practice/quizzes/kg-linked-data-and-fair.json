@@ -1,0 +1,211 @@
+{
+  "title": "Linked Data principles, 5-Star Open Data, and FAIR",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/04-rdf-and-linked-data/05-linked-data-and-fair-principles/README.md",
+  "description": "Tim Berners-Lee's 4 Linked Data rules, the 5-Star Open Data maturity scale, FAIR (Findable, Accessible, Interoperable, Reusable) auditing, and owl:sameAs vs. rdfs:seeAlso.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What distinguishes **5-Star** Open Data from **4-Star** Open Data?",
+      "options": [
+        { "id": "a", "text": "4-Star uses RDF + IRIs; 5-Star adds links from your entities to external datasets (e.g., Wikidata, ORCID, ROR)" },
+        { "id": "b", "text": "5-Star uses Excel spreadsheets" },
+        { "id": "c", "text": "5-Star removes machine-readable licenses" },
+        { "id": "d", "text": "5-Star disables HTTP lookup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tim Berners-Lee's 5th star is achieved by linking your RDF entities to other people's data for global context."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the **R** in **FAIR** stand for?",
+      "options": [
+        { "id": "a", "text": "Relational" },
+        { "id": "b", "text": "Reusable (clear machine-readable license + provenance)" },
+        { "id": "c", "text": "Random" },
+        { "id": "d", "text": "Restricted" }
+      ],
+      "answer": ["b"],
+      "explanation": "FAIR stands for Findable, Accessible, Interoperable, and Reusable—requiring explicit licensing (dcterms:license) and provenance."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of Tim Berners-Lee's 4 Linked Data rules enables clients to look up an entity over the web?",
+      "options": [
+        { "id": "a", "text": "Use HTTP(S) URIs as names for things" },
+        { "id": "b", "text": "Use Blank Nodes everywhere" },
+        { "id": "c", "text": "Publish only PDFs" },
+        { "id": "d", "text": "Use local auto-increment integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rule #2 specifies using HTTP(S) URIs so people and software agents can dereference them."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Where does an open-licensed CSV file without IRIs sit on the 5-Star Open Data scale?",
+      "options": [
+        { "id": "a", "text": "1-Star" },
+        { "id": "b", "text": "2-Star" },
+        { "id": "c", "text": "3-Star" },
+        { "id": "d", "text": "5-Star" }
+      ],
+      "answer": ["c"],
+      "explanation": "CSV is open-licensed (1★), machine-readable (2★), and non-proprietary (3★), but lacks RDF/IRIs (4★) and external links (5★)."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "For an internal enterprise Knowledge Graph to be FAIR, it must be publicly accessible on the open internet without authentication.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In FAIR, Accessible means retrievable via standard protocols (HTTPS, SPARQL) under well-defined authentication and authorization."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is overusing `owl:sameAs` for approximate entity matches an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "`owl:sameAs` asserts strict logical identity, causing reasoners to merge distinct entities and produce contradictions" },
+        { "id": "b", "text": "`owl:sameAs` is not valid in Turtle" },
+        { "id": "c", "text": "`owl:sameAs` deletes literals" },
+        { "id": "d", "text": "`owl:sameAs` is only for Neo4j" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use `owl:sameAs` only when two IRIs denote the exact same entity; otherwise use `skos:exactMatch`, `skos:closeMatch`, or `rdfs:seeAlso`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which predicate is standard for attaching a machine-readable license IRI (such as CC0 1.0) to an RDF dataset or work?",
+      "options": [
+        { "id": "a", "text": "`dcterms:license`" },
+        { "id": "b", "text": "`foaf:name`" },
+        { "id": "c", "text": "`skos:broader`" },
+        { "id": "d", "text": "`rdf:reifies`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`dcterms:license` links a resource to its standard license IRI, satisfying the Reusable (R) pillar of FAIR."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you mint `https://` IRIs instead of `urn:uuid:...` for Knowledge Graph entities?",
+      "options": [
+        { "id": "a", "text": "`urn:uuid:` cannot be dereferenced by HTTP clients or browsers, violating Linked Data Rule #2" },
+        { "id": "b", "text": "RDFLib cannot parse `urn:` strings" },
+        { "id": "c", "text": "`https://` IRIs are shorter than 5 characters" },
+        { "id": "d", "text": "UUIDs are forbidden in N-Triples" }
+      ],
+      "answer": ["a"],
+      "explanation": "Persistent `https://` IRIs can be looked up over HTTP content negotiation or SPARQL, enabling true Linked Data traversal."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the **I** in **FAIR** stand for?",
+      "options": [
+        { "id": "a", "text": "Interoperable (using RDF and shared standard vocabularies like `schema.org`, `SKOS`, `dcterms`)" },
+        { "id": "b", "text": "Indexed" },
+        { "id": "c", "text": "Immutable" },
+        { "id": "d", "text": "Internal" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interoperable means using formal, shared, broadly applicable knowledge representation languages and vocabularies."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the **F** in **FAIR** stand for?",
+      "options": [
+        { "id": "a", "text": "Findable (globally unique, persistent identifiers and rich metadata)" },
+        { "id": "b", "text": "Fast" },
+        { "id": "c", "text": "Federated" },
+        { "id": "d", "text": "Flat" }
+      ],
+      "answer": ["a"],
+      "explanation": "Findable requires globally unique persistent identifiers (PIDs) and rich, searchable metadata."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which triple turns a 4-Star OpenAlex Institution (`oa:I136199984`) into 5-Star Linked Data?",
+      "options": [
+        { "id": "a", "text": "`oa:I136199984 owl:sameAs <https://www.wikidata.org/entity/Q49108> .`" },
+        { "id": "b", "text": "`oa:I136199984 schema:name \"MIT\" .`" },
+        { "id": "c", "text": "Exporting it as `.xlsx`" },
+        { "id": "d", "text": "Replacing its IRI with a Blank Node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linking an internal RDF entity to an external authority record like Wikidata or ROR achieves 5-Star Linked Data."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Inventing custom predicates like `my:paperTitle` instead of `dcterms:title` improves semantic interoperability with external tools.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Custom predicates break interoperability; external tools and search engines only understand standard vocabularies like `dcterms:title` or `schema:name`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "According to Tim Berners-Lee's Linked Data Rule #3, what should happen when someone looks up an HTTP URI?",
+      "options": [
+        { "id": "a", "text": "Provide useful information using standards such as RDF and SPARQL" },
+        { "id": "b", "text": "Return HTTP 404" },
+        { "id": "c", "text": "Download a proprietary binary" },
+        { "id": "d", "text": "Redirect to a login-free CSV dump only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rule #3 states that dereferencing an HTTP URI should return structured, standard RDF/SPARQL information."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the 5-Star Open Data scale, what is a 2-Star dataset?",
+      "options": [
+        { "id": "a", "text": "Machine-readable structured data in a proprietary format (such as Excel `.xlsx`) under an open license" },
+        { "id": "b", "text": "A scanned PDF" },
+        { "id": "c", "text": "Linked RDF in Turtle" },
+        { "id": "d", "text": "A CSV file" }
+      ],
+      "answer": ["a"],
+      "explanation": "1★ is PDF/open license, 2★ is structured proprietary (Excel), 3★ is non-proprietary (CSV/JSON), 4★ is RDF, 5★ is linked RDF."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In `src/m4_fair_audit.py`, checking for `https://` PIDs, `rdf:type`, `dcterms:license`, and `owl:sameAs`/`rdfs:seeAlso` gives an automated FAIR & 5-Star sanity check.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Automated graph audits verify persistent HTTPS IRIs, typed vocabulary usage, licensing, and external authority links."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which predicate is safer than `owl:sameAs` when you simply want to point consumers to a related external authority record without asserting strict identity?",
+      "options": [
+        { "id": "a", "text": "`rdfs:seeAlso`" },
+        { "id": "b", "text": "`rdf:type`" },
+        { "id": "c", "text": "`xsd:integer`" },
+        { "id": "d", "text": "`dcterms:created`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rdfs:seeAlso` provides a discoverable link to related resources without triggering OWL identity-merging."
+    }
+  ]
+}

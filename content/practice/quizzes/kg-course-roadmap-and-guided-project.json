@@ -1,0 +1,211 @@
+{
+  "title": "Course roadmap, graph paradigms, and guided project",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/00-environment-setup/01-course-roadmap-and-guided-project/README.md",
+  "description": "Knowledge Graph fundamentals, Labeled Property Graphs vs. RDF/OWL, the 5 Domain Adapter roles, and workspace setup.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What did Google's 2012 Knowledge Graph slogan 'Things, not strings' emphasize?",
+      "options": [
+        { "id": "a", "text": "Storing all database columns as uppercase ASCII strings" },
+        { "id": "b", "text": "Modeling real-world entities and their typed relationships rather than matching raw text keywords" },
+        { "id": "c", "text": "Replacing SQL indexes with full-text regular expressions" },
+        { "id": "d", "text": "Encrypting string literals inside JSON payloads" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Knowledge Graph represents real-world entities ('things') and how they relate, enabling disambiguation and multi-hop reasoning instead of brittle string matching."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which graph ecosystem represents every fact as an atomic (Subject, Predicate, Object) triple using global IRIs?",
+      "options": [
+        { "id": "a", "text": "Labeled Property Graphs (LPG)" },
+        { "id": "b", "text": "Document-oriented NoSQL stores" },
+        { "id": "c", "text": "W3C RDF / Semantic Web" },
+        { "id": "d", "text": "In-memory key-value caches" }
+      ],
+      "answer": ["c"],
+      "explanation": "RDF (Resource Description Framework) encodes knowledge as (Subject, Predicate, Object) triples identified by global IRIs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a Labeled Property Graph (such as Neo4j), where can key-value properties be stored?",
+      "options": [
+        { "id": "a", "text": "Only on nodes, never on relationships" },
+        { "id": "b", "text": "On both nodes and directed relationships" },
+        { "id": "c", "text": "Only in external CSV sidecar files" },
+        { "id": "d", "text": "Only as global IRI fragments" }
+      ],
+      "answer": ["b"],
+      "explanation": "LPGs allow arbitrary key-value properties on both nodes and directed edges (e.g., (:Author)-[:AUTHORED {year: 2025, position: 'first'}]->(:Work))."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is OpenAlex (CC0 1.0) used as Track A for the Guided Project?",
+      "options": [
+        { "id": "a", "text": "It is Public Domain (CC0 1.0) and includes citations, 4-level topic hierarchies, and abstracts" },
+        { "id": "b", "text": "It only works in Neo4j and cannot be represented in RDF" },
+        { "id": "c", "text": "It requires a paid enterprise license" },
+        { "id": "d", "text": "It contains no unstructured text fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenAlex is CC0 1.0 Public Domain with zero licensing friction and covers graph analytics, taxonomy/ontology modeling, and GraphRAG text."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Labeled Property Graphs and RDF/OWL are mutually exclusive; a production architecture can never use both.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Both ecosystems have complementary strengths and are frequently bridged together (for example, using Neosemantics / n10s in Module 8)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the purpose of the 5-role Domain Adapter Contract in this course?",
+      "options": [
+        { "id": "a", "text": "To force every learner to use the exact same OpenAlex dataset" },
+        { "id": "b", "text": "To let learners map OpenAlex, MusicBrainz, Open Food Facts, or a BYOD dataset onto shared milestone roles" },
+        { "id": "c", "text": "To compile Python scripts into Cypher" },
+        { "id": "d", "text": "To bypass schema validation" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mapping any dataset to Primary Entity, Agent/Creator, Many-to-Many Relation, Taxonomy, and Unstructured Text keeps all milestones consistent across tracks."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Track A (OpenAlex), which entity maps to the 'Taxonomy' role of the Domain Adapter Contract?",
+      "options": [
+        { "id": "a", "text": "The 4-level Domain -> Field -> Subfield -> Topic hierarchy" },
+        { "id": "b", "text": "The paper abstract string" },
+        { "id": "c", "text": "The PostgreSQL connection pool" },
+        { "id": "d", "text": "The Python virtual environment" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenAlex organizes research areas into a 4-level Domain -> Field -> Subfield -> Topic hierarchy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which minimum Python version is required for the course workspace?",
+      "options": [
+        { "id": "a", "text": "Python 3.8" },
+        { "id": "b", "text": "Python 3.10" },
+        { "id": "c", "text": "Python 3.12+" },
+        { "id": "d", "text": "Python 2.7" }
+      ],
+      "answer": ["c"],
+      "explanation": "All code examples and verification scripts in the course target Python 3.12+ inside an isolated .venv."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should course libraries (neo4j, rdflib, pyshacl) be installed inside a project .venv rather than globally?",
+      "options": [
+        { "id": "a", "text": "Python refuses to import packages outside a .venv" },
+        { "id": "b", "text": "To prevent dependency version conflicts across different projects on your machine" },
+        { "id": "c", "text": "Because .venv automatically starts Neo4j" },
+        { "id": "d", "text": "Because global pip installs disable TLS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Isolating packages in .venv prevents version clashes between projects and keeps environments reproducible."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Jumping directly into LLM GraphRAG without entity resolution or schema constraints often causes duplicate nodes and brittle retrieval.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "LLMs amplify messy graph schemas; retrieval quality is capped by entity resolution and schema discipline."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which module bridges the Neo4j LPG track and the W3C RDF/OWL track using n10s and PROV-O?",
+      "options": [
+        { "id": "a", "text": "Module 0" },
+        { "id": "b", "text": "Module 2" },
+        { "id": "c", "text": "Module 8" },
+        { "id": "d", "text": "Module 12" }
+      ],
+      "answer": ["c"],
+      "explanation": "Module 8 unifies LPG and RDF/OWL ecosystems with KG construction, ETL pipelines, n10s, and PROV-O provenance."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a Base IRI in an RDF Knowledge Graph project?",
+      "options": [
+        { "id": "a", "text": "A SQL primary key integer sequence" },
+        { "id": "b", "text": "The root URI prefix (such as https://kg.example.org/openalex/) used to mint consistent entity identifiers" },
+        { "id": "c", "text": "A local filesystem path to .venv" },
+        { "id": "d", "text": "A Neo4j Bolt port number" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Base IRI provides a consistent, globally unique URI namespace for minting entity and predicate identifiers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which six directories are created in the initial kg-course/ workspace layout?",
+      "options": [
+        { "id": "a", "text": "bin, lib, usr, var, etc, tmp" },
+        { "id": "b", "text": "data, schemas, ontologies, queries, src, tests" },
+        { "id": "c", "text": "models, views, controllers, migrations, static, logs" },
+        { "id": "d", "text": "rdf, sql, csv, json, xml, yaml" }
+      ],
+      "answer": ["b"],
+      "explanation": "The course workspace organizes assets into data/, schemas/, ontologies/, queries/, src/, and tests/."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A relational database answers a 7-hop query across entities without any JOINs or junction tables.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Relational databases require nested JOINs or recursive CTEs across junction tables for multi-hop queries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does GraphRAG combine to reduce LLM hallucinations?",
+      "options": [
+        { "id": "a", "text": "Knowledge graph traversal (and often vector search) to ground LLM answers in structured facts" },
+        { "id": "b", "text": "Random token sampling without any retrieval" },
+        { "id": "c", "text": "Replacing all prompts with SQL DDL" },
+        { "id": "d", "text": "Disabling citations in responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "GraphRAG retrieves verified entities and multi-hop relationships from a Knowledge Graph to ground LLM generation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which two ecosystems are best paired when you need both fast operational graph traversals and formal W3C schema validation?",
+      "options": [
+        { "id": "a", "text": "CSV files and regex" },
+        { "id": "b", "text": "Neo4j (LPG/Cypher) and W3C RDF/OWL/SHACL" },
+        { "id": "c", "text": "Memcached and DNS" },
+        { "id": "d", "text": "HTML tables and FTP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Neo4j provides fast operational traversal and analytics, while RDF/OWL/SHACL provides shared semantics, reasoning, and formal data contracts."
+    }
+  ]
+}

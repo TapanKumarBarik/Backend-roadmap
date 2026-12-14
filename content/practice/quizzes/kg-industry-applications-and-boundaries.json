@@ -1,0 +1,211 @@
+{
+  "title": "Industry applications and realistic boundaries of knowledge graphs",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/01-foundations-of-graphs-and-kr/05-industry-applications-and-boundaries/README.md",
+  "description": "Industry KG use cases (search, fraud, life sciences, GraphRAG), anti-patterns (IoT telemetry in RDF), polyglot persistence, and fit scoring.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which publicly documented knowledge graph initiatives power structured entity cards on the open web?",
+      "options": [
+        { "id": "a", "text": "Wikidata and schema.org" },
+        { "id": "b", "text": "SQLite WAL" },
+        { "id": "c", "text": "Redis Streams" },
+        { "id": "d", "text": "HTTP/1.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wikidata and schema.org JSON-LD are foundational open-web Knowledge Graph standards."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which workload is a POOR fit for a Knowledge Graph?",
+      "options": [
+        { "id": "a", "text": "Multi-hop synthetic identity fraud detection" },
+        { "id": "b", "text": "High-volume append-only server CPU or IoT time-series metrics" },
+        { "id": "c", "text": "Cross-silo enterprise data lineage" },
+        { "id": "d", "text": "Biomedical gene-disease linking" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flat append-only time-series metrics belong in TimescaleDB or ClickHouse, not a triple store or graph DB."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should drive the scope of your ontology and graph schema?",
+      "options": [
+        { "id": "a", "text": "Concrete Competency Questions" },
+        { "id": "b", "text": "Copying every Wikipedia category blindly" },
+        { "id": "c", "text": "Maximizing total class count" },
+        { "id": "d", "text": "Randomly importing JSON keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Competency-Question-driven vertical slices keep schemas lean and tied to real queries."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do life sciences rely heavily on ontologies like SNOMED CT and the Gene Ontology?",
+      "options": [
+        { "id": "a", "text": "To avoid using HTTPS" },
+        { "id": "b", "text": "To standardize complex terminology and enable logical consistency/hierarchy checks across institutions" },
+        { "id": "c", "text": "To replace laboratory hardware" },
+        { "id": "d", "text": "To store raw video files" }
+      ],
+      "answer": ["b"],
+      "explanation": "Biomedical systems require shared formal semantics and automated consistency/classification checks."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A Knowledge Graph automatically deduplicates and cleans messy strings like 'MIT' vs. 'Mass. Inst. of Tech.' without any engineering effort.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Entity resolution and SHACL/constraint validation gates must be explicitly engineered."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the cold-chain IoT failure story, what happened when 1-second sensor readings were modeled as RDF triples?",
+      "options": [
+        { "id": "a", "text": "The cluster ingested 4.2B triples, dashboard queries slowed to 18s (vs. 40ms), and storage ballooned 12x" },
+        { "id": "b", "text": "Queries became 100x faster than TimescaleDB" },
+        { "id": "c", "text": "HermiT compressed the time-series automatically" },
+        { "id": "d", "text": "Storage dropped to 0 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forcing flat time-series telemetry into RDF caused severe query latency and storage bloat compared to TimescaleDB."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the fintech fraud-ring case study, moving 6-hop self-joins from PostgreSQL to a Property Graph reduced ring detection latency from 30+ seconds to:",
+      "options": [
+        { "id": "a", "text": "14 milliseconds" },
+        { "id": "b", "text": "14 minutes" },
+        { "id": "c", "text": "2 hours" },
+        { "id": "d", "text": "30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Index-free adjacency cut 6-hop fraud-ring traversal from 30+ s timeouts down to 14 ms."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In src/m1_kg_fit_check.py, what does evaluate_kg_fit(...) return when purely_timeseries=True and multi_hop=False?",
+      "options": [
+        { "id": "a", "text": "Skip KG: use a time-series or columnar SQL database (e.g., TimescaleDB)." },
+        { "id": "b", "text": "Strong KG fit: proceed with RDF / OWL / SHACL." },
+        { "id": "c", "text": "Strong KG fit: proceed with Neo4j." },
+        { "id": "d", "text": "Raise ValueError" }
+      ],
+      "answer": ["a"],
+      "explanation": "Purely time-series workloads without multi-hop graph needs are routed to TimescaleDB or columnar SQL."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In evaluate_kg_fit(...), when score >= 2, what determines whether it recommends 'RDF / OWL / SHACL' vs. 'Property Graph (Neo4j)'?",
+      "options": [
+        { "id": "a", "text": "needs_formal_owl_interop" },
+        { "id": "b", "text": "purely_timeseries" },
+        { "id": "c", "text": "The Python version" },
+        { "id": "d", "text": "The file size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Formal OWL reasoning and global IRI interoperability point to RDF/OWL/SHACL; otherwise Property Graph (Neo4j) is recommended."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In a polyglot e-commerce architecture, keeping ACID orders/invoices in PostgreSQL while syncing only the entity-relationship subgraph to Neo4j is preferred over migrating everything to Neo4j.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Polyglot persistence uses each database where it excels: PostgreSQL for ACID transactions, Neo4j for multi-hop recommendations/fraud."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the 'vehicles for cargo' mental model, what does Vector Search correspond to?",
+      "options": [
+        { "id": "a", "text": "A metal detector (great at semantic similarity, blind to structural rules and multi-hop dependencies)" },
+        { "id": "b", "text": "A freight train on fixed tracks" },
+        { "id": "c", "text": "A city metro map with transfer stations" },
+        { "id": "d", "text": "A relational foreign key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vector search finds semantically similar text chunks, whereas KGs provide explicit multi-hop structure and provenance."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does GraphRAG combine to fix pure vector chunking's blindness to multi-hop citations and provenance?",
+      "options": [
+        { "id": "a", "text": "Vector entry point + multi-hop KG traversal for grounded, explainable answers" },
+        { "id": "b", "text": "Disabling embeddings completely" },
+        { "id": "c", "text": "Storing 1-second CPU ticks in OWL" },
+        { "id": "d", "text": "Replacing LLMs with SQL LIKE queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "GraphRAG pairs semantic vector entry points with deterministic graph traversal."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Decision Matrix, which query depth signal favors a Knowledge Graph?",
+      "options": [
+        { "id": "a", "text": "2-6+ hop paths, cycles, and blast radiuses" },
+        { "id": "b", "text": "0-1 hop primary-key lookups" },
+        { "id": "c", "text": "Single-row SELECT * BY id" },
+        { "id": "d", "text": "Append-only log tailing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-hop paths (depth >= 2), cycles, and blast radiuses are core KG strengths."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "From first principles, a Knowledge Graph pays off when join depth >= 2, schema semantics evolve across silos, or explainable provenance is required.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Those three signals are the primary architectural justifications for a Knowledge Graph."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a hospital Clinical Decision Support polyglot design, what links transactional prescriptions in PostgreSQL to drug-allergy rules in an OWL/RDF KG?",
+      "options": [
+        { "id": "a", "text": "Shared canonical keys such as patient_id and rxnorm_drug_uri" },
+        { "id": "b", "text": "Manual CSV exports every year" },
+        { "id": "c", "text": "Unindexed free-text notes" },
+        { "id": "d", "text": "Disabling foreign keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared canonical identifiers bridge transactional SQL records with semantic RDF/OWL reasoning."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which score did 'SaaS Billing Invoices' receive in evaluate_kg_fit(...) in src/m1_kg_fit_check.py?",
+      "options": [
+        { "id": "a", "text": "Borderline (score=0/3): prototype in PostgreSQL before introducing a graph engine." },
+        { "id": "b", "text": "Strong KG fit (score=3/3): proceed with RDF / OWL / SHACL." },
+        { "id": "c", "text": "Strong KG fit (score=3/3): proceed with Neo4j." },
+        { "id": "d", "text": "Skip KG: use TimescaleDB." }
+      ],
+      "answer": ["a"],
+      "explanation": "Flat SaaS billing invoices score 0/3 on KG fit signals and belong in PostgreSQL."
+    }
+  ]
+}

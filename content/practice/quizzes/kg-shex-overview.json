@@ -1,0 +1,211 @@
+{
+  "title": "ShEx (Shape Expressions) Overview",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/07-reasoning-and-validation/06-shex-shape-expressions-overview/README.md",
+  "description": "Comparing grammar-based ShEx (ShExC) with constraint-based SHACL, Wikidata EntitySchemas and HL7 FHIR interoperability, and translating ShExC cardinality to SHACL.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which two major ecosystems rely heavily on ShEx (`Shape Expressions`)?",
+      "options": [
+        { "id": "a", "text": "Wikidata (`EntitySchema`) and HL7 FHIR RDF" },
+        { "id": "b", "text": "PostgreSQL and Redis" },
+        { "id": "c", "text": "Apache Kafka and Spark" },
+        { "id": "d", "text": "GraphQL and gRPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "ShEx is widely used in Wikidata EntitySchemas (e.g., E10 for Human), HL7 FHIR RDF, and bioinformatics."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In ShExC, what does the `+` cardinality operator mean (e.g., `:title xsd:string +`)?",
+      "options": [
+        { "id": "a", "text": "0 or 1" },
+        { "id": "b", "text": "1 or more (`sh:minCount 1`)" },
+        { "id": "c", "text": "0 or more" },
+        { "id": "d", "text": "Exactly 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Just like in regular expressions, `+` means 1 or more (`sh:minCount 1`)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In ShExC, what does the `?` cardinality operator mean (e.g., `:publicationYear xsd:integer ?`)?",
+      "options": [
+        { "id": "a", "text": "0 or 1 (`sh:maxCount 1`)" },
+        { "id": "b", "text": "1 or more" },
+        { "id": "c", "text": "At least 2" },
+        { "id": "d", "text": "Required and functional" }
+      ],
+      "answer": ["a"],
+      "explanation": "`?` means optional with at most 1 value (`sh:maxCount 1`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does `@:GrantShape` in ShExC (`:fundedBy @:GrantShape *`) translate into SHACL?",
+      "options": [
+        { "id": "a", "text": "`sh:node :GrantShape`" },
+        { "id": "b", "text": "`sh:datatype :GrantShape`" },
+        { "id": "c", "text": "`sh:closed true`" },
+        { "id": "d", "text": "`sh:ignoredProperties ( :GrantShape )`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@ShapeRef` in ShExC validates linked nodes against another shape, matching `sh:node` in SHACL."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "For a new enterprise Knowledge Graph in Python (`rdflib` + `pyshacl`), SHACL is the recommended default because it is a W3C Recommendation and supports `sh:sparql`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SHACL is the W3C Recommendation, lives natively in RDF/Turtle, and supports cross-field `sh:sparql` rules."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do the mental models of ShEx and SHACL differ?",
+      "options": [
+        { "id": "a", "text": "ShEx is grammar-based (like a TypeScript interface/regex over a node's neighborhood); SHACL is constraint-based (independent rules emitting `sh:ValidationResult`s)" },
+        { "id": "b", "text": "ShEx is SQL; SHACL is Cypher" },
+        { "id": "c", "text": "ShEx uses OWA; SHACL uses Non-UNA" },
+        { "id": "d", "text": "They have identical syntax" }
+      ],
+      "answer": ["a"],
+      "explanation": "ShEx tests whether a node's neighborhood matches a grammar; SHACL tests independent constraints on focus nodes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the two main serialization formats for ShEx?",
+      "options": [
+        { "id": "a", "text": "ShExC (Compact Syntax DSL) and ShExJ (JSON)" },
+        { "id": "b", "text": "Turtle and N-Triples only" },
+        { "id": "c", "text": "Protobuf and Avro" },
+        { "id": "d", "text": "YAML and TOML" }
+      ],
+      "answer": ["a"],
+      "explanation": "ShEx uses the compact DSL ShExC or JSON format ShExJ (and can also be represented in RDF)."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "You can paste ShExC rules directly inside a `.ttl` Turtle file and parse it with `rdflib.Graph().parse(format=\"turtle\")`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ShExC is its own DSL, not Turtle; mixing ShExC into `.ttl` files causes a Turtle parse error."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Lesson 7.6's `SHEX_TO_SHACL` Python dictionary, what `(minCount, maxCount)` tuple corresponds to `\"1\"`?",
+      "options": [
+        { "id": "a", "text": "`(1, None)`" },
+        { "id": "b", "text": "`(0, 1)`" },
+        { "id": "c", "text": "`(1, 1)`" },
+        { "id": "d", "text": "`(0, None)`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`\"1\"` means exactly one value (`sh:minCount 1` and `sh:maxCount 1`)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Lesson 7.6's ShExC example, what does `a [ :Work :JournalArticle ] ;` express?",
+      "options": [
+        { "id": "a", "text": "The node's `rdf:type` must be either `:Work` or `:JournalArticle`" },
+        { "id": "b", "text": "The node is disjoint from `:Work`" },
+        { "id": "c", "text": "The node has zero types" },
+        { "id": "d", "text": "The node is a blank node" }
+      ],
+      "answer": ["a"],
+      "explanation": "`[ :Work :JournalArticle ]` is a ShEx value set constraining `rdf:type` (`a`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Lesson 7.6's ShExC-to-SHACL Python translator, why did `oa:w1 a :Work ; :publicationYear 2024 .` fail validation?",
+      "options": [
+        { "id": "a", "text": "Because `:title` had cardinality `+` (`sh:minCount 1`) and `oa:w1` had no `:title`" },
+        { "id": "b", "text": "Because `2024` is not an integer" },
+        { "id": "c", "text": "Because `:WorkShape` was closed" },
+        { "id": "d", "text": "Because `pyshacl` does not support `XSD.integer`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The translated `sh:minCount 1` on `:title` triggered `MinCountConstraintComponent`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does ShExC write a regex constraint like `^10\\.[0-9]{4,9}/` on `:hasDOI`?",
+      "options": [
+        { "id": "a", "text": "`:hasDOI /^10\\.[0-9]{4,9}\\// ? ;`" },
+        { "id": "b", "text": "`:hasDOI sh:pattern \"^10\\\\.\" ;`" },
+        { "id": "c", "text": "`:hasDOI xsd:regex ;`" },
+        { "id": "d", "text": "`:hasDOI [ * ] ;`" }
+      ],
+      "answer": ["a"],
+      "explanation": "ShExC uses `/regex/` literal facets directly in the property constraint."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which standard has built-in cross-field `sh:sparql` constraints without needing host-language semantic actions?",
+      "options": [
+        { "id": "a", "text": "SHACL" },
+        { "id": "b", "text": "ShExC" },
+        { "id": "c", "text": "RDFS" },
+        { "id": "d", "text": "SKOS" }
+      ],
+      "answer": ["a"],
+      "explanation": "SHACL includes `sh:sparql` natively; ShEx relies on language-dependent semantic actions for custom procedural rules."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In `SHEX_TO_SHACL`, what `(minCount, maxCount)` tuple corresponds to `*`?",
+      "options": [
+        { "id": "a", "text": "`(0, None)` (0 or more)" },
+        { "id": "b", "text": "`(1, None)`" },
+        { "id": "c", "text": "`(0, 1)`" },
+        { "id": "d", "text": "`(1, 1)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`*` means 0 or more, so neither `sh:minCount` nor `sh:maxCount` is restricted."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "ShEx is a full W3C Recommendation, while SHACL is only a W3C Community Group Specification.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It is the reverse: **SHACL** is the W3C Recommendation, while ShEx is a W3C Community Group Specification."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you need to validate incoming HL7 FHIR RDF patient observations against upstream FHIR schemas, why should you avoid rewriting 400+ rules by hand into ad-hoc Python `if/else` checks?",
+      "options": [
+        { "id": "a", "text": "Ad-hoc scripts miss nested `@ShapeRef` recursion and regex facets and drift whenever upstream schemas update; parse/translate ShExC systematically or run a ShEx validator" },
+        { "id": "b", "text": "Python cannot read RDF" },
+        { "id": "c", "text": "FHIR only uses SQL" },
+        { "id": "d", "text": "HL7 FHIR forbids regexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Systematic ShExC translation or a ShEx validator prevents schema drift and handles recursive `@ShapeRef` structures."
+    }
+  ]
+}

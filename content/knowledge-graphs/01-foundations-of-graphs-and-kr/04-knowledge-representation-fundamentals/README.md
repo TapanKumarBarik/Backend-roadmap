@@ -1,21 +1,30 @@
 # 1.4 · Knowledge Representation Fundamentals: Assertions, Schemas, and Semantics
 
+<!-- hero: hld -->
+**Track 01: Foundations of Graphs & Knowledge Representation · Lesson 4 of 6** · Prerequisites: [Lesson 1.3: The Semantic Spectrum](../03-taxonomy-thesaurus-ontology-kg/README.md)
+
+> [!sixty]
+> 1. **Knowledge Representation splits into TBox and ABox.** The **TBox** (Terminological Box) defines classes, properties, and rules; the **ABox** (Assertional Box) stores facts about specific individuals.
+> 2. **TBox is small and versioned; ABox is large and continuous.** TBox axioms (`JournalArticle subClassOf Work`) evolve carefully via releases, while ABox facts (`oa:W123 a :JournalArticle`) stream in from ETL and APIs.
+> 3. **Explicit semantics beat implicit JSON keys.** Binding `"creator"` to a shared IRI or TBox property lets independent teams merge graphs without guessing key equivalence.
+> 4. **Keep TBox and ABox physically separated.** Store TBox schemas in `ontologies/` and ABox instance data in `data/` so ontologies remain reusable and testable.
+> 5. **TBox rules drive automated type inference.** Walking `rdfs:subClassOf` chains in Python (or HermiT) infers implicit superclasses (`oa:ada` is both `Researcher` and `Agent`).
+
 When a developer writes `{"type": "Paper", "creator": "Ada"}` in JSON, a human knows what `"creator"` means—but Python only sees a string key. Unless you also declare *what* a `Paper` is, *who* can be a `creator`, and whether `creator` means the same thing as `author`, two teams will inevitably invent incompatible keys (`author_id`, `writtenBy`, `creator`).
 
 **Knowledge Representation (KR)** solves this by separating **terminological rules (TBox)** from **instance facts (ABox)** and giving every symbol explicit, machine-readable **semantics**.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Differentiate **ABox** (instance facts) from **TBox** (schema/rules).
-- Explain how explicit semantics enable machine interoperability.
+- Explain how explicit semantics enable machine interoperability across independent teams.
+- Implement TBox-driven subclass type inference in Python.
 
----
-
-## Prerequisites
-
-- [Lesson 1.3: The Semantic Spectrum](../03-taxonomy-thesaurus-ontology-kg/README.md).
+> [!key]
+> Separate **TBox** (the small, versioned schema/rulebook) from **ABox** (the large, continuously updated instance facts) and bind terms to explicit IRIs so machines can integrate graphs unambiguously.
 
 ---
 
@@ -33,6 +42,12 @@ When a developer writes `{"type": "Paper", "creator": "Ada"}` in JSON, a human k
 
 ### 3. Explicit Semantics & Interoperability
 - **Plain-English Explanation:** In traditional APIs, meaning is **implicit** (buried in Python code or developer memory). With **explicit semantics** (shared IRIs + TBox axioms), two independent systems can merge graphs without guessing whether `"creator"` and `"authored"` mean the same thing.
+
+> [!model]
+> **TBox vs. ABox Mental Model:** Think of **TBox** as your SQL `CREATE TABLE` DDL + type constraints (small, carefully versioned) and **ABox** as the `INSERT INTO` rows (large, continuously arriving). Unlike SQL DDL, TBox axioms also *infer* new facts automatically.
+
+> [!pitfall]
+> **Implicit Keys & Mixed Layers:** Mixing TBox axioms and ABox facts in ad-hoc JSON blobs—or assuming `"creator"` is self-explanatory without binding it to a standard vocabulary (`dcterms:creator`, `schema:author`)—breaks cross-team graph merging.
 
 ---
 
@@ -156,44 +171,70 @@ print(canonical)  # [('oa:ada', 'authored', 'oa:paper_1')]
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between TBox and ABox in Knowledge Representation?**  
+> The **TBox** (Terminological Box) contains intensional schema knowledge—class definitions, subclass hierarchies, property domains/ranges, and logical axioms. The **ABox** (Assertional Box) contains extensional facts about specific named individuals (`oa:ada a :Researcher`).
+
+> [!interview]
+> **Why should TBox and ABox be stored and versioned separately?**  
+> The TBox is small and evolves deliberately through versioned ontology releases, whereas the ABox can hold millions or billions of facts updated continuously by ETL pipelines. Separating them keeps the ontology reusable across datasets and lets CI validate schemas independently.
+
+> [!interview]
+> **How do explicit semantics solve schema collisions like `"creator"` vs. `"writtenBy"` when merging two datasets?**  
+> Instead of relying on implicit local JSON keys, explicit semantics bind each predicate to a shared IRI or declare TBox property equivalence (`owl:equivalentProperty`), allowing automated pipelines and reasoners to unify facts without brittle custom glue code.
+
+---
+
 ## Quiz
 
-1. What belongs in the **TBox**?
-   - A) Specific customer orders
-   - B) Class hierarchies, property definitions, and domain axioms
-   - C) Server IP logs
-   - D) Passwords
-2. What belongs in the **ABox**?
-   - A) Assertions about specific named individuals
-   - B) Only SQL `ALTER TABLE` statements
-   - C) Compiler flags
-   - D) CSS rules
-3. Why does explicit semantics matter for merging two datasets?
-   - A) It makes JSON files larger
-   - B) Shared IRIs and TBox axioms prevent ambiguous key collisions (`creator` vs. `author`)
-   - C) It disables indexing
-   - D) It removes all relationships
-4. In `oa:ada a :Researcher`, `oa:ada` is part of the:
-   - A) ABox
-   - B) Bolt header
-   - C) TBox only
-   - D) CSS stylesheet
-5. Which changes more frequently in a live production KG?
-   - A) The ABox (new facts/entities arrive continuously)
-   - B) The TBox (changes every second)
-   - C) Neither changes
-   - D) Both must be rewritten from scratch daily
+Test your understanding with these 5 quick questions, or take the full [16-question Knowledge Representation Fundamentals Quiz](/practice/quizzes/kg-knowledge-representation-fundamentals/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What belongs in the TBox?</strong></summary>
 
-1. **B** — TBox holds terminological definitions and rules.
-2. **A** — ABox holds instance assertions.
-3. **B** — Explicit semantics eliminates naming ambiguity.
-4. **A** — Individual assertions live in the ABox.
-5. **A** — Instance data (ABox) grows continuously while the TBox evolves carefully.
-
+Class hierarchies, property definitions, and domain axioms (`JournalArticle rdfs:subClassOf Work`).
 </details>
+
+<details>
+<summary><strong>2. What belongs in the ABox?</strong></summary>
+
+Assertions about specific named individuals (`oa:ada a :Researcher`).
+</details>
+
+<details>
+<summary><strong>3. Why does explicit semantics matter for merging two datasets?</strong></summary>
+
+Shared IRIs and TBox axioms prevent ambiguous key collisions (`creator` vs. `author`).
+</details>
+
+<details>
+<summary><strong>4. In <code>oa:ada a :Researcher</code>, <code>oa:ada</code> is part of the:</strong></summary>
+
+**ABox** — it is an assertion about a specific individual.
+</details>
+
+<details>
+<summary><strong>5. Which changes more frequently in a live production KG?</strong></summary>
+
+The **ABox** — new facts and entities arrive continuously while the TBox evolves carefully.
+</details>
+
+---
+
+> [!cheatsheet] TBox, ABox & Explicit Semantics — Master Cheat Sheet
+> ### 1. TBox vs. ABox
+> - **TBox (Terminological):** Classes, `rdfs:subClassOf`, `rdfs:domain`/`range`, `owl:disjointWith` (small, versioned in `ontologies/`).
+> - **ABox (Assertional):** `rdf:type` and relationship assertions on individuals (large, stored in `data/` / triple store).
+>
+> ### 2. Interoperability
+> - Bind ambiguous keys (`creator`, `writtenBy`) to explicit IRIs (`dcterms:creator`, `schema:author`) or TBox equivalence rules.
+>
+> ### 3. KR Checklist
+> - [ ] TBox files kept separate from ABox data files
+> - [ ] Subclass inference (`infer_all_types`) tested in `src/m1_tbox_abox.py`
+> - [ ] Standard vocabularies reused where possible before minting custom predicates
 
 ---
 

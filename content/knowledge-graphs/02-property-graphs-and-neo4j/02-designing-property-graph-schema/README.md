@@ -1,22 +1,32 @@
 # 2.2 · Designing a Property Graph Schema from Domain Requirements
 
+<!-- hero: hld -->
+**Track 02: Property Graphs & Neo4j · Lesson 2 of 5** · Prerequisites: [Lesson 1.6: Module 1 Review & ADR-01](../../01-foundations-of-graphs-and-kr/06-module-1-review-and-quiz/README.md), [Lesson 2.1: LPG Model](../01-lpg-model-nodes-relationships-properties/README.md) · Estimated Reading Time: 24 minutes · Target Audience: Backend and knowledge-graph engineers translating domain requirements into a Neo4j schema.
+
+> [!sixty]
+> 1. **Design from Competency Questions, not SQL tables.** Mirroring relational tables 1-to-1 or dumping raw JSON arrays into nodes destroys graph traversal performance.
+> 2. **Promote shared, traversable concepts to nodes.** Attributes like `Topic`, `Institution`, and `Source` belong as nodes because queries traverse and group across them; unique attributes like `title` stay properties.
+> 3. **Store one canonical relationship direction.** Neo4j's index-free adjacency traverses `-->` and `<--` at equal $O(1)$-per-hop speed, so storing both `AUTHORED` and `AUTHORED_BY` only doubles writes and causes drift.
+> 4. **Put pair-specific metadata on relationships.** Attributes like `AUTHORED {position: 1}` or `HAS_TOPIC {score: 0.92}` belong on the edge between two entities.
+> 5. **Version-control your schema contract.** Validating declared node labels, canonical IDs, and relationship endpoints in Python catches schema drift before ingestion.
+
 The fastest way to ruin a graph database is to mirror your SQL tables 1-to-1—or worse, dump raw JSON keys into nodes without thinking about the questions users will ask. A good property graph schema is **question-driven**: every label, relationship, and direction exists to make real queries fast, readable, and unambiguous.
 
 In this lesson, you will apply a repeatable 4-step modeling method to turn Competency Questions into the **v1 OpenAlex Property Graph Schema** (with parallel hints for MusicBrainz, Open Food Facts, and BYOD).
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+A question-driven schema turns concrete domain queries into clean node labels, typed relationships, and minimal properties before any ETL code is written.
+
+After this lecture you will be able to:
 - Translate competency questions into node labels, relationship types, and directionality.
 - Decide systematically when a field belongs as a **node property**, a **relationship property**, or a **separate node**.
 - Design and validate the initial OpenAlex Neo4j property graph schema in Python.
 
----
-
-## Prerequisites
-
-- [Lesson 1.6: Module 1 Review & ADR-01](../../01-foundations-of-graphs-and-kr/06-module-1-review-and-quiz/README.md) and [Lesson 2.1: LPG Model](../01-lpg-model-nodes-relationships-properties/README.md).
+> [!key]
+> Drive every label and edge from Competency Questions: promote shared concepts to nodes, keep entity-specific attributes as properties, and store each relationship in one direction.
 
 ---
 
@@ -44,6 +54,12 @@ Think of designing a property graph schema like **laying out a transit map**:
 - **Stations (Nodes)** are places people transfer between (`Author`, `Work`, `Institution`, `Topic`). If thousands of riders pass through a hub, it deserves its own station!
 - **Transit Lines (Relationships)** are the active connections between stations (`AUTHORED`, `CITES`, `AFFILIATED_WITH`). You don't build two separate train tracks for "Northbound" and "Southbound" when one track supports bidirectional travel—Neo4j's **index-free adjacency** traverses `-->` and `<--` at identical $O(1)$-per-hop speed.
 - **Ticket / Schedule Details (Properties)** stay attached to the specific station (`work.title`) or specific ride (`AUTHORED {position: 1}`).
+
+> [!model]
+> Think of **Nodes** as transit stations, **Relationships** as single-track bidirectional lines, and **Properties** as ticket details attached to a station or a specific ride.
+
+> [!pitfall]
+> **Storing bidirectional inverse edges (`AUTHORED` and `AUTHORED_BY`).** Maintaining two edges for one fact doubles write amplification and leads to asymmetric ghost edges when a batch fails mid-flight; store one direction and traverse `<--` in Cypher.
 
 ---
 
@@ -210,7 +226,25 @@ For **Open Food Facts**:
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you decide whether an attribute should be a node property or its own labeled node?**  
+> Promote an attribute to its own node when it is shared across many entities, participates in traversals or groupings (e.g., `Topic`, `Institution`), or forms a hierarchy (`BROADER_THAN`). Keep attributes that describe a single entity (`title`, `publication_year`, `doi`) as node properties.
+
+> [!interview]
+> **Why is storing both `(:Author)-[:AUTHORED]->(:Work)` and `(:Work)-[:AUTHORED_BY]->(:Author)` an anti-pattern in Neo4j?**  
+> Neo4j stores doubly-linked pointers for every relationship, so traversing `<-[:AUTHORED]-` is just as fast as `-[:AUTHORED]->`. Duplicating inverse edges doubles write volume and risks out-of-sync ghost edges during partial updates.
+
+> [!interview]
+> **What breaks when you model a domain with generic relationships like `[:RELATED_TO]`?**  
+> Generic edge types force Neo4j to traverse and inspect every incident relationship on a node instead of skipping directly to the relevant relationship type chain, degrading both query readability and traversal selectivity.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Property Graph Schema Quiz](/practice/quizzes/kg-property-graph-schema/).
 
 1. When should an attribute become its own Node instead of a Property?
    - A) Never
@@ -244,6 +278,25 @@ For **Open Food Facts**:
 1. **B** · 2. **A** · 3. **B** · 4. **A** · 5. **B**
 
 </details>
+
+---
+
+> [!cheatsheet] Property Graph Schema Design — Master Cheat Sheet
+> ### 1. 4-Step Modeling Method
+> - **1. List Competency Questions:** Define the exact multi-hop questions the graph must answer.
+> - **2. Extract Nouns:** Shared/traversable concepts → **Nodes**; entity-specific fields → **Properties**.
+> - **3. Extract Verbs:** Active, specific domain verbs (`AUTHORED`, `CITES`) in **one** canonical direction.
+> - **4. Verify:** Trace every CQ on the diagram before writing ingestion code.
+>
+> ### 2. Schema Anti-Patterns to Avoid
+> - **String Arrays for Taxonomies:** Replace `topics: ["AI"]` with `(:Topic)-[:BROADER_THAN]->(:Topic)`.
+> - **Inverse Edges:** Never store both `AUTHORED` and `AUTHORED_BY`.
+> - **Generic Verbs:** Avoid `[:RELATED_TO]`; use specific relationship types.
+>
+> ### 3. Design Review Checklist
+> - [ ] Every node label and relationship type traces back to at least one Competency Question
+> - [ ] Each relationship is stored in one direction only
+> - [ ] Schema contract (`SCHEMA_V1`) is validated in code before ingestion
 
 ---
 

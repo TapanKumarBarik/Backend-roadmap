@@ -1,5 +1,15 @@
 # 5.3 · SPARQL Property Paths (`+`, `*`, `/`, `^`) for Hierarchy and Citation Traversal
 
+<!-- hero: hld -->
+**Track 05: SPARQL · Lesson 3 of 7** · Prerequisites: [Lesson 3.4: Cypher Variable-Length Paths](../../03-cypher-and-graph-querying/04-variable-length-paths-and-shortest-path/README.md) and [Lesson 5.1: SPARQL Query Fundamentals](../01-sparql-fundamentals-select-construct-ask-describe/README.md)
+
+> [!sixty]
+> 1. **Property paths are regexes over edge labels.** Use `/` for sequences, `|` for alternatives, `^` for inverse direction, and `+`, `*`, `?` for 1+, 0+, and 0–1 hop quantifiers.
+> 2. **Use `skos:broader*` for inclusive taxonomy rollups.** Zero-or-more (`*`) includes the direct topic itself at 0 hops, whereas `+` starts at 1 hop.
+> 3. **Reverse edges in one character with `^`.** `?w ^schema:citation ?citer` walks incoming citations backwards without needing a separate inverse predicate.
+> 4. **Reachability, not path objects.** SPARQL 1.1 property paths return `(start, end)` endpoint reachability—they cannot bind a path variable `p` or compute `length(p)` like Cypher.
+> 5. **Never run unanchored `*` or `+` paths.** Always bind at least one endpoint (`VALUES` or a concrete IRI) before transitive traversal to avoid $O(V \cdot E)$ timeouts.
+
 In Lesson 3.4, you used Cypher's `[:BROADER_THAN*0..4]` to walk up a topic hierarchy. SPARQL 1.1 gives you an equally expressive—and regex-like—tool called **Property Paths**:
 
 - `skos:broader+` — **one or more** `skos:broader` hops.
@@ -9,17 +19,15 @@ In Lesson 3.4, you used Cypher's `[:BROADER_THAN*0..4]` to walk up a topic hiera
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Traverse `skos:broader+` topic trees, sequence paths (`/`), and inverse paths (`^schema:citation`).
+After this lesson, you will be able to:
+- Traverse `skos:broader*` topic trees, sequence paths (`/`), alternative paths (`|`), and inverse paths (`^schema:citation`).
 - Compare SPARQL 1.1 property paths with Cypher variable-length paths (reachability vs. path objects).
-- Avoid unbounded fan-out traps when using `*` and `+` on large citation or taxonomy graphs.
+- Avoid unbounded fan-out and operator-precedence traps when using `*`, `+`, and `|` on large graphs.
 
----
-
-## Prerequisites
-
-- [Lesson 3.4: Cypher Variable-Length Paths](../../03-cypher-and-graph-querying/04-variable-length-paths-and-shortest-path/README.md) and [Lesson 5.1](../01-sparql-fundamentals-select-construct-ask-describe/README.md).
+> [!key]
+> Property paths replace brittle fixed-depth `OPTIONAL` chains with concise regex-like edge traversals (`/`, `|`, `^`, `+`, `*`, `?`), provided you anchor at least one endpoint and remember they compute reachability rather than path objects.
 
 ---
 
@@ -64,6 +72,12 @@ flowchart LR
 ```
 
 *Caption: `/` chains predicates without intermediate variables, while `^` traverses incoming edges in reverse.*
+
+> [!model]
+> **Endpoint Reachability vs. Path Objects:** SPARQL 1.1 property paths behave like regular-expression reachability over edges—they tell you *whether* node B is reachable from node A, not *which* intermediate edges were taken or how many hops it took.
+
+> [!pitfall]
+> **Precedence & Unbound `*` Traps:** `/` binds tighter than `|`, so `a/b|c` means `(a/b)|c`—always parenthesize `a/(b|c)`. Likewise, never run `?x p* ?y` with both `?x` and `?y` unbound on a large graph; anchor one side with `VALUES` or a specific IRI.
 
 ---
 
@@ -209,30 +223,63 @@ SELECT DISTINCT ?targetTitle WHERE {
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do SPARQL 1.1 property paths differ from Cypher variable-length paths (`p = (a)-[*1..4]->(b)`)?**  
+> SPARQL 1.1 property paths compute endpoint reachability `(start, end)` only—you cannot bind a path variable `p`, inspect intermediate nodes, or filter per-hop edge properties. Cypher returns full path objects supporting `length(p)`, `shortestPath()`, and `all(r IN relationships(p) ...)`.
+
+> [!interview]
+> **When rolling up OpenAlex papers to ancestor SKOS topics, why use `dcterms:subject/skos:broader*` instead of `skos:broader+`?**  
+> `skos:broader*` matches **zero or more** hops, so a paper tagged directly with `Knowledge Graphs` is also counted under `Knowledge Graphs` itself (0 hops) as well as `Computer Science` (1+ hops). `skos:broader+` skips the direct 0-hop topic.
+
+> [!interview]
+> **Why is `?x schema:citation* ?y` dangerous when both endpoints are unbound, and how do you fix it?**  
+> With both sides unbound, the engine computes transitive reachability across all pairs in the citation graph, causing exponential blowup or OOM. Fix it by anchoring at least one side with a concrete IRI or `VALUES ?x { ... }`, or bounding hops explicitly (e.g., `schema:citation/schema:citation?`).
+
+---
+
 ## Quiz
 
-1. What does `skos:broader*` match?
-   - A) Zero or more `skos:broader` hops (including the starting concept itself)
-   - B) Exactly one hop
-   - C) Inverse hops
-   - D) Alternative predicates
-2. What does `^schema:citation` do?
-   - A) Traverses `schema:citation` in the reverse direction (object → subject)
-   - B) Deletes citations
-   - C) Squares a number
-   - D) Raises an error
-3. Key difference between SPARQL 1.1 property paths and Cypher `p = (a)-[*1..4]->(b)`?
-   - A) SPARQL 1.1 property paths test endpoint reachability and do not bind a path variable `p`
-   - B) Cypher has no variable-length paths
-   - C) SPARQL paths only support 1 hop
-   - D) They are identical
+Test your understanding with these 3 quick questions, or take the full [16-question SPARQL Property Paths Quiz](/practice/quizzes/kg-sparql-property-paths/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What does <code>skos:broader*</code> match?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+**Zero or more** `skos:broader` hops, including the starting concept itself at 0 hops.
 </details>
+
+<details>
+<summary><strong>2. What does <code>^schema:citation</code> do?</strong></summary>
+
+It traverses `schema:citation` in the **reverse direction** (object → subject), matching `?citer schema:citation ?w`.
+</details>
+
+<details>
+<summary><strong>3. What is the key difference between SPARQL 1.1 property paths and Cypher <code>p = (a)-[*1..4]->(b)</code>?</strong></summary>
+
+SPARQL 1.1 property paths test **endpoint reachability** only and cannot bind a path variable `p` or return hop counts.
+</details>
+
+---
+
+> [!cheatsheet] SPARQL Property Paths — Master Cheat Sheet
+> ### 1. Core Operators
+> - **`p1/p2`** — Sequence (follow `p1`, then `p2`)
+> - **`p1|p2`** — Alternative (follow `p1` OR `p2`; parenthesize `a/(b|c)`)
+> - **`^p`** — Inverse direction (object → subject)
+> - **`p+` / `p*` / `p?`** — 1+ hops / 0+ hops (includes self) / 0–1 hop
+>
+> ### 2. Common Patterns
+> - **Taxonomy rollup:** `?w dcterms:subject/skos:broader* ?ancestor .`
+> - **Inverse citation:** `?w ^schema:citation ?citer .`
+> - **Bounded 1–2 hops:** `?seed schema:citation/schema:citation? ?target .`
+>
+> ### 3. Verification Checklist
+> - [ ] At least one endpoint is anchored before `*` or `+`
+> - [ ] Inclusive hierarchy rollups use `*` (not `+`)
+> - [ ] Mixed `|` alternatives after `/` are grouped with parentheses `a/(b|c)`
+> - [ ] Exact hop counts or path objects are delegated to fixed patterns or Cypher
 
 ---
 

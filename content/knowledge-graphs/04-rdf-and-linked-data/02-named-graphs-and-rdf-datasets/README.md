@@ -1,22 +1,32 @@
 # 4.2 · Named Graphs and RDF Datasets (TriG & N-Quads)
 
+<!-- hero: hld -->
+**Track 04: RDF and Linked Data · Lesson 2 of 7** · Prerequisites: [Lesson 4.1: RDF Fundamentals](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md) · Estimated Reading Time: 20 minutes · Target Audience: Backend and knowledge engineers managing provenance, TBox/ABox separation, and atomic rollbacks in RDF stores.
+
+> [!sixty]
+> 1. **Named Graphs turn triples into `(S, P, O, G)` quads.** An **RDF Dataset** holds one unnamed **Default Graph** plus zero or more **Named Graphs** identified by Graph IRIs.
+> 2. **Partition by source, batch, or tenant for atomic rollbacks.** Dropping an experimental NLP graph (`DROP GRAPH <.../nlp-v1>` or `ds.remove_graph(...)`) leaves curated data untouched.
+> 3. **Separate `TBox` (ontology) from `ABox` (instance data).** Keeping `graph/ontology` distinct from `graph/openalex` lets you upgrade schema definitions without reloading millions of facts.
+> 4. **Serialize Datasets with TriG (`.trig`) or N-Quads (`.nq`), never Turtle.** Turtle and N-Triples only encode a single graph and silently drop or reject Named Graph IRIs.
+> 5. **Watch Default Graph behavior in SPARQL stores.** If data lives in Named Graphs, plain `WHERE { ?s ?p ?o }` returns 0 rows unless wrapped in `GRAPH ?g { ... }` or `unionDefaultGraph` is enabled.
+
 Imagine your Knowledge Graph ingests facts from three sources: curated OpenAlex metadata (`CC0`), an automated NLP extractor (which sometimes hallucinates entity links), and a temporary QA test batch. If you dump all triples into one flat bucket, how do you **delete or re-run just the NLP extractor's triples** without touching the curated OpenAlex facts?
 
 **Named Graphs** add a fourth element—a **Graph IRI**—turning `(S, P, O)` triples into `(S, P, O, G)` **quads**. An **RDF Dataset** is simply a collection containing one unnamed **Default Graph** plus zero or more **Named Graphs**.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Partitioning an RDF Dataset into Named Graphs gives you atomic rollbacks, clean TBox/ABox isolation, and low-overhead provenance.
+
+After this lesson you will be able to:
 - Partition triples into named graphs for provenance, versioning, and multi-tenancy.
 - Distinguish an **RDF Graph** from an **RDF Dataset** and choose between **TriG** and **N-Quads**.
 - Execute safe graph-level reloads and provenance queries using `rdflib 7.6.0`.
 
----
-
-## Prerequisites
-
-- [Lesson 4.1: RDF Fundamentals](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md).
+> [!key]
+> Use **Named Graphs** `(S, P, O, G)` to isolate TBox schemas, curated sources, and experimental extractors—serialize them as **TriG** or **N-Quads**, and query them with `GRAPH ?g { ... }`.
 
 ---
 
@@ -45,6 +55,12 @@ Think of an **RDF Dataset** as a **multi-tab spreadsheet workbook** (or a **Git 
 - Each **Named Graph** is a **labeled tab** (`graph/ontology`, `graph/openalex`, `graph/nlp-v1`). You can clear, replace, or audit a single tab without disturbing the others.
 - The **Default Graph** is the **workbook cover sheet**—used for dataset-level metadata (licenses, ingestion timestamps, pipeline versions) or as a read-only union view across tabs.
 - From first principles, a quad `(S, P, O, G)` simply scopes the truth claim `(S, P, O)` to a **context container `G`**. Two different Named Graphs can even hold conflicting values (e.g., `nlp-v1` vs. `nlp-v2` confidence scores) simultaneously without colliding, because set membership is scoped to `(S, P, O, G)`.
+
+> [!model]
+> Think of an **RDF Dataset** as a **multi-tab spreadsheet** (or a **Git repo with branches**): each Named Graph is a labeled tab (`graph/ontology`, `graph/openalex`, `graph/nlp-v1`) you can replace independently, while the Default Graph acts as the cover sheet holding dataset-level metadata.
+
+> [!pitfall]
+> **Minting millions of 1-triple Named Graphs or querying without `GRAPH ?g`.** Creating one Named Graph per triple bloats the triple store's graph index; group by batch, source, or tenant instead. And when querying Named Graphs in Fuseki/Oxigraph, wrap patterns in `GRAPH ?g { ... }` unless `unionDefaultGraph` is enabled.
 
 ---
 
@@ -234,7 +250,25 @@ WHERE {
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should you use Named Graphs vs. RDF 1.2 statement-level metadata for provenance?**  
+> Use **Named Graphs** for **coarse-grained, batch/source-level** partitioning (multi-tenancy, TBox/ABox isolation, dataset licenses, and atomic `DROP GRAPH` rollbacks) with zero per-triple bloat. Use **RDF 1.2** for **fine-grained, per-edge** metadata that varies within a single source (like per-edge LLM confidence scores).
+
+> [!interview]
+> **Why did a `SELECT * WHERE { ?s ?p ?o }` query return zero rows right after loading a `.trig` file into a triple store?**  
+> In TriG, triples inside `GRAPH <iri> { ... }` blocks belong to Named Graphs, not the Default Graph. Unless the store is configured with `unionDefaultGraph`, queries must explicitly target `GRAPH ?g { ?s ?p ?o }` or `FROM NAMED <iri>`.
+
+> [!interview]
+> **Why is minting a separate Named Graph for every single triple an anti-pattern?**  
+> Triple stores maintain dedicated indexes over Graph IRIs. Creating millions of 1-triple Named Graphs explodes graph-index memory and slows `GRAPH ?g` joins; instead, scope Named Graphs to sources, ingestion batches, or tenants.
+
+---
+
 ## Quiz
+
+Test your understanding with these 3 quick questions, or take the full [16-question Named Graphs & RDF Datasets Quiz](/practice/quizzes/kg-named-graphs-and-rdf-datasets/).
 
 1. What is an **RDF Dataset**?
    - A) One Default Graph plus zero or more Named Graphs
@@ -258,6 +292,25 @@ WHERE {
 1. **A** · 2. **A** · 3. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Named Graphs & RDF Datasets — Master Cheat Sheet
+> ### 1. Core Concepts
+> - **RDF Graph:** Set of `(S, P, O)` triples (Turtle, N-Triples).
+> - **RDF Dataset:** 1 Default Graph + 0..N Named Graphs `(S, P, O, G)` (TriG, N-Quads).
+> - **Default Graph Use:** Dataset-level provenance (`dcterms:license`, `dcterms:created`).
+>
+> ### 2. Partitioning Strategy
+> - **TBox vs. ABox:** `graph/ontology` separate from `graph/openalex`.
+> - **Source / Extractor Isolation:** `graph/nlp-v1` allows instant `DROP GRAPH` / `ds.remove_graph()`.
+> - **Granularity:** Thousands of triples per graph (by source/batch/tenant), never 1 triple per graph.
+>
+> ### 3. Operations Checklist
+> - [ ] Serialize `Dataset` objects as `format="trig"` or `format="nquads"` (never `"turtle"`)
+> - [ ] Record `dcterms:license` and `dcterms:created` for each Named Graph in the Default Graph
+> - [ ] Use `GRAPH ?g { ... }` in SPARQL when querying Named Graphs
+> - [ ] Isolate experimental LLM/NLP batches in their own Named Graph for safe rollback
 
 ---
 

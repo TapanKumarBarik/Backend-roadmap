@@ -1,0 +1,209 @@
+{
+  "title": "OPTIONAL, FILTER, UNION & BIND in SPARQL",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/05-sparql/02-optional-filter-union-bind/README.md",
+  "description": "Left-join semantics with OPTIONAL, scoping FILTER inside OPTIONAL vs guarding with !BOUND, combining patterns with UNION, and computing derived values with BIND and COALESCE.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens if `FILTER(?yr >= 2020)` is placed outside `OPTIONAL { ?w schema:datePublished ?yr }` when `?yr` is unbound?",
+      "options": [
+        { "id": "a", "text": "The filter evaluates to an error (treated as false) and silently drops the row" },
+        { "id": "b", "text": "SPARQL defaults ?yr to 2020 and keeps the row" },
+        { "id": "c", "text": "The row is kept with ?yr bound to null" },
+        { "id": "d", "text": "The query engine raises a syntax error at parse time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating a comparison on an unbound variable produces a type error, which SPARQL treats as false, turning the OPTIONAL left join into an inner join."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which SPARQL keyword computes a new variable from an expression inside a `WHERE` block?",
+      "options": [
+        { "id": "a", "text": "BIND(expr AS ?var)" },
+        { "id": "b", "text": "SET ?var = expr" },
+        { "id": "c", "text": "LET ?var := expr" },
+        { "id": "d", "text": "COMPUTE ?var FROM expr" }
+      ],
+      "answer": ["a"],
+      "explanation": "BIND(expr AS ?var) evaluates an expression and assigns the result to a new variable ?var."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you test whether a variable `?yr` is unbound in a SPARQL `FILTER`?",
+      "options": [
+        { "id": "a", "text": "!BOUND(?yr)" },
+        { "id": "b", "text": "?yr == None" },
+        { "id": "c", "text": "?yr IS NULL" },
+        { "id": "d", "text": "EMPTY(?yr)" }
+      ],
+      "answer": ["a"],
+      "explanation": "BOUND(?var) returns true if ?var has a value, so !BOUND(?var) tests for unbound variables."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Placing `FILTER(?yr >= 2020)` inside the `OPTIONAL { ... }` block preserves outer rows that have no `schema:datePublished` triple.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When FILTER is inside OPTIONAL, it only filters the optional right-hand side; unmatched left-hand rows still survive with ?yr unbound."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if you use `BIND(expr AS ?title)` when `?title` was already bound in an earlier triple pattern in the same scope?",
+      "options": [
+        { "id": "a", "text": "SPARQL raises a syntax/scope error because ?title is already bound" },
+        { "id": "b", "text": "SPARQL silently overwrites ?title" },
+        { "id": "c", "text": "SPARQL creates a list of both values" },
+        { "id": "d", "text": "SPARQL converts ?title to a blank node" }
+      ],
+      "answer": ["a"],
+      "explanation": "BIND cannot reassign a variable that is already potentially bound in the preceding group graph pattern; always bind to a fresh variable name."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which SPARQL construct combines two alternative graph patterns (such as matching either `dcterms:title` or `schema:name`)?",
+      "options": [
+        { "id": "a", "text": "{ ... } UNION { ... }" },
+        { "id": "b", "text": "{ ... } MERGE { ... }" },
+        { "id": "c", "text": "{ ... } COALESCE { ... }" },
+        { "id": "d", "text": "{ ... } OPTIONAL { ... }" }
+      ],
+      "answer": ["a"],
+      "explanation": "UNION evaluates each branch independently and combines their solution sets (like SQL UNION ALL)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `COALESCE(STR(?yr), \"Unknown\")` return when `?yr` is unbound?",
+      "options": [
+        { "id": "a", "text": "\"Unknown\"" },
+        { "id": "b", "text": "An empty string \"\"" },
+        { "id": "c", "text": "A type error that drops the row" },
+        { "id": "d", "text": "The string \"None\"" }
+      ],
+      "answer": ["a"],
+      "explanation": "COALESCE returns the first argument that evaluates without error and is bound, skipping unbound/error expressions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which expression filters `?title` to English-tagged literals including regional variants like `\"en-US\"`?",
+      "options": [
+        { "id": "a", "text": "FILTER(LANGMATCHES(LANG(?title), \"en\"))" },
+        { "id": "b", "text": "FILTER(STR(?title) = \"en\")" },
+        { "id": "c", "text": "FILTER(BOUND(?title, \"en\"))" },
+        { "id": "d", "text": "FILTER(DATATYPE(?title) = \"en\")" }
+      ],
+      "answer": ["a"],
+      "explanation": "LANGMATCHES(LANG(?title), \"en\") matches \"en\", \"en-US\", \"EN\", etc., case-insensitively."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "`FILTER NOT EXISTS { ?w schema:citation ?other }` keeps `?w` only when no matching citation triple exists in the graph.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "FILTER NOT EXISTS performs negation-as-failure, succeeding when the inner graph pattern has zero matches."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In SPARQL, `OPTIONAL { ... }` corresponds most closely to which SQL operation?",
+      "options": [
+        { "id": "a", "text": "LEFT OUTER JOIN" },
+        { "id": "b", "text": "INNER JOIN" },
+        { "id": "c", "text": "CROSS JOIN" },
+        { "id": "d", "text": "GROUP BY" }
+      ],
+      "answer": ["a"],
+      "explanation": "OPTIONAL preserves all left-hand solutions even when the right-hand pattern has no match, leaving right-hand variables unbound."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you avoid chaining five `OPTIONAL` blocks for dense, required properties?",
+      "options": [
+        { "id": "a", "text": "OPTIONAL restricts join-reordering optimizations in query planners, inflating latency" },
+        { "id": "b", "text": "SPARQL 1.1 only allows two OPTIONAL blocks per query" },
+        { "id": "c", "text": "OPTIONAL deletes triples that are missing" },
+        { "id": "d", "text": "OPTIONAL cannot be used with PREFIX" }
+      ],
+      "answer": ["a"],
+      "explanation": "Left joins are not freely associative/commutative like inner joins, so excessive OPTIONALs constrain the query optimizer."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "`FILTER(REGEX(?title, \"graph\", \"i\"))` performs a case-insensitive regular expression match on `?title`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The third argument \"i\" to REGEX enables case-insensitive matching."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `FILTER` outside an `OPTIONAL { ?w :yr ?yr }` block safely keeps rows with missing `?yr` while requiring present years to be `>= 2020`?",
+      "options": [
+        { "id": "a", "text": "FILTER(!BOUND(?yr) || ?yr >= 2020)" },
+        { "id": "b", "text": "FILTER(BOUND(?yr) && ?yr >= 2020)" },
+        { "id": "c", "text": "FILTER(?yr >= 2020)" },
+        { "id": "d", "text": "FILTER(COALESCE(?yr, 2020) < 2020)" }
+      ],
+      "answer": ["a"],
+      "explanation": "!BOUND(?yr) short-circuits to true when ?yr is missing, and ?yr >= 2020 filters rows where ?yr is bound."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a key difference between `OPTIONAL` and `UNION`?",
+      "options": [
+        { "id": "a", "text": "OPTIONAL extends a solution with extra bindings if present; UNION merges independent alternative branches" },
+        { "id": "b", "text": "UNION is only for integers; OPTIONAL is only for strings" },
+        { "id": "c", "text": "OPTIONAL sorts results; UNION deduplicates them" },
+        { "id": "d", "text": "There is no difference; they are aliases" }
+      ],
+      "answer": ["a"],
+      "explanation": "OPTIONAL acts as a left join enriching rows, whereas UNION combines results from separate alternative patterns."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using `||` inside `FILTER` across two separate `OPTIONAL` blocks is usually faster and cleaner than `UNION` for matching alternative predicates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Using UNION (or a property path `p1|p2`) lets the engine use predicate indexes directly instead of scanning and joining multiple OPTIONALs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Given `oa:W2` with `schema:name \"Graph Preprint\"` and no `schema:datePublished`, what does `BIND(COALESCE(STR(?yr), \"Unknown\") AS ?displayYear)` produce when `?yr` is unbound?",
+      "options": [
+        { "id": "a", "text": "?displayYear is bound to \"Unknown\"" },
+        { "id": "b", "text": "oa:W2 is dropped from results" },
+        { "id": "c", "text": "?displayYear is unbound" },
+        { "id": "d", "text": "A syntax error is thrown" }
+      ],
+      "answer": ["a"],
+      "explanation": "STR(?yr) errors on unbound ?yr, so COALESCE falls back to the second argument \"Unknown\"."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Graph theory fundamentals: nodes, edges, paths, and connectivity",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/01-foundations-of-graphs-and-kr/02-graph-theory-fundamentals/README.md",
+  "description": "Directed labeled multigraphs, in/out-degree, handshake rule, hubs, trees vs. DAGs, bipartite projections, density, and sparse graphs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In (PaperA)-[:CITES]->(PaperB), what does PaperB's in-degree measure?",
+      "options": [
+        { "id": "a", "text": "Number of papers PaperB cites" },
+        { "id": "b", "text": "Number of papers citing PaperB" },
+        { "id": "c", "text": "Number of authors on PaperB" },
+        { "id": "d", "text": "Word count of PaperB's abstract" }
+      ],
+      "answer": ["b"],
+      "explanation": "Incoming :CITES edges point into PaperB, so in-degree counts citations received."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which mathematical structure best describes both Neo4j LPGs and RDF graphs?",
+      "options": [
+        { "id": "a", "text": "Undirected simple tree" },
+        { "id": "b", "text": "Directed labeled multigraph" },
+        { "id": "c", "text": "Complete bipartite graph" },
+        { "id": "d", "text": "Dense adjacency matrix" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both Neo4j and RDF allow directed, typed/labeled edges and multiple distinct edges between the same pair of nodes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a DAG (Directed Acyclic Graph)?",
+      "options": [
+        { "id": "a", "text": "A graph with at least one self-loop" },
+        { "id": "b", "text": "A directed graph containing zero cycles" },
+        { "id": "c", "text": "An undirected complete graph" },
+        { "id": "d", "text": "A disconnected forest" }
+      ],
+      "answer": ["b"],
+      "explanation": "A DAG has directed edges and no cycles, while still allowing a node to have multiple parents."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What prevents infinite loops when running BFS or DFS on a graph that may contain cycles?",
+      "options": [
+        { "id": "a", "text": "Disabling edge labels" },
+        { "id": "b", "text": "Maintaining a visited set" },
+        { "id": "c", "text": "Using floats instead of integers" },
+        { "id": "d", "text": "Removing all weights" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tracking visited nodes ensures each node is explored once even when cycles exist."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Two nodes in different connected components of a graph have:",
+      "options": [
+        { "id": "a", "text": "Path length 1" },
+        { "id": "b", "text": "No path connecting them" },
+        { "id": "c", "text": "Equal in-degree" },
+        { "id": "d", "text": "A self-loop" }
+      ],
+      "answer": ["b"],
+      "explanation": "Connected components are maximal reachable subgraphs; nodes in different components cannot reach each other."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An undirected graph with no self-loops has 5 edges. By the handshake rule, what do the degrees of all its nodes sum to?",
+      "options": [
+        { "id": "a", "text": "5" },
+        { "id": "b", "text": "10" },
+        { "id": "c", "text": "25" },
+        { "id": "d", "text": "Cannot be determined" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every edge contributes 2 to the sum of degrees (sum(deg) = 2|E|), so 2 * 5 = 10."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A connected undirected graph with 8 nodes and no cycles (a tree) has how many edges?",
+      "options": [
+        { "id": "a", "text": "6" },
+        { "id": "b", "text": "7" },
+        { "id": "c", "text": "8" },
+        { "id": "d", "text": "9" }
+      ],
+      "answer": ["b"],
+      "explanation": "Any tree on n nodes has exactly n - 1 edges, so 8 - 1 = 7."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which of the following graphs is NOT bipartite?",
+      "options": [
+        { "id": "a", "text": "Authors linked only to the works they wrote" },
+        { "id": "b", "text": "A 4-cycle square: A-B, B-C, C-D, D-A" },
+        { "id": "c", "text": "A 3-cycle triangle: A-B, B-C, C-A" },
+        { "id": "d", "text": "A path: A-B, B-C, C-D" }
+      ],
+      "answer": ["c"],
+      "explanation": "A graph is bipartite if and only if it has no odd-length cycles; a triangle is a cycle of length 3."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A directed graph has 4 nodes and 6 edges (no self-loops, no repeated edges). What is its density?",
+      "options": [
+        { "id": "a", "text": "0.25" },
+        { "id": "b", "text": "0.5" },
+        { "id": "c", "text": "0.75" },
+        { "id": "d", "text": "1.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "A simple directed graph on n=4 nodes has n(n-1) = 12 possible edges, so density D = 6/12 = 0.5."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can a SKOS concept hierarchy not be assumed to be a strict tree?",
+      "options": [
+        { "id": "a", "text": "SKOS forbids parent-child links" },
+        { "id": "b", "text": "A SKOS concept can have multiple broader concepts at the same time (making it a DAG)" },
+        { "id": "c", "text": "SKOS hierarchies always contain cycles" },
+        { "id": "d", "text": "SKOS concepts are undirected" }
+      ],
+      "answer": ["b"],
+      "explanation": "Polyhierarchies (multiple parents) are common in SKOS, so the hierarchy is a DAG rather than a single-parent tree."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How much does a self-loop edge (u -> u) add to node u's degree in an undirected graph?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "2" },
+        { "id": "d", "text": "4" }
+      ],
+      "answer": ["c"],
+      "explanation": "A self-loop touches the vertex at both ends, so it contributes 2 to its degree (preserving sum(deg) = 2|E|)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Real-world knowledge graphs (papers, authors, entities) are typically sparse rather than dense.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Most nodes connect to only a tiny fraction of all nodes in the graph, so |E| is far smaller than |V|^2."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a 'projection' of the bipartite (:Author)-[:AUTHORED]->(:Work) graph?",
+      "options": [
+        { "id": "a", "text": "Folding it into a one-sided co-authorship graph linking authors who share a work" },
+        { "id": "b", "text": "Deleting all :Work nodes" },
+        { "id": "c", "text": "Converting directed edges into SQL foreign keys" },
+        { "id": "d", "text": "Computing the density of a complete graph" }
+      ],
+      "answer": ["a"],
+      "explanation": "Projecting a bipartite graph onto one partition connects pairs of nodes that share a neighbor in the other partition."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which algorithm finds the cheapest path in a weighted graph with non-negative edge weights?",
+      "options": [
+        { "id": "a", "text": "Dijkstra's algorithm (using heapq)" },
+        { "id": "b", "text": "Unweighted BFS" },
+        { "id": "c", "text": "Two-coloring" },
+        { "id": "d", "text": "Handshake counting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unweighted BFS minimizes hop count, whereas Dijkstra's algorithm minimizes total edge weight for non-negative weights."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Every tree is bipartite, and every bipartite graph is a tree.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every tree is bipartite (it has no cycles at all), but a bipartite graph can have even-length cycles (like a 4-cycle) and therefore not be a tree."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do high-degree hubs ('supernodes') matter when debugging slow graph queries?",
+      "options": [
+        { "id": "a", "text": "A traversal passing through a hub must inspect all of its incident edges, causing fan-out explosions" },
+        { "id": "b", "text": "Hubs violate the handshake rule" },
+        { "id": "c", "text": "Hubs cannot have labels in Neo4j" },
+        { "id": "d", "text": "Hubs always form odd cycles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Traversing through a supernode fans out across thousands or millions of edges, making degree a primary latency diagnostic."
+    }
+  ]
+}

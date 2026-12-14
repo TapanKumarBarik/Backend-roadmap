@@ -1,0 +1,211 @@
+{
+  "title": "OPTIONAL MATCH and missing data",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/02-optional-match-and-missing-data/README.md",
+  "description": "Preserving sparse graph records with OPTIONAL MATCH, avoiding accidental inner joins, three-valued NULL logic, coalesce(), and count(var) vs. count(*).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when OPTIONAL MATCH finds no matching edge for an existing row?",
+      "options": [
+        { "id": "a", "text": "The entire row is dropped" },
+        { "id": "b", "text": "The existing row is kept and the new variables become null" },
+        { "id": "c", "text": "Neo4j throws a runtime error" },
+        { "id": "d", "text": "A dummy node is created in the database" }
+      ],
+      "answer": ["b"],
+      "explanation": "OPTIONAL MATCH behaves like a SQL LEFT OUTER JOIN, keeping the outer row and binding unmatched variables to null."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does w.abstract = null evaluate to in Cypher?",
+      "options": [
+        { "id": "a", "text": "true when the abstract is missing" },
+        { "id": "b", "text": "null (falsy in WHERE)—you must use IS NULL instead" },
+        { "id": "c", "text": "0" },
+        { "id": "d", "text": "false" }
+      ],
+      "answer": ["b"],
+      "explanation": "Under three-valued logic, comparing anything with = null or != null yields null, which WHERE treats as falsy."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does coalesce(a, b, 'N/A') return?",
+      "options": [
+        { "id": "a", "text": "The first non-null value among a, b, and 'N/A'" },
+        { "id": "b", "text": "Always 'N/A'" },
+        { "id": "c", "text": "Concatenation of all three arguments" },
+        { "id": "d", "text": "A list of all non-null arguments" }
+      ],
+      "answer": ["a"],
+      "explanation": "coalesce() evaluates its arguments left-to-right and returns the first non-null expression."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should WHERE filters on optional nodes be attached directly to OPTIONAL MATCH rather than placed after WITH?",
+      "options": [
+        { "id": "a", "text": "Otherwise null rows get filtered out after WITH, turning the left join into an inner join" },
+        { "id": "b", "text": "Because Cypher forbids WHERE after WITH" },
+        { "id": "c", "text": "To speed up Bolt serialization" },
+        { "id": "d", "text": "To delete null nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A WHERE directly on OPTIONAL MATCH filters optional candidates; after WITH, null.prop = true evaluates to null and drops the row."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do count(s) and count(*) differ after OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source)?",
+      "options": [
+        { "id": "a", "text": "count(s) ignores null values, while count(*) counts all rows including nulls" },
+        { "id": "b", "text": "Both return identical counts" },
+        { "id": "c", "text": "count(*) ignores nulls while count(s) includes them" },
+        { "id": "d", "text": "Neither works with OPTIONAL MATCH" }
+      ],
+      "answer": ["a"],
+      "explanation": "count(s) counts only rows where s is non-null (works with a Source), whereas count(*) counts every row."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Writing OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s), (w)-[:HAS_TOPIC]->(t) keeps s bound even if w has no Topic t.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A single OPTIONAL MATCH is all-or-nothing; if t is missing, both s and t become null. Use separate OPTIONAL MATCH clauses."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which predicate correctly checks that a node's abstract property is present in Cypher?",
+      "options": [
+        { "id": "a", "text": "w.abstract IS NOT NULL" },
+        { "id": "b", "text": "w.abstract != null" },
+        { "id": "c", "text": "w.abstract <> null" },
+        { "id": "d", "text": "NOT (w.abstract = null)" }
+      ],
+      "answer": ["a"],
+      "explanation": "IS NOT NULL evaluates cleanly to true or false, whereas != null and <> null evaluate to null."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What are the three values in Cypher's three-valued logic?",
+      "options": [
+        { "id": "a", "text": "true, false, null" },
+        { "id": "b", "text": "0, 1, -1" },
+        { "id": "c", "text": "true, false, undefined" },
+        { "id": "d", "text": "match, optional, none" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cypher boolean expressions evaluate to true, false, or null."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you count :Work nodes that have NO :HAS_TOPIC relationship?",
+      "options": [
+        { "id": "a", "text": "MATCH (w:Work) WHERE NOT EXISTS { (w)-[:HAS_TOPIC]->(:Topic) } RETURN count(w)" },
+        { "id": "b", "text": "MATCH (w:Work)-[:HAS_TOPIC]->(t:Topic) WHERE t = null RETURN count(w)" },
+        { "id": "c", "text": "MATCH (w:Work) RETURN count(*)" },
+        { "id": "d", "text": "OPTIONAL MATCH (w:Work) RETURN count(w)" }
+      ],
+      "answer": ["a"],
+      "explanation": "WHERE NOT EXISTS { (w)-[:HAS_TOPIC]->(:Topic) } cleanly selects works with zero topic edges."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If you put OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source) and then WHERE s IS NULL OR s.is_oa = true, preprints without a Source are preserved.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Explicitly allowing s IS NULL OR ... prevents a post-OPTIONAL WHERE from dropping unmatched rows."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does collect(t.name) return when a Work has zero :HAS_TOPIC edges after OPTIONAL MATCH (w)-[:HAS_TOPIC]->(t:Topic)?",
+      "options": [
+        { "id": "a", "text": "An empty list []" },
+        { "id": "b", "text": "[null]" },
+        { "id": "c", "text": "null" },
+        { "id": "d", "text": "A syntax error" }
+      ],
+      "answer": ["a"],
+      "explanation": "collect() skips null values automatically, so when all values are null it returns an empty list []."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which SQL concept is equivalent to Cypher's OPTIONAL MATCH?",
+      "options": [
+        { "id": "a", "text": "LEFT OUTER JOIN" },
+        { "id": "b", "text": "INNER JOIN" },
+        { "id": "c", "text": "CROSS JOIN" },
+        { "id": "d", "text": "UNION ALL" }
+      ],
+      "answer": ["a"],
+      "explanation": "OPTIONAL MATCH preserves all rows from the left side (earlier MATCH) and binds missing right-side variables to null."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If w.cited_by_count is null, what does coalesce(w.cited_by_count, 0) return?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "null" },
+        { "id": "c", "text": "false" },
+        { "id": "d", "text": "'0'" }
+      ],
+      "answer": ["a"],
+      "explanation": "coalesce skips the null w.cited_by_count and returns the fallback integer 0."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Cypher, null = null evaluates to true.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In three-valued logic, null = null evaluates to null, not true. Use IS NULL to test for null."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why did preprints vanish in the 'Top 20 AI Papers' incident described in Lesson 3.2?",
+      "options": [
+        { "id": "a", "text": "A strict MATCH (w)-[:PUBLISHED_IN]->(s:Source) dropped works lacking a :PUBLISHED_IN edge" },
+        { "id": "b", "text": "LIMIT 20 deleted preprints" },
+        { "id": "c", "text": "ORDER BY excluded null titles" },
+        { "id": "d", "text": "Neo4j crashed on preprints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preprints had no :PUBLISHED_IN relationship, so a strict MATCH acted as an inner join and dropped them."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How can you replace an empty collected list topic_names with ['Uncategorized'] in Cypher?",
+      "options": [
+        { "id": "a", "text": "CASE WHEN size(topic_names) = 0 THEN ['Uncategorized'] ELSE topic_names END" },
+        { "id": "b", "text": "coalesce(topic_names, ['Uncategorized'])" },
+        { "id": "c", "text": "topic_names IS NULL" },
+        { "id": "d", "text": "IFNULL(topic_names, 'Uncategorized')" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because collect() returns [] (not null) when empty, coalesce() wouldn't trigger; checking size(topic_names) = 0 in CASE handles empty lists."
+    }
+  ]
+}

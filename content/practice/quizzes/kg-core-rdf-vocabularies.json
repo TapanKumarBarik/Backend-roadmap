@@ -1,0 +1,213 @@
+{
+  "title": "Core RDF vocabularies: schema.org, SKOS, Dublin Core, FOAF, and PROV-O",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/04-rdf-and-linked-data/06-core-vocabularies-schema-skos-dc-foaf-provo/README.md",
+  "description": "Reusing standard vocabularies (schema.org, dcterms, FOAF, SKOS, PROV-O), dcterms vs. legacy dc, SKOS concept hierarchies vs. rdfs:subClassOf, and OpenAlex RDF export.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which vocabulary is W3C's standard for **provenance and data lineage** (`wasDerivedFrom`, `wasGeneratedBy`, `Activity`)?",
+      "options": [
+        { "id": "a", "text": "`PROV-O` (`prov:`)" },
+        { "id": "b", "text": "`FOAF` (`foaf:`)" },
+        { "id": "c", "text": "`SKOS` (`skos:`)" },
+        { "id": "d", "text": "`XSD` (`xsd:`)" }
+      ],
+      "answer": ["a"],
+      "explanation": "PROV-O (W3C Provenance Ontology) models entities, activities, and derivation/generation lineage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which property links a narrower `skos:Concept` to its parent concept in a topic hierarchy?",
+      "options": [
+        { "id": "a", "text": "`skos:broader`" },
+        { "id": "b", "text": "`dcterms:license`" },
+        { "id": "c", "text": "`foaf:knows`" },
+        { "id": "d", "text": "`prov:atTime`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`skos:broader` links a child concept (e.g., Knowledge Graphs) to a parent concept (e.g., Artificial Intelligence)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you prefer `dcterms:` (`http://purl.org/dc/terms/`) over legacy `dc:` (`http://purl.org/dc/elements/1.1/`)?",
+      "options": [
+        { "id": "a", "text": "`dcterms:` has formal domain and range definitions for IRIs and typed literals" },
+        { "id": "b", "text": "`dc:` only works in SQL" },
+        { "id": "c", "text": "`dcterms:` disables Turtle" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "DCMI Metadata Terms (`dcterms:`) defines cleaner, formal domains and ranges than legacy `dc:`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should a 4-level topic taxonomy use `skos:broader` between `skos:Concept` individuals instead of `rdfs:subClassOf`?",
+      "options": [
+        { "id": "a", "text": "Topics are concept individuals rather than OWL classes; `rdfs:subClassOf` triggers unintended class-inheritance reasoning" },
+        { "id": "b", "text": "Turtle forbids `rdfs:subClassOf`" },
+        { "id": "c", "text": "`skos:broader` is faster to type" },
+        { "id": "d", "text": "RDFLib does not have `RDFS`" }
+      ],
+      "answer": ["a"],
+      "explanation": "SKOS models thesauri and topic trees of `skos:Concept` instances without conflating them with ontological class inheritance."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which SKOS property records synonyms or alternative abbreviations (such as `\"KG\"@en` for `\"Knowledge Graphs\"@en`)?",
+      "options": [
+        { "id": "a", "text": "`skos:altLabel`" },
+        { "id": "b", "text": "`skos:broader`" },
+        { "id": "c", "text": "`foaf:name`" },
+        { "id": "d", "text": "`dcterms:issued`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`skos:prefLabel` holds the canonical label while `skos:altLabel` stores synonyms and abbreviations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which vocabulary provides `ScholarlyArticle`, `datePublished`, and `citation` for web and bibliographic entities?",
+      "options": [
+        { "id": "a", "text": "`schema.org` (`schema:`)" },
+        { "id": "b", "text": "`PROV-O` (`prov:`)" },
+        { "id": "c", "text": "`FOAF` (`foaf:`)" },
+        { "id": "d", "text": "`XSD` (`xsd:`)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Schema.org defines widely adopted classes and properties for articles, people, organizations, and citations."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which vocabulary is commonly used for `Person` and `name` (`foaf:Person`, `foaf:name`)?",
+      "options": [
+        { "id": "a", "text": "`FOAF` (Friend of a Friend)" },
+        { "id": "b", "text": "`SKOS`" },
+        { "id": "c", "text": "`PROV-O`" },
+        { "id": "d", "text": "`RDF-star`" }
+      ],
+      "answer": ["a"],
+      "explanation": "FOAF models people, agents, groups, names, and social/professional connections."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `PROV-O`, how do you link an exported work to the ETL script execution that generated it?",
+      "options": [
+        { "id": "a", "text": "Create a `prov:Activity` node for the ETL run and link `work prov:wasGeneratedBy run_iri`" },
+        { "id": "b", "text": "Use `skos:broader`" },
+        { "id": "c", "text": "Use `foaf:Person`" },
+        { "id": "d", "text": "Put the script name in a Blank Node predicate" }
+      ],
+      "answer": ["a"],
+      "explanation": "`prov:Activity` represents the process/run and `prov:wasGeneratedBy` links output entities to that activity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In `src/export_openalex_rdf.py`, which predicate links a work to its upstream OpenAlex API URL (`https://api.openalex.org/works/W1`)?",
+      "options": [
+        { "id": "a", "text": "`prov:wasDerivedFrom`" },
+        { "id": "b", "text": "`skos:altLabel`" },
+        { "id": "c", "text": "`foaf:name`" },
+        { "id": "d", "text": "`schema:datePublished`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`prov:wasDerivedFrom` records the upstream source entity from which a Knowledge Graph resource was derived."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Inventing custom predicates like `:paperTitle` and `:authorName` is better than reusing `dcterms:title` and `foaf:name`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Reusing standard vocabularies first ensures external RDF tools, search engines, and federated queries understand your data immediately."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which built-in namespaces are already included in `rdflib.namespace`?",
+      "options": [
+        { "id": "a", "text": "`DCTERMS`, `FOAF`, `SKOS`, `RDF`, `RDFS`, `XSD`" },
+        { "id": "b", "text": "Only `RDF`" },
+        { "id": "c", "text": "None; all must be typed manually" },
+        { "id": "d", "text": "Only `OPENALEX`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`rdflib.namespace` ships built-in constants for `DCTERMS`, `FOAF`, `SKOS`, `RDF`, `RDFS`, `OWL`, and `XSD`, while `SCHEMA` and `PROV` can be bound via `Namespace(...)`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Dublin Core Terms predicate links an OpenAlex work to its primary `skos:Concept` topic?",
+      "options": [
+        { "id": "a", "text": "`dcterms:subject`" },
+        { "id": "b", "text": "`dcterms:license`" },
+        { "id": "c", "text": "`foaf:name`" },
+        { "id": "d", "text": "`prov:Activity`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`dcterms:subject` connects a work or document to its topic/concept (`skos:Concept`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Dublin Core Terms predicate links an OpenAlex work to its author (`foaf:Person`)?",
+      "options": [
+        { "id": "a", "text": "`dcterms:creator`" },
+        { "id": "b", "text": "`skos:broader`" },
+        { "id": "c", "text": "`dcterms:license`" },
+        { "id": "d", "text": "`xsd:integer`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`dcterms:creator` (or `schema:author`) links a work to the person or agent who created it."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In `src/export_openalex_rdf.py`, `schema:citation` links are added only for `referenced_works` that are present in `slice_ids`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Filtering `referenced_works` against `slice_ids` keeps internal citation links within the exported OpenAlex slice."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What output file does `src/export_openalex_rdf.py` produce for Module 5 SPARQL querying?",
+      "options": [
+        { "id": "a", "text": "`data/openalex_slice.ttl`" },
+        { "id": "b", "text": "`data/openalex_slice.csv`" },
+        { "id": "c", "text": "`data/openalex_slice.sql`" },
+        { "id": "d", "text": "`data/openalex_slice.xml`" }
+      ],
+      "answer": ["a"],
+      "explanation": "It serializes the OpenAlex RDF graph to `data/openalex_slice.ttl` in Turtle format."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which predicate is best for recording a paper's open-data license (`https://creativecommons.org/publicdomain/zero/1.0/`)?",
+      "options": [
+        { "id": "a", "text": "`dcterms:license`" },
+        { "id": "b", "text": "`skos:prefLabel`" },
+        { "id": "c", "text": "`foaf:name`" },
+        { "id": "d", "text": "`schema:citation`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`dcterms:license` is the standard predicate for machine-readable dataset and work licensing."
+    }
+  ]
+}

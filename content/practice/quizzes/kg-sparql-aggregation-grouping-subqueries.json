@@ -1,0 +1,209 @@
+{
+  "title": "Aggregation, GROUP BY, HAVING & Subqueries in SPARQL",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/05-sparql/04-sparql-aggregation-grouping-subqueries/README.md",
+  "description": "SPARQL aggregates (COUNT, SUM, AVG, GROUP_CONCAT), strict GROUP BY projection rules, HAVING filters, and bottom-up nested SELECT subqueries for fast top-N queries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens in SPARQL if you write `SELECT ?a ?name (COUNT(?w) AS ?c)` with `GROUP BY ?a` (omitting `?name`)?",
+      "options": [
+        { "id": "a", "text": "The query is invalid because every non-aggregated projected variable must appear in GROUP BY" },
+        { "id": "b", "text": "SPARQL automatically groups by ?name as well" },
+        { "id": "c", "text": "?name is returned as null" },
+        { "id": "d", "text": "The query returns only 1 row" }
+      ],
+      "answer": ["a"],
+      "explanation": "In SPARQL 1.1, any non-aggregated variable in SELECT must be listed in GROUP BY (or wrapped in an aggregate like SAMPLE(?name))."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which SPARQL aggregate function concatenates multiple values per group into a single delimited string?",
+      "options": [
+        { "id": "a", "text": "GROUP_CONCAT" },
+        { "id": "b", "text": "collect()" },
+        { "id": "c", "text": "STRING_JOIN" },
+        { "id": "d", "text": "CONCAT_ALL" }
+      ],
+      "answer": ["a"],
+      "explanation": "GROUP_CONCAT(DISTINCT STR(?x); separator=\", \") is SPARQL's equivalent of SQL STRING_AGG or Cypher collect()."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In what order does SPARQL evaluate a nested `SELECT` subquery?",
+      "options": [
+        { "id": "a", "text": "Bottom-up: the inner subquery is evaluated first, then joined with the outer patterns" },
+        { "id": "b", "text": "Top-down: the outer query runs first and passes each row into the subquery" },
+        { "id": "c", "text": "After the outer LIMIT clause" },
+        { "id": "d", "text": "In random order" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPARQL has bottom-up evaluation semantics, so an inner SELECT ... GROUP BY ... LIMIT 10 runs first and shrinks the working set."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Using `COUNT(DISTINCT ?w)` prevents multi-author or multi-topic joins from inflating work counts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When joins fan out across multiple optional or multi-valued triples, COUNT(?w) counts duplicate bindings unless DISTINCT is specified."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which clause filters groups *after* `GROUP BY` and aggregate computation?",
+      "options": [
+        { "id": "a", "text": "HAVING" },
+        { "id": "b", "text": "WHERE" },
+        { "id": "c", "text": "FILTER" },
+        { "id": "d", "text": "BIND" }
+      ],
+      "answer": ["a"],
+      "explanation": "HAVING filters groups based on aggregate expressions like `HAVING (COUNT(DISTINCT ?w) >= 2)`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does pushing `GROUP BY ?a`, `ORDER BY DESC(?works)`, and `LIMIT 10` into an inner `SELECT` subquery dramatically speed up leaderboard queries?",
+      "options": [
+        { "id": "a", "text": "It narrows candidates to 10 IRIs before joining expensive labels, names, and descriptions" },
+        { "id": "b", "text": "It disables B+Tree indexes in the triple store" },
+        { "id": "c", "text": "It converts RDF triples into relational tables automatically" },
+        { "id": "d", "text": "It bypasses GROUP BY projection rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Joining heavy literal labels for millions of entities before slicing LIMIT 10 wastes memory and sort time; the inner subquery keeps only 10 IRIs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you omit `DISTINCT` inside `GROUP_CONCAT(STR(?yr); separator=\", \")` when an author has two papers in 2025?",
+      "options": [
+        { "id": "a", "text": "The output string repeats \"2025, 2025\"" },
+        { "id": "b", "text": "The query throws a syntax error" },
+        { "id": "c", "text": "GROUP_CONCAT automatically deduplicates values" },
+        { "id": "d", "text": "The row is dropped" }
+      ],
+      "answer": ["a"],
+      "explanation": "GROUP_CONCAT includes duplicates unless you explicitly write `GROUP_CONCAT(DISTINCT STR(?yr); separator=\", \")`."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Placing `COUNT(?w) >= 2` inside a `FILTER` in the `WHERE` clause is valid SPARQL 1.1.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Aggregates cannot be used inside WHERE; they belong in SELECT, HAVING, or ORDER BY after GROUP BY."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the standard SPARQL evaluation order for a query block?",
+      "options": [
+        { "id": "a", "text": "WHERE -> GROUP BY -> HAVING -> SELECT projections -> ORDER BY -> LIMIT" },
+        { "id": "b", "text": "SELECT -> WHERE -> LIMIT -> GROUP BY -> HAVING" },
+        { "id": "c", "text": "LIMIT -> WHERE -> GROUP BY -> ORDER BY" },
+        { "id": "d", "text": "HAVING -> GROUP BY -> WHERE -> SELECT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because SELECT projections run after GROUP BY, non-aggregated projected variables must be part of the grouping key."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which aggregate function returns an arbitrary representative value from a group without listing the variable in `GROUP BY`?",
+      "options": [
+        { "id": "a", "text": "SAMPLE(?v)" },
+        { "id": "b", "text": "FIRST(?v)" },
+        { "id": "c", "text": "ANY(?v)" },
+        { "id": "d", "text": "PICK(?v)" }
+      ],
+      "answer": ["a"],
+      "explanation": "SAMPLE(?v) picks one value from the group, useful when a functional property like a single label is known to be unique per key."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `GROUP_CONCAT(DISTINCT STR(?yr); separator=\", \")`, why is `STR(?yr)` often used?",
+      "options": [
+        { "id": "a", "text": "To cast typed literals (like xsd:integer) or IRIs into plain strings for concatenation" },
+        { "id": "b", "text": "To sort the years in ascending order" },
+        { "id": "c", "text": "To convert strings into integers" },
+        { "id": "d", "text": "To filter out unbound values" }
+      ],
+      "answer": ["a"],
+      "explanation": "STR() converts numeric literals or IRIs to plain string form so GROUP_CONCAT produces clean, uniform text."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Only variables explicitly projected in the inner `SELECT` list of a subquery are visible to the outer query.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A subquery's SELECT list defines its public interface; unprojected inner variables remain local to the subquery."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you alias an aggregate expression in a SPARQL `SELECT` clause?",
+      "options": [
+        { "id": "a", "text": "(COUNT(DISTINCT ?w) AS ?works)" },
+        { "id": "b", "text": "COUNT(DISTINCT ?w) -> ?works" },
+        { "id": "c", "text": "BIND(COUNT(DISTINCT ?w) AS ?works)" },
+        { "id": "d", "text": "?works = COUNT(DISTINCT ?w)" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPARQL requires parentheses around aliased expressions in SELECT: `(expr AS ?var)`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if an aggregate query uses `SUM(?citations)` and there are 0 matching rows without a `GROUP BY`?",
+      "options": [
+        { "id": "a", "text": "It returns one group with SUM equal to 0" },
+        { "id": "b", "text": "It returns 0 rows" },
+        { "id": "c", "text": "It throws a division-by-zero error" },
+        { "id": "d", "text": "It deletes the graph" }
+      ],
+      "answer": ["a"],
+      "explanation": "In SPARQL 1.1, an aggregate without GROUP BY treats the entire solution set (even if empty) as a single group."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Unlike Cypher, which groups implicitly by non-aggregated return expressions, SPARQL requires an explicit `GROUP BY` clause.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cypher infers grouping keys from RETURN; SPARQL requires explicit GROUP BY whenever you mix regular variables with aggregates."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a real-time aggregation over 100M+ triples still lags even with nested subqueries, what is the standard triple-store optimization?",
+      "options": [
+        { "id": "a", "text": "Pre-compute summary metrics via a scheduled CONSTRUCT/INSERT job into a dedicated Named Graph" },
+        { "id": "b", "text": "Replace GROUP BY with REGEX" },
+        { "id": "c", "text": "Remove all PREFIX declarations" },
+        { "id": "d", "text": "Switch from SELECT to DESCRIBE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Materializing pre-aggregated metrics into a dedicated Named Graph (e.g., `graph/metrics`) turns heavy analytical scans into instant point lookups."
+    }
+  ]
+}

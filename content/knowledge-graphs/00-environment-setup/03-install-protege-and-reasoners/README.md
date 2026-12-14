@@ -1,5 +1,15 @@
 # 0.3 · Installing Protégé and Configuring Ontology Reasoners
 
+<!-- hero: hld -->
+**Track 00: Environment Setup · Lesson 3 of 7** · Prerequisites: [Lesson 0.1: Course Roadmap, Learning Tracks, and Guided Project Overview](../01-course-roadmap-and-guided-project/README.md)
+
+> [!sixty]
+> 1. **Protégé 5.6.9 is the IDE for OWL 2 ontologies.** Author classes, object properties, individuals, and logical axioms visually without hand-writing verbose XML.
+> 2. **Reasoners act like a compiler and static type checker for knowledge.** Engines like **HermiT**, **Pellet**, and **ELK** verify logical consistency, classify hierarchies, and infer implicit types (`Researcher -> Agent`).
+> 3. **Standardize on Turtle (`.ttl`).** Turtle is concise, human-readable, and produces clean Git diffs compared to noisy RDF/XML.
+> 4. **Always synchronize your reasoner after edits.** Forgetting **Reasoner → Start/Synchronize reasoner** leaves inferred types and contradictions invisible.
+> 5. **Verify ontologies programmatically with `rdflib 7.6.0`.** Parse `.ttl` files in Python to count triples, inspect classes, and run automated checks in CI.
+
 Suppose a hospital software system stores two rules: *"Every Antibiotic is a Medication"* and *"Penicillin is an Antibiotic."* Later, a doctor asks the database for all Medications. In a plain SQL table or un-reasoned graph, if someone forgot to tag Penicillin with `Medication` directly, it gets missed—or you have to write fragile `if/else` application code for every hierarchy edge.
 
 An **OWL 2 Ontology** paired with an automated **Reasoner** solves this mathematically. You state the domain axioms once, and the reasoner *infers* new facts automatically, checks whether your definitions contradict each other, and flags logical errors before bad data ever reaches production.
@@ -8,16 +18,15 @@ In this lesson, you will install **Protégé 5.6.9** (the standard open-source o
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Install Protégé 5.6+ and verify bundled reasoner plugins (HermiT/Pellet).
-- Create and save a minimal test ontology in Turtle/OWL format.
+After this lesson, you will be able to:
+- Install Protégé `5.6.9` and verify bundled reasoner plugins (HermiT/Pellet/ELK).
+- Author a minimal OWL 2 ontology (`00-smoke-test.ttl`), run HermiT to verify consistency and inference, and save it in Turtle format.
+- Parse and inspect Turtle ontologies in Python using `rdflib 7.6.0`.
 
----
-
-## Prerequisites
-
-- [Lesson 0.1: Course Roadmap, Learning Tracks, and Guided Project Overview](../01-course-roadmap-and-guided-project/README.md) — `kg-course/` workspace and Python `3.12+` `.venv` ready.
+> [!key]
+> Pair **OWL 2 axioms** in Protégé with a **reasoner** (HermiT) to catch contradictions and infer implicit class memberships automatically, then export clean **Turtle (`.ttl`)** for Python `rdflib` workflows.
 
 ---
 
@@ -38,6 +47,12 @@ In this lesson, you will install **Protégé 5.6.9** (the standard open-source o
 
 ### 3. Turtle (`.ttl`) Serialization
 - **Plain-English Explanation:** **Turtle (Terse RDF Triple Language)** is the cleanest human-readable text format for RDF and OWL ontologies. Instead of verbose XML tags, Turtle uses compact `prefix:Name` shortcuts and `;` / `,` punctuation.
+
+> [!model]
+> **Reasoner as Type Checker:** Think of an OWL 2 reasoner as a **static type checker + inference engine** for your domain model. **Consistency** checks that no axiom contradicts another; **Classification** computes the full class hierarchy; **Realization** computes every class an individual belongs to.
+
+> [!pitfall]
+> **RDF/XML Diffs & Stale Reasoner State:** Saving ontologies as `.owl` (RDF/XML) creates unreadable Git diffs. Always save as **Turtle (`.ttl`)**, and always click **Reasoner → Synchronize reasoner** after editing axioms so HermiT doesn't display stale inferences.
 
 ---
 
@@ -237,44 +252,74 @@ print("Subclasses of Agent:", [str(x).split("#")[-1] for x in list_subclasses(g,
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What are the three core tasks an OWL 2 reasoner like HermiT performs?**  
+> 1) **Consistency checking** (ensuring no axioms contradict each other), 2) **Classification** (computing the inferred `rdfs:subClassOf` hierarchy), and 3) **Realization** (inferring which classes each individual belongs to).
+
+> [!interview]
+> **Why do ontology engineering teams prefer Turtle (`.ttl`) over RDF/XML?**  
+> Both serialize the exact same RDF triples, but Turtle's compact `prefix:Term` syntax and `;` / `,` grouping are far easier for humans to read, review in pull requests, and diff in Git.
+
+> [!interview]
+> **How do you debug an inconsistent ontology in Protégé?**  
+> When HermiT highlights a class or ontology in red, click the `?` explanation icon next to the inconsistency. Protégé displays the minimal set of conflicting axioms (for example, an individual typed as two `owl:disjointWith` classes) so you can fix the root axiom.
+
+---
+
 ## Quiz
 
-1. What is the primary job of an OWL 2 reasoner like HermiT?
-   - A) To store terabytes of CSV logs
-   - B) To check logical consistency, classify class hierarchies, and infer implicit types
-   - C) To replace Python virtual environments
-   - D) To format JSON into YAML
-2. Which RDF serialization format is preferred in this course for readability and clean Git diffs?
-   - A) RDF/XML
-   - B) Turtle (`.ttl`)
-   - C) Binary Thrift
-   - D) CSV
-3. In Protégé, if `Researcher` is a subclass of `Agent` and `ada` is a `Researcher`, what does HermiT infer?
-   - A) Nothing; subclasses are ignored
-   - B) `ada` is also an `Agent`
-   - C) `Agent` is deleted
-   - D) `ada` becomes an `ObjectProperty`
-4. What happens if two classes are declared `owl:disjointWith` and one individual is typed as both?
-   - A) The reasoner silently drops one type
-   - B) The ontology becomes **inconsistent**
-   - C) Protégé converts it into SQL
-   - D) Nothing happens
-5. Which learners may safely treat Protégé as optional?
-   - A) RDF/OWL-only learners
-   - B) Neo4j-only learners focusing strictly on Labeled Property Graphs
-   - C) Everyone must use Protégé for Cypher
-   - D) Nobody
+Test your understanding with these 5 quick questions, or take the full [16-question Protégé & Reasoners Quiz](/practice/quizzes/kg-install-protege-and-reasoners/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What is the primary job of an OWL 2 reasoner like HermiT?</strong></summary>
 
-1. **B** — Reasoners verify consistency and compute logical entailments (classification & realization).
-2. **B** — Turtle (`.ttl`) is concise, human-readable, and produces clean Git diffs.
-3. **B** — Subclass inheritance (`rdfs:subClassOf`) entails that every `Researcher` is also an `Agent`.
-4. **B** — An individual cannot belong to two disjoint classes; HermiT flags an inconsistency.
-5. **B** — Module 0.3 is marked `Optional for Neo4j-only` learners.
-
+To check **logical consistency**, **classify** class hierarchies, and **infer** implicit class memberships (realization).
 </details>
+
+<details>
+<summary><strong>2. Which RDF serialization format is preferred in this course for readability and clean Git diffs?</strong></summary>
+
+**Turtle (`.ttl`)** — Terse RDF Triple Language.
+</details>
+
+<details>
+<summary><strong>3. In Protégé, if <code>Researcher</code> is a subclass of <code>Agent</code> and <code>ada</code> is a <code>Researcher</code>, what does HermiT infer?</strong></summary>
+
+<code>ada</code> is also inferred to be an instance of <code>Agent</code> via <code>rdfs:subClassOf</code> entailment.
+</details>
+
+<details>
+<summary><strong>4. What happens if two classes are declared <code>owl:disjointWith</code> and one individual is typed as both?</strong></summary>
+
+The ontology becomes **inconsistent**, and HermiT flags a red error banner with an explanation trace.
+</details>
+
+<details>
+<summary><strong>5. Which learners may safely treat Protégé as optional?</strong></summary>
+
+**Neo4j-only** learners focusing strictly on Labeled Property Graphs.
+</details>
+
+---
+
+> [!cheatsheet] Protégé & Ontology Reasoners — Master Cheat Sheet
+> ### 1. Reasoner Capabilities & Choices
+> - **HermiT:** Built-in OWL 2 DL reasoner (hypertableau calculus) for everyday debugging & classification.
+> - **Pellet (Openllet):** OWL 2 DL + SWRL rules + explanation trees.
+> - **ELK:** Ultra-fast polynomial-time reasoner for large OWL 2 EL taxonomies.
+>
+> ### 2. Authoring & Verification Loop
+> - **IRI & Format:** Set Ontology IRI (`https://kg.example.org/openalex/ontology`) and save as **Turtle (`.ttl`)**.
+> - **Reasoner shortcut:** `Ctrl+R` / `Cmd+R` to start/synchronize HermiT and check for red inconsistent classes.
+> - **Python check:** `Graph().parse("ontologies/00-smoke-test.ttl", format="turtle")` via `rdflib 7.6.0`.
+>
+> ### 3. Setup Checklist
+> - [ ] Protégé `5.6.9` installed with HermiT plugin active
+> - [ ] `ontologies/00-smoke-test.ttl` saved in Turtle format (14 triples)
+> - [ ] HermiT reports 0 inconsistencies and infers `oa:ada a :Agent`
+> - [ ] `python src/verify_ontology.py` runs cleanly in `.venv`
 
 ---
 

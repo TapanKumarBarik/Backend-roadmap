@@ -1,22 +1,30 @@
 # 1.5 · Industry Applications and Realistic Boundaries of Knowledge Graphs
 
+<!-- hero: hld -->
+**Track 01: Foundations of Graphs & Knowledge Representation · Lesson 5 of 6** · Prerequisites: [Lesson 1.3: The Semantic Spectrum](../03-taxonomy-thesaurus-ontology-kg/README.md), [Lesson 1.4: Knowledge Representation Fundamentals](../04-knowledge-representation-fundamentals/README.md)
+
+> [!sixty]
+> 1. **KGs win when join depth $\ge 2$, silos collide, or provenance matters.** Search disambiguation (Google KG, Wikidata), `schema.org` JSON-LD, biomedical ontologies (SNOMED CT), fraud rings, and GraphRAG all rely on connected entities.
+> 2. **Never force flat time-series or logs into a KG.** Storing 1-second IoT sensor ticks as RDF triples bloats storage 12x and slows dashboards from 40 ms to 18 s—keep telemetry in TimescaleDB/ClickHouse.
+> 3. **Drive scope from Competency Questions, not speculative ontologies.** Don't spend 6 months building a 500-class ontology before loading real data.
+> 4. **Use polyglot persistence.** Pair PostgreSQL (ACID orders/ledgers) or TimescaleDB (metrics) with a Graph DB (multi-hop entity subgraphs) instead of migrating everything.
+> 5. **KGs do not auto-clean messy data.** You must engineer entity resolution and SHACL/constraint validation gates to avoid split nodes like `"MIT"` vs. `"Mass. Inst. of Tech."`.
+
 Knowledge Graphs are powerful—but they are not magic pixie dust. Plenty of teams spend six months designing a 200-class ontology for a problem that a single PostgreSQL table and a `WHERE` clause would have solved in an afternoon.
 
 Knowing **where Knowledge Graphs genuinely shine** in production—and **where they add unnecessary complexity**—is what separates a senior knowledge engineer from someone chasing hype.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Identify documented industry KG use cases (search, fraud, life sciences, enterprise metadata, GraphRAG).
 - Recognize when KGs add unnecessary complexity and should be replaced by SQL, time-series, or vector stores.
-- Apply a quantitative fit-scoring framework to justify KG vs. non-KG architectures.
+- Apply a quantitative fit-scoring framework (`src/m1_kg_fit_check.py`) to justify KG vs. non-KG architectures.
 
----
-
-## Prerequisites
-
-- [Lesson 1.3: The Semantic Spectrum](../03-taxonomy-thesaurus-ontology-kg/README.md) and [Lesson 1.4: Knowledge Representation Fundamentals](../04-knowledge-representation-fundamentals/README.md).
+> [!key]
+> A Knowledge Graph pays off when **multi-hop traversals ($\ge 2$ hops)**, **cross-silo entity resolution**, or **formal provenance/rules** drive value—otherwise, stick to SQL, TimescaleDB, or vector search.
 
 ---
 
@@ -62,6 +70,12 @@ Avoid building a KG when:
 2. Your queries are **0–1 hop** lookups by primary key.
 3. You have **no cross-entity relationships** or evolving domain semantics to integrate.
 4. Your team lacks ownership to maintain entity resolution and data quality.
+
+> [!model]
+> **Polyglot Vehicle Analogy:** SQL/TimescaleDB is a **freight train on fixed tracks** (unmatched for uniform tabular/time-series throughput); Vector Search is a **metal detector** (semantic similarity); a Knowledge Graph is a **city metro map** (multi-hop transfers across heterogeneous entities).
+
+> [!pitfall]
+> **Telemetry-in-RDF & 500-Class Speculation:** Forcing append-only sensor ticks into RDF triples causes billion-node bloat and 18-second queries, while designing 500 speculative OWL classes before loading data stalls delivery. Keep telemetry in TimescaleDB and scope your KG to 5–10 Competency Questions.
 
 ---
 
@@ -211,44 +225,71 @@ Design a 2-tier architecture for a hospital app that stores patient vitals in Po
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When would you explicitly advise AGAINST building a Knowledge Graph?**  
+> Avoid a KG when the workload is flat append-only time-series/telemetry (IoT sensor ticks, clickstreams), 0–1 hop CRUD lookups by primary key, or single-table reporting (`SUM`/`GROUP BY`). Those belong in PostgreSQL, TimescaleDB, or ClickHouse.
+
+> [!interview]
+> **How would you respond to a stakeholder who wants to migrate an entire transactional PostgreSQL database into Neo4j?**  
+> Propose a **polyglot architecture**: keep PostgreSQL as the ACID system of record for orders, invoices, and inventory, and sync only the **connected subgraph** (`Customer`, `Product`, `Category`, `Device`) into Neo4j or RDF to power recommendations, fraud-ring detection, and GraphRAG.
+
+> [!interview]
+> **How do you prevent a Knowledge Graph project from stalling in "ontology paralysis"?**  
+> Drive the schema strictly from 5–10 concrete **Competency Questions**, deliver thin vertical slices end-to-end, and enforce entity resolution plus SHACL/uniqueness constraints early rather than designing a 500-class speculative ontology upfront.
+
+---
+
 ## Quiz
 
-1. Which publicly documented knowledge graph powers structured entity cards on the open web?
-   - A) Wikidata & `schema.org`
-   - B) SQLite WAL
-   - C) Redis Streams
-   - D) HTTP/1.1
-2. Which workload is a **poor** fit for a Knowledge Graph?
-   - A) Multi-hop fraud detection
-   - B) High-volume append-only server CPU time-series metrics
-   - C) Cross-silo enterprise data lineage
-   - D) Biomedical gene-disease linking
-3. What should drive the scope of your ontology and graph schema?
-   - A) Concrete Competency Questions
-   - B) Copying every Wikipedia category blindly
-   - C) Maximum class count
-   - D) Random JSON keys
-4. Why do life sciences rely heavily on ontologies like SNOMED CT and Gene Ontology?
-   - A) To avoid using HTTPS
-   - B) To standardize complex terminology and enable logical consistency/hierarchy checks across institutions
-   - C) To replace lab hardware
-   - D) To store video files
-5. What is the first rule before introducing a dedicated graph database?
-   - A) Verify that multi-hop relationships, silo integration, or semantic rules justify the operational complexity
-   - B) Delete all SQL databases
-   - C) Disable backups
-   - D) Avoid tests
+Test your understanding with these 5 quick questions, or take the full [16-question Industry Applications & Boundaries Quiz](/practice/quizzes/kg-industry-applications-and-boundaries/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Which publicly documented knowledge graph powers structured entity cards on the open web?</strong></summary>
 
-1. **A** — Wikidata and `schema.org` are foundational public KG initiatives.
-2. **B** — Flat append-only time-series metrics belong in time-series/columnar DBs.
-3. **A** — Competency Questions keep schemas lean and purposeful.
-4. **B** — Shared clinical/biological semantics require standardized ontologies.
-5. **A** — Always match the tool to the problem shape.
-
+**Wikidata & `schema.org`** — foundational open-web Knowledge Graph standards.
 </details>
+
+<details>
+<summary><strong>2. Which workload is a poor fit for a Knowledge Graph?</strong></summary>
+
+High-volume append-only **server CPU time-series metrics** (use TimescaleDB or ClickHouse).
+</details>
+
+<details>
+<summary><strong>3. What should drive the scope of your ontology and graph schema?</strong></summary>
+
+Concrete **Competency Questions** (not maximum class count or blind category copying).
+</details>
+
+<details>
+<summary><strong>4. Why do life sciences rely heavily on ontologies like SNOMED CT and Gene Ontology?</strong></summary>
+
+To standardize complex terminology and enable logical consistency and hierarchy checks across institutions.
+</details>
+
+<details>
+<summary><strong>5. What is the first rule before introducing a dedicated graph database?</strong></summary>
+
+Verify that **multi-hop relationships, silo integration, or semantic rules** justify the operational complexity.
+</details>
+
+---
+
+> [!cheatsheet] KG Applications & Boundaries — Master Cheat Sheet
+> ### 1. Green-Light Signals vs. Red-Light Signals
+> - **Green Light (KG):** 2–6+ hop paths, 3+ messy silos needing entity resolution, taxonomies/provenance, GraphRAG.
+> - **Red Light (Skip KG):** Flat time-series/logs, 0–1 hop CRUD by ID, single-table `SUM`/`GROUP BY`.
+>
+> ### 2. LPG vs. RDF Decision Gate
+> - **Formal reasoning / global IRIs?** → RDF / OWL / SHACL.
+> - **Fast operational traversals / analytics?** → Property Graph (Neo4j).
+>
+> ### 3. Architecture Checklist
+> - [ ] Scored workload with `evaluate_kg_fit(...)` in `src/m1_kg_fit_check.py`
+> - [ ] Scoped schema to 5–10 concrete Competency Questions
+> - [ ] Kept flat telemetry/ACID ledgers in TimescaleDB / PostgreSQL
 
 ---
 

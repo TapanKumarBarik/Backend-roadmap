@@ -1,0 +1,211 @@
+{
+  "title": "Neo4j constraints, indexes, and identity",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/02-property-graphs-and-neo4j/03-neo4j-constraints-indexes-identity/README.md",
+  "description": "Uniqueness constraints, range and composite indexes, Lucene full-text indexes, domain keys vs. elementId(), and Community vs. Enterprise checks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a UNIQUE constraint create automatically in Neo4j?",
+      "options": [
+        { "id": "a", "text": "A backing range index for fast lookups" },
+        { "id": "b", "text": "A SPARQL endpoint" },
+        { "id": "c", "text": "A Lucene full-text index" },
+        { "id": "d", "text": "An OWL reasoner" }
+      ],
+      "answer": ["a"],
+      "explanation": "Creating an IS UNIQUE constraint automatically creates a backing range index so exact lookups and MERGEs run in O(log N)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you never persist Neo4j's internal elementId() as an external foreign key?",
+      "options": [
+        { "id": "a", "text": "It is always None" },
+        { "id": "b", "text": "It can change across backups, restores, and database rebuilds" },
+        { "id": "c", "text": "It is encrypted per session" },
+        { "id": "d", "text": "It is only available in Enterprise Edition" }
+      ],
+      "answer": ["b"],
+      "explanation": "Internal elementId() values are storage locators that can be reassigned on restore or rebuild; always use domain keys like openalex_id."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which constraint requires Neo4j Enterprise Edition (or Aura Professional/Enterprise)?",
+      "options": [
+        { "id": "a", "text": "IS UNIQUE" },
+        { "id": "b", "text": "IS NOT NULL (property existence)" },
+        { "id": "c", "text": "CREATE INDEX (range)" },
+        { "id": "d", "text": "CREATE FULLTEXT INDEX" }
+      ],
+      "answer": ["b"],
+      "explanation": "Property existence (IS NOT NULL) and Node Key constraints require Enterprise; Community and Aura Free support IS UNIQUE, range, and full-text indexes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which index supports tokenized keyword search over w.title and w.abstract?",
+      "options": [
+        { "id": "a", "text": "Range index" },
+        { "id": "b", "text": "Full-text index" },
+        { "id": "c", "text": "Composite integer index" },
+        { "id": "d", "text": "Uniqueness constraint" }
+      ],
+      "answer": ["b"],
+      "explanation": "Full-text indexes are backed by Apache Lucene and tokenize prose for keyword, phrase, and relevance-scored search."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why shouldn't you create an index on every single property of every node?",
+      "options": [
+        { "id": "a", "text": "Each index adds write overhead and memory usage" },
+        { "id": "b", "text": "Neo4j allows at most one index per database" },
+        { "id": "c", "text": "Indexes disable MERGE" },
+        { "id": "d", "text": "Indexes break Bolt connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every index must be updated on writes and consumes memory, so you should index only entry-point and filter properties."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Running MERGE on a node property without an IS UNIQUE constraint can cause full label scans and duplicate nodes under concurrency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without a uniqueness constraint, MERGE scans the label on every call and concurrent transactions can both insert matching nodes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What engine powers Neo4j's FULLTEXT indexes?",
+      "options": [
+        { "id": "a", "text": "Apache Lucene" },
+        { "id": "b", "text": "SQLite FTS5" },
+        { "id": "c", "text": "Redis Search" },
+        { "id": "d", "text": "DuckDB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Neo4j FULLTEXT indexes are powered by Apache Lucene, which tokenizes text into searchable word tokens."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Cypher command lets you verify that all created indexes have reached the ONLINE state?",
+      "options": [
+        { "id": "a", "text": "SHOW INDEXES YIELD name, type, state" },
+        { "id": "b", "text": "DESCRIBE SCHEMA" },
+        { "id": "c", "text": "EXPLAIN CONSTRAINTS" },
+        { "id": "d", "text": "CHECK INDEX HEALTH" }
+      ],
+      "answer": ["a"],
+      "explanation": "SHOW INDEXES YIELD name, type, state lists every index and confirms whether it is ONLINE."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you enforce required (non-null) fields on Neo4j Community Edition or Aura Free?",
+      "options": [
+        { "id": "a", "text": "Use CREATE CONSTRAINT ... IS NOT NULL" },
+        { "id": "b", "text": "Validate required fields in Python (e.g., Pydantic or dataclass checks) before writing" },
+        { "id": "c", "text": "Use a FULLTEXT index" },
+        { "id": "d", "text": "Use DETACH DELETE on null nodes later" }
+      ],
+      "answer": ["b"],
+      "explanation": "Since IS NOT NULL constraints are Enterprise-only, validate required properties in your application or ETL layer before executing MERGE."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Using IF NOT EXISTS in CREATE CONSTRAINT and CREATE INDEX statements makes DDL setup scripts safe to re-run.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "IF NOT EXISTS makes constraint and index creation idempotent so startup scripts don't fail if the schema is already applied."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens in Neo4j when you try to CREATE a second :Work node with an openalex_id that violates an IS UNIQUE constraint?",
+      "options": [
+        { "id": "a", "text": "Neo4j silently overwrites the first node" },
+        { "id": "b", "text": "Neo4j raises a ConstraintError / ConstraintValidationFailed exception" },
+        { "id": "c", "text": "Neo4j merges the two nodes automatically" },
+        { "id": "d", "text": "Neo4j drops the constraint" }
+      ],
+      "answer": ["b"],
+      "explanation": "Violating a uniqueness constraint raises a ConstraintError in the Python driver and aborts the transaction."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which query pattern benefits most from a RANGE index on Work(publication_year)?",
+      "options": [
+        { "id": "a", "text": "WHERE w.publication_year >= 2023" },
+        { "id": "b", "text": "WHERE w.abstract CONTAINS 'transformer'" },
+        { "id": "c", "text": "WHERE labels(w) IS NOT NULL" },
+        { "id": "d", "text": "MATCH ()-[r:CITES]->() RETURN count(r)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Range indexes accelerate equality (=), inequality (>=, <), STARTS WITH, and IS NOT NULL predicates on indexed properties."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is a composite index on Work(is_oa, publication_year) useful?",
+      "options": [
+        { "id": "a", "text": "When queries frequently filter on both is_oa and publication_year together" },
+        { "id": "b", "text": "When performing fuzzy prose search on abstracts" },
+        { "id": "c", "text": "When enforcing uniqueness on openalex_id" },
+        { "id": "d", "text": "When deleting all nodes in the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composite indexes accelerate multi-property WHERE predicates that filter on those columns together."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Neo4j, indexes are used for every hop of a multi-hop graph traversal.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Indexes locate the starting anchor node(s) in O(log N); subsequent hops use index-free adjacency pointers in O(1) per hop."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which constraint type is supported on Neo4j Community Edition?",
+      "options": [
+        { "id": "a", "text": "IS UNIQUE" },
+        { "id": "b", "text": "IS NOT NULL" },
+        { "id": "c", "text": "NODE KEY" },
+        { "id": "d", "text": "Property type constraint" }
+      ],
+      "answer": ["a"],
+      "explanation": "Node property uniqueness (IS UNIQUE) is supported in Community Edition and Aura Free, whereas IS NOT NULL, NODE KEY, and type constraints require Enterprise."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What role does a domain natural/surrogate key (like openalex_id) play in a knowledge graph?",
+      "options": [
+        { "id": "a", "text": "Stable external identity for idempotent MERGE and cross-system joins" },
+        { "id": "b", "text": "Replacing relationship types" },
+        { "id": "c", "text": "Enabling Lucene stemming" },
+        { "id": "d", "text": "Disabling transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "A stable domain key backed by IS UNIQUE provides reliable identity across ETL runs and external services."
+    }
+  ]
+}

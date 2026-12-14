@@ -1,6 +1,29 @@
 # Lesson 6.5: Ontology Engineering in Protégé & Competency Questions
 
-> **Time:** ~45 minutes | **Level:** Intermediate | **Prerequisites:** Lessons 6.1–6.4
+<!-- hero: hld -->
+**Track 06: Ontology Engineering · Lesson 5 of 8** · Prerequisites: [Lesson 6.1](../01-rdfs-classes-subclasses-domain-range/README.md)–[Lesson 6.4](../04-owl2-profiles-el-ql-rl/README.md) · ~45 minutes · Intermediate
+
+> [!sixty]
+> 1. **Competency Questions (CQs) are schema unit tests.** Write 5–10 concrete natural-language questions before creating a single class in Protégé; every class and property must trace back to a CQ.
+> 2. **Follow the Ontology 101 lifecycle.** Scope and CQs first, reuse existing vocabularies (`Schema.org`, `SKOS`, `FOAF`) second, then build class hierarchies, disjointness, properties, and defined classes.
+> 3. **Protégé 5.6.9 is your visual OWL workbench.** Author `owl:AllDisjointClasses`, `owl:inverseOf`, `owl:SymmetricProperty`, `owl:FunctionalProperty`, and Manchester Syntax defined classes, then test immediately with HermiT.
+> 4. **Always save as Turtle (`.ttl`) and separate TBox from ABox.** Protégé defaults to RDF/XML; saving as Turtle keeps Git diffs readable, and keeping test individuals out of `ontologies/openalex-ontology.ttl` prevents schema pollution.
+> 5. **Automate ontology audits in CI.** Run a Python `rdflib` script on every PR to verify valid Turtle syntax, `rdfs:label` coverage, and required CQ terms.
+
+## Roadmap
+
+Before opening Protégé, you need a disciplined engineering workflow so your ontology stays minimal, testable, and aligned with real queries.
+
+After this lesson you will be able to:
+- Formulate Competency Questions (CQs) that drive class, property, and restriction design.
+- Apply the 7-step Ontology 101 workflow to assemble `ontologies/openalex-ontology.ttl` in Protégé `5.6.9`.
+- Separate TBox schema axioms from ABox instance data and save clean Turtle (`.ttl`) files.
+- Automate Turtle syntax, `rdfs:label`, and CQ term-coverage audits in Python (`rdflib 7.6.0`).
+
+> [!key]
+> Competency Questions turn ontology authoring from ad-hoc diagramming into test-driven schema engineering: every OWL class, property, and defined-class axiom exists to answer a concrete query.
+
+---
 
 Imagine opening a blank CAD editor to design a bridge without knowing how many lanes of traffic it will carry, how heavy the trucks are, or how wide the river is. You might draw impressive arches, only to discover halfway through that trains cannot cross it.
 
@@ -40,6 +63,9 @@ A **Competency Question (CQ)** is a concrete natural-language question that your
 
 > [!TIP]
 > Write 5–10 Competency Questions *before* creating a single class in Protégé. Every class, object property, and restriction you add should trace back to a CQ.
+
+> [!model]
+> Think of **Competency Questions** like **acceptance tests in TDD**: you write the questions your Knowledge Graph must answer first, then add only the minimal OWL classes, properties, and restrictions needed to make those tests pass.
 
 ---
 
@@ -97,6 +123,9 @@ Let's walk through how to build and inspect our OpenAlex ontology cleanly in **P
 
 > [!WARNING]
 > **Protégé Default Format Gotcha:** Protégé defaults to **RDF/XML** when saving a new file unless you explicitly select **Turtle Syntax** in the save dialog. Always save as `.ttl` so your ontology stays human-readable in Git diffs!
+
+> [!pitfall]
+> **TBox + ABox Mixing in Protégé:** Creating test individuals inside `ontologies/openalex-ontology.ttl` and forgetting to delete them ships sample data into your production schema. Keep test individuals in a separate `test-abox.ttl` that `owl:imports` the ontology.
 
 ---
 
@@ -317,6 +346,80 @@ assert (ONTO.FundedWork, OWL.equivalentClass, None) in g, (
 - **Protégé:** Open-source ontology editor developed at Stanford University for authoring OWL 2 ontologies and running reasoners.
 - **Ontology 101:** An iterative seven-step methodology for designing ontologies from scope and CQs down to properties, restrictions, and instance validation.
 - **TBox (Terminological Box):** The schema layer of a Knowledge Graph (classes, properties, and axioms), kept separate from instance data (ABox).
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you prevent an ontology from becoming bloated with unused classes?**  
+> Start with 5–10 **Competency Questions (CQs)** derived from actual product or GraphRAG queries. Every class, object property, and restriction must trace back to at least one CQ; if a term doesn't help answer a CQ, cut it.
+
+> [!interview]
+> **Why should TBox schema files be separated from ABox instance data?**  
+> Separating TBox (`ontologies/openalex-ontology.ttl`) from ABox (`data/*.ttl`) lets you version-control schema changes cleanly, run fast TBox satisfiability checks in CI with HermiT, and reuse the same ontology across staging, test, and production datasets without leaking test individuals.
+
+> [!interview]
+> **What happens if someone asserts multiple `rdfs:domain` triples on a shared property in Protégé?**  
+> Multiple `rdfs:domain` axioms mean **intersection (`AND`)**, not union (`OR`). If `:Agent` and `:Institution` are disjoint and `:hasWebsite` has both as `rdfs:domain`, any individual with `:hasWebsite` makes the ontology inconsistent. Use `owl:unionOf` or omit `rdfs:domain`.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Ontology Engineering in Protégé Quiz](/practice/quizzes/kg-ontology-engineering-protege/).
+
+<details>
+<summary><strong>1. What is the primary role of Competency Questions (CQs) in Ontology 101?</strong></summary>
+
+They act as schema unit tests defining what natural-language queries the Knowledge Graph must answer, preventing over-engineering and missing concepts.
+</details>
+
+<details>
+<summary><strong>2. Why should you explicitly choose Turtle Syntax when saving a new ontology in Protégé?</strong></summary>
+
+Protégé defaults to RDF/XML, which produces noisy diffs; Turtle (`.ttl`) is concise, human-readable, and standard for Git review and `rdflib` pipelines.
+</details>
+
+<details>
+<summary><strong>3. In Protégé, how do you define `:FundedWork` so HermiT automatically classifies qualifying `:Work` instances?</strong></summary>
+
+Set **Equivalent To** (`owl:equivalentClass`) to the Manchester Syntax expression `Work and (fundedBy some Grant)`.
+</details>
+
+<details>
+<summary><strong>4. Why does `audit_ontology()` check for `rdfs:label` on every class and property?</strong></summary>
+
+Raw IRIs are opaque to downstream UIs, documentation generators, and LLM/GraphRAG agents; enforcing `rdfs:label` in CI keeps the schema self-describing.
+</details>
+
+<details>
+<summary><strong>5. What happens if you leave test individuals inside `ontologies/openalex-ontology.ttl`?</strong></summary>
+
+It mixes ABox instance data into the TBox schema, polluting production graphs and complicating schema-only CI reasoning.
+</details>
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] Ontology Engineering in Protégé — Master Cheat Sheet
+> ### 1. Ontology 101 Workflow
+> - **Phase 1 (Scope):** Competency Questions → Reuse (`Schema.org`, `SKOS`) → Enumerate Terms → Class Hierarchy & `owl:AllDisjointClasses`.
+> - **Phase 2 (Axioms & Test):** Object/Data Properties (`inverseOf`, `Symmetric`, `Functional`) → Defined Classes (`owl:equivalentClass`) → HermiT + SPARQL.
+>
+> ### 2. Protégé 5.6.9 Essentials
+> - **Active Ontology:** Set Ontology IRI (`.../ontology`) and default prefix `:` (`.../ontology#`).
+> - **Manchester Syntax:** `Work and (fundedBy some Grant)` in *Equivalent To*.
+> - **Save Format:** Always pick **Turtle Syntax (`.ttl`)**, never RDF/XML default.
+>
+> ### 3. Production Checklist
+> - [ ] Every class and property traces back to a Competency Question
+> - [ ] Top-level classes have `owl:AllDisjointClasses`
+> - [ ] TBox (`ontologies/*.ttl`) is strictly separated from ABox (`data/*.ttl`)
+> - [ ] CI runs `audit_ontology()` for Turtle syntax, `rdfs:label`, and CQ coverage
+
+---
 
 ## Next Lesson
 In [Lesson 6.6: Ontology Design Patterns & Upper Ontologies](../06-ontology-design-patterns-and-upper-ontologies/README.md), we learn how to model tricky N-ary relationships cleanly with **Ontology Design Patterns (ODPs)** and compare lightweight industry schemas (`Schema.org`) against formal upper ontologies (`BFO`, `DOLCE`).

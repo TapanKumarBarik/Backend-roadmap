@@ -1,0 +1,211 @@
+{
+  "title": "Setting up a local SPARQL triple store (Apache Jena Fuseki)",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/00-environment-setup/04-setup-sparql-triple-store/README.md",
+  "description": "Triple stores, TDB2 persistence, SPARQL 1.1 HTTP endpoints, Fuseki 6.3.0, Oxigraph, and Python httpx queries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a Triple Store (RDF Store)?",
+      "options": [
+        { "id": "a", "text": "A database engine specialized for storing, indexing, and querying (Subject, Predicate, Object) triples via SPARQL" },
+        { "id": "b", "text": "A three-column CSV file on disk" },
+        { "id": "c", "text": "A Neo4j Bolt routing table" },
+        { "id": "d", "text": "A Python tuple cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Triple Store is a purpose-built database for storing and querying RDF triples using SPARQL."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Apache Jena storage engine provides persistent, transactional disk-backed storage for RDF triples?",
+      "options": [
+        { "id": "a", "text": "TDB2" },
+        { "id": "b", "text": "InnoDB" },
+        { "id": "c", "text": "RocksDB" },
+        { "id": "d", "text": "SQLite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Apache Jena Fuseki uses TDB2 (with B+Tree indexes) for persistent disk-backed triple storage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when you launch Fuseki with --mem /kg and then restart the server?",
+      "options": [
+        { "id": "a", "text": "All triples are preserved in data/tdb2" },
+        { "id": "b", "text": "All uploaded triples disappear because --mem stores data in memory only" },
+        { "id": "c", "text": "Triples are automatically exported to Neo4j" },
+        { "id": "d", "text": "Fuseki converts the dataset to Parquet" }
+      ],
+      "answer": ["b"],
+      "explanation": "The --mem flag runs an ephemeral in-memory dataset; use --loc=data/tdb2 /kg for persistence across restarts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which HTTP header should Python send to Fuseki to receive structured JSON bindings from a SPARQL SELECT query?",
+      "options": [
+        { "id": "a", "text": "Accept: application/sparql-results+json" },
+        { "id": "b", "text": "Accept: text/html" },
+        { "id": "c", "text": "Content-Type: image/png" },
+        { "id": "d", "text": "Accept: application/octet-stream" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting Accept: application/sparql-results+json instructs the SPARQL endpoint to return standard JSON result bindings."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Because a SPARQL endpoint uses standard HTTP, any language (Python, TypeScript, curl) can query it without a proprietary binary protocol.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The W3C SPARQL 1.1 Protocol runs over standard HTTP GET and POST."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the default HTTP port for Apache Jena Fuseki in this lesson?",
+      "options": [
+        { "id": "a", "text": "7687" },
+        { "id": "b", "text": "7474" },
+        { "id": "c", "text": "3030" },
+        { "id": "d", "text": "5432" }
+      ],
+      "answer": ["c"],
+      "explanation": "Fuseki serves its Web UI and SPARQL endpoints on port 3030 by default."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which HTTP endpoint path and Content-Type header let you upload a Turtle (.ttl) file to Fuseki dataset /kg programmatically?",
+      "options": [
+        { "id": "a", "text": "POST /kg/data with Content-Type: text/turtle" },
+        { "id": "b", "text": "GET /kg/sparql with Content-Type: text/csv" },
+        { "id": "c", "text": "POST /kg/bolt with Content-Type: application/json" },
+        { "id": "d", "text": "DELETE /kg/data with Content-Type: text/plain" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fuseki's Graph Store HTTP endpoint at /kg/data accepts Turtle payloads with Content-Type: text/turtle."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which lightweight Rust-based triple store is mentioned as an alternative to Fuseki for tiny footprints and embedded CI setups?",
+      "options": [
+        { "id": "a", "text": "Oxigraph (pyoxigraph)" },
+        { "id": "b", "text": "Memcached" },
+        { "id": "c", "text": "Redis" },
+        { "id": "d", "text": "Cassandra" }
+      ],
+      "answer": ["a"],
+      "explanation": "Oxigraph is a fast Rust-based SPARQL 1.1 triple store with Python bindings (pyoxigraph) ideal for lightweight local or CI runs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the JSON returned by a SPARQL SELECT query, where are the result rows located?",
+      "options": [
+        { "id": "a", "text": "resp.json()['results']['bindings']" },
+        { "id": "b", "text": "resp.json()['nodes']['items']" },
+        { "id": "c", "text": "resp.json()['triples']['rows']" },
+        { "id": "d", "text": "resp.json()['data']['records']" }
+      ],
+      "answer": ["a"],
+      "explanation": "W3C SPARQL 1.1 JSON Results place each variable binding row under results.bindings."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Using Fuseki eliminates the need to re-parse .ttl files from disk on every Python script execution.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Once triples are loaded into Fuseki's TDB2 store, Python queries them directly over HTTP without re-parsing .ttl files."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the SPARQL query SELECT (COUNT(*) AS ?total) WHERE { ?s ?p ?o } return?",
+      "options": [
+        { "id": "a", "text": "The total number of triples in the queried graph" },
+        { "id": "b", "text": "Only the number of owl:Class declarations" },
+        { "id": "c", "text": "The Neo4j node count" },
+        { "id": "d", "text": "The number of HTTP connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "The pattern { ?s ?p ?o } matches every triple, and COUNT(*) aggregates the total count into ?total."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Python HTTP client library is used in src/verify_fuseki.py to query Fuseki?",
+      "options": [
+        { "id": "a", "text": "httpx" },
+        { "id": "b", "text": "neo4j" },
+        { "id": "c", "text": "pyshacl" },
+        { "id": "d", "text": "owlready2" }
+      ],
+      "answer": ["a"],
+      "explanation": "httpx sends the HTTP POST request with the SPARQL query and Accept header cleanly."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Apache Jena Fuseki is required for learners who are only using Neo4j Labeled Property Graphs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Like Protégé, Fuseki is part of the RDF/SPARQL track and is optional for Neo4j-only learners."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How is 'SPARQL' officially expanded?",
+      "options": [
+        { "id": "a", "text": "Simple Python API for Relational Query Language" },
+        { "id": "b", "text": "SPARQL Protocol and RDF Query Language" },
+        { "id": "c", "text": "Structured Property and Relationship Query Layer" },
+        { "id": "d", "text": "Semantic Parsing and Reasoning Query Logic" }
+      ],
+      "answer": ["b"],
+      "explanation": "SPARQL is a recursive acronym for SPARQL Protocol and RDF Query Language."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Fuseki CLI flag specifies a persistent TDB2 directory on disk?",
+      "options": [
+        { "id": "a", "text": "--mem" },
+        { "id": "b", "text": "--loc=data/tdb2" },
+        { "id": "c", "text": "--tmp" },
+        { "id": "d", "text": "--readonly" }
+      ],
+      "answer": ["b"],
+      "explanation": "Passing --loc=data/tdb2 tells Fuseki to store TDB2 B+Tree files on disk at that path."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In src/verify_fuseki.py, what does PREFIX : <https://kg.example.org/openalex/ontology#> allow inside the SPARQL WHERE clause?",
+      "options": [
+        { "id": "a", "text": "Writing :authored instead of the full angle-bracketed IRI" },
+        { "id": "b", "text": "Connecting to Neo4j Bolt" },
+        { "id": "c", "text": "Bypassing HTTP timeouts" },
+        { "id": "d", "text": "Disabling RDF triple matching" }
+      ],
+      "answer": ["a"],
+      "explanation": "PREFIX declarations define compact namespace aliases so queries stay readable."
+    }
+  ]
+}

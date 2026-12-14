@@ -1,0 +1,211 @@
+{
+  "title": "Clustering, High Availability & Read Scaling in Neo4j",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/09-neo4j-in-depth/07-clustering-high-availability-and-read-scaling/README.md",
+  "description": "Primaries vs secondaries, Raft quorum math, database topology, cluster driver routing and bookmarks, and what clustering does not solve.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many primaries are recommended for most production Neo4j databases?",
+      "options": [
+        { "id": "a", "text": "3" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "4" },
+        { "id": "d", "text": "1 only" }
+      ],
+      "answer": ["a"],
+      "explanation": "3 primaries give a Raft quorum of 2 and tolerate 1 primary failure without losing write availability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the role of secondaries in a Neo4j cluster?",
+      "options": [
+        { "id": "a", "text": "Serve read queries and analytics using asynchronous copies, without voting in Raft" },
+        { "id": "b", "text": "Accept writes directly" },
+        { "id": "c", "text": "Elect the Raft leader" },
+        { "id": "d", "text": "Replace scheduled backups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Secondaries scale out read capacity and isolate heavy GDS/reporting workloads from primaries."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With 3 primaries, how many server failures can writes survive?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "0" },
+        { "id": "c", "text": "2" },
+        { "id": "d", "text": "3" }
+      ],
+      "answer": ["a"],
+      "explanation": "A cluster of n primaries tolerates floor((n - 1) / 2) failures; for n=3, that is 1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which URI scheme provides cluster routing and automatic failover?",
+      "options": [
+        { "id": "a", "text": "neo4j://" },
+        { "id": "b", "text": "bolt://" },
+        { "id": "c", "text": "http://" },
+        { "id": "d", "text": "file://" }
+      ],
+      "answer": ["a"],
+      "explanation": "neo4j:// (or neo4j+s://) fetches the routing table and routes writes to the current leader."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Does adding more servers to a Neo4j cluster increase write throughput?",
+      "options": [
+        { "id": "a", "text": "No, all writes go through one leader per database" },
+        { "id": "b", "text": "Yes, linearly with every secondary" },
+        { "id": "c", "text": "Yes, with 2 primaries" },
+        { "id": "d", "text": "Only when GDS is installed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clustering gives HA and read scale-out, not write scale-out."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the Raft quorum for a 5-primary database, and how many failures does it survive?",
+      "options": [
+        { "id": "a", "text": "Quorum 3, survives 2 failures" },
+        { "id": "b", "text": "Quorum 2, survives 3 failures" },
+        { "id": "c", "text": "Quorum 5, survives 0 failures" },
+        { "id": "d", "text": "Quorum 4, survives 1 failure" }
+      ],
+      "answer": ["a"],
+      "explanation": "floor(5/2) + 1 = 3 quorum, tolerating floor((5-1)/2) = 2 failures."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is a 2-primary cluster worse for write availability than a single server?",
+      "options": [
+        { "id": "a", "text": "Quorum for 2 is 2, so losing either server stops writes (two single points of failure)" },
+        { "id": "b", "text": "2 primaries disable Raft" },
+        { "id": "c", "text": "Secondaries cannot connect to 2 primaries" },
+        { "id": "d", "text": "Neo4j forbids 2 primaries from starting" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 2 primaries, both must be up to reach majority, doubling failure exposure with zero tolerance."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A Neo4j cluster eliminates the need for backups because data is replicated across multiple servers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An accidental DELETE or bad migration replicates to every cluster member; you still need scheduled backups."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if a Neo4j cluster loses a majority (quorum) of its primaries?",
+      "options": [
+        { "id": "a", "text": "The database becomes read-only to prevent split brain" },
+        { "id": "b", "text": "Two leaders are elected simultaneously" },
+        { "id": "c", "text": "Secondaries promote themselves to primary automatically" },
+        { "id": "d", "text": "Writes continue without replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raft sacrifices write availability when quorum is lost to guarantee consistency and prevent split brain."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where should heavy GDS jobs and reporting queries run in a cluster?",
+      "options": [
+        { "id": "a", "text": "On dedicated secondaries so they do not evict hot page-cache data on primaries" },
+        { "id": "b", "text": "Directly on the Raft leader" },
+        { "id": "c", "text": "On all 3 primaries simultaneously" },
+        { "id": "d", "text": "In the system database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating analytics onto secondaries protects primary write/API latency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should primaries not be spread across distant geographic regions?",
+      "options": [
+        { "id": "a", "text": "Every write must wait for a slow WAN round-trip to reach Raft quorum" },
+        { "id": "b", "text": "TLS does not work across regions" },
+        { "id": "c", "text": "Secondaries cannot replicate across regions" },
+        { "id": "d", "text": "Bookmarks expire over WAN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep primaries in one region across availability zones, and place secondaries in distant regions for local reads."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Each server hosting a database in a Neo4j cluster holds a full copy of that database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Clustering replicates the full database; to split data larger than one disk, use composite databases (federation)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you solve a dataset larger than a single server's disk in Neo4j?",
+      "options": [
+        { "id": "a", "text": "Split by domain into multiple databases and query them together via a composite database" },
+        { "id": "b", "text": "Add more secondaries to one database" },
+        { "id": "c", "text": "Switch from 3 primaries to 5 primaries" },
+        { "id": "d", "text": "Use bolt:// instead of neo4j://" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composite databases federate queries across domain-partitioned databases."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Clustering is available in both Neo4j Community Edition and Enterprise Edition.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Clustering is an Enterprise Edition (and Aura) feature; Community Edition is single-instance only."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens in the driver when the current leader primary fails during a managed transaction?",
+      "options": [
+        { "id": "a", "text": "The driver sees NotALeader or a connection error, refreshes its routing table, and retries the transaction" },
+        { "id": "b", "text": "The application must be restarted manually" },
+        { "id": "c", "text": "The driver switches permanently to bolt://" },
+        { "id": "d", "text": "Bookmarks are deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "With neo4j:// and idempotent managed transactions, leader failover is handled transparently."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Cypher command creates a database named openalex with 3 primaries and 2 secondaries?",
+      "options": [
+        { "id": "a", "text": "CREATE DATABASE openalex TOPOLOGY 3 PRIMARIES 2 SECONDARIES;" },
+        { "id": "b", "text": "SHOW SERVERS openalex 3 2;" },
+        { "id": "c", "text": "ALTER CLUSTER openalex SET 3, 2;" },
+        { "id": "d", "text": "MERGE DATABASE openalex;" }
+      ],
+      "answer": ["a"],
+      "explanation": "CREATE DATABASE ... TOPOLOGY <n> PRIMARIES <m> SECONDARIES defines the cluster allocation."
+    }
+  ]
+}

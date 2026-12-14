@@ -1,0 +1,209 @@
+{
+  "title": "Using Neo4j from Applications: Drivers & Transactions",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/09-neo4j-in-depth/05-using-neo4j-from-applications-drivers-and-transactions/README.md",
+  "description": "Driver lifecycle, thread-safety of drivers vs sessions, managed transactions and idempotency, parameterised Cypher, neo4j:// routing, and bookmarks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many Neo4j Driver objects should a web application process create?",
+      "options": [
+        { "id": "a", "text": "One driver created at startup, shared across threads, and closed at shutdown" },
+        { "id": "b", "text": "One new driver per HTTP request" },
+        { "id": "c", "text": "One driver per Cypher query" },
+        { "id": "d", "text": "One driver per thread" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Driver is thread-safe and manages the connection pool and routing table; creating it per request exhausts connections."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which driver APIs automatically retry on transient errors like DeadlockDetected or leader failover?",
+      "options": [
+        { "id": "a", "text": "execute_read, execute_write, and execute_query" },
+        { "id": "b", "text": "Auto-commit session.run()" },
+        { "id": "c", "text": "driver.close()" },
+        { "id": "d", "text": "None of them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Managed transactions (execute_read, execute_write, execute_query) automatically retry TransientErrors; auto-commit session.run() does not."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must the function passed to session.execute_write(fn) be idempotent?",
+      "options": [
+        { "id": "a", "text": "The driver may re-run fn after an ambiguous network drop or transient error" },
+        { "id": "b", "text": "Python requires all functions to be idempotent" },
+        { "id": "c", "text": "Cypher forbids SET inside execute_write" },
+        { "id": "d", "text": "Sessions are shared across threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the server commits but the ACK drops, the driver retries fn; MERGE on a uniquely constrained key prevents duplicate data."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the neo4j:// URI scheme do that bolt:// does not?",
+      "options": [
+        { "id": "a", "text": "Fetches a cluster routing table to send writes to the leader and reads to followers/members" },
+        { "id": "b", "text": "Compresses JSON payloads" },
+        { "id": "c", "text": "Disables authentication" },
+        { "id": "d", "text": "Replaces Cypher parameters" }
+      ],
+      "answer": ["a"],
+      "explanation": "bolt:// connects directly to one server, whereas neo4j:// enables cluster routing and failover."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a Neo4j Bookmark used for?",
+      "options": [
+        { "id": "a", "text": "Making a subsequent read on a secondary wait until it has applied an earlier write" },
+        { "id": "b", "text": "Saving favourite queries in Neo4j Browser" },
+        { "id": "c", "text": "Naming a UNIQUE constraint" },
+        { "id": "d", "text": "Sizing the page cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bookmarks provide causal consistency (read-your-writes) across cluster members."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Neo4j Sessions are thread-safe and should be shared globally across all worker threads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Driver is thread-safe, but Sessions are NOT thread-safe; create one short-lived session per unit of work."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you always pass query values as parameters ($oid) instead of Python f-strings?",
+      "options": [
+        { "id": "a", "text": "Parameters prevent Cypher injection and allow the server to reuse compiled query plans" },
+        { "id": "b", "text": "f-strings are invalid in Python 3.12" },
+        { "id": "c", "text": "Parameters bypass UNIQUE constraints" },
+        { "id": "d", "text": "Parameters double connection pool size" }
+      ],
+      "answer": ["a"],
+      "explanation": "String interpolation risks injection and forces Neo4j to recompile a new query plan for every distinct literal."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Node labels and relationship types can be passed as Cypher query parameters ($label).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cypher does not allow parameterising labels or relationship types; validate dynamic ones against an explicit allow-list."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if you send an email or call a payment API inside session.execute_write(fn)?",
+      "options": [
+        { "id": "a", "text": "A transient retry can send duplicate emails or double-charge the user" },
+        { "id": "b", "text": "Neo4j buffers outbound HTTP calls until commit" },
+        { "id": "c", "text": "The driver disables retries automatically" },
+        { "id": "d", "text": "The email is sent only on rollback" }
+      ],
+      "answer": ["a"],
+      "explanation": "External side effects must run only after execute_write commits and returns."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should a web API do when neo4j.exceptions.ServiceUnavailable escapes after all driver retries?",
+      "options": [
+        { "id": "a", "text": "Return an empty list [] with HTTP 200" },
+        { "id": "b", "text": "Return HTTP 503 and fire an alert" },
+        { "id": "c", "text": "Silently ignore the exception" },
+        { "id": "d", "text": "Create a new driver per request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning [] makes 'database down' look identical to 'no data', silently corrupting downstream logic."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is auto-commit session.run() appropriate instead of execute_write?",
+      "options": [
+        { "id": "a", "text": "For CALL { ... } IN TRANSACTIONS batching or schema DDL commands" },
+        { "id": "b", "text": "For every user-facing API write" },
+        { "id": "c", "text": "Whenever automatic retries are required" },
+        { "id": "d", "text": "Never" }
+      ],
+      "answer": ["a"],
+      "explanation": "CALL { ... } IN TRANSACTIONS manages its own sub-transactions and must run in auto-commit mode."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Using RoutingControl.READ on driver.execute_query() allows the driver to route read queries to cluster secondaries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RoutingControl.READ tells the neo4j:// routing table that followers/secondaries can serve the query."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an app loads 5 million result rows into a Python list all at once?",
+      "options": [
+        { "id": "a", "text": "The application process can run out of memory; iterate lazily with a session instead" },
+        { "id": "b", "text": "Neo4j compresses the list automatically" },
+        { "id": "c", "text": "The page cache expands to compensate" },
+        { "id": "d", "text": "Bookmarks are cleared" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming records lazily or paginating avoids OOMing the application server."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which URI schemes enforce verified TLS encryption for Bolt connections?",
+      "options": [
+        { "id": "a", "text": "neo4j+s:// and bolt+s://" },
+        { "id": "b", "text": "http:// and file://" },
+        { "id": "c", "text": "neo4j:// and bolt://" },
+        { "id": "d", "text": "ftp://" }
+      ],
+      "answer": ["a"],
+      "explanation": "The +s suffix enables TLS with full certificate verification."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "driver.execute_query() calls on the same Driver instance share a default BookmarkManager.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sharing the default BookmarkManager ensures sequential execute_query calls see prior writes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the taxi-company analogy, what corresponds to a 'car' in the fleet?",
+      "options": [
+        { "id": "a", "text": "A pooled TCP/Bolt connection owned by the Driver" },
+        { "id": "b", "text": "A Cypher label" },
+        { "id": "c", "text": "A UNIQUE constraint" },
+        { "id": "d", "text": "A page-cache fault" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Driver (taxi company) maintains a pool of connections (cars) and assigns one to each Session/Transaction."
+    }
+  ]
+}

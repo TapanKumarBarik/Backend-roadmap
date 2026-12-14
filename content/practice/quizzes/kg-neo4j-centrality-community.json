@@ -1,0 +1,211 @@
+{
+  "title": "Centrality & Community Detection in Neo4j GDS",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/09-neo4j-in-depth/03-centrality-and-community-detection/README.md",
+  "description": "Degree, PageRank, and Betweenness centrality; Weakly Connected Components (WCC) diagnostics; Louvain and Leiden community detection; modularity and stable naming.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does PageRank differ from raw citation count (in-degree)?",
+      "options": [
+        { "id": "a", "text": "A citation from an important paper counts more than a citation from an obscure paper" },
+        { "id": "b", "text": "PageRank ignores relationships" },
+        { "id": "c", "text": "PageRank only counts papers from the last year" },
+        { "id": "d", "text": "PageRank requires no GDS projection" }
+      ],
+      "answer": ["a"],
+      "explanation": "PageRank propagates importance recursively across incoming links."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which projection orientation do Louvain and Leiden require?",
+      "options": [
+        { "id": "a", "text": "UNDIRECTED" },
+        { "id": "b", "text": "NATURAL" },
+        { "id": "c", "text": "REVERSE" },
+        { "id": "d", "text": "None" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both Louvain and Leiden require an UNDIRECTED projection."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a WCC componentCount near the total node count (e.g., 41,000 components for 45,000 nodes) indicate?",
+      "options": [
+        { "id": "a", "text": "Almost all nodes are isolated, pointing to missing relationships in ingestion or a wrong projection" },
+        { "id": "b", "text": "A perfectly connected citation graph" },
+        { "id": "c", "text": "High modularity" },
+        { "id": "d", "text": "A full page cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "WCC is a fast diagnostic for connectivity; thousands of single-node components signal missing edges."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does modularity measure in community detection?",
+      "options": [
+        { "id": "a", "text": "How much denser edges are inside communities compared to a random graph (-0.5 to 1)" },
+        { "id": "b", "text": "The number of node labels in Neo4j" },
+        { "id": "c", "text": "The JVM heap size" },
+        { "id": "d", "text": "The number of PageRank iterations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modularity above ~0.3 typically indicates meaningful community structure, though spot-checking content is still essential."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you not store a raw numeric communityId as a permanent business identity?",
+      "options": [
+        { "id": "a", "text": "It is an arbitrary label that can change across runs" },
+        { "id": "b", "text": "Neo4j forbids integer properties" },
+        { "id": "c", "text": "Cypher cannot filter on integers" },
+        { "id": "d", "text": "communityId always equals 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Numeric IDs shift between runs; name communities from their top topics or match them across runs via member overlap."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which centrality algorithm identifies authors who act as bridges between two otherwise separate research groups?",
+      "options": [
+        { "id": "a", "text": "Betweenness centrality" },
+        { "id": "b", "text": "Degree centrality" },
+        { "id": "c", "text": "Weakly Connected Components" },
+        { "id": "d", "text": "Label Propagation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Betweenness measures the share of shortest paths passing through a node, highlighting bridges and bottlenecks."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Leiden improves on Louvain by adding a refinement step that guarantees well-connected communities.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Louvain can occasionally produce disconnected communities; Leiden's refinement phase prevents that."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does didConverge: false in PageRank stats tell you?",
+      "options": [
+        { "id": "a", "text": "The scores did not settle within maxIterations; raise maxIterations or inspect the graph" },
+        { "id": "b", "text": "The graph has zero nodes" },
+        { "id": "c", "text": "Modularity is 1.0" },
+        { "id": "d", "text": "The projection was dropped" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always check didConverge before trusting or writing PageRank scores."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is exact Betweenness centrality risky to run on a graph with millions of nodes?",
+      "options": [
+        { "id": "a", "text": "Its computational cost is very high; use sampling or run on a smaller subgraph" },
+        { "id": "b", "text": "It deletes relationships" },
+        { "id": "c", "text": "It only works on directed acyclic graphs" },
+        { "id": "d", "text": "It requires WCC first" }
+      ],
+      "answer": ["a"],
+      "explanation": "All-pairs shortest-path computation is expensive, so GDS supports sampling for large graphs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does PageRank's dampingFactor (default 0.85) represent?",
+      "options": [
+        { "id": "a", "text": "The probability of following an outgoing link rather than jumping to a random node" },
+        { "id": "b", "text": "The fraction of nodes dropped from the projection" },
+        { "id": "c", "text": "The minimum modularity threshold" },
+        { "id": "d", "text": "The number of CPU threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "With probability 0.85 a random surfer follows a link; with 0.15 they teleport randomly."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Setting randomSeed (and concurrency: 1 if needed) makes Leiden/Louvain community runs repeatable.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because community detection uses randomized tie-breaking/ordering, fixing randomSeed ensures reproducibility."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "After writing pagerank and communityId back to :Work nodes, how should the live application query related papers?",
+      "options": [
+        { "id": "a", "text": "With plain indexed Cypher queries (MATCH (w:Work {communityId: c}) ... ORDER BY w.pagerank DESC)" },
+        { "id": "b", "text": "By running gds.leiden.stream on every HTTP request" },
+        { "id": "c", "text": "By re-projecting the graph per user" },
+        { "id": "d", "text": "By scanning the transaction log" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing scores back as node properties decouples live serving from GDS."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you carry stable community names across nightly Leiden reruns?",
+      "options": [
+        { "id": "a", "text": "Name communities from their top :Topic nodes and match new communities to old ones by Jaccard overlap of members" },
+        { "id": "b", "text": "Assume community 7 is always Machine Learning" },
+        { "id": "c", "text": "Disable write mode" },
+        { "id": "d", "text": "Use Degree centrality instead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Content-based naming and member-set overlap preserve human-meaningful community names."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Weakly Connected Components (WCC) ignores relationship direction when grouping reachable nodes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "WCC treats edges as undirected for reachability, unlike Strongly Connected Components (SCC)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which community detection algorithm is very fast because nodes simply adopt the most common neighbour label, though it is less stable?",
+      "options": [
+        { "id": "a", "text": "Label Propagation" },
+        { "id": "b", "text": "Leiden" },
+        { "id": "c", "text": "PageRank" },
+        { "id": "d", "text": "Betweenness" }
+      ],
+      "answer": ["a"],
+      "explanation": "Label Propagation is fast and simple, while Louvain/Leiden optimize modularity for higher-quality clusters."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which projection orientation is used for PageRank on a citation graph?",
+      "options": [
+        { "id": "a", "text": "NATURAL" },
+        { "id": "b", "text": "UNDIRECTED" },
+        { "id": "c", "text": "Random" },
+        { "id": "d", "text": "None" }
+      ],
+      "answer": ["a"],
+      "explanation": "Citation influence flows along directed CITES edges (NATURAL orientation)."
+    }
+  ]
+}

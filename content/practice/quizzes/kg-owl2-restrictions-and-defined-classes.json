@@ -1,0 +1,209 @@
+{
+  "title": "OWL 2 Restrictions, Defined Classes & Logical Axioms",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/06-ontology-engineering/03-owl2-restrictions-and-defined-classes/README.md",
+  "description": "Primitive vs defined classes (rdfs:subClassOf vs owl:equivalentClass), existential (owl:someValuesFrom), universal (owl:allValuesFrom), closure axioms, cardinality, and AllDisjointClasses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `owl:equivalentClass` provide that `rdfs:subClassOf` does not?",
+      "options": [
+        { "id": "a", "text": "Necessary and sufficient conditions enabling a reasoner to automatically classify qualifying individuals" },
+        { "id": "b", "text": "Faster CSV exports from rdflib" },
+        { "id": "c", "text": "Closed-world schema rejection at write time" },
+        { "id": "d", "text": "Automatic Bolt index creation in Neo4j" }
+      ],
+      "answer": ["a"],
+      "explanation": "rdfs:subClassOf gives necessary conditions only (one-way), whereas owl:equivalentClass gives necessary and sufficient conditions (iff) for automatic classification."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which OWL 2 restriction means \"at least one relationship value belonging to class C\"?",
+      "options": [
+        { "id": "a", "text": "owl:someValuesFrom" },
+        { "id": "b", "text": "owl:allValuesFrom" },
+        { "id": "c", "text": "owl:disjointWith" },
+        { "id": "d", "text": "owl:inverseOf" }
+      ],
+      "answer": ["a"],
+      "explanation": "owl:someValuesFrom (existential quantifier ∃) requires at least one edge to an individual of class C."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `owl:allValuesFrom` tricky when used alone in an OWL 2 defined class?",
+      "options": [
+        { "id": "a", "text": "It is vacuously satisfied by individuals that have zero values for that property" },
+        { "id": "b", "text": "It deletes triples that point to literals" },
+        { "id": "c", "text": "It only works on xsd:integer properties" },
+        { "id": "d", "text": "It disables HermiT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under universal quantification (∀), an individual with zero :fundedBy edges has no counterexamples, so it vacuously satisfies allValuesFrom :Grant."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "In Description Logic notation, `:FundedWork ≡ :Work ⊓ ∃:fundedBy.:Grant` represents a defined class using intersection and existential restriction.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "≡ denotes owl:equivalentClass, ⊓ denotes owl:intersectionOf, and ∃ denotes owl:someValuesFrom."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the Protégé Pizza Ontology, what is a **Closure Axiom**?",
+      "options": [
+        { "id": "a", "text": "Adding `allValuesFrom (Mozzarella or Tomato)` alongside `someValuesFrom` restrictions so no other toppings are permitted" },
+        { "id": "b", "text": "Deleting all individuals from the ontology" },
+        { "id": "c", "text": "Converting an OWL file to N-Triples" },
+        { "id": "d", "text": "Removing owl:AllDisjointClasses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under OWA, `someValuesFrom` does not forbid extra toppings; a universal `allValuesFrom` over the union of allowed classes closes the class."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `[ a owl:AllDisjointClasses ; owl:members ( :Work :Author :Institution ) ]` enable a reasoner like HermiT to detect?",
+      "options": [
+        { "id": "a", "text": "An immediate inconsistency if an ETL bug types the same IRI as both :Work and :Author" },
+        { "id": "b", "text": "Missing rdfs:label annotations" },
+        { "id": "c", "text": "Slow SPARQL REGEX queries" },
+        { "id": "d", "text": "Duplicate blank nodes in Turtle" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disjointness states that classes can share zero common individuals, turning accidental multi-typing bugs into logical contradictions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which OWL 2 restriction expresses \"at least 2 `:hasAuthor` edges to `:Author` individuals\"?",
+      "options": [
+        { "id": "a", "text": "owl:minQualifiedCardinality \"2\"^^xsd:nonNegativeInteger with owl:onClass :Author" },
+        { "id": "b", "text": "owl:allValuesFrom :Author" },
+        { "id": "c", "text": "owl:maxCardinality 2" },
+        { "id": "d", "text": "owl:SymmetricProperty" }
+      ],
+      "answer": ["a"],
+      "explanation": "Qualified cardinality (`owl:minQualifiedCardinality` + `owl:onProperty` + `owl:onClass`) counts edges to a specific target class."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Under OWL's Open-World Assumption, if `oa:w2` has no `:fundedBy` triple in the file, HermiT automatically classifies `oa:w2` as `:UnfundedWork`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Under OWA, a missing triple means 'unknown', not 'false'—unless you explicitly assert `maxCardinality 0` (or `owl:complementOf`)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Description Logic symbol corresponds to `owl:unionOf` (`OR`)?",
+      "options": [
+        { "id": "a", "text": "⊔" },
+        { "id": "b", "text": "⊓" },
+        { "id": "c", "text": "∃" },
+        { "id": "d", "text": "∀" }
+      ],
+      "answer": ["a"],
+      "explanation": "⊔ denotes union (OR), ⊓ denotes intersection (AND), ∃ denotes existential (someValuesFrom), and ∀ denotes universal (allValuesFrom)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do hard-coded `if/else` classification rules in Python ETL scripts break over time compared to OWL 2 defined classes?",
+      "options": [
+        { "id": "a", "text": "New ingestion pipelines can add facts (like :fundedBy) without running the legacy if/else script, leaving types out of sync" },
+        { "id": "b", "text": "Python cannot evaluate if/else statements on dictionaries" },
+        { "id": "c", "text": "OWL 2 defined classes disable all ETL scripts" },
+        { "id": "d", "text": "Hard-coded tags cannot be serialized to JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Encoding `:FundedWork` once in the ontology guarantees every pipeline's data is classified consistently by the reasoner."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In Turtle, an `owl:Restriction` is typically written as an anonymous blank node (`[ a owl:Restriction ; owl:onProperty ... ; owl:someValuesFrom ... ]`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "OWL restrictions and `owl:intersectionOf` expressions are represented in RDF using blank nodes and RDF lists `(...)`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Given `:JournalArticle rdfs:subClassOf :Work` (a Primitive Class), if `oa:x` is a `:Work`, can a reasoner infer `oa:x a :JournalArticle`?",
+      "options": [
+        { "id": "a", "text": "No — rdfs:subClassOf is only a necessary condition, not sufficient" },
+        { "id": "b", "text": "Yes — every superclass instance is inferred to belong to all subclasses" },
+        { "id": "c", "text": "Yes — if owl:AllDisjointClasses is present" },
+        { "id": "d", "text": "Only if oa:x has a literal label" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subclasses imply superclasses (JournalArticle -> Work), not the reverse, unless sufficient conditions are given via owl:equivalentClass."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you safely require at least one `:Grant` link AND ensure all `:fundedBy` links are `:Grant`s?",
+      "options": [
+        { "id": "a", "text": "Combine owl:someValuesFrom :Grant with owl:allValuesFrom :Grant" },
+        { "id": "b", "text": "Use owl:allValuesFrom :Grant alone" },
+        { "id": "c", "text": "Use owl:disjointWith :Grant" },
+        { "id": "d", "text": "Use rdfs:subPropertyOf :Grant" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairing someValuesFrom (at least one) with allValuesFrom (only) prevents the vacuous-truth trap on 0 edges."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If `:Work` and `:Grant` are disjoint and `oa:w1 a :Work, :Grant` is asserted, an OWL reasoner reports an inconsistent ontology.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "No individual can belong to two disjoint classes simultaneously."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which OWL 2 construct combines a list of classes with logical `AND` inside an `owl:equivalentClass` definition?",
+      "options": [
+        { "id": "a", "text": "owl:intersectionOf ( :Work [ a owl:Restriction ... ] )" },
+        { "id": "b", "text": "owl:unionOf ( :Work [ a owl:Restriction ... ] )" },
+        { "id": "c", "text": "owl:AllDisjointClasses" },
+        { "id": "d", "text": "rdfs:domain" }
+      ],
+      "answer": ["a"],
+      "explanation": "owl:intersectionOf requires an individual to satisfy every class/restriction in the RDF list."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Protégé 5.6.9, what happens when you run `Reasoner -> Start reasoner` (HermiT) on `ontologies/06-restrictions-demo.ttl`?",
+      "options": [
+        { "id": "a", "text": "oa:w1 (which has :Work and :fundedBy oa:g1) is automatically inferred to be an instance of :FundedWork" },
+        { "id": "b", "text": "oa:w1 is deleted because it lacked an explicit :FundedWork type" },
+        { "id": "c", "text": "HermiT converts Turtle into SQL tables" },
+        { "id": "d", "text": "oa:g1 is inferred to be a :Work" }
+      ],
+      "answer": ["a"],
+      "explanation": "HermiT evaluates the necessary-and-sufficient owl:equivalentClass definition and infers `oa:w1 a :FundedWork`."
+    }
+  ]
+}

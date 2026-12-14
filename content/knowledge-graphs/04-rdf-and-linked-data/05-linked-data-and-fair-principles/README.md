@@ -1,22 +1,32 @@
 # 4.5 · Linked Data Principles, 5-Star Open Data, and FAIR Principles
 
+<!-- hero: hld -->
+**Track 04: RDF and Linked Data · Lesson 5 of 7** · Prerequisites: [Lesson 4.1: RDF Fundamentals](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md) · Estimated Reading Time: 18 minutes · Target Audience: Knowledge engineers and data architects publishing discoverable, machine-actionable Linked Data and FAIR enterprise Knowledge Graphs.
+
+> [!sixty]
+> 1. **Follow Tim Berners-Lee's 4 Linked Data rules.** Use IRIs for things, use HTTP(S) IRIs so clients can look them up, return useful RDF/SPARQL data on lookup, and link out to other IRIs.
+> 2. **5-Star Open Data culminates in external links.** 1★ (open license) → 2★ (structured) → 3★ (non-proprietary CSV/JSON) → 4★ (RDF + IRIs) → **5★ (linked to Wikidata, ORCID, or ROR)**.
+> 3. **FAIR = Findable, Accessible, Interoperable, Reusable.** Note that **Accessible** means standard HTTP/SPARQL protocols *with auth/authz*—enterprise KGs can be 100% FAIR without being public.
+> 4. **Always declare `dcterms:license` in RDF.** Without a machine-readable license IRI (e.g., `CC0 1.0`), automated AI pipelines and legal teams cannot safely reuse your graph.
+> 5. **Reserve `owl:sameAs` for strict identity.** Linking two "close enough" entities with `owl:sameAs` merges them under OWL reasoning; use `skos:exactMatch` or `rdfs:seeAlso` for softer links.
+
 Publishing a ZIP file of CSVs on a webpage technically puts data on the web—but a script still can't look up an author's ID, follow a link to their university, or know what license applies without human guesswork.
 
 **Linked Data** (coined by Tim Berners-Lee in 2006) and **FAIR Principles** (Wilkinson et al., 2016) turn isolated data dumps into a connected, machine-actionable web of knowledge.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Applying Linked Data and FAIR turns static data silos into self-describing, cross-linked graphs that both humans and AI agents can traverse and audit.
+
+After this lesson you will be able to:
 - Apply Tim Berners-Lee's 4 Linked Data rules and 5-Star Open Data maturity model.
 - Audit Knowledge Graphs against **FAIR** (Findable, Accessible, Interoperable, Reusable).
 - Mint dereferenceable HTTP(S) IRIs and external authority links (`owl:sameAs`, `rdfs:seeAlso`) in `rdflib 7.6.0`.
 
----
-
-## Prerequisites
-
-- [Lesson 4.1: RDF Fundamentals](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md).
+> [!key]
+> Publish **5-Star FAIR Linked Data** by minting persistent `https://` IRIs, reusing standard vocabularies, linking to external authorities (`owl:sameAs` only for strict identity, otherwise `rdfs:seeAlso`), and attaching machine-readable `dcterms:license` + `PROV-O` provenance.
 
 ---
 
@@ -45,6 +55,12 @@ Think of the difference between a **printed phonebook** and the **World Wide Web
 - **4★ RDF** turns every entity into a **web page with a structured JSON-LD/Turtle card** at a persistent `https://` address.
 - **5★ Linked Data** adds **hyperlinks (`owl:sameAs`, `rdfs:seeAlso`)** from your entity cards to global authorities (Wikidata, ORCID, ROR)—so a crawler or AI agent starting at your OpenAlex paper can seamlessly traverse to MIT's Wikidata entry!
 - **FAIR** is the **engineering checklist** ensuring that those links stay Findable (persistent IDs), Accessible (HTTP/SPARQL), Interoperable (RDF/vocabularies), and Reusable (explicit license + provenance).
+
+> [!model]
+> Think of **4★ RDF** as giving every entity a **structured web page** at a persistent `https://` URL, **5★ Linked Data** as adding **hyperlinks (`owl:sameAs`, `rdfs:seeAlso`)** out to Wikidata/ORCID/ROR, and **FAIR** as the **production SLA checklist** (PIDs, standard protocols, shared vocabularies, and explicit license/lineage).
+
+> [!pitfall]
+> **Overusing `owl:sameAs` for approximate matches or omitting `dcterms:license`.** Because `owl:sameAs` asserts strict logical identity, an OWL reasoner will merge all properties of two distinct things (e.g., a city and its university) and trigger contradictions—use `rdfs:seeAlso` or `skos:exactMatch` instead, and always attach `dcterms:license` so consumers aren't blocked by **R** in FAIR.
 
 ---
 
@@ -204,7 +220,25 @@ FAIR does **not** mean "publicly open"—the **A** stands for *Accessible under 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Can an internal, private enterprise Knowledge Graph be FAIR-compliant?**  
+> Yes. In **FAIR**, **Accessible** means retrievable via standard protocols (HTTPS, SPARQL, content negotiation) *under well-defined authentication and authorization*—not "publicly open on the internet." You still mint persistent internal `https://` IRIs, use standard vocabularies, and attach internal usage/license policies.
+
+> [!interview]
+> **Why is overusing `owl:sameAs` dangerous when linking your Knowledge Graph to Wikidata or DBpedia?**  
+> `owl:sameAs` asserts **strict logical identity**: every property of A becomes a property of B. Linking a university entity to a city entity or a slightly different concept causes OWL reasoners to merge them and produce logical contradictions. Use `owl:sameAs` only for true 1-to-1 identity, and `skos:exactMatch`, `skos:closeMatch`, or `rdfs:seeAlso` otherwise.
+
+> [!interview]
+> **What is the difference between 3-Star, 4-Star, and 5-Star Open Data?**  
+> **3-Star** is open-licensed data in a non-proprietary format like CSV or JSON. **4-Star** upgrades to W3C RDF with global IRIs so every entity has a dereferenceable address. **5-Star** adds outbound links (`owl:sameAs`, `rdfs:seeAlso`) to external datasets like Wikidata, ORCID, or ROR for cross-graph context.
+
+---
+
 ## Quiz
+
+Test your understanding with these 3 quick questions, or take the full [16-question Linked Data & FAIR Principles Quiz](/practice/quizzes/kg-linked-data-and-fair/).
 
 1. What distinguishes **5-Star** Open Data from **4-Star** Open Data?
    - A) 5-Star links your RDF entities to external datasets (e.g., Wikidata, ORCID, ROR)
@@ -228,6 +262,26 @@ FAIR does **not** mean "publicly open"—the **A** stands for *Accessible under 
 1. **A** · 2. **A** · 3. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Linked Data & FAIR Principles — Master Cheat Sheet
+> ### 1. Tim Berners-Lee's 4 Rules & 5-Star Scale
+> - **4 Rules:** (1) IRIs as names, (2) HTTP(S) IRIs for lookup, (3) return RDF/SPARQL on lookup, (4) link to other IRIs.
+> - **1★–3★:** PDF (1★) → Excel (2★) → CSV/JSON (3★).
+> - **4★ → 5★:** RDF + IRIs (4★) → External links to Wikidata/ORCID/ROR (5★).
+>
+> ### 2. FAIR Audit Pillars
+> - **F (Findable):** Persistent `https://` PIDs + rich metadata.
+> - **A (Accessible):** Standard HTTP/SPARQL retrieval (with auth if private).
+> - **I (Interoperable):** RDF + standard vocabularies (`schema:`, `SKOS`, `dcterms:`).
+> - **R (Reusable):** Explicit `dcterms:license` + `PROV-O` lineage.
+>
+> ### 3. Publishing Checklist
+> - [ ] Use persistent `https://` IRIs instead of `urn:uuid:...` or local integers
+> - [ ] Attach `dcterms:license` (e.g., `CC0 1.0`) at dataset or entity level
+> - [ ] Link entities to Wikidata/ROR/ORCID using `owl:sameAs` (strict) or `rdfs:seeAlso`
+> - [ ] Run an automated FAIR audit (`src/m4_fair_audit.py`) before publishing
 
 ---
 

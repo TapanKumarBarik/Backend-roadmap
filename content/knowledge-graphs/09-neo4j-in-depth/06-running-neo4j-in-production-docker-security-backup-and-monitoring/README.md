@@ -1,15 +1,31 @@
 # 9.6 · Running Neo4j in Production: Docker, Security, Backup and Monitoring
 
+<!-- hero: hld -->
+**Track 09: Neo4j in Depth · Lesson 6 of 8** · Prerequisites: [Lesson 9.1](../01-inside-neo4j-storage-transactions-and-memory/README.md), [Lesson 0.2](../../00-environment-setup/02-install-and-configure-neo4j/README.md) · Estimated Reading Time: 40 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Deploy declaratively with persistent volumes.** Never store `/data` inside a container's ephemeral filesystem; map `NEO4J_*` env vars (`.` → `_`, `_` → `__`) in `docker-compose.yml` with sized heap and page cache.
+> 2. **Secure in layers.** Keep Browser (`7474`) off the public internet, restrict Bolt (`7687`) to private subnets with TLS (`neo4j+s://`), and create per-service least-privilege users instead of sharing `neo4j`.
+> 3. **Know your edition's backup tool.** Community uses offline `neo4j-admin database dump` / `load` (database stopped); Enterprise supports online full/differential `backup`.
+> 4. **A backup only counts after a restore drill.** Store backups off-host and restore the latest backup into a scratch volume monthly to verify counts and measure real recovery time.
+> 5. **Monitor the signals that fail first.** Alert on page-cache hit ratio (<98%), GC pauses (>1 s), long-running transactions (`SHOW TRANSACTIONS`), and disk free space (<20%).
+
 A laptop install and a production database are different jobs. Production means a repeatable deployment, locked-down access, backups you have *restored* at least once, and graphs of the things that fail first. This lesson builds that checklist.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Taking Neo4j to production requires declarative container configuration, layered security, verified off-host backups, and proactive transaction and memory monitoring.
+
+After this lecture you will be able to:
 - Run Neo4j in **Docker Compose** with persistent volumes and sized memory.
 - Secure it: authentication, **roles and privileges**, and TLS.
 - Back up and restore with `neo4j-admin`, and know which commands need which edition.
 - Watch the right signals: slow queries, page-cache hit ratio, transactions.
+
+> [!key]
+> Persist `/data` on named volumes, enforce layered network/TLS/RBAC security, store backups off-host with monthly scratch restore drills, and alert on page-cache hit ratio, GC pauses, slow transactions, and disk space.
 
 ---
 
@@ -37,6 +53,12 @@ A startup ran a nightly dump of its graph for a year. The day a bad migration de
 ## Real-World Analogy & First-Principles Mental Model
 
 A production database is a **bank vault with a delivery door**. The vault (data volume) must survive the building being rebuilt (container replaced). Every employee gets a **key card for the rooms they need** (roles), not the master key. The **tape backups are only worth anything if someone has proven they can rebuild the vault from them**.
+
+> [!model]
+> Think of **Docker env-var mapping** (`server.memory.heap.max_size` → `NEO4J_server_memory_heap_max__size`) as escaping punctuation for shell/YAML: dots become single underscores (`_`), and literal underscores become double underscores (`__`).
+
+> [!pitfall]
+> **Copying `/data` files while Neo4j is running or storing backups on the same disk.** Copying live store files produces a corrupt, inconsistent snapshot, and local-disk backups die with the server. Always use `neo4j-admin database dump` (offline) or Enterprise online `backup`, and ship artifacts off-host.
 
 ---
 
@@ -299,6 +321,64 @@ Create a role `reporting` with `GRANT ACCESS`, `GRANT MATCH {*}` on nodes and re
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-production-ops/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> How do you prove that your Neo4j backup strategy actually works before an outage hits?
+
+<details><summary>What a strong answer covers</summary>
+
+- Ship backups off-host (e.g., object storage) with explicit database names (`neo4j-admin database dump neo4j` or Enterprise online `backup`).
+- Run an automated **monthly restore drill** into a scratch volume/instance (`neo4j-admin database load ... --overwrite-destination=true`).
+- Run verification queries (node/relationship counts per label, known paths), record the restore duration (RTO), and alert if any drill fails or a backup is missing.
+
+</details>
+
+> [!interview]
+> How do you configure least-privilege access for a read-only analytics service that must not read `Author.email`?
+
+<details><summary>What a strong answer covers</summary>
+
+- Create a dedicated role (`CREATE ROLE reporting`) with `GRANT ACCESS ON DATABASE neo4j`, `GRANT MATCH {*}` on nodes/relationships, and `DENY READ {email} ON GRAPH neo4j NODES Author`.
+- Create a per-service user with no write privileges, assign only that role, verify with `SHOW USER ... PRIVILEGES AS COMMANDS`, and require `neo4j+s://` TLS on a private subnet.
+
+</details>
+
+> [!interview]
+> What are the first four production metrics or signals you alert on for a Neo4j instance?
+
+<details><summary>What a strong answer covers</summary>
+
+1. **Page-cache hit ratio** (<98% indicates working set no longer fits in RAM).
+2. **JVM heap & GC pauses** (pauses >1 s or heap pinned near max).
+3. **Long-running transactions** (`SHOW TRANSACTIONS WHERE elapsedTime > SLA`, with `TERMINATE TRANSACTIONS` for runaways).
+4. **Disk free space** (<20%, since store files and transaction logs halt writes if disk fills).
+
+</details>
+
+---
+
+> [!cheatsheet] Running Neo4j in Production — Master Cheat Sheet
+> ### 1. Docker & Security
+> - **Env Mapping:** `.` → `_`, literal `_` → `__` (e.g., `NEO4J_server_memory_heap_max__size`).
+> - **Volumes:** Always mount `/data` and `/logs` on persistent named volumes.
+> - **Access:** Keep `7474` off public internet; `7687` behind private subnet + `neo4j+s://` TLS; per-service RBAC users.
+>
+> ### 2. Backup & Monitoring
+> - **Community:** `docker compose stop` → `neo4j-admin database dump neo4j` → `start` (offline).
+> - **Enterprise:** `neo4j-admin database backup` (online full/differential).
+> - **Alerts:** Page-cache hit ratio <98%, GC >1 s, slow tx (`SHOW TRANSACTIONS`), disk <20%.
+>
+> ### 3. Production Checklist
+> - [ ] `/data` and `/logs` stored on persistent volumes outside the container
+> - [ ] Per-service users and least-privilege roles configured (`neo4j+s://` TLS enabled)
+> - [ ] Off-host backups verified by a monthly scratch restore drill
+> - [ ] Health check (`SHOW DATABASES`, slow tx) and disk/memory alerts active
 
 ---
 

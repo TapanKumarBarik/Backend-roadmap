@@ -1,21 +1,32 @@
 # 3.7 · Bulk Ingestion: `LOAD CSV`, `UNWIND` Batching, and `neo4j-admin import`
 
+<!-- hero: hld -->
+**Track 03: Cypher & Graph Querying · Lesson 7 of 11** · Prerequisites: [Lesson 0.6: OpenAlex Slice](../../00-environment-setup/06-load-guided-project-dataset/README.md), [Lesson 3.5: `MERGE` Semantics](../05-merge-semantics-and-idempotent-writes/README.md) · Estimated Reading Time: 21 minutes · Target Audience: Data and backend engineers loading thousands to billions of nodes and edges into Neo4j.
+
+> [!sixty]
+> 1. **Use `UNWIND $rows AS row` batching for live production ETL.** Sending 200–1,000 rows per transaction amortizes Bolt round-trips and commits while staying idempotent with `MERGE`.
+> 2. **Never run 1-row-per-transaction loops or 500k-row mega-transactions.** Single-row loops choke on network/commit overhead, while giant single transactions exhaust Neo4j's Java heap.
+> 3. **Reserve `neo4j-admin database import` for empty offline bootstraps.** It loads billions of rows at maximum speed, but cannot run against a live database, Aura Free, or with `MERGE`.
+> 4. **Use `LOAD CSV` + `IN TRANSACTIONS` for clean tabular CSVs.** It supports `MERGE` on live databases when CSV files are accessible via URL or Neo4j's `import/` directory.
+> 5. **Load nodes before `:CITES` edges.** Running a second pass with `MATCH` for target `:Work` nodes prevents creating empty stub nodes for citations outside your dataset slice.
+
 If you run 5,000 separate `MERGE` network round-trips from Python, each paying Bolt latency and transaction commit overhead, loading 5,000 papers takes minutes. Worse, putting 500,000 `MERGE`s inside a single giant transaction can blow up Neo4j's Java heap!
 
 The production sweet spot is **`UNWIND $rows AS row` batching** (500–2,000 rows per transaction), while **`LOAD CSV`** handles quick ad-hoc CSVs and **`neo4j-admin database import`** loads billions of rows offline into a brand-new database.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Choosing the right ingestion path balances throughput, idempotency (`MERGE`), transaction memory, and whether the target database is live or empty.
+
+After this lesson you will be able to:
 - Load OpenAlex JSONL data via parameterized `UNWIND` batches in Python.
 - Compare `LOAD CSV`, driver `UNWIND` batching, and offline `neo4j-admin database import`.
+- Perform two-pass ingestion so self-referential `:CITES` edges don't create stub nodes.
 
----
-
-## Prerequisites
-
-- [Lesson 0.6: OpenAlex Slice](../../00-environment-setup/06-load-guided-project-dataset/README.md) and [Lesson 3.5: `MERGE` Semantics](../05-merge-semantics-and-idempotent-writes/README.md).
+> [!key]
+> Chunk live, idempotent ingestion into 200–1,000-row `UNWIND $rows AS row` transactions, load nodes before cross-entity edges, and reserve `neo4j-admin database import` for empty offline bootstraps.
 
 ---
 
@@ -34,6 +45,12 @@ flowchart TD
   UNW -->|"Idempotent"| MERGEW["MERGE (:Work)"]
   MERGEW -->|"FOREACH authorships"| AUTH["MERGE (:Author)-[:HAS_AUTHORSHIP]-><br/>(:Authorship)-[:FOR_WORK]->(:Work)"]
 ```
+
+> [!model]
+> Think of `UNWIND $rows AS row` as **shipping pallets instead of single envelopes**: packing 200–1,000 records per Bolt transaction eliminates 99% of network and commit overhead without overloading Neo4j's transaction memory.
+
+> [!pitfall]
+> **Using `MERGE` on citation targets (`ref:Work`) during a sliced load.** If a paper cites an external work not in your 200-work slice, `MERGE (ref:Work {openalex_id: ref_id})` creates an empty stub `:Work` node with no title or year. Use a second pass with `MATCH` on `ref` to link only works inside your slice.
 
 ---
 
@@ -144,6 +161,23 @@ Both counts should be positive and match the distinct works/authors in `data/ope
 
 </details>
 
+---
+
+> [!cheatsheet] Bulk Ingestion (`LOAD CSV`, `UNWIND`, `neo4j-admin`) — Master Cheat Sheet
+> ### 1. Ingestion Method Selection
+> - **Python `UNWIND` (200–1,000 rows):** Live DB & Aura Free; idempotent with `MERGE` (Course Standard).
+> - **`LOAD CSV` + `IN TRANSACTIONS`:** Live DB with clean CSVs via URL or `import/` folder.
+> - **`neo4j-admin database import`:** Offline-only, empty DB only, fastest billion-edge bootstrap.
+>
+> ### 2. Two-Pass & Batching Rules
+> - **Pass 1 (Nodes):** `UNWIND $rows AS row` + `MERGE` entities on `IS UNIQUE` keys.
+> - **Pass 2 (Self-Edges like `:CITES`):** `MATCH` both endpoints so out-of-slice targets don't create stub nodes.
+>
+> ### 3. Ingestion Checklist
+> - [ ] `UNWIND` payload is chunked into 200–1,000 rows per transaction
+> - [ ] All `MERGE` keys have `IS UNIQUE` constraints active before loading
+> - [ ] `:CITES` pass uses `MATCH` on target `:Work` nodes to avoid stub creation
+
 ### Medium: Add Topic Hierarchy Loading
 Extend `load_neo4j_openalex.py` to `MERGE` `primary_topic` (`Topic`) nodes and `[:HAS_TOPIC]` edges.
 
@@ -153,6 +187,23 @@ Extend `load_neo4j_openalex.py` to `MERGE` `primary_topic` (`Topic`) nodes and `
 Add `MERGE (t:Topic {openalex_id: row.topic_id}) SET t.name = row.topic_name MERGE (w)-[:HAS_TOPIC]->(t)` inside `LOAD_WORKS_CYPHER`.
 
 </details>
+
+---
+
+> [!cheatsheet] Bulk Ingestion (`LOAD CSV`, `UNWIND`, `neo4j-admin`) — Master Cheat Sheet
+> ### 1. Ingestion Method Selection
+> - **Python `UNWIND` (200–1,000 rows):** Live DB & Aura Free; idempotent with `MERGE` (Course Standard).
+> - **`LOAD CSV` + `IN TRANSACTIONS`:** Live DB with clean CSVs via URL or `import/` folder.
+> - **`neo4j-admin database import`:** Offline-only, empty DB only, fastest billion-edge bootstrap.
+>
+> ### 2. Two-Pass & Batching Rules
+> - **Pass 1 (Nodes):** `UNWIND $rows AS row` + `MERGE` entities on `IS UNIQUE` keys.
+> - **Pass 2 (Self-Edges like `:CITES`):** `MATCH` both endpoints so out-of-slice targets don't create stub nodes.
+>
+> ### 3. Ingestion Checklist
+> - [ ] `UNWIND` payload is chunked into 200–1,000 rows per transaction
+> - [ ] All `MERGE` keys have `IS UNIQUE` constraints active before loading
+> - [ ] `:CITES` pass uses `MATCH` on target `:Work` nodes to avoid stub creation
 
 ### Challenging: Add `:CITES` Edges Safely
 Write a second pass after all `:Work` nodes exist that `MATCH`es `(w:Work {openalex_id: row.id})` and `(ref:Work {openalex_id: ref_id})` (ignoring referenced works outside the slice!) and `MERGE`s `(w)-[:CITES]->(ref)`.
@@ -166,7 +217,42 @@ Using `MATCH` (instead of `MERGE`) for `ref:Work` ensures we only link citations
 
 ---
 
+> [!cheatsheet] Bulk Ingestion (`LOAD CSV`, `UNWIND`, `neo4j-admin`) — Master Cheat Sheet
+> ### 1. Ingestion Method Selection
+> - **Python `UNWIND` (200–1,000 rows):** Live DB & Aura Free; idempotent with `MERGE` (Course Standard).
+> - **`LOAD CSV` + `IN TRANSACTIONS`:** Live DB with clean CSVs via URL or `import/` folder.
+> - **`neo4j-admin database import`:** Offline-only, empty DB only, fastest billion-edge bootstrap.
+>
+> ### 2. Two-Pass & Batching Rules
+> - **Pass 1 (Nodes):** `UNWIND $rows AS row` + `MERGE` entities on `IS UNIQUE` keys.
+> - **Pass 2 (Self-Edges like `:CITES`):** `MATCH` both endpoints so out-of-slice targets don't create stub nodes.
+>
+> ### 3. Ingestion Checklist
+> - [ ] `UNWIND` payload is chunked into 200–1,000 rows per transaction
+> - [ ] All `MERGE` keys have `IS UNIQUE` constraints active before loading
+> - [ ] `:CITES` pass uses `MATCH` on target `:Work` nodes to avoid stub creation
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `UNWIND $rows AS row` in 500-row batches outperform both 1-row-per-transaction loops and 500,000-row single transactions?**  
+> 1-row-per-transaction loops pay Bolt network latency and transaction commit overhead on every record. A 500,000-row single transaction buffers too much uncommitted state in Neo4j's Java heap, risking OOM. Chunking `UNWIND` into 200–1,000 rows hits the throughput/memory sweet spot.
+
+> [!interview]
+> **When should you choose `neo4j-admin database import` over `UNWIND` batching?**  
+> Choose `neo4j-admin database import` only when bootstrapping a brand-new, empty, offline local/self-hosted database with tens of millions or billions of rows. For live databases, Aura Free, or idempotent `MERGE` syncs, use `UNWIND` batching.
+
+> [!interview]
+> **Why should `:CITES` edges be loaded in a second pass using `MATCH` rather than `MERGE`?**  
+> Loading all `:Work` nodes in Pass 1 and then using `MATCH (ref:Work {openalex_id: ref_id})` in Pass 2 ensures that citations pointing outside your local dataset slice are cleanly ignored instead of creating empty stub `:Work` nodes.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Bulk Ingestion Quiz](/practice/quizzes/kg-bulk-ingestion/).
 
 1. Why does `UNWIND $rows AS row` outperform 1-row-per-transaction loops?
    - A) Amortizes Bolt network round-trips and transaction commits across 200–1,000 rows
@@ -200,6 +286,23 @@ Using `MATCH` (instead of `MERGE`) for `ref:Work` ensures we only link citations
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] Bulk Ingestion (`LOAD CSV`, `UNWIND`, `neo4j-admin`) — Master Cheat Sheet
+> ### 1. Ingestion Method Selection
+> - **Python `UNWIND` (200–1,000 rows):** Live DB & Aura Free; idempotent with `MERGE` (Course Standard).
+> - **`LOAD CSV` + `IN TRANSACTIONS`:** Live DB with clean CSVs via URL or `import/` folder.
+> - **`neo4j-admin database import`:** Offline-only, empty DB only, fastest billion-edge bootstrap.
+>
+> ### 2. Two-Pass & Batching Rules
+> - **Pass 1 (Nodes):** `UNWIND $rows AS row` + `MERGE` entities on `IS UNIQUE` keys.
+> - **Pass 2 (Self-Edges like `:CITES`):** `MATCH` both endpoints so out-of-slice targets don't create stub nodes.
+>
+> ### 3. Ingestion Checklist
+> - [ ] `UNWIND` payload is chunked into 200–1,000 rows per transaction
+> - [ ] All `MERGE` keys have `IS UNIQUE` constraints active before loading
+> - [ ] `:CITES` pass uses `MATCH` on target `:Work` nodes to avoid stub creation
 
 ---
 

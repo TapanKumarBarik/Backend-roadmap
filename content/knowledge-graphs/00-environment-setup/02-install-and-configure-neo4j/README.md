@@ -1,5 +1,15 @@
 # 0.2 · Installing and Configuring Neo4j Desktop and Aura Free
 
+<!-- hero: hld -->
+**Track 00: Environment Setup · Lesson 2 of 7** · Prerequisites: [Lesson 0.1: Course Roadmap, Learning Tracks, and Guided Project Overview](../01-course-roadmap-and-guided-project/README.md)
+
+> [!sixty]
+> 1. **Index-free adjacency beats multi-hop SQL `JOIN`s.** Neo4j stores direct physical pointers to adjacent relationships on each node, keeping hop traversal time independent of total graph size.
+> 2. **Use the official `neo4j` 6.x Python driver.** Legacy `neo4j-driver` and `py2neo` are deprecated; connect over Bolt (`bolt://localhost:7687` locally or `neo4j+s://...` for Aura Free).
+> 3. **Know your plugin boundaries.** Docker (`neo4j:5-community`) and Neo4j Desktop support full APOC and GDS; Aura Free includes APOC Core only (use our NetworkX fallbacks for GDS).
+> 4. **Keep secrets in `.env` and gitignored.** Never commit database passwords or Aura credentials to Git.
+> 5. **Pair `CREATE CONSTRAINT ... IS UNIQUE` with `MERGE` and `$parameters`.** Uniqueness constraints prevent duplicate nodes under concurrency, and parameter binding prevents Cypher injection while enabling query-plan caching.
+
 Picture a bank's fraud detection team investigating a suspicious transfer. Account A sent money to Account B, which paid Shell Company C, whose director shares a phone number with Account D. In a relational database (SQL), every extra hop requires another `JOIN` across an index—so a 5-hop ring query scans millions of index entries and stalls at checkout.
 
 **Neo4j** avoids that index-join penalty using **index-free adjacency**: every node directly stores physical pointers to its connected relationships on disk. Traversing from a researcher to their 50 papers and co-authors takes microseconds regardless of whether the entire database holds 10,000 papers or 100 million.
@@ -8,16 +18,15 @@ In this lesson, you will set up a running Neo4j instance (locally via Docker or 
 
 ---
 
-## Learning Objectives
+## Roadmap
 
-- Install Neo4j locally (or provision Aura Free) and verify Bolt connectivity.
-- Configure APOC and Graph Data Science (GDS) plugin readiness.
+After this lesson, you will be able to:
+- Install Neo4j locally (via Docker or Desktop) or provision Neo4j Aura Free and verify Bolt connectivity.
+- Configure APOC and Graph Data Science (GDS) plugin readiness and understand Aura Free's plugin boundaries.
+- Execute an idempotent `MERGE` write with uniqueness constraints and `$parameter` binding using `neo4j` 6.x.
 
----
-
-## Prerequisites
-
-- [Lesson 0.1: Course Roadmap, Learning Tracks, and Guided Project Overview](../01-course-roadmap-and-guided-project/README.md) — `kg-course/` directory and Python `3.12+` `.venv` ready.
+> [!key]
+> Neo4j's **index-free adjacency** makes multi-hop traversals $O(1)$ per hop with respect to graph size; always pair uniqueness constraints with parameterized `MERGE` writes via the official `neo4j` 6.x driver.
 
 ---
 
@@ -40,6 +49,12 @@ In this lesson, you will set up a running Neo4j instance (locally via Docker or 
 - **APOC (Awesome Procedures on Cypher):** A standard utility library adding batching (`apoc.periodic.iterate`), JSON loading, and graph refactoring.
 - **GDS (Graph Data Science):** Neo4j's analytics engine for PageRank, Louvain community detection, node embeddings, and link prediction.
 - **Edition Note:** **Neo4j Aura Free** includes **APOC Core** out of the box, **but does not include GDS or APOC Extended**. Whenever a later lesson uses GDS, we will provide both the Neo4j GDS version (local Desktop/Docker) **and** a pure-Python **NetworkX** fallback for Aura Free learners.
+
+> [!model]
+> **Index-Free Adjacency vs. Index Joins:** In a relational database, every hop probes a global B-Tree index (`O(log N)` per hop). In Neo4j, each node stores direct physical pointers to its incident relationships, so following an edge is a pointer dereference (`O(1)` relative to total graph size).
+
+> [!pitfall]
+> **Unconstrained `MERGE` + String Interpolation:** Running `MERGE` without a uniqueness constraint falls back to full label scans and can create duplicate nodes under concurrent writes. Likewise, interpolating Python f-strings into Cypher disables query-plan caching and opens Cypher injection—always use `$param` binding.
 
 ---
 
@@ -257,44 +272,73 @@ driver.execute_query(
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does Neo4j outperform relational databases on deep multi-hop traversals?**  
+> Neo4j uses **index-free adjacency**: each node directly stores physical pointers to its adjacent relationships on disk. Traversing 4–6 hops only touches the visited neighborhood rather than probing global B-Tree indexes at every hop.
+
+> [!interview]
+> **Why must you create a uniqueness constraint before running `MERGE` in production?**  
+> Without a uniqueness constraint (and its backing index), `MERGE` performs a label scan and is vulnerable to race conditions where two concurrent transactions both see no match and create duplicate nodes.
+
+> [!interview]
+> **Why should Cypher queries always use `$parameters` instead of Python string formatting?**  
+> Parameterized queries (`$oid`, `$title`) prevent Cypher injection and allow Neo4j to compile and cache the query execution plan once across thousands of calls.
+
+---
+
 ## Quiz
 
-1. Why does Neo4j outperform SQL databases on deep multi-hop traversals?
-   - A) It compresses all data into CSV files
-   - B) It uses index-free adjacency, storing direct relationship pointers on each node
-   - C) It disables transactions
-   - D) It keeps everything in Python dictionaries
-2. Which Python package should you install for Neo4j in new projects?
-   - A) `py2neo`
-   - B) `neo4j-driver`
-   - C) `neo4j` (6.x)
-   - D) `sqlalchemy-neo4j`
-3. What URI scheme does Neo4j Aura Free require?
-   - A) `http://`
-   - B) `neo4j+s://`
-   - C) `ftp://`
-   - D) `sqlite://`
-4. Which statement about Neo4j Aura Free plugins is accurate?
-   - A) It includes both GDS and APOC Extended
-   - B) It includes APOC Core, but not GDS or APOC Extended
-   - C) It supports no Cypher queries
-   - D) It requires local Docker
-5. Why should you create a uniqueness constraint before running `MERGE` at scale?
-   - A) Without a constraint/index, `MERGE` falls back to full label scans and risks duplicate nodes under concurrency
-   - B) `MERGE` refuses to run without APOC
-   - C) Constraints automatically translate Cypher into SPARQL
-   - D) Constraints encrypt node properties
+Test your understanding with these 5 quick questions, or take the full [16-question Neo4j Setup & Driver Quiz](/practice/quizzes/kg-install-and-configure-neo4j/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Why does Neo4j outperform SQL databases on deep multi-hop traversals?</strong></summary>
 
-1. **B** — Index-free adjacency avoids repeated global index lookups at each hop.
-2. **C** — `neo4j` (6.x) is the official driver (`neo4j-driver` and `py2neo` are deprecated).
-3. **B** — Aura requires TLS + routing (`neo4j+s://`).
-4. **B** — Aura Free includes APOC Core; GDS and APOC Extended require local/self-hosted or higher tiers.
-5. **A** — Constraints enforce uniqueness and provide an index for fast `MERGE` lookups.
-
+It uses **index-free adjacency**, storing direct physical relationship pointers on each node instead of probing global join indexes on every hop.
 </details>
+
+<details>
+<summary><strong>2. Which Python package should you install for Neo4j in new projects?</strong></summary>
+
+The official **`neo4j` (6.x)** package (`neo4j-driver` and `py2neo` are deprecated).
+</details>
+
+<details>
+<summary><strong>3. What URI scheme does Neo4j Aura Free require?</strong></summary>
+
+**`neo4j+s://`** (TLS-encrypted, routing-aware Bolt connection).
+</details>
+
+<details>
+<summary><strong>4. Which statement about Neo4j Aura Free plugins is accurate?</strong></summary>
+
+It includes **APOC Core**, but **not** GDS or APOC Extended (use local Docker/Desktop for GDS or the course's NetworkX fallbacks).
+</details>
+
+<details>
+<summary><strong>5. Why should you create a uniqueness constraint before running <code>MERGE</code> at scale?</strong></summary>
+
+Without a constraint/index, `MERGE` falls back to full label scans and risks duplicate nodes under concurrent writes.
+</details>
+
+---
+
+> [!cheatsheet] Neo4j Setup & Python Driver — Master Cheat Sheet
+> ### 1. Connection & Auth
+> - **Local Bolt:** `bolt://localhost:7687` (Docker/Desktop)
+> - **Aura Free:** `neo4j+s://<id>.databases.neo4j.io` (TLS + routing)
+> - **Driver:** `pip install "neo4j>=6.0,<7.0" python-dotenv`
+>
+> ### 2. Safe Write Pattern
+> - **Constraint first:** `CREATE CONSTRAINT work_id_unique IF NOT EXISTS FOR (w:Work) REQUIRE w.openalex_id IS UNIQUE`
+> - **Idempotent write:** `driver.execute_query("MERGE (w:Work {openalex_id: $oid}) ...", oid=..., database_="neo4j")`
+>
+> ### 3. Setup Checklist
+> - [ ] Neo4j 5.x running (Docker `neo4j:5-community`, Desktop, or Aura Free)
+> - [ ] `.env` created with `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` and added to `.gitignore`
+> - [ ] `driver.verify_connectivity()` succeeds
+> - [ ] `python src/verify_neo4j.py` creates and cleans up smoke node idempotently
 
 ---
 

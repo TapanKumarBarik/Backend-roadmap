@@ -1,0 +1,209 @@
+{
+  "title": "Entity Resolution, Record Linkage & Canonicalization",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/08-kg-construction-and-hybrid-systems/02-entity-resolution-and-deduplication/README.md",
+  "description": "Scaling Entity Resolution with multi-pass blocking, similarity scoring, canonical IRI merging vs owl:sameAs and skos:exactMatch, and provenance preservation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do production Entity Resolution pipelines use Blocking before similarity scoring?",
+      "options": [
+        { "id": "a", "text": "To avoid O(N^2) all-pairs comparisons across millions of entities" },
+        { "id": "b", "text": "To delete records without ORCIDs" },
+        { "id": "c", "text": "To disable Turtle serialization" },
+        { "id": "d", "text": "To force owl:sameAs chains" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blocking groups likely candidates into small buckets so similarity scoring runs in near-O(N) time instead of O(N^2)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is Canonical IRI Merging usually safer than owl:sameAs for fuzzy matches?",
+      "options": [
+        { "id": "a", "text": "owl:sameAs is transitive and symmetric, so one false positive can merge hundreds of entities and break functional properties" },
+        { "id": "b", "text": "owl:sameAs is not valid in RDF" },
+        { "id": "c", "text": "Canonical merging disables SPARQL" },
+        { "id": "d", "text": "owl:sameAs deletes all labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transitive owl:sameAs chains create mega-clusters when a single noisy match links two distinct people."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which blocking key groups 'Ada Lovelace' and 'A. Lovelace' together while keeping 'Alan Turing' separate?",
+      "options": [
+        { "id": "a", "text": "first_name only" },
+        { "id": "b", "text": "last_name + '_' + first_initial" },
+        { "id": "c", "text": "orcid only" },
+        { "id": "d", "text": "institution only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both 'Ada Lovelace' and 'A. Lovelace' produce 'lovelace_a', whereas 'Alan Turing' produces 'turing_a'."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Blocking solely on exact ORCID will fail to match an OpenAlex record with an ORCID against a Crossref record missing an ORCID.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Records without an ORCID will never land in the ORCID block; multi-pass blocking (ORCID + name/institution) is required."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which linking predicate is best when mapping an internal OpenAlex topic to an external Wikidata concept without importing Wikidata's OWL axioms?",
+      "options": [
+        { "id": "a", "text": "owl:sameAs" },
+        { "id": "b", "text": "skos:exactMatch" },
+        { "id": "c", "text": "rdfs:subClassOf" },
+        { "id": "d", "text": "owl:disjointWith" }
+      ],
+      "answer": ["b"],
+      "explanation": "skos:exactMatch expresses conceptual equivalence across vocabularies without merging all OWL axioms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If 5,000 different researchers share the key 'smith_j', how do you prevent that single block from blowing up?",
+      "options": [
+        { "id": "a", "text": "Use a compound key such as surname + first_initial + normalized_institution" },
+        { "id": "b", "text": "Switch to O(N^2) all-pairs comparison" },
+        { "id": "c", "text": "Delete all 'J. Smith' records" },
+        { "id": "d", "text": "Link all 5,000 with owl:sameAs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding institution or country code shrinks oversized blocks from thousands of candidates to a handful."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must canonical winner selection be deterministic across ETL runs?",
+      "options": [
+        { "id": "a", "text": "Otherwise re-running ETL can flip canonical IRIs (oa:A1 vs cr:A9) and break downstream links" },
+        { "id": "b", "text": "Python dictionaries cannot sort strings" },
+        { "id": "c", "text": "rdflib requires random IRIs" },
+        { "id": "d", "text": "SPARQL queries only work on lexicographically larger IRIs" }
+      ],
+      "answer": ["a"],
+      "explanation": "A deterministic rule (e.g., ORCID present > OpenAlex ID > lexicographical min) keeps IRIs stable across reloads."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Canonical IRI Merging inside ETL eliminates the need for queries to traverse owl:sameAs* property paths at read time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "All triples are rewritten to one clean master IRI, avoiding runtime join overhead."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you preserve the original source IRI (e.g., oa:cr_A9) after merging it into oa:A1?",
+      "options": [
+        { "id": "a", "text": "Discard it completely" },
+        { "id": "b", "text": "Record it in provenance metadata such as prov:wasDerivedFrom or dcterms:source" },
+        { "id": "c", "text": "Store it as a blank node" },
+        { "id": "d", "text": "Overwrite oa:A1's title with the URI" }
+      ],
+      "answer": ["b"],
+      "explanation": "Provenance metadata lets downstream audits trace why and when source records were merged."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the three-stage Entity Resolution pipeline, what is the correct order of stages?",
+      "options": [
+        { "id": "a", "text": "Canonicalize -> Block -> Score" },
+        { "id": "b", "text": "Score -> Block -> Canonicalize" },
+        { "id": "c", "text": "Block -> Similarity Scoring -> Canonicalize" },
+        { "id": "d", "text": "Delete -> Score -> Block" }
+      ],
+      "answer": ["c"],
+      "explanation": "Blocking narrows candidates first, similarity scoring evaluates pairs within blocks, and canonicalization merges or links matches."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens in OWL reasoning when two distinct people are erroneously linked by owl:sameAs and each has a different value for an owl:FunctionalProperty?",
+      "options": [
+        { "id": "a", "text": "The ontology becomes logically inconsistent" },
+        { "id": "b", "text": "The reasoner silently picks the first value" },
+        { "id": "c", "text": "owl:sameAs automatically converts to skos:closeMatch" },
+        { "id": "d", "text": "Both values are deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "A functional property can have at most one value per individual, so merging two distinct individuals with different values triggers inconsistency."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "For 10 million researchers, all-pairs comparison requires roughly 10^14 comparisons.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "O(N^2) on N = 10^7 is ~10^14 comparisons, which is why blocking is mandatory at scale."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Python walkthrough, how does similarity_score() handle two records with matching non-empty ORCIDs?",
+      "options": [
+        { "id": "a", "text": "Returns 0.0" },
+        { "id": "b", "text": "Returns 1.0 immediately" },
+        { "id": "c", "text": "Applies only SequenceMatcher" },
+        { "id": "d", "text": "Raises a ValueError" }
+      ],
+      "answer": ["b"],
+      "explanation": "An exact persistent ID match like ORCID is treated as a 1.0 confidence match."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the rdflib graph rewrite step, what does canonical_map.get(s, s) do?",
+      "options": [
+        { "id": "a", "text": "Deletes triples whose subject is in canonical_map" },
+        { "id": "b", "text": "Replaces alias IRIs with their canonical winner IRI while leaving unmapped IRIs unchanged" },
+        { "id": "c", "text": "Converts all literals into IRIs" },
+        { "id": "d", "text": "Adds owl:sameAs triples" }
+      ],
+      "answer": ["b"],
+      "explanation": "dict.get(x, x) maps any alias URI to its canonical URI and passes through all other URIs and literals."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Borderline similarity scores (e.g., 0.70–0.85) should be routed to human or LLM review rather than auto-merged blindly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Auto-merging borderline fuzzy matches risks false positives that corrupt downstream analytics."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is owl:sameAs appropriate to use?",
+      "options": [
+        { "id": "a", "text": "For every fuzzy name match above 0.70" },
+        { "id": "b", "text": "Only when two IRIs are 100% verified to represent the exact same entity" },
+        { "id": "c", "text": "When linking broad SKOS taxonomy concepts" },
+        { "id": "d", "text": "Instead of blocking" }
+      ],
+      "answer": ["b"],
+      "explanation": "owl:sameAs asserts strict logical identity, so it should be reserved for 100% verified identical entities."
+    }
+  ]
+}

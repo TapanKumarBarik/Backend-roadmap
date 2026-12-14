@@ -1,22 +1,30 @@
 # 5.5 · Federated SPARQL Queries (`SERVICE`) and Querying Wikidata
 
+<!-- hero: hld -->
+**Track 05: SPARQL · Lesson 5 of 7** · Prerequisites: [Lesson 5.1: SPARQL Query Fundamentals](../01-sparql-fundamentals-select-construct-ask-describe/README.md) and [Lesson 5.2: `OPTIONAL`, `FILTER`, `UNION`, and `BIND`](../02-optional-filter-union-bind/README.md)
+
+> [!sixty]
+> 1. **`SERVICE <url>` federates across SPARQL endpoints.** It delegates a sub-pattern to a remote endpoint (like Wikidata) and joins the returned bindings locally.
+> 2. **Always bind IRIs locally before calling `SERVICE`.** Use `VALUES` or an inner `SELECT ... LIMIT 20` so you never ask Wikidata to stream millions of unconstrained triples.
+> 3. **Wrap remote calls in `SERVICE SILENT`.** It acts as a circuit breaker—if Wikidata times out or returns 429/504, your local query degrades gracefully instead of crashing.
+> 4. **Always send an identifying `User-Agent`.** Wikidata's endpoint blocks generic botless clients with HTTP 403/429.
+> 5. **Cache enrichments locally for production.** Materialize remote triples into `data/wikidata_cache.ttl` or a local Named Graph for fast, offline-reproducible joins.
+
 Remember **5-Star Linked Data** from Lesson 4.5? The real payoff of global HTTP IRIs arrives when you can write **one query** that reads your local OpenAlex graph and reaches across the internet to **Wikidata's live SPARQL endpoint** (`https://query.wikidata.org/sparql`) to pull down country coordinates, founding years, or Wikipedia links—without copying all of Wikipedia onto your laptop!
 
 SPARQL 1.1's **`SERVICE <endpoint>`** keyword turns the public web of RDF endpoints into one queryable distributed graph.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Execute direct and federated `SERVICE <https://query.wikidata.org/sparql>` queries.
 - Enrich OpenAlex institutions and authors with live Wikidata identifiers (`wdt:P17`, `wdt:P571`, `wdt:P6782`).
 - Build resilient, rate-limit-safe pipelines using `VALUES`, `SERVICE SILENT`, and local `.ttl` caching.
 
----
-
-## Prerequisites
-
-- [Lesson 5.1](../01-sparql-fundamentals-select-construct-ask-describe/README.md) and [Lesson 5.2](../02-optional-filter-union-bind/README.md).
+> [!key]
+> Treat `SERVICE` like a remote microservice call inside a query: bind a small batch of IRIs locally first (`VALUES` or inner `LIMIT`), wrap the call in `SERVICE SILENT`, pass a polite `User-Agent`, and cache results locally for production workloads.
 
 ---
 
@@ -67,6 +75,12 @@ flowchart TD
 ```
 
 *Caption: `SERVICE` sends a constrained sub-query to Wikidata and joins the returned bindings with local OpenAlex triples.*
+
+> [!model]
+> **Remote Microservice Join Model:** Think of `SERVICE <endpoint>` as an HTTP API join inside your SPARQL engine. You would never call `GET /entities/*` inside a request loop; similarly, you pass a tight `VALUES` batch of 10–50 IRIs and guard the call with `SERVICE SILENT` as a circuit breaker.
+
+> [!pitfall]
+> **Unbounded `SERVICE` & Missing `User-Agent`:** Sending `SERVICE <...> { ?wdEntity wdt:P17 ?country }` before binding `?wdEntity` locally asks Wikidata to stream millions of triples, triggering `429 Too Many Requests` or `504 Gateway Timeout`—and omitting `SILENT` crashes your entire local query.
 
 ---
 
@@ -217,30 +231,60 @@ cache.serialize(destination="data/wikidata_cache.ttl", format="turtle")
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you prevent a federated `SERVICE` query against Wikidata from timing out or crashing your local endpoint?**  
+> Bind and cap the target IRIs locally first using `VALUES` or an inner `SELECT ... LIMIT 20` subquery, wrap the remote block in `SERVICE SILENT` so remote outages return empty bindings instead of aborting the query, and pass an identifying `User-Agent` header.
+
+> [!interview]
+> **When should you use live `SERVICE` federation vs. batch ETL caching into a local Named Graph?**  
+> Use batch ETL caching (e.g., `data/wikidata_cache.ttl` or `graph/wikidata-cache`) for 95% of production workloads—UIs, GraphRAG, and analytics—to get millisecond local joins and offline reproducibility. Reserve live `SERVICE SILENT` for low-volume exploration or rapidly changing remote facts.
+
+> [!interview]
+> **In Wikidata SPARQL, what is the difference between `wd:` and `wdt:`?**  
+> `wd:` (`http://www.wikidata.org/entity/`) identifies items such as MIT (`wd:Q49108`), while `wdt:` (`http://www.wikidata.org/prop/direct/`) identifies direct truthy properties such as country (`wdt:P17`) or ROR ID (`wdt:P6782`).
+
+---
+
 ## Quiz
 
-1. What does `SERVICE <url> { ... }` do in SPARQL 1.1?
-   - A) Executes the inner graph pattern against a remote SPARQL endpoint and joins results locally
-   - B) Starts a Docker container
-   - C) Deletes remote triples
-   - D) Converts Turtle to CSV
-2. Why should you include `User-Agent` when querying Wikidata from Python?
-   - A) Wikidata's API policy requires an identifying `User-Agent` and blocks generic clients
-   - B) Required by `rdflib` syntax
-   - C) Enables Bolt
-   - D) Disables JSON
-3. Why use `SERVICE SILENT`?
-   - A) Prevents remote endpoint outages from crashing the entire query
-   - B) Mutes console logs
-   - C) Skips `SELECT`
-   - D) Deletes `FILTER`s
+Test your understanding with these 3 quick questions, or take the full [16-question Federated SPARQL & Wikidata Quiz](/practice/quizzes/kg-federated-sparql-and-wikidata/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. What does <code>SERVICE &lt;url&gt; { ... }</code> do in SPARQL 1.1?</strong></summary>
 
-1. **A** · 2. **A** · 3. **A**
-
+It executes the inner graph pattern against a **remote SPARQL endpoint** and joins the returned variable bindings with your local graph.
 </details>
+
+<details>
+<summary><strong>2. Why should you include <code>User-Agent</code> when querying Wikidata from Python?</strong></summary>
+
+Wikidata's API policy requires an identifying **`User-Agent`** header and blocks generic botless clients with HTTP 403/429.
+</details>
+
+<details>
+<summary><strong>3. Why use <code>SERVICE SILENT</code>?</strong></summary>
+
+It prevents remote endpoint outages, timeouts, or rate limits from **crashing the entire local query**, degrading gracefully to empty bindings.
+</details>
+
+---
+
+> [!cheatsheet] Federated SPARQL & Wikidata — Master Cheat Sheet
+> ### 1. Wikidata Prefixes & Properties
+> - **`wd:Q49108`** — Entity (`http://www.wikidata.org/entity/`)
+> - **`wdt:P17` / `wdt:P571` / `wdt:P6782`** — Direct truthy properties (country / inception / ROR ID)
+>
+> ### 2. Resilient Federation Pattern
+> - Bind locally first: `{ SELECT ?local ?wd WHERE { ?local owl:sameAs ?wd } LIMIT 10 }`
+> - Call safely: `SERVICE SILENT <https://query.wikidata.org/sparql> { ?wd wdt:P571 ?founded . }`
+>
+> ### 3. Verification Checklist
+> - [ ] Remote `SERVICE` block is bounded by `VALUES` or an inner `LIMIT`
+> - [ ] `SERVICE SILENT` is used in user-facing or pipeline queries
+> - [ ] Python `httpx` requests include a descriptive `User-Agent` header
+> - [ ] Production enrichments are cached locally in `.ttl` or a Named Graph
 
 ---
 

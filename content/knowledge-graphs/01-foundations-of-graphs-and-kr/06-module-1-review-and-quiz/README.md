@@ -1,20 +1,28 @@
 # 1.6 · Module 1 Review & Knowledge Representation Quiz
 
+<!-- hero: hld -->
+**Track 01: Foundations of Graphs & Knowledge Representation · Lesson 6 of 6** · Prerequisites: [Lesson 1.1](../01-relational-document-and-graph-models/README.md) through [Lesson 1.5](../05-industry-applications-and-boundaries/README.md)
+
+> [!sixty]
+> 1. **Match the store to the query shape.** Use SQL/TimescaleDB for ACID transactions and flat time-series; use a Knowledge Graph when 3+ hop traversals, cross-silo integration, or formal rules dominate.
+> 2. **Know your graph metrics.** Both Neo4j LPGs and RDF graphs are directed labeled multigraphs—check `in-degree` vs. `out-degree`, DAGs vs. cycles, and guard traversals with `visited`.
+> 3. **Place artifacts accurately on the Semantic Spectrum.** Controlled Vocabulary → Taxonomy → SKOS Thesaurus → OWL 2 Ontology → Knowledge Graph.
+> 4. **Separate TBox from ABox.** Keep class/property rules (`ontologies/`) distinct from instance assertions (`data/`).
+> 5. **Publish `schemas/ADR-01.md` and verify in Python.** `src/verify_module_1.py` validates ADR-01, citation digraph DAG checks (`networkx`), and TBox/ABox separation (`rdflib`).
+
 Before writing Cypher or OWL schemas in Modules 2–7, let's lock in the mental models from Module 1, verify your graph-theory & KR intuition in Python, and publish **ADR-01 (Architecture Decision Record)** for your Guided Project.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Synthesize graph theory (`in-degree`, `out-degree`, `DAGs`, `shortest paths`) and KR distinctions (`Semantic Spectrum`, `TBox` vs. `ABox`) through scenario questions.
 - Map OpenAlex (or your chosen track) entities onto the semantic spectrum in `schemas/ADR-01.md`.
 - Distinguish when a Knowledge Graph outperforms SQL/Document stores—and when it is overkill.
 
----
-
-## Prerequisites
-
-- Lessons `1.1` through `1.5`.
+> [!key]
+> Module 1 locks in your **architectural gate** (SQL vs. LPG vs. RDF), **graph-theory invariants**, and **TBox/ABox separation** in `schemas/ADR-01.md` before you build Neo4j and OWL schemas in Modules 2–7.
 
 ---
 
@@ -127,6 +135,12 @@ if __name__ == "__main__":
 
 ## Common Module 1 Pitfalls
 
+> [!model]
+> **Two-Gate Architecture Check:** Gate 1 asks *"Do 3+ hop queries or evolving cross-silo semantics justify a KG over SQL/TimescaleDB?"* Gate 2 asks *"Do we need OWL reasoning or global IRIs (RDF/OWL/SHACL), or fast operational traversal (Neo4j LPG)?"*
+
+> [!pitfall]
+> **Conflating Direction, Layers, or Spectrum:** Confusing `in_degree` (citations received) with `out_degree` (bibliography length), mixing TBox rules with ABox data in ad-hoc JSON, or calling a flat tag list an "ontology" will derail Modules 2–7. Keep `ADR-01.md` explicit and verified.
+
 | Mistake | Symptom | Fix |
 | :--- | :--- | :--- |
 | Confusing `in-degree` and `out-degree` on `(PaperA)-[:CITES]->(PaperB)` | Counting references *made* by a paper instead of citations *received* | Measure `in_degree` for citations received; `out_degree` for bibliography length |
@@ -136,7 +150,25 @@ if __name__ == "__main__":
 
 ---
 
-## Module 1 Mastery Quiz
+## Interview questions
+
+> [!interview]
+> **What does an Architecture Decision Record (`ADR-01`) capture at the start of a Knowledge Graph project?**  
+> It documents the dataset and license (`OpenAlex CC0 1.0`), Base & Ontology IRIs, core ABox entities and relations, the taxonomy layer (SKOS 4-level topics), and foundational TBox rules (`JournalArticle rdfs:subClassOf Work`), creating an explicit contract before writing Cypher or OWL.
+
+> [!interview]
+> **In `verify_module_1.py`, how do you verify both graph topology and TBox/ABox separation?**  
+> Use `networkx.DiGraph` to assert expected `in_degree`, `out_degree`, and `is_directed_acyclic_graph(g)` on sample citations, and use `rdflib.Graph` to verify that TBox triples (`rdfs:subClassOf`, `owl:Class`) and ABox triples (`rdf:type` on individuals) are cleanly separated.
+
+> [!interview]
+> **When should a team choose Property Graphs (Neo4j) vs. RDF/OWL/SHACL at the Module 1 decision gate?**  
+> Choose **Neo4j (LPG)** when fast multi-hop operational traversals and graph analytics dominate and you don't need global IRIs or OWL reasoning. Choose **RDF/OWL/SHACL** when global web identifiers, formal logical entailment, and W3C data contracts are required (or bridge both in Module 8).
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Module 1 Mastery Quiz](/practice/quizzes/kg-module-1-review-and-quiz/).
 
 1. Which graph metric equals a paper's total received citations in `(PaperA)-[:CITES]->(PaperB)`?
    - A) Out-degree
@@ -202,6 +234,24 @@ if __name__ == "__main__":
 **B) Directed labeled multigraphs** — Both models support directed edges with labels (relationship types in LPG, predicate IRIs in RDF) and allow multiple distinct edges between the same pair of nodes.
 
 </details>
+
+---
+
+## Summary
+
+> [!cheatsheet] Module 1 Foundations — Master Cheat Sheet
+> ### 1. Core Synthesis
+> - **Data Models:** SQL (ACID/flat aggregates), Document (nested trees), Graph (3+ hop traversals).
+> - **Graph Theory:** Directed labeled multigraphs; check `in_degree` vs. `out_degree`, `visited` sets, and DAGs.
+> - **KR & Spectrum:** Vocab → Taxonomy → SKOS → OWL → KG; keep **TBox** (`ontologies/`) separate from **ABox** (`data/`).
+>
+> ### 2. ADR-01 Anchors (Track A)
+> - **Base IRI:** `https://kg.example.org/openalex/` (`oa:`) · **Ontology IRI:** `.../ontology#`
+> - **Entities:** `Work`, `Author`, `Institution`, `Source`, `Topic`
+>
+> ### 3. Module 1 Gate Checklist
+> - [ ] `schemas/ADR-01.md` published with Base IRI, ABox, and TBox sections
+> - [ ] `python src/verify_module_1.py` passes ADR, `networkx` DAG, and `rdflib` TBox/ABox checks
 
 ---
 

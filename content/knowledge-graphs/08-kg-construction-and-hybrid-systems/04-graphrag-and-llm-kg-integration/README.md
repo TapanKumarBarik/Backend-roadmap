@@ -1,6 +1,29 @@
 # 8.4 · GraphRAG, Agentic Guardrails & LLM-to-KG Integration
 
-> **Time:** ~55 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Modules 3, 5, 6, 7
+<!-- hero: hld -->
+**Track 08: KG Construction & Hybrid Systems · Lesson 4 of 6** · Prerequisites: Modules 3, 5, 6, 7 · Estimated Reading Time: 55 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Vector-only RAG fails on multi-hop joins and aggregations.** Top-$k$ chunk retrieval cannot traverse `Researcher -> Authorship -> Work -> Grant` or compute exact `COUNT(...)` queries; GraphRAG grounds answers in deterministic Cypher/SPARQL subgraphs.
+> 2. **English system prompts drift in agent loops.** Over dozens of tool calls, LLMs invent predicates (`:wrote_paper`) and pass raw strings (`"NSF"`) instead of IRIs.
+> 3. **"Pydantic at the door, Ontology at the ledger."** Pydantic validates single-payload JSON syntax, but only OWL 2 + SHACL (`pyshacl`) enforces closed predicate allowlists (`sh:closed true`), IRI class targets (`sh:class :Grant`), and global consistency.
+> 4. **Feed SHACL errors back to the agent for self-correction.** Returning structured `SH.ValidationResult` messages turns a probabilistic extractor into a high-precision neurosymbolic loop.
+> 5. **Lock down Text-to-Cypher and Text-to-SPARQL.** Always execute LLM-generated queries on read-only endpoints, validate predicates/labels against your ontology allowlist, and enforce timeouts and `LIMIT` bounds.
+
+---
+
+## Roadmap
+
+Combining Large Language Models with Knowledge Graphs solves both LLM hallucinations on structured reads and schema drift on agentic writes.
+
+After this lecture you will be able to:
+- Contrast **Vector-Only RAG** with **GraphRAG** for multi-hop reasoning, exact aggregations, and provenance.
+- Implement the **"Pydantic at the door, Ontology at the ledger"** pattern using `pyshacl` (`sh:closed true`, `sh:nodeKind sh:IRI`, `ont_graph`).
+- Build an agentic self-correction loop that feeds `SH.ValidationResult` errors back to the LLM before committing writes.
+- Secure Text-to-Cypher and Text-to-SPARQL endpoints against injection and unbounded scans.
+
+> [!key]
+> Use GraphRAG for exact multi-hop reads and aggregations, and pair Pydantic syntax checks with a `pyshacl` + `ont_graph` ledger gate so LLM extraction agents self-correct before mutating your Knowledge Graph.
 
 ---
 
@@ -47,6 +70,12 @@ flowchart TD
 | **Multi-hop questions** | Fails when facts span 2+ documents | Traverses `Researcher -> Authorship -> Work -> Grant` in 1 query |
 | **Aggregations ("How many...?")** | Hallucinates counts from top-$k$ chunks | Exact `COUNT(...)` via Cypher or SPARQL |
 | **Explainability & Provenance** | Chunk ID | Exact entity IRIs, DOIs, and explicit graph paths |
+
+> [!model]
+> Think of **"Pydantic at the door, Ontology at the ledger"** like a bank vault: **Pydantic** is the lobby receptionist checking that your deposit slip has a name and an amount (local JSON syntax), while **OWL + SHACL** is the vault ledger verifying that the account ID actually exists, belongs to the right class (`:Grant`), and obeys accounting rules before any balance changes.
+
+> [!pitfall]
+> **Stuffing 500 raw triples into the GraphRAG prompt or granting write-enabled SPARQL/Cypher.** Unbounded subgraphs blow up context windows and trigger lost-in-the-middle hallucinations, while write-enabled Text-to-Cypher exposes your graph to prompt-injected `DETACH DELETE`. Always retrieve compact 1–2 hop neighborhoods on read-only endpoints.
 
 ---
 
@@ -193,6 +222,86 @@ LLMs are very good at fixing specific, structured constraint errors (*"fundedBy 
 Pydantic validates the local JSON syntax of a single LLM tool call at the API boundary, but cannot enforce graph-wide semantics. An OWL 2 ontology + SHACL (`pyshacl`) gate validates the ledger state—enforcing predicate allowlists, IRI class targets, disjointness, and cross-entity consistency—and feeds structured violations back to the agent before committing writes.
 
 </details>
+
+---
+
+## Quiz
+
+1. Why does GraphRAG outperform Vector-Only RAG on *"How many 2024 papers by MIT authors cite `oa:W1001`?"*?
+   - A) Top-$k$ chunk retrieval cannot compute exact set intersections or global `COUNT` aggregations, whereas GraphRAG runs an exact Cypher/SPARQL query
+   - B) Vector RAG cannot embed the year 2024
+   - C) GraphRAG compresses all PDFs into a single vector
+2. Which two SHACL features in `WorkShape` caught `"NSF"` and `:wrote_paper` in Attempt 1?
+   - A) `sh:nodeKind sh:IRI` / `sh:class :Grant` caught `"NSF"`, and `sh:closed true` caught `:wrote_paper`
+   - B) `sh:minLength` and `sh:pattern`
+   - C) `owl:sameAs` and `rdfs:label`
+3. What is the safest way to execute LLM-generated Cypher or SPARQL for GraphRAG reads?
+   - A) Run on a read-only role/endpoint, validate labels/predicates against the ontology allowlist, and enforce timeouts + `LIMIT`
+   - B) Run with admin credentials so `MERGE` works if a node is missing
+   - C) Disable query timeouts for complex multi-hop questions
+
+<details>
+<summary>Show Answer Key</summary>
+
+1. **A** · 2. **A** · 3. **A**
+
+</details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-graphrag-llm/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> What does "Pydantic at the door, Ontology at the ledger" mean when building LLM-to-KG extraction agents?
+
+<details><summary>What a strong answer covers</summary>
+
+- **Pydantic at the door:** Validates the local JSON structure of a single tool call (`title: str`, `year: int`), but has no knowledge of ontology predicates, class disjointness, or whether an entity IRI exists.
+- **Ontology at the ledger:** OWL 2 + SHACL (`pyshacl` with `sh:closed true`, `sh:nodeKind sh:IRI`, `sh:class`, and `ont_graph`) validates graph-wide semantics before any triple enters production.
+- **Self-correction:** Structured `SH.ValidationResult` errors are fed back to the agent so it fixes drifted predicates or literal references on retry.
+
+</details>
+
+> [!interview]
+> When does Vector-Only RAG break down, and how does GraphRAG fix it?
+
+<details><summary>What a strong answer covers</summary>
+
+- **Multi-hop reasoning:** Vector RAG retrieves isolated text chunks and misses facts split across `Researcher -> Authorship -> Work -> Grant`.
+- **Exact aggregations:** Top-$k$ retrieval cannot count (`COUNT`), sum, or intersect sets accurately.
+- **Provenance:** GraphRAG returns deterministic entity IRIs, DOIs, and explicit graph paths alongside compact 1–2 hop subgraphs.
+
+</details>
+
+> [!interview]
+> How do you secure a Text-to-Cypher or Text-to-SPARQL interface in production?
+
+<details><summary>What a strong answer covers</summary>
+
+- Execute queries strictly against a **read-only** database role/endpoint (blocking `DELETE`, `DROP`, `INSERT`, `MERGE`, `SET`).
+- Parse and validate all predicates/labels against the explicit ontology allowlist (`ontologies/openalex-ontology.ttl`).
+- Enforce query timeouts and `LIMIT` bounds to prevent prompt-injected or accidental Cartesian explosions.
+
+</details>
+
+---
+
+> [!cheatsheet] GraphRAG & Agentic Guardrails — Master Cheat Sheet
+> ### 1. Read Side (GraphRAG) vs. Write Side (Neurosymbolic Gate)
+> - **GraphRAG Reads:** Hybrid vector + 1–2 hop subgraph retrieval; exact `COUNT`/joins via Cypher or SPARQL; cite IRIs and DOIs.
+> - **Agentic Writes:** Pydantic (JSON syntax) + `pyshacl` (`sh:closed true`, `sh:nodeKind sh:IRI`, `ont_graph`) → feed `SH.ValidationResult` back on failure.
+>
+> ### 2. Text-to-Query Security
+> - **Read-Only Role:** Block all write/DDL clauses (`DELETE`, `DROP`, `MERGE`, `SET`, `INSERT`).
+> - **Allowlist & Bounds:** Validate predicates/labels against ontology + enforce timeouts and `LIMIT`.
+>
+> ### 3. Production Checklist
+> - [ ] LLM extraction writes are gated by `pyshacl` with `sh:closed true` and `ont_graph`
+> - [ ] Validation errors are returned to the agent for structured self-correction
+> - [ ] Text-to-Cypher / Text-to-SPARQL runs on a read-only endpoint with timeouts and `LIMIT`
+> - [ ] GraphRAG prompts receive compact 1–2 hop neighborhoods rather than raw 500-triple dumps
 
 ---
 

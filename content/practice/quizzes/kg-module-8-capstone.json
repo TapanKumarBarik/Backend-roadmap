@@ -1,0 +1,209 @@
+{
+  "title": "Module 8 Review & Course Capstone",
+  "topic": "knowledge-graphs",
+  "difficulty": "advanced",
+  "module": "knowledge-graphs/08-kg-construction-and-hybrid-systems/06-module-8-review-and-course-capstone/README.md",
+  "description": "End-to-end Knowledge Graph architecture review: deterministic ETL, Entity Resolution blocking, KGEs, GraphRAG guardrails, pyshacl gating, and PROV-O Named Graph governance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should an RDF ETL pipeline derive deterministic IRIs (e.g., oa:W1001) instead of uuid4()?",
+      "options": [
+        { "id": "a", "text": "Deterministic IRIs make pipeline retries idempotent without creating duplicate nodes" },
+        { "id": "b", "text": "rdflib does not support UUIDs" },
+        { "id": "c", "text": "uuid4() breaks Turtle comments" },
+        { "id": "d", "text": "Deterministic IRIs disable SHACL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic IRIs ensure re-running failed batches updates or merges cleanly instead of duplicating entities."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is Blocking essential before running pairwise similarity in Entity Resolution?",
+      "options": [
+        { "id": "a", "text": "It reduces O(N^2) comparisons by grouping records into small candidate buckets" },
+        { "id": "b", "text": "It deletes duplicate triples automatically" },
+        { "id": "c", "text": "It replaces pyshacl" },
+        { "id": "d", "text": "It converts Neo4j to Fuseki" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blocking makes Entity Resolution tractable on millions of entities."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is owl:sameAs dangerous when linking noisy external datasets?",
+      "options": [
+        { "id": "a", "text": "owl:sameAs is transitive and symmetric, merging all properties and often causing global inconsistencies on minor mismatches" },
+        { "id": "b", "text": "owl:sameAs is only valid in Cypher" },
+        { "id": "c", "text": "owl:sameAs deletes rdfs:label" },
+        { "id": "d", "text": "owl:sameAs turns CWA into OWA" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefer canonical IRI merging in ETL or skos:exactMatch / skos:closeMatch for external concept links."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent an LLM-to-KG extraction pipeline from inventing non-standard predicates?",
+      "options": [
+        { "id": "a", "text": "Constrain the prompt to ontologies/openalex-ontology.ttl and validate every extracted batch with pyshacl before loading" },
+        { "id": "b", "text": "Turn off sh:datatype" },
+        { "id": "c", "text": "Let the LLM run DROP GRAPH directly" },
+        { "id": "d", "text": "Use TransE instead of rdflib" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ontology-guided prompting + pyshacl validation gates (e.g., sh:closed true) stop schema drift before it reaches production."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the cleanest way to support instant rollback of a bad ETL batch in an RDF triple store?",
+      "options": [
+        { "id": "a", "text": "Load each batch into a dedicated Named Graph stamped with PROV-O metadata so you can DROP GRAPH cleanly" },
+        { "id": "b", "text": "Put everything into the Default Graph" },
+        { "id": "c", "text": "Delete the entire server disk" },
+        { "id": "d", "text": "Remove rdfs:label from the ontology" }
+      ],
+      "answer": ["a"],
+      "explanation": "Named Graphs + PROV-O lineage isolate every batch for auditing and 1-command rollback."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the capstone Python script, where are records routed when pyshacl.validate() returns conforms == False?",
+      "options": [
+        { "id": "a", "text": "Into dead_letter quarantine graph" },
+        { "id": "b", "text": "Into the production Named Graph" },
+        { "id": "c", "text": "Directly into Neo4j" },
+        { "id": "d", "text": "Into ont_graph" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing records are quarantined into dead_letter so valid records can still load into the batch Named Graph."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In the capstone architecture, Neo4j UNIQUE constraints paired with UNWIND/MERGE ensure idempotent property-graph loading.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "UNIQUE constraints back MERGE keys so retries never create duplicate nodes and lookups use NodeUniqueIndexSeek."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which KGE model in Module 8 handles symmetric, inverse, and compositional relations via complex-plane rotations?",
+      "options": [
+        { "id": "a", "text": "TransE" },
+        { "id": "b", "text": "RotatE" },
+        { "id": "c", "text": "DistMult" },
+        { "id": "d", "text": "RDF-star" }
+      ],
+      "answer": ["b"],
+      "explanation": "RotatE models relations as rotations in complex space, overcoming TransE's symmetry and 1-to-N limitations."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "An ontology CI gate should verify both HermiT/audit_ontology() checks and pyshacl contract validation on every Pull Request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Automated CI checks prevent broken Turtle syntax, missing labels, or regressed SHACL shapes from reaching main."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which two metrics are standard for evaluating KGE link prediction under Filtered Ranking?",
+      "options": [
+        { "id": "a", "text": "MRR and Hits@K" },
+        { "id": "b", "text": "HTTP 200 and 404" },
+        { "id": "c", "text": "sh:minCount and sh:maxCount" },
+        { "id": "d", "text": "CPU and RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mean Reciprocal Rank (MRR) and Hits@K measure how well the model ranks held-out true triples after filtering known edges."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does GraphRAG provide that Vector-Only RAG lacks for enterprise QA?",
+      "options": [
+        { "id": "a", "text": "Exact multi-hop traversals, accurate COUNT/aggregations, and verifiable IRI/DOI provenance" },
+        { "id": "b", "text": "Larger PDF chunk sizes" },
+        { "id": "c", "text": "Zero-latency GPU training" },
+        { "id": "d", "text": "Automatic owl:sameAs chaining" }
+      ],
+      "answer": ["a"],
+      "explanation": "GraphRAG combines structured Cypher/SPARQL traversal with LLM synthesis."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Unverified KGE link predictions should be written directly into the ground-truth graph without SHACL checks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "KGE predictions must be type-filtered with SHACL and isolated in a candidate Named Graph until verified."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In run_capstone_gate(), what PROV-O triple is added to ds.default_context for the batch Named Graph?",
+      "options": [
+        { "id": "a", "text": "(batch_iri, PROV.generatedAtTime, <UTC xsd:dateTime>)" },
+        { "id": "b", "text": "(batch_iri, OWL.sameAs, OA.W1001)" },
+        { "id": "c", "text": "(batch_iri, SH.closed, true)" },
+        { "id": "d", "text": "(batch_iri, RDFS.subClassOf, ONTO.Work)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The script stamps batch_iri as a prov:Entity with prov:generatedAtTime."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the purpose of sh:closed true in an LLM-to-KG SHACL shape?",
+      "options": [
+        { "id": "a", "text": "Rejects any hallucinated predicate not explicitly allowed by the shape" },
+        { "id": "b", "text": "Closes the Fuseki HTTP port" },
+        { "id": "c", "text": "Turns off RDFS inference" },
+        { "id": "d", "text": "Deletes blank nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Closed shapes enforce a strict predicate allowlist at the ledger boundary."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Entity Resolution, multi-pass blocking pairs exact ID blocking (ORCID) with name/institution blocking so records missing IDs can still match.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Multi-pass blocking maximizes recall while keeping candidate buckets small."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When deprecating an ontology class in production, what is the recommended pattern?",
+      "options": [
+        { "id": "a", "text": "Bump owl:versionIRI, mark owl:deprecated true with a migration rdfs:comment, and keep it for at least one release cycle" },
+        { "id": "b", "text": "Delete the class immediately without bumping versionInfo" },
+        { "id": "c", "text": "Rename the class in place only in Neo4j" },
+        { "id": "d", "text": "Remove all rdfs:label annotations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful deprecation prevents silent query breakage for downstream consumers."
+    }
+  ]
+}

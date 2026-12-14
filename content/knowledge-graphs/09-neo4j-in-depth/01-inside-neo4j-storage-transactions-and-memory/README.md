@@ -1,15 +1,31 @@
 # 9.1 · Inside Neo4j: Storage, Index-Free Adjacency, Transactions and Memory
 
+<!-- hero: hld -->
+**Track 09: Neo4j in Depth · Lesson 1 of 8** · Prerequisites: [Lesson 2.1](../../02-property-graphs-and-neo4j/01-lpg-model-nodes-relationships-properties/README.md), [Lesson 3.9](../../03-cypher-and-graph-querying/09-query-tuning-explain-and-profile/README.md) · Estimated Reading Time: 35 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Index-free adjacency makes hops $O(1)$ per relationship.** Every node record points directly to its doubly linked relationship chain, so traversal cost follows neighbourhood degree—not total graph size.
+> 2. **Indexes only find the starting point.** Use one selective index seek to land on the entry node, then expand via pointers.
+> 3. **Give most RAM to the page cache, not the JVM heap.** Keep `heap.initial_size == heap.max_size` at 4–16 GB to avoid long GC pauses, and size `pagecache.size` to store size + growth (aiming for >98–99% hit ratio).
+> 4. **Commits append sequentially to the transaction log.** Dirty pages are applied in the page cache and flushed later by checkpoints; crash recovery replays from the last checkpoint.
+> 5. **Retry `Neo.TransientError` deadlocks and lock in a consistent order.** Managed transactions retry transient errors automatically, and sorting hot node IDs prevents opposite-order lock deadlocks.
+
 You can write good Cypher without knowing how Neo4j stores a graph. You cannot *tune* it, size it, or explain an outage without that knowledge. This lesson opens the box: what is on disk, why traversals are cheap, what a transaction really does, and where your RAM goes.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Understanding Neo4j's fixed-size record store, write-ahead transaction log, and memory split is essential before tuning queries or sizing production servers.
+
+After this lecture you will be able to:
 - Explain **index-free adjacency** and why a traversal costs the same on 1 thousand or 100 million nodes.
 - Describe the record store (nodes, relationships, properties) and the write-ahead transaction log.
 - Split server memory correctly between the **JVM heap** and the **page cache**.
 - Recognise lock contention and deadlocks, and retry them safely.
+
+> [!key]
+> Size the page cache to hold your working graph (>98% hit ratio), keep the JVM heap modest and fixed (`4–16 GB`), start traversals with one selective index seek, and retry `TransientError` deadlocks safely.
 
 ---
 
@@ -36,6 +52,12 @@ A team moved a 90 GB citation graph to a new server with 64 GB of RAM and gave "
 ## Real-World Analogy & First-Principles Mental Model
 
 Think of a relational join as **looking a name up in a phone book for every hop**: each hop searches an index, which costs $O(\log N)$, and gets slower as the book grows. Neo4j is a **city where every house has a list of doors written on it**. To go from house A to a neighbour you read the door list on A and walk through. You never open the phone book, so the cost depends only on how many doors A has, not on how big the city is. That property is called **index-free adjacency**.
+
+> [!model]
+> Think of the **page cache** as your workbench (holding the hot graph pages in RAM) and the **JVM heap** as your clipboard (holding active query state). Giving 48 GB of 64 GB to the clipboard leaves almost no workbench, forcing every pointer follow to walk to the SSD warehouse.
+
+> [!pitfall]
+> **Setting `heap.initial_size` different from `heap.max_size` or starving the page cache.** Dynamic heap resizing causes latency spikes under load, and a page cache smaller than the active store turns $O(1)$ pointer follows into millisecond disk faults.
 
 ---
 
@@ -245,6 +267,61 @@ Each job holds a write lock on its first node and waits for the other. Neo4j abo
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-internals/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> Why are graph traversals faster than SQL joins, and when is that advantage lost in Neo4j?
+
+<details><summary>What a strong answer covers</summary>
+
+- **Index-free adjacency:** Node and relationship records link via direct pointers, so each hop is $O(1)$ per relationship touched rather than an $O(\log N)$ index lookup.
+- **When it is lost:** If the working set does not fit in the **page cache** (pointer follows become SSD reads), or if a query starts with a label scan or traverses an unfiltered dense supernode.
+- **Fixes:** Size `server.memory.pagecache.size` for >98% hit ratio, start from one selective index seek, and filter relationships by type and direction.
+
+</details>
+
+> [!interview]
+> A 64 GB Neo4j server with a 90 GB store and `heap.max_size=48G` is seeing 2-second queries and 8-second freezes. Diagnose and fix it.
+
+<details><summary>What a strong answer covers</summary>
+
+- **Diagnosis:** A 48 GB heap leaves almost no RAM for the page cache (causing constant disk faults) and triggers long JVM GC stop-the-world pauses.
+- **Fix:** Set `heap.initial_size` and `heap.max_size` equal at a modest size (e.g., 8–12 GB), allocate ~40 GB to `server.memory.pagecache.size` (verified with `neo4j-admin server memory-recommendation`), and monitor page-cache hit ratio (>98%).
+
+</details>
+
+> [!interview]
+> How does Neo4j make commits fast and crash-safe, and how should an application handle `DeadlockDetected`?
+
+<details><summary>What a strong answer covers</summary>
+
+- **WAL & Checkpoints:** Commits append a command batch sequentially to the transaction log and flush to disk (durable commit point), apply changes to the page cache, and defer random store writes to checkpoints.
+- **Deadlocks:** Concurrent writes locking hot nodes in opposite order trigger `Neo.TransientError.Transaction.DeadlockDetected`. Applications should use managed transactions (`execute_write`) to retry `TransientError`s and lock shared nodes in a consistent order.
+
+</details>
+
+---
+
+> [!cheatsheet] Inside Neo4j Internals — Master Cheat Sheet
+> ### 1. Storage & Memory Rules
+> - **Record Store:** Fixed-size records (position = ID arithmetic); relationships form doubly linked lists.
+> - **JVM Heap (`initial == max`):** 4–16 GB for query/tx state (never give most RAM to heap).
+> - **Page Cache:** Store size + growth; target `hits / (hits + faults) > 0.98`.
+>
+> ### 2. Transactions & Concurrency
+> - **Durable Commit:** Sequential append + flush to transaction log; checkpoints flush dirty pages later.
+> - **Deadlocks:** Retry `Neo.TransientError.*` via managed transactions; order hot-node locks consistently.
+>
+> ### 3. Tuning Checklist
+> - [ ] `server.memory.heap.initial_size` equals `server.memory.heap.max_size` (4–16 GB)
+> - [ ] `server.memory.pagecache.size` sized via `neo4j-admin server memory-recommendation`
+> - [ ] Page-cache hit ratio verified >98% under normal workload
+> - [ ] Write batches use `CALL { ... } IN TRANSACTIONS` and retry `TransientError`s
 
 ---
 

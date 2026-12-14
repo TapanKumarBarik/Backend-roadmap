@@ -1,15 +1,31 @@
 # 9.4 · Similarity, Node Embeddings and Link Prediction
 
+<!-- hero: hld -->
+**Track 09: Neo4j in Depth · Lesson 4 of 8** · Prerequisites: [Lesson 9.3](../03-centrality-and-community-detection/README.md), [Lesson 8.3](../../08-kg-construction-and-hybrid-systems/03-knowledge-graph-embeddings-and-link-prediction/README.md) · Estimated Reading Time: 35 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Graph signals beat text-only similarity.** Node Similarity (Jaccard) and FastRP embeddings capture shared citations and neighbourhood structure, filtering out isolated or duplicate-abstract papers.
+> 2. **FastRP + KNN is fast and training-free.** Use `fastRP.mutate` (e.g., 128 dimensions) inside the projection, then `knn.write` to persist top-$K$ `SIMILAR_TO` edges.
+> 3. **Never call GDS at request time.** Precompute `SIMILAR_TO` relationships in a scheduled job so live API requests run plain Cypher in milliseconds.
+> 4. **Prevent data leakage in link prediction.** Always hide test edges *before* computing FastRP/node embeddings; otherwise the model reads the test answers from the vectors.
+> 5. **Blend graph and text embeddings for cold-start nodes.** New papers with zero citations have no structural signal—combine abstract text embeddings with graph embeddings once links arrive.
+
 Centrality and communities describe the graph you *have*. This lesson predicts the graph you *should* have: "papers like this one", "authors who should collaborate", "a citation that is probably missing". The tools are **similarity scores**, **node embeddings** (vectors learned from structure) and **link prediction**.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Combining structural similarity, FastRP node embeddings, and leak-free link prediction turns graph topology into fast recommendations and missing-edge discovery.
+
+After this lecture you will be able to:
 - Compute **Node Similarity** (Jaccard) from shared neighbours.
 - Create **FastRP** node embeddings and find nearest neighbours with **KNN**.
 - Explain how link prediction pipelines are trained and why leakage ruins them.
 - Decide when graph embeddings beat plain text embeddings, and when to combine them.
+
+> [!key]
+> Use FastRP (`mutate`) + KNN (`write`) to precompute `SIMILAR_TO` edges for millisecond Cypher serving, hide test edges before embedding to prevent leakage, and blend text embeddings for cold-start nodes.
 
 ---
 
@@ -36,6 +52,12 @@ A "related work" panel used text-embedding similarity of abstracts. It recommend
 ## Real-World Analogy & First-Principles Mental Model
 
 Two people are similar not only if they *describe* themselves alike but if they **know the same people**. Node Similarity counts the friends in common. A node embedding goes one step further: it summarises *who you know, who they know, and so on* into a short vector. Two people with similar vectors move in similar circles even if they share no direct friends.
+
+> [!model]
+> Think of **Node Similarity** as counting mutual friends (exact overlap), **FastRP** as summarizing each person's 1-hop and 2-hop social circle into a 128-number fingerprint, and **KNN** as finding the 5 people with the closest fingerprints.
+
+> [!pitfall]
+> **Leaving supernodes in Node Similarity projections or running GDS per page view.** A supernode linked to everyone causes all-pairs comparisons to explode, and calling GDS on every HTTP request ties API latency and uptime to heavy batch compute. Filter supernodes out and precompute `SIMILAR_TO` on a schedule.
 
 ---
 
@@ -249,6 +271,61 @@ The embeddings already used the test edges as neighbours, so the model can read 
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-similarity-embeddings/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> Design a "related papers" recommender for a 5-million-paper graph with millisecond API latency.
+
+<details><summary>What a strong answer covers</summary>
+
+- **Graph source:** Run FastRP (`mutate`) + KNN (`write`) on an undirected citation projection in a nightly job on a secondary instance to precompute `SIMILAR_TO` relationships.
+- **Cold-start / Text source:** Blend abstract text embeddings from a vector index for brand-new papers that have no citations yet.
+- **Serving:** Live API executes a simple indexed Cypher lookup `MATCH (:Work {openalex_id: $id})-[s:SIMILAR_TO]->(r:Work)` in milliseconds without touching GDS.
+
+</details>
+
+> [!interview]
+> A teammate computes FastRP embeddings on the full citation graph, splits edges into train/test, and reports 0.97 AUCPR. What is wrong?
+
+<details><summary>What a strong answer covers</summary>
+
+- **Data leakage:** The embeddings already encoded the held-out test edges as neighbours, so the classifier reads the answers from the vectors.
+- **Fix:** Hide the test edges *first*, compute FastRP only on the remaining training graph, and then evaluate on the hidden edges (or use GDS's built-in link prediction pipeline, which handles the split automatically).
+
+</details>
+
+> [!interview]
+> When should you use Node Similarity (Jaccard) vs. FastRP + KNN, and what breaks Node Similarity?
+
+<details><summary>What a strong answer covers</summary>
+
+- **Node Similarity:** Best when direct 1-hop shared neighbours (e.g., shared authors or references) define similarity; breaks on **supernodes** because pair counts explode quadratically.
+- **FastRP + KNN:** Captures multi-hop neighbourhood structure (`iterationWeights`), scales cleanly to millions of nodes, and chains in-memory via `mutate` → `knn.write`.
+
+</details>
+
+---
+
+> [!cheatsheet] Similarity, Embeddings & Link Prediction — Master Cheat Sheet
+> ### 1. Methods & Settings
+> - **Node Similarity:** Jaccard $J(A,B) = |A \cap B| / |A \cup B|$; filter out supernodes.
+> - **FastRP:** `embeddingDimension: 128`, `iterationWeights: [0.0, 1.0, 1.0]`, fixed `randomSeed`; run in `mutate` mode.
+> - **KNN:** `gds.knn.write(..., topK=5, similarityCutoff=0.5, writeRelationshipType='SIMILAR_TO')`.
+>
+> ### 2. Link Prediction & Serving
+> - **Prevent Leakage:** Split train/test edges *before* computing embeddings.
+> - **Cold Start:** Blend graph embeddings with abstract text embeddings.
+>
+> ### 3. Production Checklist
+> - [ ] Supernodes filtered out before running Node Similarity
+> - [ ] `SIMILAR_TO` relationships precomputed in batch so live API uses plain Cypher
+> - [ ] Train/test split occurs before FastRP embedding in link prediction
+> - [ ] Fixed `randomSeed` set for reproducible recommendations
 
 ---
 

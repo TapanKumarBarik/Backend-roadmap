@@ -1,0 +1,209 @@
+{
+  "title": "Module 5 Review: SPARQL 1.1 Querying Mastery",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/05-sparql/07-module-5-review-and-quiz/README.md",
+  "description": "Comprehensive review of SPARQL 1.1 query forms, OPTIONAL scoping, property paths, aggregation and subqueries, SERVICE federation, and query optimization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which SPARQL query form returns a **new RDF graph** with a deterministic triple structure?",
+      "options": [
+        { "id": "a", "text": "CONSTRUCT" },
+        { "id": "b", "text": "SELECT" },
+        { "id": "c", "text": "ASK" },
+        { "id": "d", "text": "VALUES" }
+      ],
+      "answer": ["a"],
+      "explanation": "CONSTRUCT builds and returns a new RDF graph matching your template, whereas SELECT returns tables and ASK returns a boolean."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where should a `FILTER` on an optional variable live so rows missing that optional triple are preserved?",
+      "options": [
+        { "id": "a", "text": "Inside the OPTIONAL { ... } block (or guarded with !BOUND(?var) outside)" },
+        { "id": "b", "text": "Outside OPTIONAL without !BOUND(?var)" },
+        { "id": "c", "text": "Inside the PREFIX block" },
+        { "id": "d", "text": "After LIMIT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Placing FILTER inside OPTIONAL { ... } ensures only the optional branch fails when the filter is false, keeping the outer row with an unbound variable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `?w ^schema:citation ?citer` mean in SPARQL 1.1?",
+      "options": [
+        { "id": "a", "text": "?citer cites ?w (inverse edge traversal)" },
+        { "id": "b", "text": "?w cites ?citer" },
+        { "id": "c", "text": "Deletes ?citer from the graph" },
+        { "id": "d", "text": "Raises a syntax error" }
+      ],
+      "answer": ["a"],
+      "explanation": "The caret `^` reverses the direction of `schema:citation`, matching triples of the form `?citer schema:citation ?w`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which clause filters groups *after* `COUNT` or `SUM` aggregation?",
+      "options": [
+        { "id": "a", "text": "HAVING" },
+        { "id": "b", "text": "WHERE" },
+        { "id": "c", "text": "BIND" },
+        { "id": "d", "text": "PREFIX" }
+      ],
+      "answer": ["a"],
+      "explanation": "HAVING evaluates aggregate conditions after GROUP BY has formed the groups."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should federated queries use `SERVICE SILENT <endpoint>`?",
+      "options": [
+        { "id": "a", "text": "It keeps the local query from failing completely if the remote endpoint is unreachable or times out" },
+        { "id": "b", "text": "It disables SELECT projections" },
+        { "id": "c", "text": "It encrypts Turtle files on disk" },
+        { "id": "d", "text": "It speeds up REGEX scans" }
+      ],
+      "answer": ["a"],
+      "explanation": "SERVICE SILENT treats remote endpoint errors or timeouts as empty solution sets instead of aborting the entire query."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "If a SPARQL query returns 0 rows unexpectedly, checking for an exact `PREFIX` IRI mismatch (such as trailing `/` vs `#`) is one of the first diagnostic steps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A single character difference in a PREFIX namespace IRI (e.g., `/` vs `#`) causes triple patterns to match zero triples."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What error occurs if you place `COUNT(?citer) > 5` inside a `FILTER` in the `WHERE` clause?",
+      "options": [
+        { "id": "a", "text": "SyntaxError / Aggregate expression not allowed in WHERE" },
+        { "id": "b", "text": "It automatically converts to HAVING" },
+        { "id": "c", "text": "It returns all rows" },
+        { "id": "d", "text": "It triggers a remote SERVICE call" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggregates cannot appear in WHERE; move aggregate conditions to `HAVING (COUNT(?citer) > 5)` after `GROUP BY`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you fix a timeout caused by running `?w oa:cites+ ?ancestor` with both `?w` and `?ancestor` unbound?",
+      "options": [
+        { "id": "a", "text": "Anchor at least one endpoint (e.g., VALUES ?w { oa:W1001 }) or bound the depth" },
+        { "id": "b", "text": "Replace `+` with `*`" },
+        { "id": "c", "text": "Move the pattern inside DESCRIBE" },
+        { "id": "d", "text": "Remove all PREFIX declarations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Anchoring one side of `+` or `*` avoids computing all-pairs reachability across dense or cyclic graphs."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In `rdflib`, `(g.query(prefixes + \"ASK { ?w a onto:Work . }\").askAnswer)` returns a boolean indicating whether at least one `onto:Work` exists.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "For ASK queries, rdflib's Result object exposes `.askAnswer` (and `bool(res)`) as True or False."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which SPARQL 1.1 keyword binds a small inline table of IRIs or literals so the engine uses native IRI indexes instead of `FILTER(STR(?w) IN (...))`?",
+      "options": [
+        { "id": "a", "text": "VALUES" },
+        { "id": "b", "text": "BIND" },
+        { "id": "c", "text": "UNION" },
+        { "id": "d", "text": "OPTIONAL" }
+      ],
+      "answer": ["a"],
+      "explanation": "VALUES binds concrete IRIs or literals directly, allowing B+Tree index lookups rather than string-cast scans."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do we push `{ SELECT ?w ... ORDER BY DESC(?cites) LIMIT 10 }` into an inner subquery before joining `OPTIONAL` labels?",
+      "options": [
+        { "id": "a", "text": "Because SPARQL evaluates subqueries bottom-up, capping intermediate rows to 10 before joining extra labels" },
+        { "id": "b", "text": "Because OPTIONAL cannot appear in top-level queries" },
+        { "id": "c", "text": "Because LIMIT is forbidden at the outer level" },
+        { "id": "d", "text": "Because subqueries automatically disable GROUP BY" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bottom-up subquery evaluation reduces millions of candidates to 10 IRIs before performing expensive label joins."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In SPARQL, `dcterms:subject/skos:broader*` matches both a paper's direct topic (0 `skos:broader` hops) and all ancestor topics (1+ hops).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The `*` quantifier matches 0 or more hops, making taxonomy rollups inclusive of the direct topic."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `BIND` expression safely formats a potentially unbound `?yr` into a display string?",
+      "options": [
+        { "id": "a", "text": "BIND(COALESCE(STR(?yr), \"Unknown\") AS ?displayYear)" },
+        { "id": "b", "text": "BIND(STR(?yr) AS ?yr)" },
+        { "id": "c", "text": "SET ?displayYear = COALESCE(?yr, \"Unknown\")" },
+        { "id": "d", "text": "FILTER(BIND(?yr AS ?displayYear))" }
+      ],
+      "answer": ["a"],
+      "explanation": "COALESCE falls back to \"Unknown\" when ?yr is unbound, and BIND assigns the result to a fresh variable ?displayYear."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In `GROUP_CONCAT(DISTINCT STR(?yr); separator=\", \")`, what does `DISTINCT` prevent?",
+      "options": [
+        { "id": "a", "text": "Repeating the same year multiple times when joins fan out" },
+        { "id": "b", "text": "Sorting the results descending" },
+        { "id": "c", "text": "Throwing a GROUP BY projection error" },
+        { "id": "d", "text": "Running a remote SERVICE call" }
+      ],
+      "answer": ["a"],
+      "explanation": "DISTINCT deduplicates values within each group before concatenating them with the separator."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In production, batch-enriching remote Wikidata triples into a local `.ttl` cache or Named Graph is usually preferred over live `SERVICE` joins on every user request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Local caching eliminates network latency, rate-limit bans, and external downtime dependencies for high-traffic queries."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does `DESCRIBE <uri>` require caution in automated production pipelines?",
+      "options": [
+        { "id": "a", "text": "Its returned graph boundaries are vendor-specific rather than standardized by W3C" },
+        { "id": "b", "text": "It only works with blank nodes" },
+        { "id": "c", "text": "It mutates the triple store" },
+        { "id": "d", "text": "It cannot be parsed by rdflib" }
+      ],
+      "answer": ["a"],
+      "explanation": "Different triple stores return different neighborhoods for DESCRIBE; use CONSTRUCT when deterministic triples are required."
+    }
+  ]
+}

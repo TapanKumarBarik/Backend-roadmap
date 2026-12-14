@@ -1,20 +1,30 @@
 # 3.8 · Extending Cypher with APOC Procedures and Functions
 
+<!-- hero: hld -->
+**Track 03: Cypher and Graph Querying · Lesson 8 of 11** · Prerequisites: [Lesson 3.7: Bulk Ingestion](../07-bulk-ingestion-load-csv-unwind-admin-import/README.md) · Estimated Reading Time: 20 minutes · Target Audience: Backend and graph engineers running bulk mutations, entity deduplication, and string/collection transforms in Neo4j.
+
+> [!sixty]
+> 1. **Chunk large writes to protect JVM heap.** A single `DETACH DELETE` or `SET` over millions of nodes buffers all locks and state in heap until `COMMIT`, risking `OutOfMemoryError`; batch with `apoc.periodic.iterate` or native `IN TRANSACTIONS`.
+> 2. **Know APOC Core vs. APOC Extended.** **APOC Core** (`apoc.periodic.iterate`, `apoc.text.*`, `apoc.coll.*`, `apoc.refactor.*`) ships on Community, Docker, and **Aura Free**; **APOC Extended** (`apoc.load.jdbc`, triggers) is self-hosted only.
+> 3. **Keep `parallel: false` when touching relationships.** Creating or deleting edges locks both endpoint nodes; parallel workers touching shared hub nodes cause `DeadlockDetected` lock cycles.
+> 4. **Always `YIELD errorMessages` in `apoc.periodic.iterate`.** Failed inner batches are recorded in `errorMessages` instead of aborting the outer call, so silently ignoring it hides partial failures.
+> 5. **Prefer native `CALL { ... } IN TRANSACTIONS` on Neo4j 5+.** For straightforward chunked updates or deletes, Neo4j 5+'s native subquery batching avoids any plugin dependency.
+
 Pure Cypher handles 90% of graph queries cleanly—but sooner or later you need to **batch-delete 2 million stale nodes without blowing up RAM**, **normalize messy Unicode strings**, or **dynamically merge duplicate nodes**. That is why Neo4j built **APOC (*Awesome Procedures on Cypher*)**.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+APOC extends Cypher with battle-tested procedures for chunked batching, entity refactoring, and string/collection manipulation.
+
+After this lesson you will be able to:
 - Use core APOC utilities (`apoc.periodic.iterate`, `apoc.text.*`, `apoc.coll.*`, `apoc.refactor.*`).
 - Distinguish Community/Aura-available **APOC Core** vs. **APOC Extended**.
 - Choose between `apoc.periodic.iterate` and native Neo4j 5+ `CALL { ... } IN TRANSACTIONS`.
 
----
-
-## Prerequisites
-
-- [Lesson 3.7: Bulk Ingestion](../07-bulk-ingestion-load-csv-unwind-admin-import/README.md).
+> [!key]
+> Use **APOC Core** (`apoc.periodic.iterate` with `parallel: false` for edge writes, `apoc.refactor.mergeNodes`, `apoc.text.*`, `apoc.coll.*`) or native Neo4j 5+ `CALL { ... } IN TRANSACTIONS` to keep bulk graph mutations bounded in memory and safe on Aura Free.
 
 ---
 
@@ -40,6 +50,12 @@ Think of `apoc.periodic.iterate` like **moving 10,000 boxes across town in a van
 - A single `MATCH ... DETACH DELETE` tries to load **all 10,000 boxes** onto one truck at once—the axle snaps (JVM heap OOM).
 - **`apoc.periodic.iterate`** makes 20 quick trips of 500 boxes each, unloading and committing at the end of every trip.
 - **`parallel: false`** ensures two drivers aren't trying to grab the same shared box at the same time (preventing relationship/node write deadlocks).
+
+> [!model]
+> Think of `apoc.periodic.iterate` as a **moving van making 20 trips of 500 boxes** rather than one overloaded flatbed truck trying to haul 10,000 boxes at once: each trip commits and frees JVM heap before the next begins.
+
+> [!pitfall]
+> **Enabling `parallel: true` on relationship writes or ignoring `errorMessages`.** Parallel workers lock shared endpoint nodes in opposite orders (`DeadlockDetected`), and `apoc.periodic.iterate` swallows inner batch failures into `errorMessages` rather than throwing—always `YIELD errorMessages` and assert it is empty.
 
 ---
 
@@ -201,7 +217,25 @@ CALL {
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did `apoc.periodic.iterate` throw `DeadlockDetected` when we set `parallel: true` on a relationship-creation batch?**  
+> Creating or deleting a relationship acquires write locks on **both** endpoint nodes. Concurrent threads can lock `Work1` and wait on `Work2` while another thread locks `Work2` and waits on `Work1`. Keep `parallel: false` (or shard by disjoint endpoint keys) when mutating relationships or shared hub nodes.
+
+> [!interview]
+> **When should you use `apoc.periodic.iterate` vs. native `CALL { ... } IN TRANSACTIONS OF N ROWS`?**  
+> On Neo4j 5+, prefer native `CALL { ... } IN TRANSACTIONS OF N ROWS` for straightforward chunked updates/deletes with zero plugin dependencies. Use `apoc.periodic.iterate` when you need APOC-specific retry policies, dynamic Cypher strings, or older Neo4j compatibility.
+
+> [!interview]
+> **How do you safely merge duplicate `:Author` nodes discovered during entity resolution without losing their edges?**  
+> Use `apoc.refactor.mergeNodes([keepNode, dupNode], {properties: 'combine', mergeRels: true})` inside a bounded transaction. It transfers all incoming and outgoing relationships onto the surviving node and removes the duplicate cleanly.
+
+---
+
 ## Quiz
+
+Test your understanding with these 4 quick questions, or take the full [16-question APOC Procedures & Functions Quiz](/practice/quizzes/kg-apoc-procedures-and-functions/).
 
 1. Which APOC tier is included on Neo4j Aura Free?
    - A) APOC Core
@@ -230,6 +264,25 @@ CALL {
 1. **A** · 2. **A** · 3. **A** · 4. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] APOC Procedures & Batching — Master Cheat Sheet
+> ### 1. Tier Selection
+> - **APOC Core:** Available on Community, Docker, and Aura Free (`periodic`, `text`, `coll`, `refactor`, `map`).
+> - **APOC Extended:** Self-hosted plugin only (`apoc.load.jdbc`, triggers, local file export).
+> - **Native Neo4j 5+:** `CALL { ... } IN TRANSACTIONS OF 500 ROWS` needs zero plugins.
+>
+> ### 2. Safe Batching Rules
+> - **Batch Size:** `500–2,000` rows per transaction keeps JVM heap flat.
+> - **Concurrency:** Set `parallel: false` whenever creating/deleting relationships or touching hub nodes.
+> - **Observability:** Always `YIELD batches, total, errorMessages` and assert `size(errorMessages) = 0`.
+>
+> ### 3. Production Checklist
+> - [ ] Verify `apoc.version()` on target environment (Aura vs. self-hosted)
+> - [ ] Replace giant `DETACH DELETE` / `SET` with `IN TRANSACTIONS` or `apoc.periodic.iterate`
+> - [ ] Check `errorMessages` after every `apoc.periodic.iterate` run
+> - [ ] Use `apoc.refactor.mergeNodes` for entity deduplication instead of manual edge copying
 
 ---
 

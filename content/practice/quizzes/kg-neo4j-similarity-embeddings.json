@@ -1,0 +1,209 @@
+{
+  "title": "Similarity, Node Embeddings & Link Prediction in Neo4j GDS",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/09-neo4j-in-depth/04-similarity-node-embeddings-and-link-prediction/README.md",
+  "description": "Jaccard Node Similarity, FastRP embeddings and KNN, precomputing SIMILAR_TO edges, preventing link prediction leakage, and handling cold-start nodes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Jaccard similarity of sets A = {1, 2, 3, 4} and B = {3, 4, 5}?",
+      "options": [
+        { "id": "a", "text": "0.4 (2 / 5)" },
+        { "id": "b", "text": "0.5" },
+        { "id": "c", "text": "0.2" },
+        { "id": "d", "text": "2.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Intersection {3, 4} has size 2 and union {1, 2, 3, 4, 5} has size 5, so J = 2/5 = 0.4."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does FastRP produce for each node?",
+      "options": [
+        { "id": "a", "text": "A fixed-length vector summarizing its multi-hop neighbourhood" },
+        { "id": "b", "text": "A new Neo4j database" },
+        { "id": "c", "text": "A Cypher full-text index" },
+        { "id": "d", "text": "A backup archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "FastRP (Fast Random Projection) builds fixed-size structural embeddings without neural network training."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can a supernode (a node connected to almost everything) ruin Node Similarity performance?",
+      "options": [
+        { "id": "a", "text": "Nearly all node pairs share that neighbour, causing pair comparisons to explode" },
+        { "id": "b", "text": "It deletes all other edges" },
+        { "id": "c", "text": "It disables KNN" },
+        { "id": "d", "text": "It has no properties" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering supernodes out of the projection prevents quadratic pair explosion."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is data leakage in a link prediction pipeline?",
+      "options": [
+        { "id": "a", "text": "Computing embeddings or features on the full graph including the hidden test edges" },
+        { "id": "b", "text": "Running out of page cache" },
+        { "id": "c", "text": "A transient network timeout" },
+        { "id": "d", "text": "Dropping a projection too early" }
+      ],
+      "answer": ["a"],
+      "explanation": "If test edges are visible during embedding, the model reads the answers from the vectors and overfits offline metrics."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you precompute SIMILAR_TO relationships with knn.write instead of calling GDS on every page view?",
+      "options": [
+        { "id": "a", "text": "Live requests become cheap millisecond Cypher lookups independent of heavy GDS compute" },
+        { "id": "b", "text": "Neo4j forbids reading embeddings in Python" },
+        { "id": "c", "text": "It lowers modularity" },
+        { "id": "d", "text": "It deletes the projection automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Precomputing SIMILAR_TO decouples API latency and uptime from batch graph algorithms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should you recommend related papers for a brand-new paper published today that has zero citations?",
+      "options": [
+        { "id": "a", "text": "Use abstract text embeddings for cold start, then blend with graph embeddings once citations arrive" },
+        { "id": "b", "text": "Use FastRP alone (it requires no edges)" },
+        { "id": "c", "text": "Use WCC" },
+        { "id": "d", "text": "Delete the paper until it gets cited" }
+      ],
+      "answer": ["a"],
+      "explanation": "FastRP relies on graph edges; cold-start nodes with no links need text/feature signals until structural links form."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Chaining fastRP.mutate followed by knn.write avoids writing high-dimensional embedding arrays to the database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "mutate keeps the 128-dim vectors in the in-memory projection only, and knn.write persists only the top-K SIMILAR_TO edges."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In FastRP, what does iterationWeights = [0.0, 1.0, 1.0] control?",
+      "options": [
+        { "id": "a", "text": "How much each hop distance (1-hop, 2-hop, etc.) contributes to the node's embedding" },
+        { "id": "b", "text": "The number of CPU cores" },
+        { "id": "c", "text": "The minimum Jaccard cutoff" },
+        { "id": "d", "text": "The JVM heap size" }
+      ],
+      "answer": ["a"],
+      "explanation": "iterationWeights weights each propagation step from the node's neighbourhood."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which embedding method in GDS can embed unseen new nodes using node features after training?",
+      "options": [
+        { "id": "a", "text": "GraphSAGE" },
+        { "id": "b", "text": "FastRP" },
+        { "id": "c", "text": "Jaccard Node Similarity" },
+        { "id": "d", "text": "WCC" }
+      ],
+      "answer": ["a"],
+      "explanation": "GraphSAGE is inductive and learns an aggregator model over node features, unlike transductive FastRP."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Choosing FastRP embeddingDimension = 1024 is always better than 128 and has no memory or KNN cost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Higher dimensions increase memory and KNN comparison cost often without quality gains; start at 128–256 and measure."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why did adding graph signals (Node Similarity + FastRP) filter out a retracted paper with a copied abstract?",
+      "options": [
+        { "id": "a", "text": "It was poorly connected with almost no real citations, so its graph similarity scored low" },
+        { "id": "b", "text": "FastRP reads PDFs and detects plagiarism" },
+        { "id": "c", "text": "KNN deletes nodes with abstracts" },
+        { "id": "d", "text": "PageRank requires an abstract" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graph topology reflects genuine scholarly endorsement (citations), which copied text cannot fake."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What metric is commonly used to evaluate link prediction classifiers on hidden test edges?",
+      "options": [
+        { "id": "a", "text": "AUCPR" },
+        { "id": "b", "text": "Page-cache hit ratio" },
+        { "id": "c", "text": "Modularity" },
+        { "id": "d", "text": "Heap GC pause time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Area Under the Precision-Recall Curve (AUCPR) is well-suited for imbalanced link prediction tasks."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "GDS link prediction pipelines automatically split train and test edges before computing node features.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Built-in GDS pipelines isolate the test split to prevent feature leakage."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In gds.knn.stream / gds.knn.write, what does topK: 5 do?",
+      "options": [
+        { "id": "a", "text": "Keeps up to the 5 nearest neighbours per node" },
+        { "id": "b", "text": "Limits the graph to 5 nodes total" },
+        { "id": "c", "text": "Runs 5 FastRP iterations" },
+        { "id": "d", "text": "Drops 5 projections" }
+      ],
+      "answer": ["a"],
+      "explanation": "topK caps the number of highest-similarity neighbours retained for each node."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if you omit randomSeed when running FastRP daily?",
+      "options": [
+        { "id": "a", "text": "Random projections differ each run, causing recommendations to reshuffle" },
+        { "id": "b", "text": "FastRP raises a SyntaxError" },
+        { "id": "c", "text": "Neo4j refuses to write SIMILAR_TO" },
+        { "id": "d", "text": "All vectors become zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixing randomSeed keeps embeddings reproducible across scheduled runs."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "gds.knn compares node embedding properties using cosine similarity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "KNN finds nearest neighbours over vector properties using cosine similarity."
+    }
+  ]
+}

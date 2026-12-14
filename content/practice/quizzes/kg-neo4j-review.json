@@ -1,0 +1,209 @@
+{
+  "title": "Module 9 Review: Measured Neo4j Knowledge Graph",
+  "topic": "knowledge-graphs",
+  "difficulty": "advanced",
+  "module": "knowledge-graphs/09-neo4j-in-depth/08-module-9-review-and-hands-on-build/README.md",
+  "description": "End-to-end 5-stage Neo4j production build: schema constraints, idempotent MERGE loading, GDS analytics checks, PROFILE IndexSeek verification, and cluster/ops readiness.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the Stage 2 loader use MERGE on a uniquely constrained key?",
+      "options": [
+        { "id": "a", "text": "Reruns and retries create no duplicates, and the constraint backs the lookup with an index" },
+        { "id": "b", "text": "CREATE is not allowed in Cypher" },
+        { "id": "c", "text": "It makes queries slower" },
+        { "id": "d", "text": "It disables the page cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "MERGE + UNIQUE constraint guarantees idempotency and fast index-backed lookups."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which GDS mode did Stage 3 use to persist Leiden communityId properties?",
+      "options": [
+        { "id": "a", "text": "write" },
+        { "id": "b", "text": "stream" },
+        { "id": "c", "text": "estimate" },
+        { "id": "d", "text": "drop" }
+      ],
+      "answer": ["a"],
+      "explanation": "write mode persists computed properties to the database for plain Cypher queries."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does PROFILE check in Stage 4?",
+      "options": [
+        { "id": "a", "text": "That the lookup uses an IndexSeek rather than a label scan" },
+        { "id": "b", "text": "The database password" },
+        { "id": "c", "text": "The SSD disk size" },
+        { "id": "d", "text": "The cluster Raft topology" }
+      ],
+      "answer": ["a"],
+      "explanation": "Walking summary.profile asserts an IndexSeek operator on the primary read path."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which feature protects against losing a single Neo4j server?",
+      "options": [
+        { "id": "a", "text": "A cluster with 3 primaries" },
+        { "id": "b", "text": "A larger JVM heap" },
+        { "id": "c", "text": "More indexes" },
+        { "id": "d", "text": "EXPLAIN" }
+      ],
+      "answer": ["a"],
+      "explanation": "3 primaries form a Raft quorum of 2 and survive 1 server failure."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which statement about Neo4j clusters is true?",
+      "options": [
+        { "id": "a", "text": "A cluster does not replace scheduled backups" },
+        { "id": "b", "text": "A cluster is a backup" },
+        { "id": "c", "text": "More servers means faster writes" },
+        { "id": "d", "text": "Secondaries vote in Raft elections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bad deletes replicate to every member; backups and restore drills remain mandatory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If Stage 2 raises AssertionError: load is not idempotent, what is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Using CREATE, or using MERGE with mutable properties (like timestamps) instead of merging on the unique key" },
+        { "id": "b", "text": "Using UNWIND with 500-row batches" },
+        { "id": "c", "text": "Calling db.awaitIndexes(60)" },
+        { "id": "d", "text": "Dropping the GDS projection in finally" }
+      ],
+      "answer": ["a"],
+      "explanation": "MERGE must match only on the immutable UNIQUE key, applying other fields via SET."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Stage 1, why does the script call CALL db.awaitIndexes(60) after creating constraints and indexes?",
+      "options": [
+        { "id": "a", "text": "To wait until indexes finish populating before loading or verifying queries" },
+        { "id": "b", "text": "To delete unused indexes" },
+        { "id": "c", "text": "To flush the transaction log" },
+        { "id": "d", "text": "To start a GDS projection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Index creation is asynchronous; awaiting ensures indexes are online before Stage 2 and Stage 4."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Stage 2, matching both ends of CITES before MERGE ignores citations to works outside the sample slice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "MATCH (w:Work ...) MATCH (c:Work ...) skips external referenced_works that were not loaded."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you verify PageRank convergence in Stage 3 before trusting the written scores?",
+      "options": [
+        { "id": "a", "text": "Assert res['didConverge'] is True" },
+        { "id": "b", "text": "Check that communityCount == 0" },
+        { "id": "c", "text": "Skip .estimate()" },
+        { "id": "d", "text": "Use stream mode only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking didConverge ensures the iterative PageRank computation settled."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What changes are needed to run m9_build.py against a 3-primary, 2-secondary cluster?",
+      "options": [
+        { "id": "a", "text": "Use neo4j://, pass database_='openalex', run GDS on a secondary/analytics instance, and rely on bookmarks" },
+        { "id": "b", "text": "Use bolt:// to a secondary for writes" },
+        { "id": "c", "text": "Remove UNIQUE constraints" },
+        { "id": "d", "text": "Run Stage 3 on the Raft leader during peak traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "neo4j:// routes writes to the leader and shares bookmarks for read-your-writes, while GDS runs safely on a secondary."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Why did the 500-paper laptop demo fail in production? Because it lacked per-stage definitions of done, constraints, and index checks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without automated checks at each stage, CREATE duplicates and label scans go unnoticed on 500 rows."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is Stage 5 of the production Neo4j build?",
+      "options": [
+        { "id": "a", "text": "Operations: health check (m9_health_check.py), off-host backups, and monthly restore drills" },
+        { "id": "b", "text": "Deleting all indexes" },
+        { "id": "c", "text": "Setting heap.max_size to 90% of RAM" },
+        { "id": "d", "text": "Exposing port 7474 to the public internet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Operations (monitoring, backups, restore drills) are part of the build's definition of done."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Stage 3, why is the CITES projection configured with orientation: 'UNDIRECTED' for Leiden?",
+      "options": [
+        { "id": "a", "text": "Leiden community detection requires an undirected projection" },
+        { "id": "b", "text": "Neo4j stores all relationships as undirected" },
+        { "id": "c", "text": "PageRank requires UNDIRECTED" },
+        { "id": "d", "text": "UNDIRECTED halves memory usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leiden and Louvain require UNDIRECTED orientation, whereas PageRank uses NATURAL."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Setting randomSeed=42 in gds.leiden.write() makes community assignment repeatable across runs on the same graph.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fixing randomSeed stabilizes community detection results."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which memory ratio should be verified above 98% under normal serving load?",
+      "options": [
+        { "id": "a", "text": "Page-cache hit ratio" },
+        { "id": "b", "text": "JVM heap GC ratio" },
+        { "id": "c", "text": "Modularity" },
+        { "id": "d", "text": "Jaccard similarity" }
+      ],
+      "answer": ["a"],
+      "explanation": "A >98% page-cache hit ratio confirms the hot graph fits in RAM."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Because Stage 2 uses MERGE on a uniquely constrained key, re-running m9_build.py after fixing a later stage failure is safe.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Idempotent loading makes full pipeline reruns safe."
+    }
+  ]
+}

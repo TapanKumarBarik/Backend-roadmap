@@ -1,0 +1,211 @@
+{
+  "title": "SHACL Fundamentals: NodeShapes, PropertyShapes & Constraints",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/07-reasoning-and-validation/03-shacl-fundamentals-shapes-and-constraints/README.md",
+  "description": "W3C SHACL NodeShapes, PropertyShapes, targetClass, minCount/maxCount, datatype, class, nodeKind, pattern, in, and severity levels.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why are JSON Schema and Pydantic insufficient on their own to protect a multi-source Knowledge Graph?",
+      "options": [
+        { "id": "a", "text": "They only validate flat JSON payloads at a single API endpoint, not triples arriving from batch importers, SPARQL INSERTs, or LLM extractors" },
+        { "id": "b", "text": "JSON Schema cannot validate strings" },
+        { "id": "c", "text": "Pydantic does not support integers" },
+        { "id": "d", "text": "SHACL is only for SQL databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "SHACL validates the RDF graph directly regardless of which producer wrote the triples."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which SHACL predicate selects all instances of `:Work` as focus nodes for a `sh:NodeShape`?",
+      "options": [
+        { "id": "a", "text": "`sh:path :Work`" },
+        { "id": "b", "text": "`sh:targetClass :Work`" },
+        { "id": "c", "text": "`sh:class :Work`" },
+        { "id": "d", "text": "`sh:datatype :Work`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`sh:targetClass :Work` targets all nodes typed as `:Work`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An LLM extractor writes `oa:w_bad :fundedBy \"NSF\" .` (a plain string instead of a `:Grant` IRI). Which SHACL constraints catch this?",
+      "options": [
+        { "id": "a", "text": "`sh:datatype xsd:string`" },
+        { "id": "b", "text": "`sh:class :Grant ; sh:nodeKind sh:IRI`" },
+        { "id": "c", "text": "`sh:minLength 3`" },
+        { "id": "d", "text": "`sh:maxInclusive 2030`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`sh:nodeKind sh:IRI` rejects literals, and `sh:class :Grant` requires the target IRI to be an instance of `:Grant`."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "You should use `sh:datatype :Grant` to check that `:fundedBy` points to an instance of `:Grant`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`sh:datatype` is only for RDF literals (`xsd:string`, `xsd:integer`); use `sh:class :Grant` for resource links."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If a `pyshacl` run finds one `sh:Warning` and zero `sh:Violation` results, what is the value of `conforms`?",
+      "options": [
+        { "id": "a", "text": "`True`" },
+        { "id": "b", "text": "`False`" },
+        { "id": "c", "text": "`None`" },
+        { "id": "d", "text": "It raises a `ValueError`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only `sh:Violation` results set `conforms` to `False`; `sh:Warning` and `sh:Info` leave `conforms == True`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which SHACL constraint enforces a closed enumeration of allowed values like `\"published\"`, `\"preprint\"`, `\"retracted\"`?",
+      "options": [
+        { "id": "a", "text": "`sh:in ( \"published\" \"preprint\" \"retracted\" )`" },
+        { "id": "b", "text": "`sh:pattern \"published|preprint\"`" },
+        { "id": "c", "text": "`sh:nodeKind sh:IRI`" },
+        { "id": "d", "text": "`sh:minCount 3`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:in` takes an RDF list `( ... )` of allowed values."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did `oa:a1 a :JournalArticle .` (with no `:title`) return `conforms = True` when validated against `:WorkShape` (`sh:targetClass :Work`)?",
+      "options": [
+        { "id": "a", "text": "`sh:minCount 1` is optional" },
+        { "id": "b", "text": "The data graph lacked `:JournalArticle rdfs:subClassOf :Work` (and `ont_graph` + `inference=\"rdfs\"` wasn't passed)" },
+        { "id": "c", "text": "`:title` is not allowed in `sh:NodeShape`" },
+        { "id": "d", "text": "SHACL ignores `xsd:string`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without RDFS subclass axioms or `ont_graph` + `inference=\"rdfs\"`, SHACL doesn't know `:JournalArticle` is a `:Work`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Turtle, why is the DOI regex written `sh:pattern \"^10\\\\.[0-9]{4,9}/\"` with a double backslash?",
+      "options": [
+        { "id": "a", "text": "Turtle string literals interpret a single `\\` as an escape character, so `\\\\` is needed to pass a literal backslash to the regex" },
+        { "id": "b", "text": "SHACL requires two dots" },
+        { "id": "c", "text": "Double backslashes make the regex case-insensitive" },
+        { "id": "d", "text": "It is a Python-only requirement" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Turtle, `\\.` escapes the backslash so the regex engine receives `\\.` (literal dot)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which constraints enforce that `:publicationYear` is an integer between 1900 and 2030 inclusive?",
+      "options": [
+        { "id": "a", "text": "`sh:datatype xsd:integer ; sh:minInclusive 1900 ; sh:maxInclusive 2030`" },
+        { "id": "b", "text": "`sh:class xsd:integer ; sh:minLength 1900`" },
+        { "id": "c", "text": "`sh:minCount 1900 ; sh:maxCount 2030`" },
+        { "id": "d", "text": "`sh:nodeKind sh:BlankNode`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sh:datatype xsd:integer` checks the literal type, and `sh:minInclusive` / `sh:maxInclusive` check numeric bounds."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If you omit `sh:minCount 1` on a `sh:PropertyShape`, that property is optional—SHACL only validates it if at least one value is present.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without `sh:minCount 1`, missing values do not trigger a violation; constraints like `sh:pattern` or `sh:datatype` apply to whatever values exist."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `shapes/openalex-shapes.ttl`, which `sh:NodeShape` enforces that `:authorPosition` is at least `1` and an `xsd:integer`?",
+      "options": [
+        { "id": "a", "text": "`:WorkShape`" },
+        { "id": "b", "text": "`:AuthorshipShape`" },
+        { "id": "c", "text": "`:ResearcherShape`" },
+        { "id": "d", "text": "`:GrantShape`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`:AuthorshipShape` targets `:Authorship` and constrains `:contributor`, `:forWork`, and `:authorPosition` (`sh:minInclusive 1`)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you model an optional DOI check that logs missing DOIs for curation while still rejecting malformed DOIs?",
+      "options": [
+        { "id": "a", "text": "Put `sh:minCount 1` with `sh:severity sh:Warning`, and `sh:pattern` with default `sh:Violation`" },
+        { "id": "b", "text": "Put `sh:severity sh:Info` on `sh:pattern`" },
+        { "id": "c", "text": "Remove `:hasDOI` from SHACL completely" },
+        { "id": "d", "text": "Use `owl:minCardinality 1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Missing DOIs emit a `sh:Warning` (curation log), while any present malformed DOI emits a `sh:Violation` (hard fail)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `sh:minLength 3` check on `:title`?",
+      "options": [
+        { "id": "a", "text": "At least 3 `:title` triples" },
+        { "id": "b", "text": "That the string representation of each `:title` value has at least 3 characters" },
+        { "id": "c", "text": "That `:title` is an IRI" },
+        { "id": "d", "text": "That `:title` is an integer >= 3" }
+      ],
+      "answer": ["b"],
+      "explanation": "`sh:minLength` constrains the character length of each value node."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A `sh:ValidationResult` includes the failing `sh:focusNode`, `sh:resultPath`, `sh:resultSeverity`, and `sh:resultMessage`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each `sh:ValidationResult` in `results_graph` provides structured details for debugging and quarantine."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `:ResearcherShape`, which predicate is required (`sh:minCount 1 ; sh:datatype xsd:string`) for a display name?",
+      "options": [
+        { "id": "a", "text": "`rdfs:label`" },
+        { "id": "b", "text": "`owl:sameAs`" },
+        { "id": "c", "text": "`sh:targetClass`" },
+        { "id": "d", "text": "`rdf:type`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`:ResearcherShape` requires at least one `xsd:string` `rdfs:label` on every `:Researcher`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `pyshacl`, what does `sh:nodeKind sh:IRI` reject?",
+      "options": [
+        { "id": "a", "text": "Named IRIs like `oa:g1`" },
+        { "id": "b", "text": "Literals (like `\"NSF\"`) and Blank Nodes" },
+        { "id": "c", "text": "Subclasses of `:Grant`" },
+        { "id": "d", "text": "Integers only" }
+      ],
+      "answer": ["b"],
+      "explanation": "`sh:nodeKind sh:IRI` requires the value node to be an IRI, rejecting literals and blank nodes."
+    }
+  ]
+}

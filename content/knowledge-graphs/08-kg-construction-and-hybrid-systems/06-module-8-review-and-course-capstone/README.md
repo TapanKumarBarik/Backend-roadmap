@@ -1,8 +1,30 @@
 # Lesson 8.6: Module 8 Review, Final Quiz & Course Capstone
 
-> **Time:** ~35 minutes | **Level:** Intermediate–Advanced | **Prerequisites:** Modules 0–8 (Lessons 0.1–8.5)
+<!-- hero: hld -->
+**Track 08: KG Construction & Hybrid Systems · Lesson 6 of 6** · Prerequisites: Modules 0–8 (Lessons 0.1–8.5) · Estimated Reading Time: 35 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Deterministic ETL (`8.1`):** Derive stable IRIs from canonical IDs (`oa:W1001`, `oa:authorship_W1001_A5001`), never `uuid4()` or `BNode()`, so retries remain idempotent.
+> 2. **Scalable Entity Resolution (`8.2`):** Use multi-pass blocking (ORCID + `surname + first_initial`) before scoring; prefer Canonical IRI Merging or `skos:exactMatch` over `owl:sameAs`.
+> 3. **Neural-Symbolic Link Prediction (`8.3`):** Use KGEs (`RotatE`, `TransE`) for candidate ranking with Filtered MRR/Hits@K, and gate promotions with SHACL + candidate Named Graphs.
+> 4. **GraphRAG & Agentic Guardrails (`8.4`):** Ground LLM reads in deterministic Cypher/SPARQL subgraphs and gate LLM writes with `ontologies/openalex-ontology.ttl` + `pyshacl` ("Pydantic at the door, Ontology at the ledger").
+> 5. **Governed Operations (`8.5`):** Isolate every batch in a `PROV-O`-stamped Named Graph for 1-second `DROP GRAPH` rollbacks, and enforce `rdflib` + `pyshacl` CI gates on every PR.
 
 Congratulations! You have reached the **Capstone** of the **Ontologies & Knowledge Graphs** course—spanning Property Graphs (`Neo4j` & `Cypher`), Semantic Web standards (`RDF`, `Turtle`, `JSON-LD`, `RDF-star`, `SPARQL`), Formal Ontologies (`RDFS`, `OWL 2`, `Protégé`, `ODPs`, `SKOS`), Reasoning & Validation (`HermiT`, `SHACL`, `pyshacl`), and Hybrid Production Systems (`ETL`, `Entity Resolution`, `KGEs`, `GraphRAG`, `PROV-O`).
+
+---
+
+## Roadmap
+
+This capstone consolidates the entire 8-module Knowledge Graph engineering stack into one end-to-end verification gate and production readiness checklist.
+
+After this lecture you will be able to:
+- Connect Property Graphs (Neo4j/Cypher), Semantic Web standards (RDF/SPARQL/OWL/SHACL), and AI pipelines (KGEs/GraphRAG) into one unified architecture.
+- Verify deterministic IRI generation, `pyshacl` quarantine routing, and `PROV-O` Named Graph lineage in a runnable Python capstone script.
+- Audit your end-to-end Knowledge Graph repository deliverables from raw slice to CI/CD gates.
+
+> [!key]
+> A production Knowledge Graph combines deterministic IRIs, scalable Entity Resolution, neural-symbolic SHACL gates, GraphRAG grounding, and `PROV-O` Named Graph governance into one reproducible pipeline.
 
 ---
 
@@ -18,12 +40,25 @@ flowchart TD
     M7 --> M8
 ```
 
-### Quick Reference Cheat Sheet
-- **Deterministic ETL (`8.1`):** Derive stable IRIs from canonical IDs (`oa:W1001`), never `uuid4()`, so pipeline retries remain idempotent.
-- **Entity Resolution (`8.2`):** Use **Blocking** (e.g., ORCID or surname + initial) before pairwise similarity; prefer canonical IRI merging or `skos:exactMatch` over `owl:sameAs`.
-- **Knowledge Graph Embeddings (`8.3`):** `TransE`, `ComplEx`, and `RotatE` score missing links in continuous vector space for link prediction and candidate ranking.
-- **GraphRAG (`8.4`):** Ground LLM retrieval in deterministic subgraph traversals (Cypher / SPARQL `CONSTRUCT`) and constrain LLM-to-KG extraction with `ontologies/openalex-ontology.ttl` + `pyshacl`.
-- **Governance & Lineage (`8.5`):** Load each ETL batch into a dedicated **Named Graph** stamped with **PROV-O** (`prov:wasGeneratedBy`, `prov:generatedAtTime`) for 1-command `DROP GRAPH` rollback.
+> [!cheatsheet] Module 8 & Course Capstone — Master Cheat Sheet
+> ### 1. Hybrid KG Engineering Pillars
+> - **Deterministic ETL (`8.1`):** Derive stable IRIs from canonical IDs (`oa:W1001`), never `uuid4()`, so pipeline retries remain idempotent.
+> - **Entity Resolution (`8.2`):** Use **Blocking** (ORCID or surname + initial) before pairwise similarity; prefer canonical IRI merging or `skos:exactMatch` over `owl:sameAs`.
+> - **Knowledge Graph Embeddings (`8.3`):** `TransE`, `ComplEx`, and `RotatE` score missing links in continuous vector space for link prediction and candidate ranking.
+> - **GraphRAG (`8.4`):** Ground LLM retrieval in deterministic subgraph traversals (Cypher / SPARQL `CONSTRUCT`) and constrain LLM-to-KG extraction with `ontologies/openalex-ontology.ttl` + `pyshacl`.
+> - **Governance & Lineage (`8.5`):** Load each ETL batch into a dedicated **Named Graph** stamped with **PROV-O** (`prov:wasGeneratedBy`, `prov:generatedAtTime`) for 1-command `DROP GRAPH` rollback.
+>
+> ### 2. End-to-End Verification Checklist
+> - [ ] Deterministic IRIs and `UNIQUE` constraints keep ETL and Neo4j `MERGE` idempotent
+> - [ ] Multi-pass blocking + canonical IRI merging prevent $O(N^2)$ hangs and `owl:sameAs` explosions
+> - [ ] `pyshacl` + `ont_graph` gates both ETL batches and LLM extraction loops (`dead_letter.ttl` quarantine)
+> - [ ] Every batch writes to a `PROV-O`-stamped Named Graph for 1-second `DROP GRAPH` rollback
+
+> [!model]
+> Think of the full 8-module stack as a **two-hemisphere brain**: the **Symbolic Hemisphere** (OWL 2, SHACL, SPARQL, `PROV-O`) enforces hard contracts, provenance, and exact logic, while the **Neural/Scale Hemisphere** (Neo4j, KGEs, GraphRAG) handles fast traversals, fuzzy discovery, and natural-language interfaces.
+
+> [!pitfall]
+> **Treating the capstone as separate disconnected scripts.** If Neo4j, Fuseki, KGEs, and LLM agents each read raw JSONL independently without sharing the `pyshacl` + canonical-IRI gate, your stores will drift immediately. Route every writer through the same validated gate.
 
 ---
 
@@ -130,7 +165,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Module 8 & Course Final Quiz (5 Questions)
+## 5. Quiz (5 Questions)
 
 ### Question 1
 Why should an RDF ETL pipeline derive deterministic IRIs (e.g., `oa:W1001`) instead of `uuid4()`?
@@ -199,6 +234,46 @@ What is the cleanest way to support instant rollback of a bad ETL batch in an RD
 <summary>Show Answer</summary>
 
 **A.** Named Graphs + `PROV-O` lineage isolate every batch for auditing and 1-command rollback.
+
+</details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-module-8-capstone/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> Walk through how Modules 2–8 fit together when building a production scientific Knowledge Graph like the OpenAlex capstone.
+
+<details><summary>What a strong answer covers</summary>
+
+- **Modeling & Storage:** Neo4j LPG + unique constraints (`UNWIND`/`MERGE`) for fast graph traversals alongside Fuseki RDF Named Graphs for semantic standards and reasoning.
+- **Semantics & Contracts:** OWL 2 ontology + SKOS topic hierarchy + `pyshacl` shapes (`ont_graph` + `inference="rdfs"`) to enforce data quality.
+- **Production Pipeline:** Deterministic ETL + multi-pass Entity Resolution + `pyshacl` quarantine (`dead_letter.ttl`) + `PROV-O` Named Graph lineage.
+- **AI Layer:** GraphRAG for grounded multi-hop Q&A, `pyshacl`-gated LLM extraction, and KGEs for candidate link prediction.
+
+</details>
+
+> [!interview]
+> You have both a `pyshacl` ETL gate and an LLM extraction agent writing to your Knowledge Graph. How do you ensure a bad LLM run never corrupts Fuseki or Neo4j?
+
+<details><summary>What a strong answer covers</summary>
+
+- Enforce `sh:closed true`, `sh:nodeKind sh:IRI`, and `ont_graph` via `pyshacl` on every LLM-extracted record, feeding violations back to the agent to self-correct.
+- Route uncorrectable records to `dead_letter.ttl` and valid batches to a `PROV-O`-stamped Named Graph.
+- Emit Neo4j `UNWIND`/`MERGE` rows only from the validated gate, and use `DROP GRAPH` in Fuseki if a post-load audit still flags a bad batch.
+
+</details>
+
+> [!interview]
+> What are the top three production anti-patterns in hybrid KG + AI systems, and how do you prevent each?
+
+<details><summary>What a strong answer covers</summary>
+
+1. **Non-deterministic IRIs (`uuid4()`, `BNode()`)** → Mint deterministic IRIs from stable source IDs.
+2. **`owl:sameAs` on noisy fuzzy matches** → Use multi-pass blocking + Canonical IRI Merging internally and `skos:exactMatch` externally.
+3. **Unvalidated ML/LLM writes** → Gate all KGE and LLM outputs with `pyshacl` and isolate unverified candidates in dedicated Named Graphs.
 
 </details>
 

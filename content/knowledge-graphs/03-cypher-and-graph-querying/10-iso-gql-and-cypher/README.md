@@ -1,22 +1,32 @@
 # 3.10 · ISO GQL (`ISO/IEC 39075:2024`) and Its Relationship to Cypher
 
+<!-- hero: hld -->
+**Track 03: Cypher and Graph Querying · Lesson 10 of 11** · Prerequisites: [Lesson 3.1](../01-cypher-fundamentals-match-where-return/README.md), [Lesson 3.6](../06-subqueries-call-exists-count/README.md) · Estimated Reading Time: 18 minutes · Target Audience: Backend and graph architects evaluating property graph standards, Cypher 5/25 evolution, and SQL/PGQ.
+
+> [!sixty]
+> 1. **ISO GQL (`ISO/IEC 39075:2024`) is the first international standard for Property Graphs.** Published in April 2024, it gives Labeled Property Graphs an ISO peer to SQL (`ISO/IEC 9075`) and W3C SPARQL.
+> 2. **ISO GQL is NOT GraphQL.** GraphQL is an application-layer API query language; **GQL** is a full database query language with pattern matching, quantified paths, and graph updates.
+> 3. **Cypher directly shaped GQL and adopts its syntax.** Modern Neo4j Cypher (`5.23+`) supports GQL boolean label expressions (`:Work&!Retracted`, `:Work|Preprint`), quantified paths (`->{1,4}`), and `FINISH`.
+> 4. **Quantified Path Patterns (QPP) go beyond single-edge `*1..4`.** GQL lets you repeat *multi-node subpatterns* like `((:Author)-[:AUTHORED]->(:Work)<-[:AUTHORED]-(:Author)){1,3}` and use `ANY SHORTEST` directly in `MATCH`.
+> 5. **Know when SQL/PGQ suffices.** `SQL/PGQ` (part of `SQL:2023`) enables read-only `GRAPH_TABLE` pattern matching over relational tables without deploying a separate graph database.
+
 For nearly 40 years, relational databases had **SQL** (an international ISO standard), and RDF graphs had **SPARQL** (a W3C standard)—but Labeled Property Graphs had no universal standard: Neo4j used Cypher, TinkerPop used Gremlin, and TigerGraph used GSQL.
 
 In **April 2024**, ISO published **`ISO/IEC 39075:2024` — GQL (Graph Query Language)**, the first international standard query language for Property Graphs, heavily influenced by Cypher and SQL/PGQ. *(Maturity: **Emerging industry standard**, rapidly being adopted into Cypher 5/25 and peer graph engines.)*
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Understanding `ISO/IEC 39075:2024` helps you write future-proof Cypher and distinguish graph database standards from API or RDF tooling.
+
+After this lesson you will be able to:
 - Explain the structure and goals of the `ISO/IEC 39075:2024` GQL standard.
 - Map classic Cypher syntax to standardized GQL pattern matching (`&`/`|` label expressions, `->{1,4}` quantified paths, `FINISH`).
 - Distinguish **ISO GQL** (graph database query language) from **GraphQL** (application API query language).
 
----
-
-## Prerequisites
-
-- [Lesson 3.1](../01-cypher-fundamentals-match-where-return/README.md) and [Lesson 3.6](../06-subqueries-call-exists-count/README.md).
+> [!key]
+> `ISO/IEC 39075:2024` (GQL) standardizes Property Graph querying around Cypher-style ASCII patterns, boolean label expressions (`&`, `|`, `!`), quantified path patterns (`->{1,4}`), and `FINISH`—complementing SQL/PGQ for tables and W3C SPARQL for RDF.
 
 ---
 
@@ -41,6 +51,12 @@ With **`ISO/IEC 39075:2024` (GQL)**, Property Graph vendors now converge on a sh
 Think of **`ISO/IEC 39075:2024` GQL** as **POSIX / ANSI SQL for Property Graphs**:
 - Just as SQL standardized `SELECT ... FROM ... WHERE` across Oracle, PostgreSQL, and SQLite (even though each keeps vendor extensions), **GQL** standardizes `(a:Author)-[:AUTHORED]->(w:Work)`, `FILTER`, `LET`, and quantified path patterns across Property Graph databases.
 - **SQL/PGQ** (part of SQL:2023) is GQL's sibling: it lets you run read-only `GRAPH_TABLE` pattern queries *inside* relational SQL databases, while **GQL** is the standalone, full read-write graph database language.
+
+> [!model]
+> Think of **`ISO/IEC 39075:2024` GQL** as **ANSI/ISO SQL for Property Graphs**: just as PostgreSQL, DuckDB, and Oracle share `SELECT ... FROM ... WHERE` while keeping vendor extensions, GQL gives Property Graph engines a shared core for `(a)-[e]->(b)` patterns, `FILTER`, and quantified paths.
+
+> [!pitfall]
+> **Confusing ISO GQL with GraphQL or mixing old/new quantifiers.** GraphQL is an HTTP API query language, not a graph database standard. Also avoid mixing legacy `[:CITES*1..3]` and GQL `[:CITES]->{1,3}` inside the same pattern, and check `CALL dbms.components()` before using `FINISH` on Neo4j versions older than `5.23`.
 
 ---
 
@@ -191,7 +207,25 @@ RETURN a.title, b.title
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do ISO GQL (`ISO/IEC 39075:2024`), Cypher, SQL/PGQ, and SPARQL fit together in a modern data stack?**  
+> **SPARQL** (W3C) queries **RDF triple/quad** graphs with IRIs and formal OWL/SHACL semantics. **ISO GQL** is the ISO standard for **Labeled Property Graphs**, heavily shaped by **Cypher** (which now adopts GQL label expressions `&`/`|`, `->{1,4}` quantified paths, and `FINISH`). **SQL/PGQ** (`SQL:2023`) adds read-only `GRAPH_TABLE` pattern matching on top of relational tables.
+
+> [!interview]
+> **What can GQL Quantified Path Patterns (QPPs) express that classic Cypher `[:REL*1..4]` cannot?**  
+> Classic `[:REL*1..4]` only repeats a single relationship type. GQL QPPs can repeat an entire **multi-node subpattern** with inline predicates—such as `((:Author)-[:AUTHORED]->(:Work)<-[:AUTHORED]-(:Author)){1,3}`—and pair with `ANY SHORTEST` directly inside `MATCH`.
+
+> [!interview]
+> **A stakeholder asks whether adopting GraphQL makes your backend "GQL-compliant." How do you respond?**  
+> No—**GraphQL** is an application-level API query language for fetching JSON trees over HTTP, whereas **ISO GQL** (`ISO/IEC 39075:2024`) is a database query language for Property Graphs with pattern matching, graph updates, and typed graph catalogs.
+
+---
+
 ## Quiz
+
+Test your understanding with these 4 quick questions, or take the full [16-question ISO GQL & Cypher Quiz](/practice/quizzes/kg-iso-gql-and-cypher/).
 
 1. When was `ISO/IEC 39075` (GQL) officially published?
    - A) April 2024
@@ -220,6 +254,26 @@ RETURN a.title, b.title
 1. **A** · 2. **A** · 3. **A** · 4. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] ISO GQL & Modern Cypher — Master Cheat Sheet
+> ### 1. Standards Map
+> - **ISO GQL (`ISO/IEC 39075:2024`):** Standalone read/write Property Graph database standard (April 2024).
+> - **SQL/PGQ (`SQL:2023`):** Read-only `GRAPH_TABLE` pattern matching inside relational SQL engines.
+> - **W3C SPARQL:** Standard query language for RDF triple/quad Knowledge Graphs.
+> - **GraphQL:** Application API query language (unrelated to ISO GQL).
+>
+> ### 2. Classic Cypher → GQL Syntax
+> - **Label Logic:** `(n:Work:OpenAccess)` → `(n:Work&OpenAccess)` / `(n:Work|Preprint)` / `(n:Work&!Retracted)`.
+> - **Quantified Paths:** `[:CITES*1..4]` → `-[:CITES]->{1,4}` or multi-node `((a)-[r]->(b)){1,4}`.
+> - **Write Termination:** Explicit `FINISH` at the end of write-only statements.
+>
+> ### 3. Adoption Checklist
+> - [ ] Check server version (`CALL dbms.components()`) before using `FINISH` or `->{1,4}`
+> - [ ] Keep one quantifier style consistently per query (prefer `->{1,4}` on Neo4j 5.23+/25)
+> - [ ] Evaluate `SQL/PGQ` before standing up a separate graph DB for read-only relational pattern queries
+> - [ ] Never conflate ISO GQL with GraphQL in architecture docs
 
 ---
 

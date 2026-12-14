@@ -1,21 +1,32 @@
 # 2.1 · Labeled Property Graph (LPG) Model: Nodes, Relationships, Labels, and Properties
 
-In a relational database, if an author writes a paper *as first author in 2025 while affiliated with MIT*, you have to create an `authorships` join table with extra columns (`position`, `year`, `institution_id`). In **RDF 1.1**, edges cannot carry properties directly without blank-node reification or RDF 1.2 triple terms.
+<!-- hero: hld -->
+**Track 02: Property Graphs & Neo4j · Lesson 1 of 5** · Prerequisites: [Lesson 0.2: Installing and Configuring Neo4j](../../00-environment-setup/02-install-and-configure-neo4j/README.md), [Lesson 1.2: Graph Theory Fundamentals](../../01-foundations-of-graphs-and-kr/02-graph-theory-fundamentals/README.md) · Estimated Reading Time: 20 minutes · Target Audience: Backend and data engineers modeling entities and relationships in Neo4j.
+
+> [!sixty]
+> 1. **Four primitives define every LPG.** A Labeled Property Graph consists of **Nodes** (entities), **Labels** (zero or more role tags per node), **Relationships** (typed, directed edges), and **Properties** (key-value attributes on both nodes and edges).
+> 2. **Relationships carry first-class properties.** Unlike RDF 1.1 triples or SQL join tables, Neo4j lets you attach `{position: "first", year: 2025}` directly onto `[:AUTHORED]` edges.
+> 3. **Direction is mandatory on write, optional on read.** Every stored edge has one direction (`->` or `<-`), but Cypher traverses both directions at identical $O(1)$-per-hop speed via index-free adjacency.
+> 4. **Properties only accept primitives or homogeneous primitive lists.** Never store nested JSON objects on a node or relationship—promote nested entities like `Venue` or `Source` to connected nodes.
+> 5. **Use `DETACH DELETE` for connected nodes.** Neo4j forbids dangling relationships, so `DELETE n` fails if `n` still has incident edges.
+
+Suppose you are building an academic knowledge graph where an author writes a paper *as first author in 2025 while affiliated with MIT*. In a relational database, you must create an `authorships` join table with extra columns (`position`, `year`, `institution_id`). In **RDF 1.1**, edges cannot carry properties directly without blank-node reification or RDF 1.2 triple terms.
 
 In a **Labeled Property Graph (LPG)** like Neo4j, relationships themselves can hold key-value properties! You can attach `{position: "first", year: 2025}` directly onto the `[:AUTHORED]` arrow between `(:Author)` and `(:Work)`.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Every Neo4j graph starts by mapping domain entities, roles, and pair-specific facts onto the four LPG building blocks without falling into relational or document-store habits.
+
+After this lesson you will be able to:
 - Model entities, typed directed relationships, and key-value properties in an LPG.
 - Explain why Neo4j stores relationships as first-class physical pointers.
+- Apply standard Neo4j naming conventions (`PascalCase` labels, `UPPER_SNAKE_CASE` relationship types, consistent property keys).
 
----
-
-## Prerequisites
-
-- [Lesson 0.2: Installing and Configuring Neo4j](../../00-environment-setup/02-install-and-configure-neo4j/README.md) and [Lesson 1.2: Graph Theory Fundamentals](../../01-foundations-of-graphs-and-kr/02-graph-theory-fundamentals/README.md).
+> [!key]
+> Model entities as labeled nodes, pair-specific facts as properties on single-direction typed relationships, and nested structures as separate connected nodes.
 
 ---
 
@@ -35,6 +46,12 @@ In a **Labeled Property Graph (LPG)** like Neo4j, relationships themselves can h
 - **Node Labels:** `PascalCase` singular nouns (`:Work`, `:Author`, `:Institution`, `:Topic`).
 - **Relationship Types:** `UPPER_SNAKE_CASE` verbs (`:AUTHORED`, `:CITES`, `:AFFILIATED_WITH`, `:HAS_TOPIC`).
 - **Properties:** `camelCase` or `snake_case` consistently (`openalex_id`, `publication_year`, `citation_count`).
+
+> [!model]
+> Think of an **LPG** as a whiteboard of labeled index cards (**nodes**) pinned with colored yarn (**relationships**): each card can have multiple role stickers (**labels**), and both the cards and the yarn strips can carry sticky notes (**properties**).
+
+> [!pitfall]
+> **Storing nested JSON maps as node properties.** Neo4j rejects nested dictionaries (`{"venue": {"name": "NeurIPS"}}`) with a serialization error; promote nested objects to their own labeled node (`(:Work)-[:PUBLISHED_IN]->(:Source)`).
 
 ---
 
@@ -184,7 +201,25 @@ driver.execute_query(
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does a Labeled Property Graph differ from a relational database or RDF 1.1 when modeling edge metadata?**  
+> In an RDBMS, metadata about a connection (such as `position: "first"` on an authorship) requires a separate junction table with foreign keys. In RDF 1.1, triples `(s, p, o)` cannot directly hold key-value attributes without reification. In an LPG, relationships are first-class records that store key-value properties directly on the edge.
+
+> [!interview]
+> **Why does Neo4j require a direction when storing a relationship even if queries traverse it undirected?**  
+> Direction establishes the semantic subject and object at write time (`Author -[:AUTHORED]-> Work`), avoiding ambiguity. Under the hood, Neo4j stores doubly-linked adjacency pointers on both endpoints, so Cypher can match `(a)-[:AUTHORED]-(b)` in either direction at identical speed.
+
+> [!interview]
+> **When should you use multiple labels on a node versus a boolean property?**  
+> Use multiple labels (e.g., `:Work:OpenAccess`) when the subset is frequently queried as an entry point or index target, because Neo4j maintains a fast label scan store per label. Keep low-cardinality flags (`is_oa`) as properties when you only filter on them after reaching the node.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question LPG Model Quiz](/practice/quizzes/kg-lpg-model/).
 
 1. Which LPG element can hold **zero or more** tags on a single entity?
    - A) Relationship type
@@ -218,6 +253,24 @@ driver.execute_query(
 1. **B** · 2. **B** · 3. **C** · 4. **A** · 5. **B**
 
 </details>
+
+---
+
+> [!cheatsheet] Labeled Property Graph (LPG) Model — Master Cheat Sheet
+> ### 1. LPG Primitives
+> - **Nodes:** Entities with 0+ `PascalCase` labels (`:Work`, `:Author`).
+> - **Relationships:** Directed edges with exactly 1 `UPPER_SNAKE_CASE` type (`:AUTHORED`).
+> - **Properties:** Key-value pairs on nodes or edges (primitives or homogeneous primitive lists only).
+>
+> ### 2. Modeling & Deletion Rules
+> - **Nested Objects:** Promote to separate connected nodes (`(:Work)-[:PUBLISHED_IN]->(:Source)`).
+> - **Pair-Specific Facts:** Store on the relationship (`[:AUTHORED {position: "first"}]`).
+> - **Safe Node Removal:** Use `DETACH DELETE n` whenever a node may have incident edges.
+>
+> ### 3. Design Review Checklist
+> - [ ] Node labels use `PascalCase` singular nouns and relationships use `UPPER_SNAKE_CASE` verbs
+> - [ ] No nested maps/JSON objects are stored inside node or relationship properties
+> - [ ] Cleanup scripts use `DETACH DELETE` on nodes with relationships
 
 ---
 

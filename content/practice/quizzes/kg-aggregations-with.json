@@ -1,0 +1,209 @@
+{
+  "title": "Aggregations, grouping, and WITH pipelines",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/03-cypher-and-graph-querying/03-aggregations-grouping-and-with/README.md",
+  "description": "Implicit grouping in Cypher, collect(), multi-stage WITH pipelines, SQL HAVING equivalents, list comprehensions, and preventing fan-out inflation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Cypher determine grouping keys in RETURN a.name, count(w)?",
+      "options": [
+        { "id": "a", "text": "Every non-aggregated expression (a.name) is automatically the grouping key" },
+        { "id": "b", "text": "You must write GROUP BY a.name" },
+        { "id": "c", "text": "It groups by random node ID" },
+        { "id": "d", "text": "Cypher cannot perform grouping" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cypher has no GROUP BY keyword; all non-aggregated expressions in RETURN or WITH automatically become grouping keys."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does collect(x) do when x is null on some rows?",
+      "options": [
+        { "id": "a", "text": "Appends null to the list" },
+        { "id": "b", "text": "Skips null values automatically" },
+        { "id": "c", "text": "Raises an error" },
+        { "id": "d", "text": "Returns 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "collect(x) ignores null values and gathers only non-null values into a list."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you express SQL's HAVING count(w) > 3 in Cypher?",
+      "options": [
+        { "id": "a", "text": "WITH a, count(w) AS c WHERE c > 3" },
+        { "id": "b", "text": "HAVING count(w) > 3" },
+        { "id": "c", "text": "FILTER count(w) > 3" },
+        { "id": "d", "text": "LIMIT 3" }
+      ],
+      "answer": ["a"],
+      "explanation": "WITH computes the aggregation first, and the following WHERE filters on the aggregated alias."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why use count(DISTINCT w) when matching multiple branches?",
+      "options": [
+        { "id": "a", "text": "Prevents counting the same work multiple times due to fan-out across topics or authors" },
+        { "id": "b", "text": "Makes queries slower" },
+        { "id": "c", "text": "Deletes duplicate nodes" },
+        { "id": "d", "text": "Required for integer arithmetic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Joining 1-to-many branches multiplies rows per work; DISTINCT ensures each work is counted once."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens to variables omitted from a WITH clause?",
+      "options": [
+        { "id": "a", "text": "They are dropped from scope for subsequent clauses" },
+        { "id": "b", "text": "They remain globally accessible" },
+        { "id": "c", "text": "They are written to disk" },
+        { "id": "d", "text": "They become null" }
+      ],
+      "answer": ["a"],
+      "explanation": "WITH acts as a scope boundary: only variables explicitly listed in WITH survive into the next stage."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Using sum(DISTINCT w.cited_by_count) is a safe way to avoid fan-out double-counting when summing citations across multiple papers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If two different papers happen to have the same citation count, sum(DISTINCT ...) will wrongly deduplicate that number and undercount."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you safely compute total citations for an author before joining a 1-to-many Topic branch?",
+      "options": [
+        { "id": "a", "text": "Stage WITH a, collect(DISTINCT w) AS works and reduce() over works before matching Topics" },
+        { "id": "b", "text": "Run OPTIONAL MATCH (w)-[:HAS_TOPIC]->(t) first, then sum(w.cited_by_count)" },
+        { "id": "c", "text": "Use count(*) instead of sum()" },
+        { "id": "d", "text": "Remove the WITH clause" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggregating distinct works in Stage 1 prevents Topic fan-out from multiplying w.cited_by_count."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the Cypher list comprehension [x IN works WHERE x.publication_year >= 2024 | x.title] do?",
+      "options": [
+        { "id": "a", "text": "Filters works to 2024+ and extracts each matching work's title into a list" },
+        { "id": "b", "text": "Deletes works older than 2024" },
+        { "id": "c", "text": "Creates a FULLTEXT index" },
+        { "id": "d", "text": "Counts all works" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cypher list comprehensions filter with WHERE and project with | just like Python list comprehensions."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you slice the first 5 elements of a collected list topics in Cypher?",
+      "options": [
+        { "id": "a", "text": "topics[0..5]" },
+        { "id": "b", "text": "topics.slice(0, 5)" },
+        { "id": "c", "text": "LIMIT(topics, 5)" },
+        { "id": "d", "text": "HEAD(topics, 5)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cypher uses Python-style slice syntax list[start..end], so topics[0..5] returns up to 5 items."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Calling collect() on an unbounded supernode neighborhood with 500,000 nodes can cause heap out-of-memory issues.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Materializing hundreds of thousands of nodes in a single list consumes large heap memory; filter, sort, and LIMIT before collecting when possible."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Cypher function returns the number of elements in a list variable works?",
+      "options": [
+        { "id": "a", "text": "size(works)" },
+        { "id": "b", "text": "len(works)" },
+        { "id": "c", "text": "length(works)" },
+        { "id": "d", "text": "count(works)" }
+      ],
+      "answer": ["a"],
+      "explanation": "size(list) returns the length of a list (whereas length(path) returns the hop count of a path)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does reduce(total = 0, x IN works | total + coalesce(x.cited_by_count, 0)) compute?",
+      "options": [
+        { "id": "a", "text": "The sum of cited_by_count across all items in works, treating nulls as 0" },
+        { "id": "b", "text": "The maximum cited_by_count" },
+        { "id": "c", "text": "The number of null values" },
+        { "id": "d", "text": "A sorted list of works" }
+      ],
+      "answer": ["a"],
+      "explanation": "reduce() folds a list into a single accumulated value starting from total = 0."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "You can use UNWIND works AS w after WITH a, collect(DISTINCT w) AS works to expand the deduplicated list back into rows.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "UNWIND expands a list back into a row stream so subsequent OPTIONAL MATCH clauses can traverse from each element."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If you write WITH a, count(w) AS works and then RETURN a.name, w.title, what happens?",
+      "options": [
+        { "id": "a", "text": "Cypher raises a syntax error because w was dropped by WITH" },
+        { "id": "b", "text": "w.title returns null" },
+        { "id": "c", "text": "w is automatically re-matched" },
+        { "id": "d", "text": "It returns all works in the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any variable not passed through WITH is out of scope in later clauses."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is collect(DISTINCT t.name) useful for API responses?",
+      "options": [
+        { "id": "a", "text": "It shapes 1-to-many relationships into a deduplicated nested list in one query" },
+        { "id": "b", "text": "It replaces uniqueness constraints" },
+        { "id": "c", "text": "It creates new :Topic nodes" },
+        { "id": "d", "text": "It converts Cypher to SQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Collecting into lists avoids repeating parent author/work rows over the wire and eliminates Python-side grouping."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Cypher, you can place an aggregating function like count(w) directly inside a WHERE clause without an intervening WITH.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cypher forbids aggregating functions directly in WHERE; compute the aggregate in WITH first and filter in the following WHERE."
+    }
+  ]
+}

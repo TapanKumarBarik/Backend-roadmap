@@ -1,20 +1,30 @@
 # 4.3 · RDF Serialization Formats: Turtle, N-Triples, and JSON-LD
 
+<!-- hero: hld -->
+**Track 04: RDF and Linked Data · Lesson 3 of 7** · Prerequisites: [Lesson 4.1: RDF Fundamentals](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md) · Estimated Reading Time: 18 minutes · Target Audience: Backend and data engineers choosing between Turtle, N-Triples, and JSON-LD for Git, Spark ETL, and REST APIs.
+
+> [!sixty]
+> 1. **All RDF formats encode the same `(S, P, O)` triple model.** Converting between Turtle, N-Triples, and JSON-LD in RDFLib is lossless for single-graph triples.
+> 2. **Use Turtle (`.ttl`) for humans and Git.** `@prefix` aliases plus `;` (same subject) and `,` (same subject + predicate) shortcuts produce compact, clean diffs.
+> 3. **Use N-Triples (`.nt`) for big-data streaming and Spark.** Every line is a self-contained `<S> <P> <O> .` triple with full IRIs, making byte-splitting, `grep`, and `sort -u` safe.
+> 4. **Use JSON-LD (`.jsonld`) for REST APIs and web SEO.** Standard JSON clients read it as a normal dict, while `@context`, `@id`, and `@type` preserve full RDF semantics.
+> 5. **Always set `"@type": "@id"` for object links in JSON-LD `@context`.** Without it, `"author": "https://..."` parses as a plain string `Literal` instead of a graph `URIRef` edge.
+
 All RDF serialization formats express **the exact same underlying graph of triples**—just like Python `dict`s can be saved as JSON, YAML, or TOML. Choosing the right format matters in engineering: **Turtle** is best for humans and Git; **N-Triples** is best for streaming 100 million lines; and **JSON-LD** lets REST APIs and websites serve valid JSON that is *simultaneously* a valid RDF Knowledge Graph!
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Selecting the right RDF syntax avoids Spark parser crashes, broken JSON-LD links, and unreadable Git diffs.
+
+After this lesson you will be able to:
 - Author and validate Turtle (`.ttl`), N-Triples (`.nt`), and JSON-LD (`@context`, `@id`, `@type`) documents.
 - Choose the optimal RDF serialization format for REST APIs, Git version control, and distributed ETL pipelines.
 - Verify lossless round-trip conversions in Python (`rdflib 7.6.0`).
 
----
-
-## Prerequisites
-
-- [Lesson 4.1: RDF Fundamentals](../01-rdf-fundamentals-triples-iris-literals-blanks/README.md).
+> [!key]
+> Author ontologies in **Turtle** (`.ttl`), stream massive ETL jobs in **N-Triples** (`.nt`), serve web/AI APIs in **JSON-LD** (`.jsonld`) with explicit `"@type": "@id"` mappings, and verify lossless round-trips in RDFLib.
 
 ---
 
@@ -42,6 +52,12 @@ Think of the **RDF Triple Model** as **Unicode text** in memory, and serializati
 - **Turtle** is like **cleanly formatted YAML/Python**: compact, human-readable, uses `@prefix` aliases and `;` / `,` shortcuts, and produces clean Git diffs.
 - **N-Triples** is like **NDJSON (Newline-Delimited JSON)**: zero syntactic sugar, zero state across lines, 100% streamable with `split("\n")`, `grep`, or `sort -u` to deduplicate triples.
 - **JSON-LD** is **bilingual JSON**: to a frontend React app or REST client, it looks like normal JSON (`{"name": "GraphRAG Survey"}`); to an RDF parser, the `@context` header translates every JSON key into a global IRI (`schema:name`).
+
+> [!model]
+> Think of the **RDF triple set** as **raw Unicode text** in memory, while **Turtle** is clean YAML for humans, **N-Triples** is NDJSON (one self-contained record per line) for distributed streaming, and **JSON-LD** is bilingual JSON for web APIs.
+
+> [!pitfall]
+> **Omitting `"@type": "@id"` in a JSON-LD `@context` or byte-splitting Turtle files.** Missing `"@type": "@id"` turns IRI references like `oa:A1` into plain `xsd:string` literals that break graph joins, while byte-splitting `.ttl` files strips `@prefix` headers and breaks `;`/`,` blocks.
 
 ---
 
@@ -182,7 +198,25 @@ assert len(g_dates) == 1
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did byte-splitting a 40 GB Turtle (`.ttl`) file across Spark workers fail, and how does N-Triples (`.nt`) fix it?**  
+> Turtle depends on `@prefix` declarations at the top of the file and multi-line `;`/`,` subject/predicate continuations. Splitting a `.ttl` file by byte offsets orphans predicates and strips prefixes. **N-Triples** writes one self-contained `<S> <P> <O> .` triple per line with full IRIs, making line-based splitting and `sort -u` 100% safe.
+
+> [!interview]
+> **In JSON-LD, what happens if you define `"author": "schema:author"` in `@context` without `"@type": "@id"`?**  
+> A JSON string like `"author": "https://kg.example.org/openalex/A1"` is parsed as an `xsd:string` Literal instead of a `URIRef` node link, silently breaking graph traversals and joins on the author entity.
+
+> [!interview]
+> **How would you design serialization for a KG platform serving both a public REST API and a nightly 500M-triple bulk dump?**  
+> Serve **JSON-LD** (`application/ld+json`) with a pinned `@context` on the REST API so both standard JSON clients and RDF parsers can consume it; export **N-Triples** (`.nt.gz`) or **N-Quads** (`.nq.gz`) for the nightly bulk dump so downstream pipelines can stream and split lines in parallel; and version ontologies in **Turtle** (`.ttl`) in Git.
+
+---
+
 ## Quiz
+
+Test your understanding with these 3 quick questions, or take the full [16-question RDF Serialization Formats Quiz](/practice/quizzes/kg-rdf-serialization-formats/).
 
 1. Which RDF format is safe to split line-by-line across parallel workers?
    - A) N-Triples (`.nt`)
@@ -206,6 +240,26 @@ assert len(g_dates) == 1
 1. **A** · 2. **A** · 3. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] RDF Serialization Formats — Master Cheat Sheet
+> ### 1. Format Selection Matrix
+> - **Turtle (`.ttl`):** Human-readable, `@prefix`, `;` (same Subject), `,` (same Subject+Predicate). Best for ontologies & Git.
+> - **N-Triples (`.nt`):** 1 full `<S> <P> <O> .` triple per line. Best for Spark, `grep`, `sort -u`.
+> - **JSON-LD (`.jsonld`):** Standard JSON + `@context`, `@id`, `@type`. Best for REST APIs & `schema.org` SEO.
+> - **RDF/XML (`.rdf`):** Legacy XML only.
+>
+> ### 2. JSON-LD Essentials
+> - **`@id`:** Entity's unique IRI (`rdf` Subject/Object).
+> - **`@type`:** Entity's class (`rdf:type`).
+> - **`"@type": "@id"`:** Required in `@context` for object-link properties so values become IRIs, not strings.
+>
+> ### 3. Serialization Checklist
+> - [ ] Author and diff ontology/schema files in Turtle (`.ttl`)
+> - [ ] Export large ETL dumps as N-Triples (`.nt`) or N-Quads (`.nq`) before parallelizing
+> - [ ] Declare `"@type": "@id"` on every relationship property in JSON-LD `@context`
+> - [ ] Test lossless round-trip triple counts (`len(g_back) == len(g)`) in Python
 
 ---
 

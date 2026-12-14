@@ -1,0 +1,207 @@
+{
+  "title": "Practical SPARQL Patterns & Performance Considerations",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/05-sparql/06-sparql-patterns-and-performance/README.md",
+  "description": "Selectivity-first triple ordering, avoiding Cartesian products, replacing FILTER(STR(?s) IN (...)) with VALUES, and deferring OPTIONAL label joins after LIMIT.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which SPARQL pattern creates a Cartesian product?",
+      "options": [
+        { "id": "a", "text": "Two disconnected triple patterns in WHERE that share no connecting variables" },
+        { "id": "b", "text": "Using VALUES ?yr { 2024 2025 }" },
+        { "id": "c", "text": "Using skos:broader+ from an anchored node" },
+        { "id": "d", "text": "Using CONSTRUCT with a single triple template" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disconnected graph patterns `?a :p ?b . ?c :q ?d .` share no join key, multiplying N × M rows."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `VALUES ?w { oa:W1 oa:W2 }` dramatically faster than `FILTER(STR(?w) IN (\".../W1\", \".../W2\"))`?",
+      "options": [
+        { "id": "a", "text": "VALUES binds IRIs directly so the triple store uses its native B+Tree IRI dictionary indexes" },
+        { "id": "b", "text": "FILTER is deprecated in SPARQL 1.1" },
+        { "id": "c", "text": "VALUES skips evaluating the WHERE clause" },
+        { "id": "d", "text": "VALUES automatically disables OPTIONAL joins" }
+      ],
+      "answer": ["a"],
+      "explanation": "STR(?w) casts every candidate IRI to a string and forces a linear scan, bypassing the triple store's IRI dictionary index."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should the most selective triple pattern (e.g., a specific IRI or `VALUES` block) be placed in a SPARQL `WHERE` clause?",
+      "options": [
+        { "id": "a", "text": "First, so every subsequent join operates on the smallest candidate set" },
+        { "id": "b", "text": "Last, after all REGEX and OPTIONAL blocks" },
+        { "id": "c", "text": "Inside a DESCRIBE header" },
+        { "id": "d", "text": "After ORDER BY and LIMIT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Selectivity-first ordering narrows candidates immediately (specific IRI > narrow literal > broad rdf:type), avoiding scanning millions of triples."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Leading a `WHERE` clause with `?s ?p ?o` or `?w a schema:ScholarlyArticle` across millions of triples before filtering by ID can cause severe latency when the query optimizer is naive.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Broad type scans match huge portions of the graph first; anchoring on a specific IRI or narrow literal avoids scanning millions of candidates."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What are the three standard sorted card-catalog indexes (`SPO`, `POS`, `OSP`) in a triple store?",
+      "options": [
+        { "id": "a", "text": "Subject-Predicate-Object, Predicate-Object-Subject, and Object-Subject-Predicate indexes" },
+        { "id": "b", "text": "SPARQL-Parser-Optimizer, Path-Object-Store, and Output-Stream-Pipe" },
+        { "id": "c", "text": "String-Property-Order, Prefix-Offset-Scan, and Object-Sort-Plan" },
+        { "id": "d", "text": "Neo4j Bolt memory buffers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Triple stores maintain permutations like SPO, POS, and OSP so any bound combination of Subject, Predicate, or Object can be looked up in O(log N)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is `FILTER(REGEX(?title, \"graph\"))` slow when placed over an entire class without prior narrowing?",
+      "options": [
+        { "id": "a", "text": "It forces a full linear string scan across every matching literal instead of using an index" },
+        { "id": "b", "text": "REGEX only works on integer literals" },
+        { "id": "c", "text": "REGEX creates a Cartesian product" },
+        { "id": "d", "text": "REGEX forces a remote Wikidata call" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard REGEX cannot use B+Tree prefix/equality indexes; filter by exact type/year/ID first or offload to a full-text index like jena:text."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Deferring `OPTIONAL` author-label lookups to the outer query *after* an inner `SELECT ... ORDER BY ... LIMIT 10` subquery avoids fetching labels for discarded rows.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Slicing to top 10 in the inner subquery ensures OPTIONAL label joins execute at most 10 times instead of 500,000 times."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you rewrite `FILTER(?yr = 2024 || ?yr = 2025)` for cleaner, index-friendly execution?",
+      "options": [
+        { "id": "a", "text": "VALUES ?yr { 2024 2025 }" },
+        { "id": "b", "text": "FILTER(REGEX(STR(?yr), \"2024|2025\"))" },
+        { "id": "c", "text": "OPTIONAL { ?w :yr 2024 } OPTIONAL { ?w :yr 2025 }" },
+        { "id": "d", "text": "GROUP BY ?yr HAVING (?yr >= 2024)" }
+      ],
+      "answer": ["a"],
+      "explanation": "VALUES ?yr { 2024 2025 } binds the exact candidate literals directly so the engine can probe POS/OSP indexes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a GraphRAG retrieval service where a vector database returns 50 paper IRIs, what is the fastest way to fetch their titles and metadata in SPARQL?",
+      "options": [
+        { "id": "a", "text": "Pass the 50 IRIs in a VALUES ?w { ... } block and then join ?w dcterms:title ?title" },
+        { "id": "b", "text": "Match all ScholarlyArticles and use FILTER(STR(?w) IN (...))" },
+        { "id": "c", "text": "Run 50 separate DESCRIBE queries in a loop without prefixes" },
+        { "id": "d", "text": "Use REGEX on every title in the graph" }
+      ],
+      "answer": ["a"],
+      "explanation": "VALUES ?w { ... } jumps directly to those 50 indexed IRIs in milliseconds instead of scanning all articles."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In SPARQL, `VALUES` can bind a list of IRIs or literals inline inside the `WHERE` clause.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "VALUES acts as an inline data table of IRIs or literals directly inside WHERE (or at the end of a query)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which of the following is the most selective starting pattern in a SPARQL query?",
+      "options": [
+        { "id": "a", "text": "A specific constant IRI (or small VALUES list of IRIs)" },
+        { "id": "b", "text": "?s a schema:ScholarlyArticle" },
+        { "id": "c", "text": "?s ?p ?o" },
+        { "id": "d", "text": "OPTIONAL { ?s rdfs:label ?l }" }
+      ],
+      "answer": ["a"],
+      "explanation": "A specific IRI (or small VALUES set) narrows the search space to 1 or a handful of nodes immediately."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If you need two independent counts (e.g., total works and total authors) in one SPARQL query, how do you avoid a Cartesian product?",
+      "options": [
+        { "id": "a", "text": "Compute each count in its own separate nested SELECT subquery" },
+        { "id": "b", "text": "Put ?w a :Work . ?a a :Author . in the same flat WHERE block" },
+        { "id": "c", "text": "Use FILTER(STR(?w) != STR(?a))" },
+        { "id": "d", "text": "Wrap both in a single REGEX" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent subqueries `{ SELECT (COUNT(?w) AS ?works) ... } { SELECT (COUNT(?a) AS ?authors) ... }` each return 1 row, avoiding an N × M blowup."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Unbounded property paths like `skos:broader*` without an anchored start or end IRI can explode traversal fan-out on large graphs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Always anchor at least one side of `*` or `+` (for example, `oa:W1 dcterms:subject/skos:broader* ?anc`) to keep fan-out bounded."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the `m5_perf_benchmark.py` comparison over 1,000 synthetic works, why does `q_fast` (`VALUES ?w { oa:W42 oa:W777 }`) outperform `q_slow` (`FILTER(STR(?w) IN (...))`)?",
+      "options": [
+        { "id": "a", "text": "q_fast touches only 2 indexed IRIs directly, whereas q_slow scans all 1,000 works and casts each IRI to a string" },
+        { "id": "b", "text": "q_fast skips parsing Turtle" },
+        { "id": "c", "text": "q_slow runs a federated Wikidata query" },
+        { "id": "d", "text": "q_fast returns 0 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "VALUES performs direct index lookups on the two IRIs instead of scanning every ScholarlyArticle and evaluating STR(?w)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the recommended way to handle full-text substring search in Apache Jena Fuseki instead of `FILTER(REGEX(?t, \"...\"))`?",
+      "options": [
+        { "id": "a", "text": "Use a dedicated full-text index such as jena:text (Lucene)" },
+        { "id": "b", "text": "Cast every literal with STR() inside FILTER" },
+        { "id": "c", "text": "Add more OPTIONAL blocks" },
+        { "id": "d", "text": "Use DESCRIBE *" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full-text indexes like `jena:text` (backed by Lucene) answer keyword/substring queries in milliseconds without scanning every literal."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Selectivity in SPARQL refers to how small a subset of the graph a triple pattern matches; high-selectivity patterns should be evaluated first.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "High-selectivity patterns (matching the fewest triples) shrink intermediate join sizes for every subsequent pattern."
+    }
+  ]
+}

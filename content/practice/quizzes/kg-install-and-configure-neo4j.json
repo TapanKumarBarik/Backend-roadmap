@@ -1,0 +1,211 @@
+{
+  "title": "Installing and configuring Neo4j Desktop and Aura Free",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/00-environment-setup/02-install-and-configure-neo4j/README.md",
+  "description": "Index-free adjacency, Bolt protocol, neo4j 6.x Python driver, APOC vs. GDS availability, and idempotent MERGE writes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What storage property allows Neo4j to traverse multi-hop neighborhoods without global index lookups at each step?",
+      "options": [
+        { "id": "a", "text": "Columnar compression" },
+        { "id": "b", "text": "Index-free adjacency" },
+        { "id": "c", "text": "Eventual consistency" },
+        { "id": "d", "text": "Hash partitioning by row ID" }
+      ],
+      "answer": ["b"],
+      "explanation": "Index-free adjacency stores direct physical pointers to connected relationships on each node, avoiding global index probes per hop."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Python package should you install for new Neo4j 5.x/6.x projects?",
+      "options": [
+        { "id": "a", "text": "py2neo" },
+        { "id": "b", "text": "neo4j-driver" },
+        { "id": "c", "text": "neo4j (6.x)" },
+        { "id": "d", "text": "psycopg2" }
+      ],
+      "answer": ["c"],
+      "explanation": "The official package is neo4j (6.x); neo4j-driver is deprecated and py2neo is unmaintained."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which URI scheme is required when connecting to Neo4j Aura Free?",
+      "options": [
+        { "id": "a", "text": "bolt://localhost:7687" },
+        { "id": "b", "text": "neo4j+s://" },
+        { "id": "c", "text": "http://" },
+        { "id": "d", "text": "jdbc:mysql://" }
+      ],
+      "answer": ["b"],
+      "explanation": "Neo4j Aura requires TLS-encrypted, routing-aware connections using the neo4j+s:// scheme."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the default TCP port for Neo4j's binary Bolt protocol?",
+      "options": [
+        { "id": "a", "text": "7474" },
+        { "id": "b", "text": "7687" },
+        { "id": "c", "text": "3030" },
+        { "id": "d", "text": "5432" }
+      ],
+      "answer": ["b"],
+      "explanation": "Port 7687 is Neo4j's binary Bolt port, while 7474 is the HTTP port for Neo4j Browser."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Neo4j Aura Free includes both APOC Core and the Graph Data Science (GDS) plugin out of the box.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Aura Free includes APOC Core, but does not include GDS or APOC Extended."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you create a uniqueness constraint before running MERGE at scale?",
+      "options": [
+        { "id": "a", "text": "Without a constraint/index, MERGE falls back to full label scans and risks duplicate nodes under concurrency" },
+        { "id": "b", "text": "MERGE refuses to execute without APOC" },
+        { "id": "c", "text": "Constraints compress string properties" },
+        { "id": "d", "text": "Constraints disable Bolt TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uniqueness constraints provide a backing index for fast lookups and prevent duplicate nodes during concurrent MERGE operations."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should values in driver.execute_query(...) be passed as $parameters rather than Python f-strings?",
+      "options": [
+        { "id": "a", "text": "Python f-strings cannot contain integers" },
+        { "id": "b", "text": "Parameter binding prevents Cypher injection and enables query-plan caching" },
+        { "id": "c", "text": "Parameters bypass uniqueness constraints" },
+        { "id": "d", "text": "Parameters automatically convert Cypher into SPARQL" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using $param placeholders protects against Cypher injection and lets Neo4j reuse compiled execution plans."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If you run an idempotent MERGE for the same unique key twice in a row, what is summary.counters.nodes_created on the second run?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "0" },
+        { "id": "d", "text": "-1" }
+      ],
+      "answer": ["c"],
+      "explanation": "The first MERGE creates the node (nodes_created = 1); the second MERGE matches the existing node (nodes_created = 0)."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In Neo4j's neo4j 6.x driver, calling driver.verify_connectivity() checks the network and authentication handshake before running queries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "driver.verify_connectivity() validates that the driver can reach the Neo4j server and authenticate cleanly."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Neo4j plugin provides batching utilities like apoc.periodic.iterate and JSON loading?",
+      "options": [
+        { "id": "a", "text": "APOC" },
+        { "id": "b", "text": "HermiT" },
+        { "id": "c", "text": "Fuseki" },
+        { "id": "d", "text": "pyshacl" }
+      ],
+      "answer": ["a"],
+      "explanation": "APOC (Awesome Procedures on Cypher) provides standard utility procedures including batching and JSON helpers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where should Neo4j credentials (NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD) be stored in the course repo?",
+      "options": [
+        { "id": "a", "text": "Hardcoded in src/verify_neo4j.py and pushed to Git" },
+        { "id": "b", "text": "In a gitignored .env file loaded via python-dotenv" },
+        { "id": "c", "text": "Inside README.md" },
+        { "id": "d", "text": "In the Turtle ontology header" }
+      ],
+      "answer": ["b"],
+      "explanation": "Store credentials in .env and ensure .env is listed in .gitignore so secrets are never committed."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which local Neo4j deployment option launches Neo4j 5 Community with APOC and GDS in a single command?",
+      "options": [
+        { "id": "a", "text": "Docker (neo4j:5-community with NEO4J_PLUGINS)" },
+        { "id": "b", "text": "Protégé 5.6.9" },
+        { "id": "c", "text": "Apache Jena Fuseki" },
+        { "id": "d", "text": "SQLite3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running neo4j:5-community in Docker with NEO4J_PLUGINS='[\"apoc\",\"graph-data-science\"]' sets up both plugins in one command."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Neo4j is designed primarily for wide-column petabyte analytical scans and formal OWL 2 open-world reasoning.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Neo4j excels at fast operational traversals and graph analytics; petabyte columnar scans belong in Parquet/Spark/BigQuery, and formal OWL 2 reasoning belongs in RDF/Protégé."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the ON CREATE SET clause in MERGE (w:Work {openalex_id: $oid}) ON CREATE SET w.title = $title do?",
+      "options": [
+        { "id": "a", "text": "Deletes the node if it already exists" },
+        { "id": "b", "text": "Sets w.title only when MERGE creates a new node, leaving existing nodes untouched" },
+        { "id": "c", "text": "Creates a uniqueness constraint" },
+        { "id": "d", "text": "Drops all indexes on :Work" }
+      ],
+      "answer": ["b"],
+      "explanation": "ON CREATE SET runs only if the pattern was not found and had to be created."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which port hosts the Neo4j Browser web UI locally?",
+      "options": [
+        { "id": "a", "text": "7474" },
+        { "id": "b", "text": "7687" },
+        { "id": "c", "text": "8080" },
+        { "id": "d", "text": "3030" }
+      ],
+      "answer": ["a"],
+      "explanation": "Neo4j Browser is served over HTTP at http://localhost:7474."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When Aura Free learners need Graph Data Science algorithms (such as PageRank or Louvain), what fallback does the course provide?",
+      "options": [
+        { "id": "a", "text": "Pure-Python NetworkX equivalents" },
+        { "id": "b", "text": "Manual SQL JOIN scripts" },
+        { "id": "c", "text": "Protégé HermiT plugins" },
+        { "id": "d", "text": "No fallback is possible" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Aura Free lacks the GDS plugin, the course provides pure-Python NetworkX fallbacks alongside Neo4j GDS."
+    }
+  ]
+}

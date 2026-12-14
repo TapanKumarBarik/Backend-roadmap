@@ -1,8 +1,28 @@
 # 5.7 · Module 5 Review & SPARQL Querying Quiz
 
-> **Time:** ~30 minutes | **Level:** Intermediate | **Prerequisites:** Lessons 5.1–5.6
+<!-- hero: hld -->
+**Track 05: SPARQL · Lesson 7 of 7** · Prerequisites: [Lessons 5.1–5.6](../01-sparql-fundamentals-select-construct-ask-describe/README.md)
+
+> [!sixty]
+> 1. **Pick the right query form.** Use `SELECT` for tables, `ASK` for fast boolean preconditions, and `CONSTRUCT` for deterministic RDF graph outputs (avoid `DESCRIBE` in strict contracts).
+> 2. **Keep `OPTIONAL` safe.** Place `FILTER`s on optional variables inside `OPTIONAL { ... }` (or guard with `!BOUND(?v)`), and derive defaults with `BIND(COALESCE(...))`.
+> 3. **Traverse hierarchies in one line.** Use property paths (`dcterms:subject/skos:broader*`, `^schema:citation`) and anchor at least one side of `*` or `+`.
+> 4. **Aggregate bottom-up.** Enforce `GROUP BY` on all non-aggregated `SELECT` variables, filter groups with `HAVING`, and push `ORDER BY` + `LIMIT` into inner `SELECT` subqueries.
+> 5. **Optimize & federate defensively.** Use `VALUES` instead of `FILTER(STR(?s) IN (...))`, avoid Cartesian products, wrap remote calls in `SERVICE SILENT`, and cache Wikidata enrichments locally.
 
 You can now query, transform (`CONSTRUCT`), traverse (`+`, `*`, `/`, `^`), aggregate (`GROUP BY`, `HAVING`, `GROUP_CONCAT`), federate (`SERVICE` to Wikidata), and optimize RDF graphs in **SPARQL 1.1**.
+
+---
+
+## Roadmap
+
+After this review, you will be able to:
+- Synthesize all SPARQL 1.1 query forms, shaping clauses, property paths, aggregations, and federation patterns into production-grade queries.
+- Diagnose and fix `0`-row results, dropped `OPTIONAL` rows, `GROUP BY`/`HAVING` errors, and transitive path timeouts.
+- Verify your entire Module 5 SPARQL pipeline end-to-end with `verify_module_5()`.
+
+> [!key]
+> Reliable SPARQL engineering combines `CONSTRUCT` for graph shaping, properly scoped `OPTIONAL`s, anchored property paths, bottom-up `SELECT` subqueries for top-N analytics, `VALUES` for indexed lookups, and `SERVICE SILENT` + local caching for federation.
 
 ---
 
@@ -16,12 +36,21 @@ flowchart TD
   AG --> FED["Federation (5.5-5.6): SERVICE & Tuning"]
 ```
 
-### Quick Reference Cheat Sheet
-- **Query Forms (`5.1`):** `SELECT` returns tabular variable bindings; `CONSTRUCT` materializes a **new RDF graph** (ideal for ETL & GraphRAG subgraphs); `ASK` returns a fast boolean; `DESCRIBE` returns server-defined neighborhood triples.
-- **Graph Pattern Shaping (`5.2`):** Put `FILTER`s on optional variables *inside* `OPTIONAL { ... }` to preserve unmatched rows; use `BIND` for computed literals/IRIs and `VALUES` for inline join tables.
-- **Property Paths (`5.3`):** Sequence (`/`), alternative (`|`), inverse (`^`), zero-or-more (`*`), one-or-more (`+`), and zero-or-one (`?`). Inverse traversal `?w ^oa:cites ?citer` reads "`?citer` cites `?w`".
-- **Aggregations & Subqueries (`5.4`):** `GROUP BY` + `COUNT`/`SUM`/`GROUP_CONCAT` collapse rows; `HAVING` filters *after* aggregation; subqueries `{ SELECT ... LIMIT 10 }` cap intermediate result sets before outer joins.
-- **Federation & Tuning (`5.5–5.6`):** Wrap remote endpoints in `SERVICE SILENT <endpoint>` so network timeouts do not abort local queries; push `VALUES` and selective triple patterns *before* `OPTIONAL` or `REGEX`.
+> [!cheatsheet] Module 5: SPARQL 1.1 — Master Cheat Sheet
+> ### 1. Query Forms & Shaping (`5.1–5.2`)
+> - **`SELECT` / `ASK` / `CONSTRUCT` / `DESCRIBE`:** Tables, booleans, deterministic graphs, and vendor-defined summaries.
+> - **`OPTIONAL` & `FILTER`:** Put `FILTER`s on optional variables *inside* `OPTIONAL { ... }` to preserve unmatched rows; use `BIND(COALESCE(...))` for defaults and `VALUES` for inline join tables.
+>
+> ### 2. Property Paths, Aggregation & Federation (`5.3–5.6`)
+> - **Property Paths:** Sequence (`/`), alternative (`|`), inverse (`^`), zero-or-more (`*`), one-or-more (`+`), zero-or-one (`?`). `?w ^oa:cites ?citer` reads "`?citer` cites `?w`".
+> - **Aggregations & Subqueries:** `GROUP BY` + `COUNT(DISTINCT ...)`/`GROUP_CONCAT(DISTINCT ...)`; `HAVING` filters *after* aggregation; `{ SELECT ... LIMIT 10 }` caps intermediate sets before outer joins.
+> - **Federation & Tuning:** Wrap remote endpoints in `SERVICE SILENT <endpoint>`, bind local IRIs with `VALUES` first, and put selective triple patterns *before* `OPTIONAL` or `REGEX`.
+>
+> ### 3. Module 5 Verification Checklist
+> - [ ] `PREFIX` IRIs match the dataset character-for-character (including trailing `/` vs `#`)
+> - [ ] `OPTIONAL` filters are scoped inside `OPTIONAL` or guarded with `!BOUND(...)`
+> - [ ] Transitive `*`/`+` paths are anchored and `VALUES` replaces `FILTER(STR(...) IN (...))`
+> - [ ] Remote `SERVICE` calls use `SERVICE SILENT` with bounded local bindings
 
 ---
 
@@ -51,6 +80,12 @@ flowchart TD
 ```
 
 ---
+
+> [!model]
+> **SPARQL Diagnostic Funnel:** When a query misbehaves, debug from the outside in: (1) verify `PREFIX` IRIs (`/` vs `#`), (2) check `OPTIONAL` + `FILTER` scoping for missing rows, (3) check `GROUP BY` / `HAVING` placement for syntax errors, and (4) check `VALUES` anchoring and `SERVICE SILENT` for timeouts.
+
+> [!pitfall]
+> **Mixing SQL Habits into SPARQL:** Putting `COUNT(?x) > 5` in `WHERE` instead of `HAVING`, omitting `DISTINCT` in `GROUP_CONCAT`, or running `FILTER(STR(?w) IN (...))` instead of `VALUES` are the top causes of broken or slow SPARQL pipelines.
 
 ## 3. Common Module 5 Pitfalls
 
@@ -140,76 +175,54 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Module 5 Mastery Quiz (5 Questions)
+## Interview questions
 
-### Question 1
-Which SPARQL form returns a **new RDF graph**?
-- A) `CONSTRUCT`
-- B) `SELECT`
-- C) `ASK`
-- D) `VALUES`
+> [!interview]
+> **A SPARQL query returns 0 rows or silently drops 30% of records when you add a year filter. How do you diagnose and fix it?**  
+> First verify exact `PREFIX` IRIs (especially trailing `/` vs `#`). If rows are missing around an `OPTIONAL { ?w :year ?y }` block, check for an outer `FILTER(?y >= 2020)`—unbound `?y` evaluates to error/false and drops the row. Move the `FILTER` inside `OPTIONAL` or guard with `FILTER(!BOUND(?y) || ?y >= 2020)`.
+
+> [!interview]
+> **How do you design a SPARQL query that joins local OpenAlex data with Wikidata while remaining fast and resilient?**  
+> Narrow and limit local IRIs first (via `VALUES` or an inner `SELECT ... LIMIT`), wrap the remote call in `SERVICE SILENT <https://query.wikidata.org/sparql>`, pass a descriptive `User-Agent` in Python batch jobs, and materialize enriched triples into a local `.ttl` cache or Named Graph for production traffic.
+
+> [!interview]
+> **What three optimizations turn a 30-second SPARQL analytics query into a sub-100 ms query?**  
+> (1) Anchor `WHERE` on selective IRIs using `VALUES` instead of `FILTER(STR(?s) IN (...))`, (2) eliminate disconnected Cartesian-product patterns, and (3) push `GROUP BY` + `ORDER BY` + `LIMIT` into an inner `SELECT` subquery before joining `OPTIONAL` labels.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Module 5 SPARQL Review Quiz](/practice/quizzes/kg-module-5-review-and-quiz/).
 
 <details>
-<summary>Show Answer</summary>
+<summary><strong>1. Which SPARQL form returns a new RDF graph?</strong></summary>
 
-**A (`CONSTRUCT`).** Unlike `SELECT` (which returns variable-binding rows) and `ASK` (which returns a boolean), `CONSTRUCT` builds and returns an RDF `Graph` of triples matching the template.
-
+**`CONSTRUCT`**. Unlike `SELECT` (which returns variable-binding rows) and `ASK` (which returns a boolean), `CONSTRUCT` builds and returns an RDF `Graph` of triples matching the template.
 </details>
 
-### Question 2
-Where should a `FILTER` on an optional variable live so unmatched rows are preserved?
-- A) Inside the `OPTIONAL { ... }` block
-- B) Outside `OPTIONAL` without `BOUND`
-- C) Inside `PREFIX`
-- D) Nowhere
-
 <details>
-<summary>Show Answer</summary>
+<summary><strong>2. Where should a <code>FILTER</code> on an optional variable live so unmatched rows are preserved?</strong></summary>
 
-**A.** Placing the `FILTER` inside `OPTIONAL { ... }` ensures that only the optional pattern fails when the filter is false, keeping the outer row with an unbound variable.
-
+**Inside the `OPTIONAL { ... }` block** (or guarded with `!BOUND(?var)` outside). Placing the `FILTER` inside `OPTIONAL` ensures that only the optional pattern fails when the filter is false, keeping the outer row with an unbound variable.
 </details>
 
-### Question 3
-What does `?w ^schema:citation ?citer` mean?
-- A) `?citer` cites `?w` (inverse edge traversal)
-- B) `?w` cites `?citer`
-- C) Deletes `?citer`
-- D) Syntax error
-
 <details>
-<summary>Show Answer</summary>
+<summary><strong>3. What does <code>?w ^schema:citation ?citer</code> mean?</strong></summary>
 
-**A.** The caret (`^`) reverses the direction of `schema:citation`, matching triples of the form `?citer schema:citation ?w`.
-
+**`?citer` cites `?w`** (inverse edge traversal). The caret (`^`) reverses the direction of `schema:citation`, matching triples of the form `?citer schema:citation ?w`.
 </details>
 
-### Question 4
-Which clause filters groups *after* `COUNT` / `SUM`?
-- A) `HAVING`
-- B) `WHERE`
-- C) `BIND`
-- D) `PREFIX`
-
 <details>
-<summary>Show Answer</summary>
+<summary><strong>4. Which clause filters groups <em>after</em> <code>COUNT</code> / <code>SUM</code>?</strong></summary>
 
-**A (`HAVING`).** Just like SQL, `HAVING` evaluates aggregate expressions after `GROUP BY` has formed the groups.
-
+**`HAVING`**. Just like SQL, `HAVING` evaluates aggregate expressions after `GROUP BY` has formed the groups.
 </details>
 
-### Question 5
-Why use `SERVICE SILENT <endpoint>`?
-- A) Keeps the query from failing completely if the remote SPARQL endpoint is unreachable
-- B) Disables `SELECT`
-- C) Encrypts Turtle
-- D) Speeds up `REGEX`
-
 <details>
-<summary>Show Answer</summary>
+<summary><strong>5. Why use <code>SERVICE SILENT &lt;endpoint&gt;</code>?</strong></summary>
 
-**A.** `SERVICE SILENT` treats remote endpoint errors or timeouts as empty solution sets instead of aborting the entire federated query.
-
+It **keeps the query from failing completely** if the remote SPARQL endpoint is unreachable, treating remote errors or timeouts as empty solution sets instead of aborting the entire federated query.
 </details>
 
 ---

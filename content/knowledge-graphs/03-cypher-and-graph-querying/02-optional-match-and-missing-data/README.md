@@ -1,22 +1,32 @@
 # 3.2 · Handling Missing Data with `OPTIONAL MATCH` and `COALESCE`
 
+<!-- hero: hld -->
+**Track 03: Cypher & Graph Querying · Lesson 2 of 11** · Prerequisites: [Lesson 3.1: Cypher Fundamentals](../01-cypher-fundamentals-match-where-return/README.md) · Estimated Reading Time: 22 minutes · Target Audience: Graph developers querying incomplete, real-world knowledge graphs without silently dropping sparse records.
+
+> [!sixty]
+> 1. **Use `OPTIONAL MATCH` for sparse relationships.** Like a SQL `LEFT OUTER JOIN`, `OPTIONAL MATCH` preserves matched rows from earlier clauses and binds missing pattern variables to `null`.
+> 2. **Scope optional filters inside `OPTIONAL MATCH`.** Putting `WHERE s.is_oa = true` after `WITH` or in a separate block rejects `s = null` rows and silently turns your left join back into an inner join.
+> 3. **Never compare `= null` or `!= null`.** Cypher uses three-valued logic where any comparison with `null` evaluates to `null` (falsy in `WHERE`); always use `IS NULL` or `IS NOT NULL`.
+> 4. **Separate independent optional branches.** Combining `(w)-->(s), (w)-->(t)` in one `OPTIONAL MATCH` fails the whole optional block if either `s` or `t` is missing.
+> 5. **Default missing values with `coalesce()` and mind `count()`.** `coalesce(s.name, 'Preprint')` supplies clean defaults, while `count(s)` skips `null`s and `count(*)` counts all rows.
+
 Real-world Knowledge Graphs are messy and incomplete. In OpenAlex, a preprint might have no `Source` (journal), or an `Author` might lack an `Institution` affiliation. If you write a plain `MATCH (w:Work)-[:PUBLISHED_IN]->(s:Source)`, **every preprint silently disappears** from your query results—just like an inner join in SQL!
 
 **`OPTIONAL MATCH`** is Cypher's equivalent of a SQL `LEFT OUTER JOIN`: if the optional pattern exists, it binds; if not, the row is kept with `null` values, which you can cleanly replace using **`COALESCE`**.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Sparse graph data requires defensive pattern matching so missing edges become explicit defaults rather than silent data loss.
+
+After this lesson you will be able to:
 - Query sparse graph patterns safely without dropping unmatched records.
 - Avoid the "accidental inner join" bug caused by misplaced `WHERE` clauses.
 - Handle three-valued `NULL` semantics in comparisons, `count()`, and `coalesce()`.
 
----
-
-## Prerequisites
-
-- [Lesson 3.1: Cypher Fundamentals](../01-cypher-fundamentals-match-where-return/README.md).
+> [!key]
+> Pair separate `OPTIONAL MATCH` clauses for independent branches with scoped `WHERE` filters, `IS NULL` / `IS NOT NULL` checks, and `coalesce()` defaults.
 
 ---
 
@@ -51,6 +61,12 @@ Think of `MATCH` vs. `OPTIONAL MATCH` like a **customs checkpoint with an option
 - **`COALESCE`** is the **default stamp**: wherever the form is blank (`null`), stamp `'Preprint / Unknown Venue'` so downstream systems never crash on missing fields.
 
 From first principles, Cypher uses **three-valued logic** (`true`, `false`, `null`). Any comparison with `null` (`null = 'x'`, `null <> 'x'`) yields `null`, and `WHERE` treats `null` as **falsy**.
+
+> [!model]
+> Think of `MATCH` as a **mandatory passport check** (no passport, no entry) and `OPTIONAL MATCH` as an **optional customs declaration** (if you have nothing to declare, you still pass through with `null` on the form, which `coalesce()` stamps with a default).
+
+> [!pitfall]
+> **Placing `WHERE s.is_oa = true` after `WITH` instead of on `OPTIONAL MATCH`.** Once `WITH` separates the clause, `s = null` fails `null.is_oa = true` and drops every preprint—silently reverting your left join into an inner join.
 
 ---
 
@@ -155,6 +171,23 @@ MATCH (w:Work) RETURN w.title, coalesce(w.cited_by_count, 0) AS citations
 
 </details>
 
+---
+
+> [!cheatsheet] `OPTIONAL MATCH` & Missing Data — Master Cheat Sheet
+> ### 1. Left-Join & Null Rules
+> - **Separate Branches:** Use one `OPTIONAL MATCH` per independent optional pattern.
+> - **Scoped Filters:** Keep optional `WHERE` attached directly to `OPTIONAL MATCH` (or allow `s IS NULL OR ...`).
+> - **Three-Valued Logic:** Always test `IS NULL` / `IS NOT NULL` (never `= null` or `!= null`).
+>
+> ### 2. Defaults & Counting
+> - **`coalesce(expr, default)`:** Returns the first non-null argument.
+> - **`count(var)` vs `count(*)`:** `count(var)` skips `null`s; `count(*)` counts all rows.
+>
+> ### 3. Sparse Query Checklist
+> - [ ] Independent optional patterns are in separate `OPTIONAL MATCH` clauses
+> - [ ] No `= null` or `!= null` comparisons appear anywhere in `WHERE`
+> - [ ] Optional filters are scoped to their `OPTIONAL MATCH` block
+
 ### Medium: Chained `OPTIONAL MATCH`
 Match `(w:Work)`, optionally match its `Source` AND optionally match its primary `Topic`, returning `'Uncategorized'` when no topic exists.
 
@@ -170,6 +203,23 @@ RETURN w.title, coalesce(s.name, 'Preprint') AS venue, coalesce(t.name, 'Uncateg
 
 </details>
 
+---
+
+> [!cheatsheet] `OPTIONAL MATCH` & Missing Data — Master Cheat Sheet
+> ### 1. Left-Join & Null Rules
+> - **Separate Branches:** Use one `OPTIONAL MATCH` per independent optional pattern.
+> - **Scoped Filters:** Keep optional `WHERE` attached directly to `OPTIONAL MATCH` (or allow `s IS NULL OR ...`).
+> - **Three-Valued Logic:** Always test `IS NULL` / `IS NOT NULL` (never `= null` or `!= null`).
+>
+> ### 2. Defaults & Counting
+> - **`coalesce(expr, default)`:** Returns the first non-null argument.
+> - **`count(var)` vs `count(*)`:** `count(var)` skips `null`s; `count(*)` counts all rows.
+>
+> ### 3. Sparse Query Checklist
+> - [ ] Independent optional patterns are in separate `OPTIONAL MATCH` clauses
+> - [ ] No `= null` or `!= null` comparisons appear anywhere in `WHERE`
+> - [ ] Optional filters are scoped to their `OPTIONAL MATCH` block
+
 ### Hard: Counting Missing Relationships
 Write a query returning how many `:Work` nodes have **no** `:HAS_TOPIC` relationship.
 
@@ -184,6 +234,23 @@ RETURN count(w) AS untagged_works
 
 </details>
 
+---
+
+> [!cheatsheet] `OPTIONAL MATCH` & Missing Data — Master Cheat Sheet
+> ### 1. Left-Join & Null Rules
+> - **Separate Branches:** Use one `OPTIONAL MATCH` per independent optional pattern.
+> - **Scoped Filters:** Keep optional `WHERE` attached directly to `OPTIONAL MATCH` (or allow `s IS NULL OR ...`).
+> - **Three-Valued Logic:** Always test `IS NULL` / `IS NOT NULL` (never `= null` or `!= null`).
+>
+> ### 2. Defaults & Counting
+> - **`coalesce(expr, default)`:** Returns the first non-null argument.
+> - **`count(var)` vs `count(*)`:** `count(var)` skips `null`s; `count(*)` counts all rows.
+>
+> ### 3. Sparse Query Checklist
+> - [ ] Independent optional patterns are in separate `OPTIONAL MATCH` clauses
+> - [ ] No `= null` or `!= null` comparisons appear anywhere in `WHERE`
+> - [ ] Optional filters are scoped to their `OPTIONAL MATCH` block
+
 ### Architecture: 2-Minute Interview Answer
 *Prompt:* "Why did our `OPTIONAL MATCH (w)-[:PUBLISHED_IN]->(s:Source) WHERE s.is_oa = true` query still drop preprints, and what's the difference between putting `WHERE` on `OPTIONAL MATCH` vs. after `WITH`?"
 
@@ -196,7 +263,42 @@ RETURN count(w) AS untagged_works
 
 ---
 
+> [!cheatsheet] `OPTIONAL MATCH` & Missing Data — Master Cheat Sheet
+> ### 1. Left-Join & Null Rules
+> - **Separate Branches:** Use one `OPTIONAL MATCH` per independent optional pattern.
+> - **Scoped Filters:** Keep optional `WHERE` attached directly to `OPTIONAL MATCH` (or allow `s IS NULL OR ...`).
+> - **Three-Valued Logic:** Always test `IS NULL` / `IS NOT NULL` (never `= null` or `!= null`).
+>
+> ### 2. Defaults & Counting
+> - **`coalesce(expr, default)`:** Returns the first non-null argument.
+> - **`count(var)` vs `count(*)`:** `count(var)` skips `null`s; `count(*)` counts all rows.
+>
+> ### 3. Sparse Query Checklist
+> - [ ] Independent optional patterns are in separate `OPTIONAL MATCH` clauses
+> - [ ] No `= null` or `!= null` comparisons appear anywhere in `WHERE`
+> - [ ] Optional filters are scoped to their `OPTIONAL MATCH` block
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can putting `WHERE s.is_oa = true` after `OPTIONAL MATCH` still drop rows where `s` is missing?**  
+> If the `WHERE` is separated by a `WITH` clause (or written in a later `MATCH`), Neo4j evaluates `null.is_oa = true` -> `null` (falsy) and filters out the row. Keeping `WHERE` directly attached to `OPTIONAL MATCH` filters only the optional candidate match while preserving the anchor row with `s = null`.
+
+> [!interview]
+> **Why should independent optional patterns be written as separate `OPTIONAL MATCH` clauses?**  
+> A single `OPTIONAL MATCH (w)-->(s), (w)-->(t)` is all-or-nothing: if `w` has a `Source` `s` but no `Topic` `t`, both `s` and `t` become `null`. Separate `OPTIONAL MATCH` clauses bind each branch independently.
+
+> [!interview]
+> **What is the difference between `count(*)` and `count(s)` after an `OPTIONAL MATCH`?**  
+> `count(*)` counts every row in the stream, including rows where `s` is `null`. `count(s)` ignores `null` values and counts only rows where `s` actually bound to a node.
+
+---
+
 ## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question OPTIONAL MATCH & Missing Data Quiz](/practice/quizzes/kg-optional-match/).
 
 1. What happens when `OPTIONAL MATCH` finds no matching edge?
    - A) The entire row is dropped
@@ -230,6 +332,23 @@ RETURN count(w) AS untagged_works
 1. **B** · 2. **B** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+---
+
+> [!cheatsheet] `OPTIONAL MATCH` & Missing Data — Master Cheat Sheet
+> ### 1. Left-Join & Null Rules
+> - **Separate Branches:** Use one `OPTIONAL MATCH` per independent optional pattern.
+> - **Scoped Filters:** Keep optional `WHERE` attached directly to `OPTIONAL MATCH` (or allow `s IS NULL OR ...`).
+> - **Three-Valued Logic:** Always test `IS NULL` / `IS NOT NULL` (never `= null` or `!= null`).
+>
+> ### 2. Defaults & Counting
+> - **`coalesce(expr, default)`:** Returns the first non-null argument.
+> - **`count(var)` vs `count(*)`:** `count(var)` skips `null`s; `count(*)` counts all rows.
+>
+> ### 3. Sparse Query Checklist
+> - [ ] Independent optional patterns are in separate `OPTIONAL MATCH` clauses
+> - [ ] No `= null` or `!= null` comparisons appear anywhere in `WHERE`
+> - [ ] Optional filters are scoped to their `OPTIONAL MATCH` block
 
 ---
 

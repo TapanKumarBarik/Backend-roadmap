@@ -1,15 +1,31 @@
 # 9.3 · Centrality and Community Detection: PageRank, Components, Louvain and Leiden
 
+<!-- hero: hld -->
+**Track 09: Neo4j in Depth · Lesson 3 of 8** · Prerequisites: [Lesson 9.2](../02-graph-data-science-projections-and-algorithm-modes/README.md) · Estimated Reading Time: 35 minutes · Level: Intermediate–Advanced
+
+> [!sixty]
+> 1. **Choose the right centrality metric.** Degree counts raw links, **PageRank** weights links by the citer's importance, and **Betweenness** finds bridges across groups (sample on large graphs).
+> 2. **Run Weakly Connected Components (WCC) first.** If `componentCount` is near your node count, you have an ingestion or projection bug—not a data-science problem.
+> 3. **Prefer Leiden over Louvain on `UNDIRECTED` projections.** Leiden refines Louvain to guarantee well-connected communities; judge quality with **modularity** (>0.3) and spot-checks.
+> 4. **Numeric `communityId`s are ephemeral labels, not stable identities.** Set `randomSeed` for repeatability and name communities by their top `:Topic` nodes or Jaccard overlap across runs.
+> 5. **Write results back for plain Cypher serving.** Persist `pagerank` and `communityId` via `write` mode (after checking `stats` and `didConverge`) so live APIs never invoke GDS.
+
 Two questions come up in every real knowledge graph: **"which things matter most?"** (centrality) and **"which things belong together?"** (communities). This lesson answers both on the OpenAlex graph, and shows how to read the numbers without fooling yourself.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+Centrality and community detection reveal structural influence and hidden clusters that raw citation counts and static topic labels miss.
+
+After this lecture you will be able to:
 - Choose between degree, PageRank and betweenness centrality for a business question.
 - Find disconnected pieces with **Weakly Connected Components**.
 - Detect communities with **Louvain** or **Leiden** and judge them with modularity.
 - Write results back and use them in ordinary Cypher.
+
+> [!key]
+> Check graph connectivity with WCC first, rank influence with PageRank (`NATURAL`), detect well-connected clusters with Leiden (`UNDIRECTED` + `randomSeed`), and write results back so live queries stay plain Cypher.
 
 ---
 
@@ -39,6 +55,12 @@ A research-intelligence product ranked papers by raw citation count. A 2009 surv
 - **PageRank** is *how many friends you have, weighted by how popular those friends are*. A recommendation from a famous scientist outweighs ten from strangers.
 - **Betweenness** is *how often you are on the only route between two groups*, like the one person who knows both the design team and the finance team.
 - **Communities** are *the clusters at a party*: people talk much more within a cluster than across clusters.
+
+> [!model]
+> Think of **WCC** as checking whether your city's road map is actually connected before measuring traffic flow: if 41,000 of 45,000 houses have no roads between them, fixing the road loader (`CITES` ingestion) matters more than tuning PageRank.
+
+> [!pitfall]
+> **Treating `communityId` integers as permanent business IDs or ignoring `didConverge`.** Louvain and Leiden assign arbitrary numeric IDs that can shift across runs, and an unconverged PageRank (`didConverge: false`) produces incomplete scores. Always check `didConverge`, fix `randomSeed`, and label communities by their content.
 
 ---
 
@@ -233,6 +255,59 @@ For each community compute its three most frequent `:Topic` nodes (a Cypher aggr
 1. **A** · 2. **A** · 3. **A** · 4. **A** · 5. **A**
 
 </details>
+
+[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-centrality-community/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> How would you build a "most influential & related papers" feature on a 5-million-paper citation graph?
+
+<details><summary>What a strong answer covers</summary>
+
+- Project the citation graph (`NATURAL` for PageRank, `UNDIRECTED` for WCC and Leiden).
+- Run WCC as a sanity check, then PageRank (checking `didConverge`) and Leiden (`randomSeed`, checking modularity > 0.3).
+- Write `pagerank` and `communityId` back to `:Work` nodes (writing to a new property and swapping after `stats` checks) on a secondary instance so live requests use fast indexed Cypher.
+
+</details>
+
+> [!interview]
+> WCC returns `componentCount = 41,000` on a 45,000-node citation graph. What happened and what do you do next?
+
+<details><summary>What a strong answer covers</summary>
+
+- Nearly every node is isolated, pointing to missing `CITES` relationships in ingestion or a wrong relationship type in the GDS projection.
+- Halt downstream centrality/community jobs, inspect the ETL loader and projection definition, and fix connectivity before re-running analytics.
+
+</details>
+
+> [!interview]
+> How do you keep Leiden community names stable across nightly re-runs?
+
+<details><summary>What a strong answer covers</summary>
+
+- Numeric `communityId`s are arbitrary labels, not stable identities.
+- Fix `randomSeed` (and `concurrency: 1` if strict determinism is needed), name each community from its top `:Topic` nodes, and match new communities to previous ones by member-set Jaccard overlap.
+
+</details>
+
+---
+
+> [!cheatsheet] Centrality & Community Detection — Master Cheat Sheet
+> ### 1. Algorithm Selection
+> - **Degree:** Raw neighbour count (`any` orientation, very cheap).
+> - **PageRank:** Weighted influence (`NATURAL` orientation; check `didConverge`).
+> - **Betweenness:** Shortest-path bridges (`UNDIRECTED`, expensive—sample on large graphs).
+> - **WCC:** Connectivity sanity check (`UNDIRECTED`; run first).
+> - **Leiden / Louvain:** Community detection (`UNDIRECTED`; check `modularity > 0.3` and set `randomSeed`).
+>
+> ### 2. Production Checklist
+> - [ ] WCC run first to verify graph connectivity
+> - [ ] `PageRank` verified with `didConverge == True`
+> - [ ] `Leiden` run on `UNDIRECTED` projection with `randomSeed` and `modularity > 0.3`
+> - [ ] Communities named by top `:Topic`s or member overlap rather than raw `communityId`
 
 ---
 

@@ -1,6 +1,28 @@
 # Lesson 7.1: Open World Assumption (OWA) vs. Closed World Assumption (CWA)
 
-> **Time:** ~35 minutes | **Level:** Intermediate | **Prerequisites:** Module 6 (Lessons 6.1–6.8)
+<!-- hero: hld -->
+**Track 07: Reasoning and Validation · Lesson 1 of 7** · Prerequisites: [Module 6 (Lessons 6.1–6.8)](../../06-ontology-engineering/08-module-6-review-and-quiz/README.md) · ~35 minutes · Intermediate
+
+> [!sixty]
+> 1. **OWL uses the Open World Assumption (OWA).** A missing triple (`:title`) means *unknown*, not *false*—so `owl:minCardinality 1` will never reject an untitled paper.
+> 2. **SQL, Pydantic, and SHACL use the Closed World Assumption (CWA).** Anything missing from the dataset is treated as invalid, so `sh:minCount 1` immediately flags a `sh:Violation`.
+> 3. **OWL also uses the Non-Unique Name Assumption (Non-UNA).** Two different IRIs (`oa:grant_A`, `oa:grant_B`) on an `owl:FunctionalProperty` silently merge via `owl:sameAs` unless `owl:differentFrom` or `owl:AllDifferent` is declared.
+> 4. **Pair OWL for inference with SHACL for validation.** Run `pyshacl` at the ingestion gate to block bad data, and run OWL/RL rules to materialize inferred types and inverse links.
+> 5. **Never ignore `pyshacl` violation reports in ETL.** Assert `conforms` (or quarantine failing `focusNode`s) before loading triples into Fuseki or Neo4j.
+
+## Roadmap
+
+Understanding why OWL reasoners refuse to complain about missing data—and why they silently merge IRIs—is the foundation for designing reliable Knowledge Graph pipelines.
+
+After this lesson you will be able to:
+- Contrast the **Open World Assumption (OWA)** in RDFS/OWL with the **Closed World Assumption (CWA)** in SQL/SHACL.
+- Explain the **Non-Unique Name Assumption (Non-UNA)** and how functional properties trigger silent `owl:sameAs` merges.
+- Demonstrate in Python (`rdflib 7.6.0` + `pyshacl 0.40.2`) how incomplete data passes OWL untouched while failing SHACL.
+
+> [!key]
+> OWL assumes an open, incomplete web (missing facts are *unknown*, distinct IRIs may refer to the same entity), whereas SHACL assumes a closed local dataset—so production KGs use SHACL to gate data quality and OWL to infer new facts.
+
+---
 
 Imagine you insert a brand-new `:JournalArticle` into your OWL ontology, leave out its `:title` and `:hasDOI`, and hit **Run Reasoner** in Protégé expecting a big red error: *"Missing required title!"*
 
@@ -9,14 +31,6 @@ Instead, Protégé smiles and says: **Consistent. 0 errors.**
 Why? Because SQL databases and JSON schemas live in a **Closed World** (*"If it's not in the table, it's false or missing—reject it!"*), whereas OWL ontologies live in an **Open World** (*"If it's not in the file yet, maybe someone else on the Web knows it!"*).
 
 Understanding **OWA vs. CWA**—and **Unique Name Assumption (UNA) vs. Non-UNA**—is the single most important mental model in Knowledge Graph engineering. It explains why you need **OWL** for *inference* and **SHACL** for *validation*.
-
----
-
-## Learning Objectives
-
-- Contrast the **Open World Assumption (OWA)** in RDFS/OWL with the **Closed World Assumption (CWA)** in SQL/SHACL.
-- Explain the **Non-Unique Name Assumption (Non-UNA)** and how functional properties trigger silent `owl:sameAs` merges.
-- Demonstrate in Python (`rdflib 7.6.0` + `pyshacl 0.40.2`) how incomplete data passes OWL untouched while failing SHACL.
 
 ---
 
@@ -65,6 +79,11 @@ flowchart TD
     CWA -->|"Missing = Violation"| ERR["sh:Violation:<br/>minCount 1 failed!"]
 ```
 
+<!-- play: kg-owa-cwa -->
+
+> [!model]
+> Think of **CWA vs. OWA** as a **Boarding Manifest vs. World Census**: an airline gate agent denies boarding if your name isn't on the manifest (CWA), whereas a census researcher seeing a blank `birthPlace` assumes it's simply unrecorded so far (OWA).
+
 ---
 
 ## 3. The Second Surprise: Non-Unique Name Assumption (Non-UNA)
@@ -79,6 +98,9 @@ Suppose `:primaryGrant` is an `owl:FunctionalProperty` (at most 1 value), and yo
 
 > [!WARNING]
 > **Never Use OWL Axioms as Data-Quality Validators:** An OWL reasoner will silently accept missing fields (OWA) and silently merge distinct IRIs on functional object properties (Non-UNA). Always pair your OWL ontology with **SHACL** (`pyshacl`) for closed-world data validation!
+
+> [!pitfall]
+> **The Functional-Property Silent Merge:** Declaring `:primaryGrant a owl:FunctionalProperty` without `owl:AllDifferent` does *not* reject a paper linked to `oa:grant_A` and `oa:grant_B`—it silently infers `oa:grant_A owl:sameAs oa:grant_B`! Use SHACL `sh:maxCount 1` to reject it at ingest.
 
 ---
 
@@ -143,26 +165,38 @@ Constraint Violation in MaxCountConstraintComponent:
 
 ---
 
-## 5. Quick Self-Check Quiz
+## 5. Quiz
 
-1. Under the **Open World Assumption (OWA)**, what does a missing `:title` triple on `oa:paper_1` mean?
-   - A) `oa:paper_1` has no title—reject it
-   - B) The title is currently unknown; it may exist in another dataset
-   - C) `oa:paper_1` is deleted
-2. Under **Non-UNA** in OWL, what happens when `:primaryGrant` (`owl:FunctionalProperty`) has two distinct IRIs `oa:g1` and `oa:g2`?
-   - A) The reasoner infers `oa:g1 owl:sameAs oa:g2` (unless `owl:differentFrom` is asserted)
-   - B) Immediate 400 Bad Request
-   - C) Both triples are dropped
-3. Which W3C standard enforces **Closed-World** data quality gates?
-   - A) SHACL
-   - B) RDFS `rdfs:domain`
-   - C) `owl:Thing`
+Test your understanding with these 5 quick questions, or take the full [16-question OWA vs. CWA Quiz](/practice/quizzes/kg-owa-cwa/).
 
 <details>
-<summary>Show Answer Key</summary>
+<summary><strong>1. Under the Open World Assumption (OWA), what does a missing `:title` triple on `oa:paper_1` mean?</strong></summary>
 
-1. **B** · 2. **A** · 3. **A**
+The title is currently unknown—it might exist in another dataset on the Web—so OWL does not treat it as a validation error.
+</details>
 
+<details>
+<summary><strong>2. Under Non-UNA in OWL, what happens when `:primaryGrant` (`owl:FunctionalProperty`) has two distinct IRIs `oa:g1` and `oa:g2`?</strong></summary>
+
+Unless `owl:differentFrom` (or `owl:AllDifferent`) is asserted, the OWL reasoner infers `oa:g1 owl:sameAs oa:g2` rather than throwing an error.
+</details>
+
+<details>
+<summary><strong>3. Which W3C standard enforces Closed-World data quality gates on RDF graphs?</strong></summary>
+
+**SHACL** (Shapes Constraint Language), executed in Python with `pyshacl`.
+</details>
+
+<details>
+<summary><strong>4. Why does `owl:minCardinality 1` on `:title` fail to catch untitled papers in an ETL pipeline?</strong></summary>
+
+Because OWL interprets `owl:minCardinality 1` under OWA: it assumes a `:title` triple exists somewhere even if it is absent from the current file.
+</details>
+
+<details>
+<summary><strong>5. How do you enforce both `minCount 1` on `:title` and `maxCount 1` on `:primaryGrant` under CWA?</strong></summary>
+
+Define a SHACL `sh:NodeShape` targeting `:JournalArticle` with `sh:property [ sh:path :title ; sh:minCount 1 ]` and `sh:property [ sh:path :primaryGrant ; sh:maxCount 1 ]`.
 </details>
 
 ---
@@ -242,6 +276,40 @@ oa:nature owl:differentFrom oa:science .
 - **Open World Assumption (OWA):** The logical assumption that an unstated fact is *unknown*, not false.
 - **Closed World Assumption (CWA):** The assumption that any fact not present in the dataset is false or missing.
 - **Non-Unique Name Assumption (Non-UNA):** The OWL principle that two distinct IRIs may refer to the same real-world entity unless declared `owl:differentFrom`.
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why doesn't `owl:minCardinality 1` reject records with missing fields?**  
+> OWL operates under the **Open World Assumption (OWA)**: if `:title` is missing from your graph, the reasoner assumes a `:title` *exists somewhere else* and reports the graph as consistent. Use SHACL `sh:minCount 1` (CWA) to reject missing fields.
+
+> [!interview]
+> **What is the Non-Unique Name Assumption (Non-UNA), and how can it cause silent data corruption?**  
+> Under Non-UNA, OWL does not assume two different IRIs (`oa:grant_A` and `oa:grant_B`) are distinct entities. If a paper has two values on an `owl:FunctionalProperty` like `:primaryGrant`, an OWL reasoner silently infers `oa:grant_A owl:sameAs oa:grant_B` instead of raising an error, unless `owl:differentFrom` or `owl:AllDifferent` is asserted.
+
+> [!interview]
+> **How do OWL and SHACL work together in a production Knowledge Graph pipeline?**  
+> **SHACL** (`pyshacl`) acts as the closed-world ingestion gatekeeper—blocking missing fields, bad datatypes, and excess cardinalities before data enters the store. **OWL/RDFS** runs as the open-world inference layer to materialize class hierarchies, inverses, and defined classes like `:FundedWork`.
+
+---
+
+## One-Page Master Cheat Sheet
+
+> [!cheatsheet] OWA vs. CWA & Non-UNA — Master Cheat Sheet
+> ### 1. OWA vs. CWA
+> - **OWA (RDFS, OWL 2):** Missing triple = *Unknown*. `owl:minCardinality 1` infers existence, never rejects.
+> - **CWA (SQL, Pydantic, SHACL):** Missing triple = *Invalid*. `sh:minCount 1` emits `sh:Violation`.
+>
+> ### 2. UNA vs. Non-UNA
+> - **Non-UNA (OWL):** Distinct IRIs can denote the same entity; `owl:FunctionalProperty` with 2 values infers `owl:sameAs` unless `owl:differentFrom` / `owl:AllDifferent` is present.
+> - **UNA (SHACL):** Distinct IRIs count as distinct values; `sh:maxCount 1` flags a violation.
+>
+> ### 3. Dual-Layer Architecture Checklist
+> - [ ] Use **SHACL (`pyshacl`)** for ETL quality gates (`sh:minCount`, `sh:maxCount`)
+> - [ ] Use **OWL/RDFS** for semantic inference (`subClassOf`, `inverseOf`, defined classes)
+> - [ ] Assert `owl:AllDifferent` on curated controlled-vocabulary IRIs if using functional object properties
 
 ---
 

@@ -1,20 +1,28 @@
 # 0.7 · Module 0 Review & Environment Verification Checklist
 
+<!-- hero: hld -->
+**Track 00: Environment Setup · Lesson 7 of 7** · Prerequisites: [Lesson 0.1](../01-course-roadmap-and-guided-project/README.md) through [Lesson 0.6](../06-load-guided-project-dataset/README.md)
+
+> [!sixty]
+> 1. **One Python `3.12+` `.venv` anchors the entire dual-stack workspace.** Pin `neo4j>=6.0,<7.0`, `rdflib>=7.6.0,<8.0`, `pyshacl>=0.40.2,<1.0`, `httpx`, `python-dotenv`, and `networkx`.
+> 2. **Follow the deterministic triage flow.** When a check fails, verify Python + `.venv` first, then Neo4j Bolt (`:7687`), then Fuseki SPARQL (`:3030`), then `data/openalex_slice.jsonl`.
+> 3. **Keep `.env` gitignored and `.ttl` standardized.** Never commit `NEO4J_PASSWORD`, and always save Protégé ontologies as Turtle (`.ttl`), not RDF/XML.
+> 4. **Run `src/verify_module_0.py` as a single-command gate.** It checks Python version, all 6 workspace directories, package metadata, and live Bolt/SPARQL endpoints.
+> 5. **You are now ready for Module 1.** With your local toolchain verified, you can focus on graph data models, graph theory, and Knowledge Representation.
+
 Before diving into graph theory and Neo4j/RDF modeling, run through this synthesis review and automated verification checklist to ensure every piece of your `kg-course/` environment is reproducible, secure, and healthy.
 
 ---
 
-## Learning Objectives
+## Roadmap
 
+After this lesson, you will be able to:
 - Validate end-to-end tool health across Python `3.12+`, Neo4j `6.x`, Protégé `5.6.9`, and Apache Jena Fuseki `6.3.0`.
 - Diagnose common local setup, driver, and credential pitfalls before writing production graph code.
 - Complete the Module 0 readiness quiz with full architectural rationale.
 
----
-
-## Prerequisites
-
-- Lessons `0.1` through `0.6`.
+> [!key]
+> A reproducible dual-stack KG workspace relies on **one pinned `.venv`**, **gitignored `.env` secrets**, **Turtle (`.ttl`) ontologies**, and a **single automated verification script** (`src/verify_module_0.py`).
 
 ---
 
@@ -147,6 +155,12 @@ if __name__ == "__main__":
 
 ## Common Module 0 Pitfalls
 
+> [!model]
+> **Layered Triage Model:** Always debug environment failures bottom-up: **OS/Python `.venv`** → **Pinned Packages** → **`.env` & Network Ports (`7687`, `3030`)** → **Data Artifacts (`00-smoke-test.ttl`, `openalex_slice.jsonl`)**.
+
+> [!pitfall]
+> **System Python vs. `.venv` & `py2neo`:** Running `python` without activating `.venv` triggers `ModuleNotFoundError: No module named 'pyshacl'` even after `pip install`. Always verify `sys.executable` points inside `.venv`, and never install `py2neo` or `neo4j-driver`.
+
 | Mistake | Symptom | Fix |
 | :--- | :--- | :--- |
 | Installing deprecated `py2neo` instead of `neo4j>=6.0,<7.0` | `ImportError` or Bolt protocol v5/v6 handshake failures on Neo4j 6.x | Remove `py2neo` and pin `neo4j>=6.0,<7.0` in `requirements.txt` |
@@ -156,7 +170,25 @@ if __name__ == "__main__":
 
 ---
 
-## Module 0 Readiness Quiz
+## Interview questions
+
+> [!interview]
+> **How do you structure a reproducible Knowledge Graph project repository across Neo4j and RDF?**  
+> Separate raw/fetched data (`data/`), Neo4j schemas (`schemas/`), Turtle ontologies & SHACL shapes (`ontologies/`), saved Cypher/SPARQL queries (`queries/`), Python ETL (`src/`), and tests (`tests/`), backed by pinned `requirements.txt` and gitignored `.env`.
+
+> [!interview]
+> **What is the fastest way to triage a failing `verify_module_0.py` run?**  
+> Triage in four deterministic stages: (1) confirm Python `3.12+` inside `.venv`, (2) check installed package versions via `importlib.metadata`, (3) verify Neo4j Bolt (`:7687`) and `.env` credentials, and (4) check Fuseki (`:3030/kg/sparql`) and `data/openalex_slice.jsonl`.
+
+> [!interview]
+> **Why standardize on Turtle (`.ttl`) and `CC0 1.0` OpenAlex slices from Module 0?**  
+> Turtle produces clean, human-reviewable Git diffs and works identically across Protégé, `rdflib`, `pyshacl`, and Fuseki; `CC0 1.0` OpenAlex slices ensure deterministic, offline-capable tests without licensing friction.
+
+---
+
+## Quiz
+
+Test your understanding with these 5 quick questions, or take the full [16-question Module 0 Readiness Quiz](/practice/quizzes/kg-module-0-review-and-checklist/).
 
 1. Which Python driver package should be in `requirements.txt`?
    - A) `neo4j>=6.0,<7.0`
@@ -222,6 +254,25 @@ if __name__ == "__main__":
 **A) CC0 1.0 Universal** — OpenAlex dedicates its bibliographic metadata to the public domain under `CC0 1.0`, allowing unrestricted commercial, academic, and open-source Knowledge Graph pipelines without attribution friction.
 
 </details>
+
+---
+
+## Next Lesson
+
+> [!cheatsheet] Module 0 Environment — Master Cheat Sheet
+> ### 1. Ports, Protocols & Formats
+> - **Neo4j:** Bolt `:7687` (`bolt://` local, `neo4j+s://` Aura) · Browser `:7474`
+> - **Fuseki:** SPARQL `:3030/kg/sparql` · Graph upload `:3030/kg/data` (`text/turtle`)
+> - **Ontology Format:** Turtle (`.ttl`) · **Dataset Format:** JSON Lines (`.jsonl`)
+>
+> ### 2. Triage Order
+> - `Python >= 3.12 & .venv` → `requirements.txt` imports → `Neo4j Bolt` → `Fuseki SPARQL` → `data/openalex_slice.jsonl`
+>
+> ### 3. Module 0 Gate Checklist
+> - [ ] `python src/verify_module_0.py` prints `[OK]` for Python, 6 directories, and all 5 packages
+> - [ ] `.env` and `data/*.jsonl` are gitignored
+> - [ ] `ontologies/00-smoke-test.ttl` passes HermiT with 0 inconsistencies
+> - [ ] `data/openalex_slice.jsonl` is populated and readable
 
 ---
 

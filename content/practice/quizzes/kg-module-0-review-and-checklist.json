@@ -1,0 +1,211 @@
+{
+  "title": "Module 0 review and environment verification checklist",
+  "topic": "knowledge-graphs",
+  "difficulty": "beginner",
+  "module": "knowledge-graphs/00-environment-setup/07-module-0-review-and-checklist/README.md",
+  "description": "End-to-end Module 0 synthesis across Python 3.12+, Neo4j 6.x, Protégé 5.6.9, Apache Jena Fuseki 6.3.0, and OpenAlex CC0 1.0.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Neo4j Python driver constraint should be in requirements.txt?",
+      "options": [
+        { "id": "a", "text": "neo4j>=6.0,<7.0" },
+        { "id": "b", "text": "py2neo" },
+        { "id": "c", "text": "neo4j-driver" },
+        { "id": "d", "text": "mysql-connector" }
+      ],
+      "answer": ["a"],
+      "explanation": "The official neo4j 6.x driver supports modern Bolt protocols, Aura TLS routing, and Python 3.12+."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which RDF format do we standardize on when saving ontologies from Protégé?",
+      "options": [
+        { "id": "a", "text": "Turtle (.ttl)" },
+        { "id": "b", "text": "RDF/XML (.owl)" },
+        { "id": "c", "text": "Binary pickle" },
+        { "id": "d", "text": "DOCX" }
+      ],
+      "answer": ["a"],
+      "explanation": "Turtle (.ttl) is human-readable, produces clean Git diffs, and works across rdflib, pyshacl, Protégé, and Fuseki."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should NEO4J_PASSWORD live?",
+      "options": [
+        { "id": "a", "text": "In .env (listed in .gitignore)" },
+        { "id": "b", "text": "Hard-coded in src/health_check.py" },
+        { "id": "c", "text": "In README.md" },
+        { "id": "d", "text": "In Turtle comments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing credentials in a gitignored .env file prevents secret leaks and makes switching between Docker and Aura seamless."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which command verifies both Python imports and live Neo4j/Fuseki endpoints?",
+      "options": [
+        { "id": "a", "text": "python src/health_check.py (or python src/verify_module_0.py)" },
+        { "id": "b", "text": "pip freeze" },
+        { "id": "c", "text": "ls data/" },
+        { "id": "d", "text": "git init" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both health_check.py and verify_module_0.py actively test imports plus live Bolt and SPARQL connectivity."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which license covers OpenAlex dataset records?",
+      "options": [
+        { "id": "a", "text": "CC0 1.0 Universal" },
+        { "id": "b", "text": "Proprietary" },
+        { "id": "c", "text": "AGPL" },
+        { "id": "d", "text": "CC BY-NC-ND" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenAlex dedicates its bibliographic metadata to the public domain under CC0 1.0 Universal."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the Module 0 troubleshooting flow, what should you check FIRST when a verification script fails?",
+      "options": [
+        { "id": "a", "text": "Whether Python >= 3.12 and .venv are active" },
+        { "id": "b", "text": "Reinstalling Docker from scratch" },
+        { "id": "c", "text": "Deleting ontologies/00-smoke-test.ttl" },
+        { "id": "d", "text": "Changing the OpenAlex license" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stage 1 triage always checks Python >= 3.12 and .venv activation before checking Bolt (:7687) or Fuseki (:3030)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What causes 'ModuleNotFoundError: No module named pyshacl' right after running pip install -r requirements.txt?",
+      "options": [
+        { "id": "a", "text": "Running python from the global system interpreter instead of the activated .venv" },
+        { "id": "b", "text": "Fuseki is stopped" },
+        { "id": "c", "text": "Neo4j Aura Free lacks GDS" },
+        { "id": "d", "text": "Turtle files cannot be parsed on Windows" }
+      ],
+      "answer": ["a"],
+      "explanation": "If .venv is not activated, the global python interpreter won't see packages installed inside .venv."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In src/verify_module_0.py, importlib.metadata.version(pkg) is used to print the exact installed version of each required package.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "check_packages() iterates REQUIRED_PACKAGES and calls importlib.metadata.version(pkg)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does verify_module_0.py print if NEO4J_PASSWORD is empty or unset in the environment?",
+      "options": [
+        { "id": "a", "text": "[WARN] NEO4J_PASSWORD not set in environment; skipping Bolt check" },
+        { "id": "b", "text": "It crashes with Segmentation Fault" },
+        { "id": "c", "text": "It resets the Docker password to 'admin'" },
+        { "id": "d", "text": "It deletes .env" }
+      ],
+      "answer": ["a"],
+      "explanation": "check_live_endpoints() logs a [WARN] and skips the Bolt check when NEO4J_PASSWORD is not set."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which six directories are verified by check_workspace() in verify_module_0.py?",
+      "options": [
+        { "id": "a", "text": "data, schemas, ontologies, queries, src, tests" },
+        { "id": "b", "text": "bin, lib, src, dist, build, logs" },
+        { "id": "c", "text": "neo4j, fuseki, protege, python, git, docker" },
+        { "id": "d", "text": "app, api, db, ui, docs, config" }
+      ],
+      "answer": ["a"],
+      "explanation": "REQUIRED_DIRS = ('data', 'schemas', 'ontologies', 'queries', 'src', 'tests')."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which port does Apache Jena Fuseki listen on in the Module 0 synthesis diagram?",
+      "options": [
+        { "id": "a", "text": "3030" },
+        { "id": "b", "text": "7687" },
+        { "id": "c", "text": "7474" },
+        { "id": "d", "text": "8000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fuseki serves its SPARQL endpoint at http://localhost:3030/kg/sparql."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If data/openalex_slice.jsonl is missing or 0 bytes, verify_module_0.py warns you to re-run the Lesson 0.6 OpenAlex fetch.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "check_workspace() checks both existence and st_size > 0 for data/openalex_slice.jsonl."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which tool in the Module 0 architecture authors and saves ontologies/00-smoke-test.ttl using HermiT?",
+      "options": [
+        { "id": "a", "text": "Protégé 5.6.9" },
+        { "id": "b", "text": "Neo4j Browser" },
+        { "id": "c", "text": "httpx" },
+        { "id": "d", "text": "NetworkX" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protégé 5.6.9 with HermiT is used to author and validate 00-smoke-test.ttl."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the purpose of sending 'ASK {}' to Fuseki in check_live_endpoints()?",
+      "options": [
+        { "id": "a", "text": "A minimal SPARQL health check to confirm HTTP 200 readiness" },
+        { "id": "b", "text": "To delete all triples in /kg" },
+        { "id": "c", "text": "To upload a new Turtle file" },
+        { "id": "d", "text": "To create a Neo4j constraint" }
+      ],
+      "answer": ["a"],
+      "explanation": "ASK {} is a lightweight SPARQL query that returns 200 OK if the endpoint is alive."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Installing deprecated py2neo alongside neo4j 6.x can cause Bolt protocol handshake failures.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "py2neo is unmaintained and incompatible with modern Neo4j Bolt v5/v6 handshakes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which five Python packages are checked by REQUIRED_PACKAGES in verify_module_0.py?",
+      "options": [
+        { "id": "a", "text": "neo4j, rdflib, pyshacl, httpx, networkx" },
+        { "id": "b", "text": "django, flask, fastapi, sqlalchemy, celery" },
+        { "id": "c", "text": "numpy, scipy, torch, transformers, spacy" },
+        { "id": "d", "text": "boto3, requests, click, rich, typer" }
+      ],
+      "answer": ["a"],
+      "explanation": "REQUIRED_PACKAGES = ('neo4j', 'rdflib', 'pyshacl', 'httpx', 'networkx')."
+    }
+  ]
+}

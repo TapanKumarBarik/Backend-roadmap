@@ -1,0 +1,211 @@
+{
+  "title": "Ontology Engineering in Protégé & Competency Questions",
+  "topic": "knowledge-graphs",
+  "difficulty": "intermediate",
+  "module": "knowledge-graphs/06-ontology-engineering/05-ontology-engineering-in-protege/README.md",
+  "description": "Ontology 101 workflow, Competency Questions, authoring OWL 2 ontologies in Protégé 5.6.9, Turtle serialization, and automated rdflib CI audits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of writing Competency Questions (CQs) before creating classes in Protégé?",
+      "options": [
+        { "id": "a", "text": "To automatically generate SQL indexes" },
+        { "id": "b", "text": "To act as schema unit tests that scope which classes, properties, and axioms the ontology actually needs" },
+        { "id": "c", "text": "To bypass OWL 2 DL reasoning" },
+        { "id": "d", "text": "To convert Turtle files into RDF/XML" }
+      ],
+      "answer": ["b"],
+      "explanation": "Competency Questions define the concrete queries the Knowledge Graph must answer, preventing bloated schemas and missing concepts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Ontology 101 methodology, what should you consider right after defining scope and Competency Questions?",
+      "options": [
+        { "id": "a", "text": "Reusing existing vocabularies such as Schema.org, FOAF, or SKOS" },
+        { "id": "b", "text": "Deleting all disjointness axioms" },
+        { "id": "c", "text": "Adding 1,000 test individuals to the ontology file" },
+        { "id": "d", "text": "Writing SHACL regexes for every literal" }
+      ],
+      "answer": ["a"],
+      "explanation": "Step 2 of Ontology 101 is considering reuse of established vocabularies before inventing custom terms."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If a Competency Question cannot be expressed as a SPARQL query or OWL class expression over your ontology, what does that indicate?",
+      "options": [
+        { "id": "a", "text": "SPARQL does not support OWL" },
+        { "id": "b", "text": "Your ontology is missing a required concept, property, or link" },
+        { "id": "c", "text": "Protégé needs to be restarted" },
+        { "id": "d", "text": "The ontology has too many rdfs:labels" }
+      ],
+      "answer": ["b"],
+      "explanation": "An unanswerable CQ reveals a modeling gap in your TBox schema."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which serialization format does Protégé default to when saving a new ontology, and which format should you select instead?",
+      "options": [
+        { "id": "a", "text": "Defaults to Turtle; select N-Triples" },
+        { "id": "b", "text": "Defaults to JSON-LD; select RDF/XML" },
+        { "id": "c", "text": "Defaults to RDF/XML; select Turtle Syntax (.ttl)" },
+        { "id": "d", "text": "Defaults to CSV; select OWL/XML" }
+      ],
+      "answer": ["c"],
+      "explanation": "Protégé defaults to RDF/XML; selecting Turtle (.ttl) keeps ontologies concise and readable in Git diffs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Protégé, where do you enter the Manchester Syntax expression `Work and (fundedBy some Grant)` to make `:FundedWork` an automatically classified defined class?",
+      "options": [
+        { "id": "a", "text": "Description -> SubClass Of" },
+        { "id": "b", "text": "Description -> Equivalent To" },
+        { "id": "c", "text": "Description -> Disjoint With" },
+        { "id": "d", "text": "Active Ontology -> Annotations" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Equivalent To` (`owl:equivalentClass`) provides necessary and sufficient conditions so HermiT automatically classifies qualifying `:Work` individuals."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Leaving test individuals inside `ontologies/openalex-ontology.ttl` is recommended so the schema and production data always stay in one file.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "TBox (schema) should be kept strictly separate from ABox (instance data); test individuals belong in a separate test ABox file."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which OWL property characteristic should `:hasDOI` have so that a `:Work` is expected to have at most one DOI?",
+      "options": [
+        { "id": "a", "text": "owl:SymmetricProperty" },
+        { "id": "b", "text": "owl:TransitiveProperty" },
+        { "id": "c", "text": "owl:FunctionalProperty" },
+        { "id": "d", "text": "owl:ReflexiveProperty" }
+      ],
+      "answer": ["c"],
+      "explanation": "`owl:FunctionalProperty` restricts a property to at most one value per subject."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which OWL axiom prevents an individual from being simultaneously classified as both `:Agent` and `:Work`?",
+      "options": [
+        { "id": "a", "text": "owl:AllDisjointClasses (or owl:disjointWith)" },
+        { "id": "b", "text": "owl:inverseOf" },
+        { "id": "c", "text": "rdfs:subPropertyOf" },
+        { "id": "d", "text": "owl:versionInfo" }
+      ],
+      "answer": ["a"],
+      "explanation": "`owl:AllDisjointClasses` declares that the member classes share no instances."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A teammate adds both `rdfs:domain :Researcher` and `rdfs:domain :Institution` to `:hasWebsite`, where `:Agent` and `:Institution` are disjoint. What happens when an individual uses `:hasWebsite`?",
+      "options": [
+        { "id": "a", "text": "It is treated as Researcher OR Institution" },
+        { "id": "b", "text": "Multiple domains mean AND, inferring both Researcher (Agent) and Institution, making the ontology inconsistent" },
+        { "id": "c", "text": "HermiT ignores the second domain" },
+        { "id": "d", "text": "Protégé converts it to a datatype property" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multiple `rdfs:domain` declarations are intersected (`AND`), causing a disjointness contradiction."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the OpenAlex ontology, how are `:authored` and `:authoredBy` linked?",
+      "options": [
+        { "id": "a", "text": "owl:SymmetricProperty" },
+        { "id": "b", "text": "owl:inverseOf" },
+        { "id": "c", "text": "owl:AllDisjointClasses" },
+        { "id": "d", "text": "rdfs:subClassOf" }
+      ],
+      "answer": ["b"],
+      "explanation": "`:authoredBy owl:inverseOf :authored` lets a reasoner infer the reverse link automatically."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the Python `audit_ontology()` CI script check on every declared `owl:Class`, `owl:ObjectProperty`, and `owl:DatatypeProperty`?",
+      "options": [
+        { "id": "a", "text": "That each has at least one `rdfs:label`" },
+        { "id": "b", "text": "That each has at least 100 instances" },
+        { "id": "c", "text": "That each uses a blank node IRI" },
+        { "id": "d", "text": "That each is serialized in XML" }
+      ],
+      "answer": ["a"],
+      "explanation": "`audit_ontology()` verifies valid Turtle syntax, `rdfs:label` annotations on schema terms, and required CQ terms."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Protégé, `:coauthoredWith` is marked as `owl:SymmetricProperty` because if Alice co-authored with Bob, Bob also co-authored with Alice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A symmetric property holds in both directions between the same two resources."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does TBox stand for in Knowledge Graph engineering?",
+      "options": [
+        { "id": "a", "text": "Transaction Box (database locks)" },
+        { "id": "b", "text": "Terminological Box (classes, properties, and schema axioms)" },
+        { "id": "c", "text": "Turtle Box (raw instance triples)" },
+        { "id": "d", "text": "Token Box (LLM embeddings)" }
+      ],
+      "answer": ["b"],
+      "explanation": "TBox is the schema/terminology layer, distinct from the ABox (assertional/instance data)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can `audit_ontology()` verify in CI that `:FundedWork` has not accidentally been downgraded from a defined class to a plain subclass?",
+      "options": [
+        { "id": "a", "text": "Assert `(ONTO.FundedWork, OWL.equivalentClass, None) in g`" },
+        { "id": "b", "text": "Check that `:FundedWork` has no `rdfs:label`" },
+        { "id": "c", "text": "Check that `:FundedWork` is in `owl:AllDisjointClasses` with `:Work`" },
+        { "id": "d", "text": "Run `g.serialize(format='xml')`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking `(ONTO.FundedWork, OWL.equivalentClass, None) in g` guarantees the defined-class axiom is present."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "When you test `ex:paper1` (typed `:Work` with `:fundedBy ex:grant1`) in Protégé and start HermiT, `ex:paper1` is inferred as an instance of `:FundedWork`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "HermiT evaluates the `owl:equivalentClass` restriction `Work and (fundedBy some Grant)` and classifies `ex:paper1` as `:FundedWork`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which of the following is a sign that an ontology was built without Competency Questions?",
+      "options": [
+        { "id": "a", "text": "Every class has an `rdfs:label`" },
+        { "id": "b", "text": "200+ classes where 80% are never populated or queried" },
+        { "id": "c", "text": "Top-level classes are declared disjoint" },
+        { "id": "d", "text": "The ontology is saved in Turtle" }
+      ],
+      "answer": ["b"],
+      "explanation": "Designing without CQs commonly produces bloated hierarchies full of unused classes."
+    }
+  ]
+}

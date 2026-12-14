@@ -1,0 +1,211 @@
+{
+  "title": "RDF 1.2 and RDF-star statement-level metadata",
+  "topic": "knowledge-graphs",
+  "difficulty": "advanced",
+  "module": "knowledge-graphs/04-rdf-and-linked-data/04-rdf-12-and-rdf-star-metadata/README.md",
+  "description": "RDF 1.2 triple terms, rdf:reifies, Turtle 1.2 inline annotations ({| ... |}), asserted vs. unasserted claims, and comparing RDF 1.2 with LPG edge properties and Named Graphs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the W3C standards status of core RDF 1.2 specifications as of late 2026?",
+      "options": [
+        { "id": "a", "text": "W3C Candidate Recommendation (CR)" },
+        { "id": "b", "text": "Deprecated since 2010" },
+        { "id": "c", "text": "Proprietary to Neo4j" },
+        { "id": "d", "text": "A draft SQL extension" }
+      ],
+      "answer": ["a"],
+      "explanation": "Core RDF 1.2 specifications (Concepts and Semantics) reached W3C Candidate Recommendation (CR) status in 2026."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What core modeling problem does RDF 1.2 / RDF-star solve?",
+      "options": [
+        { "id": "a", "text": "Attaching statement-level metadata (confidence, provenance, temporal bounds) cleanly to triples" },
+        { "id": "b", "text": "Replacing Python with Java" },
+        { "id": "c", "text": "Removing IRIs from RDF" },
+        { "id": "d", "text": "Compressing CSV files" }
+      ],
+      "answer": ["a"],
+      "explanation": "RDF 1.2 introduces triple terms and rdf:reifies so you can annotate statements without 4-triple RDF 1.1 reification boilerplate."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Writing `_:r rdf:reifies <<( s p o )>> .` automatically asserts `s p o` as a true triple in the active graph.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Using `rdf:reifies` alone creates a reifier for an unasserted triple term; `s p o` is not added to the ground-truth graph unless asserted explicitly or with `{| ... |}`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Turtle 1.2, what does `oa:W1 onto:hasTopic oa:T_KG {| onto:score 0.92 |} .` do?",
+      "options": [
+        { "id": "a", "text": "Both asserts the triple `oa:W1 onto:hasTopic oa:T_KG` AND attaches `onto:score 0.92` to an implicit reifier" },
+        { "id": "b", "text": "Only records an unasserted rumor" },
+        { "id": "c", "text": "Deletes `oa:W1`" },
+        { "id": "d", "text": "Creates a Named Graph named `0.92`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `{| ... |}` annotation syntax is Turtle 1.2 sugar that simultaneously asserts the base triple and attaches statement metadata."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is `<<( oa:W1 onto:cites oa:W99 )>>` called in RDF 1.2?",
+      "options": [
+        { "id": "a", "text": "A triple term (quoted triple)" },
+        { "id": "b", "text": "A Blank Node" },
+        { "id": "c", "text": "A Named Graph" },
+        { "id": "d", "text": "A typed Literal" }
+      ],
+      "answer": ["a"],
+      "explanation": "`<<( s p o )>>` is a first-class triple term that can sit in the Object position of `rdf:reifies`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is unasserted `rdf:reifies <<( s p o )>>` valuable in LLM-assisted Knowledge Graph pipelines?",
+      "options": [
+        { "id": "a", "text": "You can store and audit low-confidence or disputed extractions without polluting ground-truth SPARQL queries" },
+        { "id": "b", "text": "It automatically deletes low-confidence claims from disk" },
+        { "id": "c", "text": "It runs an LLM inside the triple store" },
+        { "id": "d", "text": "It converts RDF into Cypher" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unasserted triple terms keep candidate claims isolated from `?s ?p ?o` ground-truth queries until validated or promoted."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many extra triples per annotated edge did legacy RDF 1.1 Standard Reification (`rdf:Statement`) require?",
+      "options": [
+        { "id": "a", "text": "4 triples (`rdf:type`, `rdf:subject`, `rdf:predicate`, `rdf:object`) plus metadata" },
+        { "id": "b", "text": "0 triples" },
+        { "id": "c", "text": "100 triples" },
+        { "id": "d", "text": "1 literal" }
+      ],
+      "answer": ["a"],
+      "explanation": "Legacy RDF 1.1 reification exploded every annotated edge into rdf:Statement + subject/predicate/object triples."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When should you prefer Named Graphs (Lesson 4.2) over RDF 1.2 annotations?",
+      "options": [
+        { "id": "a", "text": "For coarse batch/source-level metadata, licensing, and atomic `DROP GRAPH` rollbacks" },
+        { "id": "b", "text": "When every individual edge has a different confidence score" },
+        { "id": "c", "text": "When you need unasserted claims on a single triple" },
+        { "id": "d", "text": "Never; RDF 1.2 replaces Named Graphs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Named Graphs carry zero per-edge triple overhead for batch/source metadata; reserve RDF 1.2 for per-statement metadata."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does RDF 1.2 compare to Neo4j LPG edge properties?",
+      "options": [
+        { "id": "a", "text": "RDF 1.2 matches LPG edge-property conciseness via `{| ... |}` while also supporting unasserted claims and IRI links on metadata" },
+        { "id": "b", "text": "RDF 1.2 only supports integer values" },
+        { "id": "c", "text": "Neo4j edge properties support unasserted edges natively" },
+        { "id": "d", "text": "RDF 1.2 cannot link a statement to an Extractor IRI" }
+      ],
+      "answer": ["a"],
+      "explanation": "RDF 1.2 supports both compact inline annotations and full graph relationships from a reifier to other IRIs, plus unasserted claims."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which of the following is an anti-pattern when modeling edge confidence in RDF?",
+      "options": [
+        { "id": "a", "text": "Attaching `onto:score` directly to the Work or Author entity node instead of the statement reifier" },
+        { "id": "b", "text": "Using `rdf:reifies` on a triple term" },
+        { "id": "c", "text": "Using `{| onto:score 0.92 |}` on an asserted triple" },
+        { "id": "d", "text": "Combining Named Graphs for batches with RDF 1.2 for per-edge scores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Attaching edge confidence to an entity node loses which specific relationship the score belongs to."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "All RDF 1.1 parsers automatically support Turtle 1.2 `<<(` and `{| ... |}` syntax without upgrading.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Legacy RDF 1.1-only parsers throw syntax errors on RDF 1.2 tokens; verify store support (Jena 5+, Oxigraph, GraphDB) or use explicit reifier IRIs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If you need maximum compatibility with older RDF 1.1 Python tooling today, what pattern can represent statement metadata?",
+      "options": [
+        { "id": "a", "text": "An explicit reifier IRI (`oa:claim/...`) with `onto:subject`, `onto:predicate`, `onto:object`, and `onto:score`" },
+        { "id": "b", "text": "Storing triples inside CSS files" },
+        { "id": "c", "text": "Using Blank Nodes as predicates" },
+        { "id": "d", "text": "Putting Literals in the Subject position" }
+      ],
+      "answer": ["a"],
+      "explanation": "An explicit deterministic reifier IRI works across all RDF 1.1 and RDF 1.2 parsers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which metadata examples are best suited to RDF 1.2 statement annotations?",
+      "options": [
+        { "id": "a", "text": "Per-edge LLM confidence scores (`0.87`) and employment `validFrom`/`validTo` dates" },
+        { "id": "b", "text": "A dataset's global `CC0 1.0` license across 10M triples" },
+        { "id": "c", "text": "A node's `foaf:name`" },
+        { "id": "d", "text": "A database password" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confidence scores and temporal validity intervals vary per statement and belong on the edge/reifier."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the RDF 1.2 model, what sits in the Subject position of `rdf:reifies`?",
+      "options": [
+        { "id": "a", "text": "A reifier node (IRI or Blank Node) that carries the annotations" },
+        { "id": "b", "text": "A decimal literal like `0.92`" },
+        { "id": "c", "text": "The triple term `<<( s p o )>>`" },
+        { "id": "d", "text": "A SPARQL SELECT clause" }
+      ],
+      "answer": ["a"],
+      "explanation": "The reifier node is the Subject of `rdf:reifies` and the carrier of annotation properties like `onto:score`; the triple term sits in the Object position."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a production KG with two conflicting LLM extractors, you can keep both candidate claims unasserted in RDF 1.2 and promote only the validated one.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Keeping unverified claims unasserted preserves full auditability while ensuring downstream RAG/SPARQL queries only see promoted ground truth."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which triple stores are noted for supporting RDF 1.2 / RDF-star?",
+      "options": [
+        { "id": "a", "text": "Apache Jena / Fuseki, Oxigraph, and Ontotext GraphDB" },
+        { "id": "b", "text": "SQLite and Memcached" },
+        { "id": "c", "text": "Redis Streams only" },
+        { "id": "d", "text": "Nginx" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modern RDF triple stores such as Jena/Fuseki, Oxigraph, and GraphDB implement RDF-star / RDF 1.2 support."
+    }
+  ]
+}
