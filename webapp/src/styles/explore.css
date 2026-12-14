@@ -481,3 +481,5 @@
 .xa-track--single:hover, .xa-track--single:focus-visible { border-color: var(--signal); background: var(--signal-bg); }
 .xa-tracks + .xa-tracks--singles { margin-top: 12px; }
 .xa-tracks--singles { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+
+.explore-card-desc { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; line-clamp:4; overflow:hidden; }

@@ -40,13 +40,13 @@
       <input id="hub-search" class="tool-hub-search" type="search" placeholder="Search labs (e.g. kafka, raft, linux, sql, rate limit)..." aria-label="Search interactive labs">
       <button id="hub-search-clear" class="tool-hub-clear" type="button" hidden>Clear</button>
     </div>
-    <div class="tool-hub-tabs" role="tablist" aria-label="Filter labs by category">
-      <button type="button" role="tab" aria-selected="true" class="tool-hub-tab is-active" data-cat="all">All 20</button>
-      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="networking">Networking</button>
-      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="distributed">Distributed</button>
-      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="data">Databases &amp; caching</button>
-      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="architecture">Architecture &amp; design</button>
-      <button type="button" role="tab" aria-selected="false" class="tool-hub-tab" data-cat="ops">Linux &amp; ops</button>
+    <div class="tool-hub-tabs" role="group" aria-label="Filter labs by category">
+      <button type="button" aria-pressed="true" class="tool-hub-tab is-active" data-cat="all">All 20</button>
+      <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="networking">Networking</button>
+      <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="distributed">Distributed</button>
+      <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="data">Databases &amp; caching</button>
+      <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="architecture">Architecture &amp; design</button>
+      <button type="button" aria-pressed="false" class="tool-hub-tab" data-cat="ops">Linux &amp; ops</button>
     </div>
     <span id="hub-count" class="tool-hub-count">Showing 20 of 20 labs</span>
   </div>

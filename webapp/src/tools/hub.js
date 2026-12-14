@@ -85,7 +85,7 @@ for (const tab of tabs) {
     for (const t of tabs) {
       const on = t === tab;
       t.classList.toggle('is-active', on);
-      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     applyFilter();
   });
@@ -105,7 +105,7 @@ resetEmptyBtn?.addEventListener('click', () => {
   for (const t of tabs) {
     const on = t.dataset.cat === 'all';
     t.classList.toggle('is-active', on);
-    t.setAttribute('aria-selected', on ? 'true' : 'false');
+    t.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
   applyFilter();
 });

@@ -4,10 +4,10 @@
 **Track 01: Core Fundamentals · Lesson 7 of 19** · Prerequisites: [Lesson 06: Vertical Scaling](../06-vertical-scaling/README.md)
 
 > [!sixty]
-> 1. **Stateless compute scales out linearly; stateful data does not.** Running $N$ identical app pods behind a load balancer works seamlessly only when zero sessions, carts, or uploads live in local RAM or disk.
-> 2. **Never patch stateful bugs with Sticky Sessions.** Cookie affinity masks 401 errors until HPA scales down pods (wiping active carts in RAM) or NAT-gateway clients pin 98% CPU onto one pod.
+> 1. **Stateless compute can scale out when shared dependencies have headroom.** Add identical app instances behind a load balancer, externalize durable session and file state, and check database, network and connection-pool limits before assuming throughput grows linearly.
+> 2. **Treat sticky sessions as a compatibility aid, not durable state storage.** Affinity can preserve access to process-local state temporarily, but pod loss, rescheduling and scale-in still lose that state. NAT and proxy concentration can also skew traffic. Prefer shared session storage or signed tokens.
 > 3. **Externalize state and budget DB connections.** Move sessions to Redis, files to S3, and multiplex app pods through PgBouncer so $60\text{ pods} \times 20\text{ conns} = 1,200$ doesn't crash PostgreSQL.
-> 4. **Read Replicas scale reads, not writes.** Every `INSERT`/`UPDATE` still executes on the single Primary and replays onto every replica; **only Sharding scales writes horizontally**.
+> 4. **Read Replicas scale reads, not writes.** Every `INSERT`/`UPDATE` still executes on the single Primary and replays onto every replica; sharding can distribute write load across partitions, with added coordination and operational costs.
 > 5. **Autoscale workers on Queue Depth, not CPU.** I/O-bound consumers spend 95% of their time waiting on network sockets at 12% CPU—use KEDA queue depth or oldest-message lag.
 
 > [!TIP]
@@ -40,7 +40,7 @@ After this lecture you will be able to:
 - Choose CPU/concurrency autoscaling for HTTP APIs vs. Queue-Depth/lag autoscaling for I/O-bound workers.
 
 > [!key]
-> **The Golden Rule of Horizontal Scaling:** Application servers scale out linearly only when completely stateless (externalize state to Redis, S3, or signed JWTs; never mask stateful bugs with sticky sessions), while read replicas scale reads and **only sharding scales writes**.
+> **The Golden Rule of Horizontal Scaling:** Application servers scale out linearly only when completely stateless (externalize state to Redis, S3, or signed JWTs; never mask stateful bugs with sticky sessions), while read replicas scale reads and sharding can distribute write load across partitions.
 
 ---
 
