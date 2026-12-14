@@ -237,7 +237,7 @@ What is the cleanest way to support instant rollback of a bad ETL batch in an RD
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-module-8-capstone/)
+[Take the full 16-question quiz →](/practice/quiz/kg-module-8-capstone/)
 
 ---
 

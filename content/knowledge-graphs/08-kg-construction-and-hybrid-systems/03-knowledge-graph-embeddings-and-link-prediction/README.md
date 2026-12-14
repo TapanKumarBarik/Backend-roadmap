@@ -182,7 +182,7 @@ When benchmarking KGE models on held-out test triples $(h, r, t)$, engineers rep
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-embeddings-link-prediction/)
+[Take the full 16-question quiz →](/practice/quiz/kg-embeddings-link-prediction/)
 
 ---
 

@@ -27754,7 +27754,7 @@
    ]
   },
   "kg-cypher-fundamentals": {
-   "title": "Cypher fundamentals: MATCH, WHERE, RETURN, ORDER BY, and LIMIT",
+   "title": "Cypher fundamentals: MATCH, WHERE, RETURN",
    "topic": "knowledge-graphs",
    "difficulty": "beginner",
    "module": "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",
@@ -43472,7 +43472,7 @@
    ]
   },
   "kg-owa-cwa": {
-   "title": "Open World Assumption (OWA) vs. Closed World Assumption (CWA)",
+   "title": "Open world vs closed world assumption",
    "topic": "knowledge-graphs",
    "difficulty": "intermediate",
    "module": "knowledge-graphs/07-reasoning-and-validation/01-open-world-vs-closed-world-assumption/README.md",
@@ -47586,7 +47586,7 @@
    ]
   },
   "kg-rdf-fundamentals": {
-   "title": "RDF fundamentals: triples, IRIs, literals, and blank nodes",
+   "title": "RDF fundamentals: triples, IRIs, literals",
    "topic": "knowledge-graphs",
    "difficulty": "beginner",
    "module": "knowledge-graphs/04-rdf-and-linked-data/01-rdf-fundamentals-triples-iris-literals-blanks/README.md",
@@ -48003,7 +48003,7 @@
    ]
   },
   "kg-rdf-serialization-formats": {
-   "title": "RDF serialization formats: Turtle, N-Triples, and JSON-LD",
+   "title": "RDF serialization: Turtle, N-Triples, JSON-LD",
    "topic": "knowledge-graphs",
    "difficulty": "intermediate",
    "module": "knowledge-graphs/04-rdf-and-linked-data/03-rdf-serialization-turtle-ntriples-jsonld/README.md",
@@ -49663,7 +49663,7 @@
    ]
   },
   "kg-setup-sparql-triple-store": {
-   "title": "Setting up a local SPARQL triple store (Apache Jena Fuseki)",
+   "title": "Setting up a SPARQL triple store (Apache Jena Fuseki)",
    "topic": "knowledge-graphs",
    "difficulty": "beginner",
    "module": "knowledge-graphs/00-environment-setup/04-setup-sparql-triple-store/README.md",
@@ -50080,7 +50080,7 @@
    ]
   },
   "kg-shacl-fundamentals": {
-   "title": "SHACL Fundamentals: NodeShapes, PropertyShapes & Constraints",
+   "title": "SHACL fundamentals: shapes and constraints",
    "topic": "knowledge-graphs",
    "difficulty": "intermediate",
    "module": "knowledge-graphs/07-reasoning-and-validation/03-shacl-fundamentals-shapes-and-constraints/README.md",
@@ -54611,7 +54611,7 @@
    ]
   },
   "kg-variable-length-paths": {
-   "title": "Variable-length paths, shortestPath, and cycle avoidance",
+   "title": "Variable-length paths and shortestPath",
    "topic": "knowledge-graphs",
    "difficulty": "intermediate",
    "module": "knowledge-graphs/03-cypher-and-graph-querying/04-variable-length-paths-and-shortest-path/README.md",

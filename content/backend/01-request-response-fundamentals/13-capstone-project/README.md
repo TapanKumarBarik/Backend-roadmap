@@ -489,7 +489,7 @@ If both headers are present, modern HTTP clients and reverse proxies will reject
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Production HTTP Engine Capstone Quiz](/practice/quizzes/backend-rr-capstone-project/).
+Test your understanding with these 6 quick questions, or take the full [16-question Production HTTP Engine Capstone Quiz](/practice/quiz/backend-rr-capstone-project/).
 
 <details>
 <summary><strong>1. How many body bytes must a `304 Not Modified` response contain?</strong></summary>

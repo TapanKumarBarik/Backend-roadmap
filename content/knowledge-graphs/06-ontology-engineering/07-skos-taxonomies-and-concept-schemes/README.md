@@ -292,7 +292,7 @@ SELECT ?concept ?label WHERE {
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question SKOS Taxonomies Quiz](/practice/quizzes/kg-skos-taxonomies/).
+Test your understanding with these 5 quick questions, or take the full [16-question SKOS Taxonomies Quiz](/practice/quiz/kg-skos-taxonomies/).
 
 <details>
 <summary><strong>1. Why shouldn't you model 4,500 OpenAlex research topics as `owl:Class` subclasses?</strong></summary>

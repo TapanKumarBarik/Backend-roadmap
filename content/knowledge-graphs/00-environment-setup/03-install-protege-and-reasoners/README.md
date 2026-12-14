@@ -399,7 +399,7 @@ Suppose your ontology grows from **50 classes** to **50,000+ classes** (e.g., fu
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Protégé & Reasoners Quiz](/practice/quizzes/kg-install-protege-and-reasoners/).
+Test your understanding with these 5 quick questions, or take the full [16-question Protégé & Reasoners Quiz](/practice/quiz/kg-install-protege-and-reasoners/).
 
 <details>
 <summary><strong>1. What is the primary job of an OWL 2 reasoner like HermiT?</strong></summary>

@@ -687,7 +687,7 @@ Suppose a proxy-to-origin fleet scales **10x** (from 500 to 5,000 concurrent Kee
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question HTTP Protocol Basics Quiz](/practice/quizzes/backend-rr-http-protocol-basics/).
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Protocol Basics Quiz](/practice/quiz/backend-rr-http-protocol-basics/).
 
 <details>
 <summary><strong>1. What exact byte sequence separates HTTP/1.1 headers from the message body?</strong></summary>

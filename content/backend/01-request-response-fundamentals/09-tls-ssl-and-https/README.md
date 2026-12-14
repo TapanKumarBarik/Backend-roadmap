@@ -366,7 +366,7 @@ TLS negotiation completes before any encrypted HTTP `Host` header is sent. SNI p
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [TLS and HTTPS Basics Quiz](/practice/quizzes/tls-and-https-basics/).
+Test your understanding with these 6 quick questions, or take the full [TLS and HTTPS Basics Quiz](/practice/quiz/tls-and-https-basics/).
 
 <details>
 <summary><strong>1. What are the three security guarantees provided by TLS?</strong></summary>

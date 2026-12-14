@@ -341,7 +341,7 @@ Suppose your team grows from **1 developer** to **10+ developers + CI runners** 
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Python & Dependencies Quiz](/practice/quizzes/kg-configure-python-and-dependencies/).
+Test your understanding with these 5 quick questions, or take the full [16-question Python & Dependencies Quiz](/practice/quiz/kg-configure-python-and-dependencies/).
 
 <details>
 <summary><strong>1. Which library validates RDF graphs against SHACL shapes in Python?</strong></summary>

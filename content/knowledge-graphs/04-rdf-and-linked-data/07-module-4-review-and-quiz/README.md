@@ -321,7 +321,7 @@ At **10x scale** (**50M triples** in `data/openalex_slice`), loading the entire 
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Module 4 RDF & Linked Data Review Quiz](/practice/quizzes/kg-module-4-rdf-review/).
+Test your understanding with these 5 quick questions, or take the full [16-question Module 4 RDF & Linked Data Review Quiz](/practice/quiz/kg-module-4-rdf-review/).
 
 1. Which RDF term type is forbidden in the **Subject** position?
    - A) Literal

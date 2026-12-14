@@ -360,7 +360,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question RDF Fundamentals Quiz](/practice/quizzes/kg-rdf-fundamentals/).
+Test your understanding with these 5 quick questions, or take the full [16-question RDF Fundamentals Quiz](/practice/quiz/kg-rdf-fundamentals/).
 
 1. Which RDF term type is allowed **only** in the Object position?
    - A) IRI

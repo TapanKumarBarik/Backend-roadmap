@@ -410,7 +410,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question Aggregation, GROUP BY, HAVING & Subqueries Quiz](/practice/quizzes/kg-sparql-aggregation-grouping-subqueries/).
+Test your understanding with these 3 quick questions, or take the full [16-question Aggregation, GROUP BY, HAVING & Subqueries Quiz](/practice/quiz/kg-sparql-aggregation-grouping-subqueries/).
 
 <details>
 <summary><strong>1. What happens in SPARQL if you write <code>SELECT ?a ?name (COUNT(?w) AS ?c)</code> with <code>GROUP BY ?a</code> (omitting <code>?name</code>)?</strong></summary>

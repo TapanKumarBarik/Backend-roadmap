@@ -369,7 +369,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 4 quick questions, or take the full [16-question ISO GQL & Cypher Quiz](/practice/quizzes/kg-iso-gql-and-cypher/).
+Test your understanding with these 4 quick questions, or take the full [16-question ISO GQL & Cypher Quiz](/practice/quiz/kg-iso-gql-and-cypher/).
 
 1. When was `ISO/IEC 39075` (GQL) officially published?
    - A) April 2024

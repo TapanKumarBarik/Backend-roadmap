@@ -366,7 +366,7 @@ Suppose your RDF graph grows **10x** from **500k triples** to **5M+ triples** (o
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question SPARQL Triple Store Quiz](/practice/quizzes/kg-setup-sparql-triple-store/).
+Test your understanding with these 5 quick questions, or take the full [16-question SPARQL Triple Store Quiz](/practice/quiz/kg-setup-sparql-triple-store/).
 
 <details>
 <summary><strong>1. What is a Triple Store?</strong></summary>

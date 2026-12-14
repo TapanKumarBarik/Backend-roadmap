@@ -416,7 +416,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question Core RDF Vocabularies Quiz](/practice/quizzes/kg-core-rdf-vocabularies/).
+Test your understanding with these 3 quick questions, or take the full [16-question Core RDF Vocabularies Quiz](/practice/quiz/kg-core-rdf-vocabularies/).
 
 1. Which vocabulary is W3C's standard for **provenance and lineage**?
    - A) `PROV-O` (`prov:`)

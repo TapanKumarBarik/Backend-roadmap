@@ -1,5 +1,5 @@
 {
-  "title": "RDF serialization formats: Turtle, N-Triples, and JSON-LD",
+  "title": "RDF serialization: Turtle, N-Triples, JSON-LD",
   "topic": "knowledge-graphs",
   "difficulty": "intermediate",
   "module": "knowledge-graphs/04-rdf-and-linked-data/03-rdf-serialization-turtle-ntriples-jsonld/README.md",

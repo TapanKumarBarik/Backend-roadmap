@@ -406,7 +406,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question RDF 1.2 & RDF-star Quiz](/practice/quizzes/kg-rdf-12-and-rdf-star/).
+Test your understanding with these 3 quick questions, or take the full [16-question RDF 1.2 & RDF-star Quiz](/practice/quiz/kg-rdf-12-and-rdf-star/).
 
 1. What is the W3C standards status of core RDF 1.2 specifications as of late 2026?
    - A) Candidate Recommendation (CR)

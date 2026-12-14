@@ -258,7 +258,7 @@ SELECT DISTINCT ?r1 ?r2 ?work WHERE {
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Ontology Design Patterns Quiz](/practice/quizzes/kg-ontology-design-patterns/).
+Test your understanding with these 5 quick questions, or take the full [16-question Ontology Design Patterns Quiz](/practice/quiz/kg-ontology-design-patterns/).
 
 <details>
 <summary><strong>1. Why can't a plain binary triple `oa:alice :authored oa:paperX` cleanly store Alice's affiliation at the time of that paper?</strong></summary>

@@ -83,7 +83,7 @@ export const BLURBS = {
   'kg-shacl-validator': 'Test valid, missing-property, and malformed-regex RDF triples against a SHACL AuthorShape and inspect the ValidationResult report.',
   'kg-graphrag-pipeline': 'Compare vector-only chunk retrieval against 2-hop Cypher + vector Hybrid GraphRAG on a multi-hop supply-chain question.',
   'sd-consistent-hashing': 'Scale a cluster from 3 to 4 nodes and compare how many keys relocate under hash(k) % N versus a consistent hashing ring.',
-  'sd-circuit-breaker': 'Send healthy and failing requests through a circuit breaker to watch CLOSED -> OPEN (after 3 failures) -> HALF_OPEN -> CLOSED.',
+  'sd-circuit-breaker': 'Send healthy and failing requests through a circuit breaker to watch it go from CLOSED to OPEN (after 3 failures), then HALF_OPEN, then CLOSED again.',
   'sd-idempotency-store': 'Send duplicate, mismatched, and concurrent POST /payments requests with Idempotency-Key k1 to observe 201 replay, 422, and 409.',
   'sd-deadline-budget': 'Vary the gateway deadline and Orders service latency to see when remaining context deadline hits 0 ms and aborts downstream DB work.',
   'http-cors-preflight': 'Toggle Simple GET vs. JSON POST with Authorization and server CORS headers to see when the browser sends an OPTIONS preflight or blocks the response.',

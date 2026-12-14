@@ -367,7 +367,7 @@ assert (ONTO.FundedWork, OWL.equivalentClass, None) in g, (
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Ontology Engineering in Protégé Quiz](/practice/quizzes/kg-ontology-engineering-protege/).
+Test your understanding with these 5 quick questions, or take the full [16-question Ontology Engineering in Protégé Quiz](/practice/quiz/kg-ontology-engineering-protege/).
 
 <details>
 <summary><strong>1. What is the primary role of Competency Questions (CQs) in Ontology 101?</strong></summary>

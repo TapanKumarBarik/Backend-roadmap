@@ -167,7 +167,7 @@ Constraint Violation in MaxCountConstraintComponent:
 
 ## 5. Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question OWA vs. CWA Quiz](/practice/quizzes/kg-owa-cwa/).
+Test your understanding with these 5 quick questions, or take the full [16-question OWA vs. CWA Quiz](/practice/quiz/kg-owa-cwa/).
 
 <details>
 <summary><strong>1. Under the Open World Assumption (OWA), what does a missing `:title` triple on `oa:paper_1` mean?</strong></summary>

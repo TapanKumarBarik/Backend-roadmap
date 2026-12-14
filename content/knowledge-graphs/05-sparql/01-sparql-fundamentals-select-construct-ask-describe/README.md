@@ -348,7 +348,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 4 quick questions, or take the full [16-question SPARQL Query Fundamentals Quiz](/practice/quizzes/kg-sparql-fundamentals-select-construct-ask-describe/).
+Test your understanding with these 4 quick questions, or take the full [16-question SPARQL Query Fundamentals Quiz](/practice/quiz/kg-sparql-fundamentals-select-construct-ask-describe/).
 
 <details>
 <summary><strong>1. Which SPARQL query form returns a new RDF graph with deterministic structure?</strong></summary>

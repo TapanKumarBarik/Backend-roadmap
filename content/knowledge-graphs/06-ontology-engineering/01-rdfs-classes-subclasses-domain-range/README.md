@@ -394,7 +394,7 @@ flowchart TD
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question RDFS Fundamentals Quiz](/practice/quizzes/kg-rdfs-classes-subclasses-domain-range/).
+Test your understanding with these 3 quick questions, or take the full [16-question RDFS Fundamentals Quiz](/practice/quiz/kg-rdfs-classes-subclasses-domain-range/).
 
 <details>
 <summary><strong>1. What does <code>:authored rdfs:domain :Author</code> do when <code>oa:X :authored oa:W1</code> is asserted?</strong></summary>

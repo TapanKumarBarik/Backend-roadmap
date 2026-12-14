@@ -188,7 +188,7 @@ Instead of losing the source ID `oa:cr_A9`, record it in a provenance graph or `
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-entity-resolution/)
+[Take the full 16-question quiz →](/practice/quiz/kg-entity-resolution/)
 
 ---
 

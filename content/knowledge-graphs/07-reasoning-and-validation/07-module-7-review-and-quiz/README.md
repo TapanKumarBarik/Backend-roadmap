@@ -201,7 +201,7 @@ if __name__ == "__main__":
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Module 7 Review Quiz](/practice/quizzes/kg-reasoning-validation-review/).
+Test your understanding with these 5 quick questions, or take the full [16-question Module 7 Review Quiz](/practice/quiz/kg-reasoning-validation-review/).
 
 ### Question 1
 You add `oa:paper_1 a :JournalArticle .` with no `:title` into an OWL 2 ontology where `:Work` has `owl:minCardinality 1` on `:title`. Why does HermiT report **Consistent**?

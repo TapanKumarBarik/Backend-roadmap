@@ -459,7 +459,7 @@ Expanding `w` to `t:Topic` duplicates the `w` row once per topic. `sum(w.cited_b
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Aggregations & WITH Pipelines Quiz](/practice/quizzes/kg-aggregations-with/).
+Test your understanding with these 5 quick questions, or take the full [16-question Aggregations & WITH Pipelines Quiz](/practice/quiz/kg-aggregations-with/).
 
 1. How does Cypher determine grouping keys in `RETURN a.name, count(w)`?
    - A) Every non-aggregated expression (`a.name`) is automatically the grouping key

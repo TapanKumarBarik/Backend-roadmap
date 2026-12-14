@@ -461,7 +461,7 @@ Suppose traffic scales **10x** (from 1,000 RPS to 10,000 RPS) behind a shared CD
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question HTTP Headers Deep Dive Quiz](/practice/quizzes/backend-rr-http-headers-deep-dive/).
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Headers Deep Dive Quiz](/practice/quiz/backend-rr-http-headers-deep-dive/).
 
 <details>
 <summary><strong>1. Which of the 5 header categories do <code>Content-Type</code>, <code>Content-Length</code>, and <code>Content-Encoding</code> belong to?</strong></summary>

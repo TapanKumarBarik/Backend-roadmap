@@ -449,7 +449,7 @@ Both are proxy-level errors: `502` means the upstream backend closed the connect
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question HTTP Responses and Status Codes Quiz](/practice/quizzes/backend-rr-http-responses-and-status-codes/).
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Responses and Status Codes Quiz](/practice/quiz/backend-rr-http-responses-and-status-codes/).
 
 <details>
 <summary><strong>1. Why should a backend never return `200 OK` with `{"success": false}` for a database failure?</strong></summary>

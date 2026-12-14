@@ -315,7 +315,7 @@ Enforce `UNIQUE` constraints on every node's immutable external ID so `MERGE` lo
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Property Graphs & Neo4j Review Quiz](/practice/quizzes/kg-property-graphs-review/).
+Test your understanding with these 5 quick questions, or take the full [16-question Property Graphs & Neo4j Review Quiz](/practice/quiz/kg-property-graphs-review/).
 
 1. Why should `title` and `abstract` have a **Full-Text Index** while `openalex_id` has a **Uniqueness Constraint**?
    - A) `openalex_id` needs exact $O(\log N)$ lookup and duplicate prevention; `title`/`abstract` need tokenized keyword search

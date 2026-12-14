@@ -358,7 +358,7 @@ sequenceDiagram
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-graphrag-llm/)
+[Take the full 16-question quiz →](/practice/quiz/kg-graphrag-llm/)
 
 ---
 

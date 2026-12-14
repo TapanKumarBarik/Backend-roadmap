@@ -317,7 +317,7 @@ OWL 2 operates under the Open World Assumption (OWA) and Non-UNA, making it idea
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question SHACL Fundamentals Quiz](/practice/quizzes/kg-shacl-fundamentals/).
+Test your understanding with these 5 quick questions, or take the full [16-question SHACL Fundamentals Quiz](/practice/quiz/kg-shacl-fundamentals/).
 
 <details>
 <summary><strong>1. Which constraint rejects `:fundedBy "NSF"` (a plain string instead of an IRI pointing to a `:Grant`)?</strong></summary>

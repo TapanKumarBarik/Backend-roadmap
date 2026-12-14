@@ -278,7 +278,7 @@ Suppose you move into Modules 2–7 and scale your OpenAlex graph **10x** (from 
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Module 1 Mastery Quiz](/practice/quizzes/kg-module-1-review-and-quiz/).
+Test your understanding with these 5 quick questions, or take the full [16-question Module 1 Mastery Quiz](/practice/quiz/kg-module-1-review-and-quiz/).
 
 1. Which graph metric equals a paper's total received citations in `(PaperA)-[:CITES]->(PaperB)`?
    - A) Out-degree

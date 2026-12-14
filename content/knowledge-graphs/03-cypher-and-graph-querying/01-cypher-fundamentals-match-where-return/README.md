@@ -339,7 +339,7 @@ Returning `w` forces Neo4j to deserialize and send every property on the node (i
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Cypher Fundamentals Quiz](/practice/quizzes/kg-cypher-fundamentals/).
+Test your understanding with these 5 quick questions, or take the full [16-question Cypher Fundamentals Quiz](/practice/quiz/kg-cypher-fundamentals/).
 
 1. What do parentheses `(w:Work)` represent in Cypher?
    - A) A relationship

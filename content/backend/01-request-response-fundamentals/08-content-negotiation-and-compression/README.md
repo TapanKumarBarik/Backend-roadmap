@@ -449,7 +449,7 @@ If a compressed HTTPS response contains both attacker-controlled reflected input
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Content Negotiation & Compression Quiz](/practice/quizzes/backend-rr-content-negotiation-compression/).
+Test your understanding with these 6 quick questions, or take the full [16-question Content Negotiation & Compression Quiz](/practice/quiz/backend-rr-content-negotiation-compression/).
 
 <details>
 <summary><strong>1. Which status code should a server return if it cannot produce any media type allowed by the client's `Accept` header?</strong></summary>

@@ -390,7 +390,7 @@ Choose `neo4j-admin database import` for initial cold-start loads of tens of mil
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Bulk Ingestion Quiz](/practice/quizzes/kg-bulk-ingestion/).
+Test your understanding with these 5 quick questions, or take the full [16-question Bulk Ingestion Quiz](/practice/quiz/kg-bulk-ingestion/).
 
 1. Why does `UNWIND $rows AS row` outperform 1-row-per-transaction loops?
    - A) Amortizes Bolt network round-trips and transaction commits across 200–1,000 rows

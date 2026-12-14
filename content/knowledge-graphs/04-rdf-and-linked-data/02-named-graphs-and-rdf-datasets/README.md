@@ -436,7 +436,7 @@ flowchart TD
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question Named Graphs & RDF Datasets Quiz](/practice/quizzes/kg-named-graphs-and-rdf-datasets/).
+Test your understanding with these 3 quick questions, or take the full [16-question Named Graphs & RDF Datasets Quiz](/practice/quiz/kg-named-graphs-and-rdf-datasets/).
 
 1. What is an **RDF Dataset**?
    - A) One Default Graph plus zero or more Named Graphs

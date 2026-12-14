@@ -405,7 +405,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question Linked Data & FAIR Principles Quiz](/practice/quizzes/kg-linked-data-and-fair/).
+Test your understanding with these 3 quick questions, or take the full [16-question Linked Data & FAIR Principles Quiz](/practice/quiz/kg-linked-data-and-fair/).
 
 1. What distinguishes **5-Star** Open Data from **4-Star** Open Data?
    - A) 5-Star links your RDF entities to external datasets (e.g., Wikidata, ORCID, ROR)

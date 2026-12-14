@@ -184,7 +184,7 @@ if __name__ == "__main__":
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Module 6 Review Quiz](/practice/quizzes/kg-ontology-engineering-review/).
+Test your understanding with these 5 quick questions, or take the full [16-question Module 6 Review Quiz](/practice/quiz/kg-ontology-engineering-review/).
 
 ### Question 1
 You declare `:hasAuthor rdfs:domain :Work` and `:hasAuthor rdfs:domain :Dataset`. Then you insert `oa:x :hasAuthor oa:alice .`. What happens in RDFS/OWL?

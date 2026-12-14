@@ -798,7 +798,7 @@ Suppose traffic jumps **10x** (from 200 RPS to 2,000 RPS) across globally distri
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question System Overview & Request Flow Quiz](/practice/quizzes/backend-rr-system-overview-and-request-flow/).
+Test your understanding with these 6 quick questions, or take the full [16-question System Overview & Request Flow Quiz](/practice/quiz/backend-rr-system-overview-and-request-flow/).
 
 <details>
 <summary><strong>1. Put these in the order they happen for <code>https://api.example.com/users</code>: TLS handshake, DNS resolution, TCP handshake, route handler runs, HTTP request sent.</strong></summary>

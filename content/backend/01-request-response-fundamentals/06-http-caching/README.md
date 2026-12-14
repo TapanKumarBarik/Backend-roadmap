@@ -401,7 +401,7 @@ By default a CDN keys cached objects by URL alone. If a gzip-capable browser war
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [HTTP Caching Quiz](/practice/quizzes/http-caching/).
+Test your understanding with these 6 quick questions, or take the full [HTTP Caching Quiz](/practice/quiz/http-caching/).
 
 <details>
 <summary><strong>1. Which directive completely prevents browsers and CDNs from storing a response?</strong></summary>

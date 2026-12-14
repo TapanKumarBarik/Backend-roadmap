@@ -378,7 +378,7 @@ Reverse proxies and ALBs terminate HTTP/2 (or HTTP/3) at the public edge and ope
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [HTTP/1.1 vs HTTP/2 vs HTTP/3 & Networking Quiz](/practice/quizzes/linux-kernel-networking/).
+Test your understanding with these 6 quick questions, or take the full [HTTP/1.1 vs HTTP/2 vs HTTP/3 & Networking Quiz](/practice/quiz/linux-kernel-networking/).
 
 <details>
 <summary><strong>1. Which transport protocol does HTTP/3 run over?</strong></summary>

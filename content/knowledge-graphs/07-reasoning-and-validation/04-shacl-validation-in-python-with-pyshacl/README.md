@@ -251,7 +251,7 @@ Stream records in small batches (500–1,000 entities), pass the shared `ont_gra
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Production `pyshacl` Quiz](/practice/quizzes/kg-shacl-pyshacl/).
+Test your understanding with these 5 quick questions, or take the full [16-question Production `pyshacl` Quiz](/practice/quiz/kg-shacl-pyshacl/).
 
 <details>
 <summary><strong>1. What three values does `pyshacl.validate()` return?</strong></summary>

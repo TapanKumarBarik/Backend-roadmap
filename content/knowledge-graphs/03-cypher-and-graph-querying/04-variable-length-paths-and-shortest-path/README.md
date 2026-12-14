@@ -427,7 +427,7 @@ Cypher guarantees that no single *relationship* is traversed twice within the sa
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Variable-Length Paths Quiz](/practice/quizzes/kg-variable-length-paths/).
+Test your understanding with these 5 quick questions, or take the full [16-question Variable-Length Paths Quiz](/practice/quiz/kg-variable-length-paths/).
 
 1. What does `[:CITES*1..3]` match?
    - A) Exactly 3 hops

@@ -394,7 +394,7 @@ Suppose you skip `.venv` isolation and install `neo4j`, `rdflib`, `pyshacl`, and
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Course Roadmap & KG Architecture Quiz](/practice/quizzes/kg-course-roadmap-and-guided-project/).
+Test your understanding with these 5 quick questions, or take the full [16-question Course Roadmap & KG Architecture Quiz](/practice/quiz/kg-course-roadmap-and-guided-project/).
 
 <details>
 <summary><strong>1. What did Google's 2012 slogan <em>"Things, not strings"</em> emphasize?</strong></summary>

@@ -1,5 +1,5 @@
 {
-  "title": "Cypher fundamentals: MATCH, WHERE, RETURN, ORDER BY, and LIMIT",
+  "title": "Cypher fundamentals: MATCH, WHERE, RETURN",
   "topic": "knowledge-graphs",
   "difficulty": "beginner",
   "module": "knowledge-graphs/03-cypher-and-graph-querying/01-cypher-fundamentals-match-where-return/README.md",

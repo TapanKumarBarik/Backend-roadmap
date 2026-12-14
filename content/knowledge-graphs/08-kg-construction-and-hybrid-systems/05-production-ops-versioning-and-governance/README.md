@@ -180,7 +180,7 @@ CI Ontology Audit: PASSED
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-production-ops-governance/)
+[Take the full 16-question quiz →](/practice/quiz/kg-production-ops-governance/)
 
 ---
 

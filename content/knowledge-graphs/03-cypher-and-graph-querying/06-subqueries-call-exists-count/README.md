@@ -476,7 +476,7 @@ Every branch of a `UNION` (or `UNION ALL`) must return the exact same number of 
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Subqueries (`CALL`, `EXISTS`, `COUNT`) Quiz](/practice/quizzes/kg-subqueries-call-exists/).
+Test your understanding with these 5 quick questions, or take the full [16-question Subqueries (`CALL`, `EXISTS`, `COUNT`) Quiz](/practice/quiz/kg-subqueries-call-exists/).
 
 1. What problem does `CALL { WITH t ... LIMIT 3 }` solve?
    - A) Top-N results **per group** (`t`)

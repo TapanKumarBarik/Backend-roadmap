@@ -342,7 +342,7 @@ Once a node crosses the dense-node threshold (default 50 relationships), Neo4j g
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Modeling Trade-Offs & Supernodes Quiz](/practice/quizzes/kg-modeling-tradeoffs-supernodes/).
+Test your understanding with these 5 quick questions, or take the full [16-question Modeling Trade-Offs & Supernodes Quiz](/practice/quiz/kg-modeling-tradeoffs-supernodes/).
 
 1. When do you promote a relationship into an intermediate node (reification)?
    - A) Always, for every edge

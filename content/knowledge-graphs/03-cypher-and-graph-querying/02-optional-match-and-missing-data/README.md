@@ -429,7 +429,7 @@ Each `OPTIONAL MATCH` multiplies the current row cardinality by the number of ma
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question OPTIONAL MATCH & Missing Data Quiz](/practice/quizzes/kg-optional-match/).
+Test your understanding with these 5 quick questions, or take the full [16-question OPTIONAL MATCH & Missing Data Quiz](/practice/quiz/kg-optional-match/).
 
 1. What happens when `OPTIONAL MATCH` finds no matching edge?
    - A) The entire row is dropped

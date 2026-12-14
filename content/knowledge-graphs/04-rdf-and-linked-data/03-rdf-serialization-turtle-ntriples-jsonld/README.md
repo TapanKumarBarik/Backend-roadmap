@@ -371,7 +371,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question RDF Serialization Formats Quiz](/practice/quizzes/kg-rdf-serialization-formats/).
+Test your understanding with these 3 quick questions, or take the full [16-question RDF Serialization Formats Quiz](/practice/quiz/kg-rdf-serialization-formats/).
 
 1. Which RDF format is safe to split line-by-line across parallel workers?
    - A) N-Triples (`.nt`)

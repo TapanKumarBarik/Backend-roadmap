@@ -174,7 +174,7 @@ Inferred FundedWork: True
 
 ## 5. Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question OWL Reasoning & HermiT Quiz](/practice/quizzes/kg-owl-reasoning-hermit/).
+Test your understanding with these 5 quick questions, or take the full [16-question OWL Reasoning & HermiT Quiz](/practice/quiz/kg-owl-reasoning-hermit/).
 
 <details>
 <summary><strong>1. What does it mean when a class turns red and moves under `owl:Nothing` in Protégé?</strong></summary>

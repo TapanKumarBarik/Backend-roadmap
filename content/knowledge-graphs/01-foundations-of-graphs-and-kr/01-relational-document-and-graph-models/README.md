@@ -386,7 +386,7 @@ Suppose your OpenAlex dataset grows **10x** from **100k** authorships to **1M** 
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Relational, Document, and Graph Models Quiz](/practice/quizzes/kg-relational-document-and-graph-models/).
+Test your understanding with these 5 quick questions, or take the full [16-question Relational, Document, and Graph Models Quiz](/practice/quiz/kg-relational-document-and-graph-models/).
 
 <details>
 <summary><strong>1. Which workload is least suited for a graph database?</strong></summary>

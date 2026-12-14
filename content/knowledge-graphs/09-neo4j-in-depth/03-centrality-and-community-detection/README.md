@@ -365,7 +365,7 @@ flowchart LR
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-centrality-community/)
+[Take the full 16-question quiz →](/practice/quiz/kg-neo4j-centrality-community/)
 
 ---
 

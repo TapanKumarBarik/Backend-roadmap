@@ -514,7 +514,7 @@ In Protocol Buffers, field tags must **never be reused**. When deprecating a fie
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question API Versioning & Serialization Quiz](/practice/quizzes/backend-rr-api-versioning-serialization/).
+Test your understanding with these 6 quick questions, or take the full [16-question API Versioning & Serialization Quiz](/practice/quiz/backend-rr-api-versioning-serialization/).
 
 <details>
 <summary><strong>1. Which change to an active `/v1` JSON response is non-breaking?</strong></summary>

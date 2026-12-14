@@ -397,7 +397,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question SPARQL Patterns & Performance Quiz](/practice/quizzes/kg-sparql-patterns-and-performance/).
+Test your understanding with these 3 quick questions, or take the full [16-question SPARQL Patterns & Performance Quiz](/practice/quiz/kg-sparql-patterns-and-performance/).
 
 <details>
 <summary><strong>1. Which SPARQL pattern creates a Cartesian product?</strong></summary>

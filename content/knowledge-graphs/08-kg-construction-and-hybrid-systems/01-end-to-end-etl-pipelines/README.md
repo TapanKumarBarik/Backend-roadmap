@@ -416,7 +416,7 @@ flowchart LR
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-etl-pipelines/)
+[Take the full 16-question quiz →](/practice/quiz/kg-etl-pipelines/)
 
 ---
 

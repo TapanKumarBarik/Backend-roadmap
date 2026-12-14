@@ -395,7 +395,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 4 quick questions, or take the full [16-question APOC Procedures & Functions Quiz](/practice/quizzes/kg-apoc-procedures-and-functions/).
+Test your understanding with these 4 quick questions, or take the full [16-question APOC Procedures & Functions Quiz](/practice/quiz/kg-apoc-procedures-and-functions/).
 
 1. Which APOC tier is included on Neo4j Aura Free?
    - A) APOC Core

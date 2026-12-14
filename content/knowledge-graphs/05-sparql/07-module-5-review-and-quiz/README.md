@@ -361,7 +361,7 @@ At 10x scale, combining **unanchored `*` property paths**, **outer `OPTIONAL` la
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Module 5 SPARQL Review Quiz](/practice/quizzes/kg-module-5-review-and-quiz/).
+Test your understanding with these 5 quick questions, or take the full [16-question Module 5 SPARQL Review Quiz](/practice/quiz/kg-module-5-review-and-quiz/).
 
 <details>
 <summary><strong>1. Which SPARQL form returns a new RDF graph?</strong></summary>

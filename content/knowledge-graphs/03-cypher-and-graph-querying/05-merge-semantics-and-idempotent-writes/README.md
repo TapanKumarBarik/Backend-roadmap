@@ -484,7 +484,7 @@ When **16 concurrent worker threads** run `MERGE` on overlapping `:Author` or `:
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question MERGE Semantics & Idempotent Writes Quiz](/practice/quizzes/kg-merge-semantics/).
+Test your understanding with these 5 quick questions, or take the full [16-question MERGE Semantics & Idempotent Writes Quiz](/practice/quiz/kg-merge-semantics/).
 
 1. What does **idempotent** mean for a graph loader?
    - A) Re-running the loader produces the exact same graph state with no duplicates

@@ -364,7 +364,7 @@ At 10x scale (100M nodes, 500M relationships, ~120 GB store on a 64 GB server):
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-internals/)
+[Take the full 16-question quiz →](/practice/quiz/kg-neo4j-internals/)
 
 ---
 

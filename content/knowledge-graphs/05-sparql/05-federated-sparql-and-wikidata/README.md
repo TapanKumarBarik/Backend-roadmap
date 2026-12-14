@@ -424,7 +424,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question Federated SPARQL & Wikidata Quiz](/practice/quizzes/kg-federated-sparql-and-wikidata/).
+Test your understanding with these 3 quick questions, or take the full [16-question Federated SPARQL & Wikidata Quiz](/practice/quiz/kg-federated-sparql-and-wikidata/).
 
 <details>
 <summary><strong>1. What does <code>SERVICE &lt;url&gt; { ... }</code> do in SPARQL 1.1?</strong></summary>

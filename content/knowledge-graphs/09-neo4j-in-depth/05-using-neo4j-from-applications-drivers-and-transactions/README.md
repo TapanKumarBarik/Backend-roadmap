@@ -401,7 +401,7 @@ sequenceDiagram
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-drivers-transactions/)
+[Take the full 16-question quiz →](/practice/quiz/kg-neo4j-drivers-transactions/)
 
 ---
 

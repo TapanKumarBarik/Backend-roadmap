@@ -489,7 +489,7 @@ In modern Radix Tree routers, literal static path matches always have a higher s
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Routing Fundamentals Quiz](/practice/quizzes/backend-rr-routing-fundamentals/).
+Test your understanding with these 6 quick questions, or take the full [16-question Routing Fundamentals Quiz](/practice/quiz/backend-rr-routing-fundamentals/).
 
 <details>
 <summary><strong>1. Which part of `https://api.example.com:443/v1/users/42?expand=true#bio` is never sent to the backend server?</strong></summary>

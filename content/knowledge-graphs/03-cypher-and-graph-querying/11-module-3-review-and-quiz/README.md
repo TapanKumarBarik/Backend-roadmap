@@ -308,7 +308,7 @@ At **10x scale** (**5M `:Work` nodes**, **50M `:CITES` edges**), skipping `PROFI
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Module 3 Cypher Review Quiz](/practice/quizzes/kg-module-3-cypher-review/).
+Test your understanding with these 5 quick questions, or take the full [16-question Module 3 Cypher Review Quiz](/practice/quiz/kg-module-3-cypher-review/).
 
 1. Which Cypher clause keeps rows when an optional pattern is missing?
    - A) `OPTIONAL MATCH`

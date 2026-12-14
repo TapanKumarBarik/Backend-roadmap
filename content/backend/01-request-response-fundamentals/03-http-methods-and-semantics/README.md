@@ -614,7 +614,7 @@ Suppose an e-commerce checkout API scales **10x** (from 500 to 5,000 orders/minu
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [HTTP Methods, Status Codes, and REST Quiz](/practice/quizzes/http-methods-status-codes-and-rest/).
+Test your understanding with these 6 quick questions, or take the full [HTTP Methods, Status Codes, and REST Quiz](/practice/quiz/http-methods-status-codes-and-rest/).
 
 <details>
 <summary><strong>1. Which HTTP methods are both safe and idempotent?</strong></summary>

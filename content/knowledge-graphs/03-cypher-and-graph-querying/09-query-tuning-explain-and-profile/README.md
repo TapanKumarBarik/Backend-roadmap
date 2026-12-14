@@ -371,7 +371,7 @@ flowchart TD
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Query Tuning (`EXPLAIN` & `PROFILE`) Quiz](/practice/quizzes/kg-query-tuning-explain-and-profile/).
+Test your understanding with these 5 quick questions, or take the full [16-question Query Tuning (`EXPLAIN` & `PROFILE`) Quiz](/practice/quiz/kg-query-tuning-explain-and-profile/).
 
 1. Which keyword shows the execution plan **without** executing the query?
    - A) `EXPLAIN`

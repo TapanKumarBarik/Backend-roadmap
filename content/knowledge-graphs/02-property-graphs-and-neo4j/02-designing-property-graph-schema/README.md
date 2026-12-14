@@ -382,7 +382,7 @@ Undirected/symmetric patterns like `(w1)-[:HAS_TOPIC]->(t)<-[:HAS_TOPIC]-(w2)` m
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Property Graph Schema Quiz](/practice/quizzes/kg-property-graph-schema/).
+Test your understanding with these 5 quick questions, or take the full [16-question Property Graph Schema Quiz](/practice/quiz/kg-property-graph-schema/).
 
 1. When should an attribute become its own Node instead of a Property?
    - A) Never

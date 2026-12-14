@@ -330,7 +330,7 @@ Suppose your enterprise taxonomy grows **10x** from **500 concepts** to **5,000+
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Semantic Spectrum Quiz](/practice/quizzes/kg-taxonomy-thesaurus-ontology-kg/).
+Test your understanding with these 5 quick questions, or take the full [16-question Semantic Spectrum Quiz](/practice/quiz/kg-taxonomy-thesaurus-ontology-kg/).
 
 <details>
 <summary><strong>1. Which artifact adds synonyms (<code>altLabel</code>) and associative (<code>related</code>) links to a taxonomy?</strong></summary>

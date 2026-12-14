@@ -434,7 +434,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 4 quick questions, or take the full [16-question OWL 2 Core Quiz](/practice/quizzes/kg-owl2-core-classes-properties-axioms/).
+Test your understanding with these 4 quick questions, or take the full [16-question OWL 2 Core Quiz](/practice/quiz/kg-owl2-core-classes-properties-axioms/).
 
 <details>
 <summary><strong>1. Which OWL 2 property type links an Individual to a Literal?</strong></summary>

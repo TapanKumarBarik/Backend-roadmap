@@ -415,7 +415,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question OPTIONAL, FILTER, UNION & BIND Quiz](/practice/quizzes/kg-optional-filter-union-bind/).
+Test your understanding with these 3 quick questions, or take the full [16-question OPTIONAL, FILTER, UNION & BIND Quiz](/practice/quiz/kg-optional-filter-union-bind/).
 
 <details>
 <summary><strong>1. What happens if <code>FILTER(?x &gt; 5)</code> runs outside <code>OPTIONAL { ... ?x }</code> when <code>?x</code> is unbound?</strong></summary>

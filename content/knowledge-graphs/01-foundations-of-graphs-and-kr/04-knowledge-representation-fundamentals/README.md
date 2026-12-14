@@ -330,7 +330,7 @@ Suppose your ABox grows **10x** from **100k entities** to **1M+ entities** (10M+
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Knowledge Representation Fundamentals Quiz](/practice/quizzes/kg-knowledge-representation-fundamentals/).
+Test your understanding with these 5 quick questions, or take the full [16-question Knowledge Representation Fundamentals Quiz](/practice/quiz/kg-knowledge-representation-fundamentals/).
 
 <details>
 <summary><strong>1. What belongs in the TBox?</strong></summary>

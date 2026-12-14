@@ -169,7 +169,7 @@ Constraint Violation in MinCountConstraintComponent:
 
 ## 5. Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question ShEx Overview Quiz](/practice/quizzes/kg-shex-overview/).
+Test your understanding with these 5 quick questions, or take the full [16-question ShEx Overview Quiz](/practice/quiz/kg-shex-overview/).
 
 <details>
 <summary><strong>1. Which ShExC operator means 1 or more (`sh:minCount 1`)?</strong></summary>

@@ -361,7 +361,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question OWL 2 Restrictions & Defined Classes Quiz](/practice/quizzes/kg-owl2-restrictions-and-defined-classes/).
+Test your understanding with these 3 quick questions, or take the full [16-question OWL 2 Restrictions & Defined Classes Quiz](/practice/quiz/kg-owl2-restrictions-and-defined-classes/).
 
 <details>
 <summary><strong>1. What does <code>owl:equivalentClass</code> give you that <code>rdfs:subClassOf</code> does not?</strong></summary>

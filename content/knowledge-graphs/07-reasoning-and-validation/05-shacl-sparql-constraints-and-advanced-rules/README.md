@@ -179,7 +179,7 @@ Constraint Violation in SPARQLConstraintComponent:
 
 ## 5. Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Advanced SHACL Quiz](/practice/quizzes/kg-shacl-sparql-rules/).
+Test your understanding with these 5 quick questions, or take the full [16-question Advanced SHACL Quiz](/practice/quiz/kg-shacl-sparql-rules/).
 
 <details>
 <summary><strong>1. What happens if you set `sh:closed true` on a `NodeShape` and forget `sh:ignoredProperties ( rdf:type )`?</strong></summary>

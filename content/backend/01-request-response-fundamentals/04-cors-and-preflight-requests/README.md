@@ -525,7 +525,7 @@ Suppose a single-page app scales **10x** (from 500 to 5,000 active browser sessi
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question CORS & Preflight Requests Quiz](/practice/quizzes/backend-rr-cors-and-preflight/).
+Test your understanding with these 6 quick questions, or take the full [16-question CORS & Preflight Requests Quiz](/practice/quiz/backend-rr-cors-and-preflight/).
 
 <details>
 <summary><strong>1. Which components make up an HTTP Origin?</strong></summary>

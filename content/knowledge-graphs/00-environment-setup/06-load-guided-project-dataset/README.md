@@ -344,7 +344,7 @@ Suppose you scale from **5,000 works (~25 MB `.jsonl`)** to **50,000+ works (~25
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Guided Project Dataset Quiz](/practice/quizzes/kg-load-guided-project-dataset/).
+Test your understanding with these 5 quick questions, or take the full [16-question Guided Project Dataset Quiz](/practice/quiz/kg-load-guided-project-dataset/).
 
 <details>
 <summary><strong>1. What license applies to OpenAlex metadata?</strong></summary>

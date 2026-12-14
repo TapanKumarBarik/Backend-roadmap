@@ -346,7 +346,7 @@ Applying a function like `toLower()` to an indexed property prevents the planner
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Constraints & Indexes Quiz](/practice/quizzes/kg-neo4j-constraints-indexes/).
+Test your understanding with these 5 quick questions, or take the full [16-question Constraints & Indexes Quiz](/practice/quiz/kg-neo4j-constraints-indexes/).
 
 1. What does a `UNIQUE` constraint create automatically in Neo4j?
    - A) A backing index for fast lookups

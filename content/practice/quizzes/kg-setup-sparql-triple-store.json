@@ -1,5 +1,5 @@
 {
-  "title": "Setting up a local SPARQL triple store (Apache Jena Fuseki)",
+  "title": "Setting up a SPARQL triple store (Apache Jena Fuseki)",
   "topic": "knowledge-graphs",
   "difficulty": "beginner",
   "module": "knowledge-graphs/00-environment-setup/04-setup-sparql-triple-store/README.md",

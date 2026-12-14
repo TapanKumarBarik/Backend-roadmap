@@ -386,7 +386,7 @@ At 10x scale (`20M` `:Work` nodes, `250M` `:CITES` edges):
 
 </details>
 
-[Take the full 16-question quiz →](/practice/quizzes/kg-neo4j-review/)
+[Take the full 16-question quiz →](/practice/quiz/kg-neo4j-review/)
 
 ---
 

@@ -365,7 +365,7 @@ Suppose you ignore the telemetry boundary and store **1-second IoT sensor readin
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Industry Applications & Boundaries Quiz](/practice/quizzes/kg-industry-applications-and-boundaries/).
+Test your understanding with these 5 quick questions, or take the full [16-question Industry Applications & Boundaries Quiz](/practice/quiz/kg-industry-applications-and-boundaries/).
 
 <details>
 <summary><strong>1. Which publicly documented knowledge graph powers structured entity cards on the open web?</strong></summary>

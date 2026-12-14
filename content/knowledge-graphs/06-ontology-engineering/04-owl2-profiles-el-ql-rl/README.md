@@ -378,7 +378,7 @@ flowchart LR
 
 ## Quiz
 
-Test your understanding with these 3 quick questions, or take the full [16-question OWL 2 Profiles Quiz](/practice/quizzes/kg-owl2-profiles-el-ql-rl/).
+Test your understanding with these 3 quick questions, or take the full [16-question OWL 2 Profiles Quiz](/practice/quiz/kg-owl2-profiles-el-ql-rl/).
 
 <details>
 <summary><strong>1. Why did W3C define <code>EL</code>, <code>QL</code>, and <code>RL</code> profiles?</strong></summary>

@@ -668,7 +668,7 @@ Suppose your bipartite `(:Author)-[:AUTHORED]->(:Work)` graph grows **10x**, and
 
 ## Quiz
 
-Test your understanding with these 10 quick questions, or take the full [16-question Graph Theory Fundamentals Quiz](/practice/quizzes/kg-graph-theory-fundamentals/).
+Test your understanding with these 10 quick questions, or take the full [16-question Graph Theory Fundamentals Quiz](/practice/quiz/kg-graph-theory-fundamentals/).
 
 <details>
 <summary><strong>1. In <code>(PaperA)-[:CITES]->(PaperB)</code>, what does <code>PaperB</code>'s in-degree measure?</strong></summary>

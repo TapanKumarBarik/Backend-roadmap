@@ -1,5 +1,5 @@
 {
-  "title": "Variable-length paths, shortestPath, and cycle avoidance",
+  "title": "Variable-length paths and shortestPath",
   "topic": "knowledge-graphs",
   "difficulty": "intermediate",
   "module": "knowledge-graphs/03-cypher-and-graph-querying/04-variable-length-paths-and-shortest-path/README.md",

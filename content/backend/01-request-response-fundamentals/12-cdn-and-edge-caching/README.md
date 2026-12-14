@@ -489,7 +489,7 @@ During a DDoS attack originating from 1,000,000 compromised botnet devices world
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question CDN & Edge Caching Quiz](/practice/quizzes/backend-rr-cdn-and-edge-caching/).
+Test your understanding with these 6 quick questions, or take the full [16-question CDN & Edge Caching Quiz](/practice/quiz/backend-rr-cdn-and-edge-caching/).
 
 <details>
 <summary><strong>1. Which header directs only the CDN edge without affecting browser cache lifetime?</strong></summary>

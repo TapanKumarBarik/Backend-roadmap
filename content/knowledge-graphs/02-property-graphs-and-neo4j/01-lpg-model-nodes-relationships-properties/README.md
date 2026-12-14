@@ -367,7 +367,7 @@ In an LPG, relationships cannot dangle without both start and end nodes, so Neo4
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question LPG Model Quiz](/practice/quizzes/kg-lpg-model/).
+Test your understanding with these 5 quick questions, or take the full [16-question LPG Model Quiz](/practice/quiz/kg-lpg-model/).
 
 1. Which LPG element can hold **zero or more** tags on a single entity?
    - A) Relationship type

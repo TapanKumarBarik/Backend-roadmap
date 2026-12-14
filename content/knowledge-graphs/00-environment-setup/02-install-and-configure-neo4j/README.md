@@ -449,7 +449,7 @@ Suppose you load **10x** more papers (**1,000,000 `Work` nodes**) **without** a 
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Neo4j Setup & Driver Quiz](/practice/quizzes/kg-install-and-configure-neo4j/).
+Test your understanding with these 5 quick questions, or take the full [16-question Neo4j Setup & Driver Quiz](/practice/quiz/kg-install-and-configure-neo4j/).
 
 <details>
 <summary><strong>1. Why does Neo4j outperform SQL databases on deep multi-hop traversals?</strong></summary>

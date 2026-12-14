@@ -301,7 +301,7 @@ Suppose a cohort of **10+ engineers** shares the `kg-course` repository without 
 
 ## Quiz
 
-Test your understanding with these 5 quick questions, or take the full [16-question Module 0 Readiness Quiz](/practice/quizzes/kg-module-0-review-and-checklist/).
+Test your understanding with these 5 quick questions, or take the full [16-question Module 0 Readiness Quiz](/practice/quiz/kg-module-0-review-and-checklist/).
 
 1. Which Python driver package should be in `requirements.txt`?
    - A) `neo4j>=6.0,<7.0`
