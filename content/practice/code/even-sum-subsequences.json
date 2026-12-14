@@ -1,0 +1,55 @@
+{
+  "title": "Even Sum Subsequences",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+  "description": "Count the non-empty subsequences whose sum is even and the ones whose sum is odd, modulo 10**9 + 7: pair each subsequence with the one that differs in the first odd number, and no listing is needed.",
+  "related": [
+    {
+      "slug": "even-sum-subarrays",
+      "why": "The same parity question for runs of neighbours."
+    },
+    {
+      "slug": "fast-power",
+      "why": "The count is a power of 2, taken modulo a prime."
+    },
+    {
+      "slug": "subsets",
+      "why": "Listing every subset, which is how to check this one on small lists."
+    }
+  ],
+  "statement": "You are given a list `a` of integers. A **subsequence** is any choice of some of the numbers by position (equal numbers at different places are different choices). Write `count_even_odd(a)` that returns a pair `(even, odd)`: how many **non-empty** subsequences have an even sum and how many have an odd sum, each modulo `10**9 + 7`.\n\n- `1 <= len(a) <= 10**5`.\n- `-10**9 <= a[i] <= 10**9`, so there can be negative numbers. The parity of a negative number works as usual: `-3` is odd.\n- There are `2**n - 1` non-empty subsequences, far too many to list when `n` is large.\n- Do not change `a`.\n\n**Examples**\n\n```python\ncount_even_odd([1, 2, 4])  # (3, 4)\ncount_even_odd([2, 4, 6])  # (7, 0)\ncount_even_odd([7])  # (0, 1)\ncount_even_odd([3, 3, 3, 3])  # (7, 8)\n```\n\nFor `[1, 2, 4]` the non-empty subsequences have the sums 1, 2, 3, 4, 5, 6, 7: three are even and four are odd.",
+  "starter": "def count_even_odd(a):\n    \"\"\"Return (even, odd): the non-empty subsequences by parity.\"\"\"\n    ...\n",
+  "tests": [
+    "MOD = 10**9 + 7",
+    "assert count_even_odd([1, 2, 4]) == (3, 4)",
+    "assert count_even_odd([2, 4, 6]) == (7, 0)",
+    "assert count_even_odd([7]) == (0, 1)",
+    "assert count_even_odd([2]) == (1, 0)",
+    "assert count_even_odd([3, 3, 3, 3]) == (7, 8)",
+    "assert count_even_odd([-3]) == (0, 1)",
+    "assert count_even_odd([-2, -4]) == (3, 0)",
+    "assert count_even_odd([0, 0, 0]) == (7, 0)",
+    "assert count_even_odd([1, 1]) == (1, 2)",
+    "assert count_even_odd([5, 8]) == (1, 2)",
+    "assert count_even_odd([10**9]) == (1, 0)",
+    "assert count_even_odd([10**9 - 1]) == (0, 1)",
+    "def by_masks(a):\n    n = len(a)\n    even = odd = 0\n    for mask in range(1, 1 << n):\n        total = sum(a[i] for i in range(n) if mask >> i & 1)\n        if total % 2 == 0:\n            even += 1\n        else:\n            odd += 1\n    return even, odd\nseed = 9\nfor _ in range(60):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 9\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 41 - 20)\n    assert count_even_odd(numbers) == by_masks(numbers), f\"{numbers}\"\npower = 1\nfor _ in range(99999):\n    power = power * 2 % MOD",
+    "assert power == 303861760",
+    "assert count_even_odd([4] * 100000) == (power * 2 % MOD - 1, 0)",
+    "assert count_even_odd([4] * 99999 + [1]) == (power - 1, power)",
+    "assert count_even_odd([1] + [4] * 99999) == (power - 1, power)",
+    "assert count_even_odd([-7] * 100000) == (power - 1, power)",
+    "assert count_even_odd([i * 1000003 % 10**9 for i in range(100000)]) == (power - 1, power)",
+    "a = [1, 2, 4]\ncount_even_odd(a)",
+    "assert a == [1, 2, 4], \"the list is left as it was\"",
+    "assert isinstance(count_even_odd([1]), tuple)"
+  ],
+  "hints": [
+    "List the sums for `[1, 2, 4]`: 0, 1, 2, 3, 4, 5, 6, 7 for the eight choices (the empty one is the first). How many are even?",
+    "Take the first odd number. Pair every choice with the one that differs only in that number. What does adding an odd number do to the parity of a sum?",
+    "So exactly half of the `2**n` choices have an even sum when there is an odd number, `2**(n - 1)`, and all `2**n` do when there is not. The empty choice has sum 0, which is even, so it has to come off the even count. Use `pow(2, k, MOD)`."
+  ],
+  "solution": "MOD = 10**9 + 7\n\n\ndef count_even_odd(a):\n    n = len(a)\n    if any(x % 2 for x in a):\n        half = pow(2, n - 1, MOD)         # the choices come in pairs\n        return (half - 1) % MOD, half     # the empty one is even: take it off\n    return (pow(2, n, MOD) - 1) % MOD, 0\n",
+  "explanation": "**The idea.** If some number is odd, take the first odd one and **pair** every choice of numbers with the choice that differs from it only in that number. Adding an odd number to a sum changes its parity, so each pair has exactly one even sum and one odd sum. The `2**n` choices make `2**(n - 1)` pairs, so `2**(n - 1)` choices have an even sum and `2**(n - 1)` have an odd one.\n\n**The empty choice.** The empty subsequence has the sum 0, which is even, and it is one of the even ones, but the problem asks for non-empty subsequences. So the even count is `2**(n - 1) - 1` and the odd count is `2**(n - 1)`. If every number is even, every sum is even: `2**n - 1` and 0.\n\n**Why no listing.** Only one fact about the numbers matters: whether any is odd. The count is a power of 2 taken modulo a prime, with `pow(2, k, MOD)`.\n\n**Checking it.** The tests compare the answer with adding up every non-empty mask for 60 small lists with negative numbers, and the big lists with the power of 2 worked out by doubling a number 99,999 times.\n\n**Complexity.** O(n) to look for an odd number, O(log n) for the power. Mistakes to avoid: forgetting that the empty subsequence is even, counting half of `2**n` when there is no odd number, and writing `x % 2 == 1`, which is wrong for negative numbers in some languages (in Python `-3 % 2` is 1)."
+}

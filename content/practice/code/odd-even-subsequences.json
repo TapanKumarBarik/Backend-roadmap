@@ -1,0 +1,51 @@
+{
+  "title": "Odd Even Subsequences",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+  "description": "Find the length of the longest subsequence whose numbers alternate between odd and even: keep one number from each run of the same parity.",
+  "related": [
+    {
+      "slug": "even-odd-elements",
+      "why": "Another question about the parity of each number in a list."
+    },
+    {
+      "slug": "is-subsequence",
+      "why": "Deciding whether a given list is one of the subsequences."
+    },
+    {
+      "slug": "wave-array",
+      "why": "Another list rearranged to alternate, by a different rule."
+    }
+  ],
+  "statement": "You are given a list `a` of integers. A **subsequence** keeps some of the numbers in their original order (the numbers do not have to be neighbours). Write `longest_odd_even(a)` that returns the length of the longest subsequence in which the numbers **alternate** between odd and even: odd, even, odd, ... or even, odd, even, ....\n\n- `1 <= len(a) <= 10**5`.\n- `-10**9 <= a[i] <= 10**9`. Zero is even, and `-3` is odd.\n- A subsequence of one number is alternating, so the answer is at least 1.\n- Trying every subsequence is `2**n` choices. There is a one-pass answer.\n\n**Examples**\n\n```python\nlongest_odd_even([1, 2, 3, 4])  # 4\nlongest_odd_even([2, 4, 6])  # 1\nlongest_odd_even([3, 5, 8, 6, 7, 2, 1])  # 5\nlongest_odd_even([7])  # 1\n```\n\nIn the third list the parities are odd odd even even odd even odd, which fall into 5 runs of the same parity. One number from each run, `3, 8, 7, 2, 1`, alternates.",
+  "starter": "def longest_odd_even(a):\n    \"\"\"Return the length of the longest odd/even alternating subsequence.\"\"\"\n    ...\n",
+  "tests": [
+    "assert longest_odd_even([1, 2, 3, 4]) == 4",
+    "assert longest_odd_even([2, 4, 6]) == 1",
+    "assert longest_odd_even([3, 5, 8, 6, 7, 2, 1]) == 5",
+    "assert longest_odd_even([7]) == 1",
+    "assert longest_odd_even([2]) == 1",
+    "assert longest_odd_even([1, 3]) == 1",
+    "assert longest_odd_even([1, 2]) == 2",
+    "assert longest_odd_even([-1, -2]) == 2",
+    "assert longest_odd_even([0, 1, 0, 1, 0]) == 5",
+    "assert longest_odd_even([-3, 5, 0, 2, -7]) == 3",
+    "assert longest_odd_even([10**9, 10**9 - 1, 10**9]) == 3",
+    "assert longest_odd_even([1, 1, 1, 2, 2, 2, 1, 1, 1]) == 3",
+    "def by_masks(a):\n    n = len(a)\n    best = 0\n    for mask in range(1, 1 << n):\n        chosen = [a[i] % 2 for i in range(n) if mask >> i & 1]\n        if all(chosen[k] != chosen[k + 1] for k in range(len(chosen) - 1)):\n            best = max(best, len(chosen))\n    return best\nseed = 4\nfor _ in range(120):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 11\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 41 - 20)\n    assert longest_odd_even(numbers) == by_masks(numbers), f\"{numbers}\"\ndef by_two_counts(a):\n    # the longest alternating subsequence ending in an odd number, and ending in an even one\n    odd = even = 0\n    for x in a:\n        if x % 2:\n            odd = max(odd, even + 1)\n        else:\n            even = max(even, odd + 1)\n    return max(odd, even)\nseed = 21\nbig = []\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    big.append(seed - 30000)",
+    "assert longest_odd_even(big) == by_two_counts(big)",
+    "assert longest_odd_even(list(range(100000))) == 100000",
+    "assert longest_odd_even([4] * 100000) == 1",
+    "assert longest_odd_even([1] * 50000 + [2] * 50000) == 2",
+    "a = [1, 2, 3]\nlongest_odd_even(a)",
+    "assert a == [1, 2, 3], \"the list is left as it was\""
+  ],
+  "hints": [
+    "Write the parity of each number: `[3, 5, 8, 6, 7, 2, 1]` is odd odd even even odd even odd. Which numbers can you keep so that the parities alternate?",
+    "If two numbers side by side have the same parity, you can keep at most one of them in an alternating subsequence. Take one number from each **run** of the same parity.",
+    "So the answer is the number of runs: 1, plus one for each position where the parity differs from the position before. Check parity with `x % 2` (which is 1 for negative odd numbers too in Python)."
+  ],
+  "solution": "def longest_odd_even(a):\n    runs = 1\n    for i in range(1, len(a)):\n        if a[i] % 2 != a[i - 1] % 2:      # the parity changes: a new run\n            runs += 1\n    return runs\n",
+  "explanation": "**The idea.** In an alternating subsequence no two chosen numbers next to each other have the same parity. If the list has a run of numbers of the same parity, at most one of them can be chosen. So the answer cannot be more than the number of runs, and it is exactly that: choose one number from each run, and the parities alternate because neighbouring runs have different parities.\n\n**Counting runs.** There is 1 run to begin with, and a new run starts at every position whose parity differs from the one before. For `[3, 5, 8, 6, 7, 2, 1]` the parities change at 8, 7, 2 and 1: 4 changes, 5 runs.\n\n**Checking it.** The tests compare the answer with trying every subsequence on 120 small lists with negative numbers, and with a different method on 100,000 numbers: the longest alternating subsequence ending in an odd number and the longest ending in an even one, each updated as the numbers are read.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: starting `runs` at 0, comparing each number with the first one and not the one before, and treating a negative odd number as even (in some languages `-3 % 2` is `-1`; here `!=` between the two remainders still works, but `== 1` would not)."
+}

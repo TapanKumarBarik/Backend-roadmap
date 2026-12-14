@@ -1,0 +1,68 @@
+// Mutants for the SDE Program's track 03, lecture 26 problems (scripts/dev/problem-sources/sde-03-10-subsequences.py).
+// Each is [name, text found exactly once in the solution, what it becomes]; every one must fail some test, and quickly: a mutant that only a timeout would catch is not listed.
+// Left out on purpose: dropping the `& keep` mask in the target-sum solution and the `% MOD` inside the distinct-subsequences loop. Both give the same answers, only more slowly (bigger
+// integers), so they are not mistakes.
+export default {
+  'subsequence-sum-problem': [
+    ['starts with no sums', 'bits = 1', 'bits = 0'],
+    ['leaves the old sums out', 'bits |= bits << x', 'bits = bits << x'],
+    ['shifts one too far', 'bits << x', 'bits << (x + 1)'],
+    ['uses each number twice', 'bits |= bits << x', 'bits |= bits << x\n        bits |= bits << x'],
+    ['reads the bit before the target', 'bits >> target & 1', 'bits >> (target - 1) & 1'],
+    ['the mask drops the target', '(1 << (target + 1)) - 1', '(1 << target) - 1'],
+    ['skips the first number', 'for x in numbers:', 'for x in numbers[1:]:'],
+    ['skips the last number', 'for x in numbers:', 'for x in numbers[:-1]:'],
+    ['always says yes', 'return bool(bits >> target & 1)', 'return bits & 1 == 1'],
+  ],
+  'odd-even-subsequences': [
+    ['starts at no runs', 'runs = 1', 'runs = 0'],
+    ['the loop starts at the first number and wraps round', 'range(1, len(a))', 'range(len(a))'],
+    ['stops one number early', 'range(1, len(a))', 'range(1, len(a) - 1)'],
+    ['counts the neighbours of the same parity', '!=', '=='],
+    ['compares with the first number', 'a[i - 1] % 2', 'a[0] % 2'],
+    ['a change counts twice', 'runs += 1', 'runs += 2'],
+    ['the wrong remainder', 'a[i] % 2 != a[i - 1] % 2', 'a[i] % 3 != a[i - 1] % 3'],
+    ['counts the changes and not the runs', 'return runs', 'return runs - 1'],
+  ],
+  'little-ponny-and-2-subsequence': [
+    ['the last letter may start the pair', 'range(len(s) - 1)', 'range(len(s))'],
+    ['the second letter may be the first again', 's[i + 1:]', 's[i:]'],
+    ['the latest smallest letter', 'key=lambda k: s[k]', 'key=lambda k: (s[k], -k)'],
+    ['the letters swapped', 'return s[i] + min(s[i + 1:])', 'return min(s[i + 1:]) + s[i]'],
+    ['the largest second letter', 'min(s[i + 1:])', 'max(s[i + 1:])'],
+    ['the largest first letter', 'i = min(', 'i = max('],
+    ['the two smallest letters in any order', 'return s[i] + min(s[i + 1:])', 'return "".join(sorted(s)[:2])'],
+  ],
+  'even-sum-subsequences': [
+    ['the empty one is not taken off', '(half - 1) % MOD, half', 'half, half'],
+    ['the parities swapped', 'return (half - 1) % MOD, half', 'return half, (half - 1) % MOD'],
+    ['n and not n - 1', 'pow(2, n - 1, MOD)', 'pow(2, n, MOD)'],
+    ['every list has an odd number', 'if any(x % 2 for x in a):', 'if True:'],
+    ['no list has an odd number', 'if any(x % 2 for x in a):', 'if False:'],
+    ['the second bit and not the first', 'x % 2', 'x & 2'],
+    ['with no odd number, the empty one is counted', '(pow(2, n, MOD) - 1) % MOD, 0', 'pow(2, n, MOD), 0'],
+    ['with no odd number, some sums are odd', '(pow(2, n, MOD) - 1) % MOD, 0', '(pow(2, n, MOD) - 1) % MOD, 1'],
+    ['only the first number is looked at', 'any(x % 2 for x in a)', 'a[0] % 2'],
+  ],
+  'subarray-or': [
+    ['misses the top bit', 'range(30)', 'range(29)'],
+    ['counts the subarrays without the bit', 'answer += (total - without) << bit', 'answer += without << bit'],
+    ['forgets the value of the bit', '(total - without) << bit', '(total - without)'],
+    ['the run never starts again', 'run = 0 if x >> bit & 1 else run + 1', 'run = run + 1'],
+    ['the run starts again at the wrong numbers', 'run = 0 if x >> bit & 1 else run + 1', 'run = run + 1 if x >> bit & 1 else 0'],
+    ['counts numbers and not subarrays', 'without += run', 'without += 1'],
+    ['one subarray short', 'n * (n + 1) // 2', 'n * (n - 1) // 2'],
+    ['no remainder', 'return answer % MOD', 'return answer'],
+    ['the wrong modulus', 'answer % MOD', 'answer % (MOD - 1)'],
+  ],
+  'distinct-subsequences': [
+    ['only doubles', '(2 * total - before.get(ch, 0)) % MOD', '(2 * total) % MOD'],
+    ['takes off the whole total', 'before.get(ch, 0)', 'total'],
+    ['saves the new total', 'before[ch] = old', 'before[ch] = total'],
+    ['the empty one is counted', 'return (total - 1) % MOD', 'return total % MOD'],
+    ['starts with nothing', 'total = 1', 'total = 0'],
+    ['a new letter has one repeat', 'before.get(ch, 0)', 'before.get(ch, 1)'],
+    ['takes off the repeats twice', '2 * total - before.get(ch, 0)', '2 * total - 2 * before.get(ch, 0)'],
+    ['one too many', '2 * total', '2 * total + 1'],
+  ],
+};

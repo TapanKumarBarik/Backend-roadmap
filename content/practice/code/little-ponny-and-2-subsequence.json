@@ -1,0 +1,54 @@
+{
+  "title": "Little Ponny and 2-Subsequence",
+  "topic": "strings-and-parsing",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+  "description": "Find the lexicographically smallest subsequence of length 2 of a string: the smallest letter that has something after it, taken as early as possible, and then the smallest letter after it.",
+  "related": [
+    {
+      "slug": "is-subsequence",
+      "why": "Deciding whether a given string is a subsequence."
+    },
+    {
+      "slug": "special-subsequences-ag",
+      "why": "Another question about two letters taken in order."
+    },
+    {
+      "slug": "distinct-subsequences",
+      "why": "Counting all the different subsequences of a string."
+    }
+  ],
+  "statement": "You are given a string `s` of lowercase letters. A **subsequence of length 2** takes two letters at positions `i < j`, in that order, and spells `s[i] + s[j]`. Write `smallest_two(s)` that returns the **lexicographically smallest** one: the first one in dictionary order.\n\n- `2 <= len(s) <= 10**5`.\n- There are `n * (n - 1) / 2` choices of two positions, far too many to try when `n` is large.\n\n**Examples**\n\n```python\nsmallest_two(\"bca\")  # \"ba\"\nsmallest_two(\"cab\")  # \"ab\"\nsmallest_two(\"aa\")  # \"aa\"\nsmallest_two(\"zyx\")  # \"yx\"\n```\n\nFor `\"bca\"` the choices are `bc`, `ba` and `ca`, and `ba` comes first. The smallest letter, `a`, is last, so it cannot be the first letter of a two-letter subsequence.",
+  "starter": "def smallest_two(s):\n    \"\"\"Return the smallest two-letter subsequence of s.\"\"\"\n    ...\n",
+  "tests": [
+    "from itertools import combinations",
+    "assert smallest_two(\"bca\") == \"ba\"",
+    "assert smallest_two(\"cab\") == \"ab\"",
+    "assert smallest_two(\"aa\") == \"aa\"",
+    "assert smallest_two(\"zyx\") == \"yx\"",
+    "assert smallest_two(\"ab\") == \"ab\"",
+    "assert smallest_two(\"ba\") == \"ba\"",
+    "assert smallest_two(\"abc\") == \"ab\"",
+    "assert smallest_two(\"bdca\") == \"ba\"",
+    "assert smallest_two(\"cbacb\") == \"ab\"",
+    "assert smallest_two(\"aab\") == \"aa\"",
+    "assert smallest_two(\"zzza\") == \"za\"",
+    "assert smallest_two(\"ccccc\") == \"cc\"",
+    "def every_pair(s):\n    return min(s[i] + s[j] for i, j in combinations(range(len(s)), 2))\nseed = 6\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n = 2 + seed % 9\n    letters = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        letters.append(\"abcde\"[seed % 5])\n    text = \"\".join(letters)\n    assert smallest_two(text) == every_pair(text), text",
+    "assert smallest_two(\"b\" * 50000 + \"a\" + \"c\" * 49999) == \"ac\"",
+    "assert smallest_two(\"c\" * 99999 + \"a\") == \"ca\"",
+    "assert smallest_two(\"a\" * 100000) == \"aa\"",
+    "assert smallest_two(\"ba\" * 50000) == \"aa\"",
+    "assert smallest_two(\"z\" * 99998 + \"ba\") == \"ba\"",
+    "assert smallest_two(\"abcdefghijklmnopqrstuvwxyz\" * 3000) == \"aa\"",
+    "s = \"bca\"\nsmallest_two(s)",
+    "assert s == \"bca\""
+  ],
+  "hints": [
+    "Try `\"bca\"` by hand. List the three choices of two positions and pick the first in dictionary order. Is the smallest letter of the string always the first letter of the answer?",
+    "The first letter of the answer must have a letter after it, so it is the smallest letter among all the positions **except the last**. If that letter appears more than once, take the earliest one: it leaves the most letters to choose from.",
+    "The second letter is the smallest letter after the position you chose. `min(s[i + 1:])` finds it. Both steps are one pass, so O(n) in all."
+  ],
+  "solution": "def smallest_two(s):\n    # the first letter: the smallest of all but the last, as early as possible\n    i = min(range(len(s) - 1), key=lambda k: s[k])\n    # the second letter: the smallest after it\n    return s[i] + min(s[i + 1:])\n",
+  "explanation": "**The idea.** Dictionary order compares the first letters first, so the answer's first letter must be as small as possible: the smallest letter that **has at least one letter after it**, which is the smallest among all positions but the last. (For `\"bca\"` the `a` is last, so the first letter is `b`.) Among equal smallest letters take the **earliest**: any later copy leaves fewer letters to choose the second one from, never more.\n\n**The second letter.** Once the first position `i` is fixed, the answer is smallest when the second letter is the smallest of everything after it, `min(s[i + 1:])`.\n\n**Checking it.** The tests compare the answer with trying every pair of positions on 300 small strings over five letters, and use long strings whose answer is known: a smallest letter that is last, a string of one letter, and `\"ba\"` repeated.\n\n**Complexity.** O(n) time. `min` with a `key` returns the first position of the smallest value, which is the earliest one. Mistakes to avoid: taking the smallest letter of the whole string when it is the last letter, taking `min(s[i:])` (which can pick the first letter again), and choosing the last copy of the smallest letter instead of the first."
+}

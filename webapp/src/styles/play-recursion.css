@@ -80,3 +80,8 @@
 #content .lec-play .sw__maskrow small { font: 600 12px var(--mono); color: var(--fg-muted); }
 #content .lec-play .sw__mask i { font-style: normal; padding: 0 2px; letter-spacing: .08em; }
 #content .lec-play .sw__mask i.is-flip { background: var(--area); color: var(--area-fg); }
+
+/* the search for a sum: what each call decided, in a word */
+#content .lec-play .ss__verdict { min-height: 1.5em; margin: 8px 0 0; font: 800 14px var(--mono); color: var(--fg-muted); }
+#content .lec-play .ss__verdict.is-found { color: var(--area); }
+#content .lec-play .ss__verdict.is-over, #content .lec-play .ss__verdict.is-short { color: var(--fg); text-decoration: underline wavy; text-underline-offset: 3px; }

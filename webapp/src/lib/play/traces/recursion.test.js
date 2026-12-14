@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callTrace, fibCalls, grayBuild, hanoiTrace, kthTrace, powerCalls, subsetChoices, subsetWalk, symbolRows, treeLevels, treeMax } from './recursion.js';
+import { callTrace, distinctSubsequences, fibCalls, grayBuild, hanoiTrace, kthTrace, powerCalls, SEARCH_CASES, subsequenceSearch, subsetChoices, subsetWalk, symbolRows, treeLevels, treeMax } from './recursion.js';
 
 // The numbers below are the ones lecture 22 prints (factorial(4)'s calls, the digit sum of 1729, and the Fibonacci call counts), so the pieces and the lecture cannot drift apart.
 
@@ -328,4 +328,72 @@ test('walk: the Gray walk over 3, 5 and 9 has the lecture\'s items 0, 1, 0, 2, 0
   assert.deepEqual(count.steps[4].flipped, [0, 1, 2], 'from 011 to 100, all three items change');
   assert.deepEqual(count.steps[4].entered, [2]);
   assert.deepEqual(count.steps[4].left, [0, 1]);
+});
+
+// Lecture 26 (Subsequences): the numbers below are the ones the lecture's examples print.
+
+test('lecture 26: searching [3, 34, 4, 12, 5, 2] for the sum 9 takes 3, 4 and 2, in 48 calls with no cut and 10 with the cuts', () => {
+  const [first] = SEARCH_CASES;
+  const none = subsequenceSearch(first.numbers, first.target, 0);
+  const over = subsequenceSearch(first.numbers, first.target, 1);
+  const both = subsequenceSearch(first.numbers, first.target, 2);
+  assert.deepEqual([none.calls, over.calls, both.calls], [48, 10, 10]);
+  for (const run of [none, over, both]) {
+    assert.equal(run.found, true);
+    assert.deepEqual(run.taken, [3, 4, 2]);
+    assert.equal(run.whole, 127, 'the whole tree of 6 numbers: 2 ** 7 - 1 calls');
+  }
+  assert.equal(both.steps.filter((s) => s.verdict === 'over').length, 3);
+  assert.equal(both.steps.at(-1).kind, 'done');
+});
+
+test('lecture 26: the two cuts on the lists that cannot make their target: 127, 93, 83 and 127, 127, 13 calls', () => {
+  const counts = SEARCH_CASES.slice(1).map(({ numbers, target }) => [0, 1, 2].map((mode) => subsequenceSearch(numbers, target, /** @type {0 | 1 | 2} */ (mode)).calls));
+  assert.deepEqual(counts, [[127, 93, 83], [127, 127, 13]]);
+  for (const { numbers, target } of SEARCH_CASES.slice(1)) {
+    const run = subsequenceSearch(numbers, target, 2);
+    assert.equal(run.found, false);
+    assert.deepEqual(run.taken, []);
+    assert.equal(subsequenceSearch(numbers, target, 0).calls, run.whole, 'with no cut and no answer, every call of the tree is made');
+  }
+});
+
+test('lecture 26: every call step has a verdict, the calls count up one at a time, and a cut or an end call goes no deeper', () => {
+  const run = subsequenceSearch([7, 5, 11, 3, 9, 6], 30, 2);
+  const calls = run.steps.filter((s) => s.kind === 'call');
+  assert.deepEqual(calls.map((s) => s.calls), calls.map((_, k) => k + 1));
+  assert.equal(run.calls, 16);
+  assert.deepEqual(run.taken, [7, 5, 3, 9, 6]);
+  calls.forEach((step, k) => {
+    if (step.verdict === 'over' || step.verdict === 'short' || step.verdict === 'end') {
+      const next = calls[k + 1];
+      assert.ok(!next || next.path.length <= step.path.length, 'after a cut the search goes back up');
+    }
+  });
+  assert.equal(calls.find((s) => s.verdict === 'found')?.total, 30);
+});
+
+test('lecture 26: abcab has 1, 2, 4, 8, 15 and 28 different subsequences after each letter; aab has 6 and aaa has 4', () => {
+  const run = distinctSubsequences('abcab');
+  assert.deepEqual(run.steps.map((s) => s.total), [1, 2, 4, 8, 15, 28]);
+  assert.equal(run.total, 28);
+  assert.equal(distinctSubsequences('aab').total, 6);
+  assert.equal(distinctSubsequences('aaa').total, 4);
+  assert.equal(distinctSubsequences('abc').total, 8);
+  assert.equal(distinctSubsequences('aaaaa').total, 6);
+});
+
+test('lecture 26: the results made again are as many as the count before the letter was last seen, and total = 2 x before - that', () => {
+  for (const word of ['abcab', 'aab', 'abacaba', 'aaaa', 'abcdef']) {
+    const run = distinctSubsequences(word);
+    run.steps.slice(1).forEach((step) => {
+      assert.equal(step.again, step.last, `${word}, letter ${step.index}`);
+      assert.equal(step.total, 2 * step.previous - step.last);
+      assert.equal(step.list.length, step.total);
+      assert.equal(new Set(step.list).size, step.total, 'the list has no repeats');
+    });
+  }
+  const second = distinctSubsequences('abcab').steps[4];
+  assert.deepEqual([second.letter, second.previous, second.last, second.again], ['a', 8, 1, 1]);
+  assert.equal(second.added.length, 7, 'a: 8 subsequences extended, 1 was there already (just a)');
 });

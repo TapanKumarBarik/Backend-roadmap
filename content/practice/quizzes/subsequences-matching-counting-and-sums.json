@@ -1,0 +1,441 @@
+{
+  "title": "Subsequences: matching, counting and sums",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+  "description": "Subsequences, substrings and how many of each; finding a pattern with one walk and its first matches; counting how many times a pattern occurs and why the loop goes from the long end; counting the different subsequences of a string; searching for a target sum with cuts and when a cut is wrong; the reachable sums as bits and the table of ways; even sums by pairing; the OR of subarrays and subsequences; and the sum of the largest minus the smallest.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many subsequences, counted by positions and including the empty one, does a string of 9 letters have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "45"
+        },
+        {
+          "id": "b",
+          "text": "512"
+        },
+        {
+          "id": "c",
+          "text": "511"
+        },
+        {
+          "id": "d",
+          "text": "81"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each of the 9 letters stays or goes: 2⁹ = 512, the empty one among them. 45 is the number of substrings (9 × 10 / 2), and 511 leaves out the empty subsequence."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many substrings, counted by positions, does a string of 8 letters have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "28"
+        },
+        {
+          "id": "b",
+          "text": "64"
+        },
+        {
+          "id": "c",
+          "text": "256"
+        },
+        {
+          "id": "d",
+          "text": "36"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A substring is a run of neighbours: 8 + 7 + … + 1 = 8 × 9 / 2 = 36. The 256 is the number of subsequences, 2⁸."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of these is a subsequence of `strawberry` but not a substring of it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "stry"
+        },
+        {
+          "id": "b",
+          "text": "straw"
+        },
+        {
+          "id": "c",
+          "text": "berry"
+        },
+        {
+          "id": "d",
+          "text": "wart"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`stry` takes s, t, r and the last letter y, in order but not next to each other. `straw` and `berry` are runs of neighbours, and `wart` is not a subsequence: no `a` comes after the `w`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A pattern `cab` is searched in `abracadabra` with one walk, taking each letter at its first match. At which positions (counting from 0) are its letters found?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4, 7, 8"
+        },
+        {
+          "id": "b",
+          "text": "4, 5, 9"
+        },
+        {
+          "id": "c",
+          "text": "4, 5, 8"
+        },
+        {
+          "id": "d",
+          "text": "1, 3, 4"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first `c` is at 4, the first `a` after it is at 5, and the first `b` after that is at 8. 4, 7, 8 is a valid way to find it but not the first matches; position 9 is an `r`; and positions 1, 3, 4 spell `bac`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many times does `AB` occur as a subsequence of `AABAB`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The A's are at 0, 1 and 3, the B's at 2 and 4. The pairs with the A first are A0B2, A0B4, A1B2, A1B4 and A3B4: 5. Carrying the count: after the first B there are 2 A's, so 2; after the second B there are 3 A's, so 2 + 3 = 5."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many times does `AGE` occur as a subsequence of `AGAGE`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The letters are A0 G1 A2 G3 E4. The ways are A0 G1 E4, A0 G3 E4 and A2 G3 E4. With the counts: after the second G there are 3 pairs AG (A0 G1, A0 G3 and A2 G3), and the E adds all of them to the AGE count: 3."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When counting the occurrences of a pattern, the loop over the pattern goes from its long end to its short end. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So that one letter of the text is not used for two letters of the pattern"
+        },
+        {
+          "id": "b",
+          "text": "So that the longest matches are counted first"
+        },
+        {
+          "id": "c",
+          "text": "Because the counts at the long end are smaller"
+        },
+        {
+          "id": "d",
+          "text": "To stop as soon as the pattern has been found"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If the loop went up, a letter that equals two letters of the pattern (as in `AA`) would first raise one count and then be added to the next one in the same pass. For the pattern `AA` in the text `A` that gives 1 instead of 0."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many different subsequences, the empty one included, does `abca` have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16"
+        },
+        {
+          "id": "b",
+          "text": "14"
+        },
+        {
+          "id": "c",
+          "text": "15"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The counts are 1, 2 (a), 4 (b), 8 (c), and then the second `a`: 2 × 8 − 1 = 15, because the count before the first `a` was 1 (the string `a` is made again). Listing them and taking out the repeats gives the same 15."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How many different non-empty subsequences does `aaaa` have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "16"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The only different words are a, aa, aaa and aaaa, one for each length from 1 to 4. The 15 non-empty choices of positions all spell one of those four. The count with the empty one is 5."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The numbers 7, 5, 11, 3, 9 and 6 add up to 41 and the target is 40, which cannot be made. The search stops a branch as soon as its sum is over the target. How many calls does it make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13"
+        },
+        {
+          "id": "b",
+          "text": "83"
+        },
+        {
+          "id": "c",
+          "text": "63"
+        },
+        {
+          "id": "d",
+          "text": "127"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A sum on the way is the total 41 minus the numbers still to come, which is at most 41 − 3 = 38 before the last level, so no call is cut and the search makes all 2⁷ − 1 = 127 calls. A second cut, on the sum plus all the numbers still to come being under the target, would make it 13."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The numbers are 8 and −3 and the target is 5. A search that stops a branch as soon as its sum is over the target answers... and the right answer is...",
+      "options": [
+        {
+          "id": "a",
+          "text": "no; yes, because 8 + (−3) = 5"
+        },
+        {
+          "id": "b",
+          "text": "yes; yes"
+        },
+        {
+          "id": "c",
+          "text": "no; no"
+        },
+        {
+          "id": "d",
+          "text": "yes; no"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "It takes the 8, sees that 8 is over 5 and stops, so it never meets the −3 that brings the sum back to 5. The cut is right only when every number is positive."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The sums that can be made from the numbers 2 and 5 are kept as the bits of a number, 10100101 in binary (bit 0 on the right). Which sums does it say can be made?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2, 5, 7"
+        },
+        {
+          "id": "b",
+          "text": "0, 2, 5"
+        },
+        {
+          "id": "c",
+          "text": "0, 2, 5, 7"
+        },
+        {
+          "id": "d",
+          "text": "0, 2, 5, 7, 9"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The 1 bits are at the places 0, 2, 5 and 7: the empty subsequence (0), 2, 5, and 2 + 5 = 7. The 9 would need a number 9, and the 0 is the empty choice."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the table of how many subsequences make each sum, a new number x adds `ways[s − x]` to `ways[s]`. What goes wrong if the loop over s goes from low to high?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Some sums are never reached"
+        },
+        {
+          "id": "b",
+          "text": "A number can be used more than once"
+        },
+        {
+          "id": "c",
+          "text": "The counts are too small"
+        },
+        {
+          "id": "d",
+          "text": "The empty subsequence is not counted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Going up, `ways[s − x]` may already have had x added in the same pass, so x is used twice or more: with the single number 2 the sum 4 would appear to be made."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A list of 12 numbers has at least one odd number. How many of its non-empty subsequences, counted by positions, have an even sum?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,048"
+        },
+        {
+          "id": "b",
+          "text": "4,095"
+        },
+        {
+          "id": "c",
+          "text": "1,023"
+        },
+        {
+          "id": "d",
+          "text": "2,047"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Pair each choice with the one that differs in an odd number: half of the 2¹² choices are even, 2¹¹ = 2,048, and the empty one is among them, so 2,047 non-empty ones."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the sum of the bitwise ORs of all the subarrays of [1, 1, 2]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11"
+        },
+        {
+          "id": "b",
+          "text": "14"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The subarrays are [1] = 1, [1] = 1, [2] = 2, [1, 1] = 1, [1, 2] = 3 and [1, 1, 2] = 3: 11. The 14 is the sum for the 7 non-empty subsequences, which can also join the first 1 with the 2 across the second 1."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the sum, over all the non-empty subsequences of [1, 2, 3], of (largest − smallest)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The subsequences with two or more numbers are {1, 2} → 1, {1, 3} → 2, {2, 3} → 1 and {1, 2, 3} → 2, and the single numbers give 0: 6. By shares: 1 × (2⁰ − 2²) + 2 × (2¹ − 2¹) + 3 × (2² − 2⁰) = −3 + 0 + 9 = 6."
+    }
+  ]
+}

@@ -842,6 +842,49 @@ test('lecture 25: take or leave finds 8 subsets in 15 calls for 3 items and 16 i
   await context.close();
 });
 
+test('lecture 26: the search for 9 takes 48 calls with no cut and 10 with the cuts, a target one short of the total is cut only by the second cut (127 against 13), and abcab has 28 different subsequences', async () => {
+  const { context, page } = await open();
+  const meters = (figure) => figure.locator('.ar__meter .ar__n').allInnerTexts();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const search = await piece(page, 'subsequence-search');
+  assert.match(await caption(search), /The numbers are 3, 34, 4, 12, 5, 2 and the target is 9\. Each call decides about one number: it takes it first, then leaves it\. Nothing is cut/);
+  assert.match(await finish(page, search), /Found 3 \+ 4 \+ 2 = 9 in 48 calls, of the 127 calls of the whole tree\./);
+  assert.deepEqual(await meters(search), ['48', '9', '127']);
+  assert.equal(await search.locator('.sc__item.is-take').count(), 3, '3, 4 and 2 are taken');
+  await search.getByRole('button', { name: 'Cut when over', exact: true }).click();
+  assert.match(await finish(page, search), /Found 3 \+ 4 \+ 2 = 9 in 10 calls, of the 127 calls of the whole tree\./);
+  await search.getByRole('button', { name: 'Both cuts', exact: true }).click();
+  for (let i = 0; i < 3; i += 1) await next(search);
+  assert.match(await caption(search), /Call 3: the sum is 37, past 9\. The numbers are positive, so taking more only makes it bigger: cut, with no calls below\./);
+  assert.match(await search.locator('.ss__verdict').innerText(), /cut: over the target/);
+  await search.getByRole('button', { name: '4, 18, 6, 20, 8, 22 to make 31', exact: true }).click();
+  assert.match(await finish(page, search), /No subsequence adds up to 31: 83 calls, of the 127 calls of the whole tree\./);
+  await search.getByRole('button', { name: 'Cut when over', exact: true }).click();
+  assert.match(await finish(page, search), /No subsequence adds up to 31: 93 calls/);
+  await search.getByRole('button', { name: '7, 5, 11, 3, 9, 6 to make 40', exact: true }).click();
+  assert.match(await finish(page, search), /No subsequence adds up to 40: 127 calls, of the 127 calls of the whole tree\./, 'the first cut never happens: no sum is over 40 before the last level');
+  await search.getByRole('button', { name: 'Both cuts', exact: true }).click();
+  assert.match(await finish(page, search), /No subsequence adds up to 40: 13 calls, of the 127 calls of the whole tree\./);
+  assert.match(await search.locator('.lec-step__caption').innerText(), /13 calls/);
+
+  const distinct = await piece(page, 'distinct-subsequences');
+  assert.match(await caption(distinct), /The word is abcab\. So far the only subsequence is the empty one, so the count is 1\./);
+  for (let i = 0; i < 4; i += 1) await next(distinct);
+  assert.match(await caption(distinct), /Letter a: it goes after all 8 subsequences, but 1 of the results were made the last time a was read, when the count was 1\. So 8 \+ \(8 − 1\) = 2 × 8 − 1 = 15\./);
+  assert.equal(await distinct.locator('.rs__chip').count(), 15);
+  assert.equal(await distinct.locator('.rs__chip.is-hit').count(), 7, 'seven new subsequences, the eighth was there already');
+  assert.match(await finish(page, distinct), /That was the last letter: 28 different subsequences, 27 without the empty one\./);
+  assert.deepEqual(await meters(distinct), ['5', '28', '2']);
+  await distinct.getByRole('button', { name: 'aab', exact: true }).click();
+  assert.match(await finish(page, distinct), /6 different subsequences, 5 without the empty one\./);
+  await distinct.getByRole('button', { name: 'aaaaa', exact: true }).click();
+  assert.match(await finish(page, distinct), /6 different subsequences, 5 without the empty one\./);
+  assert.equal(await distinct.locator('.rs__chip').count(), 6, 'one for each length from 0 to 5');
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

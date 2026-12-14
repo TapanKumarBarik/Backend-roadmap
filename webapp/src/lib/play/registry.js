@@ -346,6 +346,14 @@ export const PLAYS = {
   'http-cache-revalidation': {
     kind: 'Step through',
     title: 'HTTP Cache-Control and ETag / 304 revalidation'
+  },
+  'subsequence-search': {
+    kind: 'Step through',
+    title: 'Searching for a sum, with and without cuts'
+  },
+  'distinct-subsequences': {
+    kind: 'Step through',
+    title: 'Counting the different subsequences of a word'
   }
 };
 

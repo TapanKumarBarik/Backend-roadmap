@@ -90,5 +90,7 @@ export const BLURBS = {
   'sd-idempotency-store': 'Send duplicate, mismatched, and concurrent POST /payments requests with Idempotency-Key k1 to observe 201 replay, 422, and 409.',
   'sd-deadline-budget': 'Vary the gateway deadline and Orders service latency to see when remaining context deadline hits 0 ms and aborts downstream DB work.',
   'http-cors-preflight': 'Toggle Simple GET vs. JSON POST with Authorization and server CORS headers to see when the browser sends an OPTIONS preflight or blocks the response.',
-  'http-cache-revalidation': 'Step through an HTTP cache timeline from T=0s cold fetch to T=30s fresh hit and T=75s ETag revalidation (304 Not Modified vs. 200 OK).'
+  'http-cache-revalidation': 'Step through an HTTP cache timeline from T=0s cold fetch to T=30s fresh hit and T=75s ETag revalidation (304 Not Modified vs. 200 OK).',
+  'subsequence-search': 'Choose a list of positive numbers with a target and which cuts to make, and step through the search for a subsequence with that sum: each call takes a number first and leaves it second, a branch is cut when its sum is over the target or can no longer reach it, and the calls so far are counted against the whole tree.',
+  'distinct-subsequences': 'Choose a word and step through its letters: each new letter goes after every subsequence found so far, the results made the last time that letter was read are not new, so the count goes from n to 2 times n minus the count before the letter was last read.'
 };

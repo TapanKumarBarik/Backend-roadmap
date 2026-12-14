@@ -1,0 +1,53 @@
+{
+  "title": "Subsequence-Sum Problem",
+  "topic": "dynamic-programming",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+  "description": "Is there a subsequence of up to 100 positive numbers that adds up to a target? Taking or leaving each number cannot finish: keep the sums that can be made as the bits of one number.",
+  "related": [
+    {
+      "slug": "partition-equal-subset-sum",
+      "why": "The same idea with the target fixed at half the total."
+    },
+    {
+      "slug": "subsets",
+      "why": "The take-or-leave recursion this problem is too big for."
+    },
+    {
+      "slug": "optimal-partitioning",
+      "why": "A search over every group, for 16 numbers, where this one has 100."
+    }
+  ],
+  "statement": "You are given a list `numbers` of positive integers and a target. A **subsequence** is any choice of some of the numbers (none at all is allowed). Write `can_make_sum(numbers, target)` that returns `True` when some subsequence of `numbers` adds up to exactly `target`, and `False` when none does.\n\n- `1 <= len(numbers) <= 100`, `1 <= numbers[i] <= 1000`, `1 <= target <= 100000`.\n- Equal numbers at different places are different choices: `[5, 5]` can make 5, 10, but not 15.\n- Do not change `numbers`.\n- Taking or leaving every number is `2**100` choices in the worst case, so a plain recursion cannot finish. Keep the set of sums that can be made so far.\n\n**Examples**\n\n```python\ncan_make_sum([3, 34, 4, 12, 5, 2], 9)  # True\ncan_make_sum([3, 34, 4, 12, 5, 2], 13)  # False\ncan_make_sum([5, 5], 15)  # False\ncan_make_sum([7], 7)  # True\n```\n\n`9` is `3 + 4 + 2`. `13` would need a 1: with the 12 it is `12 + 1`, and without it the small numbers 3, 4, 5 and 2 add up to 14.",
+  "starter": "def can_make_sum(numbers, target):\n    \"\"\"Return True if some subsequence adds up to target.\"\"\"\n    ...\n",
+  "tests": [
+    "from itertools import combinations",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 9) is True",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 13) is False",
+    "assert can_make_sum([5, 5], 15) is False",
+    "assert can_make_sum([7], 7) is True",
+    "assert can_make_sum([7], 6) is False",
+    "assert can_make_sum([5, 5, 5], 10) is True",
+    "assert can_make_sum([5, 5, 5], 15) is True",
+    "assert can_make_sum([5, 5, 5], 20) is False",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 30) is False",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 60) is True",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 61) is False",
+    "assert can_make_sum([1000] * 100, 100000) is True",
+    "assert can_make_sum([1000] * 100, 99999) is False",
+    "assert can_make_sum([1000] * 100, 99000) is True",
+    "assert can_make_sum([1], 100000) is False",
+    "def every_sum(numbers):\n    return {sum(c) for r in range(len(numbers) + 1) for c in combinations(numbers, r)}\nseed = 5\nfor _ in range(80):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 9\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(1 + seed % 30)\n    sums = every_sum(numbers)\n    for target in range(1, sum(numbers) + 3):\n        assert can_make_sum(numbers, target) == (target in sums), f\"{numbers}, {target}\"\nsixes = [6 * ((i * 37) % 23 + 1) for i in range(100)]",
+    "assert sum(sixes) == 7092",
+    "targets = list(range(0, 7100, 3)) + list(range(1, 7100, 11)) + [3000, 3001, 7086, 7087, 7092, 7093, 7098]\nfor target in targets:\n    if target >= 1:\n        assert can_make_sum(sixes, target) == (target % 6 == 0 and target <= 7092), f\"100 multiples of 6, {target}\"\ndef sums_made(numbers):\n    made = {0}\n    for x in numbers:\n        made |= {s + x for s in made}\n    return made\nseed = 11\nnumbers = []\nfor _ in range(40):\n    seed = (seed * 75 + 74) % 65537\n    numbers.append(500 + seed % 501)\nmade = sums_made(numbers)\nfor target in [1, 499, 500, 1000, 1001, 12345, 19999, 20000, 20001, sum(numbers), sum(numbers) + 1, 100000]:\n    assert can_make_sum(numbers, target) == (target in made), f\"40 numbers from 500 to 1000, {target}\"\nfor target in range(600, sum(numbers), 211):\n    assert can_make_sum(numbers, target) == (target in made), f\"40 numbers from 500 to 1000, {target}\"\na = [3, 34, 4, 12, 5, 2]\ncan_make_sum(a, 9)",
+    "assert a == [3, 34, 4, 12, 5, 2], \"the list is left as it was\"",
+    "assert isinstance(can_make_sum([1, 2], 3), bool)"
+  ],
+  "hints": [
+    "Try `[2, 5, 9]` by hand. Start with the sums you can make with no numbers: only 0. After the 2, which sums can you make? After the 5?",
+    "Keep a set of the sums that can be made so far. A new number `x` gives every old sum `s` a partner `s + x`, and the old sums stay. How big can the set get with a target of at most 100,000?",
+    "A set of whole numbers can be one big integer: bit `s` is 1 when the sum `s` can be made. Moving every sum up by `x` is `bits << x`, and keeping the old ones is `bits | (bits << x)`. The answer is bit `target`. Python integers have no size limit."
+  ],
+  "solution": "def can_make_sum(numbers, target):\n    bits = 1                              # bit s says \"the sum s can be made\"\n    keep = (1 << (target + 1)) - 1        # forget the sums over the target\n    for x in numbers:\n        bits |= bits << x\n        bits &= keep\n    return bool(bits >> target & 1)\n",
+  "explanation": "**The idea.** Taking or leaving each of 100 numbers is up to `2**100` choices, but the sums are at most 100,000, so there are at most 100,001 different sums to know about. Keep **the set of sums that can be made** and update it for each number: a new number `x` gives every old sum `s` a partner `s + x` (take it), and the old sums remain (leave it).\n\n**The bits.** The set is stored as the bits of one integer: bit `s` is 1 when `s` can be made, and the empty choice makes sum 0, so it starts as `1`. Moving every sum up by `x` is a shift left by `x`, and keeping the old ones is an OR: `bits |= bits << x`. Cutting with `& keep` forgets the sums over the target, which cannot help.\n\n**Cost.** One shift and one OR of a number of about 100,000 bits for each of the 100 numbers: a few thousand word operations each, instant. This is a **pseudo-polynomial** time, polynomial in the size of the target and not in the number of its digits. The same problem with 12-digit numbers would need a different idea (a search with cuts, or meet in the middle).\n\n**Checking it.** The tests compare the answer for every target with listing all the choices (up to 9 numbers), with the list of 100 multiples of 6 whose sums are exactly the multiples of 6 up to the total 7,092, and with a set of sums, a different representation of the same idea, for 40 numbers between 500 and 1,000.\n\n**Mistakes to avoid.** Starting from `0`, where nothing is ever reachable. Using `bits = bits << x` and losing the \"leave it\" case. Shifting by `x + 1`. Reading bit `target - 1`. Cutting with a mask one bit too short, which drops the target itself."
+}

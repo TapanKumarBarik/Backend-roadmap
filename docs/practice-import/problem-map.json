@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 616,
-    "exists": 144
+    "todo": 612,
+    "exists": 148
   },
   "problems": [
     {
@@ -968,8 +968,8 @@
       "companies": [],
       "description": "Find the longest subsequence whose elements alternate between odd and even.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "odd-even-subsequences",
+      "status": "exists"
     },
     {
       "slug": "odds-removed",
@@ -5574,8 +5574,8 @@
       "companies": [],
       "description": "Check whether some subsequence of the array sums to B (recursion / backtracking).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "subsequence-sum-problem",
+      "status": "exists"
     },
     {
       "slug": "subset",
@@ -7641,8 +7641,8 @@
       "companies": [],
       "description": "Return the sum of bitwise OR over all subarrays, modulo 1e9+7.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "subarray-or",
+      "status": "exists"
     },
     {
       "slug": "sum-of-all-submatrices",
@@ -9683,8 +9683,8 @@
       "companies": [],
       "description": "Find the lexicographically smallest subsequence of length 2 in the string.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "little-ponny-and-2-subsequence",
+      "status": "exists"
     },
     {
       "slug": "longest-common-prefix",

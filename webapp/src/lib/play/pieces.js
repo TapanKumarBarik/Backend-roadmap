@@ -95,5 +95,7 @@ export const PIECES = {
   'sd-idempotency-store': () => import('./widgets/sdIdempotencyStore.js'),
   'sd-deadline-budget': () => import('./widgets/sdDeadlineBudget.js'),
   'http-cors-preflight': () => import('./widgets/httpCorsPreflight.js'),
-  'http-cache-revalidation': () => import('./widgets/httpCacheRevalidation.js')
+  'http-cache-revalidation': () => import('./widgets/httpCacheRevalidation.js'),
+  'subsequence-search': () => import('./widgets/subsequenceSearch.js'),
+  'distinct-subsequences': () => import('./widgets/distinctSubsequences.js')
 };

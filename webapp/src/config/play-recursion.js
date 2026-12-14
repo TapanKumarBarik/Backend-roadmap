@@ -190,5 +190,44 @@ export const PLAY_RECURSION = {
       return `${head} ${said.charAt(0).toUpperCase()}${said.slice(1)}. The sum is ${s.sum}.`;
     },
     done: (run) => `All ${fmt(2 ** run.n)} subsets are visited, with ${fmt(run.flips)} changes in all${run.order === 'gray' ? ': one for every step' : `, and at most ${run.biggest} at once`}.`
+  },
+
+  // a step-through: the search for a subsequence of positive numbers with a given sum, with and without the cuts (lecture 26)
+  search: {
+    label: 'Searching for a sum',
+    unit: 'Call',
+    cases: 'The numbers and the target',
+    cuts: 'Cuts',
+    modes: ['No cut', 'Cut when over', 'Both cuts'],
+    state: { take: 'taken', leave: 'left out', now: 'deciding', later: 'not yet' },
+    verdicts: { go: 'goes on', found: 'found it', end: 'no numbers left', over: 'cut: over the target', short: 'cut: cannot reach the target' },
+    meters: { calls: 'calls so far', sum: 'sum so far', whole: 'calls of the whole tree' },
+    caseName: (c) => `${c.numbers.join(', ')} to make ${c.target}`,
+    modeText: ['Nothing is cut, so every branch is followed to the end.', 'A branch is cut as soon as its sum is over the target.', 'A branch is cut when its sum is over the target, or when the numbers still to come cannot bring it up to the target.'],
+    start: (run, modeText) => `The numbers are ${run.numbers.join(', ')} and the target is ${run.target}. Each call decides about one number: it takes it first, then leaves it. ${modeText} The whole tree would be ${fmt(run.whole)} calls. Step through the search.`,
+    decided: (s, numbers) => (s.path.length ? s.path.map((c, j) => `${numbers[j]} ${c === 'take' ? 'taken' : 'left out'}`).join(', ') : 'nothing decided yet'),
+    go: (s, numbers, decided) => `Call ${s.calls}: ${decided}, so the sum is ${s.total}. It takes ${numbers[s.i]} first, and leaves it afterwards.`,
+    found: (s, taken) => `Call ${s.calls}: the sum is ${s.total}, the target. Found: ${taken.join(' + ')}. The search stops.`,
+    end: (s, target) => `Call ${s.calls}: every number is decided and the sum is ${s.total}, not ${target}. This call goes back.`,
+    over: (s, target) => `Call ${s.calls}: the sum is ${s.total}, past ${target}. The numbers are positive, so taking more only makes it bigger: cut, with no calls below.`,
+    short: (s, rest, target) => `Call ${s.calls}: the sum is ${s.total} and the numbers still to come add up to ${rest}, so at most ${s.total + rest}, which is under ${target}: cut, with no calls below.`,
+    done: (run) => (run.found
+      ? `Found ${run.taken.join(' + ')} = ${run.target} in ${fmt(run.calls)} calls, of the ${fmt(run.whole)} calls of the whole tree.`
+      : `No subsequence adds up to ${run.target}: ${fmt(run.calls)} calls, of the ${fmt(run.whole)} calls of the whole tree.`)
+  },
+
+  // a step-through: counting the different subsequences of a word, a letter at a time (lecture 26)
+  distinct: {
+    label: 'Counting the different subsequences',
+    unit: 'Letter',
+    words: 'The word',
+    listLabel: 'The different subsequences so far (– is the empty one)',
+    dash: '–',
+    state: { read: 'read', now: 'reading', later: 'not yet' },
+    meters: { read: 'letters read', total: 'different so far', again: 'made again, not counted' },
+    start: (word) => `The word is ${word}. So far the only subsequence is the empty one, so the count is 1. A new letter goes after every subsequence so far, which doubles the count, except for the results that are already there.`,
+    first: (s) => `Letter ${s.letter}, the first time: it goes after all ${fmt(s.previous)} subsequences, and none of the results were there before. ${fmt(s.previous)} + ${fmt(s.previous)} = ${fmt(s.total)}.`,
+    again: (s) => `Letter ${s.letter}: it goes after all ${fmt(s.previous)} subsequences, but ${fmt(s.again)} of the results were made the last time ${s.letter} was read, when the count was ${fmt(s.last)}. So ${fmt(s.previous)} + (${fmt(s.previous)} − ${fmt(s.last)}) = 2 × ${fmt(s.previous)} − ${fmt(s.last)} = ${fmt(s.total)}.`,
+    done: (run) => ` That was the last letter: ${fmt(run.total)} different subsequences, ${fmt(run.total - 1)} without the empty one.`
   }
 };

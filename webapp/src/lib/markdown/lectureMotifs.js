@@ -18,7 +18,8 @@ export const HERO_TOPICS = {
   sorting: { label: 'Sorting', hue: 'arrays' },
   hashing: { label: 'Hashing', hue: 'prefix' },
   strings: { label: 'Strings', hue: 'maths' },
-  recursion: { label: 'Recursion', hue: 'matrices' }
+  recursion: { label: 'Recursion', hue: 'matrices' },
+  subsequence: { label: 'Subsequences', hue: 'complexity' }
 };
 
 const W = 240;
@@ -260,7 +261,23 @@ function recursion() {
     'factorial(3) calls factorial(2), factorial(1) and factorial(0), which is 1; the answers 1, 1, 2, 6 come back up');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion };
+/** "ace" taken out of "abcde": the kept letters (positions 0, 2 and 4) filled, the skipped ones empty, and the three of them in the same order below. */
+function subsequence() {
+  const size = 30;
+  const x0 = (W - 5 * size) / 2;
+  const kept = [0, 2, 4];
+  const top = [...'abcde'].map((c, i) => `<rect x="${f(x0 + i * size)}" y="14" width="${size}" height="26" class="${kept.includes(i) ? 'm-fill' : 'm-box'}"/>`
+    + `<text x="${f(x0 + i * size + size / 2)}" y="32" text-anchor="middle" class="${kept.includes(i) ? 'm-ink' : 'm-soft'} m-mono">${c}</text>`
+    + `<text x="${f(x0 + i * size + size / 2)}" y="9" text-anchor="middle" class="m-soft m-mono">${i}</text>`).join('');
+  const x1 = (W - 3 * size) / 2;
+  const below = kept.map((at, k) => `<path d="M${f(x0 + at * size + size / 2)} 42 L${f(x1 + k * size + size / 2)} 68" class="m-line" fill="none"/>`
+    + `<rect x="${f(x1 + k * size)}" y="70" width="${size}" height="26" class="m-fill"/>`
+    + `<text x="${f(x1 + k * size + size / 2)}" y="88" text-anchor="middle" class="m-ink m-mono">${'abcde'[at]}</text>`).join('');
+  return svg(top + below + `<text x="${W / 2}" y="118" text-anchor="middle" class="m-ink2 m-mono">3 of the 5 letters, in order</text>`,
+    'ace is a subsequence of abcde: the letters a, c and e, at positions 0, 2 and 4, kept in the same order');
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

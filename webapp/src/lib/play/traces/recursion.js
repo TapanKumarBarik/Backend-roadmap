@@ -317,3 +317,84 @@ export function subsetWalk(n, order) {
   }
   return { n, order, values, steps, flips, biggest: Math.max(...steps.map((step) => step.flipped.length)) };
 }
+
+/** The lists the search piece offers, each with its target (lecture 26): the three the lecture's table counts calls for. */
+export const SEARCH_CASES = [
+  { numbers: [3, 34, 4, 12, 5, 2], target: 9 },
+  { numbers: [4, 18, 6, 20, 8, 22], target: 31 },
+  { numbers: [7, 5, 11, 3, 9, 6], target: 40 }
+];
+
+/**
+ * The search of lecture 26 for a subsequence of positive numbers with a given sum, one call at a time. A call is told how many numbers have been decided (`i`) and the sum so far, and gets a
+ * verdict: 'found' (the sum is the target: the search stops), 'end' (no numbers left), 'over' (cut: the sum is past the target), 'short' (cut: even with every number still to come the sum
+ * cannot reach the target) or 'go' (it takes its number first, then leaves it). `mode` 0 makes no cut, 1 makes the 'over' cut, 2 makes both.
+ *
+ * @param {number[]} numbers  positive
+ * @param {number} target
+ * @param {0 | 1 | 2} mode
+ */
+export function subsequenceSearch(numbers, target, mode) {
+  const n = numbers.length;
+  const rest = new Array(n + 1).fill(0);
+  for (let i = n - 1; i >= 0; i -= 1) rest[i] = rest[i + 1] + numbers[i];
+  /** @type {Array<'take' | 'leave'>} */
+  const path = [];
+  /** @type {Array<{ kind: 'start' | 'call' | 'done', i: number, total: number, path: Array<'take' | 'leave'>, calls: number, verdict?: 'go' | 'found' | 'end' | 'over' | 'short' }>} */
+  const steps = [{ kind: 'start', i: 0, total: 0, path: [], calls: 0 }];
+  let calls = 0;
+  /**
+   * @param {number} i
+   * @param {number} total
+   * @returns {boolean}
+   */
+  function decide(i, total) {
+    calls += 1;
+    /** @type {'go' | 'found' | 'end' | 'over' | 'short'} */
+    let verdict = 'go';
+    if (total === target) verdict = 'found';
+    else if (i === n) verdict = 'end';
+    else if (mode >= 1 && total > target) verdict = 'over';
+    else if (mode >= 2 && total + rest[i] < target) verdict = 'short';
+    steps.push({ kind: 'call', i, total, path: path.slice(), calls, verdict });
+    if (verdict === 'found') return true;
+    if (verdict !== 'go') return false;
+    path.push('take');
+    if (decide(i + 1, total + numbers[i])) return true;
+    path[path.length - 1] = 'leave';
+    if (decide(i + 1, total)) return true;
+    path.pop();
+    return false;
+  }
+  const found = decide(0, 0);
+  const taken = found ? numbers.filter((_, j) => path[j] === 'take') : [];
+  steps.push({ kind: 'done', i: n, total: found ? target : 0, path: path.slice(), calls });
+  return { numbers, target, mode, steps, calls, found, taken, whole: 2 ** (n + 1) - 1 };
+}
+
+/**
+ * The different subsequences of a word, the empty one included, a letter at a time (lecture 26). A new letter c goes after every subsequence so far; the results that were already there
+ * (`again`) were made at the last visit of c, so they are as many as the count just before that visit (`last`), and the count becomes 2 × before − last.
+ *
+ * @param {string} word
+ */
+export function distinctSubsequences(word) {
+  const letters = [...word];
+  /** @type {string[]} */
+  let all = [''];
+  /** @type {Map<string, number>} */
+  const before = new Map();
+  /** @type {Array<{ index: number, letter: string, previous: number, last: number, again: number, total: number, added: string[], list: string[] }>} */
+  const steps = [{ index: 0, letter: '', previous: 1, last: 0, again: 0, total: 1, added: [], list: [''] }];
+  letters.forEach((letter, k) => {
+    const previous = all.length;
+    const have = new Set(all);
+    const extended = all.map((s) => s + letter);
+    const added = extended.filter((s) => !have.has(s));
+    const last = before.get(letter) ?? 0;
+    before.set(letter, previous);
+    all = [...all, ...added];
+    steps.push({ index: k + 1, letter, previous, last, again: extended.length - added.length, total: all.length, added, list: all.slice() });
+  });
+  return { word, steps, total: all.length };
+}

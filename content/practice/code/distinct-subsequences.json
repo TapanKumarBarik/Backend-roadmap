@@ -1,0 +1,51 @@
+{
+  "title": "Distinct Subsequences",
+  "topic": "strings-and-parsing",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+  "description": "Count the different non-empty subsequences of a string of up to 100,000 letters, modulo 10**9 + 7: each letter doubles the count, except for the results made again at that letter's last visit.",
+  "related": [
+    {
+      "slug": "is-subsequence",
+      "why": "Deciding whether one given string is one of the subsequences."
+    },
+    {
+      "slug": "special-subsequences-ag",
+      "why": "Counting the occurrences of one pattern by carrying a count forward."
+    },
+    {
+      "slug": "longest-common-subsequence",
+      "why": "Another question about subsequences of two strings."
+    }
+  ],
+  "statement": "You are given a string `s` of lowercase letters. A **subsequence** is what is left after deleting some of the letters (none, or all but one, or any number) without changing the order of the rest. Write `count_distinct(s)` that returns the number of **different non-empty** subsequences of `s`, modulo `10**9 + 7`. Two choices of positions that spell the same word count once.\n\n- `1 <= len(s) <= 10**5`.\n- A string of `n` letters has `2**n - 1` non-empty choices of positions, but fewer different words when letters repeat.\n\n**Examples**\n\n```python\ncount_distinct(\"abc\")  # 7\ncount_distinct(\"aab\")  # 5\ncount_distinct(\"aaa\")  # 3\ncount_distinct(\"abcab\")  # 27\n```\n\n`\"aab\"` has 7 non-empty choices of positions but 5 different words: `a`, `b`, `aa`, `ab` and `aab`.",
+  "starter": "def count_distinct(s):\n    \"\"\"Return the number of different non-empty subsequences of s.\"\"\"\n    ...\n",
+  "tests": [
+    "from itertools import product\nMOD = 10**9 + 7",
+    "assert count_distinct(\"abc\") == 7",
+    "assert count_distinct(\"aab\") == 5",
+    "assert count_distinct(\"aaa\") == 3",
+    "assert count_distinct(\"abcab\") == 27",
+    "assert count_distinct(\"a\") == 1",
+    "assert count_distinct(\"ab\") == 3",
+    "assert count_distinct(\"aba\") == 6",
+    "assert count_distinct(\"abab\") == 11",
+    "assert count_distinct(\"abcabc\") == 51",
+    "assert count_distinct(\"abcdefghijklmnopqrstuvwxyz\") == 2 ** 26 - 1",
+    "assert count_distinct(\"a\" * 100000) == 100000",
+    "def by_masks(s):\n    n = len(s)\n    found = {\"\".join(s[i] for i in range(n) if mask >> i & 1) for mask in range(1, 1 << n)}\n    return len(found)\nfor size in range(1, 7):\n    for letters in product(\"abc\", repeat=size):\n        s = \"\".join(letters)\n        assert count_distinct(s) == by_masks(s), s\nfor size in range(1, 8):\n    for letters in product(\"ab\", repeat=size):\n        s = \"\".join(letters)\n        assert count_distinct(s) == by_masks(s), s\ndef by_last_letter(s):\n    # count the different subsequences by the letter they end with: ending[c] = 1 + all of them\n    ending = {}\n    everything = 0\n    for c in s:\n        new = (1 + everything) % MOD\n        everything = (everything - ending.get(c, 0) + new) % MOD\n        ending[c] = new\n    return everything\nseed = 17\ntext = []\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    text.append(\"abcdefghijklmnopqrstuvwxyz\"[seed % 26])\ntext = \"\".join(text)",
+    "assert count_distinct(text) == by_last_letter(text)",
+    "two = \"ab\" * 50000",
+    "assert count_distinct(two) == by_last_letter(two)",
+    "s = \"abcab\"\ncount_distinct(s)",
+    "assert s == \"abcab\"",
+    "assert isinstance(count_distinct(\"ab\"), int)"
+  ],
+  "hints": [
+    "Work out `\"aab\"` by hand: list the non-empty choices of positions (7 of them) and cross out the words that appear twice. 5 are different.",
+    "Let `N` be the number of different subsequences, the empty one included, of the part read so far. A new letter `c` can go after each of them. Doubling counts too many: some of the results were already made when `c` was read before. How many?",
+    "Exactly as many as `N` was just **before** the last time `c` was read, because those are the subsequences that the earlier `c` was added to. So `N` becomes `2 * N - before[c]`, then `before[c]` becomes the old `N`. Start with `N = 1` and take 1 off at the end for the empty one. Take the remainder at every step."
+  ],
+  "solution": "MOD = 10**9 + 7\n\n\ndef count_distinct(s):\n    total = 1                             # the empty subsequence\n    before = {}                           # letter -> the total before its last visit\n    for ch in s:\n        old = total\n        total = (2 * total - before.get(ch, 0)) % MOD\n        before[ch] = old\n    return (total - 1) % MOD\n",
+  "explanation": "**The idea.** Let `N` be the number of different subsequences, the empty one included, of the letters read so far. A new letter `c` can be put after each of them, which gives `N` new strings, and the new strings together with the old ones are the answer, except for the new strings that were already there. A string `t + c` was already there exactly when `t` was a subsequence of what had been read before the **last** time `c` was read. So the number made again is the value `N` had just before that visit, `before[c]`, and the count becomes `N + (N - before[c]) = 2N - before[c]`. For a letter not seen before nothing is made twice and `N` just doubles.\n\n**One pass.** Keep `N` and one number for each letter. Update `before[c]` to the old `N` **after** computing the new one. At the end take off 1 for the empty subsequence, which the problem does not count.\n\n**Checking it.** The tests compare the answer with the number of different words among all the masks for every string of up to 6 letters over `abc` and 7 over `ab`, and with a different method on 100,000 letters: count the subsequences by the letter they end with, where a letter's own count becomes 1 plus the count of everything.\n\n**Complexity.** O(n) time, O(1) memory for 26 letters. Mistakes to avoid: subtracting the current total, saving `before[c]` before the new total is worked out (so it holds the new value), forgetting that the count of 1 includes the empty subsequence, and a remainder that goes negative in other languages."
+}

@@ -83560,6 +83560,447 @@
     }
    ]
   },
+  "subsequences-matching-counting-and-sums": {
+   "title": "Subsequences: matching, counting and sums",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+   "description": "Subsequences, substrings and how many of each; finding a pattern with one walk and its first matches; counting how many times a pattern occurs and why the loop goes from the long end; counting the different subsequences of a string; searching for a target sum with cuts and when a cut is wrong; the reachable sums as bits and the table of ways; even sums by pairing; the OR of subarrays and subsequences; and the sum of the largest minus the smallest.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many subsequences, counted by positions and including the empty one, does a string of 9 letters have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "45"
+      },
+      {
+       "id": "b",
+       "text": "512"
+      },
+      {
+       "id": "c",
+       "text": "511"
+      },
+      {
+       "id": "d",
+       "text": "81"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each of the 9 letters stays or goes: 2⁹ = 512, the empty one among them. 45 is the number of substrings (9 × 10 / 2), and 511 leaves out the empty subsequence."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How many substrings, counted by positions, does a string of 8 letters have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "28"
+      },
+      {
+       "id": "b",
+       "text": "64"
+      },
+      {
+       "id": "c",
+       "text": "256"
+      },
+      {
+       "id": "d",
+       "text": "36"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A substring is a run of neighbours: 8 + 7 + … + 1 = 8 × 9 / 2 = 36. The 256 is the number of subsequences, 2⁸."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which of these is a subsequence of `strawberry` but not a substring of it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "stry"
+      },
+      {
+       "id": "b",
+       "text": "straw"
+      },
+      {
+       "id": "c",
+       "text": "berry"
+      },
+      {
+       "id": "d",
+       "text": "wart"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`stry` takes s, t, r and the last letter y, in order but not next to each other. `straw` and `berry` are runs of neighbours, and `wart` is not a subsequence: no `a` comes after the `w`."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A pattern `cab` is searched in `abracadabra` with one walk, taking each letter at its first match. At which positions (counting from 0) are its letters found?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4, 7, 8"
+      },
+      {
+       "id": "b",
+       "text": "4, 5, 9"
+      },
+      {
+       "id": "c",
+       "text": "4, 5, 8"
+      },
+      {
+       "id": "d",
+       "text": "1, 3, 4"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The first `c` is at 4, the first `a` after it is at 5, and the first `b` after that is at 8. 4, 7, 8 is a valid way to find it but not the first matches; position 9 is an `r`; and positions 1, 3, 4 spell `bac`."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many times does `AB` occur as a subsequence of `AABAB`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The A's are at 0, 1 and 3, the B's at 2 and 4. The pairs with the A first are A0B2, A0B4, A1B2, A1B4 and A3B4: 5. Carrying the count: after the first B there are 2 A's, so 2; after the second B there are 3 A's, so 2 + 3 = 5."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How many times does `AGE` occur as a subsequence of `AGAGE`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The letters are A0 G1 A2 G3 E4. The ways are A0 G1 E4, A0 G3 E4 and A2 G3 E4. With the counts: after the second G there are 3 pairs AG (A0 G1, A0 G3 and A2 G3), and the E adds all of them to the AGE count: 3."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "When counting the occurrences of a pattern, the loop over the pattern goes from its long end to its short end. Why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So that one letter of the text is not used for two letters of the pattern"
+      },
+      {
+       "id": "b",
+       "text": "So that the longest matches are counted first"
+      },
+      {
+       "id": "c",
+       "text": "Because the counts at the long end are smaller"
+      },
+      {
+       "id": "d",
+       "text": "To stop as soon as the pattern has been found"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "If the loop went up, a letter that equals two letters of the pattern (as in `AA`) would first raise one count and then be added to the next one in the same pass. For the pattern `AA` in the text `A` that gives 1 instead of 0."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How many different subsequences, the empty one included, does `abca` have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "16"
+      },
+      {
+       "id": "b",
+       "text": "14"
+      },
+      {
+       "id": "c",
+       "text": "15"
+      },
+      {
+       "id": "d",
+       "text": "8"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The counts are 1, 2 (a), 4 (b), 8 (c), and then the second `a`: 2 × 8 − 1 = 15, because the count before the first `a` was 1 (the string `a` is made again). Listing them and taking out the repeats gives the same 15."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How many different non-empty subsequences does `aaaa` have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "15"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "16"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The only different words are a, aa, aaa and aaaa, one for each length from 1 to 4. The 15 non-empty choices of positions all spell one of those four. The count with the empty one is 5."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "The numbers 7, 5, 11, 3, 9 and 6 add up to 41 and the target is 40, which cannot be made. The search stops a branch as soon as its sum is over the target. How many calls does it make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "13"
+      },
+      {
+       "id": "b",
+       "text": "83"
+      },
+      {
+       "id": "c",
+       "text": "63"
+      },
+      {
+       "id": "d",
+       "text": "127"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A sum on the way is the total 41 minus the numbers still to come, which is at most 41 − 3 = 38 before the last level, so no call is cut and the search makes all 2⁷ − 1 = 127 calls. A second cut, on the sum plus all the numbers still to come being under the target, would make it 13."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "The numbers are 8 and −3 and the target is 5. A search that stops a branch as soon as its sum is over the target answers... and the right answer is...",
+     "options": [
+      {
+       "id": "a",
+       "text": "no; yes, because 8 + (−3) = 5"
+      },
+      {
+       "id": "b",
+       "text": "yes; yes"
+      },
+      {
+       "id": "c",
+       "text": "no; no"
+      },
+      {
+       "id": "d",
+       "text": "yes; no"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "It takes the 8, sees that 8 is over 5 and stops, so it never meets the −3 that brings the sum back to 5. The cut is right only when every number is positive."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "The sums that can be made from the numbers 2 and 5 are kept as the bits of a number, 10100101 in binary (bit 0 on the right). Which sums does it say can be made?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2, 5, 7"
+      },
+      {
+       "id": "b",
+       "text": "0, 2, 5"
+      },
+      {
+       "id": "c",
+       "text": "0, 2, 5, 7"
+      },
+      {
+       "id": "d",
+       "text": "0, 2, 5, 7, 9"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The 1 bits are at the places 0, 2, 5 and 7: the empty subsequence (0), 2, 5, and 2 + 5 = 7. The 9 would need a number 9, and the 0 is the empty choice."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In the table of how many subsequences make each sum, a new number x adds `ways[s − x]` to `ways[s]`. What goes wrong if the loop over s goes from low to high?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Some sums are never reached"
+      },
+      {
+       "id": "b",
+       "text": "A number can be used more than once"
+      },
+      {
+       "id": "c",
+       "text": "The counts are too small"
+      },
+      {
+       "id": "d",
+       "text": "The empty subsequence is not counted"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Going up, `ways[s − x]` may already have had x added in the same pass, so x is used twice or more: with the single number 2 the sum 4 would appear to be made."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A list of 12 numbers has at least one odd number. How many of its non-empty subsequences, counted by positions, have an even sum?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2,048"
+      },
+      {
+       "id": "b",
+       "text": "4,095"
+      },
+      {
+       "id": "c",
+       "text": "1,023"
+      },
+      {
+       "id": "d",
+       "text": "2,047"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Pair each choice with the one that differs in an odd number: half of the 2¹² choices are even, 2¹¹ = 2,048, and the empty one is among them, so 2,047 non-empty ones."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the sum of the bitwise ORs of all the subarrays of [1, 1, 2]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "11"
+      },
+      {
+       "id": "b",
+       "text": "14"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The subarrays are [1] = 1, [1] = 1, [2] = 2, [1, 1] = 1, [1, 2] = 3 and [1, 1, 2] = 3: 11. The 14 is the sum for the 7 non-empty subsequences, which can also join the first 1 with the 2 across the second 1."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the sum, over all the non-empty subsequences of [1, 2, 3], of (largest − smallest)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "8"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The subsequences with two or more numbers are {1, 2} → 1, {1, 3} → 2, {2, 3} → 1 and {1, 2, 3} → 2, and the single numbers give 0: 6. By shares: 1 × (2⁰ − 2²) + 2 × (2¹ − 2¹) + 3 × (2² − 2⁰) = −3 + 0 + 9 = 6."
+    }
+   ]
+  },
   "subsets-masks-and-the-gray-order": {
    "title": "Subsets, masks and the Gray order",
    "topic": "algorithms",
@@ -95663,6 +96104,57 @@
    "solution": "def distinct_in_windows(nums, k):\n    count = {}\n    answers = []\n    for i, x in enumerate(nums):\n        count[x] = count.get(x, 0) + 1\n        if i >= k:\n            old = nums[i - k]\n            count[old] -= 1\n            if count[old] == 0:\n                del count[old]\n        if i >= k - 1:\n            answers.append(len(count))\n    return answers\n",
    "explanation": "**The idea.** Neighbouring windows overlap in all but two numbers: the next window gains one on the right and loses one on the left. Keep a map from each number to how many times it is in the window, change two entries per step, and the number of keys is the number of different numbers.\n\n**The deletion.** When the leaving number's count falls to 0 it is no longer in the window, so its key must go; a key with count 0 would still be counted by `len(count)`.\n\n**Which number leaves.** At step `i` the window is `nums[i - k + 1 .. i]` after the new number is added, so the number that has just left is `nums[i - k]`, and nothing leaves until `i >= k`. The first answer is written when the window is full, at `i = k - 1`.\n\n**Complexity.** One addition and at most one removal per number: O(n) on average, and memory for at most `k` keys. Building a set for every window is O(n · k).\n\n**Where it is used.** The number of different users, products or error codes in the last k events of a stream.\n\n**Mistakes to avoid.** Leaving a key with count 0 in the map. Removing `nums[i - k + 1]` or `nums[i - k - 1]`. Writing an answer before the window is full, or one step late. Using a set instead of counts: a number that appears twice in the window must stay when one copy leaves."
   },
+  "distinct-subsequences": {
+   "title": "Distinct Subsequences",
+   "topic": "strings-and-parsing",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+   "description": "Count the different non-empty subsequences of a string of up to 100,000 letters, modulo 10**9 + 7: each letter doubles the count, except for the results made again at that letter's last visit.",
+   "related": [
+    {
+     "slug": "is-subsequence",
+     "why": "Deciding whether one given string is one of the subsequences."
+    },
+    {
+     "slug": "special-subsequences-ag",
+     "why": "Counting the occurrences of one pattern by carrying a count forward."
+    },
+    {
+     "slug": "longest-common-subsequence",
+     "why": "Another question about subsequences of two strings."
+    }
+   ],
+   "statement": "You are given a string `s` of lowercase letters. A **subsequence** is what is left after deleting some of the letters (none, or all but one, or any number) without changing the order of the rest. Write `count_distinct(s)` that returns the number of **different non-empty** subsequences of `s`, modulo `10**9 + 7`. Two choices of positions that spell the same word count once.\n\n- `1 <= len(s) <= 10**5`.\n- A string of `n` letters has `2**n - 1` non-empty choices of positions, but fewer different words when letters repeat.\n\n**Examples**\n\n```python\ncount_distinct(\"abc\")  # 7\ncount_distinct(\"aab\")  # 5\ncount_distinct(\"aaa\")  # 3\ncount_distinct(\"abcab\")  # 27\n```\n\n`\"aab\"` has 7 non-empty choices of positions but 5 different words: `a`, `b`, `aa`, `ab` and `aab`.",
+   "starter": "def count_distinct(s):\n    \"\"\"Return the number of different non-empty subsequences of s.\"\"\"\n    ...\n",
+   "tests": [
+    "from itertools import product\nMOD = 10**9 + 7",
+    "assert count_distinct(\"abc\") == 7",
+    "assert count_distinct(\"aab\") == 5",
+    "assert count_distinct(\"aaa\") == 3",
+    "assert count_distinct(\"abcab\") == 27",
+    "assert count_distinct(\"a\") == 1",
+    "assert count_distinct(\"ab\") == 3",
+    "assert count_distinct(\"aba\") == 6",
+    "assert count_distinct(\"abab\") == 11",
+    "assert count_distinct(\"abcabc\") == 51",
+    "assert count_distinct(\"abcdefghijklmnopqrstuvwxyz\") == 2 ** 26 - 1",
+    "assert count_distinct(\"a\" * 100000) == 100000",
+    "def by_masks(s):\n    n = len(s)\n    found = {\"\".join(s[i] for i in range(n) if mask >> i & 1) for mask in range(1, 1 << n)}\n    return len(found)\nfor size in range(1, 7):\n    for letters in product(\"abc\", repeat=size):\n        s = \"\".join(letters)\n        assert count_distinct(s) == by_masks(s), s\nfor size in range(1, 8):\n    for letters in product(\"ab\", repeat=size):\n        s = \"\".join(letters)\n        assert count_distinct(s) == by_masks(s), s\ndef by_last_letter(s):\n    # count the different subsequences by the letter they end with: ending[c] = 1 + all of them\n    ending = {}\n    everything = 0\n    for c in s:\n        new = (1 + everything) % MOD\n        everything = (everything - ending.get(c, 0) + new) % MOD\n        ending[c] = new\n    return everything\nseed = 17\ntext = []\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    text.append(\"abcdefghijklmnopqrstuvwxyz\"[seed % 26])\ntext = \"\".join(text)",
+    "assert count_distinct(text) == by_last_letter(text)",
+    "two = \"ab\" * 50000",
+    "assert count_distinct(two) == by_last_letter(two)",
+    "s = \"abcab\"\ncount_distinct(s)",
+    "assert s == \"abcab\"",
+    "assert isinstance(count_distinct(\"ab\"), int)"
+   ],
+   "hints": [
+    "Work out `\"aab\"` by hand: list the non-empty choices of positions (7 of them) and cross out the words that appear twice. 5 are different.",
+    "Let `N` be the number of different subsequences, the empty one included, of the part read so far. A new letter `c` can go after each of them. Doubling counts too many: some of the results were already made when `c` was read before. How many?",
+    "Exactly as many as `N` was just **before** the last time `c` was read, because those are the subsequences that the earlier `c` was added to. So `N` becomes `2 * N - before[c]`, then `before[c]` becomes the old `N`. Start with `N = 1` and take 1 off at the end for the empty one. Take the remainder at every step."
+   ],
+   "solution": "MOD = 10**9 + 7\n\n\ndef count_distinct(s):\n    total = 1                             # the empty subsequence\n    before = {}                           # letter -> the total before its last visit\n    for ch in s:\n        old = total\n        total = (2 * total - before.get(ch, 0)) % MOD\n        before[ch] = old\n    return (total - 1) % MOD\n",
+   "explanation": "**The idea.** Let `N` be the number of different subsequences, the empty one included, of the letters read so far. A new letter `c` can be put after each of them, which gives `N` new strings, and the new strings together with the old ones are the answer, except for the new strings that were already there. A string `t + c` was already there exactly when `t` was a subsequence of what had been read before the **last** time `c` was read. So the number made again is the value `N` had just before that visit, `before[c]`, and the count becomes `N + (N - before[c]) = 2N - before[c]`. For a letter not seen before nothing is made twice and `N` just doubles.\n\n**One pass.** Keep `N` and one number for each letter. Update `before[c]` to the old `N` **after** computing the new one. At the end take off 1 for the empty subsequence, which the problem does not count.\n\n**Checking it.** The tests compare the answer with the number of different words among all the masks for every string of up to 6 letters over `abc` and 7 over `ab`, and with a different method on 100,000 letters: count the subsequences by the letter they end with, where a letter's own count becomes 1 plus the count of everything.\n\n**Complexity.** O(n) time, O(1) memory for 26 letters. Mistakes to avoid: subtracting the current total, saving `before[c]` before the new total is worked out (so it holds the new value), forgetting that the count of 1 includes the empty subsequence, and a remainder that goes negative in other languages."
+  },
   "distributed-lock-fencing": {
    "title": "Distributed Lock with Monotonic Fencing Tokens",
    "topic": "distributed-systems",
@@ -96488,6 +96980,61 @@
    ],
    "solution": "def count_even_sum_subarrays(nums):\n    even = odd = 0                   # subarrays ending here, by parity\n    total = 0\n    for x in nums:\n        if x % 2 == 0:               # parity unchanged, plus [x] (even)\n            even, odd = even + 1, odd\n        else:                        # parity flips, plus [x] (odd)\n            even, odd = odd, even + 1\n        total += even\n    return total\n",
    "explanation": "**The idea.** Group the subarrays by their last index and carry two counts: how many of the subarrays ending at the previous index have an even sum and how many have an odd sum. The subarrays ending at i are those, each extended by `nums[i]`, plus `[nums[i]]` alone. Adding an even value keeps every parity; adding an odd value flips every parity. So the two counts update in O(1), and the answer is the sum of the even counts over all indexes.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Checking every subarray, even with a running sum, is O(n²): about 2 × 10¹⁰ steps for the large tests. Another O(n) route counts **prefix sums** by parity: a subarray's sum is even exactly when the prefix sums at its two ends have the same parity, so the answer is C(e, 2) + C(o, 2) for e even and o odd prefixes, including the empty prefix. That is the next lecture's tool.\n\n**Where it is used.** Counting ranges with a property that composes simply (parity, sign, a remainder) is common in analytics and in competitive programming; the \"carry counts by end index\" pattern also counts subarrays with a sum divisible by k, using k counts instead of two.\n\n**Mistakes to avoid.** Forgetting the new one-item subarray at each step (the + 1). Swapping the counts when `nums[i]` is even. In JavaScript, Java or C++, testing oddness with `x % 2 == 1`: for negative odd numbers the remainder is -1 there, so -3 would count as even; test `x % 2 != 0` instead (Python's `%` already gives 1)."
+  },
+  "even-sum-subsequences": {
+   "title": "Even Sum Subsequences",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+   "description": "Count the non-empty subsequences whose sum is even and the ones whose sum is odd, modulo 10**9 + 7: pair each subsequence with the one that differs in the first odd number, and no listing is needed.",
+   "related": [
+    {
+     "slug": "even-sum-subarrays",
+     "why": "The same parity question for runs of neighbours."
+    },
+    {
+     "slug": "fast-power",
+     "why": "The count is a power of 2, taken modulo a prime."
+    },
+    {
+     "slug": "subsets",
+     "why": "Listing every subset, which is how to check this one on small lists."
+    }
+   ],
+   "statement": "You are given a list `a` of integers. A **subsequence** is any choice of some of the numbers by position (equal numbers at different places are different choices). Write `count_even_odd(a)` that returns a pair `(even, odd)`: how many **non-empty** subsequences have an even sum and how many have an odd sum, each modulo `10**9 + 7`.\n\n- `1 <= len(a) <= 10**5`.\n- `-10**9 <= a[i] <= 10**9`, so there can be negative numbers. The parity of a negative number works as usual: `-3` is odd.\n- There are `2**n - 1` non-empty subsequences, far too many to list when `n` is large.\n- Do not change `a`.\n\n**Examples**\n\n```python\ncount_even_odd([1, 2, 4])  # (3, 4)\ncount_even_odd([2, 4, 6])  # (7, 0)\ncount_even_odd([7])  # (0, 1)\ncount_even_odd([3, 3, 3, 3])  # (7, 8)\n```\n\nFor `[1, 2, 4]` the non-empty subsequences have the sums 1, 2, 3, 4, 5, 6, 7: three are even and four are odd.",
+   "starter": "def count_even_odd(a):\n    \"\"\"Return (even, odd): the non-empty subsequences by parity.\"\"\"\n    ...\n",
+   "tests": [
+    "MOD = 10**9 + 7",
+    "assert count_even_odd([1, 2, 4]) == (3, 4)",
+    "assert count_even_odd([2, 4, 6]) == (7, 0)",
+    "assert count_even_odd([7]) == (0, 1)",
+    "assert count_even_odd([2]) == (1, 0)",
+    "assert count_even_odd([3, 3, 3, 3]) == (7, 8)",
+    "assert count_even_odd([-3]) == (0, 1)",
+    "assert count_even_odd([-2, -4]) == (3, 0)",
+    "assert count_even_odd([0, 0, 0]) == (7, 0)",
+    "assert count_even_odd([1, 1]) == (1, 2)",
+    "assert count_even_odd([5, 8]) == (1, 2)",
+    "assert count_even_odd([10**9]) == (1, 0)",
+    "assert count_even_odd([10**9 - 1]) == (0, 1)",
+    "def by_masks(a):\n    n = len(a)\n    even = odd = 0\n    for mask in range(1, 1 << n):\n        total = sum(a[i] for i in range(n) if mask >> i & 1)\n        if total % 2 == 0:\n            even += 1\n        else:\n            odd += 1\n    return even, odd\nseed = 9\nfor _ in range(60):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 9\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 41 - 20)\n    assert count_even_odd(numbers) == by_masks(numbers), f\"{numbers}\"\npower = 1\nfor _ in range(99999):\n    power = power * 2 % MOD",
+    "assert power == 303861760",
+    "assert count_even_odd([4] * 100000) == (power * 2 % MOD - 1, 0)",
+    "assert count_even_odd([4] * 99999 + [1]) == (power - 1, power)",
+    "assert count_even_odd([1] + [4] * 99999) == (power - 1, power)",
+    "assert count_even_odd([-7] * 100000) == (power - 1, power)",
+    "assert count_even_odd([i * 1000003 % 10**9 for i in range(100000)]) == (power - 1, power)",
+    "a = [1, 2, 4]\ncount_even_odd(a)",
+    "assert a == [1, 2, 4], \"the list is left as it was\"",
+    "assert isinstance(count_even_odd([1]), tuple)"
+   ],
+   "hints": [
+    "List the sums for `[1, 2, 4]`: 0, 1, 2, 3, 4, 5, 6, 7 for the eight choices (the empty one is the first). How many are even?",
+    "Take the first odd number. Pair every choice with the one that differs only in that number. What does adding an odd number do to the parity of a sum?",
+    "So exactly half of the `2**n` choices have an even sum when there is an odd number, `2**(n - 1)`, and all `2**n` do when there is not. The empty choice has sum 0, which is even, so it has to come off the even count. Use `pow(2, k, MOD)`."
+   ],
+   "solution": "MOD = 10**9 + 7\n\n\ndef count_even_odd(a):\n    n = len(a)\n    if any(x % 2 for x in a):\n        half = pow(2, n - 1, MOD)         # the choices come in pairs\n        return (half - 1) % MOD, half     # the empty one is even: take it off\n    return (pow(2, n, MOD) - 1) % MOD, 0\n",
+   "explanation": "**The idea.** If some number is odd, take the first odd one and **pair** every choice of numbers with the choice that differs from it only in that number. Adding an odd number to a sum changes its parity, so each pair has exactly one even sum and one odd sum. The `2**n` choices make `2**(n - 1)` pairs, so `2**(n - 1)` choices have an even sum and `2**(n - 1)` have an odd one.\n\n**The empty choice.** The empty subsequence has the sum 0, which is even, and it is one of the even ones, but the problem asks for non-empty subsequences. So the even count is `2**(n - 1) - 1` and the odd count is `2**(n - 1)`. If every number is even, every sum is even: `2**n - 1` and 0.\n\n**Why no listing.** Only one fact about the numbers matters: whether any is odd. The count is a power of 2 taken modulo a prime, with `pow(2, k, MOD)`.\n\n**Checking it.** The tests compare the answer with adding up every non-empty mask for 60 small lists with negative numbers, and the big lists with the power of 2 worked out by doubling a number 99,999 times.\n\n**Complexity.** O(n) to look for an odd number, O(log n) for the power. Mistakes to avoid: forgetting that the empty subsequence is even, counting half of `2**n` when there is no odd number, and writing `x % 2 == 1`, which is wrong for negative numbers in some languages (in Python `-3 % 2` is 1)."
   },
   "event-bus": {
    "title": "Event Bus",
@@ -99852,6 +100399,60 @@
    ],
    "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef cycle_start(head):\n    slow = fast = head\n    while fast is not None and fast.next is not None:\n        slow = slow.next\n        fast = fast.next.next\n        if slow is fast:                  # they met inside the cycle\n            slow = head\n            while slow is not fast:       # the head and the meeting point are the same distance from the start\n                slow = slow.next\n                fast = fast.next\n            return slow\n    return None                           # fast fell off the end: no cycle\n",
    "explanation": "**Two questions.** Is there a cycle, and where does it begin? Move `slow` one step and `fast` two steps at a time. On a list that ends, `fast` reaches `None`. On a list with a cycle both pointers end up inside it, and `fast` gains one node on `slow` every round, so they must land on the same node.\n\n**Finding the start.** Suppose the tail before the cycle has `a` nodes and the pointers meet `b` nodes into a cycle of length `c`. `fast` has walked twice as far as `slow`, so `a + b` is a whole number of laps. That means walking `a` more steps from the meeting point brings you to the cycle's first node, and walking `a` steps from the head does too. So restart one pointer at the head, move both one step at a time, and they meet exactly at the start.\n\n**The usual mistakes.** Comparing `val`s instead of nodes (values repeat), and returning the first meeting point, which is *some* node in the cycle, not its first.\n\n**Complexity.** O(n) time and O(1) space. Remembering visited nodes in a `set` is also O(n) time but needs O(n) space; remembering them in a `list` is O(n²) time.\n\n**Follow-up.** How would you find the *length* of the cycle? Leave one pointer at the meeting point and count how many steps the other needs to come back to it."
+  },
+  "little-ponny-and-2-subsequence": {
+   "title": "Little Ponny and 2-Subsequence",
+   "topic": "strings-and-parsing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+   "description": "Find the lexicographically smallest subsequence of length 2 of a string: the smallest letter that has something after it, taken as early as possible, and then the smallest letter after it.",
+   "related": [
+    {
+     "slug": "is-subsequence",
+     "why": "Deciding whether a given string is a subsequence."
+    },
+    {
+     "slug": "special-subsequences-ag",
+     "why": "Another question about two letters taken in order."
+    },
+    {
+     "slug": "distinct-subsequences",
+     "why": "Counting all the different subsequences of a string."
+    }
+   ],
+   "statement": "You are given a string `s` of lowercase letters. A **subsequence of length 2** takes two letters at positions `i < j`, in that order, and spells `s[i] + s[j]`. Write `smallest_two(s)` that returns the **lexicographically smallest** one: the first one in dictionary order.\n\n- `2 <= len(s) <= 10**5`.\n- There are `n * (n - 1) / 2` choices of two positions, far too many to try when `n` is large.\n\n**Examples**\n\n```python\nsmallest_two(\"bca\")  # \"ba\"\nsmallest_two(\"cab\")  # \"ab\"\nsmallest_two(\"aa\")  # \"aa\"\nsmallest_two(\"zyx\")  # \"yx\"\n```\n\nFor `\"bca\"` the choices are `bc`, `ba` and `ca`, and `ba` comes first. The smallest letter, `a`, is last, so it cannot be the first letter of a two-letter subsequence.",
+   "starter": "def smallest_two(s):\n    \"\"\"Return the smallest two-letter subsequence of s.\"\"\"\n    ...\n",
+   "tests": [
+    "from itertools import combinations",
+    "assert smallest_two(\"bca\") == \"ba\"",
+    "assert smallest_two(\"cab\") == \"ab\"",
+    "assert smallest_two(\"aa\") == \"aa\"",
+    "assert smallest_two(\"zyx\") == \"yx\"",
+    "assert smallest_two(\"ab\") == \"ab\"",
+    "assert smallest_two(\"ba\") == \"ba\"",
+    "assert smallest_two(\"abc\") == \"ab\"",
+    "assert smallest_two(\"bdca\") == \"ba\"",
+    "assert smallest_two(\"cbacb\") == \"ab\"",
+    "assert smallest_two(\"aab\") == \"aa\"",
+    "assert smallest_two(\"zzza\") == \"za\"",
+    "assert smallest_two(\"ccccc\") == \"cc\"",
+    "def every_pair(s):\n    return min(s[i] + s[j] for i, j in combinations(range(len(s)), 2))\nseed = 6\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    n = 2 + seed % 9\n    letters = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        letters.append(\"abcde\"[seed % 5])\n    text = \"\".join(letters)\n    assert smallest_two(text) == every_pair(text), text",
+    "assert smallest_two(\"b\" * 50000 + \"a\" + \"c\" * 49999) == \"ac\"",
+    "assert smallest_two(\"c\" * 99999 + \"a\") == \"ca\"",
+    "assert smallest_two(\"a\" * 100000) == \"aa\"",
+    "assert smallest_two(\"ba\" * 50000) == \"aa\"",
+    "assert smallest_two(\"z\" * 99998 + \"ba\") == \"ba\"",
+    "assert smallest_two(\"abcdefghijklmnopqrstuvwxyz\" * 3000) == \"aa\"",
+    "s = \"bca\"\nsmallest_two(s)",
+    "assert s == \"bca\""
+   ],
+   "hints": [
+    "Try `\"bca\"` by hand. List the three choices of two positions and pick the first in dictionary order. Is the smallest letter of the string always the first letter of the answer?",
+    "The first letter of the answer must have a letter after it, so it is the smallest letter among all the positions **except the last**. If that letter appears more than once, take the earliest one: it leaves the most letters to choose from.",
+    "The second letter is the smallest letter after the position you chose. `min(s[i + 1:])` finds it. Both steps are one pass, so O(n) in all."
+   ],
+   "solution": "def smallest_two(s):\n    # the first letter: the smallest of all but the last, as early as possible\n    i = min(range(len(s) - 1), key=lambda k: s[k])\n    # the second letter: the smallest after it\n    return s[i] + min(s[i + 1:])\n",
+   "explanation": "**The idea.** Dictionary order compares the first letters first, so the answer's first letter must be as small as possible: the smallest letter that **has at least one letter after it**, which is the smallest among all positions but the last. (For `\"bca\"` the `a` is last, so the first letter is `b`.) Among equal smallest letters take the **earliest**: any later copy leaves fewer letters to choose the second one from, never more.\n\n**The second letter.** Once the first position `i` is fixed, the answer is smallest when the second letter is the smallest of everything after it, `min(s[i + 1:])`.\n\n**Checking it.** The tests compare the answer with trying every pair of positions on 300 small strings over five letters, and use long strings whose answer is known: a smallest letter that is last, a string of one letter, and `\"ba\"` repeated.\n\n**Complexity.** O(n) time. `min` with a `key` returns the first position of the smallest value, which is the earliest one. Mistakes to avoid: taking the smallest letter of the whole string when it is the last letter, taking `min(s[i:])` (which can pick the first letter again), and choosing the last copy of the smallest letter instead of the first."
   },
   "lld-address-book": {
    "title": "Address Book",
@@ -108006,6 +108607,57 @@
    "solution": "from collections import defaultdict\nfrom typing import Callable, Any, Dict, List\n\n\nclass EventBus:\n    def __init__(self):\n        self._handlers: Dict[str, List[Callable[..., Any]]] = defaultdict(list)\n\n    def subscribe(self, event_name: str, handler: Callable[..., Any]) -> Callable[[], None]:\n        self._handlers[event_name].append(handler)\n\n        def _unsub():\n            self.unsubscribe(event_name, handler)\n        return _unsub\n\n    def unsubscribe(self, event_name: str, handler: Callable[..., Any]) -> None:\n        if event_name in self._handlers:\n            handlers = self._handlers[event_name]\n            if handler in handlers:\n                handlers.remove(handler)\n                if not handlers:\n                    del self._handlers[event_name]\n\n    def publish(self, event_name: str, *args, **kwargs) -> int:\n        handlers = list(self._handlers.get(event_name, []))\n        for handler in handlers:\n            handler(*args, **kwargs)\n        return len(handlers)\n",
    "explanation": "**Shallow copy during dispatch.** If a subscriber unsubscribes itself or registers a new listener during the execution of `publish()`, mutating the underlying list while iterating over it causes skipped callbacks or runtime modification errors. Iterating over `list(handlers)` avoids this hazard.\n\n**Return unsubscription tokens.** Returning a simple parameterless cancellation callback (`unsub()`) gives callers ergonomic lifecycle management without forcing them to retain the original event name and handler reference."
   },
+  "odd-even-subsequences": {
+   "title": "Odd Even Subsequences",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+   "description": "Find the length of the longest subsequence whose numbers alternate between odd and even: keep one number from each run of the same parity.",
+   "related": [
+    {
+     "slug": "even-odd-elements",
+     "why": "Another question about the parity of each number in a list."
+    },
+    {
+     "slug": "is-subsequence",
+     "why": "Deciding whether a given list is one of the subsequences."
+    },
+    {
+     "slug": "wave-array",
+     "why": "Another list rearranged to alternate, by a different rule."
+    }
+   ],
+   "statement": "You are given a list `a` of integers. A **subsequence** keeps some of the numbers in their original order (the numbers do not have to be neighbours). Write `longest_odd_even(a)` that returns the length of the longest subsequence in which the numbers **alternate** between odd and even: odd, even, odd, ... or even, odd, even, ....\n\n- `1 <= len(a) <= 10**5`.\n- `-10**9 <= a[i] <= 10**9`. Zero is even, and `-3` is odd.\n- A subsequence of one number is alternating, so the answer is at least 1.\n- Trying every subsequence is `2**n` choices. There is a one-pass answer.\n\n**Examples**\n\n```python\nlongest_odd_even([1, 2, 3, 4])  # 4\nlongest_odd_even([2, 4, 6])  # 1\nlongest_odd_even([3, 5, 8, 6, 7, 2, 1])  # 5\nlongest_odd_even([7])  # 1\n```\n\nIn the third list the parities are odd odd even even odd even odd, which fall into 5 runs of the same parity. One number from each run, `3, 8, 7, 2, 1`, alternates.",
+   "starter": "def longest_odd_even(a):\n    \"\"\"Return the length of the longest odd/even alternating subsequence.\"\"\"\n    ...\n",
+   "tests": [
+    "assert longest_odd_even([1, 2, 3, 4]) == 4",
+    "assert longest_odd_even([2, 4, 6]) == 1",
+    "assert longest_odd_even([3, 5, 8, 6, 7, 2, 1]) == 5",
+    "assert longest_odd_even([7]) == 1",
+    "assert longest_odd_even([2]) == 1",
+    "assert longest_odd_even([1, 3]) == 1",
+    "assert longest_odd_even([1, 2]) == 2",
+    "assert longest_odd_even([-1, -2]) == 2",
+    "assert longest_odd_even([0, 1, 0, 1, 0]) == 5",
+    "assert longest_odd_even([-3, 5, 0, 2, -7]) == 3",
+    "assert longest_odd_even([10**9, 10**9 - 1, 10**9]) == 3",
+    "assert longest_odd_even([1, 1, 1, 2, 2, 2, 1, 1, 1]) == 3",
+    "def by_masks(a):\n    n = len(a)\n    best = 0\n    for mask in range(1, 1 << n):\n        chosen = [a[i] % 2 for i in range(n) if mask >> i & 1]\n        if all(chosen[k] != chosen[k + 1] for k in range(len(chosen) - 1)):\n            best = max(best, len(chosen))\n    return best\nseed = 4\nfor _ in range(120):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 11\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed % 41 - 20)\n    assert longest_odd_even(numbers) == by_masks(numbers), f\"{numbers}\"\ndef by_two_counts(a):\n    # the longest alternating subsequence ending in an odd number, and ending in an even one\n    odd = even = 0\n    for x in a:\n        if x % 2:\n            odd = max(odd, even + 1)\n        else:\n            even = max(even, odd + 1)\n    return max(odd, even)\nseed = 21\nbig = []\nfor _ in range(100000):\n    seed = (seed * 75 + 74) % 65537\n    big.append(seed - 30000)",
+    "assert longest_odd_even(big) == by_two_counts(big)",
+    "assert longest_odd_even(list(range(100000))) == 100000",
+    "assert longest_odd_even([4] * 100000) == 1",
+    "assert longest_odd_even([1] * 50000 + [2] * 50000) == 2",
+    "a = [1, 2, 3]\nlongest_odd_even(a)",
+    "assert a == [1, 2, 3], \"the list is left as it was\""
+   ],
+   "hints": [
+    "Write the parity of each number: `[3, 5, 8, 6, 7, 2, 1]` is odd odd even even odd even odd. Which numbers can you keep so that the parities alternate?",
+    "If two numbers side by side have the same parity, you can keep at most one of them in an alternating subsequence. Take one number from each **run** of the same parity.",
+    "So the answer is the number of runs: 1, plus one for each position where the parity differs from the position before. Check parity with `x % 2` (which is 1 for negative odd numbers too in Python)."
+   ],
+   "solution": "def longest_odd_even(a):\n    runs = 1\n    for i in range(1, len(a)):\n        if a[i] % 2 != a[i - 1] % 2:      # the parity changes: a new run\n            runs += 1\n    return runs\n",
+   "explanation": "**The idea.** In an alternating subsequence no two chosen numbers next to each other have the same parity. If the list has a run of numbers of the same parity, at most one of them can be chosen. So the answer cannot be more than the number of runs, and it is exactly that: choose one number from each run, and the parities alternate because neighbouring runs have different parities.\n\n**Counting runs.** There is 1 run to begin with, and a new run starts at every position whose parity differs from the one before. For `[3, 5, 8, 6, 7, 2, 1]` the parities change at 8, 7, 2 and 1: 4 changes, 5 runs.\n\n**Checking it.** The tests compare the answer with trying every subsequence on 120 small lists with negative numbers, and with a different method on 100,000 numbers: the longest alternating subsequence ending in an odd number and the longest ending in an even one, each updated as the numbers are read.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: starting `runs` at 0, comparing each number with the first one and not the one before, and treating a negative odd number as even (in some languages `-3 % 2` is `-1`; here `!=` between the two remainders still works, but `== 1` would not)."
+  },
   "oop-abstract-payment": {
    "title": "Abstract Payment Methods",
    "topic": "oop-and-classes",
@@ -115317,6 +115969,56 @@
    "solution": "def has_zero_sum_subarray(nums):\n    seen = {0}\n    total = 0\n    for x in nums:\n        total += x\n        if total in seen:\n            return True\n        seen.add(total)\n    return False\n",
    "explanation": "**The idea.** Let `P[k]` be the sum of the first `k` values, with `P[0] = 0`. The values from position `l` to `r` add up to `P[r + 1] - P[l]`, which is 0 exactly when the two running totals are equal. So the question becomes: does any running total appear twice?\n\n**Why the set starts with 0.** The total 0 exists before any value is added. Without it, a run that begins at the first value, such as the whole list `[2, 3, -5]`, would never be found, because its start total, 0, would be missing from the set.\n\n**Complexity.** One pass with a set lookup per value: O(n) on average and O(n) memory. Adding up every run is O(n²).\n\n**Where it is used.** The same repeated-total idea finds a stretch of days with zero net change in a balance, a segment of a signal that cancels, and, with counts instead of a set, every run with a given sum.\n\n**Mistakes to avoid.** Starting with an empty set. Adding the total before checking for it, which finds a \"repeat\" at once. Checking whether the single value or the total is 0, which misses runs in the middle. Using an empty run."
   },
+  "subarray-or": {
+   "title": "SUBARRAY OR",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+   "description": "The sum of the bitwise OR of every subarray of up to 100,000 numbers, modulo 10**9 + 7: count, for each bit, the subarrays that have it, by taking away the runs without it.",
+   "related": [
+    {
+     "slug": "sum-of-all-subarrays",
+     "why": "Another sum over every subarray, found by counting instead of listing."
+    },
+    {
+     "slug": "bit-toolkit",
+     "why": "Testing and setting one bit at a time."
+    },
+    {
+     "slug": "even-sum-subarrays",
+     "why": "Another yes-or-no about every subarray."
+    }
+   ],
+   "statement": "You are given a list `a` of non-negative integers. A **subarray** is a run of neighbouring numbers. The OR of a subarray is the bitwise OR of its numbers. Write `subarray_or_sum(a)` that returns the sum of the ORs of **all** the subarrays, modulo `10**9 + 7`.\n\n- `1 <= len(a) <= 10**5`.\n- `0 <= a[i] < 2**30`.\n- A list of `n` numbers has `n * (n + 1) / 2` subarrays: up to about 5 billion, and 200 million in the large tests (20,000 numbers). They cannot all be visited.\n- Do not change `a`.\n\n**Examples**\n\n```python\nsubarray_or_sum([1, 2, 3])  # 15\nsubarray_or_sum([1, 1, 2])  # 11\nsubarray_or_sum([5])  # 5\nsubarray_or_sum([0, 0])  # 0\n```\n\nFor `[1, 2, 3]` the six subarrays have the ORs 1, 3, 3, 2, 3, 3 (the subarrays [1], [1, 2], [1, 2, 3], [2], [2, 3], [3]), which add up to 15.",
+   "starter": "def subarray_or_sum(a):\n    \"\"\"Return the sum of the OR of every subarray, modulo 10**9 + 7.\"\"\"\n    ...\n",
+   "tests": [
+    "MOD = 10**9 + 7",
+    "assert subarray_or_sum([1, 2, 3]) == 15",
+    "assert subarray_or_sum([1, 1, 2]) == 11",
+    "assert subarray_or_sum([5]) == 5",
+    "assert subarray_or_sum([0, 0]) == 0",
+    "assert subarray_or_sum([0]) == 0",
+    "assert subarray_or_sum([2 ** 29]) == 2 ** 29",
+    "assert subarray_or_sum([2 ** 30 - 1, 0]) == 2 * (2 ** 30 - 1) % MOD",
+    "assert subarray_or_sum([4, 0, 1]) == 15",
+    "assert subarray_or_sum([1, 2, 3]) != 18, \"subsequences would give 18\"",
+    "def by_slices(a):\n    total = 0\n    for i in range(len(a)):\n        current = 0\n        for j in range(i, len(a)):\n            current |= a[j]\n            total += current\n    return total % MOD\nseed = 13\nfor _ in range(250):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 12\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(seed * 16411 % 2 ** 30 if seed % 3 else seed % 8)\n    assert subarray_or_sum(numbers) == by_slices(numbers), f\"{numbers}\"\ndef by_distinct_values(a):\n    # the ORs of the subarrays ending at each position take at most 31 different values\n    ending = []\n    total = 0\n    for x in a:\n        merged = {}\n        for value, count in ending + [(0, 1)]:\n            merged[value | x] = merged.get(value | x, 0) + count\n        ending = list(merged.items())\n        total += sum(value * count for value, count in ending)\n    return total % MOD\nbig = [i * 2654435761 % 2 ** 30 for i in range(20000)]",
+    "assert subarray_or_sum(big) == by_distinct_values(big)",
+    "sparse = [(1 << (i % 30)) if i % 7 == 0 else 0 for i in range(20000)]",
+    "assert subarray_or_sum(sparse) == by_distinct_values(sparse)",
+    "assert subarray_or_sum([2 ** 30 - 1] * 20000) == (2 ** 30 - 1) * (20000 * 20001 // 2) % MOD",
+    "assert subarray_or_sum([0] * 20000) == 0",
+    "a = [1, 2, 3]\nsubarray_or_sum(a)",
+    "assert a == [1, 2, 3], \"the list is left as it was\""
+   ],
+   "hints": [
+    "Work out the ORs of the subarrays of `[1, 2, 3]` and add them up: 15. Then look at one bit only. Which subarrays have bit 0 in their OR?",
+    "A subarray has a bit in its OR unless **every** number in it lacks the bit. So for each bit, count all the subarrays and take away those made only of numbers without the bit. Those lie inside runs of numbers without it.",
+    "Walk along the list keeping `run`, the number of numbers without the bit that end at this position (back to 0 at a number that has it). `run` is also the number of subarrays that end here without the bit, so add it up. The bit adds `2**bit` for each subarray that has it. 30 bits, one pass each."
+   ],
+   "solution": "MOD = 10**9 + 7\n\n\ndef subarray_or_sum(a):\n    n = len(a)\n    total = n * (n + 1) // 2              # the number of subarrays\n    answer = 0\n    for bit in range(30):\n        without = 0\n        run = 0\n        for x in a:\n            run = 0 if x >> bit & 1 else run + 1\n            without += run                # subarrays ending here with no such bit\n        answer += (total - without) << bit\n    return answer % MOD\n",
+   "explanation": "**The idea.** The OR of a group has a bit when at least one number of the group has it, so the sum of the ORs splits into 30 separate questions, one for each bit: **how many subarrays have this bit in their OR?** Each such subarray adds `2**bit` to the answer.\n\n**Turned round.** It is easier to count the subarrays that do **not** have the bit: those made only of numbers that lack it. Walk along the list and keep `run`, the number of consecutive numbers without the bit that end at this position (it falls to 0 at a number that has the bit). That is also the number of subarrays that end here and lack the bit, so adding `run` at every position counts all of them. The subarrays with the bit are all `n * (n + 1) / 2` minus those.\n\n**Not subsequences.** A subsequence may join numbers that are far apart, so its OR is a different sum: for `[1, 2, 3]` the subsequences give 18, and the subarrays 15. One of the tests makes sure of that.\n\n**Checking it.** The tests compare the answer with listing every subarray for 250 small lists, and with a different method on 20,000 numbers: for each position the ORs of the subarrays ending there take only about 30 different values, which can be kept with their counts.\n\n**Complexity.** O(30 n) time, O(1) extra memory. Mistakes to avoid: counting the subsequences instead, using `range(29)` and missing the top bit, resetting `run` at the wrong place, and forgetting the remainder (the sum is far bigger than `10**9 + 7`)."
+  },
   "subarray-sum-equals-k": {
    "title": "Subarray Sum Equals K",
    "topic": "arrays-and-hashing",
@@ -115454,6 +116156,59 @@
    ],
    "solution": "def least_average_start(nums, k):\n    window = sum(nums[:k])        # the first window\n    best, best_start = window, 0\n    for i in range(k, len(nums)):\n        window += nums[i] - nums[i - k]   # nums[i] in, nums[i - k] out\n        if window < best:         # strictly less: ties keep the first\n            best, best_start = window, i - k + 1\n    return best_start\n",
    "explanation": "**The idea.** All windows have k values, so comparing averages is the same as comparing sums: skip the division and its rounding. Compute the first window's sum, then slide: each step right adds the value that enters (`nums[i]`) and subtracts the one that leaves (`nums[i - k]`). The window ending at i starts at `i - k + 1`. Update the best only on a strictly smaller sum, so a tie keeps the earlier window.\n\n**Complexity.** O(n) time and O(1) extra space. A prefix array works too (the window at i has sum `P[i + k] - P[i]`) with O(n) space. Adding up every window again is O(n × k), about 2.5 × 10⁹ steps for the large tests.\n\n**Where it is used.** Moving averages on dashboards (a 7-day average of sales, a 5-minute average of CPU load), finding the quietest hour to run maintenance, or the cheapest run of k consecutive days to book.\n\n**Mistakes to avoid.** `<=` instead of `<`, which keeps the last of several equal windows. Removing `nums[i - k + 1]` instead of `nums[i - k]`. Returning `i - k` or `i` instead of the window's start. A loop that stops one window early. Dividing by k and comparing floats: it works for these values but adds rounding for nothing."
+  },
+  "subsequence-sum-problem": {
+   "title": "Subsequence-Sum Problem",
+   "topic": "dynamic-programming",
+   "difficulty": "intermediate",
+   "module": "sde-program/03-problem-solving-foundations-2/10-subsequences/README.md",
+   "description": "Is there a subsequence of up to 100 positive numbers that adds up to a target? Taking or leaving each number cannot finish: keep the sums that can be made as the bits of one number.",
+   "related": [
+    {
+     "slug": "partition-equal-subset-sum",
+     "why": "The same idea with the target fixed at half the total."
+    },
+    {
+     "slug": "subsets",
+     "why": "The take-or-leave recursion this problem is too big for."
+    },
+    {
+     "slug": "optimal-partitioning",
+     "why": "A search over every group, for 16 numbers, where this one has 100."
+    }
+   ],
+   "statement": "You are given a list `numbers` of positive integers and a target. A **subsequence** is any choice of some of the numbers (none at all is allowed). Write `can_make_sum(numbers, target)` that returns `True` when some subsequence of `numbers` adds up to exactly `target`, and `False` when none does.\n\n- `1 <= len(numbers) <= 100`, `1 <= numbers[i] <= 1000`, `1 <= target <= 100000`.\n- Equal numbers at different places are different choices: `[5, 5]` can make 5, 10, but not 15.\n- Do not change `numbers`.\n- Taking or leaving every number is `2**100` choices in the worst case, so a plain recursion cannot finish. Keep the set of sums that can be made so far.\n\n**Examples**\n\n```python\ncan_make_sum([3, 34, 4, 12, 5, 2], 9)  # True\ncan_make_sum([3, 34, 4, 12, 5, 2], 13)  # False\ncan_make_sum([5, 5], 15)  # False\ncan_make_sum([7], 7)  # True\n```\n\n`9` is `3 + 4 + 2`. `13` would need a 1: with the 12 it is `12 + 1`, and without it the small numbers 3, 4, 5 and 2 add up to 14.",
+   "starter": "def can_make_sum(numbers, target):\n    \"\"\"Return True if some subsequence adds up to target.\"\"\"\n    ...\n",
+   "tests": [
+    "from itertools import combinations",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 9) is True",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 13) is False",
+    "assert can_make_sum([5, 5], 15) is False",
+    "assert can_make_sum([7], 7) is True",
+    "assert can_make_sum([7], 6) is False",
+    "assert can_make_sum([5, 5, 5], 10) is True",
+    "assert can_make_sum([5, 5, 5], 15) is True",
+    "assert can_make_sum([5, 5, 5], 20) is False",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 30) is False",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 60) is True",
+    "assert can_make_sum([3, 34, 4, 12, 5, 2], 61) is False",
+    "assert can_make_sum([1000] * 100, 100000) is True",
+    "assert can_make_sum([1000] * 100, 99999) is False",
+    "assert can_make_sum([1000] * 100, 99000) is True",
+    "assert can_make_sum([1], 100000) is False",
+    "def every_sum(numbers):\n    return {sum(c) for r in range(len(numbers) + 1) for c in combinations(numbers, r)}\nseed = 5\nfor _ in range(80):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 9\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(1 + seed % 30)\n    sums = every_sum(numbers)\n    for target in range(1, sum(numbers) + 3):\n        assert can_make_sum(numbers, target) == (target in sums), f\"{numbers}, {target}\"\nsixes = [6 * ((i * 37) % 23 + 1) for i in range(100)]",
+    "assert sum(sixes) == 7092",
+    "targets = list(range(0, 7100, 3)) + list(range(1, 7100, 11)) + [3000, 3001, 7086, 7087, 7092, 7093, 7098]\nfor target in targets:\n    if target >= 1:\n        assert can_make_sum(sixes, target) == (target % 6 == 0 and target <= 7092), f\"100 multiples of 6, {target}\"\ndef sums_made(numbers):\n    made = {0}\n    for x in numbers:\n        made |= {s + x for s in made}\n    return made\nseed = 11\nnumbers = []\nfor _ in range(40):\n    seed = (seed * 75 + 74) % 65537\n    numbers.append(500 + seed % 501)\nmade = sums_made(numbers)\nfor target in [1, 499, 500, 1000, 1001, 12345, 19999, 20000, 20001, sum(numbers), sum(numbers) + 1, 100000]:\n    assert can_make_sum(numbers, target) == (target in made), f\"40 numbers from 500 to 1000, {target}\"\nfor target in range(600, sum(numbers), 211):\n    assert can_make_sum(numbers, target) == (target in made), f\"40 numbers from 500 to 1000, {target}\"\na = [3, 34, 4, 12, 5, 2]\ncan_make_sum(a, 9)",
+    "assert a == [3, 34, 4, 12, 5, 2], \"the list is left as it was\"",
+    "assert isinstance(can_make_sum([1, 2], 3), bool)"
+   ],
+   "hints": [
+    "Try `[2, 5, 9]` by hand. Start with the sums you can make with no numbers: only 0. After the 2, which sums can you make? After the 5?",
+    "Keep a set of the sums that can be made so far. A new number `x` gives every old sum `s` a partner `s + x`, and the old sums stay. How big can the set get with a target of at most 100,000?",
+    "A set of whole numbers can be one big integer: bit `s` is 1 when the sum `s` can be made. Moving every sum up by `x` is `bits << x`, and keeping the old ones is `bits | (bits << x)`. The answer is bit `target`. Python integers have no size limit."
+   ],
+   "solution": "def can_make_sum(numbers, target):\n    bits = 1                              # bit s says \"the sum s can be made\"\n    keep = (1 << (target + 1)) - 1        # forget the sums over the target\n    for x in numbers:\n        bits |= bits << x\n        bits &= keep\n    return bool(bits >> target & 1)\n",
+   "explanation": "**The idea.** Taking or leaving each of 100 numbers is up to `2**100` choices, but the sums are at most 100,000, so there are at most 100,001 different sums to know about. Keep **the set of sums that can be made** and update it for each number: a new number `x` gives every old sum `s` a partner `s + x` (take it), and the old sums remain (leave it).\n\n**The bits.** The set is stored as the bits of one integer: bit `s` is 1 when `s` can be made, and the empty choice makes sum 0, so it starts as `1`. Moving every sum up by `x` is a shift left by `x`, and keeping the old ones is an OR: `bits |= bits << x`. Cutting with `& keep` forgets the sums over the target, which cannot help.\n\n**Cost.** One shift and one OR of a number of about 100,000 bits for each of the 100 numbers: a few thousand word operations each, instant. This is a **pseudo-polynomial** time, polynomial in the size of the target and not in the number of its digits. The same problem with 12-digit numbers would need a different idea (a search with cuts, or meet in the middle).\n\n**Checking it.** The tests compare the answer for every target with listing all the choices (up to 9 numbers), with the list of 100 multiples of 6 whose sums are exactly the multiples of 6 up to the total 7,092, and with a set of sums, a different representation of the same idea, for 40 numbers between 500 and 1,000.\n\n**Mistakes to avoid.** Starting from `0`, where nothing is ever reachable. Using `bits = bits << x` and losing the \"leave it\" case. Shifting by `x + 1`. Reading bit `target - 1`. Cutting with a mask one bit too short, which drops the target itself."
   },
   "subsets": {
    "title": "Subsets",
