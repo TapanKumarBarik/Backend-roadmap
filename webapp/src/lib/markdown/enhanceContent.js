@@ -41,6 +41,14 @@ export function enhanceContent(root, { runnable = false } = {}) {
     if (!img.hasAttribute('decoding')) img.decoding = 'async';
   });
 
+  // A task list ("- [ ] item") comes out as a disabled checkbox in front of the item's text, with no label of its own: a screen reader says
+  // "checkbox" and nothing else. The item's own words name it (tests/e2e/audit.e2e.mjs checks every control of a lesson that has a checklist).
+  root.querySelectorAll('input[type="checkbox"]').forEach((box) => {
+    if (box.closest('label') || box.hasAttribute('aria-label') || box.hasAttribute('aria-labelledby')) return;
+    const words = ((box.closest('li') || box.parentElement)?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+    if (words) box.setAttribute('aria-label', words);
+  });
+
   const used = {};
   root.querySelectorAll('h1, h2, h3, h4').forEach((h) => {
     let id = slugify(h.textContent);

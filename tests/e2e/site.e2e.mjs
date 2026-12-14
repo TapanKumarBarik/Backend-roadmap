@@ -74,6 +74,12 @@ after(async () => { await browser.close(); });
 
 const open = (url, options) => openPage(browser, url, options);
 
+// The tests of how a lesson draws escape sequences, its reading measure and its opening time line need a lesson that writes escape sequences in a sentence,
+// in a bare code block, in a diagram's labels and in a heading, with a callout, a time line, a table and a diagram. They used HTTP Protocol Basics itself,
+// and each rewrite of that lesson broke them, so they show a frozen copy of it (tests/e2e/fixtures/http-wire-lesson.md), as the diagram tests do.
+const WIRE_LESSON = fs.readFileSync(new URL('./fixtures/http-wire-lesson.md', import.meta.url), 'utf8');
+const openWire = (options) => openFixtureLesson(browser, WIRE_LESSON, options);
+
 // The built pages are read straight off disk (dist/), the way a crawler gets them, with no browser involved.
 const builtPage = (url) => fs.readFileSync(path.join(ROOT, 'dist', ...url.split('/').filter(Boolean), 'index.html'), 'utf8');
 // The title the build wrote into a page, as text. A lesson's title is its own heading, which its author changes, so a test compares the live page with
@@ -239,7 +245,7 @@ test('a numbered list inside an answer box has room for its numbers, so the box 
 });
 
 test('an escape sequence in a sentence is a quiet token, not a grey box, and its text is what the author wrote', async () => {
-  const { context, page, goto } = await open('/backend/01-request-response-fundamentals/01-http-protocol-basics/');
+  const { context, page, goto } = await openWire();
   await goto();
   await page.waitForSelector('#content .cblock-tip');
   const tokens = page.locator('#content :not(pre) > code.code-control');
@@ -256,7 +262,7 @@ test('an escape sequence in a sentence is a quiet token, not a grey box, and its
 });
 
 test('the same token marks an escape sequence in a plain code block, a diagram label and the page outline, and the text under it is unchanged', async () => {
-  const { context, page, goto } = await open('/backend/01-request-response-fundamentals/01-http-protocol-basics/', { width: 1800, height: 900 });
+  const { context, page, goto } = await openWire({ width: 1800, height: 900 });
   await goto();
   await page.waitForSelector('#content .mermaid-diagram svg');
   const escapes = /^(?:\\[rnt0])+$/;
@@ -285,7 +291,7 @@ test('the same token marks an escape sequence in a plain code block, a diagram l
 });
 
 test('on a wide screen a lesson\'s prose, callouts and rules end at one edge, and code and tables keep the whole column, and diagrams at least that', async () => {
-  const { context, page, goto } = await open('/backend/01-request-response-fundamentals/01-http-protocol-basics/', { width: 1800, height: 900 });
+  const { context, page, goto } = await openWire({ width: 1800, height: 900 });
   await goto();
   await page.waitForSelector('#content .cblock-tip');
   await page.waitForSelector('#content .mermaid-diagram svg'); // the diagram is drawn after the text, by code fetched with mermaid: measure it once it is there
@@ -431,7 +437,7 @@ test('a stick figure whose name wraps is drawn as a box, so no name runs into wh
 });
 
 test('the line that opens a lesson with a time does not call it reading time under a header that gives the reading time', async () => {
-  const { context, page, goto } = await open('/backend/01-request-response-fundamentals/01-http-protocol-basics/');
+  const { context, page, goto } = await openWire();
   await goto();
   await page.waitForSelector('#content blockquote');
   assert.match(await page.textContent('#content blockquote'), /Estimated Time to Complete:\s*\d+ minutes/);
