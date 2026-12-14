@@ -9,7 +9,6 @@
 .lp-link { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ── hero ───────────────────────────────────────────────────────────── */
-/* The headline and, beside it, the size of the library on a dark panel. Wraps to one column when narrow. */
 .lp-hero { display: flex; flex-wrap: wrap; gap: 40px 56px; align-items: stretch; padding: 24px 0 72px; }
 .lp-hero-main { flex: 1 1 520px; min-width: 0; max-width: 760px; }
 .lp-eyebrow {
@@ -106,11 +105,18 @@ a.lp-area:hover { transform: translateY(-3px); box-shadow: var(--shadow-md, 0 14
 a.lp-area:hover .lp-area-go { gap: 12px; }
 
 /* ── the size of the library, on a dark panel beside the headline ── */
-.lp-panel { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 36px; border-radius: 0; background: #0e1116; color: #fff; border: 1px solid #2a313b; }
+.lp-panel { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: clamp(20px, 3vw, 36px); border-radius: var(--r-lg); background: #0e1116; color: #fff; border: 1px solid #2a313b; }
 .lp-panel p { margin: 0; }
 .lp-panel-label { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #9aa2ae; }
-.lp-panel-big { font-size: 17px; line-height: 1.4; color: #c5cbd4; }
-.lp-panel-big span { display: block; margin-bottom: 6px; font-family: var(--head); font-size: clamp(3.4rem, 8vw, 6.5rem); font-weight: 900; line-height: .9; letter-spacing: -.045em; color: #fff; font-variant-numeric: tabular-nums; }
+.lp-panel h2 { margin: 0; font: 800 clamp(1.5rem, 3vw, 2rem)/1.12 var(--head); letter-spacing: -.025em; color: white; }
+.lp-panel p:not(.lp-panel-label) { color: #c5cbd4; line-height: 1.5; }
+.lp-panel label { display: flex; justify-content: space-between; font-size: 15px; }
+.lp-panel strong, .lp-panel a { color: #c9bdff; }
+.lp-panel input { width: 100%; margin: 0; height: 36px; accent-color: #ad99ff; cursor: pointer; }
+.lp-panel a { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; min-height: 36px; }
+.lp-panel a:hover { text-decoration: underline; }
+.lp-panel a svg { width: 16px; height: 16px; }
+.lp-panel :focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .lp-panel-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 0; padding-top: 24px; border-top: 1px solid #2a313b; }
 .lp-panel-row div { display: flex; flex-direction: column-reverse; gap: 4px; }
 .lp-panel-row dt { font-size: 14px; color: #9aa2ae; }

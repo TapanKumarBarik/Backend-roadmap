@@ -20,12 +20,10 @@ export const HOME_META = {
 export const FALLBACK_START_FILE = 'backend/01-request-response-fundamentals/00-system-overview-and-request-flow/README.md';
 
 export const HERO = {
-  // The dark panel beside the headline: the size of the library in the build's own numbers (modules written, tracks, areas).
-  panel: { label: 'The library today', big: 'lessons across the areas below, free to read', tracks: 'tracks', areas: 'areas' },
   eyebrow: 'Free · No sign-up to read',
   headline: 'Build the engineering skills that matter.',
   // Said once, in plain words, and only what is true of every module: the interview questions are in the newer ones (see INSIDE).
-  lead: (modules) => `Backend, system design, low-level design, machine learning and GenAI, taught one short lesson at a time with code you can run, diagrams and practice.${modules ? ` ${fmt(modules.written)} modules, written and free to read.` : ''}`,
+  lead: 'Learn backend engineering, system design, DSA and AI. Follow a learning path, run code and test your ideas in interactive labs.',
   // The primary button starts this learning path (an id from paths.json). If it is missing, it opens
   // FALLBACK_START_FILE instead.
   startPath: 'production-core',

@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { ArrowRightIcon, SearchIcon, YoutubeIcon } from '../common/icons.jsx';
 import SignInButton from '../account/SignInButton.jsx';
 import SiteFooter from '../common/SiteFooter.jsx';
@@ -7,8 +7,9 @@ import { routeUrl } from '../../lib/curriculum/moduleUrl.js';
 import { followInApp } from '../../lib/linkClick.js';
 import { totals } from '../../lib/curriculum/videos.js';
 import { YOUTUBE, DEVELOPER_EMAIL_LINK } from '../../config/index.js';
+import { SITE_LINKS } from '../../config/siteLinks.js';
 import { TRUST } from '../../config/trust.js';
-import { PATH_ROUTE, pageUrl } from '../../lib/appPages.js';
+import { PATH_ROUTE, pathUrl, pageUrl } from '../../lib/appPages.js';
 import { FALLBACK_START_FILE, HERO, PICK, LIBRARY, TOPICS_LINE, VIDEO, ACCOUNT, OPEN_SOURCE } from '../../config/landing.js';
 import { TOPIC_ROUTE } from '../../lib/appPages.js';
 import '../../styles/areas.css';
@@ -46,8 +47,6 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
   });
 
   const modules = stats?.modules;
-  const areaIds = Object.keys(stats?.curricula || {});
-  const trackTotal = areaIds.reduce((sum, id) => sum + (stats.curricula[id].tracks || 0), 0);
   const startFile = stats?.curricula?.backend?.start || FALLBACK_START_FILE;
   const paths = stats?.paths || [];
   const topics = stats?.topics || [];
@@ -67,7 +66,7 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
         <div className="lp-hero-main">
         <p className="lp-eyebrow">{HERO.eyebrow}</p>
         <h1 id="lp-h1">{HERO.headline}</h1>
-        <p className="lp-lead">{HERO.lead(modules)}</p>
+        <p className="lp-lead">{HERO.lead}</p>
         <div className="lp-cta">
           {heroPath
             ? <a className="lp-btn lp-btn-primary" {...startLink(heroPath)}>{HERO.startLabel} <ArrowRightIcon /></a>
@@ -80,17 +79,40 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
         </button>
         <p className="lp-facts">{HERO.facts(modules, videoTotals.count)}</p>
         </div>
-        {modules && (
-          <aside className="lp-panel" aria-label={HERO.panel.label}>
-            <p className="lp-panel-label">{HERO.panel.label}</p>
-            <p className="lp-panel-big"><span>{modules.written.toLocaleString('en-US')}</span>{HERO.panel.big}</p>
-            <dl className="lp-panel-row">
-              <div><dt>{HERO.panel.tracks}</dt><dd>{trackTotal}</dd></div>
-              <div><dt>{HERO.panel.areas}</dt><dd>{areaIds.length}</dd></div>
-            </dl>
-          </aside>
-        )}
+        <CachePreview />
       </section>
+
+      {paths.length > 0 && (
+        <section className="lp-sec" aria-labelledby="lp-pick">
+          <h2 id="lp-pick">{PICK.heading}</h2>
+          <p className="lp-sec-sub">{PICK.sub}</p>
+          <div className="lp-paths">
+            {displayPaths.map((p) => (
+              <article key={p.id} className="lp-card">
+                <div className="lp-topic">{p.topic}</div>
+                <h3>{p.title}</h3>
+                <p>{p.goal}</p>
+                {p.milestone && <p className="lp-project">{PICK.projectLabel(p.milestone.title)}</p>}
+                <div className="lp-meta">{PICK.meta(p)}</div>
+                <div className="lp-card-acts">
+                  <a className="lp-link" href={pathUrl(p.id)} aria-label={`View roadmap for ${p.title}`}>View roadmap</a>
+                  <a className="lp-link lp-link-strong" {...startLink(p)}>{PICK.startLabel} <ArrowRightIcon /></a>
+                </div>
+              </article>
+            ))}
+          </div>
+          <p className="lp-more">
+            <a className="lp-link" href={pageUrl(PATH_ROUTE)} onClick={followInApp(practice.onOpenPaths)}>All {paths.length} learning paths <ArrowRightIcon /></a>
+          </p>
+          {topics.length > 0 && (
+            <p className="lp-topics">
+              <span>{TOPICS_LINE.lead}</span>
+              {topics.map((t) => <a key={t.id} href={pageUrl(TOPIC_ROUTE, t.id)} onClick={followInApp(() => practice.onOpenTopic(t.id))}>{t.title}</a>)}
+              <a className="lp-link" href={pageUrl(TOPIC_ROUTE)} onClick={followInApp(practice.onOpenTopics)}>{TOPICS_LINE.all} <ArrowRightIcon /></a>
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="lp-sec" aria-labelledby="lp-areas">
         <p className="lp-eyebrow lp-eyebrow-quiet">{LIBRARY.eyebrow}</p>
@@ -124,37 +146,6 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
           <button type="button" className="lp-link lp-link-button" onClick={onDismiss}>{LIBRARY.treeLabel} <ArrowRightIcon /></button>
         </p>
       </section>
-
-      {paths.length > 0 && (
-        <section className="lp-sec" aria-labelledby="lp-pick">
-          <h2 id="lp-pick">{PICK.heading}</h2>
-          <p className="lp-sec-sub">{PICK.sub}</p>
-          <div className="lp-paths">
-            {displayPaths.map((p) => (
-              <article key={p.id} className="lp-card">
-                <div className="lp-topic">{p.topic}</div>
-                <h3>{p.title}</h3>
-                <p>{p.goal}</p>
-                {p.milestone && <p className="lp-project">{PICK.projectLabel(p.milestone.title)}</p>}
-                <div className="lp-meta">{PICK.meta(p)}</div>
-                <div className="lp-card-acts">
-                  <a className="lp-link lp-link-strong" {...startLink(p)}>{PICK.startLabel} <ArrowRightIcon /></a>
-                </div>
-              </article>
-            ))}
-          </div>
-          <p className="lp-more">
-            <a className="lp-link" href={pageUrl(PATH_ROUTE)} onClick={followInApp(practice.onOpenPaths)}>All {paths.length} learning paths <ArrowRightIcon /></a>
-          </p>
-          {topics.length > 0 && (
-            <p className="lp-topics">
-              <span>{TOPICS_LINE.lead}</span>
-              {topics.map((t) => <a key={t.id} href={pageUrl(TOPIC_ROUTE, t.id)} onClick={followInApp(() => practice.onOpenTopic(t.id))}>{t.title}</a>)}
-              <a className="lp-link" href={pageUrl(TOPIC_ROUTE)} onClick={followInApp(practice.onOpenTopics)}>{TOPICS_LINE.all} <ArrowRightIcon /></a>
-            </p>
-          )}
-        </section>
-      )}
 
       <Suspense fallback={null}><PopularLessons nodeByFile={nodeByFile || {}} onOpenFile={onOpenFile} /></Suspense>
 
@@ -201,5 +192,30 @@ export default function Landing({ stats, videoData, nodeByFile, user, onLogin, o
     </div>
     <SiteFooter />
     </div>
+  );
+}
+
+function CachePreview() {
+  const [rate, setRate] = useState(80);
+  const hits = rate * 10;
+  return (
+    <aside className="lp-panel" aria-label="Interactive cache experiment">
+      <p className="lp-panel-label">Interactive Labs / Caching</p>
+      <h2>How much traffic reaches the database?</h2>
+      <p>Of 1,000 reads per second, each cache miss sends one query to the database.</p>
+      <div>
+        <label htmlFor="cache-rate">Cache hit rate <strong>{rate}%</strong></label>
+        <input id="cache-rate" type="range" min="0" max="100" value={rate}
+          aria-valuetext={rate + '%'} onChange={(event) => setRate(event.currentTarget.valueAsNumber)} />
+      </div>
+      <dl className="lp-panel-row" aria-live="polite" aria-atomic="true">
+        <div><dt>Cache hits/s</dt><dd>{hits}</dd></div>
+        <div><dt>DB queries/s</dt><dd>{1000 - hits}</dd></div>
+      </dl>
+      <div className="lp-card-acts">
+        <a href="/tools/caching-strategies/">Try the caching lab <ArrowRightIcon /></a>
+        <a href={SITE_LINKS.tools.url}>All labs</a>
+      </div>
+    </aside>
   );
 }

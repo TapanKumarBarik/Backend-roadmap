@@ -31,7 +31,7 @@ test('on a wide screen a lab shows the app\'s top bar and the app\'s rail, place
   const heading = await page.locator('h1').boundingBox();
   assert.equal(Math.round(bar.height), 52, 'the same height as the app\'s top bar');
   assert.ok(heading.y >= bar.height, 'the page\'s heading starts below the top bar');
-  assert.equal(await page.locator('#siteRail .site-rail__btn.on .site-rail__label').textContent(), 'Lab', 'the lab is marked as the place you are');
+  assert.equal(await page.locator('#siteRail .site-rail__btn.on .site-rail__label').textContent(), 'Labs', 'the lab is marked as the place you are');
   assert.equal(await page.locator('.tool-top .tool-brand, .tool-top .tool-back').first().isVisible().catch(() => false), false, 'the page\'s own brand and Back button are gone: the frame has them');
   assert.deepEqual(real(problems), []);
   await context.close();
@@ -41,7 +41,7 @@ test('on a narrower screen the main places move into the rail, as in the app', a
   const { context, page, goto } = await openPage(browser, '/roadmap/', { width: 1100, height: 800 });
   await goto();
   assert.equal(await page.locator('#siteMain').isVisible(), false, 'no room for the five links in the top bar');
-  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Curriculum', 'Explore', 'Videos', 'Practice', 'Prep tracker', 'Lab', 'Packs', 'Blogs', 'Community', 'My Learning']);
+  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Curriculum', 'Explore', 'Videos', 'Practice', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Community', 'My Learning']);
   await context.close();
 });
 
@@ -50,7 +50,7 @@ test('signed in as the admin, the rail also has Saved, Workspace and Admin', asy
   await answerApiInProcess(context, { email: OWNER_EMAIL });
   await goto();
   await page.locator('#siteRail .site-rail__label', { hasText: 'Admin' }).waitFor();
-  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Videos', 'Prep tracker', 'Lab', 'Packs', 'Blogs', 'Saved', 'Workspace', 'Admin']);
+  assert.deepEqual(await texts(page, '#siteRail .site-rail__label'), ['Videos', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Saved', 'Workspace', 'Admin']);
   assert.equal(await page.locator('#siteTop .site-top__signin').count(), 0, 'no Sign in button once signed in');
   assert.equal(await page.locator('#siteTop .site-top__avatar').count(), 1, 'the avatar instead');
   await context.close();

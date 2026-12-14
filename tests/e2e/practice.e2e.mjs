@@ -776,13 +776,13 @@ test('Practice recommends what to take: the easiest quizzes to a new reader, and
   await context.close();
 });
 
-test('the Prep Tracker and the Network Lab are in the left rail (and the phone\'s More sheet), and the Daily Incident dialog lists the earlier days and opens one', async () => {
+test('the Prep Tracker and the Interactive Labs are in the left rail (and the phone\'s More sheet), and the Daily Incident dialog lists the earlier days and opens one', async () => {
   const wide = await open('/', { email: null });
   await wide.goto();
   const rail = wide.page.locator('#destRail');
   await rail.waitFor();
   assert.equal(await rail.getByRole('link', { name: 'Prep tracker' }).getAttribute('href'), '/tracker/');
-  assert.equal(await rail.getByRole('link', { name: 'Network Lab' }).getAttribute('href'), '/tools/');
+  assert.equal(await rail.getByRole('link', { name: 'Interactive Labs' }).getAttribute('href'), '/tools/');
 
   await wide.page.getByRole('button', { name: 'Daily Architectural Incident Challenge' }).click();
   const dialog = wide.page.getByRole('dialog', { name: 'Daily Architectural Incident' });
@@ -805,6 +805,6 @@ test('the Prep Tracker and the Network Lab are in the left rail (and the phone\'
   await phone.page.locator('#destRail').getByRole('button', { name: 'More' }).click();
   const sheet = phone.page.getByRole('dialog', { name: 'More places' });
   assert.equal(await sheet.getByRole('link', { name: 'Prep tracker' }).getAttribute('href'), '/tracker/');
-  assert.equal(await sheet.getByRole('link', { name: 'Network Lab' }).getAttribute('href'), '/tools/');
+  assert.equal(await sheet.getByRole('link', { name: 'Interactive Labs' }).getAttribute('href'), '/tools/');
   await phone.context.close();
 });

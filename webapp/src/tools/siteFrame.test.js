@@ -46,8 +46,8 @@ test('the top bar\'s five main places are the app\'s, and the rail leaves exactl
 
 test('a wide screen shows the app\'s rail: the places the top bar does not carry', () => {
   const labels = (opts) => railGroups(opts).flatMap((g) => g.items.map((p) => p.label));
-  assert.deepEqual(labels({ wide: true }), ['Videos', 'Prep tracker', 'Lab', 'Packs', 'Blogs']);
-  assert.deepEqual(labels({ wide: false }), ['Curriculum', 'Explore', 'Videos', 'Practice', 'Prep tracker', 'Lab', 'Packs', 'Blogs', 'Community', 'My Learning']);
+  assert.deepEqual(labels({ wide: true }), ['Videos', 'Prep tracker', 'Labs', 'Packs', 'Blogs']);
+  assert.deepEqual(labels({ wide: false }), ['Curriculum', 'Explore', 'Videos', 'Practice', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Community', 'My Learning']);
 });
 
 test('Saved and Workspace are for someone signed in, and Admin only for the admin', () => {
@@ -55,7 +55,7 @@ test('Saved and Workspace are for someone signed in, and Admin only for the admi
   assert.ok(!labels({ wide: true, user: null }).includes('Saved'));
   assert.deepEqual(labels({ wide: true, user: { isAdmin: false } }).slice(-3), ['Blogs', 'Saved', 'Workspace']);
   assert.ok(!labels({ wide: true, user: { isAdmin: false } }).includes('Admin'));
-  assert.deepEqual(labels({ wide: true, user: { isAdmin: true } }), ['Videos', 'Prep tracker', 'Lab', 'Packs', 'Blogs', 'Saved', 'Workspace', 'Admin']);
+  assert.deepEqual(labels({ wide: true, user: { isAdmin: true } }), ['Videos', 'Prep tracker', 'Labs', 'Packs', 'Blogs', 'Saved', 'Workspace', 'Admin']);
 });
 
 test('a place is the current one when the address is inside it', () => {

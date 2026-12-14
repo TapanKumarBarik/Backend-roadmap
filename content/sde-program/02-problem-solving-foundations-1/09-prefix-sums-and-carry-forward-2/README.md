@@ -436,6 +436,17 @@ Many questions are about every subarray of exactly k items: moving averages, the
 - **Prefix sums:** the window starting at i has sum P[i + k] - P[i].
 - **Sliding:** keep the current window's sum; moving one step right adds the item that comes in and takes away the one that leaves.
 
+**Predict the next sum.** Start with [5, 2, 8]. The sum is 15. When 5 leaves and 1 enters, what will the meter show? Step forward to check. Then change the window length to 4 and find the smallest sum before revealing the answer.
+
+<details>
+<summary>Check both predictions</summary>
+
+The next sum is 15 − 5 + 1 = 11. With four items the sums are 16, 12, 19, 14 and 17. The smallest belongs to [2, 8, 1, 1], starting at index 1. Every window has the same length, so the smallest sum also gives the smallest average.
+
+</details>
+
+[Try Subarray with Least Average](/practice/code/subarray-with-least-average/). Keep the earliest start when two sums tie. Should you update the best index on a strict improvement or on equality too?
+
 <!-- play: sliding-window -->
 
 ````carousel

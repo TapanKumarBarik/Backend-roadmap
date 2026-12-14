@@ -11,6 +11,19 @@
 > [!TIP]
 > **The Golden Rule of Caching:** *Cache what is read often, slow to get, and safe to be N seconds stale — and always plan for the day the cache is empty.* Hit ratio is the dial; cold-start capacity is the safety net.
 
+### Can a healthy cache still overload the database?
+
+At 1,000 reads per second, a database can spare 150 queries per second. Assume one query per miss. What hit rate keeps you within budget? Then imagine the hottest key expires while many requests are in flight.
+
+<details>
+<summary>Check your estimate</summary>
+
+At most 150 of 1,000 reads can miss, so at least 850 must hit. That is an 85% hit rate. This covers the average load. A burst of misses on one key can still exhaust the database connections before the first response fills the cache.
+
+</details>
+
+[Open the caching lab](/tools/caching-strategies/). Try **Kill Cache & Fire Herd**, then **Enable Request Coalescing**. Compare how many queries reach the database. Would sharing one in-flight lookup still help if every request asked for a different key?
+
 ---
 
 ## Words You'll Meet Today

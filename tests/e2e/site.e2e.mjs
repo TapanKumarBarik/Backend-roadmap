@@ -548,6 +548,14 @@ test('the landing page is short and clear: one thing to do first, the paths, the
   // The first screen has one primary action, and the numbers it states are the real ones.
   assert.equal(await moving.page.locator('.lp-cta .lp-btn-primary').count(), 1, 'one primary button');
   assert.ok((await moving.page.locator('.lp-facts').textContent()).includes(`${stats.modules.written.toLocaleString('en-US')} modules`));
+  const slider = moving.page.getByRole('slider', { name: /Cache hit rate/ });
+  await slider.press('End');
+  assert.deepEqual(await moving.page.locator('.lp-panel dd').allTextContents(), ['1000', '0']);
+  await slider.press('Home');
+  assert.deepEqual(await moving.page.locator('.lp-panel dd').allTextContents(), ['0', '1000']);
+  for (const path of stats.paths.filter((p) => p.flagship)) {
+    assert.equal(await moving.page.getByRole('link', { name: 'View roadmap for ' + path.title }).getAttribute('href'), '/paths/' + path.id + '/');
+  }
   // Every flagship path is a card, so the page cannot say "4" over six cards again; and the page is a handful of sections, not a brochure.
   assert.equal(await moving.page.locator('.lp-paths .lp-card').count(), stats.paths.filter((p) => p.flagship).length);
   assert.equal(await moving.page.locator('.lp-areas li').count(), config.content.curricula.length, 'one row for each subject');
@@ -730,7 +738,10 @@ test('the home page has something to read without JavaScript: a headline, sectio
   assert.ok(description.includes(`${stats.modules.written.toLocaleString('en-US')} modules`), 'the description carries the real number of modules');
   assert.ok(description.length <= 160);
   for (const curriculum of config.content.curricula) assert.match(html, new RegExp(`<a href="/${curriculum}/">`), `it links to ${curriculum}`);
-  assert.match(html, /<a href="\/backend\/[^"]+">[^<]+<\/a>: /, 'and to the first modules of the learning paths');
+  for (const path of stats.paths) {
+    assert.ok(html.includes('href="/paths/' + path.id + '/"'), path.title);
+    assert.ok(html.includes('href="/' + path.start.replace(/README\.md$/, '') + '">Start this path</a>'), path.start);
+  }
   const site = ldOf(html)['@graph'].find((x) => x['@type'] === 'WebSite');
   assert.equal(site.description, description);
   assert.match(html, new RegExp(`<meta property="og:image" content="${config.site.url}${config.site.socialImage}">`), 'it keeps the site\'s own picture');

@@ -11,6 +11,19 @@
 > [!TIP]
 > **The Golden Rule of Read Replicas:** Replicas **do not increase write throughput**—every replica applies every write. Use them for read scale, then fix **read-your-writes**, **monotonic reads**, and **consistent prefix** with primary routing, **LSN/GTID tracking**, and **sticky replicas**. Size primary-read windows from **p99 lag**, not the average.
 
+### Which copy should serve the next read?
+
+You save a display name. The primary confirms the write at log position 420. Two replicas on the same log have applied changes through 415 and 424. The faster replica is at 415. Where should the profile page read?
+
+<details>
+<summary>Trace the write</summary>
+
+Choose the replica at 424 or the primary. A new read there can see the write. The replica at 415 might still show the old name. If both replicas are behind, wait up to a short deadline and then fall back to the primary. A fixed delay alone cannot guarantee that either replica has caught up.
+
+</details>
+
+Now suppose the page reads at 424 and then refreshes at 421. Both positions cover your write, but another edit at 423 could disappear. What position should the session remember to prevent that? [Test your reasoning in the replication and sharding quiz](/practice/quiz/replication-and-sharding/).
+
 ---
 
 ## Words You'll Meet Today

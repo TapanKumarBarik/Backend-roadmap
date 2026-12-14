@@ -30,13 +30,13 @@ const headings = (html, tag) => [...html.matchAll(new RegExp(`<${tag}>(.*?)</${t
 test('the home page has one h1 and a headed section for everything the landing page offers', () => {
   const { body } = homePage(input);
   assert.deepEqual(headings(body, 'h1'), [`Backend Roadmap: ${HERO.headline}`]);
-  assert.deepEqual(headings(body, 'h2'), [PICK.heading, LIBRARY.heading, INSIDE.heading, VIDEO.heading, OPEN_SOURCE.heading]);
-  assert.match(body, new RegExp(HERO.lead(stats.modules).slice(0, 30)));
+  assert.deepEqual(headings(body, 'h2'), ['Interactive Labs', PICK.heading, LIBRARY.heading, INSIDE.heading, VIDEO.heading, OPEN_SOURCE.heading]);
+  assert.match(body, new RegExp(HERO.lead.slice(0, 30)));
 });
 
 test('it links into the curriculum: the path, each curriculum and its tracks, and the newest video first', () => {
   const { body } = homePage(input);
-  assert.match(body, /<a href="\/backend\/01-a\/00-x\/">Backend foundations<\/a>: Follow a request from the browser to the database &amp; back\./);
+  assert.match(body, /<a href="\/paths\/foundations\/">Backend foundations<\/a>: Follow a request from the browser to the database &amp; back\./);
   assert.match(body, /<h3><a href="\/backend\/">Backend Engineering<\/a><\/h3>/);
   assert.match(body, /<a href="\/backend\/01-a\/">Requests &amp; responses<\/a>/);
   const clips = body.match(/<li><a href="[^"]+">(?:Newer|Older) video<\/a><\/li>/g);
@@ -57,6 +57,6 @@ test('the description carries the real count and fits a search result', () => {
 
 test('a curriculum with no numbers in the stats is left out, and no videos means no video section', () => {
   const { body } = homePage({ ...input, videos: [], stats: { ...stats, curricula: { backend: stats.curricula.backend }, paths: [] } });
-  assert.deepEqual(headings(body, 'h2'), [LIBRARY.heading, INSIDE.heading, OPEN_SOURCE.heading]);
+  assert.deepEqual(headings(body, 'h2'), ['Interactive Labs', LIBRARY.heading, INSIDE.heading, OPEN_SOURCE.heading]);
   assert.deepEqual(headings(body, 'h3'), ['Backend Engineering']);
 });

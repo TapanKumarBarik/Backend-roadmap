@@ -6,7 +6,7 @@ import { HERO, HOME_META, INSIDE, LIBRARY, OPEN_SOURCE, PICK, VIDEO } from '../.
 import { LISTING_COPY } from '../../webapp/src/config/paths.js';
 import { TRUST } from '../../webapp/src/config/trust.js';
 import { SITE_LINKS } from '../../webapp/src/config/siteLinks.js';
-import { PATH_ROUTE, VIDEOS_ROUTE, pageUrl } from '../../webapp/src/lib/appPages.js';
+import { PATH_ROUTE, pathUrl, VIDEOS_ROUTE, pageUrl } from '../../webapp/src/lib/appPages.js';
 import { totals } from '../../webapp/src/lib/curriculum/videos.js';
 import { escapeHtml } from '../../webapp/src/lib/markdown/escapeHtml.js';
 import { watchUrl } from '../../webapp/src/lib/markdown/video.js';
@@ -29,7 +29,7 @@ export function homePage({ stats, videos, tree, titles, config, urlOf }) {
   const { modules } = stats;
 
   const paths = stats.paths.filter((p) => urlOf(p.start)).map((p) =>
-    `<li>${link(urlOf(p.start), p.title)}: ${esc(p.goal)} <small>${esc(PICK.meta(p))}</small></li>`).join('');
+    `<li>${link(pathUrl(p.id), p.title)}: ${esc(p.goal)} <small>${esc(PICK.meta(p))}</small> ${link(urlOf(p.start), PICK.startLabel)}</li>`).join('');
 
   const library = LIBRARY.items.map((item) => {
     const summary = stats.curricula[item.id];
@@ -47,7 +47,8 @@ export function homePage({ stats, videos, tree, titles, config, urlOf }) {
   const clips = newest.map((v) => `<li>${link((v.file && urlOf(v.file)) || watchUrl(v.id), v.title)}</li>`).join('');
 
   const body = [
-    `<header><h1>${esc(config.site.name)}: ${esc(HERO.headline)}</h1><p>${esc(HERO.lead(modules))}</p></header>`,
+    `<header><h1>${esc(config.site.name)}: ${esc(HERO.headline)}</h1><p>${esc(HERO.lead)}</p></header>`,
+    section(SITE_LINKS.tools.label, `<p>${link("/tools/caching-strategies/", "Try the caching lab")} or ${link(SITE_LINKS.tools.url, "browse all labs")}.</p>`),
     paths && section(PICK.heading, `<p>${esc(PICK.sub)}</p><ul>${paths}</ul><p>${link(pageUrl(PATH_ROUTE), LISTING_COPY.allPaths)}</p>`),
     library && section(LIBRARY.heading, `<p>${esc(LIBRARY.sub)}</p><ul>${library}</ul>`),
     section(INSIDE.heading, `<p>${esc(INSIDE.sub)}</p><ul>${inside}</ul>`),
