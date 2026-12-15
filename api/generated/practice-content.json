@@ -31742,7 +31742,7 @@
    ]
   },
   "db-database-connection-pooling": {
-   "title": "Database Connection Pooling — PgBouncer & Sizing Your Pools",
+   "title": "Database Connection Pooling",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/04-databases/29-database-connection-pooling/README.md",
@@ -38951,7 +38951,7 @@
    ]
   },
   "db-oltp-vs-olap": {
-   "title": "OLTP vs OLAP — Row vs Column Stores, Warehouses, ETL vs ELT",
+   "title": "OLTP vs OLAP",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/04-databases/30-oltp-vs-olap/README.md",
@@ -39785,7 +39785,7 @@
    ]
   },
   "db-postgres-table-partitioning": {
-   "title": "Postgres Table Partitioning — Pruning, Retention & No Sharding",
+   "title": "Postgres Table Partitioning",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/04-databases/26-postgres-table-partitioning/README.md",
@@ -40202,7 +40202,7 @@
    ]
   },
   "db-range-vs-hash-partitioning": {
-   "title": "Range vs Hash Partitioning — Scans, Hot Spots & Compound Keys",
+   "title": "Range vs Hash Partitioning",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/04-databases/23-range-vs-hash-partitioning/README.md",
@@ -41870,7 +41870,7 @@
    ]
   },
   "db-secondary-indexes-in-partitioned-data": {
-   "title": "Secondary Indexes in Partitioned Data — Local vs Global (GSI)",
+   "title": "Secondary Indexes in Partitioned Data",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/04-databases/25-secondary-indexes-in-partitioned-data/README.md",
@@ -45366,7 +45366,7 @@
    ]
   },
   "est-architecture-diagrams": {
-   "title": "Architecture Diagrams: Sync vs Async, Read/Write Paths, C4",
+   "title": "Architecture Diagrams",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/05-estimation-and-numbers/12-architecture-diagrams/README.md",
@@ -45783,7 +45783,7 @@
    ]
   },
   "est-back-of-the-envelope-estimation": {
-   "title": "Back-of-the-Envelope Estimation: Which Numbers to Ask First",
+   "title": "Back-of-the-Envelope Estimation",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/05-estimation-and-numbers/01-back-of-the-envelope-estimation/README.md",
@@ -46200,7 +46200,7 @@
    ]
   },
   "est-bandwidth-estimation": {
-   "title": "Bandwidth Estimation: Ingress, Egress, Gbps & CDN Offload",
+   "title": "Bandwidth Estimation",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/05-estimation-and-numbers/07-bandwidth-estimation/README.md",
@@ -46609,7 +46609,7 @@
    ]
   },
   "est-cache-sizing": {
-   "title": "Cache Sizing: Working Set, the 80/20 Rule & Redis Nodes",
+   "title": "Cache Sizing",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/05-estimation-and-numbers/08-cache-sizing/README.md",
@@ -47026,7 +47026,7 @@
    ]
   },
   "est-full-url-shortener-drill": {
-   "title": "Back-of-the-Envelope Estimation: Full URL Shortener Drill",
+   "title": "Full URL Shortener Estimation Drill",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/05-estimation-and-numbers/11-back-of-the-envelope-estimation/README.md",
@@ -47443,7 +47443,7 @@
    ]
   },
   "est-growth-projections": {
-   "title": "Growth Projections: Compound Growth, Runway & When to Shard",
+   "title": "Growth Projections",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/05-estimation-and-numbers/10-growth-projections/README.md",
@@ -47860,7 +47860,7 @@
    ]
   },
   "est-how-many-servers-capacity-n-2": {
-   "title": "How Many Servers Do You Need? Capacity, 60% Target & N+2",
+   "title": "How Many Servers Do You Need?",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/05-estimation-and-numbers/09-how-many-servers-do-you-need-capacity-60-target-n-2/README.md",
@@ -48277,7 +48277,7 @@
    ]
   },
   "est-how-to-estimate-rps": {
-   "title": "How to Estimate RPS: DAU, Reads vs Writes & Peak Traffic",
+   "title": "How to Estimate RPS",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/05-estimation-and-numbers/03-how-to-estimate-rps/README.md",
@@ -48694,7 +48694,7 @@
    ]
   },
   "est-identifying-bottlenecks": {
-   "title": "Identifying Bottlenecks: Find What Breaks First (50k Writes/s)",
+   "title": "Identifying Bottlenecks",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/05-estimation-and-numbers/13-identifying-bottlenecks/README.md",
@@ -49111,7 +49111,7 @@
    ]
   },
   "est-identifying-spofs": {
-   "title": "Identifying SPOFs: Ask 'What If This Dies?' for Every Box",
+   "title": "Identifying SPOFs",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/05-estimation-and-numbers/14-identifying-spofs/README.md",
@@ -49528,7 +49528,7 @@
    ]
   },
   "est-latency-numbers-powers-of-two": {
-   "title": "Latency Numbers & Powers of Two Every Engineer Should Know",
+   "title": "Latency Numbers & Powers of Two",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/05-estimation-and-numbers/02-latency-numbers-powers-of-two-every-engineer-should-know/README.md",
@@ -50362,7 +50362,7 @@
    ]
   },
   "est-read-write-ratio": {
-   "title": "Read/Write Ratio: How 100:1 Reads Shape Your Architecture",
+   "title": "Read/Write Ratio",
    "topic": "system-design",
    "difficulty": "beginner",
    "module": "system-design/05-estimation-and-numbers/05-read-write-ratio/README.md",
@@ -86450,7 +86450,7 @@
    ]
   },
   "lb-blue-green-deployments-canary-releases-with-weighted-traffic": {
-   "title": "Blue-Green Deployments & Canary Releases with Weighted Traffic",
+   "title": "Blue-Green Deployments & Canary Releases",
    "topic": "system-design",
    "difficulty": "intermediate",
    "module": "system-design/06-load-balancing/13-blue-green-deployments-canary-releases-with-weighted-traffic/README.md",
