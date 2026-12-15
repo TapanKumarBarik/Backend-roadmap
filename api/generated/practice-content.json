@@ -160041,6 +160041,1329 @@
     }
    ]
   },
+  "sorting-1-merging-merge-sort-and-sorting-as-a-tool": {
+   "title": "Sorting 1: merging, merge sort and sorting as a tool",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/12-sorting-1/README.md",
+   "description": "Merging two sorted lists by comparing the fronts (at most m + n - 1 comparisons) and in place from the back; merge sort, its base case, its n log2(n) comparisons and its stability; and sorting as a tool: the kth smallest at place k - 1, the best window of m neighbours, the smallest wave, the second biggest distinct value for MaxMod, and the run of consecutive numbers.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the largest number of comparisons that merging two sorted lists of 5 and 3 items can need?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "15"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each comparison places one item, and the last item needs no partner: 5 + 3 − 1 = 7. Lists whose values take turns need all 7."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which end of the list a does the in-place merge start from?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The front"
+      },
+      {
+       "id": "b",
+       "text": "The middle"
+      },
+      {
+       "id": "c",
+       "text": "The back, where the empty room is"
+      },
+      {
+       "id": "d",
+       "text": "Either: it makes no difference"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The biggest items belong at the back, and the place being written is always ahead of the item being read, so nothing is overwritten. From the front, the first write would land on an item not yet read."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why does the merge from the back stop when j < 0, that is, when b is used up?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because a is always shorter than b"
+      },
+      {
+       "id": "b",
+       "text": "Because i can never be negative"
+      },
+      {
+       "id": "c",
+       "text": "Because b is checked first, so it cannot be empty"
+      },
+      {
+       "id": "d",
+       "text": "What is left of a is already in its place"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The items of a that are left are the smallest ones, and they are already at the front, where they belong."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "a = [4, 5, 6, _, _, _] and b = [1, 2, 3]. How many slides does inserting each item of b make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "18"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each of the three items of b goes before all three items of a, so each slides 3 items: 3 × 3 = 9. With m = n = 100,000 it would be 10¹⁰."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is the base case of merge sort?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only a list of 1 item"
+      },
+      {
+       "id": "b",
+       "text": "A list of 0 or 1 items is sorted: return it"
+      },
+      {
+       "id": "c",
+       "text": "A list of 2 items"
+      },
+      {
+       "id": "d",
+       "text": "A list of n / 2 items"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Using only 1 item as the base case never stops on an empty list."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How many comparisons does merge sort make on [3, 1, 2]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The halves are [3] and [1, 2]. Sorting [1, 2] takes 1 comparison and merging [3] with it takes 2: 3 in all."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why does merge sort take about n × log2(n) comparisons?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About log2(n) levels of halving, and each level merges n items in all"
+      },
+      {
+       "id": "b",
+       "text": "n levels, each merging log2(n) items"
+      },
+      {
+       "id": "c",
+       "text": "Every item is compared with every other item"
+      },
+      {
+       "id": "d",
+       "text": "Each merge takes n comparisons per item"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A merge takes at most one comparison for each item, so each level costs at most n, and there are about log2(n) levels."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What makes merge sort stable?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A tie takes the item of the right half first"
+      },
+      {
+       "id": "b",
+       "text": "The halves are sorted in reverse"
+      },
+      {
+       "id": "c",
+       "text": "It uses extra memory"
+      },
+      {
+       "id": "d",
+       "text": "A tie takes the item of the left half first"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Equal items then stay in the order they had. Writing < instead of <= in the merge breaks it."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How many comparisons does insertion sort make on a list of 100 items in reverse order?",
+     "options": [
+      {
+       "id": "a",
+       "text": "100"
+      },
+      {
+       "id": "b",
+       "text": "4,950"
+      },
+      {
+       "id": "c",
+       "text": "9,900"
+      },
+      {
+       "id": "d",
+       "text": "664"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "1 + 2 + ... + 99 = 100 × 99 / 2 = 4,950. Merge sort makes about 100 × log2(100) = 664 on any list of 100."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is the 3rd smallest value of [9, 4, 7, 4, 1]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "9"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Sorted: 1, 4, 4, 7, 9. Place 2 holds 4: the two 4s are the 2nd and the 3rd smallest."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why is the kth smallest value at place k − 1 of the sorted list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Places count from 0 and k counts from 1"
+      },
+      {
+       "id": "b",
+       "text": "The sorted list has a header"
+      },
+      {
+       "id": "c",
+       "text": "Repeated values are removed"
+      },
+      {
+       "id": "d",
+       "text": "The list is sorted in descending order"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The 1st smallest is at place 0, and the last (k = n) at place n − 1."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the smallest difference for the packets [7, 3, 2, 4, 9, 12, 56] and 3 students?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "47"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Sorted: 2, 3, 4, 7, 9, 12, 56. The windows of 3 have the gaps 2, 4, 5, 5 and 47, and the smallest is 2 (the packets 2, 3 and 4)."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many windows of m neighbours does a sorted list of n packets have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "n − m"
+      },
+      {
+       "id": "b",
+       "text": "n − m + 1"
+      },
+      {
+       "id": "c",
+       "text": "n"
+      },
+      {
+       "id": "d",
+       "text": "m"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "For 17 packets and 7 students there are 17 − 7 + 1 = 11 windows. The last one starts at place n − m."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the smallest wave of [4, 1, 3, 2], that is, the smallest list with a0 ≥ a1 ≤ a2 ≥ a3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[2, 1, 4, 3]"
+      },
+      {
+       "id": "b",
+       "text": "[4, 1, 3, 2]"
+      },
+      {
+       "id": "c",
+       "text": "[3, 1, 4, 2]"
+      },
+      {
+       "id": "d",
+       "text": "[1, 2, 3, 4]"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sort to 1, 2, 3, 4 and swap each pair of neighbours. [4, 1, 3, 2] and [3, 1, 4, 2] are waves too, but bigger, and [1, 2, 3, 4] is not a wave."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why is the second from the end of the sorted list wrong for MaxMod of [9, 9, 5]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is right: the answer is 9"
+      },
+      {
+       "id": "b",
+       "text": "Sorting changes the remainders"
+      },
+      {
+       "id": "c",
+       "text": "The biggest value repeats, so the second from the end is 9 again; the answer is the second biggest distinct value, 5"
+      },
+      {
+       "id": "d",
+       "text": "The remainders need the smallest value"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "9 % 9 = 0, 9 % 5 = 4 and 5 % 9 = 5. The biggest remainder is 5."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why is max − min + 1 == n not enough to say that n values are a run of consecutive numbers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It only works for sorted lists"
+      },
+      {
+       "id": "b",
+       "text": "A repeat can fill the count while a gap remains, as in [1, 3, 3, 4]"
+      },
+      {
+       "id": "c",
+       "text": "It fails for negative numbers"
+      },
+      {
+       "id": "d",
+       "text": "It is enough"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "[1, 3, 3, 4] spans 4 values for 4 items, but 3 repeats and 2 is missing. The test of repeats is needed too, and a set gives it."
+    }
+   ]
+  },
+  "sorting-2-counting-while-merging-comparators-and-keys": {
+   "title": "Sorting 2: counting while merging, comparators and keys",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/13-sorting-2/README.md",
+   "description": "Inversions and how a merge counts them (len(left) - i when the right item goes first, a tie to the left); the cross pairs of two sorted halves; reverse pairs counted with a pointer before the merge; the largest number by the comparator x + y against y + x and why it is consistent; Unique Elements by sorting and pushing up; and the closest points by the key (x^2 + y^2, x, y).",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many inversions does [5, 2, 4, 6, 1, 3] have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "15"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The pairs are (5, 2), (5, 4), (5, 1), (5, 3), (2, 1), (4, 1), (4, 3), (6, 1) and (6, 3). Of the 15 pairs, 9 are in the wrong order."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the largest number of inversions a list of 6 values can have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "12"
+      },
+      {
+       "id": "c",
+       "text": "15, for a list in strictly decreasing order"
+      },
+      {
+       "id": "d",
+       "text": "30"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "6 × 5 / 2 = 15: every pair is inverted. A sorted list has 0."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many inversions does [2, 2, 1] have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "(2, 1) twice. The two 2s are equal, and equal values are not in the wrong order."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In the counting merge, the item of the right half goes first. How many inversions does that add?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "The length of the right half"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "len(left) − i: every item of the left half still to come"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The right item is smaller than the front of the left half and, because the left half is sorted, than every item after it."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does a tie in the counting merge go to the left item?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Equal values are not an inversion, so a tie must not be counted"
+      },
+      {
+       "id": "b",
+       "text": "The left half is always smaller"
+      },
+      {
+       "id": "c",
+       "text": "It makes the sort faster"
+      },
+      {
+       "id": "d",
+       "text": "A tie cannot happen in a merge"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sending the tie to the right item would count it as an inversion. `<=` for the left item, `<` for the right."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "The sorted halves are [2, 5, 8, 11] and [1, 4, 6, 12]. How many pairs (x in the left half, y in the right half) have x > y?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "16"
+      },
+      {
+       "id": "d",
+       "text": "9"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "4 for the 1 (every item of the left half), 3 for the 4 (5, 8 and 11) and 2 for the 6 (8 and 11): 4 + 3 + 2 = 9."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Roughly how many steps does the counting merge sort take for 100,000 values, against the 4,999,950,000 pairs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About 5 billion"
+      },
+      {
+       "id": "b",
+       "text": "About 100,000"
+      },
+      {
+       "id": "c",
+       "text": "About 1.7 million: n × log2(n)"
+      },
+      {
+       "id": "d",
+       "text": "About 10 billion"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "About log2(100,000) = 17 levels of halving, with n items merged on each level."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the largest number that [3, 30] can make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "303"
+      },
+      {
+       "id": "b",
+       "text": "330"
+      },
+      {
+       "id": "c",
+       "text": "33"
+      },
+      {
+       "id": "d",
+       "text": "3030"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "330 beats 303, so 3 goes before 30: x goes first when the text x + y beats y + x."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why does sorting the texts from largest to smallest fail for [3, 30, 34, 5, 9]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It puts \"30\" before \"3\", and gives 9534303 where 9534330 is larger"
+      },
+      {
+       "id": "b",
+       "text": "It puts 9 last"
+      },
+      {
+       "id": "c",
+       "text": "It cannot compare texts"
+      },
+      {
+       "id": "d",
+       "text": "It makes the number too long"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "As text \"30\" is bigger than \"3\" letter by letter. Sorting by value fails too: it gives 3430953."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why is the rule \"x before y when x + y beats y + x\" a valid order for a sort?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is always the same as the order by value"
+      },
+      {
+       "id": "b",
+       "text": "It never has ties"
+      },
+      {
+       "id": "c",
+       "text": "It only holds for two-digit numbers"
+      },
+      {
+       "id": "d",
+       "text": "It orders the numbers by x / (10^len(x) − 1), so it is consistent"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "x + y ≥ y + x means x / (10^len(x) − 1) ≥ y / (10^len(y) − 1): one value for each number, so a before b and b before c means a before c."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How many moves does [2, 2, 2, 2] need to become all different?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "2, 3, 4, 5 is the cheapest result: 0 + 1 + 2 + 3 = 6 moves."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Why does Unique Elements start with no `last` value, and not with last = 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So that the sort is stable"
+      },
+      {
+       "id": "b",
+       "text": "So that the list is not changed"
+      },
+      {
+       "id": "c",
+       "text": "So that zeros and negative values are not raised"
+      },
+      {
+       "id": "d",
+       "text": "There is no difference"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "With last = 0, a 0 or a negative first item is not above last and would be raised for nothing."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many reverse pairs (a[i] > 2 × a[j] with i < j) does [6, 3, 1, 2] have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "(6, 1), (6, 2) and (3, 1). (6, 3) and (3, 2) are inversions, but 6 is not more than 6, and 3 is not more than 4."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Why can the merge's own comparison not count the reverse pairs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The test is left > 2 × right and not left > right, so a pointer over the sorted halves counts it"
+      },
+      {
+       "id": "b",
+       "text": "The halves are not sorted"
+      },
+      {
+       "id": "c",
+       "text": "Reverse pairs are only inside a half"
+      },
+      {
+       "id": "d",
+       "text": "The right half is bigger"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "For each y of the right half, in increasing order, the first item of the left half above 2y only moves right: one pointer, one pass."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why do the closest points compare x² + y² and not the square root of it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The square root is slower to write"
+      },
+      {
+       "id": "b",
+       "text": "The square root gives a different order"
+      },
+      {
+       "id": "c",
+       "text": "It is a whole number with the same order as the distance, so there is no rounding"
+      },
+      {
+       "id": "d",
+       "text": "The distance is always a whole number"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A bigger x² + y² is a bigger distance. A floating-point square root can round two points at the same distance apart, and skip the tie-break."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Which point comes first among [2, 0], [0, 2], [-2, 0] and [0, -2], all at distance 2, with ties by x and then y?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[0, -2]"
+      },
+      {
+       "id": "b",
+       "text": "[-2, 0]"
+      },
+      {
+       "id": "c",
+       "text": "[0, 2]"
+      },
+      {
+       "id": "d",
+       "text": "[2, 0]"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The key is (4, x, y), and -2 is the smallest x. Without the tie-break the input order [2, 0] would come first."
+    }
+   ]
+  },
+  "sorting-3-quick-sort-counting-sort-and-pairing-totals": {
+   "title": "Sorting 3: quick sort, counting sort and pairing totals",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/14-sorting-3/README.md",
+   "description": "One partition around a pivot (n - 1 comparisons, the pivot in its final place); the lists that break a fixed pivot, and equal values for a two-part partition; the three-way partition, the random pivot and the smaller side first; counting sort in n + k steps; the shortest stretch to sort from the running maximum and minimum; the biggest and smallest pairing totals of an even list; and Sum the Difference by the counts 2^i and 2^(n-1-i) of each sorted place.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many comparisons does one partition of 8 items around a pivot make?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "7: every item but the pivot is compared once"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "28"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The pivot is not compared with itself. A partition is n − 1 comparisons and needs no second list."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "[5, 2, 8, 1, 9, 3, 7, 4] is partitioned around its last item, 4. Where does the pivot end up?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Place 4"
+      },
+      {
+       "id": "b",
+       "text": "Place 7"
+      },
+      {
+       "id": "c",
+       "text": "Place 3: the values 2, 1 and 3 are before it"
+      },
+      {
+       "id": "d",
+       "text": "Place 0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Three values are smaller than 4, so the pivot is swapped into place 3, which is where it will be in the sorted list."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Quick sort takes the last item as the pivot. Which list makes it do n × (n − 1) / 2 comparisons?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A list that is already sorted"
+      },
+      {
+       "id": "b",
+       "text": "A list in random order"
+      },
+      {
+       "id": "c",
+       "text": "A list of two values"
+      },
+      {
+       "id": "d",
+       "text": "A list in which every value is different but shuffled"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The last item is the biggest, so each partition leaves one side empty and removes one item: 4,999,950,000 comparisons and 100,000 levels for 100,000 values."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why does the middle item as the pivot fix sorted lists?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The middle item is always the median of any list"
+      },
+      {
+       "id": "b",
+       "text": "It needs no partition"
+      },
+      {
+       "id": "c",
+       "text": "It makes equal values different"
+      },
+      {
+       "id": "d",
+       "text": "A sorted list splits in half around its middle item"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "It does not fix equal values: no value is smaller than an equal pivot, so one side is still empty."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does a partition into two parts fail on a list of equal values?",
+     "options": [
+      {
+       "id": "a",
+       "text": "No value is smaller than an equal pivot, so one side is empty each time"
+      },
+      {
+       "id": "b",
+       "text": "The pivot cannot be chosen"
+      },
+      {
+       "id": "c",
+       "text": "The list is already sorted"
+      },
+      {
+       "id": "d",
+       "text": "It needs more memory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "300 equal values take 44,850 comparisons and 300 levels. A third part, for the equal values, takes them out of the sort."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A partition moves an item to the front when a[j] <= pivot, with the last item as the pivot. What happens for 8 equal values?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing changes"
+      },
+      {
+       "id": "b",
+       "text": "Every item goes to the front: the pivot ends last, with 7 values on one side and none on the other"
+      },
+      {
+       "id": "c",
+       "text": "The list is sorted at once"
+      },
+      {
+       "id": "d",
+       "text": "The partition never ends"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "It is the same lopsided split, mirrored. Only a partition into three parts takes equal values out of the sort."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the three-way partition, and what does it have to do with lecture 17?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Three pivots at once"
+      },
+      {
+       "id": "b",
+       "text": "Sorting three lists"
+      },
+      {
+       "id": "c",
+       "text": "Smaller, equal and bigger than the pivot: the Dutch national flag with the pivot in the place of 1"
+      },
+      {
+       "id": "d",
+       "text": "A partition into thirds of the list"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "lt is where the next smaller item goes, gt where the next bigger one goes, and i is the item being looked at."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why is the pivot chosen at random in the finished quick sort?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It makes the sort stable"
+      },
+      {
+       "id": "b",
+       "text": "It makes the partition faster"
+      },
+      {
+       "id": "c",
+       "text": "It is needed to partition at all"
+      },
+      {
+       "id": "d",
+       "text": "No list is bad on purpose: about 1.39 × n × log2(n) comparisons are expected for every list"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Any fixed rule (first, last, middle) has a list that makes it quadratic, and someone can send that list."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Which side does the finished quick sort call on, and which does it loop on?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A call on the smaller side, a loop on the bigger one, so the stack is at most log2(n) deep"
+      },
+      {
+       "id": "b",
+       "text": "A call on the bigger side, a loop on the smaller one"
+      },
+      {
+       "id": "c",
+       "text": "Calls on both sides"
+      },
+      {
+       "id": "d",
+       "text": "A loop on both sides"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Each call is on at most half of the range, so there are at most log2(n) calls waiting."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How many steps does counting sort take for n values from 0 to k − 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "About n × log2(n)"
+      },
+      {
+       "id": "b",
+       "text": "About n + k, and no comparisons"
+      },
+      {
+       "id": "c",
+       "text": "About n × k"
+      },
+      {
+       "id": "d",
+       "text": "About k × log2(k)"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "n to count and k + n to write out: 201,000 steps for 100,000 values below 1,000, against about 1.66 million comparisons."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "When is counting sort a bad choice?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When the values repeat"
+      },
+      {
+       "id": "b",
+       "text": "When the list is already sorted"
+      },
+      {
+       "id": "c",
+       "text": "When the range of values is huge, such as a billion: it needs a counter for each"
+      },
+      {
+       "id": "d",
+       "text": "When the list is short"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "k counters for a huge k cost more than sorting by comparing; for bigger numbers, radix sort uses counting sort one digit at a time."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the shortest stretch to sort in [1, 3, 5, 4, 2, 6]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Places 2 to 4"
+      },
+      {
+       "id": "b",
+       "text": "Places 1 to 3"
+      },
+      {
+       "id": "c",
+       "text": "Places 3 to 5"
+      },
+      {
+       "id": "d",
+       "text": "Places 1 to 4"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Sorted, the list is 1, 2, 3, 4, 5, 6 and differs from the original at places 1, 2 and 4: the stretch is [1, 4] (the 4 at place 3 is in its place, but inside the stretch). The 1 and the 6 are in place."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why must the tests for the unsorted stretch be strict (< and >), and not <= and >=?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Equal values cannot appear"
+      },
+      {
+       "id": "b",
+       "text": "An equal value is in order: with [2, 2, 2] a non-strict test would find a stretch"
+      },
+      {
+       "id": "c",
+       "text": "A strict test is faster"
+      },
+      {
+       "id": "d",
+       "text": "A non-strict test finds a longer stretch in every list"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Equal values need no moving, so [2, 2, 2] gives [-1]."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is the biggest total of the pair differences for [3, 5, 1, 4], and which pairs make it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3, from (1, 3) and (4, 5)"
+      },
+      {
+       "id": "b",
+       "text": "8, from (1, 3) and (4, 5)"
+      },
+      {
+       "id": "c",
+       "text": "5, from the pairs of the two ends of the sorted list, (1, 5) and (3, 4)"
+      },
+      {
+       "id": "d",
+       "text": "4, from (1, 4) and (3, 5)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Sorted 1, 3, 4, 5: (4 + 5) − (1 + 3) = 5. The smallest total, 3, pairs the neighbours (1, 3) and (4, 5)."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "In Sum the Difference, in how many choices is the item at sorted place i the biggest, and in how many the smallest?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2^i and 2^(n − 1 − i)"
+      },
+      {
+       "id": "b",
+       "text": "2^(n − 1 − i) and 2^i"
+      },
+      {
+       "id": "c",
+       "text": "i and n − 1 − i"
+      },
+      {
+       "id": "d",
+       "text": "n choose i, and n choose (n − i)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The biggest: it and any of the i items below. The smallest: it and any of the n − 1 − i items above."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is Sum the Difference of [1, 2, 3], by the counts of the sorted places?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "6: −3 + 0 + 9"
+      },
+      {
+       "id": "d",
+       "text": "−6"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Place 0: 1 × (1 − 4) = −3. Place 1: 2 × (2 − 2) = 0. Place 2: 3 × (4 − 1) = 9. Checked by the four choices with two or more items: 1 + 2 + 1 + 2 = 6."
+    }
+   ]
+  },
   "sorting-costs-comparators-and-stability": {
    "title": "Sorting: costs, comparators, stability and the three-colour sort",
    "topic": "algorithms",
@@ -172190,6 +173513,55 @@
    "solution": "WITH totals AS (\n  SELECT o.id AS order_id, o.customer_id, SUM(i.quantity * i.unit_price) AS total\n  FROM orders AS o\n  JOIN order_items AS i ON i.order_id = o.id\n  WHERE o.status = 'paid'\n  GROUP BY o.id, o.customer_id\n)\nSELECT COALESCE(c.country, 'unknown') AS country, ROUND(AVG(t.total), 2) AS avg_order_value\nFROM totals AS t\nJOIN customers AS c ON c.id = t.customer_id\nGROUP BY COALESCE(c.country, 'unknown')\nORDER BY avg_order_value DESC, country;\n",
    "explanation": "**The idea.** Two levels of aggregation: first one row per order (its total), then the average of those totals per country. Averaging `quantity * unit_price` straight over the joined rows would give the average **item**, not the average **order**, because an order with three items would count three times.\n\n**CTEs.** `WITH totals AS (...)` names the first step so the second reads cleanly. A CTE is just a named subquery for one statement; use one whenever a query needs a result of its own result.\n\n**Usual mistakes.** `AVG` over item rows; grouping by `country` while it can be `NULL` without giving `NULL` a name (all the customers without a country form one group, with a `NULL` label, unless you `COALESCE`); filtering the status after averaging."
   },
+  "b-closest-points-to-origin": {
+   "title": "B Closest Points to Origin",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/13-sorting-2/README.md",
+   "description": "Return the B points nearest to the origin, nearest first: sort on the key (squared distance, x, y) and cut. The squared distance is a whole number, so there is no square root and no rounding.",
+   "related": [
+    {
+     "slug": "kth-smallest-element",
+     "why": "Another problem that sorts first and then reads the front of the sorted list."
+    },
+    {
+     "slug": "largest-number",
+     "why": "Another sort whose whole difficulty is the rule that orders two items."
+    },
+    {
+     "slug": "top-k-frequent-elements",
+     "why": "Another problem that keeps the best k items under an ordering."
+    }
+   ],
+   "statement": "Write `closest_points(points, b)`. Each point is a list `[x, y]`. Return the `b` points **nearest to the origin** `(0, 0)` as a list of points, **nearest first**. Two points at the **same distance** go in the order of `x`, then `y`, smaller first. A point that appears twice in `points` can be returned twice.\n\n- `1 <= b <= len(points) <= 10**5`, and `-10**4 <= x, y <= 10**4`.\n- Compare **squared** distances, `x * x + y * y`: they are whole numbers, they order the points like the distances do, and there is no square root to round.\n- Do not change `points`.\n- Taking the nearest point away `b` times looks at about `b * n` points.\n\n**Examples**\n\n```python\nclosest_points([[1, 3], [-2, 2]], 1)                        # [[-2, 2]]\nclosest_points([[1, 3], [-2, 2], [3, 3], [5, -1], [-2, 4]], 3)\n                                                            # [[-2, 2], [1, 3], [3, 3]]\nclosest_points([[2, 0], [0, 2], [-2, 0], [0, -2]], 3)       # [[-2, 0], [0, -2], [0, 2]]  (all at distance 2)\n```",
+   "starter": "def closest_points(points, b):\n    \"\"\"The b points nearest to (0, 0), nearest first, ties by x then y.\"\"\"\n    ...\n",
+   "tests": [
+    "assert closest_points([[1, 3], [-2, 2]], 1) == [[-2, 2]]",
+    "assert closest_points([[1, 3], [-2, 2], [3, 3], [5, -1], [-2, 4]], 3) == [[-2, 2], [1, 3], [3, 3]]",
+    "assert closest_points([[2, 0], [0, 2], [-2, 0], [0, -2]], 3) == [[-2, 0], [0, -2], [0, 2]], \"the same distance: by x, then y\"",
+    "assert closest_points([[2, 0], [0, 2], [-2, 0], [0, -2]], 4) == [[-2, 0], [0, -2], [0, 2], [2, 0]]",
+    "assert closest_points([[5, 5]], 1) == [[5, 5]]",
+    "assert closest_points([[1, 1], [1, 1], [0, 3]], 2) == [[1, 1], [1, 1]], \"a point twice can be returned twice\"",
+    "assert closest_points([[3, 4], [0, 5], [5, 0], [4, 3]], 4) == [[0, 5], [3, 4], [4, 3], [5, 0]], \"all at distance 5\"",
+    "assert closest_points([[10, 10], [-1, -1], [0, 0]], 3) == [[0, 0], [-1, -1], [10, 10]], \"b = n returns every point\"",
+    "assert closest_points([[-3, 0], [0, 2], [1, 1], [-1, -1]], 2) == [[-1, -1], [1, 1]], \"equal distances: -1 comes before 1\"",
+    "assert closest_points([[0, 3], [3, 0], [-3, 0], [0, -3]], 1) == [[-3, 0]]",
+    "assert closest_points([[10**4, 10**4], [-10**4, -10**4]], 1) == [[-10**4, -10**4]], \"the same distance: x -10**4 comes first\"",
+    "original = [[1, 3], [-2, 2], [3, 3]]\nbefore = [list(p) for p in original]\nclosest_points(original, 2)",
+    "assert original == before, \"points must not be changed: sort a copy\"",
+    "def by_taking_the_nearest(points, b):\n    left = list(points)\n    chosen = []\n    for _ in range(b):\n        best = min(left, key=lambda p: (p[0] ** 2 + p[1] ** 2, p[0], p[1]))\n        left.remove(best)\n        chosen.append(best)\n    return chosen\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(1 + seed % 9):\n        seed = (seed * 75 + 74) % 65537\n        x = seed % 7 - 3\n        seed = (seed * 75 + 74) % 65537\n        items.append([x, seed % 7 - 3])\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed % len(items)\n    assert closest_points(items, b) == by_taking_the_nearest(items, b), f\"{items}, b = {b}\"\nside = 316\ngrid = [[(k * 31 % (side * side)) // side - 158, (k * 31 % (side * side)) % side - 158] for k in range(side * side)]   # every point of -158 .. 157 squared, shuffled",
+    "assert len(grid) == 99856",
+    "assert closest_points(grid, 5) == [[0, 0], [-1, 0], [0, -1], [0, 1], [1, 0]], \"the origin, then the four at distance 1 by x then y\"",
+    "assert closest_points(grid, 1) == [[0, 0]]"
+   ],
+   "hints": [
+    "Which of `[1, 3]`, `[-2, 2]` and `[3, 3]` is nearest to the origin? What do you compare, and do you need a square root?",
+    "The key of a point is `x * x + y * y`. What goes wrong when two points have the same key, and how does the problem say they should be ordered? A tuple key can hold more than one number.",
+    "Sort a copy of `points` with `key=lambda p: (p[0] * p[0] + p[1] * p[1], p[0], p[1])` and return the first `b`. Compare lists with lists: `sorted` keeps the point lists as they are."
+   ],
+   "solution": "def closest_points(points, b):\n    ordered = sorted(points, key=lambda p: (p[0] * p[0] + p[1] * p[1], p[0], p[1]))\n    return ordered[:b]\n",
+   "explanation": "**The idea.** The order of the points is a **key**: a tuple `(squared distance, x, y)`. Python compares tuples one item at a time, from the first, and looks at the next item only when the items before it are equal, so a tie in the distance is settled by `x`, then by `y`, which is the order the problem asks for. Sort all the points on that key and take the first `b`. The squared distance `x * x + y * y` is a whole number, and a number is bigger exactly when its square root is, so there is no need for the square root, and no rounding to go wrong when two points are at the same distance.\n\n**The slow way.** Take the nearest point away `b` times: each search looks at everything that is left, so it costs about `b * n` looks, about 3.75 billion for 100,000 points and `b = n / 2`. The sort costs about `n * log2(n)`, whatever `b` is.\n\n**Checking it.** The tests compare with the take-the-nearest way for 300 random sets of points on a small grid (with many ties and repeated points), try the ties at one distance (`(-2, 0), (0, -2), (0, 2), (2, 0)` and the four points at distance 5), check that `points` is unchanged, and use all 99,856 points of a 316 by 316 grid in a shuffled order, where the nearest five are the origin and the four points at distance 1, in the order of `x`, then `y`.\n\n**Complexity.** O(n log n) time and O(n) memory. A heap of `b` points would take O(n log b), and a later lecture of this program builds heaps. Mistakes to avoid: `sqrt` (floating-point rounding can reverse two points at the same distance), sorting by `x + y` or by `abs(x) + abs(y)` (that is the taxicab distance, not the straight one), leaving out the tie-break (equal distances then keep the input order, which is not what the problem asks), and `points.sort()`, which changes the caller's list."
+  },
   "b-tree-node-split": {
    "title": "B-Tree Node Insertion and Median Splitting",
    "topic": "databases-and-indexing",
@@ -173061,6 +174433,58 @@
    ],
    "solution": "def is_palindrome(text):\n    def check(lo, hi):\n        if lo >= hi:\n            return True\n        if text[lo] != text[hi]:\n            return False\n        return check(lo + 1, hi - 1)\n    return check(0, len(text) - 1)\n",
    "explanation": "**The idea.** A text is a palindrome if its two ends are equal and what is between them is a palindrome. That second question is the same one about a shorter text, which is what a recursion needs. The smallest texts, with no characters or one, are palindromes with no comparison to make.\n\n**Two places, not slices.** `check(lo, hi)` carries the two ends as places, so no new text is made. The version `is_palindrome(text[1:-1])` is simpler to write but copies the middle of the text at every call, about n / 2 copies of up to n characters.\n\n**The depth.** Each call moves both places inward, so the recursion is about n / 2 calls deep: 250 for 500 characters, well under Python's default limit of 1,000. A version that removes only one character per call would be n deep.\n\n**Complexity.** O(n) time (at most n / 2 comparisons) and O(n) memory for the frames; a loop with two pointers does the same in O(1) memory.\n\n**Where it is used.** Validating symmetric codes and identifiers, and as the base for the longest palindromic substring, where palindromes are grown outward from their centres.\n\n**Mistakes to avoid.** Starting `hi` at `len(text)` (an `IndexError`). A base case of `lo == hi` alone: for an even length the two places pass each other without ever being equal. Forgetting to return the recursive result, so the function returns `None`. Ignoring case or spaces when the problem says to compare every character."
+  },
+  "chocolate-distribution": {
+   "title": "Chocolate Distribution",
+   "topic": "stacks-heaps-and-intervals",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/12-sorting-1/README.md",
+   "description": "Give m students one packet each so that the biggest minus the smallest packet given out is as small as possible: sort, and take the best window of m neighbours.",
+   "related": [
+    {
+     "slug": "minimum-absolute-difference",
+     "why": "Another answer that lies between neighbours of the sorted list."
+    },
+    {
+     "slug": "kth-smallest-element",
+     "why": "Another problem that sorts first and then reads the sorted list."
+    },
+    {
+     "slug": "smallest-gap-pairs",
+     "why": "Another search for the closest values by looking at neighbours."
+    }
+   ],
+   "statement": "Write `chocolate_distribution(packets, m)`. The list `packets` holds how many chocolates are in each packet, and `m` students get **one packet each** (a packet goes to at most one student). Return the **smallest possible difference** between the packet with the most chocolates and the packet with the fewest among the `m` that are given out. If there are fewer packets than students (`m > len(packets)`), return `-1`.\n\n- `1 <= m <= 10**5`, `1 <= len(packets) <= 10**5`, and each packet holds between 1 and `10**9` chocolates. Values can repeat.\n- Do not change `packets`.\n- Trying every choice of `m` packets looks at `C(n, m)` choices: for 100,000 packets and 50,000 students that is more than the number of atoms in the universe.\n\n**Examples**\n\n```python\nchocolate_distribution([7, 3, 2, 4, 9, 12, 56], 3)       # 2   (the packets 2, 3 and 4)\nchocolate_distribution([3, 4, 1, 9, 56, 7, 9, 12], 5)    # 6   (3, 4, 7, 9, 9)\nchocolate_distribution([5, 5, 5], 2)                     # 0\nchocolate_distribution([10, 20], 3)                      # -1\n```",
+   "starter": "def chocolate_distribution(packets, m):\n    \"\"\"The smallest (biggest - smallest) over the choices of m packets, or -1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert chocolate_distribution([7, 3, 2, 4, 9, 12, 56], 3) == 2",
+    "assert chocolate_distribution([3, 4, 1, 9, 56, 7, 9, 12], 5) == 6",
+    "assert chocolate_distribution([5, 5, 5], 2) == 0",
+    "assert chocolate_distribution([10, 20], 3) == -1, \"more students than packets\"",
+    "assert chocolate_distribution([10, 20], 2) == 10, \"m = n: every packet is given out\"",
+    "assert chocolate_distribution([10, 20], 1) == 0, \"one student: one packet, no difference\"",
+    "assert chocolate_distribution([42], 1) == 0",
+    "assert chocolate_distribution([4, 4, 4, 9], 3) == 0",
+    "assert chocolate_distribution([1, 100, 200, 201, 202], 3) == 2, \"the best window is the last one\"",
+    "assert chocolate_distribution([1, 2, 3, 100, 200], 3) == 2, \"the best window is the first one\"",
+    "assert chocolate_distribution([1, 50, 52, 100, 150], 2) == 2, \"the best window is in the middle\"",
+    "assert chocolate_distribution([202, 1, 200, 100, 201], 3) == 2, \"the packets come in any order\"",
+    "assert chocolate_distribution([10**9, 1], 2) == 10**9 - 1",
+    "original = [7, 3, 2, 4, 9, 12, 56]\nbefore = list(original)\nchocolate_distribution(original, 3)",
+    "assert original == before, \"packets must not be changed: sort a copy\"",
+    "from itertools import combinations\ndef by_trying_every_choice(values, m):\n    if m > len(values):\n        return -1\n    return min(max(c) - min(c) for c in combinations(values, m))\nseed = 8\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 9\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(1 + seed % 40)\n    seed = (seed * 75 + 74) % 65537\n    m = 1 + seed % (size + 1)\n    assert chocolate_distribution(values, m) == by_trying_every_choice(values, m), f\"{values}, m = {m}\"\nbig = [(i * 31) % 100000 + 1 for i in range(100000)]   # a shuffle of 1 .. 100000",
+    "assert chocolate_distribution(big, 50000) == 49999, \"every window of m neighbours of 1 .. 100000 has the gap m - 1\"",
+    "assert chocolate_distribution(big, 1) == 0",
+    "assert chocolate_distribution(big, 100000) == 99999",
+    "assert chocolate_distribution(big, 100001) == -1"
+   ],
+   "hints": [
+    "Sort `[7, 3, 2, 4, 9, 12, 56]` and look at the packets 2, 3, 4. Would a choice that skips a packet in between ever beat three packets that sit next to each other?",
+    "After sorting, the best `m` packets are `m` neighbours. There are `n - m + 1` such windows. What is the gap of the window that starts at place `i`?",
+    "Return `-1` first when `m > n`. Then sort a copy and take the smallest `ordered[i + m - 1] - ordered[i]` for `i` from 0 to `n - m`."
+   ],
+   "solution": "def chocolate_distribution(packets, m):\n    n = len(packets)\n    if m > n:\n        return -1\n    ordered = sorted(packets)\n    best = ordered[m - 1] - ordered[0]\n    for i in range(1, n - m + 1):\n        best = min(best, ordered[i + m - 1] - ordered[i])\n    return best\n",
+   "explanation": "**The idea.** Take any choice of `m` packets, with the smallest `s` and the biggest `t`. Every packet of the list **between** `s` and `t` could be given out without making the gap wider, and there are at least `m` of them (the `m` packets of the choice are among them). So `m` **neighbours** of the *sorted* list do at least as well: the best choice can always be a **window** of `m` packets next to each other once the list is sorted. The gap of the window that starts at place `i` is `ordered[i + m - 1] - ordered[i]`, its last packet minus its first, and there are `n - m + 1` windows.\n\n**The slow way.** Try every choice of `m` packets and take the biggest minus the smallest of each: `C(n, m)` choices, 35 for 7 packets and 3 students, and hopeless for 100,000 packets. The sort and the windows cost about `n * log2(n) + n`.\n\n**Checking it.** The tests compare with trying every choice (`itertools.combinations`) for 300 random small lists, put the best window first, last and in the middle, give the packets in any order, check that `packets` is unchanged, and use a shuffle of `1 .. 100000`, where every window of `m` neighbours has the gap `m - 1`, so the answer is known without sorting.\n\n**Complexity.** O(n log n) time and O(n) memory. Mistakes to avoid: windows of the **unsorted** list, forgetting the case `m > n` (which has no answer, so `-1`), running the last windows off the end (there are `n - m + 1` windows, and the last starts at place `n - m`), and counting `m = n` as impossible."
   },
   "circuit-breaker": {
    "title": "Circuit Breaker",
@@ -180344,6 +181768,54 @@
    "solution": "def can_reach_zero(nums):\n    total = 0\n    for x in nums:\n        total ^= x\n    return total == 0\n",
    "explanation": "**The idea.** A move replaces `x` and `y` by `x ^ y`. The XOR of the whole list is `x ^ y ^ (the rest)` before the move and `(x ^ y) ^ (the rest)` after it: **the same**, because XOR is associative. A quantity that no move can change is an **invariant**. At the end the list has one item, so that item is the XOR of the original list, **whatever order the moves are made in**.\n\n**So the answer is yes exactly when the XOR of the list is 0.** One pass, one number of memory.\n\n**The search is hopeless.** Trying every pair, then every pair of the shorter list, and so on, visits as many different lists as there are ways to split the items into groups (each group's XOR being one item): the Bell numbers, 115,975 for 10 items and over 5 × 10¹³ for 20.\n\n**Checking it.** The tests compare with that search (remembering the lists already seen) for 400 random lists of up to 7 items, and use large lists with known XORs: 100,000 equal items (the XOR is 0 exactly when the count is even), and `1, 2, ..., n` (whose XOR is 0 when `n` leaves the remainder 3 when divided by 4).\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: searching, answering `True` for a one-item list that is not 0, and using a sum instead of XOR."
   },
+  "inversion-count-in-an-array": {
+   "title": "Inversion count in an array",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/13-sorting-2/README.md",
+   "description": "Count the pairs of places i < j with a[i] > a[j]: a merge sort that counts, when the item of the right half goes first, how many items of the left half are still to come.",
+   "related": [
+    {
+     "slug": "merge-sorted-array",
+     "why": "The merge of two sorted lists, which the count is built into."
+    },
+    {
+     "slug": "reverse-pairs",
+     "why": "The same counting merge sort with a different test on the pair."
+    },
+    {
+     "slug": "sorted-permutation-rank",
+     "why": "Another answer that counts the smaller items to one side of each item."
+    }
+   ],
+   "statement": "Write `inversion_count(nums)`. An **inversion** is a pair of places `i < j` with `nums[i] > nums[j]`: two values that are in the wrong order. Return the number of inversions of `nums`.\n\n- `1 <= len(nums) <= 10**5` and each value is between `-10**9` and `10**9`. Values can repeat, and **equal values are not an inversion**.\n- Do not change `nums`.\n- Looking at every pair takes `n * (n - 1) / 2` steps, about 5 billion for 100,000 values, and the count itself can be that big: use a whole number that does not overflow.\n\n**Examples**\n\n```python\ninversion_count([3, 1, 2])         # 2    (3 before 1, and 3 before 2)\ninversion_count([1, 2, 3, 4])      # 0\ninversion_count([4, 3, 2, 1])      # 6\ninversion_count([2, 2, 1])         # 2    (the 2s are equal: no inversion between them)\n```",
+   "starter": "def inversion_count(nums):\n    \"\"\"The number of pairs i < j with nums[i] > nums[j].\"\"\"\n    ...\n",
+   "tests": [
+    "assert inversion_count([3, 1, 2]) == 2",
+    "assert inversion_count([1, 2, 3, 4]) == 0",
+    "assert inversion_count([4, 3, 2, 1]) == 6",
+    "assert inversion_count([2, 2, 1]) == 2, \"the equal 2s are no inversion\"",
+    "assert inversion_count([2, 4, 1, 3, 5]) == 3",
+    "assert inversion_count([7]) == 0",
+    "assert inversion_count([5, 5, 5, 5]) == 0, \"equal values are not in the wrong order\"",
+    "assert inversion_count([-1, -2]) == 1",
+    "assert inversion_count([10**9, -10**9]) == 1",
+    "assert inversion_count([1, 3, 2, 3, 1]) == 4",
+    "original = [4, 3, 2, 1]\nbefore = list(original)\ninversion_count(original)",
+    "assert original == before, \"nums must not be changed\"",
+    "def by_looking_at_every_pair(values):\n    return sum(1 for i in range(len(values)) for j in range(i + 1, len(values)) if values[i] > values[j])\nseed = 4\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = seed % 25\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 16 - 5)\n    assert inversion_count(values) == by_looking_at_every_pair(values), f\"{values}\"\nn = 100000",
+    "assert inversion_count(list(range(n, 0, -1))) == n * (n - 1) // 2, \"a reversed list: every pair is an inversion\"",
+    "assert inversion_count(list(range(n // 2, n)) + list(range(n // 2))) == (n // 2) ** 2, \"two sorted blocks, the big one first\"",
+    "assert inversion_count([x for k in range(n // 2) for x in (2 * k + 1, 2 * k)]) == n // 2, \"each neighbouring pair swapped\""
+   ],
+   "hints": [
+    "Count the inversions of `[3, 1, 2]` by hand: which pairs are in the wrong order? How many pairs are there for a list of 100,000?",
+    "Split the list in two. The inversions are inside the left half, inside the right half, or between the halves. Count the first two with the same method, and think about how to count the third when both halves are sorted.",
+    "Merge the two sorted halves. When the front of the right half goes first, it is smaller than the front of the left half and everything after it: add `len(left) - i`. When the left goes first, or on a tie, add nothing. Add the count of the two halves and return the sorted list with it."
+   ],
+   "solution": "def inversion_count(nums):\n    return sort_and_count(list(nums))[1]\n\n\ndef sort_and_count(a):\n    if len(a) <= 1:\n        return a, 0\n    middle = len(a) // 2\n    left, inside_left = sort_and_count(a[:middle])\n    right, inside_right = sort_and_count(a[middle:])\n    out = []\n    i = j = 0\n    between = 0\n    while i < len(left) and j < len(right):\n        if left[i] <= right[j]:\n            out.append(left[i])\n            i += 1\n        else:\n            out.append(right[j])\n            between += len(left) - i\n            j += 1\n    out += left[i:] + right[j:]\n    return out, inside_left + inside_right + between\n",
+   "explanation": "**The idea.** The inversions of a list are of three kinds: both items in the left half, both in the right half, and one in each. The first two are the same question on a shorter list, so a recursion can count them. For the third, **sort** each half and merge them, as in merge sort. When the item of the right half goes first, it is **smaller than the item of the left half in front of it, and than every item after that in the left half** (the left half is sorted), so it makes one inversion with each of them: `len(left) - i` inversions, counted in one step. When the left item goes first, nothing is counted. A tie goes to the left item, because equal values are not an inversion. The sorting is needed anyway, so the next level up gets sorted halves.\n\n**The slow way.** Look at every pair `i < j` and count those with `nums[i] > nums[j]`: `n * (n - 1) / 2` looks, 4,999,950,000 for 100,000 values. The merge sort takes about `n * log2(n)` steps.\n\n**Checking it.** The tests compare with looking at every pair for 300 random lists (with repeats and negative values), and use three big lists whose count is known without running anything: a reversed list of 100,000 (every pair, `n * (n - 1) / 2`), a list of two sorted blocks with the bigger block first (`(n / 2) ** 2`), and a list with each neighbouring pair swapped (`n / 2`).\n\n**Complexity.** O(n log n) time and O(n) memory. Mistakes to avoid: `<` instead of `<=` in the merge (a tie then counts as an inversion), counting `1` instead of `len(left) - i` when the right item goes first, and counting before the halves are sorted."
+  },
   "invert-binary-tree": {
    "title": "Invert a Binary Tree",
    "topic": "linked-lists-and-trees",
@@ -180970,6 +182442,52 @@
    ],
    "solution": "import heapq\n\n\ndef kth_largest(nums, k):\n    heap = nums[:k]                         # the k largest numbers seen so far; the smallest of them is at heap[0]\n    heapq.heapify(heap)\n    for x in nums[k:]:\n        if x > heap[0]:                     # x beats the weakest of the current top k\n            heapq.heapreplace(heap, x)      # drop that one and keep x\n    return heap[0]\n",
    "explanation": "**The idea.** Keep a min-heap that holds the `k` largest numbers seen so far. Its smallest element, the root `heap[0]`, is then the k-th largest overall. Start with the first `k` numbers. For every later number `x`: if `x` is bigger than the root it belongs among the k largest, so replace the root with it (`heapq.heapreplace`); otherwise ignore it. Only `k` numbers are ever in the heap, and most numbers cost a single comparison.\n\n**Why a *min*-heap for the *largest*?** You want to throw away the weakest of the k candidates cheaply, and that is the root of a min-heap. (`heapq` only provides a min-heap anyway.)\n\n**Complexity.** O(n log k) time, close to n comparisons when k is small, and O(k) space. Sorting everything is O(n log n); the last test counts comparisons to show the difference. Quickselect finds the answer in O(n) on average (O(n²) in the worst case) by partitioning like quicksort and recursing into one side only. `heapq.nlargest(k, nums)[-1]` is the standard-library shortcut for the heap approach.\n\n**Streaming follow-up.** If numbers keep arriving, keep the heap between arrivals: the answer is always `heap[0]`."
+  },
+  "kth-smallest-element": {
+   "title": "Kth Smallest Element",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/12-sorting-1/README.md",
+   "description": "Find the kth smallest value of a list, counting k from 1 and counting every copy of a repeated value: sort a copy and read place k - 1.",
+   "related": [
+    {
+     "slug": "kth-largest-element",
+     "why": "The same question from the big end, answered with a heap instead of a sort."
+    },
+    {
+     "slug": "wave-array",
+     "why": "Another problem that sorts first and then reads the sorted list."
+    },
+    {
+     "slug": "minimum-absolute-difference",
+     "why": "Another answer that lies between neighbours of the sorted list."
+    }
+   ],
+   "statement": "Write `kth_smallest_element(nums, k)`. Return the **kth smallest** value of `nums`, counting `k` from 1: the 1st smallest is the minimum, and the `len(nums)`th is the maximum. A repeated value counts **once for each copy**, so in `[2, 2, 1, 3]` the 2nd and the 3rd smallest values are both `2`.\n\n- `1 <= k <= len(nums) <= 10**5`, and each value is between `-10**9` and `10**9`. Values can repeat.\n- Do not change `nums`.\n- Taking the smallest value away `k` times looks at about `k * n` items: for 100,000 values and `k = 50,000` that is 3.75 billion.\n\n**Examples**\n\n```python\nkth_smallest_element([7, 10, 4, 3, 20, 15], 3)   # 7\nkth_smallest_element([2, 2, 1, 3], 3)            # 2\nkth_smallest_element([5], 1)                     # 5\nkth_smallest_element([9, 8, 7, 6, 5], 5)         # 9\n```",
+   "starter": "def kth_smallest_element(nums, k):\n    \"\"\"The kth smallest value of nums, with k counted from 1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert kth_smallest_element([7, 10, 4, 3, 20, 15], 3) == 7",
+    "assert kth_smallest_element([2, 2, 1, 3], 3) == 2, \"the two 2s are the 2nd and the 3rd smallest\"",
+    "assert kth_smallest_element([5], 1) == 5",
+    "assert kth_smallest_element([9, 8, 7, 6, 5], 5) == 9, \"k = n is the maximum\"",
+    "assert kth_smallest_element([9, 8, 7, 6, 5], 1) == 5, \"k = 1 is the minimum\"",
+    "assert kth_smallest_element([9, 4, 7, 4, 1], 3) == 4",
+    "assert kth_smallest_element([9, 9, 5], 2) == 9, \"repeated values count once for each copy\"",
+    "assert kth_smallest_element([-3, -10, 0, 8], 2) == -3",
+    "assert kth_smallest_element([4, 4, 4, 4], 3) == 4",
+    "assert kth_smallest_element([10**9, -10**9], 1) == -10**9",
+    "assert kth_smallest_element([10**9, -10**9], 2) == 10**9",
+    "original = [7, 10, 4, 3, 20, 15]\nbefore = list(original)\nkth_smallest_element(original, 4)",
+    "assert original == before, \"nums must not be changed: sort a copy\"",
+    "def by_removing(values, k):\n    values = list(values)\n    for _ in range(k - 1):\n        values.remove(min(values))\n    return min(values)\nseed = 5\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 12\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 15 - 7)\n    seed = (seed * 75 + 74) % 65537\n    k = 1 + seed % size\n    assert kth_smallest_element(values, k) == by_removing(values, k), f\"{values}, k = {k}\"\nbig = [(i * 31) % 100000 - 50000 for i in range(100000)]   # a shuffle of -50000 .. 49999\nfor k in (1, 2, 50000, 99999, 100000):\n    assert kth_smallest_element(big, k) == k - 1 - 50000, f\"k = {k}\""
+   ],
+   "hints": [
+    "Write the list sorted. Where is the 3rd smallest value of `[7, 10, 4, 3, 20, 15]` in the sorted list? What about the 1st, and the last?",
+    "Places of a list count from 0, but `k` counts from 1. The kth smallest is at place `k - 1` of the sorted list. A repeated value takes one place for each copy, so nothing special is needed.",
+    "`sorted(nums)` makes a sorted copy and leaves `nums` alone, while `nums.sort()` changes the list that was passed in. Return `sorted(nums)[k - 1]`."
+   ],
+   "solution": "def kth_smallest_element(nums, k):\n    ordered = sorted(nums)\n    return ordered[k - 1]\n",
+   "explanation": "**The idea.** In a sorted list the values are in order, so the kth smallest is just **the value at place `k - 1`** (places count from 0). Sort a copy, and read that place. Repeated values need no special care: in `[1, 2, 2, 3]` the places 1 and 2 both hold a 2, so a repeated value is counted once for each copy, which is what the problem asks.\n\n**The slow way.** Find the smallest value, take it away, and do it `k` times: every search looks at everything that is left, so it costs about `k * n` looks. For `n = 100,000` and `k = n / 2` that is 3.75 billion. Sorting costs about `n * log2(n)` comparisons, 1.7 million for 100,000 values, whatever `k` is, so the removing only wins when `k` is below `log2(n)`, which is 17 here.\n\n**Checking it.** The tests compare with the removing way for 200 random lists (with many repeated values and negative numbers), try `k = 1` and `k = n`, check that `nums` is unchanged, and use a shuffle of 100,000 values in which the answer for each `k` is known without sorting: the shuffle holds each of `-50000 .. 49999` once, so the kth smallest is `k - 1 - 50000`.\n\n**Complexity.** O(n log n) time and O(n) memory for the sorted copy. A partition-based search (quickselect) takes O(n) on average, and a later lecture builds the partition it needs. Mistakes to avoid: reading place `k` instead of `k - 1`, `sorted(set(nums))` (it counts a repeated value once), `nums.sort()` (it changes the caller's list), and `ordered[-k]`, which is the kth **largest**."
   },
   "kth-smallest-in-bst": {
    "title": "Kth Smallest Element in a BST",
@@ -189130,6 +190648,54 @@
    "solution": "def maximum_difference(a, b):\n    s = sorted(a)\n    total = sum(s)\n    smallest = sum(s[:b])\n    biggest = sum(s[-b:])\n    return max(abs(2 * smallest - total), abs(2 * biggest - total))\n",
    "explanation": "**The idea.** If the group of `b` has the sum `g` and all the numbers have the sum `t`, the other group has `t - g` and the difference is `|g - (t - g)| = |2g - t|`. This is a line in `g`, so over all the possible groups it is biggest where `g` is smallest or biggest. The smallest `g` is the sum of the `b` smallest numbers, and the largest is the sum of the `b` biggest. So only two groups matter, whatever the signs of the numbers.\n\n**Why not try every group?** There are `C(n, b)` groups, up to about `2**n` for `n = 10**5`. Sorting costs `O(n log n)`.\n\n**Checking it.** The tests compare the answer with every group of `b` on 250 small lists with negative numbers, and with a heap on a list of 100,000. Writing the slow, obviously right version and testing the clever one against it is how to be sure of a greedy rule.\n\n**Complexity.** O(n log n) time for the sort, O(n) memory for the sorted copy. Taking the two groups from the ends of a sorted list needs no further work.\n\n**Mistakes to avoid.** Taking only the `b` biggest numbers: with negative numbers the smallest group can be the better one (`[-3, -1, -4]` with `b = 1`). Forgetting the 2 in `2 * g - t`. Using `s[-b:]` with `b = 0`, which is the whole list. Sorting the caller's list in place."
   },
+  "maximum-minimum-magic": {
+   "title": "Maximum & Minimum Magic",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/14-sorting-3/README.md",
+   "description": "Pair up the items of an even list so that the total of the differences inside the pairs is as big, or as small, as possible: sort, pair the two ends for the biggest, and the neighbours for the smallest.",
+   "related": [
+    {
+     "slug": "chocolate-distribution",
+     "why": "Another answer that looks at neighbours of the sorted list."
+    },
+    {
+     "slug": "minimum-absolute-difference",
+     "why": "Another minimum that sits between neighbours of the sorted list."
+    },
+    {
+     "slug": "sum-the-difference",
+     "why": "Another total where each sorted item contributes by its place."
+    }
+   ],
+   "statement": "Write `maximum_minimum_magic(nums)`. The list has an **even** number of items. Split it into pairs, every item in exactly one pair, and give each pair the value `|a - b|`, the difference between its two items. The **magic** of a splitting is the total of the values of its pairs. Return `[biggest, smallest]`: the biggest and the smallest magic over all the ways to split the list, **each modulo `10**9 + 7`**.\n\n- `2 <= len(nums) <= 10**5`, the length is even, and each value is between `1` and `10**9`. Values can repeat.\n- Do not change `nums`.\n- The number of ways to split a list of `n` items into pairs is `1 * 3 * 5 * ... * (n - 1)`: 654,729,075 for 20 items.\n\n**Examples**\n\n```python\nmaximum_minimum_magic([3, 5, 1, 4])               # [5, 3]\nmaximum_minimum_magic([1, 2, 3, 4, 5, 6])         # [9, 3]\nmaximum_minimum_magic([5, 5])                     # [0, 0]\nmaximum_minimum_magic([10, 1, 7, 3, 8, 2])        # [19, 7]\n```",
+   "starter": "def maximum_minimum_magic(nums):\n    \"\"\"[biggest, smallest] total of |a - b| over the pairs, each modulo 10**9 + 7.\"\"\"\n    ...\n",
+   "tests": [
+    "assert maximum_minimum_magic([3, 5, 1, 4]) == [5, 3]",
+    "assert maximum_minimum_magic([1, 2, 3, 4, 5, 6]) == [9, 3]",
+    "assert maximum_minimum_magic([5, 5]) == [0, 0]",
+    "assert maximum_minimum_magic([10, 1, 7, 3, 8, 2]) == [19, 7]",
+    "assert maximum_minimum_magic([1, 10]) == [9, 9], \"one pair: the only splitting\"",
+    "assert maximum_minimum_magic([4, 4, 4, 4]) == [0, 0]",
+    "assert maximum_minimum_magic([1, 1, 9, 9]) == [16, 0], \"the biggest pairs a 1 with a 9, the smallest pairs equal values\"",
+    "assert maximum_minimum_magic([9, 1, 9, 1]) == [16, 0], \"the order does not matter\"",
+    "assert maximum_minimum_magic([1, 2, 3, 100]) == [100, 98], \"(1, 100) and (2, 3), or (1, 3) and (2, 100), for the biggest; (1, 2) and (3, 100) for the smallest\"",
+    "assert maximum_minimum_magic([2, 3, 100, 1]) == [100, 98]",
+    "original = [3, 5, 1, 4]\nbefore = list(original)\nmaximum_minimum_magic(original)",
+    "assert original == before, \"nums must not be changed\"",
+    "def by_trying_every_splitting(values):\n    best = []\n    def pair_up(left, total):\n        if not left:\n            best.append(total)\n            return\n        for k in range(1, len(left)):\n            pair_up(left[1:k] + left[k + 1:], total + abs(left[0] - left[k]))\n    pair_up(list(values), 0)\n    return [max(best), min(best)]\nseed = 3\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(2 * (1 + seed % 4)):\n        seed = (seed * 75 + 74) % 65537\n        values.append(1 + seed % 20)\n    assert maximum_minimum_magic(values) == by_trying_every_splitting(values), f\"{values}\"\nn = 100000\nM = 10**9 + 7",
+    "assert maximum_minimum_magic(list(range(1, n + 1))) == [(n // 2) ** 2 % M, n // 2], \"1 .. n: the biggest is (n / 2) squared, the smallest is n / 2 pairs of neighbours\"",
+    "assert maximum_minimum_magic([10**9] * (n // 2) + [1] * (n // 2)) == [(n // 2) * (10**9 - 1) % M, 0], \"the biggest total is above the modulus\"",
+    "assert maximum_minimum_magic([(k * 31) % n + 1 for k in range(n)]) == [(n // 2) ** 2 % M, n // 2], \"a shuffle of 1 .. n\""
+   ],
+   "hints": [
+    "Try all three ways to split `[3, 5, 1, 4]` into two pairs and write the total of each. Which pairs gave the biggest, and which the smallest?",
+    "Sort the list. The total is the sum of the bigger item of every pair minus the sum of the smaller one. Which items should be the \"bigger\" ones to make it as big as possible?",
+    "Biggest: the sum of the top half of the sorted list minus the sum of the bottom half. Smallest: the sum of `ordered[k + 1] - ordered[k]` for `k = 0, 2, 4, ...`. Take both modulo `10**9 + 7`."
+   ],
+   "solution": "def maximum_minimum_magic(nums):\n    ordered = sorted(nums)\n    half = len(ordered) // 2\n    biggest = sum(ordered[half:]) - sum(ordered[:half])\n    smallest = sum(ordered[k + 1] - ordered[k] for k in range(0, len(ordered), 2))\n    return [biggest % (10**9 + 7), smallest % (10**9 + 7)]\n",
+   "explanation": "**The idea.** Write the total as the **sum of the bigger item of each pair minus the sum of the smaller item of each pair**. For the **biggest** total, the bigger items should be as big as possible and the smaller ones as small as possible: no splitting can have a bigger \"bigger\" sum than the top half of the sorted list, or a smaller \"smaller\" sum than the bottom half. Pairing the sorted list's place `i` with place `n - 1 - i` achieves both, so the biggest total is **the sum of the top half minus the sum of the bottom half**. For the **smallest** total, pair **neighbours** of the sorted list: places 0 and 1, 2 and 3, and so on. A pair with an item between its two can be regrouped to make the total smaller, so the best pairs have nothing between them.\n\n**The slow way.** Try every splitting into pairs: `1 * 3 * 5 * ... * (n - 1)` of them, 105 for 8 items, 654,729,075 for 20, and hopeless for 100,000. One sort and one pass cost about `n * log2(n)`.\n\n**Checking it.** The tests compare with trying every splitting for 300 random lists of up to 8 values, use lists with the answers known without running anything (`1 .. n` gives `(n / 2) ** 2` and `n / 2`; half `10**9` and half `1` gives a biggest total above the modulus and a smallest of 0), and check that `nums` is unchanged. The smallest total is a sum of gaps that do not overlap, so it never passes `10**9`; only the biggest one is reduced by the modulus in practice.\n\n**Complexity.** O(n log n) time and O(n) memory. Mistakes to avoid: pairing neighbours for the biggest or the two ends for the smallest, pairing places `1 & 2, 3 & 4` instead of `0 & 1, 2 & 3`, a negative total when the halves are the wrong way round, and forgetting the modulus on a total of 5 × 10¹³."
+  },
   "maximum-product-of-three": {
    "title": "Maximum Product of Three",
    "topic": "arrays-and-hashing",
@@ -189239,6 +190805,119 @@
    ],
    "solution": "def max_square_sum(matrix, b):\n    n, m = len(matrix), len(matrix[0])\n    s = [[0] * (m + 1) for _ in range(n + 1)]\n    for i in range(n):\n        for j in range(m):\n            s[i + 1][j + 1] = matrix[i][j] + s[i][j + 1] + s[i + 1][j] - s[i][j]\n    best = None\n    for i in range(n - b + 1):\n        for j in range(m - b + 1):\n            total = s[i + b][j + b] - s[i][j + b] - s[i + b][j] + s[i][j]\n            if best is None or total > best:\n                best = total\n    return best\n",
    "explanation": "**The idea.** There are `(n - b + 1)(m - b + 1)` squares, and adding up each one's `b²` cells costs about `n m b²` in all: 62 billion cells for 1,000 × 1,000 and b = 500. But the sum of a square is the sum of a **rectangle**, and with the 2D prefix sums `S` that is four lookups, whatever `b` is: `S[i + b][j + b] - S[i][j + b] - S[i + b][j] + S[i][j]` for the square whose top-left corner is `(i, j)`.\n\n**Positions.** The top-left corner runs over rows `0 .. n - b` and columns `0 .. m - b`; one more would run off the matrix.\n\n**The best.** Start `best` at `None` and not at 0, so that a matrix of negative numbers gives a negative answer.\n\n**Checking it.** The tests compare with adding up each square for 200 random matrices, and run 400 × 400 matrices whose answers are worked out by hand: a block of 2s among 1s, the whole matrix, and all negative.\n\n**Complexity.** O(nm) to build `S` and O(1) a position. Mistakes to avoid: positions that run off the matrix, a best that starts at 0, and building `S` again for each position."
+  },
+  "maximum-unsorted-subarray": {
+   "title": "Maximum Unsorted Subarray",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/14-sorting-3/README.md",
+   "description": "Find the shortest stretch of a list that, once sorted, makes the whole list sorted: one pass from the left finds its end, one pass from the right finds its start, without a sort.",
+   "related": [
+    {
+     "slug": "array-with-consecutive-elements",
+     "why": "Another question answered from running values along the list, with no sort."
+    },
+    {
+     "slug": "wave-array",
+     "why": "Another problem about how a list differs from its sorted order."
+    },
+    {
+     "slug": "kth-smallest-element",
+     "why": "Another problem that compares a list with its sorted copy."
+    }
+   ],
+   "statement": "Write `maximum_unsorted_subarray(nums)`. Find the **shortest** stretch `nums[start .. end]` (both ends included, places counted from 0) such that sorting **only that stretch** puts the whole list in increasing order. Return `[start, end]`. If the list is already in order (each value at most the next), return `[-1]`.\n\n- `1 <= len(nums) <= 10**5` and each value is between `-10**9` and `10**9`. Values can repeat, and **equal values are in order**.\n- Do not change `nums`.\n- Trying every stretch, shortest first, looks at up to 5 billion stretches and sorts each.\n\n**Examples**\n\n```python\nmaximum_unsorted_subarray([1, 3, 2, 4, 5])          # [1, 2]\nmaximum_unsorted_subarray([1, 2, 3])                # [-1]\nmaximum_unsorted_subarray([1, 5, 3, 4, 2, 6])       # [1, 4]\nmaximum_unsorted_subarray([1, 3, 3, 2, 2, 5])       # [1, 4]\n```",
+   "starter": "def maximum_unsorted_subarray(nums):\n    \"\"\"[start, end] of the shortest stretch whose sorting sorts the list, or [-1].\"\"\"\n    ...\n",
+   "tests": [
+    "assert maximum_unsorted_subarray([1, 3, 2, 4, 5]) == [1, 2]",
+    "assert maximum_unsorted_subarray([1, 2, 3]) == [-1]",
+    "assert maximum_unsorted_subarray([1, 5, 3, 4, 2, 6]) == [1, 4]",
+    "assert maximum_unsorted_subarray([1, 3, 3, 2, 2, 5]) == [1, 4]",
+    "assert maximum_unsorted_subarray([2, 1]) == [0, 1]",
+    "assert maximum_unsorted_subarray([4, 3, 2, 1]) == [0, 3]",
+    "assert maximum_unsorted_subarray([7]) == [-1]",
+    "assert maximum_unsorted_subarray([2, 2, 2]) == [-1], \"equal values are in order\"",
+    "assert maximum_unsorted_subarray([1, 2, 2, 3]) == [-1]",
+    "assert maximum_unsorted_subarray([3, 1, 2, 4]) == [0, 2]",
+    "assert maximum_unsorted_subarray([1, 2, 4, 3]) == [2, 3], \"the stretch can end at the last place\"",
+    "assert maximum_unsorted_subarray([2, 1, 3, 4]) == [0, 1], \"and begin at the first\"",
+    "assert maximum_unsorted_subarray([1, 4, 2, 3, 5]) == [1, 3]",
+    "assert maximum_unsorted_subarray([1, 2, 5, 3, 4, 6, 7]) == [2, 4]",
+    "assert maximum_unsorted_subarray([1, 3, 2, 2, 2]) == [1, 4], \"the 3 has to pass every 2\"",
+    "assert maximum_unsorted_subarray([5, 5, 1, 5, 5]) == [0, 2], \"the 5s at the end are in place\"",
+    "assert maximum_unsorted_subarray([-3, -1, -2, 0]) == [1, 2]",
+    "original = [1, 3, 2, 4, 5]\nbefore = list(original)\nmaximum_unsorted_subarray(original)",
+    "assert original == before, \"nums must not be changed\"",
+    "def by_trying_every_stretch(values):\n    n = len(values)\n    if values == sorted(values):\n        return [-1]\n    for length in range(2, n + 1):\n        for lo in range(n - length + 1):\n            hi = lo + length - 1\n            candidate = values[:lo] + sorted(values[lo:hi + 1]) + values[hi + 1:]\n            if candidate == sorted(values):\n                return [lo, hi]\nseed = 5\nfor _ in range(400):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 10\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 8 - 3)\n    assert maximum_unsorted_subarray(values) == by_trying_every_stretch(values), f\"{values}\"\nn = 100000",
+    "assert maximum_unsorted_subarray(list(range(n))) == [-1]",
+    "assert maximum_unsorted_subarray([4] * n) == [-1]",
+    "assert maximum_unsorted_subarray(list(range(n, 0, -1))) == [0, n - 1]",
+    "swapped = list(range(n))\nswapped[100], swapped[99900] = swapped[99900], swapped[100]",
+    "assert maximum_unsorted_subarray(swapped) == [100, 99900], \"two values far apart swapped\"",
+    "assert maximum_unsorted_subarray(list(range(1, n)) + [0]) == [0, n - 1], \"the smallest value at the end\"",
+    "huge = list(range(n))\nhuge[50000] = 10**9",
+    "assert maximum_unsorted_subarray(huge) == [50000, n - 1], \"one huge value in the middle has to pass everything after it\"",
+    "assert maximum_unsorted_subarray([1] * (n - 1) + [0]) == [0, n - 1]"
+   ],
+   "hints": [
+    "Find the stretch by hand for `[1, 5, 3, 4, 2, 6]`. Which items are in their final places already? What do the items just outside the stretch have in common with it?",
+    "An item is out of place when something bigger stands before it or something smaller after it. Walking from the left with the biggest value so far, which item is the end of the stretch?",
+    "Walk from the left with `biggest`: every `nums[i] < biggest` sets `end = i`, otherwise update `biggest`. No `end` means `[-1]`. Walk from the right with `smallest`: every `nums[i] > smallest` sets `start = i`, otherwise update `smallest`."
+   ],
+   "solution": "def maximum_unsorted_subarray(nums):\n    n = len(nums)\n    end = -1\n    biggest = nums[0]\n    for i in range(1, n):\n        if nums[i] < biggest:\n            end = i\n        else:\n            biggest = nums[i]\n    if end == -1:\n        return [-1]\n    start = 0\n    smallest = nums[n - 1]\n    for i in range(n - 2, -1, -1):\n        if nums[i] > smallest:\n            start = i\n        else:\n            smallest = nums[i]\n    return [start, end]\n",
+   "explanation": "**The idea.** An item is out of place when a **bigger** item stands before it, or a **smaller** one after it. Walk from the left, keeping the **biggest value so far**: an item smaller than that has something bigger before it, so it must be inside the stretch, and the **last** such item is the end of the stretch. Walk from the right, keeping the **smallest value so far**: an item bigger than that has something smaller after it, and the last such item, counting from the right (the one with the smallest place), is the start. The items before the start and after the end are already where they belong in the sorted list. If the walk from the left finds no item smaller than the biggest so far, the list is in order and the answer is `[-1]`.\n\n**The slow way.** Try every stretch, shortest first: sort a copy of it into the list and look at whether the whole list is in order. That is up to `n * (n - 1) / 2` stretches, each sorted, hopeless for 100,000 values. A cheaper way sorts a copy of the whole list and takes the first and the last place where the two differ, in `n * log2(n)`; the two passes do it in `2n`, with no sort.\n\n**Checking it.** The tests compare with trying every stretch for 400 random lists with many repeated values (equal values are in order, so the comparisons are strict), and use big lists whose stretch is known without running anything: sorted and all equal (`[-1]`), reversed (the whole list), two far-apart values swapped (`[100, 99900]`), the smallest value at the end, and one huge value in the middle that has to pass everything after it.\n\n**Complexity.** O(n) time and O(1) extra memory. Mistakes to avoid: `<=` instead of `<` (an equal value is not out of place), looking only at neighbours (`[1, 3, 2, 2, 2]` has only one descent, but the stretch ends at the last place), and returning the stretch between the first and last descent, which can be too short."
+  },
+  "maxmod": {
+   "title": "MaxMod",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/12-sorting-1/README.md",
+   "description": "Find the biggest value of a[i] % a[j] over all pairs of different places: it is the second biggest distinct value, found in one pass without a sort.",
+   "related": [
+    {
+     "slug": "kth-smallest-element",
+     "why": "Another answer that only needs one place of the sorted list."
+    },
+    {
+     "slug": "array-with-consecutive-elements",
+     "why": "Another question answered from the ends of the list, with no sort."
+    },
+    {
+     "slug": "maximum-difference",
+     "why": "Another best pair found in one pass by keeping a running value."
+    }
+   ],
+   "statement": "Write `maxmod(nums)`. Return the **largest** value of `nums[i] % nums[j]` over all pairs of **different places** `i != j`. Every value is at least 1. A list of one value has no pair, and the answer is `0`.\n\n- `1 <= len(nums) <= 10**5` and `1 <= nums[i] <= 10**9`. Values can repeat.\n- Trying every pair looks at `n * (n - 1)` pairs: about 10¹⁰ for 100,000 values.\n- Two places may hold the same value: `4 % 4` is `0`.\n\n**Examples**\n\n```python\nmaxmod([3, 5, 9])          # 5      (5 % 9)\nmaxmod([4, 4, 4])          # 0\nmaxmod([10, 3, 10, 6])     # 6      (6 % 10)\nmaxmod([7])                # 0\n```",
+   "starter": "def maxmod(nums):\n    \"\"\"The biggest nums[i] % nums[j] over pairs of different places.\"\"\"\n    ...\n",
+   "tests": [
+    "assert maxmod([3, 5, 9]) == 5",
+    "assert maxmod([4, 4, 4]) == 0",
+    "assert maxmod([10, 3, 10, 6]) == 6",
+    "assert maxmod([7]) == 0, \"one value has no pair\"",
+    "assert maxmod([1, 2]) == 1, \"1 % 2\"",
+    "assert maxmod([2, 1]) == 1, \"the order does not matter\"",
+    "assert maxmod([9, 9, 5]) == 5, \"the second biggest DISTINCT value, not the second from the end\"",
+    "assert maxmod([5, 9, 9]) == 5",
+    "assert maxmod([9, 5, 9]) == 5",
+    "assert maxmod([2, 7, 7, 3]) == 3",
+    "assert maxmod([1, 1, 1, 1]) == 0",
+    "assert maxmod([9, 5, 3]) == 5, \"a smaller value later must not lower the answer\"",
+    "assert maxmod([3, 5, 9, 4]) == 5",
+    "assert maxmod([10**9, 10**9 - 1]) == 10**9 - 1",
+    "assert maxmod([10**9, 10**9]) == 0",
+    "assert maxmod([5] + [10**9] * 4) == 5",
+    "def by_trying_every_pair(values):\n    best = 0\n    for i in range(len(values)):\n        for j in range(len(values)):\n            if i != j:\n                best = max(best, values[i] % values[j])\n    return best\nseed = 6\nfor _ in range(400):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 9\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(1 + seed % 20)\n    assert maxmod(values) == by_trying_every_pair(values), f\"{values}\"\nbig = [(i * 31) % 100000 + 1 for i in range(100000)]   # a shuffle of 1 .. 100000",
+    "assert maxmod(big) == 99999",
+    "assert maxmod([10**9] * 50000 + [7] * 50000) == 7",
+    "assert maxmod([7] * 50000 + [10**9] * 50000) == 7"
+   ],
+   "hints": [
+    "Work out every `a[i] % a[j]` for `[3, 5, 9]`. Which pair gives the biggest remainder, and what is special about those two values?",
+    "For a value `x` below the biggest value `M`, `x % M` is `x`. And `x % y` is always below `y`. Why can no pair beat \"the biggest value below `M`, taken modulo `M`\"?",
+    "The answer is the second biggest **distinct** value (0 if there is none). Keep `top` and `second` while you look at each value once: a bigger value pushes `top` down into `second`, and a value between them replaces `second`."
+   ],
+   "solution": "def maxmod(nums):\n    top = 0\n    second = 0\n    for x in nums:\n        if x > top:\n            second = top\n            top = x\n        elif second < x < top:\n            second = x\n    return second\n",
+   "explanation": "**The idea.** Let `M` be the **biggest** value and `s` the biggest value **below** `M`. The pair `(s, M)` gives `s % M = s`, because `s` is smaller than `M`. No pair beats it: `x % M` is `x` itself, which is at most `s`, when `x` is below `M`, and it is `0` when `x` is `M`; and `x % y` for a `y` below `M` is **below `y`**, and `y` is at most `s`. So the answer is `s`, the **second biggest distinct value**, and it is `0` when every value is the same (there is no value below `M`).\n\n**The slow way.** Try all `n * (n - 1)` pairs and keep the biggest remainder: about 10¹⁰ for 100,000 values. Sorting the distinct values and reading the one before the last costs `n * log2(n)`, but only the two biggest matter, so one pass can keep them: `top` is the biggest value so far and `second` the biggest value below it. A value above `top` pushes `top` down into `second`, and a value strictly between `second` and `top` replaces `second`.\n\n**Checking it.** The tests compare with trying every pair for 400 random small lists (with many repeated values), check the orders of `[9, 9, 5]` (the second from the end of the sorted list is 9, which is wrong), a smaller value that comes last, and the extremes at `10**9`, and use a shuffle of `1 .. 100000` whose answer is `99999`.\n\n**Complexity.** O(n) time and O(1) memory. Mistakes to avoid: the second from the end of the sorted list when the biggest value repeats, letting a value equal to `top` into `second`, letting `second` go down when a smaller value comes, and forgetting that the values are at least 1 (which is why `0` can stand for \"none yet\")."
   },
   "meeting-rooms-ii": {
    "title": "Meeting Rooms II",
@@ -193869,6 +195548,56 @@
    "solution": "class QueueWithTwoStacks:\n    def __init__(self):\n        self._inbox = []      # new items are pushed here\n        self._outbox = []     # items waiting to leave, with the front of the queue on top\n\n    def push(self, x):\n        self._inbox.append(x)\n\n    def pop(self):\n        self._refill_outbox()\n        return self._outbox.pop()\n\n    def peek(self):\n        self._refill_outbox()\n        return self._outbox[-1]\n\n    def empty(self):\n        return not self._inbox and not self._outbox\n\n    def _refill_outbox(self):\n        if not self._outbox:                      # only when it is empty, or newer items would jump the queue\n            while self._inbox:\n                self._outbox.append(self._inbox.pop())    # pouring one stack into another reverses it\n",
    "explanation": "**The idea.** A stack reverses the order of what you put in, and two reversals restore it. New items are pushed onto an *inbox* stack. Items leave from an *outbox* stack. When the outbox is empty and you need the front item, pour the whole inbox into the outbox: the oldest item, which was at the bottom of the inbox, ends up on top.\n\n**The rule that keeps the order right.** Move items only when the outbox is *empty*. If you pour while the outbox still holds older items, the newer ones land on top of them and come out too early. `empty()` has to look at both stacks, because after a `pop` everything that is left may be in the outbox alone.\n\n**Why amortised O(1).** One `pop` may move many items, but each item is moved from the inbox to the outbox at most once in its life. So n operations cost O(n) in total, even though a single operation can cost O(n). Moving every item back and forth on each operation would make the last tests take minutes.\n\n**In practice.** `collections.deque` is a real queue with O(1) operations at both ends; use it outside of exercises like this one. The two-stack queue is still worth knowing: it comes up in interviews, and it is how queues are built in languages where lists are immutable stacks."
   },
+  "quicksort": {
+   "title": "QuickSort",
+   "topic": "binary-search-and-sorting",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/14-sorting-3/README.md",
+   "description": "Sort a list with quicksort, partitioning around a pivot: a random pivot and three parts (smaller, equal, bigger) keep it fast on sorted, reversed and all-equal lists of 100,000 values.",
+   "related": [
+    {
+     "slug": "sort-colors",
+     "why": "The three-part partition (smaller, equal, bigger) that a quicksort with repeats needs, with the pivot 1."
+    },
+    {
+     "slug": "kth-smallest-element",
+     "why": "The same partition, used to find one place of the sorted list without sorting all of it."
+    },
+    {
+     "slug": "merge-sorted-array",
+     "why": "The other fast sort: merge sort, which works by merging instead of partitioning."
+    }
+   ],
+   "statement": "Write `quicksort(nums)`. Return the values of `nums` in **increasing** order, sorted by **quicksort**: pick a pivot, partition the list into the values smaller than the pivot, equal to it and bigger than it, and sort the smaller and the bigger part the same way.\n\n- `1 <= len(nums) <= 10**5` and each value is between `-10**9` and `10**9`. Values can repeat.\n- Do not change `nums`: return a new list.\n- The tests include the lists that break a careless quicksort: 100,000 values **already sorted**, in **reverse** order, **all equal**, and with only **ten different values**. A quicksort that always takes the first (or the last) item as the pivot does about 5 billion comparisons on the sorted ones, and one that splits into two parts only does the same on the equal ones.\n- Python's `sorted` would pass the tests, but this problem is about the partition.\n\n**Examples**\n\n```python\nquicksort([5, 2, 8, 1, 9, 3, 7, 4])    # [1, 2, 3, 4, 5, 7, 8, 9]\nquicksort([3, 3, 3])                   # [3, 3, 3]\nquicksort([2, 1])                      # [1, 2]\nquicksort([7])                         # [7]\n```",
+   "starter": "def quicksort(nums):\n    \"\"\"nums in increasing order, as a new list, sorted by quicksort.\"\"\"\n    ...\n",
+   "tests": [
+    "assert quicksort([5, 2, 8, 1, 9, 3, 7, 4]) == [1, 2, 3, 4, 5, 7, 8, 9]",
+    "assert quicksort([3, 3, 3]) == [3, 3, 3]",
+    "assert quicksort([2, 1]) == [1, 2]",
+    "assert quicksort([7]) == [7]",
+    "assert quicksort([1, 2, 3, 4]) == [1, 2, 3, 4]",
+    "assert quicksort([4, 3, 2, 1]) == [1, 2, 3, 4]",
+    "assert quicksort([2, 3, 1, 3, 2, 1]) == [1, 1, 2, 2, 3, 3], \"repeated values\"",
+    "assert quicksort([-5, 0, 5, -10, 10**9, -10**9]) == [-10**9, -10, -5, 0, 5, 10**9]",
+    "assert quicksort([0, 0, 1, 0, 1, 1, 0]) == [0, 0, 0, 0, 1, 1, 1]",
+    "original = [5, 2, 8, 1, 9, 3, 7, 4]\nbefore = list(original)\nresult = quicksort(original)",
+    "assert original == before, \"nums must not be changed: sort a copy\"",
+    "assert result is not original, \"return a new list\"",
+    "seed = 4\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 40\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 21 - 8)\n    assert quicksort(values) == sorted(values), f\"{values}\"\nn = 100000",
+    "assert quicksort(list(range(n))) == list(range(n)), \"100,000 values already sorted: a first or last pivot does 5 billion comparisons\"",
+    "assert quicksort(list(range(n, 0, -1))) == list(range(1, n + 1)), \"reversed\"",
+    "assert quicksort([7] * n) == [7] * n, \"all equal: two parts only do 5 billion comparisons\"",
+    "assert quicksort([k % 10 for k in range(n)]) == [v for v in range(10) for _ in range(n // 10)], \"ten different values\"",
+    "assert quicksort([(k * 31) % n for k in range(n)]) == list(range(n)), \"a shuffle of 0 .. n - 1\""
+   ],
+   "hints": [
+    "Partition `[5, 2, 8, 1, 9, 3, 7, 4]` by hand around the pivot 4: which values go before it, and which after? What do you do next with each side?",
+    "Try your idea on a list that is already sorted, and on a list of equal values. How many values are on each side of the pivot, and how many comparisons would 100,000 values take?",
+    "Take the pivot at random, and split into three parts with the pointers `lt`, `i` and `gt`: smaller values go to `lt`, bigger ones to `gt`, equal ones stay. Then sort the smaller part and the bigger part the same way, the smaller one first."
+   ],
+   "solution": "def quicksort(nums):\n    a = list(nums)\n    seed = 12345\n    ranges = [(0, len(a) - 1)]\n    while ranges:\n        lo, hi = ranges.pop()\n        while lo < hi:\n            seed = seed * 48271 % 2147483647\n            pivot = a[lo + seed % (hi - lo + 1)]\n            lt, i, gt = lo, lo, hi\n            while i <= gt:\n                if a[i] < pivot:\n                    a[lt], a[i] = a[i], a[lt]\n                    lt += 1\n                    i += 1\n                elif a[i] > pivot:\n                    a[i], a[gt] = a[gt], a[i]\n                    gt -= 1\n                else:\n                    i += 1\n            if lt - lo < hi - gt:\n                ranges.append((gt + 1, hi))\n                hi = lt - 1\n            else:\n                ranges.append((lo, lt - 1))\n                lo = gt + 1\n    return a\n",
+   "explanation": "**The idea.** **Partition** the list around a pivot: put every value smaller than the pivot before it, every value bigger after it, and the values equal to it in the middle, where they are already in their final places. Then sort the smaller part and the bigger part the same way. There is nothing to merge afterwards and no second list: the partition did the work in place.\n\n**The partition.** Three pointers walk the range (the Dutch national flag of lecture 17, with the pivot in the place of 1): everything before `lt` is smaller than the pivot, from `lt` to `i - 1` is equal to it, from `gt + 1` on is bigger, and `i` is the value being looked at. A smaller value is swapped to `lt`, a bigger one to `gt`, and an equal one stays.\n\n**What can go wrong.** A pivot that is always the first or the last value splits a **sorted** list into nothing and everything else, so the sort does `n * (n - 1) / 2` comparisons, 4,999,950,000 for 100,000 values, and goes `n` levels deep. A partition into only two parts does the same on a list of **equal** values. This solution picks the pivot **at random**, so no list is bad on purpose (about `1.39 * n * log2(n)` comparisons are expected for every list), and uses three parts, so equal values are never looked at again. It also keeps the larger side on a stack of ranges and loops on the smaller one, so the stack never holds more than about `log2(n)` ranges, and there is no recursion to overflow.\n\n**Checking it.** The tests compare with `sorted` for 300 random lists with many repeated values and negative numbers, check that `nums` is unchanged and that a new list is returned, and use the five lists that break a careless quicksort at 100,000 values: sorted, reversed, all equal, ten different values, and a shuffle.\n\n**Complexity.** About `n * log2(n)` comparisons expected, O(n) extra memory for the copy and O(log n) for the stack of ranges. Mistakes to avoid: a fixed first or last pivot, two parts when there are repeated values, recursing on the larger side first (a deep stack), and sorting `nums` in place when a new list is wanted."
+  },
   "range-sum": {
    "title": "Sum of a Range",
    "topic": "math-and-bits",
@@ -194816,6 +196545,56 @@
    ],
    "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef reverse_list(head):\n    previous = None\n    while head:\n        head.next, previous, head = previous, head, head.next\n    return previous\n",
    "explanation": "**The idea.** Walk the list once. For each node, point its `next` at the node before it instead of the one after it. You need to remember the previous node (it starts as `None`, which becomes the new tail), and you must save the next node before you overwrite the pointer, or you lose the rest of the list.\n\n**The three moves for each node,** done together so nothing is lost: `head.next = previous`, `previous = head`, `head = (old) head.next`. Python's tuple assignment does all three at once, evaluating the right side first.\n\n**Complexity.** O(n) time, O(1) space. The recursive version is also O(n) time but uses O(n) stack, which fails on a long list in Python (the recursion limit is about 1000), so say which one you chose and why."
+  },
+  "reverse-pairs": {
+   "title": "Reverse pairs",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/13-sorting-2/README.md",
+   "description": "Count the pairs of places i < j with a[i] > 2 * a[j]: a merge sort with a second counting pass over the two sorted halves before each merge.",
+   "related": [
+    {
+     "slug": "inversion-count-in-an-array",
+     "why": "The same counting merge sort, where the pair is a[i] > a[j]."
+    },
+    {
+     "slug": "merge-sorted-array",
+     "why": "The merge of two sorted lists, which the counting is built around."
+    },
+    {
+     "slug": "count-close-pairs",
+     "why": "Another count of pairs by a condition on the two values."
+    }
+   ],
+   "statement": "Write `reverse_pairs(nums)`. Count the pairs of places `i < j` with `nums[i] > 2 * nums[j]`.\n\n- `1 <= len(nums) <= 10**5` and each value is between `-2**31` and `2**31 - 1`. Values can repeat, and negative values and zeros are allowed. (In a language with 32-bit integers, `2 * nums[j]` can overflow; in Python it cannot.)\n- Do not change `nums`.\n- Looking at every pair takes about 5 billion steps for 100,000 values.\n\n**Examples**\n\n```python\nreverse_pairs([1, 3, 2, 3, 1])     # 2    (3 > 2 * 1 twice)\nreverse_pairs([2, 4, 3, 5, 1])     # 3    (4 > 2 * 1, 3 > 2 * 1, 5 > 2 * 1)\nreverse_pairs([5])                 # 0\nreverse_pairs([-5, -2, -3])        # 2    (-5 > -4 is false, but -5 > -6 and -2 > -6)\n```",
+   "starter": "def reverse_pairs(nums):\n    \"\"\"The number of pairs i < j with nums[i] > 2 * nums[j].\"\"\"\n    ...\n",
+   "tests": [
+    "assert reverse_pairs([1, 3, 2, 3, 1]) == 2",
+    "assert reverse_pairs([2, 4, 3, 5, 1]) == 3",
+    "assert reverse_pairs([5]) == 0",
+    "assert reverse_pairs([9, 9, 9]) == 0",
+    "assert reverse_pairs([-5, -2, -3]) == 2, \"doubling a negative value makes it smaller\"",
+    "assert reverse_pairs([2, 1]) == 0, \"2 is not more than 2 * 1\"",
+    "assert reverse_pairs([3, 1]) == 1",
+    "assert reverse_pairs([0, 0, 0]) == 0",
+    "assert reverse_pairs([1, 1, 0]) == 2",
+    "assert reverse_pairs([2**31 - 1, -2**31]) == 1, \"2 * -2**31 would not fit in 32 bits\"",
+    "assert reverse_pairs([-2**31, 2**31 - 1]) == 0",
+    "assert reverse_pairs([4, 3, 2, 1]) == 2, \"4 > 2 * 1 and 3 > 2 * 1; 4 > 2 * 2 is false\"",
+    "original = [2, 4, 3, 5, 1]\nbefore = list(original)\nreverse_pairs(original)",
+    "assert original == before, \"nums must not be changed\"",
+    "def by_looking_at_every_pair(values):\n    return sum(1 for i in range(len(values)) for j in range(i + 1, len(values)) if values[i] > 2 * values[j])\nseed = 4\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = seed % 25\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 30 - 10)\n    assert reverse_pairs(values) == by_looking_at_every_pair(values), f\"{values}\"\nn = 100000",
+    "assert reverse_pairs(list(range(n))) == 0, \"an ascending list of non-negative values has none\"",
+    "expected = sum(max(0, n - 1 - 2 * b) for b in range(n))",
+    "assert reverse_pairs(list(range(n - 1, -1, -1))) == expected == 2500000000, \"descending: the values above 2b all come before b\""
+   ],
+   "hints": [
+    "Count the pairs of `[2, 4, 3, 5, 1]` by hand. How is this different from counting the inversions of a list? Which of the pairs would an inversion count also count?",
+    "Split the list in two and sort each half. For the pairs between the halves, take each `y` of the right half in increasing order. Which items of the sorted left half are more than `2 * y`?",
+    "For increasing `y` the first item of the left half that is more than `2 * y` only moves right, so one pointer `k` does the whole count in one pass: `while left[k] <= 2 * y: k += 1`, then add `len(left) - k`. Then merge the halves and return them with the total count."
+   ],
+   "solution": "def reverse_pairs(nums):\n    return sort_and_count(list(nums))[1]\n\n\ndef sort_and_count(a):\n    if len(a) <= 1:\n        return a, 0\n    middle = len(a) // 2\n    left, inside_left = sort_and_count(a[:middle])\n    right, inside_right = sort_and_count(a[middle:])\n    between = 0\n    k = 0\n    for y in right:\n        while k < len(left) and left[k] <= 2 * y:\n            k += 1\n        between += len(left) - k\n    out = []\n    i = j = 0\n    while i < len(left) and j < len(right):\n        if left[i] <= right[j]:\n            out.append(left[i])\n            i += 1\n        else:\n            out.append(right[j])\n            j += 1\n    out += left[i:] + right[j:]\n    return out, inside_left + inside_right + between\n",
+   "explanation": "**The idea.** The pairs are inside the left half, inside the right half, or one in each, as for the inversions of a list. For the pairs between the halves, **sort** each half. The test is now `left > 2 * right`, so the merge's own comparison cannot count it, but a second **pointer** can: take the items of the right half in increasing order; for each `y`, the items of the left half that are more than `2 * y` are all the items **from the first such item to the end** of the sorted left half, and that first item only moves to the right as `y` grows. So `k` walks along the left half once, and `len(left) - k` is added for each `y`. Then the halves are merged in the usual way, so that the next level up gets sorted halves.\n\n**The slow way.** Look at every pair `i < j` and test `nums[i] > 2 * nums[j]`: `n * (n - 1) / 2` looks, 4,999,950,000 for 100,000 values. The counting merge sort takes about `n * log2(n)` steps.\n\n**Checking it.** The tests compare with looking at every pair for 300 random lists (with negative values, which behave differently: doubling a negative value makes it smaller), try the edges (`2 > 2 * 1` is false, values at `-2**31` and `2**31 - 1`), and use two big lists whose count is known without running anything: an ascending list of non-negative values has none, and a descending list of `n - 1, ..., 0` has, for each value `b`, all the values above `2b` before it: `sum(max(0, n - 1 - 2b))`, which is 2,500,000,000.\n\n**Complexity.** O(n log n) time and O(n) memory. Mistakes to avoid: `<` instead of `<=` in the pointer's test (it counts `x == 2 * y`), counting before the halves are sorted (the pointer needs them in order), and restarting the pointer for each `y`, which makes the pass quadratic."
   },
   "reverse-the-array": {
    "title": "Reverse the Array",
@@ -200734,6 +202513,55 @@
    ],
    "solution": "class UnionFind:\n    def __init__(self, n):\n        self.parent = list(range(n))        # every element starts as its own root\n        self.size = [1] * n                 # for a root: how many elements are in its tree\n        self.groups = n\n\n    def find(self, x):\n        while self.parent[x] != x:\n            self.parent[x] = self.parent[self.parent[x]]    # path halving: skip a level on the way up\n            x = self.parent[x]\n        return x\n\n    def union(self, a, b):\n        root_a, root_b = self.find(a), self.find(b)\n        if root_a == root_b:\n            return False                    # already one group\n        if self.size[root_a] < self.size[root_b]:\n            root_a, root_b = root_b, root_a\n        self.parent[root_b] = root_a        # hang the smaller tree under the larger one\n        self.size[root_a] += self.size[root_b]\n        self.groups -= 1\n        return True\n\n    def connected(self, a, b):\n        return self.find(a) == self.find(b)\n\n    def component_count(self):\n        return self.groups\n",
    "explanation": "**The idea.** Give every element a parent pointer. An element that is its own parent is a *root*, and the root names the group. `find(x)` climbs parents up to the root. `union(a, b)` finds both roots and, if they differ, makes one root the parent of the other: two trees become one and the group count drops by one. If the roots are the same, nothing changes and `union` returns `False`.\n\n**Two small changes make it fast.** Without them a run of unions can build one long chain, and every `find` has to walk it: O(n). *Union by size* hangs the smaller tree under the larger one, so trees stay shallow (depth at most log n). *Path compression* (here \"path halving\": point each node on the way up at its grandparent) flattens the tree as a side effect of every `find`. Together they make every operation almost constant time.\n\n**Why the tests look like they do.** One test joins 0-1, 1-2, ... and then looks up the start of the chain 400,000 times. Another joins 20,000 pairs among 40,000 elements, which punishes keeping an array of group labels and relabelling it on every union.\n\n**What it is for.** Counting connected components (union every edge, then read `component_count()`), finding the edge that closes a cycle (the first `union` that returns `False`), and Kruskal's minimum spanning tree.\n\n**Follow-up.** Add `size_of(x)`, the size of the group that contains `x`. The sizes are already there."
+  },
+  "unique-elements": {
+   "title": "Unique Elements",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/13-sorting-2/README.md",
+   "description": "Find the fewest moves of +1 on single items that make every value different: sort, and raise each item to one more than the one before it when it is not above it.",
+   "related": [
+    {
+     "slug": "kth-smallest-element",
+     "why": "Another problem that sorts first and then reads the sorted list."
+    },
+    {
+     "slug": "chocolate-distribution",
+     "why": "Another answer found by looking at neighbours of the sorted list."
+    },
+    {
+     "slug": "array-with-consecutive-elements",
+     "why": "Another question about whether values fill a run of whole numbers."
+    }
+   ],
+   "statement": "Write `unique_elements(nums)`. One **move** adds `1` to one item of the list. Return the **smallest number of moves** after which all the items are **different**.\n\n- `1 <= len(nums) <= 10**5` and each value is between `-10**9` and `10**9`. Values can repeat.\n- Do not change `nums`.\n- Raising a repeated value one move at a time takes as many steps as the answer: for 100,000 equal values that is about 5 billion.\n\n**Examples**\n\n```python\nunique_elements([1, 1, 3])       # 1   (1, 2, 3)\nunique_elements([1, 1, 1])       # 3   (1, 2, 3: 0 + 1 + 2)\nunique_elements([2, 2, 2, 2])    # 6   (2, 3, 4, 5)\nunique_elements([5, 3, 1])       # 0   (already different)\n```",
+   "starter": "def unique_elements(nums):\n    \"\"\"The fewest +1 moves that make all the items different.\"\"\"\n    ...\n",
+   "tests": [
+    "assert unique_elements([1, 1, 3]) == 1",
+    "assert unique_elements([1, 1, 1]) == 3",
+    "assert unique_elements([2, 2, 2, 2]) == 6",
+    "assert unique_elements([5, 3, 1]) == 0",
+    "assert unique_elements([3, 3, 2]) == 1, \"the 3 goes to 4: the order of the list does not matter\"",
+    "assert unique_elements([7]) == 0",
+    "assert unique_elements([0, 0, 5]) == 1, \"zero is a value like any other\"",
+    "assert unique_elements([-3, -3]) == 1",
+    "assert unique_elements([-3, -3, -3, 0]) == 3, \"the -3s become -3, -2, -1: 0 + 1 + 2 moves, and 0 stays\"",
+    "assert unique_elements([10**9, 10**9, 10**9]) == 3",
+    "assert unique_elements([1, 2, 2, 3, 3, 3]) == 7, \"they become 1, 2, 3, 4, 5, 6: 21 - 14 moves\"",
+    "original = [3, 3, 2]\nbefore = list(original)\nunique_elements(original)",
+    "assert original == before, \"nums must not be changed\"",
+    "def by_moving_one_at_a_time(values):\n    taken = set()\n    moves = 0\n    for x in values:\n        while x in taken:\n            x += 1\n            moves += 1\n        taken.add(x)\n    return moves\nfrom itertools import product\ndef by_trying_every_set_of_final_values(values):\n    top = max(values) + len(values)\n    best = None\n    for final in product(*[range(x, top + 1) for x in values]):\n        if len(set(final)) == len(values):\n            moves = sum(f - x for f, x in zip(final, values))\n            if best is None or moves < best:\n                best = moves\n    return best\nseed = 6\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 14 - 4)\n    assert unique_elements(values) == by_moving_one_at_a_time(values), f\"{values}\"\nfor _ in range(80):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(1 + seed % 5):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 5 - 2)\n    assert unique_elements(values) == by_trying_every_set_of_final_values(values), f\"{values}\"\nn = 100000",
+    "assert unique_elements([4] * n) == n * (n - 1) // 2, \"n equal values become 4, 5, ..., n + 3\"",
+    "assert unique_elements([k // 2 for k in range(n)]) == 2500000000, \"0, 0, 1, 1, 2, 2, ... must become 0, 1, 2, ..., n - 1: n(n - 1)/2 minus their sum\"",
+    "assert unique_elements([(k * 31) % n for k in range(n)]) == 0, \"a shuffle of 0 .. n - 1 is already different\""
+   ],
+   "hints": [
+    "Make `[1, 1, 1]` different by hand with as few moves as you can. What do the final values look like? How many moves does `[2, 2, 2, 2]` need?",
+    "Sort the list. In sorted order each item has to end up above the one before it. What should an item that is not above the one before it be raised to?",
+    "Keep `last`, the value the previous item ended up with. For each sorted `x`: if `x <= last`, add `last + 1 - x` to the moves and add 1 to `last`; otherwise set `last = x`. Start with no `last` at all, so that zeros and negatives are left alone."
+   ],
+   "solution": "def unique_elements(nums):\n    moves = 0\n    last = None\n    for x in sorted(nums):\n        if last is not None and x <= last:\n            moves += last + 1 - x\n            last += 1\n        else:\n            last = x\n    return moves\n",
+   "explanation": "**The idea.** After the moves the values are all different, so, written in order, each is **above** the one before it. In the sorted list, walk along and keep `last`, the value the previous item ended up with. An item that is already above `last` stays as it is. An item that is not (it is equal to or below `last`) has to be raised to `last + 1`, and the raise, `last + 1 - x`, is the number of moves it costs. Raising it as little as possible leaves the most room for the items after it, so this takes the fewest moves in all.\n\n**The slow way.** Take the items one at a time and, while the value is already taken, add 1 and count a move. It is right (the tests use it to check), but it costs as many steps as the answer: for 100,000 equal values, 4,999,950,000. The sort and one pass cost about `n * log2(n)`.\n\n**Checking it.** The tests compare with the move-at-a-time way for 300 random lists, with trying **every** set of final values for 80 tiny lists, and use three big lists whose answers are known without running anything: 100,000 equal values (they become `4, 5, ..., n + 3`, so `n * (n - 1) / 2`), the values `0, 0, 1, 1, 2, 2, ...` (they must become `0, 1, ..., n - 1`, and the answer is the sum of those minus the sum of the values: 2,500,000,000), and a shuffle of `0 .. n - 1` (already different, so 0).\n\n**Complexity.** O(n log n) time and O(n) memory for the sorted copy. Mistakes to avoid: `<` instead of `<=` (an equal value is not raised), counting `1` for each raise instead of `last + 1 - x`, forgetting to move `last` up by one after a raise, and starting `last` at 0, which raises zeros and negative values."
   },
   "unique-paths": {
    "title": "Unique Paths",
