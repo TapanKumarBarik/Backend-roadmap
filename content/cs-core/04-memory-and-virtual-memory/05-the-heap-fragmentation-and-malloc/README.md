@@ -11,6 +11,10 @@
 - How an allocator manages the heap
 - Leaks and how to find them
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Page Replacement Algorithms](../04-page-replacement-algorithms/README.md) · Next: [Thrashing, Swap and Memory Pressure](../06-thrashing-swap-and-memory-pressure/README.md) · Track overview: [Track: Memory and Virtual Memory](../README.md)

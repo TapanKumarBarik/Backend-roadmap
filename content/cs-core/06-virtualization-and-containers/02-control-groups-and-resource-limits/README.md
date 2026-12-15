@@ -11,6 +11,10 @@
 - What happens when a limit is hit
 - Fair sharing between containers
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Containers from the Inside: Namespaces](../01-containers-from-the-inside-namespaces/README.md) · Next: [Container Images and Layered File Systems](../03-container-images-and-layered-file-systems/README.md) · Track overview: [Track: Virtualization and Containers](../README.md)

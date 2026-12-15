@@ -11,6 +11,10 @@
 - Pipes and redirection
 - Basic job control and tests
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Synchronization and Deadlock Questions](../03-synchronization-and-deadlock-questions/README.md) · Next: [Capstone: A Scheduler and Page-Replacement Simulator](../05-capstone-a-scheduler-and-page-replacement-simulator/README.md) · Track overview: [Track: OS Interview Prep and Capstone](../README.md)

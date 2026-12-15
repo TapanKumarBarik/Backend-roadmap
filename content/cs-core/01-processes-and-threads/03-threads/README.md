@@ -11,6 +11,10 @@
 - What threads share and what they keep to themselves
 - Kernel threads, user threads and thread pools
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Context Switching](../02-context-switching/README.md) · Next: [Inter-Process Communication](../04-inter-process-communication/README.md) · Track overview: [Track: Processes and Threads](../README.md)

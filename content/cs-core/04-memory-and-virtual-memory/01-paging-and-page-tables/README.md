@@ -11,6 +11,10 @@
 - Translating an address step by step
 - Multi-level page tables
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Address Spaces and Why Virtual Memory Exists](../00-address-spaces-and-why-virtual-memory-exists/README.md) · Next: [The TLB and the Cost of Translation](../02-the-tlb-and-the-cost-of-translation/README.md) · Track overview: [Track: Memory and Virtual Memory](../README.md)

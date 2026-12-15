@@ -11,6 +11,10 @@
 - Simulating page replacement on a reference string
 - Comparing the results with the hand calculations
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Capstone: Write a Tiny Shell](../04-capstone-write-a-tiny-shell/README.md) · Track overview: [Track: OS Interview Prep and Capstone](../README.md)

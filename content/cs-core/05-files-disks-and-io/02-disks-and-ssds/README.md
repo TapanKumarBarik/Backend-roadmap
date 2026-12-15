@@ -11,6 +11,10 @@
 - How SSDs differ
 - Disk scheduling algorithms
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [How a File System Lays Out Data](../01-how-a-file-system-lays-out-data/README.md) · Next: [I/O, Buffering, the Page Cache and fsync](../03-i-o-buffering-the-page-cache-and-fsync/README.md) · Track overview: [Track: Files, Disks and I/O](../README.md)

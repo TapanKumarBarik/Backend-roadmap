@@ -11,6 +11,10 @@
 - Greatest common divisor and inverses
 - Where it shows up: hashing and cryptography
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Graphs for Counting and Paths](../05-graphs-for-counting-and-paths/README.md) · Next: [Discrete Probability from Counting](../07-discrete-probability-from-counting/README.md) · Track overview: [Track: Discrete Maths and Combinatorics](../README.md)

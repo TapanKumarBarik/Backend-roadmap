@@ -11,6 +11,10 @@
 - The pigeonhole principle and its uses
 - Worked problems
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Counting: Permutations and Combinations](../02-counting-permutations-and-combinations/README.md) · Next: [Recurrences and Induction](../04-recurrences-and-induction/README.md) · Track overview: [Track: Discrete Maths and Combinatorics](../README.md)

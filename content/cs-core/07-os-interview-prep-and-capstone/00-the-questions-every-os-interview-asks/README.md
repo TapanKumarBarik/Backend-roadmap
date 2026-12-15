@@ -11,6 +11,10 @@
 - Answering in layers: one line, then the mechanism, then the trade-off
 - A checklist to review before an interview
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Next: [Process and Thread Questions](../01-process-and-thread-questions/README.md) · Track overview: [Track: OS Interview Prep and Capstone](../README.md)

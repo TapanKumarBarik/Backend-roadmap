@@ -11,6 +11,10 @@
 - Belady's anomaly
 - Counting faults on a reference string
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Page Faults and Demand Paging](../03-page-faults-and-demand-paging/README.md) · Next: [The Heap, Fragmentation and malloc](../05-the-heap-fragmentation-and-malloc/README.md) · Track overview: [Track: Memory and Virtual Memory](../README.md)

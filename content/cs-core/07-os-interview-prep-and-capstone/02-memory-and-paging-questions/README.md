@@ -11,6 +11,10 @@
 - Page replacement traces
 - Follow-ups interviewers add
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Process and Thread Questions](../01-process-and-thread-questions/README.md) · Next: [Synchronization and Deadlock Questions](../03-synchronization-and-deadlock-questions/README.md) · Track overview: [Track: OS Interview Prep and Capstone](../README.md)

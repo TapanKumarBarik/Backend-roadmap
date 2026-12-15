@@ -11,6 +11,10 @@
 - Processes, threads and event loops compared
 - A decision you can defend in an interview
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Inter-Process Communication](../04-inter-process-communication/README.md) · Track overview: [Track: Processes and Threads](../README.md)

@@ -11,6 +11,10 @@
 - File descriptors and the open file table
 - Links and permissions
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Next: [How a File System Lays Out Data](../01-how-a-file-system-lays-out-data/README.md) · Track overview: [Track: Files, Disks and I/O](../README.md)

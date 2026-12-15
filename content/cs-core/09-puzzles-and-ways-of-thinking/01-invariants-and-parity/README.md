@@ -11,6 +11,10 @@
 - Parity arguments
 - Colouring a board
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [How to Attack a Puzzle](../00-how-to-attack-a-puzzle/README.md) · Next: [Weighing and Coin Puzzles](../02-weighing-and-coin-puzzles/README.md) · Track overview: [Track: Puzzles and Ways of Thinking](../README.md)

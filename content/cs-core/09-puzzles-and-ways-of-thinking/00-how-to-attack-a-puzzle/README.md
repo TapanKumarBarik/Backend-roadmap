@@ -11,6 +11,10 @@
 - Working backwards
 - Knowing when to stop and look for a pattern
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Next: [Invariants and Parity](../01-invariants-and-parity/README.md) · Track overview: [Track: Puzzles and Ways of Thinking](../README.md)

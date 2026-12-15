@@ -11,6 +11,10 @@
 - Breadth-first search over states
 - Finding the shortest solution by program
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Game Puzzles and Winning Strategies](../05-game-puzzles-and-winning-strategies/README.md) · Next: [Estimation Puzzles](../07-estimation-puzzles/README.md) · Track overview: [Track: Puzzles and Ways of Thinking](../README.md)

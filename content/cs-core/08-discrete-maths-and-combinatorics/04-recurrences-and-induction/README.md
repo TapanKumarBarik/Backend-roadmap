@@ -11,6 +11,10 @@
 - Solving common recurrences
 - Proving a formula by induction
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Inclusion-Exclusion and the Pigeonhole Principle](../03-inclusion-exclusion-and-the-pigeonhole-principle/README.md) · Next: [Graphs for Counting and Paths](../05-graphs-for-counting-and-paths/README.md) · Track overview: [Track: Discrete Maths and Combinatorics](../README.md)

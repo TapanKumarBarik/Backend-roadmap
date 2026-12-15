@@ -11,6 +11,10 @@
 - Hardware support for virtualization
 - Type 1 against type 2
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Next: [Containers from the Inside: Namespaces](../01-containers-from-the-inside-namespaces/README.md) · Track overview: [Track: Virtualization and Containers](../README.md)

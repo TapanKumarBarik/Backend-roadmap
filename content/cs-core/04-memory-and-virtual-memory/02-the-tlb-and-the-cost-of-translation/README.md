@@ -11,6 +11,10 @@
 - Hits, misses and effective access time
 - Huge pages
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Paging and Page Tables](../01-paging-and-page-tables/README.md) · Next: [Page Faults and Demand Paging](../03-page-faults-and-demand-paging/README.md) · Track overview: [Track: Memory and Virtual Memory](../README.md)

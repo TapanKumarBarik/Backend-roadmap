@@ -11,6 +11,10 @@
 - How a general-purpose scheduler balances fairness and latency
 - Real-time scheduling basics
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Round Robin and Time Slices](../02-round-robin-and-time-slices/README.md) · Next: [Scheduling Problems for Interviews](../04-scheduling-problems-for-interviews/README.md) · Track overview: [Track: CPU Scheduling](../README.md)

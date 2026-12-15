@@ -11,6 +11,10 @@
 - Failure and recovery
 - What it means for a database
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [I/O Models: Blocking, Non-Blocking and Async](../04-i-o-models-blocking-non-blocking-and-async/README.md) · Track overview: [Track: Files, Disks and I/O](../README.md)

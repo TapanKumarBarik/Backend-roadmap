@@ -11,6 +11,10 @@
 - Readers and writers and the fairness choice
 - Dining philosophers and ways out
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Monitors and Condition Variables](../03-monitors-and-condition-variables/README.md) · Next: [Deadlock: Conditions and Prevention](../05-deadlock-conditions-and-prevention/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)

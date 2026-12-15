@@ -11,6 +11,10 @@
 - Setting up cases systematically
 - Checking a solution by program
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Weighing and Coin Puzzles](../02-weighing-and-coin-puzzles/README.md) · Next: [Probability Puzzles and Paradoxes](../04-probability-puzzles-and-paradoxes/README.md) · Track overview: [Track: Puzzles and Ways of Thinking](../README.md)

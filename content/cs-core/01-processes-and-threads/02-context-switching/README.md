@@ -11,6 +11,10 @@
 - What a switch costs
 - Why too many runnable processes slow a machine
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Creating Processes: fork, exec and wait](../01-creating-processes-fork-exec-and-wait/README.md) · Next: [Threads](../03-threads/README.md) · Track overview: [Track: Processes and Threads](../README.md)

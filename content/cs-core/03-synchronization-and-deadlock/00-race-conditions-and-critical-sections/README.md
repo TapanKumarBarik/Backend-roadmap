@@ -11,6 +11,10 @@
 - The critical-section problem
 - What a correct solution needs
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Next: [Locks and Atomic Instructions](../01-locks-and-atomic-instructions/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)

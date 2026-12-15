@@ -3,32 +3,32 @@
   "chapters": {
     "00-how-a-program-runs/00-what-an-operating-system-does": {
       "file": "00-how-a-program-runs/00-what-an-operating-system-does.pdf",
-      "source": "ec91a8efe71e6ea6b90f089f6a3eb2c19dc5dcdb7c0bf0ad8322145cc0053c1c",
+      "source": "6806ee0228b402f0f2bda1fce2831fd08055c2f23957a787875ae22c5da4bb4f",
       "bytes": 443695
     },
     "00-how-a-program-runs/01-from-source-code-to-a-running-process": {
       "file": "00-how-a-program-runs/01-from-source-code-to-a-running-process.pdf",
-      "source": "72750f6dac1a0fe6b0fe48e919816fcef094098e594157434e64fc7264b5b464",
+      "source": "458b371d274351794935b1a634db5bce70a429a5abdd43a0b0bcc2123e269172",
       "bytes": 484080
     },
     "00-how-a-program-runs/02-the-cpu-and-the-memory-hierarchy": {
       "file": "00-how-a-program-runs/02-the-cpu-and-the-memory-hierarchy.pdf",
-      "source": "c15a66e7a5f621c5c2515d2df31afb58060196187d2206db2965cf3abca27e5c",
+      "source": "1be614d599274e8c2d773d9079a899bc60bded1fb3fcb64b885a9b300f80e4ef",
       "bytes": 421218
     },
     "00-how-a-program-runs/03-user-mode-kernel-mode-and-system-calls": {
       "file": "00-how-a-program-runs/03-user-mode-kernel-mode-and-system-calls.pdf",
-      "source": "44f81d1b0018975ff530badcb03c2501a7aebe11b6ba257d27e175b953b46a28",
+      "source": "51599cfb5a7e89b81a02675cdc7e4498365342866798bfc37e8308e9da57fbe8",
       "bytes": 390927
     },
     "00-how-a-program-runs/04-interrupts-exceptions-and-booting": {
       "file": "00-how-a-program-runs/04-interrupts-exceptions-and-booting.pdf",
-      "source": "f362db39c5531659928661942afe41260c84f866a0839317b80f3f105c28f725",
+      "source": "3166310da2bc593963777db18975d87ce5c1a1be09cf5ec21d701e612f725ff5",
       "bytes": 397497
     },
     "00-how-a-program-runs/05-watching-a-program-with-strace": {
       "file": "00-how-a-program-runs/05-watching-a-program-with-strace.pdf",
-      "source": "c8ba279cc972d4f72f77fb75a7ccbc83a3261dc91a521f1433151f2bc7f35797",
+      "source": "d7580f38e53d55a68c2c60701f3efc070cd991df876cde0001ac67532dd90513",
       "bytes": 386427
     }
   }

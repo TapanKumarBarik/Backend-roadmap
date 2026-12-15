@@ -11,6 +11,10 @@
 - Capabilities and system-call filtering
 - Where isolation breaks
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Container Images and Layered File Systems](../03-container-images-and-layered-file-systems/README.md) · Next: [Build a Container by Hand](../05-build-a-container-by-hand/README.md) · Track overview: [Track: Virtualization and Containers](../README.md)

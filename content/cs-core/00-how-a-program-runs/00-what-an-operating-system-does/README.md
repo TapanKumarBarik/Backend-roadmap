@@ -16,7 +16,7 @@ The OS lets programs use hardware through protected, shared services.
 > [!TIP]
 > **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/00-how-a-program-runs/00-what-an-operating-system-does.pdf)
 
-## Cheat sheet
+## Cheat Sheet
 
 | Question | Quick answer |
 |---|---|

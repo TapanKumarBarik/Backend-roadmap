@@ -16,6 +16,17 @@ Programs run with limited privilege and request protected operating-system work 
 > [!TIP]
 > **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/00-how-a-program-runs/03-user-mode-kernel-mode-and-system-calls.pdf)
 
+## Cheat Sheet
+
+| Layer | Responsibility |
+|---|---|
+| User mode | Runs application code with restricted privilege. |
+| Library wrapper | Shapes the API request and may buffer or translate errors. |
+| System-call ABI | Transfers operation, arguments, and result across the privilege boundary. |
+| Kernel mode | Validates the request and performs or coordinates protected work. |
+
+One library call is not necessarily one system call, and one system call is not necessarily device I/O.
+
 ## Roadmap
 
 By the end, you can:

@@ -16,6 +16,18 @@ The CPU can do useful work only when instructions and data reach it, so a machin
 > [!TIP]
 > **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/00-how-a-program-runs/02-the-cpu-and-the-memory-hierarchy.pdf)
 
+## Cheat Sheet
+
+| Term | Quick meaning |
+|---|---|
+| Registers | Small processor storage for operands and execution state. |
+| CPU cache | Copies of instruction/data lines kept close to a core. |
+| DRAM | Main memory for resident process and OS pages. |
+| Temporal locality | Recently used data may be used again soon. |
+| Spatial locality | Nearby addresses may be used soon; cache lines make this useful. |
+| TLB miss | A translation lookup miss; distinct from a data-cache miss. |
+| Page fault | A mapping or permission event handled by the OS; it is not a CPU-cache miss. |
+
 ## Roadmap
 
 By the end, you can:

@@ -11,6 +11,10 @@
 - Give it a root file system and limits
 - Compare it with a real container runtime
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Isolation, Sandboxing and Security Boundaries](../04-isolation-sandboxing-and-security-boundaries/README.md) · Track overview: [Track: Virtualization and Containers](../README.md)

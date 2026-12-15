@@ -11,6 +11,10 @@
 - Resource-allocation graphs
 - Prevention, avoidance and detection
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Classic Problems: Producer-Consumer, Readers-Writers, Dining Philosophers](../04-classic-problems-producer-consumer-readers-writers-dining-philosophers/README.md) · Next: [The Banker's Algorithm, Livelock and Starvation](../06-the-bankers-algorithm-livelock-and-starvation/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)

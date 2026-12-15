@@ -11,6 +11,10 @@
 - Direct proof, contradiction and induction
 - Reading and writing a short proof
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Next: [Sets, Relations and Functions](../01-sets-relations-and-functions/README.md) · Track overview: [Track: Discrete Maths and Combinatorics](../README.md)

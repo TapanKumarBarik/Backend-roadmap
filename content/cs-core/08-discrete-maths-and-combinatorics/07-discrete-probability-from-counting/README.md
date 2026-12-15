@@ -11,6 +11,10 @@
 - Conditional probability by counting
 - Expected value of a count
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Modular Arithmetic and Number Theory Basics](../06-modular-arithmetic-and-number-theory-basics/README.md) · Track overview: [Track: Discrete Maths and Combinatorics](../README.md)

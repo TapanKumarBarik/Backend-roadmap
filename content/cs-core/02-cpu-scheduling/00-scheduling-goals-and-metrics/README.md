@@ -11,6 +11,10 @@
 - Preemptive against non-preemptive scheduling
 - Drawing a Gantt chart
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Next: [First Come First Served, Shortest Job First and Priority](../01-first-come-first-served-shortest-job-first-and-priority/README.md) · Track overview: [Track: CPU Scheduling](../README.md)

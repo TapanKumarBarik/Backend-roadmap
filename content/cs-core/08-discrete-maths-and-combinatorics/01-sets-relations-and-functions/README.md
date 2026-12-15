@@ -11,6 +11,10 @@
 - Relations and equivalence classes
 - Functions: one-to-one and onto
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Logic and Proofs](../00-logic-and-proofs/README.md) · Next: [Counting: Permutations and Combinations](../02-counting-permutations-and-combinations/README.md) · Track overview: [Track: Discrete Maths and Combinatorics](../README.md)

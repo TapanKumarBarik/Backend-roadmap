@@ -11,6 +11,10 @@
 - Shortest job first and shortest remaining time
 - Priority scheduling and starvation
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Scheduling Goals and Metrics](../00-scheduling-goals-and-metrics/README.md) · Next: [Round Robin and Time Slices](../02-round-robin-and-time-slices/README.md) · Track overview: [Track: CPU Scheduling](../README.md)

@@ -16,6 +16,16 @@ A program becomes runnable through several transformations, then the operating s
 > [!TIP]
 > **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/00-how-a-program-runs/01-from-source-code-to-a-running-process.pdf)
 
+## Cheat Sheet
+
+| Stage or part | Remember |
+|---|---|
+| Compile and assemble | Turn source into target instructions and relocatable object files. |
+| Link | Resolve symbols and combine object files and libraries. |
+| Load | Use executable metadata to create process mappings and initial state. |
+| Runtime startup | Initialize language/runtime state before calling the application entry point. |
+| Address space | A process-visible virtual layout; it is not a map of fixed physical RAM addresses. |
+
 ## Roadmap
 
 By the end, you can:

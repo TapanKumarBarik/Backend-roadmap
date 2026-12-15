@@ -11,6 +11,10 @@
 - What the system does when RAM runs out
 - Reading memory numbers on a Linux machine
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [The Heap, Fragmentation and malloc](../05-the-heap-fragmentation-and-malloc/README.md) · Track overview: [Track: Memory and Virtual Memory](../README.md)

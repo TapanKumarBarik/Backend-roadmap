@@ -11,6 +11,10 @@
 - Finding the odd coin
 - Why the answer cannot be better
 
+## Cheat Sheet
+
+> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
+
 ---
 
 Previous: [Invariants and Parity](../01-invariants-and-parity/README.md) · Next: [Logic Puzzles and Knights and Knaves](../03-logic-puzzles-and-knights-and-knaves/README.md) · Track overview: [Track: Puzzles and Ways of Thinking](../README.md)
