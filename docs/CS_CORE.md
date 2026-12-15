@@ -6,7 +6,7 @@ Use this standard for chapters in `content/cs-core/`. It borrows the proven read
 
 - A chapter lives at its existing `content/cs-core/<track>/<lesson>/README.md` address. Never rename a published folder.
 - A track overview lives at `content/cs-core/<track>/README.md` and lists each lesson as `Soon` or `Ready`.
-- PDFs are generated to `webapp/public/notes/cs-core/<track>/<lesson>.pdf` with `npm run cs-core:pdfs`. Without a separate guide, the PDF uses the lesson itself. A regular `STUDY-GUIDE.md` supplies the printable chapter body, followed by the lesson's final Cheat Sheet; a guide beginning with `<!-- pdf: append-to-lesson -->` is added to the lesson before that Cheat Sheet.
+- PDFs are generated to `webapp/public/notes/cs-core/<track>/<lesson>.pdf` with `npm run cs-core:pdfs`. The same command builds `/notes/cs-core/operating-systems-complete-guide.pdf`, a single book containing all 49 lessons in operating-systems tracks 00–07, with a cover and table of contents. Without a separate guide, an individual PDF uses the lesson itself. A regular `STUDY-GUIDE.md` supplies the printable chapter body, followed by the lesson's final Cheat Sheet; a guide beginning with `<!-- pdf: append-to-lesson -->` is added to the lesson before that Cheat Sheet.
 - A supplementary guide should deepen the lesson with worked scenarios, derivations, figures, and reference tables rather than repeat it. Use the append marker when the printable chapter should include both the website lesson and that deeper material.
 
 ## Chapter shape

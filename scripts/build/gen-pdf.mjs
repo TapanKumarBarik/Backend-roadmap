@@ -56,6 +56,7 @@ function stripWebNavFooter(md) {
   // Remove trailing "## Further reading" / "## Next" relative-link blocks and web-only PDF download banners
   return md
     .replace(/\r?\n>\s*\[!TIP\]\r?\n>\s*\*\*PDF Study Pack \(Python Edition\):\*\*[^\n]*\r?\n/g, '\n')
+    .replace(/\r?\n>\s*\[!TIP\]\r?\n>\s*\*\*CS Core Chapter PDF:\*\*[^\n]*\r?\n/g, '\n')
     .replace(/\n##\s+Next\s*\n[\s\S]*$/i, '')
     .replace(/\n##\s+Further reading\s*\n[\s\S]*$/i, '');
 }
@@ -144,11 +145,11 @@ function estimateMinutes(texts) {
   return Math.max(5, Math.round(words / 180));
 }
 
-export async function buildPdf(browser, { outPath, title, subtitle, category, files, extraMarkdown = '' }) {
+export async function buildPdf(browser, { outPath, title, subtitle, category, edition = 'Python Edition', files = [], documents = null, extraMarkdown = '' }) {
   const katexCssPath = require.resolve('katex/dist/katex.min.css');
   const mermaidJsPath = require.resolve('mermaid/dist/mermaid.min.js');
 
-  const rawMds = files.map((relPath) => readFileSync(join(repoRoot, relPath), 'utf8'));
+  const rawMds = documents || files.map((relPath) => readFileSync(join(repoRoot, relPath), 'utf8'));
   const readMins = estimateMinutes([...rawMds, extraMarkdown]);
 
   const chapters = rawMds.map((md, idx) => {
@@ -248,7 +249,7 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, fi
   <section class="cover">
     <div class="cover-badges">
       <span class="cover-tag">${escapeHtml(category)}</span>
-      <span class="cover-lang">Python Edition</span>
+      <span class="cover-lang">${escapeHtml(edition)}</span>
     </div>
     <h1>${escapeHtml(title)}</h1>
     <p class="cover-sub">${escapeHtml(subtitle)}</p>
@@ -299,7 +300,7 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, fi
     format: 'A4',
     printBackground: true,
     displayHeaderFooter: true,
-    headerTemplate: `<div style="font-size:7.5pt;color:#64748b;width:100%;padding:0 15mm;display:flex;justify-content:space-between;"><span>${escapeHtml(title)}</span><span>Backend Roadmap · Python Edition</span></div>`,
+    headerTemplate: `<div style="font-size:7.5pt;color:#64748b;width:100%;padding:0 15mm;display:flex;justify-content:space-between;"><span>${escapeHtml(title)}</span><span>Backend Roadmap · ${escapeHtml(edition)}</span></div>`,
     footerTemplate: `<div style="font-size:7.5pt;color:#64748b;width:100%;padding:0 15mm;display:flex;justify-content:space-between;"><span>${escapeHtml(category)}</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`
   });
   await page.close();

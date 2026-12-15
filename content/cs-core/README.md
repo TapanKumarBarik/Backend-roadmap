@@ -4,6 +4,8 @@ The computer-science ground under every backend, systems and interview topic: ho
 
 > **Build status:** all 65 lessons across 10 tracks are ready with printable PDFs. Each lesson follows the [CS Core chapter standard](../../docs/CS_CORE.md), with notes, a topic-specific diagram, runnable examples where they teach the idea, practice, and a printable PDF.
 
+> **Complete Operating Systems book:** [Download one combined PDF of all 49 lessons across tracks 00–07](/notes/cs-core/operating-systems-complete-guide.pdf).
+
 ## Tracks (10 tracks, 65 lessons)
 
 | # | Track | Lessons | What it covers |

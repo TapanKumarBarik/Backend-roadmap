@@ -1,5 +1,5 @@
 {
-  "_about": "Printable PDFs generated from CS Core lesson pages and optional study guides using the SDE Program print template.",
+  "_about": "Printable CS Core chapter PDFs and the combined operating systems study guide.",
   "chapters": {
     "00-how-a-program-runs/00-what-an-operating-system-does": {
       "file": "00-how-a-program-runs/00-what-an-operating-system-does.pdf",
@@ -325,6 +325,15 @@
       "file": "09-puzzles-and-ways-of-thinking/07-estimation-puzzles.pdf",
       "source": "28c6bc791386b9b398b44fc4f6e0b69225190cc63456bcaea1af869351cb1973",
       "bytes": 391010
+    }
+  },
+  "books": {
+    "operatingSystems": {
+      "file": "operating-systems-complete-guide.pdf",
+      "source": "89a5c13122e2c8670734c1b870695a81cbc67b37921fe95f13c72e0687bf607d",
+      "chapters": 49,
+      "pages": 332,
+      "bytes": 2620489
     }
   }
 }

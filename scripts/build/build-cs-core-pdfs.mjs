@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { config } from '../lib/config.mjs';
 import { guideHtml, guideDocument, fontFaces } from '../lib/sdePdf.mjs';
+import { buildCompleteOperatingSystemsPdf } from './build-cs-core-complete-pdf.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -35,6 +36,7 @@ function absoluteLinks(markdown, pageUrl) {
   });
 }
 scan(contentRoot);
+files.sort((a, b) => a.full.localeCompare(b.full));
 const selected = files.filter(({ full }) => !args.length || args.some((arg) => full.includes(arg)));
 if (!selected.length) {
   console.log('cs-core:pdfs: no written chapters matched.');
@@ -43,6 +45,7 @@ if (!selected.length) {
 const manifestPath = path.join(outputRoot, 'manifest.json');
 const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : { chapters: {} };
 manifest.chapters ||= {};
+manifest.books ||= {};
 const pending = [];
 for (const item of selected) {
   const relative = path.relative(contentRoot, item.full).split(path.sep).join('/');
@@ -70,8 +73,7 @@ for (const item of selected) {
 }
 if (!pending.length) {
   console.log(`cs-core:pdfs: all ${selected.length} matched chapter PDFs are current.`);
-  process.exit(0);
-}
+} else {
 const launchOptions = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: config.screenshots.browserChannel };
 const browser = await chromium.launch(launchOptions);
 const mermaidJs = require.resolve('mermaid/dist/mermaid.min.js');
@@ -133,6 +135,8 @@ try {
 } finally {
   await browser.close();
 }
+}
 fs.mkdirSync(outputRoot, { recursive: true });
-fs.writeFileSync(manifestPath, `${JSON.stringify({ _about: 'Printable PDFs generated from CS Core lesson pages and optional study guides using the SDE Program print template.', chapters: Object.fromEntries(Object.entries(manifest.chapters).sort(([a], [b]) => a.localeCompare(b))) }, null, 2)}\n`);
+fs.writeFileSync(manifestPath, `${JSON.stringify({ _about: 'Printable CS Core chapter PDFs and the combined operating systems study guide.', chapters: Object.fromEntries(Object.entries(manifest.chapters).sort(([a], [b]) => a.localeCompare(b))), books: manifest.books }, null, 2)}\n`);
+await buildCompleteOperatingSystemsPdf({ force });
 console.log(`cs-core:pdfs: built ${pending.length} chapter PDF${pending.length === 1 ? '' : 's'}.`);
