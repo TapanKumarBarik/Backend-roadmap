@@ -18276,6 +18276,888 @@
     }
    ]
   },
+  "bits-across-a-list-xor-carries-and-pairs": {
+   "title": "Bits across a list: XOR, carries and pairs",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/08-bit-manipulation-1/README.md",
+   "description": "Why XOR cancels pairs and finds the single number; counting each bit position mod 3 for triples, and the sign bit; adding with XOR for the sum without carries and AND shifted for the carries, and why the carry ripples; the XOR of a list as an invariant of the XOR moves, and the Bell numbers that the search costs; the smallest XOR of a pair from sorted neighbours; and the bits that differ over all pairs, by bit position, with the remainder.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why does XOR find the value without a partner in a list where every other value appears twice?",
+     "options": [
+      {
+       "id": "a",
+       "text": "x ^ x = 0, x ^ 0 = x and the order does not matter, so every pair cancels wherever it is"
+      },
+      {
+       "id": "b",
+       "text": "Because XOR sorts the list"
+      },
+      {
+       "id": "c",
+       "text": "Because XOR counts the values"
+      },
+      {
+       "id": "d",
+       "text": "Because XOR only keeps the largest value"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "XOR is commutative and associative, two copies of a value XOR to 0, and XOR with 0 changes nothing. What is left is the single value."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the XOR of [5, 2, 5, 3, 2]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The two 5s cancel and the two 2s cancel, and the 3 is left."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why does XOR alone not find the single number when every other value appears three times?",
+     "options": [
+      {
+       "id": "a",
+       "text": "XOR is not associative"
+      },
+      {
+       "id": "b",
+       "text": "Three copies of a value XOR to the value, not to 0"
+      },
+      {
+       "id": "c",
+       "text": "XOR only works for positive numbers"
+      },
+      {
+       "id": "d",
+       "text": "Three copies cancel, but the single number does not"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "x ^ x ^ x = x, so each triple leaves one copy in the XOR, and the result mixes all the values."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "For [5, 3, 5, 5], how many of the numbers have bit 0 set, and what does that count mod 3 give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "3 numbers, and 3 mod 3 = 0"
+      },
+      {
+       "id": "b",
+       "text": "4 numbers, and 4 mod 3 = 0"
+      },
+      {
+       "id": "c",
+       "text": "1 number, and 1 mod 3 = 1, but that is bit 1"
+      },
+      {
+       "id": "d",
+       "text": "4 numbers, and 4 mod 3 = 1: the single number has bit 0 set"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "5 = 101 and 3 = 011: bit 0 is set in 5, 3, 5 and 5, which is 4 numbers; 4 mod 3 = 1. The three 5s add 3, and the single 3 adds the 1."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why must a Single Number II program look at the bit position 31?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because bit 31 is always 1"
+      },
+      {
+       "id": "b",
+       "text": "Because numbers are stored from bit 31 down"
+      },
+      {
+       "id": "c",
+       "text": "A negative 32-bit answer has its sign bit set there"
+      },
+      {
+       "id": "d",
+       "text": "Because bit 31 counts the copies"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "A negative number in 32-bit two's complement has bit 31 set. Looking at only the positions 0 to 30 would turn -5 into 2147483643."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In a + b = (a ^ b) + ((a & b) << 1), what does a ^ b stand for?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The sum with every carry forgotten"
+      },
+      {
+       "id": "b",
+       "text": "The carries"
+      },
+      {
+       "id": "c",
+       "text": "The larger of the two numbers"
+      },
+      {
+       "id": "d",
+       "text": "The sum of the two numbers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A position of a ^ b is 1 when exactly one of the two numbers has a 1 there: a sum without carries. Wikipedia: XOR of two integers is addition without carry."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is 12 ^ 10, and what is the carry (12 & 10) << 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "14 and 8"
+      },
+      {
+       "id": "b",
+       "text": "22 and 8"
+      },
+      {
+       "id": "c",
+       "text": "2 and 20"
+      },
+      {
+       "id": "d",
+       "text": "6 and 16"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "12 = 1100 and 10 = 1010. XOR: 0110 = 6. AND: 1000 = 8, shifted left once: 16. And 6 + 16 = 22 = 12 + 10."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Adding with XOR and carries, why does 2^30 - 1 plus 1 take 31 rounds?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because 2^30 - 1 is odd"
+      },
+      {
+       "id": "b",
+       "text": "The carry has to ripple through every bit, one place each round"
+      },
+      {
+       "id": "c",
+       "text": "Because XOR is slow for big numbers"
+      },
+      {
+       "id": "d",
+       "text": "Because 1 is not a power of two"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "2^30 - 1 is thirty 1 bits, and adding 1 makes a carry that moves one place left in each round, until it leaves the last 1."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In the Interesting Array moves, what does a move never change?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The sum of the list"
+      },
+      {
+       "id": "b",
+       "text": "The number of items"
+      },
+      {
+       "id": "c",
+       "text": "The XOR of the whole list"
+      },
+      {
+       "id": "d",
+       "text": "The largest item"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "x ^ y ^ (the rest) = (x ^ y) ^ (the rest) because XOR is associative. A quantity that a move cannot change is an invariant."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Can the moves reduce [2, 4, 6] to a single 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes: 2 ^ 4 ^ 6 = 0"
+      },
+      {
+       "id": "b",
+       "text": "No: the list is too short"
+      },
+      {
+       "id": "c",
+       "text": "No: 2 ^ 4 ^ 6 is 12"
+      },
+      {
+       "id": "d",
+       "text": "Only if 6 is used first"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The XOR of the list is 2 ^ 4 ^ 6 = 6 ^ 6 = 0, so the last item is 0 whatever the order of the moves."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "About how many different lists does the search over XOR moves visit for 10 items whose XOR is not 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10"
+      },
+      {
+       "id": "b",
+       "text": "115,975 (the Bell number)"
+      },
+      {
+       "id": "c",
+       "text": "3,628,800"
+      },
+      {
+       "id": "d",
+       "text": "About 100"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The lists correspond to the ways of splitting the items into groups, each group's XOR being one item: 1, 2, 5, 15, 52, 203, 877, 4,140, 21,147, 115,975 for 1 to 10 items."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Where is the pair with the smallest XOR in a list?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Between the smallest and the largest number"
+      },
+      {
+       "id": "b",
+       "text": "Between the two largest numbers"
+      },
+      {
+       "id": "c",
+       "text": "Between the first two items of the list"
+      },
+      {
+       "id": "d",
+       "text": "Between two neighbours of the sorted list"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "For a < b < c, b agrees with a or with c on the highest bit where a and c differ, so a ^ b or b ^ c is smaller than a ^ c."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is the smallest XOR of a pair in [7, 2, 13, 5]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Sorted: 2, 5, 7, 13. The neighbours give 2 ^ 5 = 7, 5 ^ 7 = 2 and 7 ^ 13 = 10. The smallest is 2."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In Different Bits Sum Pairwise, how many ordered pairs differ in a bit position where 1 of 3 numbers has a 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "ones = 1 and zeros = 2: each 1 pairs with each 0, ones * zeros = 2 pairs, and in both orders 2 * 1 * 2 = 4."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the Different Bits Sum for [0, 3]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "0 = 00 and 3 = 11 differ in 2 bits, and the ordered pairs are (0, 3) and (3, 0): 2 + 2 = 4. By position: two positions with 1 one and 1 zero each: 2 + 2."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why is the remainder taken at each bit position in Different Bits Sum Pairwise?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2 * ones * zeros can reach 5 x 10^9, more than a 32-bit integer holds"
+      },
+      {
+       "id": "b",
+       "text": "Because ones and zeros are negative"
+      },
+      {
+       "id": "c",
+       "text": "Because the pairs are unordered"
+      },
+      {
+       "id": "d",
+       "text": "Because XOR gives a remainder"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "For n = 100,000, 2 * 50,000 * 50,000 = 5 * 10^9, and the sum over 30 positions is larger still."
+    }
+   ]
+  },
+  "bits-across-a-range-splits-cycles-and-shifts": {
+   "title": "Bits across a range: splits, cycles and shifts",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/09-bit-manipulation-2/README.md",
+   "description": "Splitting a list at a bit where two single values differ; d & -d for the lowest set bit; the cycle of each bit position and counting the 1 bits of 0 to A by full and partial cycles; when A + X equals A ^ X (no common bit) and the nearest such numbers below and above A; and binary long division with shifts, from the biggest piece down, with the sign, the truncation toward zero and the overflow case.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In Single Number III the XOR of the whole list is 12 (1100). Which bit is a safe one to split the list by?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bit 0"
+      },
+      {
+       "id": "b",
+       "text": "Bit 1"
+      },
+      {
+       "id": "c",
+       "text": "Bit 4"
+      },
+      {
+       "id": "d",
+       "text": "Bit 2"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A 1 in x ^ y means that exactly one of the two singles has that bit. 12 = 1100 has the bits 2 and 3 set. At the bits where the XOR is 0 the two singles are equal, so they would land in the same group."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why do the two copies of a repeated value always land in the same group when the list is split by a bit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because the list is sorted first"
+      },
+      {
+       "id": "b",
+       "text": "They are equal, so they have the same value at that bit"
+      },
+      {
+       "id": "c",
+       "text": "Because XOR moves them next to each other"
+      },
+      {
+       "id": "d",
+       "text": "Because only one copy has the bit"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The split looks only at the chosen bit of each number, and equal numbers have equal bits. So each group is a list of pairs plus one single."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does d & -d give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "d without its lowest 1 bit"
+      },
+      {
+       "id": "b",
+       "text": "The highest 1 bit of d"
+      },
+      {
+       "id": "c",
+       "text": "The lowest 1 bit of d"
+      },
+      {
+       "id": "d",
+       "text": "The number of 1 bits of d"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "In two's complement -d is the flipped bits of d plus 1. The flip turns the trailing zeros into ones, the +1 carries through them and stops at the lowest 1 bit, and every bit above is flipped, so only the lowest 1 bit survives the AND."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How is bit b of the numbers 0, 1, 2, 3, ... arranged?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2^b zeros, then 2^b ones, repeating with the period 2^(b+1)"
+      },
+      {
+       "id": "b",
+       "text": "2^b ones, then 2^b zeros, with the period 2^b"
+      },
+      {
+       "id": "c",
+       "text": "Alternating 0 and 1, whatever b is"
+      },
+      {
+       "id": "d",
+       "text": "Ones in the first half of the numbers and zeros in the second"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Bit 0 goes 0 1 0 1 ..., bit 1 goes 0 0 1 1 0 0 1 1 ..., bit 2 goes 0 0 0 0 1 1 1 1 ..."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How many of the numbers 0 to 15 have bit 1 set?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "8"
+      },
+      {
+       "id": "c",
+       "text": "12"
+      },
+      {
+       "id": "d",
+       "text": "16"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Bit 1 has the cycle 0 0 1 1, so half of the 16 numbers have it: 8."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How many 1 bits do the numbers from 1 to 5 have in all?",
+     "options": [
+      {
+       "id": "a",
+       "text": "5"
+      },
+      {
+       "id": "b",
+       "text": "8"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "10"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "1 (1 bit) + 2 (1) + 3 (2) + 4 (1) + 5 (2) = 7."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How many of the numbers 0 to 20 have bit 2 set?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "5"
+      },
+      {
+       "id": "d",
+       "text": "9"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Bit 2 has the period 8 (4 zeros, 4 ones). There are 21 // 8 = 2 full cycles, 8 ones, and 21 % 8 = 5 left over, of which 5 - 4 = 1 is a one. Total 9."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why is the total of the 1 bits of 1 to A counted over A + 1 numbers, 0 to A?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The cycle of a bit position starts at 0, and 0 adds no 1 bits"
+      },
+      {
+       "id": "b",
+       "text": "Because A + 1 is always a power of two"
+      },
+      {
+       "id": "c",
+       "text": "Because the numbers are 1-based"
+      },
+      {
+       "id": "d",
+       "text": "Because 0 has all its bits set"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Including 0 keeps the cycles aligned: a column starts with its zeros at 0. Zero itself contributes nothing, so the total is the same."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "When is A + X equal to A ^ X?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When X is smaller than A"
+      },
+      {
+       "id": "b",
+       "text": "When A and X have no 1 bit in common"
+      },
+      {
+       "id": "c",
+       "text": "When X is a power of two"
+      },
+      {
+       "id": "d",
+       "text": "When A is even"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A ^ X is the sum with every carry forgotten, and a carry is made in a position where both have a 1. No common 1 bit means no carry. (For A = 5 the X below 16 that work are 0, 2, 8 and 10.)"
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is the answer of Strange Equality for A = 10?",
+     "options": [
+      {
+       "id": "a",
+       "text": "22"
+      },
+      {
+       "id": "b",
+       "text": "15"
+      },
+      {
+       "id": "c",
+       "text": "21"
+      },
+      {
+       "id": "d",
+       "text": "26"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "10 = 1010 has 4 bits. X = 15 ^ 10 = 5 and Y = 16, and 5 ^ 16 = 21."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In Strange Equality, why is Y = 2^L (L the number of bits of A) the smallest number above A with no bit in common?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because 2^L is always a multiple of A"
+      },
+      {
+       "id": "b",
+       "text": "A number with the same number of bits would share the top bit of A, so Y needs more bits, and 2^L is the smallest of those"
+      },
+      {
+       "id": "c",
+       "text": "Because Y must be even"
+      },
+      {
+       "id": "d",
+       "text": "Because A + 2^L is a power of two"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Any Y above A with L bits has its top bit at L - 1, which A also has. So Y has at least L + 1 bits, and the smallest number of that size that shares no bit with A is 2^L."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is -9 / 2 with the fraction dropped toward zero?",
+     "options": [
+      {
+       "id": "a",
+       "text": "-4"
+      },
+      {
+       "id": "b",
+       "text": "-5"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "-3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "-9 / 2 = -4.5, and toward zero is -4. Rounding down (Python's //) would give -5."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why does the binary long division try the pieces b << k from k = 31 down to 0 and not from 0 up?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Bigger pieces are computed faster"
+      },
+      {
+       "id": "b",
+       "text": "Shifts only work from the left"
+      },
+      {
+       "id": "c",
+       "text": "It makes the answer negative"
+      },
+      {
+       "id": "d",
+       "text": "Smaller pieces taken first use up what a bigger piece needed: 53 / 5 would give 7, not 10"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "From k = 0 up, 5, 10 and 20 are taken first, leaving 18, and 40 no longer fits. From the top, 40 and 10 are taken, which gives 10 with 3 left over."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "About how many steps does dividing 2^31 - 1 by 1 take with repeated subtraction, and with binary long division?",
+     "options": [
+      {
+       "id": "a",
+       "text": "32, and about two billion"
+      },
+      {
+       "id": "b",
+       "text": "31, and 31"
+      },
+      {
+       "id": "c",
+       "text": "About two billion, and 32"
+      },
+      {
+       "id": "d",
+       "text": "About a million, and 1,000"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Repeated subtraction takes as many steps as the quotient, 2,147,483,647. Long division decides one bit of the answer per step: 32 steps."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which quotient does not fit in a 32-bit signed integer, and what does Divide Integers return for it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "-2^31 / -1 = 2^31, and it returns 2^31 - 1"
+      },
+      {
+       "id": "b",
+       "text": "2^31 - 1 / 1, and it returns -2^31"
+      },
+      {
+       "id": "c",
+       "text": "-2^31 / 1, and it returns 0"
+      },
+      {
+       "id": "d",
+       "text": "1 / 2^31, and it returns 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The largest 32-bit signed integer is 2^31 - 1, so +2^31 does not fit. In two's complement the most negative number has no positive counterpart."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why does the division program need a type wider than 32 bits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because the divisor is always negative"
+      },
+      {
+       "id": "b",
+       "text": "The absolute value of -2^31 and the pieces b << 31 are bigger than 32 bits hold"
+      },
+      {
+       "id": "c",
+       "text": "Because the quotient has 64 bits"
+      },
+      {
+       "id": "d",
+       "text": "Because shifts only work in 64 bits"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "abs(-2^31) is 2^31, which needs 33 bits, and b << 31 can reach 2^62."
+    }
+   ]
+  },
   "cache-aside": {
    "title": "Cache-Aside (Lazy Loading)",
    "topic": "system-design",
@@ -147930,6 +148812,431 @@
     }
    ]
   },
+  "sdp-logging-and-monitoring-platform": {
+   "title": "Logging and Monitoring Platform System Design",
+   "topic": "system-design",
+   "difficulty": "advanced",
+   "module": "system-design/22-interview-design-problems/25-logging-and-monitoring-platform/README.md",
+   "description": "Designing a multi-terabyte logging and monitoring platform with DaemonSet agents, priority Kafka buffering, PII redaction, time-sliced hot/cold storage, and streaming alerting.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Why must host log agents write to a Kafka buffer rather than indexing directly into Elasticsearch/OpenSearch?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Kafka absorbs 5x–10x outage log storms and decouples app servers from search-cluster backpressure or maintenance"
+      },
+      {
+       "id": "b",
+       "text": "Elasticsearch cannot parse JSON over HTTP"
+      },
+      {
+       "id": "c",
+       "text": "Kafka automatically indexes every log line for full-text search"
+      },
+      {
+       "id": "d",
+       "text": "Kafka eliminates the need for log retention policies"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Direct writes to a search cluster fail catastrophically during incident log spikes and risk blocking host application stdout."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "At 5 TB/day of raw logs (~500 B/line) with 5:1 Zstd compression, how much 7-day hot NVMe storage (2x replicated) and 365-day cold S3 storage is needed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "14 TB hot NVMe and 365 TB cold S3 Parquet/Zstd"
+      },
+      {
+       "id": "b",
+       "text": "365 TB hot NVMe and 14 TB cold S3"
+      },
+      {
+       "id": "c",
+       "text": "1 TB hot NVMe and 10 TB cold S3"
+      },
+      {
+       "id": "d",
+       "text": "70 TB hot NVMe and 1,825 TB cold S3"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "(5 TB × 7 / 5) × 2 replicas = 14 TB NVMe; (5 TB × 365) / 5 = 365 TB on S3."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why do logging platforms use time-sliced indices (`logs-YYYY-MM-DD`) instead of a single table with `DELETE FROM logs WHERE ts < NOW() - 7d`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Dropping an expired daily index unlinks files in milliseconds with zero tombstone write or compaction storms"
+      },
+      {
+       "id": "b",
+       "text": "Time-sliced indices encrypt PII automatically"
+      },
+      {
+       "id": "c",
+       "text": "Daily indices compress 100x better than hourly indices"
+      },
+      {
+       "id": "d",
+       "text": "SQL databases do not support `WHERE` clauses on timestamps"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Row-level deletes on terabyte-scale inverted indices create massive tombstone overhead and segment merge storms; dropping a daily index is an instant metadata unlink."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What causes an Elasticsearch 'dynamic mapping explosion', and how do stateless processors prevent it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Services logging arbitrary dynamic keys (like `user_id_88219`) bloat cluster state; prevent by enforcing `dynamic: false` and packing unknown keys into `extra_json`"
+      },
+      {
+       "id": "b",
+       "text": "Compressing batches with Zstd at 5:1 ratio"
+      },
+      {
+       "id": "c",
+       "text": "Using `logs-YYYY-MM-DD` index names"
+      },
+      {
+       "id": "d",
+       "text": "Evaluating alerts in Flink instead of Elasticsearch"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Unbounded dynamic field creation freezes the cluster master node; strict schema allowlists keep cluster state small and predictable."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How did engineers fix the SEV-1 'Retry-Loop Log Storm' where 2,000 pods logged 4 GB/sec of `ERROR` stack traces?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Per-service token-bucket quotas at the Ingest Gateway (`429` + agent stack-trace dedup) and separate priority Kafka topics for `ERROR` vs. `INFO`/`DEBUG`"
+      },
+      {
+       "id": "b",
+       "text": "Disabled all `ERROR` logging across the entire company"
+      },
+      {
+       "id": "c",
+       "text": "Removed the DaemonSet agent disk ring-buffer cap"
+      },
+      {
+       "id": "d",
+       "text": "Switched from Zstd to uncompressed JSON"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Per-service quotas + priority-separated Kafka topics isolate noisy retry loops so healthy services' alerts are never delayed."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "When a host agent's local disk buffer fills up during a network partition, it should block the application's `stdout` pipe until Kafka recovers so zero `DEBUG` logs are ever dropped.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Logging must never crash or stall the host application. Agents cap local disk ring-buffers (e.g., 1 GB) and shed `DEBUG`/`INFO` first."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How does Grafana Loki's indexing model compare to OpenSearch/Elasticsearch?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Loki indexes only low-cardinality labels (`service`, `env`, `level`) and stores Zstd chunks in S3 (~0.15–0.25x raw size), whereas OpenSearch full-text indexes every message token (~1.0–1.5x)"
+      },
+      {
+       "id": "b",
+       "text": "Loki stores uncompressed text in RAM for 1 year"
+      },
+      {
+       "id": "c",
+       "text": "OpenSearch does not support keyword search"
+      },
+      {
+       "id": "d",
+       "text": "Loki requires dynamic mapping on every JSON key"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Label-only indexing dramatically cuts storage and memory cost while relying on label narrowing + parallel chunk grep."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Why should real-time log alerting run in a stream processor (e.g., Flink) off Kafka rather than polling the hot search cluster?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Streaming evaluation achieves < 5–10 s alert latency without adding query load or refresh lag to the search cluster during incidents"
+      },
+      {
+       "id": "b",
+       "text": "Flink stores 365 days of logs in S3 Parquet"
+      },
+      {
+       "id": "c",
+       "text": "Elasticsearch does not support timestamps"
+      },
+      {
+       "id": "d",
+       "text": "Polling Elasticsearch is only allowed on cold S3 archives"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Inline stream alerting keeps incident detection fast and decoupled from search-cluster saturation."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What guardrails prevent a single user's `Query of Death` (e.g., `*` over 7 days) from OOM-killing the hot search cluster?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Require `[from, to]` time bounds, cap max hot query span (e.g., 24h), and enforce a 10 s timeout + per-user concurrency limits"
+      },
+      {
+       "id": "b",
+       "text": "Allow unbounded regex scans with no timeout"
+      },
+      {
+       "id": "c",
+       "text": "Route all wildcard queries to the host DaemonSet agents"
+      },
+      {
+       "id": "d",
+       "text": "Delete the 7-day hot cluster whenever CPU exceeds 50%"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Time-bounding, span caps, timeouts, and concurrency limits isolate expensive queries."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How do stateless processors guarantee credit card numbers and JWTs never reach S3 or the hot index?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Run compiled regex + Luhn/entropy scrubbers (`Bearer ...`, `4111-...`) deterministically before writing to any sink"
+      },
+      {
+       "id": "b",
+       "text": "Ask developers to manually delete PII from S3 every Friday"
+      },
+      {
+       "id": "c",
+       "text": "Only redact logs at the Query Service when displayed in the UI"
+      },
+      {
+       "id": "d",
+       "text": "Store PII in `extra_json` without redacting"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Redacting in-flight before persistence ensures sensitive data never lands on disk in hot or cold tiers."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "At 5 TB/day and 500 bytes/line, what is the average and 5x-peak log ingestion rate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~116K lines/sec average and ~579K lines/sec at 5x peak"
+      },
+      {
+       "id": "b",
+       "text": "~1,160 lines/sec average and ~5,790 lines/sec peak"
+      },
+      {
+       "id": "c",
+       "text": "~11.6M lines/sec average"
+      },
+      {
+       "id": "d",
+       "text": "~500 lines/sec average"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "5e12 bytes / (500 B × 86,400 s) ≈ 115,740 lines/s; × 5 ≈ 578,700 lines/s."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "During a planned hot-cluster maintenance upgrade, how does the logging pipeline avoid dropping `ERROR` logs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Kafka retains 72h on disk; processors pause indexing and drain the backlog cleanly once the hot cluster returns"
+      },
+      {
+       "id": "b",
+       "text": "Host agents drop all `ERROR` logs during maintenance"
+      },
+      {
+       "id": "c",
+       "text": "Applications buffer 5 TB of logs inside heap memory"
+      },
+      {
+       "id": "d",
+       "text": "The Ingest Gateway returns `200 OK` and discards batches"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Kafka's 72-hour durable disk buffer lets downstream indexers pause and catch up without data loss."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How do engineers query logs that are 6 months old (archived in the 365 TB S3 cold tier)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use a serverless/distributed query engine like Trino or Athena over partitioned Zstd/Parquet files in S3 (< 30 s latency)"
+      },
+      {
+       "id": "b",
+       "text": "Keep all 365 TB permanently loaded in Elasticsearch JVM heap"
+      },
+      {
+       "id": "c",
+       "text": "SSH into the 10,000 Kubernetes pods and run `grep`"
+      },
+      {
+       "id": "d",
+       "text": "Re-ingest 365 TB back through Kafka for every query"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Partitioned Parquet on S3 queried on-demand by Trino/Athena keeps cold storage under $0.05/GB/mo."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "In priority load shedding under overload, `DEBUG` and `INFO` logs should be dropped or sampled before `ERROR` and `FATAL` logs.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "During outages, `ERROR` and `FATAL` logs carry the diagnostic signal needed for triage and alerting."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How much network bandwidth does 5x peak log ingestion (~579K lines/s × 500 B = 289.4 MB/s raw) consume after 5:1 Zstd batch compression at the agent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "~58 MB/s (~463 Mbps)"
+      },
+      {
+       "id": "b",
+       "text": "~2.9 GB/s (~23 Gbps)"
+      },
+      {
+       "id": "c",
+       "text": "~58 KB/s"
+      },
+      {
+       "id": "d",
+       "text": "~1.4 TB/s"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "289.4 MB/s / 5 ≈ 57.9 MB/s ≈ 463 Mbps across the fleet."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What role does the DaemonSet host agent play beyond tailing log files?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Attaches Kubernetes metadata (`pod`, `namespace`, `service`), batches/compresses with Zstd, and manages the 1 GB local ring-buffer"
+      },
+      {
+       "id": "b",
+       "text": "Runs Trino SQL queries across S3 Parquet"
+      },
+      {
+       "id": "c",
+       "text": "Stores 7 days of inverted Lucene indices on every app pod"
+      },
+      {
+       "id": "d",
+       "text": "Replaces Kafka consumer groups"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Enriching metadata, compressing batches, and buffering locally at the host edge keeps central ingest lean and resilient."
+    }
+   ]
+  },
   "sdp-multi-tenant-saas-platform": {
    "title": "Design a Multi-Tenant SaaS Platform: Isolation, RLS & Noisy Neighbors",
    "topic": "system-design",
@@ -171571,6 +172878,51 @@
    "solution": "import math\n\ndef open_doors(n):\n    # door d stays open exactly when d has an odd number of divisors,\n    # that is when d is a perfect square\n    return math.isqrt(n)\n",
    "explanation": "**The idea.** Door d is toggled once by every monkey whose number divides d, so its final state depends only on how many divisors d has: odd means open. Divisors pair up as i and d / i, and the two are different unless i × i = d. So every number has an even number of divisors except the perfect squares, which have one unpaired divisor, their square root. The open doors are 1, 4, 9, ..., and there are ⌊√n⌋ of them.\n\n**Exact square roots.** For n up to 10¹⁸, `n ** 0.5` is a float with 53 bits of precision, and for n = 10¹⁸ - 1 it rounds to exactly 10⁹, so `int(n ** 0.5)` says 10⁹ when the answer is 999,999,999. `math.isqrt(n)` works on integers and is always exact.\n\n**Complexity.** O(log n) for the integer square root, against O(n log n) toggles for the simulation, about 4 × 10¹⁹ for n = 10¹⁸.\n\n**Where it is used.** The pairing of divisors is why trial division only needs to test up to √n, and why counting divisors runs to √n. Puzzles like this one are common warm-ups because the simulation is easy to write and the insight makes it unnecessary.\n\n**Mistakes to avoid.** Simulating. Counting divisors for every door, which is still O(n√n). Floating-point square roots for large n. Off-by-one: door n itself counts if n is a square."
   },
+  "count-total-set-bits": {
+   "title": "Count Total Set Bits",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/09-bit-manipulation-2/README.md",
+   "description": "Count the 1 bits in the binary forms of all the numbers from 1 to A, modulo 10^9 + 7: bit b of the numbers repeats a cycle of 2^b zeros and 2^b ones, so each column is counted in O(1).",
+   "related": [
+    {
+     "slug": "number-of-1-bits",
+     "why": "The count of the 1 bits of one number, which the slow way adds up."
+    },
+    {
+     "slug": "different-bits-sum-pairwise",
+     "why": "Another total counted one bit position at a time."
+    },
+    {
+     "slug": "xor-of-all-subarrays",
+     "why": "Another answer found by looking at each bit position."
+    }
+   ],
+   "statement": "Write `count_total_set_bits(a)`. Return the total number of **1 bits** in the binary forms of all the numbers from `1` to `a`, **modulo `10**9 + 7`**.\n\n- `1 <= a <= 10**9`.\n- Counting the bits of each number visits a billion numbers for the largest input, and the total is about 1.5 × 10¹⁰.\n- Look at the **columns** of the binary numbers: bit `b` of `0, 1, 2, ...` is `2**b` zeros, then `2**b` ones, over and over.\n\n**Examples**\n\n```python\ncount_total_set_bits(1)     # 1\ncount_total_set_bits(6)     # 9     (1, 1, 2, 1, 2, 2)\ncount_total_set_bits(13)    # 25\ncount_total_set_bits(100)   # 319\n```",
+   "starter": "def count_total_set_bits(a):\n    \"\"\"The 1 bits of all the numbers from 1 to a, modulo 10**9 + 7.\"\"\"\n    ...\n",
+   "tests": [
+    "P = 10**9 + 7",
+    "assert count_total_set_bits(1) == 1",
+    "assert count_total_set_bits(6) == 9",
+    "assert count_total_set_bits(13) == 25",
+    "assert count_total_set_bits(100) == 319",
+    "assert count_total_set_bits(2) == 2",
+    "assert count_total_set_bits(3) == 4",
+    "assert count_total_set_bits(7) == 12",
+    "assert count_total_set_bits(8) == 13",
+    "assert count_total_set_bits(10**9) == 846928043, \"14846928141 modulo 10**9 + 7\"",
+    "assert count_total_set_bits(2**30 - 1) == 30 * 2**29 % P, \"every one of the 30 columns is half ones\"",
+    "assert count_total_set_bits(2**29) == (29 * 2**28 + 1) % P",
+    "total = 0\nfor a in range(1, 700):\n    total += bin(a).count(\"1\")\n    assert count_total_set_bits(a) == total % P, f\"A = {a}\"\nfor k in range(1, 30):\n    assert count_total_set_bits(2**k - 1) == k * 2**(k - 1) % P, f\"2**{k} - 1\"\n    assert count_total_set_bits(2**k) == (k * 2**(k - 1) + 1) % P, f\"2**{k}\"\nseed = 5\nfor _ in range(60):\n    seed = (seed * 75 + 74) % 65537\n    a = 1 + seed * 15213 % 100000\n    assert count_total_set_bits(a) == sum(bin(x).count(\"1\") for x in range(1, a + 1)) % P, f\"A = {a}\""
+   ],
+   "hints": [
+    "Count the 1 bits of 1 to 6 by hand. Then write the numbers 0 to 15 in binary and read the columns instead of the rows: what does the column of bit 2 look like?",
+    "Bit `b` is `2**b` zeros and then `2**b` ones, repeating. How many ones are there in one full cycle, and how many full cycles fit in `a + 1` numbers?",
+    "For each `b` add `cycles * 2**b + max(0, rest - 2**b)`, where `period = 2**(b + 1)` and `cycles, rest = divmod(a + 1, period)`. Sum the 31 columns and take the remainder."
+   ],
+   "solution": "def count_total_set_bits(a):\n    total = 0\n    for b in range(31):\n        period = 2 << b\n        cycles, rest = divmod(a + 1, period)\n        total += cycles * (period >> 1) + max(0, rest - (period >> 1))\n    return total % (10**9 + 7)\n",
+   "explanation": "**The idea.** Write the numbers `0, 1, 2, ...` in binary and read the **columns**. Bit 0 goes `0 1 0 1 ...`, bit 1 goes `0 0 1 1 0 0 1 1 ...`, bit 2 goes `0 0 0 0 1 1 1 1 ...`. Each column is a **cycle** that repeats: bit `b` is 0 for `2**b` numbers, then 1 for `2**b` numbers, with the period `2**(b + 1)`.\n\n**Count a column.** Among the numbers `0` to `a` (there are `a + 1` of them), a column has `(a + 1) // period` full cycles, each holding `2**b` ones. The last, **partial** cycle has `(a + 1) % period` numbers, and only the ones after the first `2**b` zeros count: `max(0, that - 2**b)`. Zero has no 1 bits, so starting at 0 or at 1 gives the same total. The answer is the sum of the columns, 31 of them for `a` up to 10⁹.\n\n**Checking it.** The tests compare with adding the bit counts of the numbers for every `a` up to 699 and for 60 random values up to 100,000, and use the closed forms for `2**k - 1` (which gives `k * 2**(k - 1)`: half of the `k` columns) and for `2**k` (one more), and the value for `a = 10**9`.\n\n**Complexity.** O(31) time and O(1) memory. Mistakes to avoid: counting `a` numbers instead of `a + 1`, adding the whole partial cycle instead of what is past the zeros, and a 32-bit total (the sum reaches 1.5 × 10¹⁰)."
+  },
   "counting-bits": {
    "title": "Counting Bits",
    "topic": "math-and-bits",
@@ -173760,6 +175112,60 @@
    ],
    "solution": "import time\n\nclass StaleFencingTokenError(Exception):\n    \"\"\"Raised when a storage write arrives with a stale or out-of-order fencing token.\"\"\"\n\nclass DistributedLockService:\n    def __init__(self, lease_ttl=10.0, clock=time.monotonic):\n        self._lease_ttl = lease_ttl\n        self._clock = clock\n        self._current_holder = None\n        self._expires_at = 0.0\n        self._token_counter = 0\n        self._current_token = 0\n\n    def acquire(self, client_id):\n        now = self._clock()\n        if self._current_holder is not None and now < self._expires_at:\n            if self._current_holder == client_id:\n                return self._current_token\n            return None\n        self._token_counter += 1\n        self._current_token = self._token_counter\n        self._current_holder = client_id\n        self._expires_at = now + self._lease_ttl\n        return self._current_token\n\n    def release(self, client_id, token):\n        if self._current_holder == client_id and self._current_token == token:\n            self._current_holder = None\n            self._expires_at = 0.0\n            return True\n        return False\n\n    def is_locked(self):\n        now = self._clock()\n        return self._current_holder is not None and now < self._expires_at\n\nclass FencedStorage:\n    def __init__(self):\n        self._store = {}\n        self._last_token = 0\n\n    def write(self, key, value, token):\n        if token <= self._last_token:\n            raise StaleFencingTokenError(f\"Stale token {token} <= last seen {self._last_token}\")\n        self._last_token = token\n        self._store[key] = value\n        return True\n\n    def get(self, key):\n        return self._store.get(key)\n\n    def last_token(self):\n        return self._last_token\n",
    "explanation": "**The problem.** In distributed systems, a lock client cannot guarantee it will finish its operation before its lease expires. Pauses caused by garbage collection, VM live migrations, or process descheduling can delay network writes past the lock's expiration.\n\n**The solution: Fencing Tokens.** As formulated in Martin Kleppmann's analysis of distributed locking, the lock server issues an incrementing number (fencing token) on each acquisition. The storage service enforces that tokens only increase: any delayed write arriving with an older token is immediately rejected with an error. This shifts the safety guarantee from uncoordinated client clocks to server-side invariant checking.\n\n**Complexity.** O(1) time per lock acquisition, release, and storage write."
+  },
+  "divide-integers": {
+   "title": "Divide Integers",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/09-bit-manipulation-2/README.md",
+   "description": "Divide two 32-bit signed integers without multiplication, division or the remainder operator, with shifts: try b << k from the highest k down and take it away when it fits.",
+   "related": [
+    {
+     "slug": "reverse-bits",
+     "why": "Another problem about the 32 bits of an integer."
+    },
+    {
+     "slug": "implement-power-function",
+     "why": "Another algorithm that halves a number of steps with shifts."
+    },
+    {
+     "slug": "integer-square-root",
+     "why": "Another search for a number by its bits."
+    }
+   ],
+   "statement": "Write `divide(dividend, divisor)`. Return the quotient of `dividend` divided by `divisor`, as a whole number with the fraction **dropped toward zero** (so `-7 / 2` is `-3`, and `7 / -2` is `-3`).\n\n- Both are 32-bit signed integers (from `-2**31` to `2**31 - 1`), and `divisor` is not 0.\n- If the quotient does not fit in 32 bits (it can only be `2**31`, for `-2**31 / -1`), return `2**31 - 1`.\n- Write it **without** using multiplication, division or the remainder operator (the tests only check the answers, not the operators). Taking the divisor away one time at a time costs the quotient, up to two billion steps.\n\n**Examples**\n\n```python\ndivide(53, 5)         # 10\ndivide(-7, 2)         # -3\ndivide(10, -3)        # -3\ndivide(-2**31, -1)    # 2147483647   (2**31 does not fit)\n```",
+   "starter": "def divide(dividend, divisor):\n    \"\"\"The quotient, dropped toward zero, clamped to 2**31 - 1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert divide(53, 5) == 10",
+    "assert divide(-7, 2) == -3",
+    "assert divide(10, -3) == -3",
+    "assert divide(-2**31, -1) == 2147483647",
+    "assert divide(7, 2) == 3",
+    "assert divide(-9, -3) == 3",
+    "assert divide(1, 5) == 0",
+    "assert divide(0, 5) == 0",
+    "assert divide(-1, 5) == 0, \"a fraction below 1 drops to 0\"",
+    "assert divide(7, 7) == 1",
+    "assert divide(100, 1) == 100",
+    "assert divide(2**31 - 1, 1) == 2**31 - 1",
+    "assert divide(2**31 - 1, -1) == -(2**31 - 1)",
+    "assert divide(-2**31, 1) == -2**31",
+    "assert divide(-2**31, 2) == -2**30",
+    "assert divide(-2**31, -2) == 2**30",
+    "assert divide(-2**31, 3) == -715827882",
+    "assert divide(2**31 - 1, 2) == 2**30 - 1",
+    "assert divide(123456789, 1000) == 123456",
+    "assert divide(-2**31, 2**31 - 1) == -1",
+    "assert divide(2**31 - 1, -2**31) == 0",
+    "def reference(a, b):\n    q = abs(a) // abs(b)\n    return -q if (a < 0) != (b < 0) else min(q, 2**31 - 1)\nfor a in range(-80, 81):\n    for b in range(-15, 16):\n        if b:\n            assert divide(a, b) == reference(a, b), f\"{a} / {b}\"\nseed = 9\nfor _ in range(3000):\n    seed = (seed * 75 + 74) % 65537\n    a = seed * 32771 % 2**32 - 2**31\n    seed = (seed * 75 + 74) % 65537\n    b = (seed * 40009 % 2**32 - 2**31) // (1 + seed % 40000) or 1\n    assert divide(a, b) == reference(a, b), f\"{a} / {b}\""
+   ],
+   "hints": [
+    "Divide 53 by 5 by taking 5 away again and again, and count. How many steps would 2**31 - 1 divided by 1 take?",
+    "The answer is a sum of pieces `b * 2**k`. Could you try the pieces from the biggest to the smallest, taking each away when it fits? What happens if you go from the smallest instead?",
+    "Work with `abs` of both and the sign at the end. For `k` from 31 down to 0: if `a >= b << k`, then `a -= b << k` and `quotient |= 1 << k`. Negate if the signs differ, and clamp to `2**31 - 1`."
+   ],
+   "solution": "def divide(dividend, divisor):\n    negative = (dividend < 0) != (divisor < 0)\n    a, b = abs(dividend), abs(divisor)\n    quotient = 0\n    for k in range(31, -1, -1):\n        if a >= b << k:\n            a -= b << k\n            quotient |= 1 << k\n    if negative:\n        return -quotient\n    return min(quotient, 2**31 - 1)\n",
+   "explanation": "**The idea.** The quotient is a sum of pieces `b * 2**k`. Taking `b` away again and again needs as many steps as the quotient (two billion for `2**31 - 1` divided by 1; Wikipedia calls repeated subtraction the simplest division method and says its steps grow with the quotient). Binary **long division** instead goes over the pieces **once**, from the biggest to the smallest: for `k` from 31 down to 0, if `b << k` still fits in what is left, take it away and set bit `k` of the answer. What is left is always less than the piece just tried, so each bit of the answer is decided exactly once, in 32 steps.\n\n**Why from the top.** The pieces must be tried from the biggest to the smallest: from the smallest, `53 / 5` would take 5, 10 and 20 first, leave 18, and then 40 would not fit: the answer would be 7 instead of 10.\n\n**Signs and sizes.** Work with the absolute values and put the sign on at the end: negative when the signs differ, and the fraction is dropped toward zero (Python's `//` rounds down, so `-7 // 2` is `-4`). `abs(-2**31)` is `2**31`, which needs 33 bits, and `b << 31` can reach `2**62`, so the program needs a type wider than 32 bits (Python's integers are). The only quotient that does not fit is `2**31`, for `-2**31 / -1`, which returns `2**31 - 1`.\n\n**Checking it.** The tests compare with a reference that uses `//` on the absolute values for every pair of a from −80 to 80 and b from −15 to 15, and for 3,000 random 32-bit dividends with random divisors of many sizes, and check the boundary cases: `-2**31` divided by 1, −1, 2, −2 and 3, and `2**31 - 1` by 1 and −1.\n\n**Complexity.** O(32) time and O(1) memory. Mistakes to avoid: trying the pieces from the smallest, rounding down instead of toward zero, taking the absolute value in a 32-bit type, and forgetting the one overflowing quotient."
   },
   "divisibility-by-8": {
    "title": "Divisibility by 8",
@@ -195354,6 +196760,52 @@
    ],
    "solution": "class StandardScaler:\n    def __init__(self):\n        self.means = None\n        self.stds = None\n\n    def fit(self, rows):\n        columns = list(zip(*rows))\n        self.means = [sum(col) / len(col) for col in columns]\n        self.stds = [(sum((v - m) ** 2 for v in col) / len(col)) ** 0.5 for col, m in zip(columns, self.means)]\n        return self\n\n    def transform(self, rows):\n        if self.means is None:\n            raise RuntimeError(\"call fit before transform\")\n        return [\n            [(v - m) / s if s else 0.0 for v, m, s in zip(row, self.means, self.stds)]\n            for row in rows\n        ]\n\n    def fit_transform(self, rows):\n        return self.fit(rows).transform(rows)\n",
    "explanation": "**The idea.** `fit` computes per-column statistics once and stores them. `transform` only reads them. That separation is the whole lesson: the statistics describe the **training** data, and every later row (validation, test, or a request to your model server) is scaled with those same numbers.\n\n**What goes wrong otherwise.** If you call `fit` on all the data before splitting, the test rows have influenced the mean and spread your model trains on. Scores look better than they will in production. It is called *data leakage*, and it is one of the most common reasons a model that looked great offline disappoints live. The same applies to any learned preprocessing: imputers, encoders, PCA.\n\n**Complexity.** O(rows x columns) for each method.\n\n**Usual mistakes.** Dividing by zero on a constant column; using `n - 1` (the sample standard deviation) when the statement says `n`; modifying the rows in place; recomputing the statistics inside `transform`."
+  },
+  "strange-equality": {
+   "title": "Strange Equality",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/09-bit-manipulation-2/README.md",
+   "description": "Given A, find X, the largest number below A with A + X == A ^ X, and Y, the smallest number above A with A + Y == A ^ Y, and return X ^ Y: the sum equals the XOR exactly when the two numbers share no bit.",
+   "related": [
+    {
+     "slug": "smallest-xor",
+     "why": "Another problem that chooses a number by its bits from the top."
+    },
+    {
+     "slug": "add-binary-strings",
+     "why": "The carries that the sum has and the XOR forgets."
+    },
+    {
+     "slug": "count-total-set-bits",
+     "why": "Another answer that comes from the length of a number in bits."
+    }
+   ],
+   "statement": "Write `strange_equality(a)`. For a positive whole number `a`, let\n\n- `X` be the **largest** number **below** `a` (and at least 0) such that `a + X == a ^ X`, and\n- `Y` be the **smallest** number **above** `a` such that `a + Y == a ^ Y`.\n\nReturn `X ^ Y`.\n\n- `1 <= a <= 10**9`.\n- Searching away from `a` can take about 7 × 10⁷ steps. A sum and an XOR differ by the **carries**, and a carry is made where both numbers have a 1.\n\n**Examples**\n\n```python\nstrange_equality(5)     # 10    (X = 2, Y = 8)\nstrange_equality(1)     # 2     (X = 0, Y = 2)\nstrange_equality(12)    # 19    (X = 3, Y = 16)\nstrange_equality(10)    # 21    (X = 5, Y = 16)\n```",
+   "starter": "def strange_equality(a):\n    \"\"\"X ^ Y, for X below a and Y above a with no bit in common with a.\"\"\"\n    ...\n",
+   "tests": [
+    "assert strange_equality(5) == 10",
+    "assert strange_equality(1) == 2",
+    "assert strange_equality(12) == 19",
+    "assert strange_equality(10) == 21",
+    "assert strange_equality(8) == 23, \"X = 7, Y = 16\"",
+    "assert strange_equality(100) == 155, \"X = 27, Y = 128\"",
+    "assert strange_equality(1023) == 1024, \"all ones: X = 0, Y = 1024\"",
+    "assert strange_equality(1024) == 3071, \"X = 1023, Y = 2048\"",
+    "assert strange_equality(2) == 5, \"X = 1, Y = 4\"",
+    "assert strange_equality(3) == 4, \"X = 0, Y = 4\"",
+    "assert strange_equality(10**9) == 1147483647, \"X = 73741823, Y = 2**30\"",
+    "assert strange_equality(2**29) == 2**30 + 2**29 - 1",
+    "assert strange_equality(2**30 - 1) == 2**30",
+    "def search(a):\n    x = a - 1\n    while a + x != a ^ x:\n        x -= 1\n    y = a + 1\n    while a + y != a ^ y:\n        y += 1\n    return x ^ y\nfor a in range(1, 1500):\n    assert strange_equality(a) == search(a), f\"A = {a}\"\nfor a in (7, 63, 64, 100000, 99999, 123456):\n    assert strange_equality(a) == search(a), f\"A = {a}\""
+   ],
+   "hints": [
+    "Find the numbers X below 16 with `5 + X == 5 ^ X` by trying them. What do they have in common with each other's bits?",
+    "`a ^ x` is `a + x` without the carries. When is there no carry at all? Think of the bit positions where both numbers have a 1.",
+    "No common bit: `a & x == 0`. With `L = a.bit_length()`: the largest `X` below `a` is `(2**L - 1) ^ a`, and the smallest `Y` above `a` is `2**L`. Return `X ^ Y`."
+   ],
+   "solution": "def strange_equality(a):\n    length = a.bit_length()\n    x = (1 << length) - 1 ^ a\n    y = 1 << length\n    return x ^ y\n",
+   "explanation": "**The idea.** `a ^ x` is `a + x` with every **carry** forgotten, and a carry is made in a bit position where **both** numbers have a 1. So `a + x == a ^ x` exactly when there is no carry: when `a` and `x` have **no 1 bit in common**, `a & x == 0`.\n\n**X below A.** Let `L` be the number of bits of `a`: its top 1 bit is bit `L - 1`. A number `x` with no bit in common can have a 1 only where `a` has a 0. The largest `x` below `a` takes **all** of those positions: `x = (2**L - 1) ^ a` (the zeros of `a` under its top bit, turned into ones). It is below `a` because it has a 0 where `a` has its top 1.\n\n**Y above A.** A number above `a` with the same `L` bits would have the top bit of `a`, a common bit. So `y` has more bits, and the smallest such number is `2**L`, a single 1 above everything in `a`. Then `x ^ y` is `x + 2**L`.\n\n**Checking it.** The tests compare with searching away from `a` (the slow way) for every `a` below 1,500 and six larger values, and use the known answers for `a = 5`, 12, 100, all ones (`1023`, where `X = 0`), powers of two and `10**9`.\n\n**Complexity.** O(1). Mistakes to avoid: using `~a` (it flips the bits above the top one too), taking `y = a + 1` or the next number with a 0, and forgetting the all-ones `a`, where `x = 0`."
   },
   "string-operations": {
    "title": "String operations",
