@@ -231,11 +231,13 @@ test('an article that tries to run script or load something it should not cannot
   await context.close();
 });
 
-test('on a phone the list and an article fit the screen, and Blogs is in the bottom bar', async () => {
+test('on a phone the list and an article fit the screen, and Blogs is behind More', async () => {
   const { context, page } = await openBlog('/blog/', { width: 390, height: 844 });
   await cards(page).first().waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'the list does not scroll sideways');
-  await page.locator('#destRail').getByRole('button', { name: 'Blogs' }).waitFor();
+  await page.locator('#destRail').getByRole('button', { name: 'More' }).click();
+  await page.getByRole('dialog', { name: 'More places' }).getByRole('button', { name: 'Blogs' }).waitFor();
+  await page.keyboard.press('Escape');
 
   await page.getByRole('link', { name: 'Why retries need idempotency' }).click();
   await page.getByRole('heading', { level: 1, name: 'Why retries need idempotency' }).waitFor();

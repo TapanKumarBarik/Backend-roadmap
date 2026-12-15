@@ -193,13 +193,18 @@ test('every page says where to go next in one way: a lesson that ends with a sen
   await context.close();
 });
 
-/** The first lecture of track 03 that is not written yet (it is found, so writing the next lecture does not break the test): the lecture before it is written, so its pager has a previous card. */
+/** The first lecture of the SDE Program that is not written yet and whose own track has a written lecture before it and an unwritten one after it (it is found, so writing the next lecture does not break the test): its pager has a previous card and no next one. */
 function firstUnwrittenLecture() {
-  const track = path.join(CONTENT_ROOT, 'sde-program', '03-problem-solving-foundations-2');
-  const folders = fs.readdirSync(track).filter((f) => fs.existsSync(path.join(track, f, 'README.md'))).sort();
-  const text = (f) => fs.readFileSync(path.join(track, f, 'README.md'), 'utf8');
-  const at = folders.findIndex((f) => /\*\*Coming soon\.\*\*/.test(text(f)));
-  return { url: `/sde-program/03-problem-solving-foundations-2/${folders[at]}/`, previous: text(folders[at - 1]).match(/^# (.+)$/m)[1] };
+  const program = path.join(CONTENT_ROOT, 'sde-program');
+  for (const trackName of fs.readdirSync(program).filter((f) => /^\d\d-/.test(f)).sort()) {
+    const track = path.join(program, trackName);
+    const folders = fs.readdirSync(track).filter((f) => fs.existsSync(path.join(track, f, 'README.md'))).sort();
+    const text = (f) => fs.readFileSync(path.join(track, f, 'README.md'), 'utf8');
+    const soon = (f) => /\*\*Coming soon\.\*\*/.test(text(f));
+    const at = folders.findIndex((f, k) => k > 0 && soon(f) && !soon(folders[k - 1]) && k + 1 < folders.length && soon(folders[k + 1]));
+    if (at > 0) return { url: `/sde-program/${trackName}/${folders[at]}/`, previous: text(folders[at - 1]).match(/^# (.+)$/m)[1] };
+  }
+  throw new Error('every lecture of the SDE Program is written: this test needs one that is not');
 }
 
 test('a page whose text has no ending of its own gets the pager, drawn with the same cards', async () => {
@@ -560,7 +565,7 @@ test('the landing page is short and clear: one thing to do first, the paths, the
   assert.equal(await moving.page.locator('.lp-paths .lp-card').count(), stats.paths.filter((p) => p.flagship).length);
   assert.equal(await moving.page.locator('.lp-areas li').count(), config.content.curricula.length, 'one row for each subject');
   assert.equal(await moving.page.locator('.lp-route, .lp-incident-banner, .lp-inside').count(), 0, 'no milestone diagram, no incident banner, no feature brochure');
-  assert.equal(await moving.page.locator('.lp-hero .lp-panel h2').count(), 1);
+  assert.equal(await moving.page.locator('.lp-quick-learning .lp-panel h2').count(), 1, 'the cache experiment, below the paths');
   const sections = await moving.page.locator('.lp > section:not(.lp-hero) h2').allTextContents();
   assert.ok(sections.length <= 7, `a handful of sections, not a long scroll: ${sections.join(' | ')}`);
   assert.equal(await moving.page.locator('.lp-video-acts a[href*="youtube.com/@"]').count(), 1);
