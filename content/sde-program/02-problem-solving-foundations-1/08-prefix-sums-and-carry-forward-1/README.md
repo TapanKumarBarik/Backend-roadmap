@@ -3,6 +3,9 @@
 <!-- hero: prefix -->
 **Track 02: Problem Solving Foundations 1 · Lecture 11 of 182 · Day 12** · Prerequisites: [Subarrays](../07-subarrays/README.md) (lecture 10): ranges a[l..r] and the contribution technique; [Arrays and Dynamic Arrays](../06-arrays-and-dynamic-arrays/README.md) (lecture 9): indexes and building a list by appending
 
+> [!TIP]
+> **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1.pdf) (9 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
+
 > [!sixty]
 > 1. **Add up once, answer forever.** With `P[0] = 0` and `P[k + 1] = P[k] + a[k]`, the sum of `a[l..r]` is `P[r + 1] - P[l]`, in O(1) for any `l` and `r`.
 > 2. **Q questions cost O(n + Q), not O(n × Q).** The one pass that builds the prefix array pays for every question after it.
@@ -10,12 +13,11 @@
 > 4. **Carry a count forward for "x before y" questions.** Keep the number of x's seen so far and add it at every y.
 > 5. **A difference array is a prefix sum run backwards.** `D[l] += v` and `D[r + 1] -= v` add to a whole range in O(1); the prefix sums of `D` give the final array.
 
-> [!TIP]
-> **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/08-prefix-sums-and-carry-forward-1.pdf) (8 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
-
 ## Roadmap
 
 The last lecture listed subarrays; this one answers questions about them **fast**. A huge number of array problems ask the same kind of question again and again: what is the sum of a[l..r], how many errors happened between minute l and minute r, is the left side as heavy as the right side. Recomputing each answer from scratch costs O(n) per question. This lecture shows how one pass of preparation, a **prefix sum array**, answers each of them in O(1), and its companion, **carry forward**: walk the array once and carry what you have seen so far, instead of looking back.
+
+Each idea is taught the same way, so that you can find the next one yourself: first **by hand** on a tiny input, with the answer folded away; then **the slow way**, with its cost counted, so that the waste is a number; then **one change at a time**, each step checked against the one before; and the **finished version last**.
 
 After this lecture you will be able to:
 
@@ -40,13 +42,111 @@ This lecture is the one-dimensional version: the prefix sum. Two-dimensional pre
 
 The problem: an array of n numbers, and Q questions of the form "what is a[l] + a[l + 1] + ... + a[r]?". Adding up each range is O(r - l + 1), up to O(n), so all the questions cost O(n × Q). For n = Q = 10⁵ that is billions of additions.
 
-The fix is to do one pass of work **before** the questions: build an array of running totals. After that, each question costs one subtraction.
+### By hand
+
+In [3, -1, 4, 1, 5, -9, 2], what is the sum of a[2..4]? And of a[1..5]?
+
+<details>
+<summary>Answer</summary>
+
+a[2..4] is 4 + 1 + 5 = **10**. a[1..5] is -1 + 4 + 1 + 5 - 9 = **0**.
+
+</details>
+
+### Step 1: add up each range
+
+The direct way follows the question: for each query, add up the items of its range.
 
 ````carousel
 
 ```python
-# Q range-sum queries on n items. Adding up each range costs its length;
-# a prefix array costs n additions once, then 1 subtraction per query.
+# Step 1, the slow way: Q range-sum queries on n items, each answered by
+# adding up its range. A query costs the length of its range, so Q
+# queries cost O(n * Q). We count the additions.
+n, Q = 1000, 1000
+a = [(i * 37) % 101 - 50 for i in range(n)]
+queries = []
+for k in range(Q):
+    l, r = (k * 7919) % n, (k * 104729) % n
+    queries.append((min(l, r), max(l, r)))
+
+
+def answer_naive(a, queries):
+    out, ops = [], 0
+    for l, r in queries:
+        s = 0
+        for i in range(l, r + 1):
+            s += a[i]
+            ops += 1
+        out.append(s)
+    return out, ops
+
+
+slow, ops = answer_naive(a, queries)
+print(f"{Q} queries on {n} items: {ops:,} additions")
+print("first three answers:", slow[:3])
+print("for n = Q = 100,000: about 3.3 * 10^9 additions")
+```
+
+```text
+1000 queries on 1000 items: 350,800 additions
+first three answers: [-50, -3, 51]
+for n = Q = 100,000: about 3.3 * 10^9 additions
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: Q range-sum queries on n items, each answered by
+// adding up its range. A query costs the length of its range, so Q
+// queries cost O(n * Q). We count the additions.
+const n = 1000, Q = 1000;
+const a = Array.from({ length: n }, (_, i) => (i * 37) % 101 - 50);
+const queries = [];
+for (let k = 0; k < Q; k++) {
+  const l = (k * 7919) % n, r = (k * 104729) % n;
+  queries.push([Math.min(l, r), Math.max(l, r)]);
+}
+
+function answerNaive(a, queries) {
+  const out = [];
+  let ops = 0;
+  for (const [l, r] of queries) {
+    let s = 0;
+    for (let i = l; i <= r; i++) { s += a[i]; ops += 1; }
+    out.push(s);
+  }
+  return [out, ops];
+}
+
+const [slow, ops] = answerNaive(a, queries);
+console.log(`${Q} queries on ${n} items: ` +
+  `${ops.toLocaleString("en-US")} additions`);
+const firstThree = slow.slice(0, 3).join(", ");
+console.log("first three answers:", `[${firstThree}]`);
+console.log("for n = Q = 100,000: about 3.3 * 10^9 additions");
+```
+
+```text
+1000 queries on 1000 items: 350,800 additions
+first three answers: [-50, -3, 51]
+for n = Q = 100,000: about 3.3 * 10^9 additions
+```
+
+````
+
+It is right, and it costs 350,800 additions for 1,000 queries on 1,000 items, because the ranges are about 350 items long on average. The last line is the cost to remove: for n = Q = 10⁵ it is about 3.3 billion additions.
+
+### Step 2: do the work once, before the questions
+
+Look at what is repeated: the same items are added again for every query that covers them. The fix is to do one pass of work **before** the questions: build an array of running totals. After that, each question costs one subtraction. (The next section defines the array exactly.)
+
+````carousel
+
+```python
+# Step 2: do the work once, before the questions. A prefix array costs n
+# additions to build and then ONE subtraction per query. The naive
+# version of step 1 is kept to check the answers and count its work.
 n, Q = 1000, 1000
 a = [(i * 37) % 101 - 50 for i in range(n)]
 queries = []
@@ -93,8 +193,9 @@ for n = Q = 100,000: about 3.3 * 10^9 against 2 * 10^5
 <!-- slide -->
 
 ```javascript
-// Q range-sum queries on n items. Adding up each range costs its length;
-// a prefix array costs n additions once, then 1 subtraction per query.
+// Step 2: do the work once, before the questions. A prefix array costs n
+// additions to build and then ONE subtraction per query. The naive
+// version of step 1 is kept to check the answers and count its work.
 const n = 1000, Q = 1000;
 const a = Array.from({ length: n }, (_, i) => (i * 37) % 101 - 50);
 const queries = [];
@@ -143,7 +244,7 @@ for n = Q = 100,000: about 3.3 * 10^9 against 2 * 10^5
 
 ````
 
-The naive version did 175 times more work for n = Q = 1,000. For n = Q = 10⁵ the ratio is about 16,000: minutes in Python against a fraction of a second.
+The naive version of step 1, kept here to check the answers, did 175 times more work for n = Q = 1,000. For n = Q = 10⁵ the ratio is about 16,000: minutes in Python against a fraction of a second.
 
 ## Building the prefix sum array
 
@@ -334,7 +435,92 @@ A prefix maximum still has its uses: it answers "the largest value **so far**", 
 
 ## Equilibrium index
 
-An **equilibrium index** is a position i where the sum of the items to its left equals the sum of the items to its right; a[i] itself belongs to neither side. With a prefix array, the left sum is P[i] and the right sum is P[n] - P[i + 1]. But one pass needs no array at all: carry the left sum as you walk, and get the right sum from the total.
+An **equilibrium index** is a position i where the sum of the items to its left equals the sum of the items to its right; a[i] itself belongs to neither side. ### By hand
+
+In [1, 4, 2, 5, 0], which index has the same sum on its left and on its right?
+
+<details>
+<summary>Answer</summary>
+
+**Index 2**, the 2: the left side is 1 + 4 = 5 and the right side is 5 + 0 = 5.
+
+</details>
+
+### Step 1: add up both sides of every index
+
+````carousel
+
+```python
+# Step 1, the slow way: for every index add up everything to its left and
+# everything to its right (the item itself is on neither side), and list
+# the indexes where the two sums are equal. We count the items added.
+def equilibrium_slow(a):
+    found, added = [], 0
+    for i in range(len(a)):
+        left = sum(a[:i])
+        right = sum(a[i + 1:])
+        added += len(a) - 1
+        if left == right:
+            found.append(i)
+    return found, added
+
+
+for a in ([1, 4, 2, 5, 0], [1, -1, 1, -1, 1], [1, 2, 3]):
+    print(a, "->", equilibrium_slow(a))
+n = 100000
+print("for n = 100,000:", n * (n - 1), "items added")
+```
+
+```text
+[1, 4, 2, 5, 0] -> ([2], 20)
+[1, -1, 1, -1, 1] -> ([0, 1, 2, 3, 4], 20)
+[1, 2, 3] -> ([], 6)
+for n = 100,000: 9999900000 items added
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: for every index add up everything to its left and
+// everything to its right (the item itself is on neither side), and list
+// the indexes where the two sums are equal. We count the items added.
+const sum = (xs) => xs.reduce((x, y) => x + y, 0);
+
+function equilibriumSlow(a) {
+  const found = [];
+  let added = 0;
+  for (let i = 0; i < a.length; i++) {
+    const left = sum(a.slice(0, i));
+    const right = sum(a.slice(i + 1));
+    added += a.length - 1;
+    if (left === right) found.push(i);
+  }
+  return [found, added];
+}
+
+for (const a of [[1, 4, 2, 5, 0], [1, -1, 1, -1, 1], [1, 2, 3]]) {
+  const [found, added] = equilibriumSlow(a);
+  const result = `([${found.join(", ")}], ${added})`;
+  console.log("[" + a.join(", ") + "]", "->", result);
+}
+const n = 100000;
+console.log("for n = 100,000:", n * (n - 1), "items added");
+```
+
+```text
+[1, 4, 2, 5, 0] -> ([2], 20)
+[1, -1, 1, -1, 1] -> ([0, 1, 2, 3, 4], 20)
+[1, 2, 3] -> ([], 6)
+for n = 100,000: 9999900000 items added
+```
+
+````
+
+The first list balances at index 2, as by hand. In [1, -1, 1, -1, 1] every index balances, and [1, 2, 3] has none. The cost is the last line: each index adds up the whole list again, so n = 100,000 means 9,999,900,000 additions.
+
+### Step 2: carry the left sum
+
+With a prefix array, the left sum is P[i] and the right sum is P[n] - P[i + 1]. But one pass needs no array at all: carry the left sum as you walk, and get the right sum from the total.
 
 ````carousel
 
@@ -434,20 +620,105 @@ for (const a of [[1, 4, 2, 5, 0], [1, -1, 1, -1, 1], [1, 2, 3]]) {
 
 ````
 
-The first array balances at index 2: 1 + 4 = 5 on the left, 5 + 0 on the right. In [1, -1, 1, -1, 1] every index balances, and [1, 2, 3] has none. Problems usually ask for the first such index, or -1. One pass for the total and one for the walk: O(n) time, O(1) extra space. Checking each index by adding up both sides from scratch would be O(n²).
+The table shows the left sum, the item and the right sum at each index, and the same three answers as step 1. Problems usually ask for the first such index, or -1. One pass for the total and one for the walk: O(n) time, O(1) extra space.
 
 ## Carry forward
 
 Prefix sums carry a running total. The same habit works for other questions that only look **backwards**: for each position, carry whatever you need to know about everything before it, and update it in O(1) as you move. This is the **carry forward** technique.
 
-Count the pairs i < j where s[i] is "A" and s[j] is "G". Two loops try all n(n - 1)/2 pairs. But at each G, the number of pairs it ends is just the number of A's seen so far. Carry that count.
+Take the problem of counting the pairs i < j where s[i] is "A" and s[j] is "G".
+
+### By hand
+
+In "GAXAGAG", how many pairs have an A before a G?
+
+<details>
+<summary>Answer</summary>
+
+The A's are at positions 1, 3 and 5; the G's at 0, 4 and 6. The G at 0 has no A before it. The G at 4 has two (positions 1 and 3), and the G at 6 has three (1, 3 and 5): 0 + 2 + 3 = **5** pairs.
+
+</details>
+
+### Step 1: try every pair
+
+Two loops try all n(n - 1)/2 pairs of positions.
+
+````carousel
+
+```python
+# Step 1, the slow way: count the pairs i < j with s[i] == "A" and
+# s[j] == "G" by trying every pair of positions. We count the pairs tried.
+def count_ag_brute(s):
+    count = steps = 0
+    for i in range(len(s)):
+        for j in range(i + 1, len(s)):
+            steps += 1
+            if s[i] == "A" and s[j] == "G":
+                count += 1
+    return count, steps
+
+
+s = "GAXAGAG"
+print(s, "->", count_ag_brute(s))
+long = ("AXG" * 334)[:1000]
+print("n = 1,000:", count_ag_brute(long))
+n = 100000
+print("n = 100,000 would try", n * (n - 1) // 2, "pairs")
+```
+
+```text
+GAXAGAG -> (5, 21)
+n = 1,000: (55611, 499500)
+n = 100,000 would try 4999950000 pairs
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: count the pairs i < j with s[i] === "A" and
+// s[j] === "G" by trying every pair of positions. We count the pairs tried.
+function countAgBrute(s) {
+  let count = 0, steps = 0;
+  for (let i = 0; i < s.length; i++) {
+    for (let j = i + 1; j < s.length; j++) {
+      steps += 1;
+      if (s[i] === "A" && s[j] === "G") count += 1;
+    }
+  }
+  return [count, steps];
+}
+
+const pair = ([x, y]) => `(${x}, ${y})`;
+const s = "GAXAGAG";
+console.log(s, "->", pair(countAgBrute(s)));
+const long = "AXG".repeat(334).slice(0, 1000);
+console.log("n = 1,000:", pair(countAgBrute(long)));
+const n = 100000;
+console.log("n = 100,000 would try", (n * (n - 1)) / 2, "pairs");
+```
+
+```text
+GAXAGAG -> (5, 21)
+n = 1,000: (55611, 499500)
+n = 100,000 would try 4999950000 pairs
+```
+
+````
+
+The answer is 5, with 21 pairs tried for 7 letters, as by hand. For 1,000 letters it is 499,500 pairs, and for 100,000 letters 4,999,950,000.
+
+### Step 2: carry the number of A's seen so far
+
+At each G, the number of pairs it ends is just the number of A's seen so far. Carry that count, and add it at each G.
 
 <!-- play: carry-forward -->
 
 ````carousel
 
 ```python
-# Count the pairs i < j with s[i] == "A" and s[j] == "G".
+# Step 2, the finished version: do not try pairs, carry a count. At each
+# G, the pairs it ends are exactly the A's seen so far, so carry that
+# number forward and add it at each G. Step 1 stays as the check.
 def count_ag_brute(s):             # O(n^2): try every pair
     count = steps = 0
     for i in range(len(s)):
@@ -503,7 +774,9 @@ n = 1,000: (55611, 499500) (55611, 1000)
 <!-- slide -->
 
 ```javascript
-// Count the pairs i < j with s[i] === "A" and s[j] === "G".
+// Step 2, the finished version: do not try pairs, carry a count. At each
+// G, the pairs it ends are exactly the A's seen so far, so carry that
+// number forward and add it at each G. Step 1 stays as the check.
 function countAgBrute(s) {         // O(n^2): try every pair
   let count = 0, steps = 0;
   for (let i = 0; i < s.length; i++) {
@@ -577,7 +850,87 @@ The next lecture, Prefix Sums and Carry Forward 2, builds on both: prefix sums o
 
 ## Range updates: the difference array
 
-Now turn the problem round. Instead of many questions about a fixed array, there are many **updates**: "add v to every item from l to r", and the final array is read once at the end. Doing each update item by item is O(r - l + 1), up to O(n) each.
+Now turn the problem round. Instead of many questions about a fixed array, there are many **updates**: "add v to every item from l to r", and the final array is read once at the end.
+
+### By hand
+
+An array of 5 zeros gets two updates, "add 4 to a[0..2]" and "add 1 to a[1..3]". What is the array?
+
+<details>
+<summary>Answer</summary>
+
+**[4, 5, 5, 1, 0]**: the first update gives [4, 4, 4, 0, 0], and the second adds 1 to the items at 1, 2 and 3.
+
+</details>
+
+### Step 1: update item by item
+
+````carousel
+
+```python
+# Step 1, the slow way: range updates "add v to every item from l to r",
+# applied one item at a time. An update costs the length of its range.
+# We count the additions.
+n = 8
+updates = [(1, 4, 10), (3, 7, 5), (0, 2, -3), (6, 6, 2)]
+a, steps = [0] * n, 0
+for l, r, v in updates:
+    for i in range(l, r + 1):
+        a[i] += v
+        steps += 1
+print("updates:", updates)
+print("array:  ", a)
+print("additions:", steps)
+big = 100000
+print(big, "updates that each reach", big - 1, "items:",
+      big * (big - 1), "additions")
+```
+
+```text
+updates: [(1, 4, 10), (3, 7, 5), (0, 2, -3), (6, 6, 2)]
+array:   [-3, 7, 7, 15, 15, 5, 7, 5]
+additions: 13
+100000 updates that each reach 99999 items: 9999900000 additions
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: range updates "add v to every item from l to r",
+// applied one item at a time. An update costs the length of its range.
+// We count the additions.
+const show = (xs) => "[" + xs.join(", ") + "]";
+const n = 8;
+const updates = [[1, 4, 10], [3, 7, 5], [0, 2, -3], [6, 6, 2]];
+const a = new Array(n).fill(0);
+let steps = 0;
+for (const [l, r, v] of updates) {
+  for (let i = l; i <= r; i++) {
+    a[i] += v;
+    steps += 1;
+  }
+}
+const text = updates.map((u) => "(" + u.join(", ") + ")").join(", ");
+console.log("updates:", `[${text}]`);
+console.log("array:  ", show(a));
+console.log("additions:", steps);
+const big = 100000;
+console.log(big, "updates that each reach", big - 1, "items:",
+  big * (big - 1), "additions");
+```
+
+```text
+updates: [(1, 4, 10), (3, 7, 5), (0, 2, -3), (6, 6, 2)]
+array:   [-3, 7, 7, 15, 15, 5, 7, 5]
+additions: 13
+100000 updates that each reach 99999 items: 9999900000 additions
+```
+
+````
+
+The four updates on 8 items cost 13 additions, and the array is [-3, 7, 7, 15, 15, 5, 7, 5]. An update costs the length of its range, O(r - l + 1), up to O(n) each: 100,000 updates that each reach 99,999 items are 9,999,900,000 additions.
+
+### Step 2: record each update in O(1)
 
 A **difference array** records each update in O(1). Add v at D[l] and subtract v at D[r + 1]. When you take the prefix sums of D, the +v is carried forward from l onwards, and the -v cancels it from r + 1 onwards: exactly a[l..r] gets v.
 
@@ -586,9 +939,10 @@ A **difference array** records each update in O(1). Add v at D[l] and subtract v
 ````carousel
 
 ```python
-# Range updates: add v to every a[l..r], many times, then read the
-# array once. Record each update in O(1) in a difference array D:
-# D[l] += v and D[r + 1] -= v. Prefix sums of D give the final array.
+# Step 2, the finished version: record each update in O(1) in a difference
+# array D: D[l] += v and D[r + 1] -= v. The running total of D carries +v
+# forward from l and the -v cancels it after r, so exactly a[l..r] gets v.
+# Step 1 is kept to check the answer and count its work.
 n = 8
 updates = [(1, 4, 10), (3, 7, 5), (0, 2, -3), (6, 6, 2)]
 D = [0] * (n + 1)                  # one extra slot for r + 1 = n
@@ -625,9 +979,10 @@ steps here: naive 13  difference array 16
 <!-- slide -->
 
 ```javascript
-// Range updates: add v to every a[l..r], many times, then read the
-// array once. Record each update in O(1) in a difference array D:
-// D[l] += v and D[r + 1] -= v. Prefix sums of D give the final array.
+// Step 2, the finished version: record each update in O(1) in a difference
+// array D: D[l] += v and D[r + 1] -= v. The running total of D carries +v
+// forward from l and the -v cancels it after r, so exactly a[l..r] gets v.
+// Step 1 is kept to check the answer and count its work.
 const show = (xs) => "[" + xs.join(", ") + "]";
 const n = 8;
 const updates = [[1, 4, 10], [3, 7, 5], [0, 2, -3], [6, 6, 2]];
@@ -674,7 +1029,7 @@ flowchart LR
   D -->|"prefix sums"| F["final array<br>O(n) once"]
 ```
 
-For U updates on n items the cost is O(U + n) instead of O(U × n). On the tiny example above the naive way was actually cheaper, which is normal: the difference array pays O(n) once, and wins as soon as the updates are many and wide. The name says what D is: the differences between neighbours, D[i] = a[i] - a[i - 1] (taking a[-1] as 0), which is lecture 8's adjacent-differences array with the first value kept in front. **Prefix sums and differences undo each other**: the prefix sums of the differences give back the array, and the differences of the prefix sums give back the array too.
+For U updates on n items the cost is O(U + n) instead of O(U × n). On the tiny example the naive way did 13 additions and the difference array 16 steps, so the naive way was actually cheaper, which is normal: the difference array pays O(n) once, and wins as soon as the updates are many and wide. The name says what D is: the differences between neighbours, D[i] = a[i] - a[i - 1] (taking a[-1] as 0), which is lecture 8's adjacent-differences array with the first value kept in front. **Prefix sums and differences undo each other**: the prefix sums of the differences give back the array, and the differences of the prefix sums give back the array too.
 
 > [!note] The same +1 / -1 trick answers "how many meetings are going on at each minute?": +1 at each start, -1 just after each end, then a prefix sum. The largest prefix value is the number of rooms needed. Scheduling, ticket systems and capacity planning use it constantly, often under the name **sweep line**.
 

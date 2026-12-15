@@ -7,7 +7,17 @@
 
 Some questions are asked once. Many are asked again and again about the same data: the sales between two dates, the errors between two minutes, the distance between two points of a route. If each answer is computed from scratch, every question costs O(n), and Q questions cost O(n × Q).
 
-The fix is to move work **out of the questions and into one preparation step**. Pay O(n) once, then answer each question in O(1).
+The slow way answers each question by adding up its range:
+
+```pseudo
+function range_sum_slow(a, l, r)                // O(r - l + 1) for every question
+    total = 0
+    for i from l to r
+        total = total + a[i]
+    return total
+```
+
+For n = Q = 100,000 that is about 3.3 billion additions in all, because the same items are added again for every question that covers them. The fix is to move work **out of the questions and into one preparation step**. Pay O(n) once, then answer each question in O(1).
 
 | Approach | Preparation | Per question | Q questions on n items |
 |---|---|---|---|
@@ -91,6 +101,18 @@ Many questions compare what is left of an index with what is right of it. The le
 
 **right = total - left - a[i]**
 
+The slow way adds up both sides of every index, 9,999,900,000 items for n = 100,000:
+
+```pseudo
+function equilibrium_index_slow(a)              // O(n^2): both sides, every index
+    for i from 0 to length(a) - 1
+        if sum of a[0 .. i - 1] == sum of a[i + 1 .. end]
+            return i
+    return -1
+```
+
+Carrying the left sum removes both inner sums:
+
 ```pseudo
 function equilibrium_index(a)                   // O(n) time, O(1) extra space
     total = sum of a
@@ -119,6 +141,20 @@ A prefix sum carries one running total. The general habit is: **for each positio
 | What is the sum before this index? | the running sum |
 | Something about what comes after | walk from the right and carry that instead |
 
+The slow way tries every pair of positions, n(n - 1)/2 of them, 4,999,950,000 for n = 100,000:
+
+```pseudo
+function count_pairs_slow(s, x, y)              // O(n^2): every pair i < j
+    count = 0
+    for i from 0 to length(s) - 1
+        for j from i + 1 to length(s) - 1
+            if s[i] == x and s[j] == y
+                count = count + 1
+    return count
+```
+
+At each y, the pairs it ends are exactly the x's seen so far, so carry that count:
+
 ```pseudo
 function count_pairs(s, x, y)                   // pairs i < j, s[i] == x, s[j] == y
     x_seen = 0
@@ -146,6 +182,19 @@ Carrying several counts handles longer patterns. To count the subsequences A, B,
 ## Range updates with a difference array
 
 The reverse situation: many updates that each add v to a whole range a[l..r], and one read at the end. The **difference array** D stores how each item differs from the one before it, so a range update changes only two entries: D[l] += v, where the range starts, and D[r + 1] -= v, just after it ends. A prefix sum over D then carries each +v forward and cancels it after the range.
+
+The slow way adds v to each item of the range, one at a time: O(length of the range) for each update, 9,999,900,000 additions for 100,000 updates that each reach 99,999 items.
+
+```pseudo
+function apply_range_updates_slow(n, updates)   // O(sum of the range lengths)
+    a = array of n zeros
+    for each (l, r, v) in updates
+        for i from l to r
+            a[i] = a[i] + v
+    return a
+```
+
+A difference array replaces the inner loop by two marks:
 
 ```pseudo
 function apply_range_updates(n, updates)        // O(n + number of updates)
