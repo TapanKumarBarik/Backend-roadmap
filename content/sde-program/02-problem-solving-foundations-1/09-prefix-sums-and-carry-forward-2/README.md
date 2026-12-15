@@ -3,6 +3,9 @@
 <!-- hero: prefix -->
 **Track 02: Problem Solving Foundations 1 · Lecture 12 of 182 · Day 13** · Prerequisites: [Prefix Sums and Carry Forward 1](../08-prefix-sums-and-carry-forward-1/README.md) (lecture 11): prefix arrays, P[r + 1] - P[l] and carrying a value forward; [Bit Manipulation 2](../03-bit-manipulation-2/README.md) (lecture 6): XOR and why x ^ x = 0
 
+> [!TIP]
+> **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2.pdf) (11 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
+
 > [!sixty]
 > 1. **Ask what each position needs to know.** About the left, the right or both, and carry exactly that: from the left, from the right, or from both.
 > 2. **A range is a pair of prefixes.** `P[l]` and `P[r + 1]` describe `a[l..r]`, so a question about a range becomes a question about two prefixes.
@@ -10,12 +13,11 @@
 > 4. **Every window of k items costs O(n) in all.** Use `P[i + k] - P[i]`, or slide: add the new item and subtract the old one.
 > 5. **Pair up prefixes with the same remainder.** A subarray's sum is divisible by *k* exactly when its two prefixes leave the same remainder; for even sums, the same parity.
 
-> [!TIP]
-> **PDF:** [Download the study guide](/notes/sde-program/02-problem-solving-foundations-1/09-prefix-sums-and-carry-forward-2.pdf) (10 pages): the ideas of this lecture explained in depth, with diagrams, pseudocode and interview questions, to read offline or print.
-
 ## Roadmap
 
 Lecture 11 built one prefix array and carried one value forward. Real problems need more: a value carried from the **right**, information from both sides of an index at once, sums split by **even and odd** positions, several prefix arrays side by side, windows of a **fixed length**, and finally prefix sums used to **count** subarrays instead of adding them up. Each is a small step from the last lecture, and together they cover a large share of array interview questions.
+
+Each idea is taught the same way, so that you can find the next one yourself: first **by hand** on a tiny input, with the answer folded away; then **the slow way**, with its cost counted, so that the waste is a number; then **one change at a time**, each step checked against the one before; and the **finished version last**.
 
 After this lecture you will be able to:
 
@@ -39,15 +41,105 @@ That is this lecture in miniature. Lecture 11 carried values **forward**. This o
 
 ## Carrying from the right
 
-The towers that see the sea are the **leaders** of the array: items strictly greater than every item to their right. Each tower needs to know about everything on its right, so walk from the right and carry the tallest seen so far.
+The towers that see the sea are the **leaders** of the array: items strictly greater than every item to their right.
+
+### By hand
+
+The towers have the heights [4, 7, 3, 6, 2, 5, 1], with the sea to the right. Which have a view?
+
+<details>
+<summary>Answer</summary>
+
+**7, 6, 5 and 1.** The 1 is next to the sea. The 5 is taller than the 1. The 2 is not taller than the 5. The 6 is taller than everything to its right (2, 5, 1). The 3 is not. The 7 is taller than everything to its right. The 4 is not, because the 7 is to its right.
+
+</details>
+
+### Step 1: look right from every tower
+
+````carousel
+
+```python
+# Step 1, the slow way: towers in a row, the sea to the right. A tower
+# sees the sea if it is taller than every tower to its right (a "leader").
+# Stand on each roof and look right, tower by tower. We count the looks.
+def leaders_brute(h):
+    out, steps = [], 0
+    for i in range(len(h)):
+        ok = True
+        for j in range(i + 1, len(h)):
+            steps += 1
+            if h[j] >= h[i]:
+                ok = False
+                break
+        if ok:
+            out.append(h[i])
+    return out, steps
+
+
+h = [4, 7, 3, 6, 2, 5, 1]
+print("heights:", h)
+print("towers with a view, looks:", leaders_brute(h))
+n = 100000
+print("a row of", n, "falling towers:", n * (n - 1) // 2, "looks")
+```
+
+```text
+heights: [4, 7, 3, 6, 2, 5, 1]
+towers with a view, looks: ([7, 6, 5, 1], 12)
+a row of 100000 falling towers: 4999950000 looks
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: towers in a row, the sea to the right. A tower
+// sees the sea if it is taller than every tower to its right (a "leader").
+// Stand on each roof and look right, tower by tower. We count the looks.
+function leadersBrute(h) {
+  const out = [];
+  let steps = 0;
+  for (let i = 0; i < h.length; i++) {
+    let ok = true;
+    for (let j = i + 1; j < h.length; j++) {
+      steps += 1;
+      if (h[j] >= h[i]) { ok = false; break; }
+    }
+    if (ok) out.push(h[i]);
+  }
+  return [out, steps];
+}
+
+const h = [4, 7, 3, 6, 2, 5, 1];
+const [out, steps] = leadersBrute(h);
+console.log("heights:", "[" + h.join(", ") + "]");
+const result = `([${out.join(", ")}], ${steps})`;
+console.log("towers with a view, looks:", result);
+const n = 100000;
+console.log("a row of", n, "falling towers:", (n * (n - 1)) / 2, "looks");
+```
+
+```text
+heights: [4, 7, 3, 6, 2, 5, 1]
+towers with a view, looks: ([7, 6, 5, 1], 12)
+a row of 100000 falling towers: 4999950000 looks
+```
+
+````
+
+It finds the four towers, after 12 looks for 7 towers. The cost is the last line: for a row of 100,000 falling towers (where each tower has to look at every tower to its right) it is **4,999,950,000** looks.
+
+### Step 2: carry the tallest from the right
+
+Each tower needs to know about everything on its right, and that is one number: the tallest tower met so far. So walk from the right and carry it.
 
 <!-- play: leaders -->
 
 ````carousel
 
 ```python
-# Towers in a row, the sea to the right. A tower sees the sea if it is
-# taller than every tower to its right: a "leader" of the array.
+# Step 2, the finished version: carry the tallest tower from the right.
+# A tower sees the sea exactly when it is taller than the tallest tower
+# met so far. Step 1 is kept as the check and to count its work.
 h = [4, 7, 3, 6, 2, 5, 1]
 
 def leaders_brute(h):              # O(n^2): look right from every tower
@@ -93,8 +185,9 @@ brute force:          ([7, 6, 5, 1], 12)
 <!-- slide -->
 
 ```javascript
-// Towers in a row, the sea to the right. A tower sees the sea if it is
-// taller than every tower to its right: a "leader" of the array.
+// Step 2, the finished version: carry the tallest tower from the right.
+// A tower sees the sea exactly when it is taller than the tallest tower
+// met so far. Step 1 is kept as the check and to count its work.
 const h = [4, 7, 3, 6, 2, 5, 1];
 const show = ([xs, steps]) => `([${xs.join(", ")}], ${steps})`;
 
@@ -148,11 +241,90 @@ The carried value is a **suffix maximum**: the largest of a[i..n - 1]. Walking f
 
 Some questions need both sides of each index at once. "Buy a share once and sell it later: what is the best profit?" For each selling day you need the cheapest price **before** it. For each buying day you need the dearest price **after** it. Either one alone is enough, carried in one pass, and the two arrays together show the same answer.
 
+### By hand
+
+The prices on seven days are [9, 4, 6, 2, 7, 5, 8]. You buy on one day and sell on a later one. What is the best profit?
+
+<details>
+<summary>Answer</summary>
+
+**6**: buy at 2 (day 3) and sell at 8 (day 6). Buying at 4 and selling at 8 gives only 4, and buying at 9 never makes a profit.
+
+</details>
+
+### Step 1: try every pair of days
+
 ````carousel
 
 ```python
-# Buy once, sell later: the best profit. Carry the cheapest price so far;
-# selling today earns today's price minus that minimum.
+# Step 1, the slow way: buy once, sell later, the best profit. Try every
+# pair of a buying day i and a later selling day j. We count the pairs.
+def best_profit_slow(prices):
+    best, pairs = 0, 0
+    for i in range(len(prices)):
+        for j in range(i + 1, len(prices)):
+            pairs += 1
+            best = max(best, prices[j] - prices[i])
+    return best, pairs
+
+
+prices = [9, 4, 6, 2, 7, 5, 8]
+print("prices:", prices)
+print("best profit, pairs tried:", best_profit_slow(prices))
+n = 100000
+print("n = 100,000 would try", n * (n - 1) // 2, "pairs")
+```
+
+```text
+prices: [9, 4, 6, 2, 7, 5, 8]
+best profit, pairs tried: (6, 21)
+n = 100,000 would try 4999950000 pairs
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: buy once, sell later, the best profit. Try every
+// pair of a buying day i and a later selling day j. We count the pairs.
+function bestProfitSlow(prices) {
+  let best = 0, pairs = 0;
+  for (let i = 0; i < prices.length; i++) {
+    for (let j = i + 1; j < prices.length; j++) {
+      pairs += 1;
+      best = Math.max(best, prices[j] - prices[i]);
+    }
+  }
+  return [best, pairs];
+}
+
+const prices = [9, 4, 6, 2, 7, 5, 8];
+console.log("prices:", "[" + prices.join(", ") + "]");
+console.log("best profit, pairs tried:",
+  "(" + bestProfitSlow(prices).join(", ") + ")");
+const n = 100000;
+console.log("n = 100,000 would try", (n * (n - 1)) / 2, "pairs");
+```
+
+```text
+prices: [9, 4, 6, 2, 7, 5, 8]
+best profit, pairs tried: (6, 21)
+n = 100,000 would try 4999950000 pairs
+```
+
+````
+
+The best profit is 6, after trying 21 pairs of days. For 100,000 days that is **4,999,950,000** pairs.
+
+### Step 2: carry the cheapest price so far
+
+Selling today earns today's price minus the cheapest price before it, and nothing else about the past matters. So carry the cheapest price so far.
+
+````carousel
+
+```python
+# Step 2: carry the cheapest price so far. Selling today earns today's
+# price minus the cheapest price before (or on) today, and nothing else
+# about the past matters. One pass, one carried number.
 prices = [9, 4, 6, 2, 7, 5, 8]
 cheapest, best = prices[0], 0
 for day, p in enumerate(prices):
@@ -160,9 +332,64 @@ for day, p in enumerate(prices):
     best = max(best, p - cheapest)
     print(f"  day {day}: price {p}, cheapest so far {cheapest},"
           f" best profit {best}")
+print("best profit:", best, " (step 1 found the same)")
+```
 
-# The same with two arrays: the minimum from the left (a prefix) and
-# the maximum from the right (a suffix). Best = max of right - left.
+```text
+  day 0: price 9, cheapest so far 9, best profit 0
+  day 1: price 4, cheapest so far 4, best profit 0
+  day 2: price 6, cheapest so far 4, best profit 2
+  day 3: price 2, cheapest so far 2, best profit 2
+  day 4: price 7, cheapest so far 2, best profit 5
+  day 5: price 5, cheapest so far 2, best profit 5
+  day 6: price 8, cheapest so far 2, best profit 6
+best profit: 6  (step 1 found the same)
+```
+
+<!-- slide -->
+
+```javascript
+// Step 2: carry the cheapest price so far. Selling today earns today's
+// price minus the cheapest price before (or on) today, and nothing else
+// about the past matters. One pass, one carried number.
+const prices = [9, 4, 6, 2, 7, 5, 8];
+let cheapest = prices[0], best = 0;
+prices.forEach((p, day) => {
+  cheapest = Math.min(cheapest, p);
+  best = Math.max(best, p - cheapest);
+  console.log(`  day ${day}: price ${p}, cheapest so far ${cheapest},` +
+    ` best profit ${best}`);
+});
+console.log("best profit:", best, " (step 1 found the same)");
+```
+
+```text
+  day 0: price 9, cheapest so far 9, best profit 0
+  day 1: price 4, cheapest so far 4, best profit 0
+  day 2: price 6, cheapest so far 4, best profit 2
+  day 3: price 2, cheapest so far 2, best profit 2
+  day 4: price 7, cheapest so far 2, best profit 5
+  day 5: price 5, cheapest so far 2, best profit 5
+  day 6: price 8, cheapest so far 2, best profit 6
+best profit: 6  (step 1 found the same)
+```
+
+````
+
+The trace shows the cheapest price falling to 4 and then to 2, and the best profit growing to 6, in one pass and one carried number.
+
+### Step 3: both sides at once
+
+Some questions need the left side **and** the right side of every index together, and cannot be answered by carrying one number in one walk. The same answer can be built from two arrays: the minimum from the left (a prefix) and the maximum from the right (a suffix).
+
+````carousel
+
+```python
+# Step 3, when both sides are needed: the same answer with two arrays,
+# the minimum from the left (a prefix) and the maximum from the right (a
+# suffix). Best = the largest of right - left at any index. This is the
+# pattern for questions that need BOTH sides of every index at once.
+prices = [9, 4, 6, 2, 7, 5, 8]
 n = len(prices)
 left_min, right_max = prices[:], prices[:]
 for i in range(1, n):
@@ -175,13 +402,6 @@ print("best:", max(right_max[i] - left_min[i] for i in range(n)))
 ```
 
 ```text
-  day 0: price 9, cheapest so far 9, best profit 0
-  day 1: price 4, cheapest so far 4, best profit 0
-  day 2: price 6, cheapest so far 4, best profit 2
-  day 3: price 2, cheapest so far 2, best profit 2
-  day 4: price 7, cheapest so far 2, best profit 5
-  day 5: price 5, cheapest so far 2, best profit 5
-  day 6: price 8, cheapest so far 2, best profit 6
 left_min:  [9, 4, 4, 2, 2, 2, 2]
 right_max: [9, 8, 8, 8, 8, 8, 8]
 best: 6
@@ -190,19 +410,11 @@ best: 6
 <!-- slide -->
 
 ```javascript
-// Buy once, sell later: the best profit. Carry the cheapest price so far;
-// selling today earns today's price minus that minimum.
+// Step 3, when both sides are needed: the same answer with two arrays,
+// the minimum from the left (a prefix) and the maximum from the right (a
+// suffix). Best = the largest of right - left at any index. This is the
+// pattern for questions that need BOTH sides of every index at once.
 const prices = [9, 4, 6, 2, 7, 5, 8];
-let cheapest = prices[0], best = 0;
-prices.forEach((p, day) => {
-  cheapest = Math.min(cheapest, p);
-  best = Math.max(best, p - cheapest);
-  console.log(`  day ${day}: price ${p}, cheapest so far ${cheapest},` +
-    ` best profit ${best}`);
-});
-
-// The same with two arrays: the minimum from the left (a prefix) and
-// the maximum from the right (a suffix). Best = max of right - left.
 const n = prices.length;
 const leftMin = prices.slice(), rightMax = prices.slice();
 for (let i = 1; i < n; i++) {
@@ -217,13 +429,6 @@ console.log("best:", Math.max(...rightMax.map((x, i) => x - leftMin[i])));
 ```
 
 ```text
-  day 0: price 9, cheapest so far 9, best profit 0
-  day 1: price 4, cheapest so far 4, best profit 0
-  day 2: price 6, cheapest so far 4, best profit 2
-  day 3: price 2, cheapest so far 2, best profit 2
-  day 4: price 7, cheapest so far 2, best profit 5
-  day 5: price 5, cheapest so far 2, best profit 5
-  day 6: price 8, cheapest so far 2, best profit 6
 left_min:  [9, 4, 4, 2, 2, 2, 2]
 right_max: [9, 8, 8, 8, 8, 8, 8]
 best: 6
@@ -257,12 +462,99 @@ So keep two prefix arrays, E over the even positions and O over the odd ones. Af
 - even sum = (evens before i) + (odds after i) = E[i] + (O[n] - O[i + 1])
 - odd sum = (odds before i) + (evens after i) = O[i] + (E[n] - E[i + 1])
 
+Before using this, see what it saves.
+
+### By hand
+
+In [2, 4, 1, 3, 5, 2, 1], remove the item at index 1 (the 4). What do the even positions and the odd positions of the rest add up to?
+
+<details>
+<summary>Answer</summary>
+
+The rest is [2, 1, 3, 5, 2, 1]. Its even positions (0, 2, 4) hold 2, 3, 2 and add up to 7. Its odd positions (1, 3, 5) hold 1, 5, 1 and add up to 7. They are equal, so index 1 is special.
+
+</details>
+
+### Step 1: remove each item and add up the rest
+
 ````carousel
 
 ```python
-# Special index: remove a[i]; do the even positions and the odd positions
-# of what is left add up to the same? Everything after i shifts left by
-# one, so its even positions become odd ones, and the other way round.
+# Step 1, the slow way: a special index is one whose removal leaves a
+# list in which the items at even positions and the items at odd positions
+# add up to the same. Remove each item in turn, rebuild the list, and add
+# up both kinds of position. We count the items added.
+def special_slow(a):
+    out, added = [], 0
+    for i in range(len(a)):
+        b = a[:i] + a[i + 1:]
+        added += len(b)
+        if sum(b[0::2]) == sum(b[1::2]):
+            out.append(i)
+    return out, added
+
+
+a = [2, 4, 1, 3, 5, 2, 1]
+print("list:", a)
+print("special indexes, items added:", special_slow(a))
+n = 100000
+print("for n = 100,000:", n * (n - 1), "items added")
+```
+
+```text
+list: [2, 4, 1, 3, 5, 2, 1]
+special indexes, items added: ([1, 5], 42)
+for n = 100,000: 9999900000 items added
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: a special index is one whose removal leaves a
+// list in which the items at even positions and the items at odd positions
+// add up to the same. Remove each item in turn, rebuild the list, and add
+// up both kinds of position. We count the items added.
+function specialSlow(a) {
+  const out = [];
+  let added = 0;
+  for (let i = 0; i < a.length; i++) {
+    const b = [...a.slice(0, i), ...a.slice(i + 1)];
+    added += b.length;
+    let even = 0, odd = 0;
+    b.forEach((x, k) => { if (k % 2 === 0) even += x; else odd += x; });
+    if (even === odd) out.push(i);
+  }
+  return [out, added];
+}
+
+const a = [2, 4, 1, 3, 5, 2, 1];
+const [out, added] = specialSlow(a);
+console.log("list:", "[" + a.join(", ") + "]");
+const result = `([${out.join(", ")}], ${added})`;
+console.log("special indexes, items added:", result);
+const n = 100000;
+console.log("for n = 100,000:", n * (n - 1), "items added");
+```
+
+```text
+list: [2, 4, 1, 3, 5, 2, 1]
+special indexes, items added: ([1, 5], 42)
+for n = 100,000: 9999900000 items added
+```
+
+````
+
+The special indexes are 1 and 5, after adding up 42 items for 7. Each removal rebuilds the list and adds it up again: for n = 100,000 it is **9,999,900,000** additions.
+
+### Step 2: two prefix arrays
+
+````carousel
+
+```python
+# Step 2, the finished version: keep two prefix arrays, E over the even
+# positions and O over the odd ones. After removing a[i], the items before
+# i stay where they are and the items after i swap parity, so both sums
+# are four lookups. Step 1 is kept as the check.
 a = [2, 4, 1, 3, 5, 2, 1]
 n = len(a)
 E, O = [0], [0]                    # prefix sums over even / odd indexes
@@ -309,9 +601,10 @@ special indexes: [1, 5]  brute force: [1, 5]
 <!-- slide -->
 
 ```javascript
-// Special index: remove a[i]; do the even positions and the odd positions
-// of what is left add up to the same? Everything after i shifts left by
-// one, so its even positions become odd ones, and the other way round.
+// Step 2, the finished version: keep two prefix arrays, E over the even
+// positions and O over the odd ones. After removing a[i], the items before
+// i stay where they are and the items after i swap parity, so both sums
+// are four lookups. Step 1 is kept as the check.
 const a = [2, 4, 1, 3, 5, 2, 1];
 const n = a.length;
 const E = [0], O = [0];            // prefix sums over even / odd indexes
@@ -362,17 +655,98 @@ special indexes: [1, 5]  brute force: [1, 5]
 
 ````
 
-Each index costs O(1), so all of them cost O(n), against O(n²) for removing each item and adding up the rest again. The brute force is still worth keeping: it is short, obviously right, and it checked the fast version above.
+Each index costs O(1), so all of them cost O(n), against O(n²) for removing each item and adding up the rest again. Step 1 is kept in the program: it is short, obviously right, and it checks the fast version.
 
 ## Several prefix arrays at once
 
 One pass can build as many prefix arrays as a question needs. A row of switches (1 = on, 0 = off) asks two things about any range: is an odd number of them on, and how many are off? The first is a XOR, which undoes itself (x ^ x = 0, lecture 6), so X[r + 1] ^ X[l] removes the first l items just as subtraction does for sums. The second is a count.
 
+### By hand
+
+The switches are [1, 0, 0, 1, 1, 0, 1]. For the range from index 3 to 6, is an odd number on, and how many are off?
+
+<details>
+<summary>Answer</summary>
+
+The range is [1, 1, 0, 1]: three are on, which is odd, so the XOR is **1**, and **1** is off.
+
+</details>
+
+### Step 1: walk the range for every question
+
 ````carousel
 
 ```python
-# A row of switches, 1 = on, 0 = off. For a range l..r: is an odd number
-# of them on (their XOR), and how many are off? Two prefix arrays.
+# Step 1, the slow way: a row of switches, 1 = on, 0 = off. For a range
+# l..r: is an odd number of them on (their XOR), and how many are off?
+# Walk the range for every question. We count the switches looked at.
+bits = [1, 0, 0, 1, 1, 0, 1]
+looked = 0
+for l, r in [(0, 6), (0, 4), (1, 2), (3, 6)]:
+    xor, zeros = 0, 0
+    for b in bits[l:r + 1]:
+        xor ^= b
+        zeros += 1 if b == 0 else 0
+        looked += 1
+    print(f"bits[{l}..{r}] = {bits[l:r + 1]}: xor {xor}, zeros {zeros}")
+print("switches looked at:", looked)
+n = 100000
+print("100,000 questions on 100,000 switches: up to", n * n, "looks")
+```
+
+```text
+bits[0..6] = [1, 0, 0, 1, 1, 0, 1]: xor 0, zeros 3
+bits[0..4] = [1, 0, 0, 1, 1]: xor 1, zeros 2
+bits[1..2] = [0, 0]: xor 0, zeros 2
+bits[3..6] = [1, 1, 0, 1]: xor 1, zeros 1
+switches looked at: 18
+100,000 questions on 100,000 switches: up to 10000000000 looks
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: a row of switches, 1 = on, 0 = off. For a range
+// l..r: is an odd number of them on (their XOR), and how many are off?
+// Walk the range for every question. We count the switches looked at.
+const bits = [1, 0, 0, 1, 1, 0, 1];
+let looked = 0;
+for (const [l, r] of [[0, 6], [0, 4], [1, 2], [3, 6]]) {
+  let xor = 0, zeros = 0;
+  for (const b of bits.slice(l, r + 1)) {
+    xor ^= b;
+    zeros += b === 0 ? 1 : 0;
+    looked += 1;
+  }
+  console.log(`bits[${l}..${r}] = [${bits.slice(l, r + 1).join(", ")}]: ` +
+    `xor ${xor}, zeros ${zeros}`);
+}
+console.log("switches looked at:", looked);
+const n = 100000;
+console.log("100,000 questions on 100,000 switches: up to", n * n, "looks");
+```
+
+```text
+bits[0..6] = [1, 0, 0, 1, 1, 0, 1]: xor 0, zeros 3
+bits[0..4] = [1, 0, 0, 1, 1]: xor 1, zeros 2
+bits[1..2] = [0, 0]: xor 0, zeros 2
+bits[3..6] = [1, 1, 0, 1]: xor 1, zeros 1
+switches looked at: 18
+100,000 questions on 100,000 switches: up to 10000000000 looks
+```
+
+````
+
+The four questions look at 18 switches in all. The cost is the last line: 100,000 questions on 100,000 switches can look at **10,000,000,000**.
+
+### Step 2: two prefix arrays in one pass
+
+````carousel
+
+```python
+# Step 2, the finished version: two prefix arrays built in one pass, a
+# prefix XOR X and a prefix count of zeros Z. XOR undoes itself, x ^ x = 0,
+# so X[r + 1] ^ X[l] drops the first l items as subtraction does.
 bits = [1, 0, 0, 1, 1, 0, 1]
 X, Z = [0], [0]                    # prefix XOR, prefix count of zeros
 for b in bits:
@@ -398,8 +772,9 @@ bits[3..6] = [1, 1, 0, 1]: xor 1, zeros 1
 <!-- slide -->
 
 ```javascript
-// A row of switches, 1 = on, 0 = off. For a range l..r: is an odd number
-// of them on (their XOR), and how many are off? Two prefix arrays.
+// Step 2, the finished version: two prefix arrays built in one pass, a
+// prefix XOR X and a prefix count of zeros Z. XOR undoes itself, x ^ x = 0,
+// so X[r + 1] ^ X[l] drops the first l items as subtraction does.
 const bits = [1, 0, 0, 1, 1, 0, 1];
 const X = [0], Z = [0];            // prefix XOR, prefix count of zeros
 for (const b of bits) {
@@ -431,7 +806,88 @@ Whatever the question, the recipe is the same: decide which running values answe
 
 ## Windows of a fixed length
 
-Many questions are about every subarray of exactly k items: moving averages, the busiest hour, the quietest week. There are n - k + 1 such **windows**. Adding each one up from scratch costs O(k), so O(n × k) in all. Two O(n) methods:
+Many questions are about every subarray of exactly k items: moving averages, the busiest hour, the quietest week. There are n - k + 1 such **windows**.
+
+### By hand
+
+For [5, 2, 8, 1, 1, 9, 3, 4] and windows of 3 items, which window has the smallest sum?
+
+<details>
+<summary>Answer</summary>
+
+The window sums are 15, 11, 10, 11, 13 and 16, so the smallest is **10**, from index 2: [8, 1, 1].
+
+</details>
+
+### Step 1: add each window up from scratch
+
+````carousel
+
+```python
+# Step 1, the slow way: the sum of every window of k items, each added up
+# from scratch. There are n - k + 1 windows and each costs k additions.
+def window_sums_slow(a, k):
+    out, adds = [], 0
+    for i in range(len(a) - k + 1):
+        s = 0
+        for x in a[i:i + k]:
+            s += x
+            adds += 1
+        out.append(s)
+    return out, adds
+
+
+a = [5, 2, 8, 1, 1, 9, 3, 4]
+sums, adds = window_sums_slow(a, 3)
+print("window sums:", sums, " additions:", adds)
+n, k = 100000, 50000
+print("n = 100,000, k = 50,000:", (n - k + 1) * k, "additions")
+```
+
+```text
+window sums: [15, 11, 10, 11, 13, 16]  additions: 18
+n = 100,000, k = 50,000: 2500050000 additions
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: the sum of every window of k items, each added up
+// from scratch. There are n - k + 1 windows and each costs k additions.
+function windowSumsSlow(a, k) {
+  const out = [];
+  let adds = 0;
+  for (let i = 0; i + k <= a.length; i++) {
+    let s = 0;
+    for (const x of a.slice(i, i + k)) {
+      s += x;
+      adds += 1;
+    }
+    out.push(s);
+  }
+  return [out, adds];
+}
+
+const a = [5, 2, 8, 1, 1, 9, 3, 4];
+const [sums, adds] = windowSumsSlow(a, 3);
+console.log("window sums:", "[" + sums.join(", ") + "]",
+  " additions:", adds);
+const [n, k] = [100000, 50000];
+console.log("n = 100,000, k = 50,000:", (n - k + 1) * k, "additions");
+```
+
+```text
+window sums: [15, 11, 10, 11, 13, 16]  additions: 18
+n = 100,000, k = 50,000: 2500050000 additions
+```
+
+````
+
+It finds the six sums with 18 additions. Adding each window up from scratch costs O(k), so O(n × k) in all: for n = 100,000 and k = 50,000 it is **2,500,050,000** additions.
+
+### Step 2: reuse the last window
+
+Neighbouring windows share all but two items, so there are two O(n) methods:
 
 - **Prefix sums:** the window starting at i has sum P[i + k] - P[i].
 - **Sliding:** keep the current window's sum; moving one step right adds the item that comes in and takes away the one that leaves.
@@ -452,8 +908,9 @@ The next sum is 15 − 5 + 1 = 11. With four items the sums are 16, 12, 19, 14 a
 ````carousel
 
 ```python
-# Every window of k items: its sum from prefix sums, or by sliding: add
-# the item that comes in, take away the item that leaves.
+# Step 2: two O(n) ways. Every window sum is P[i + k] - P[i], from the
+# prefix sums, or by sliding: add the item that comes in, take away the
+# item that leaves. The least average of k items is the least sum.
 a = [5, 2, 8, 1, 1, 9, 3, 4]
 k = 3
 P = [0]
@@ -484,8 +941,9 @@ least average: start 2, [8, 1, 1], sum 10, average 3.33
 <!-- slide -->
 
 ```javascript
-// Every window of k items: its sum from prefix sums, or by sliding: add
-// the item that comes in, take away the item that leaves.
+// Step 2: two O(n) ways. Every window sum is P[i + k] - P[i], from the
+// prefix sums, or by sliding: add the item that comes in, take away the
+// item that leaves. The least average of k items is the least sum.
 const a = [5, 2, 8, 1, 1, 9, 3, 4];
 const k = 3;
 const P = [0];
@@ -529,16 +987,100 @@ Lecture 10 counted subarrays by grouping them by their end. Prefix sums give a s
 - the sum is **divisible by k** exactly when they leave the same remainder mod k;
 - the sum is **exactly t** exactly when P[l] = P[r + 1] - t.
 
-Count the prefixes in each group, and every pair inside a group is one subarray. A group of c prefixes gives c(c - 1)/2 pairs.
+Count the prefixes in each group, and every pair inside a group is one subarray. A group of c prefixes gives c(c - 1)/2 pairs. Take the problem of counting the subarrays with an even sum.
+
+### By hand
+
+How many subarrays of [2, 3, 5] have an even sum?
+
+<details>
+<summary>Answer</summary>
+
+The six subarrays are [2] = 2, [3] = 3, [5] = 5, [2, 3] = 5, [3, 5] = 8 and [2, 3, 5] = 10. Three of them are even: **[2], [3, 5] and [2, 3, 5]**.
+
+</details>
+
+### Step 1: visit every subarray
+
+````carousel
+
+```python
+# Step 1, the slow way: count the subarrays with an even sum by visiting
+# every subarray, with a running sum for each start. We count the
+# subarrays visited.
+def even_sum_slow(a):
+    count, visited = 0, 0
+    for i in range(len(a)):
+        s = 0
+        for j in range(i, len(a)):
+            s += a[j]
+            visited += 1
+            if s % 2 == 0:
+                count += 1
+    return count, visited
+
+
+a = [4, -1, 2, 5, -3, 1, 6]
+print("list:", a)
+print("even-sum subarrays, subarrays visited:", even_sum_slow(a))
+n = 100000
+print("for n = 100,000:", n * (n + 1) // 2, "subarrays")
+```
+
+```text
+list: [4, -1, 2, 5, -3, 1, 6]
+even-sum subarrays, subarrays visited: (13, 28)
+for n = 100,000: 5000050000 subarrays
+```
+
+<!-- slide -->
+
+```javascript
+// Step 1, the slow way: count the subarrays with an even sum by visiting
+// every subarray, with a running sum for each start. We count the
+// subarrays visited.
+function evenSumSlow(a) {
+  let count = 0, visited = 0;
+  for (let i = 0; i < a.length; i++) {
+    let s = 0;
+    for (let j = i; j < a.length; j++) {
+      s += a[j];
+      visited += 1;
+      if (s % 2 === 0) count += 1;
+    }
+  }
+  return [count, visited];
+}
+
+const a = [4, -1, 2, 5, -3, 1, 6];
+console.log("list:", "[" + a.join(", ") + "]");
+console.log("even-sum subarrays, subarrays visited:",
+  "(" + evenSumSlow(a).join(", ") + ")");
+const n = 100000;
+console.log("for n = 100,000:", (n * (n + 1)) / 2, "subarrays");
+```
+
+```text
+list: [4, -1, 2, 5, -3, 1, 6]
+even-sum subarrays, subarrays visited: (13, 28)
+for n = 100,000: 5000050000 subarrays
+```
+
+````
+
+It finds 13 even sums among the 28 subarrays of the list of 7 numbers. For n = 100,000 there are **5,000,050,000** subarrays to visit.
+
+### Step 2: pair up the prefixes
 
 <!-- play: prefix-pairs -->
 
 ````carousel
 
 ```python
-# Count the subarrays with an even sum. sum(a[l..r]) = P[r + 1] - P[l],
-# and a difference is even exactly when both prefixes have the same
-# parity. So count the even and the odd prefixes, and pair them up.
+# Step 2, the finished version: count subarrays by pairing prefixes. The
+# sum of a[l..r] is P[r + 1] - P[l], and a difference is even exactly when
+# both prefixes have the same parity. So count the even and the odd
+# prefixes, and pair them up. Step 1 is kept as the check.
 a = [4, -1, 2, 5, -3, 1, 6]
 P = [0]
 for x in a:
@@ -563,9 +1105,10 @@ even-sum subarrays: 13  brute force: 13
 <!-- slide -->
 
 ```javascript
-// Count the subarrays with an even sum. sum(a[l..r]) = P[r + 1] - P[l],
-// and a difference is even exactly when both prefixes have the same
-// parity. So count the even and the odd prefixes, and pair them up.
+// Step 2, the finished version: count subarrays by pairing prefixes. The
+// sum of a[l..r] is P[r + 1] - P[l], and a difference is even exactly when
+// both prefixes have the same parity. So count the even and the odd
+// prefixes, and pair them up. Step 1 is kept as the check.
 const a = [4, -1, 2, 5, -3, 1, 6];
 const P = [0];
 for (const x of a) P.push(P[P.length - 1] + x);

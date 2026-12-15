@@ -23,6 +23,19 @@ If one side is enough, one walk with a carried variable is enough: O(n) time and
 
 A **leader** is an item strictly greater than every item to its right. Looking right from every item costs O(n) each, O(n²) in all. But everything a position needs to know about its right side is one number: the largest value there. Walk from the right end and carry it.
 
+The slow way looks right from every item:
+
+```pseudo
+function leaders_slow(a)                        // O(n^2): up to n(n - 1)/2 looks
+    result = empty list
+    for i from 0 to length(a) - 1
+        if every a[j] with j > i is smaller than a[i]
+            append a[i] to result
+    return result
+```
+
+Carrying the largest value seen from the right replaces the look:
+
 ```pseudo
 function leaders(a)                             // O(n) time, O(1) extra space
     result = empty list
@@ -61,6 +74,19 @@ Figure: Two passes, one from each end, then one combining pass: three O(n) walks
 
 When one side is all you need, do not build arrays: carry a variable. The best single trade is the standard example: the best sale on day i is the price minus the cheapest price **before** it, so carry the minimum so far.
 
+The slow way tries every buying day and every later selling day, 4,999,950,000 pairs for 100,000 days:
+
+```pseudo
+function best_trade_slow(prices)                // O(n^2): every pair of days
+    best = 0
+    for i from 0 to length(prices) - 1
+        for j from i + 1 to length(prices) - 1
+            best = max(best, prices[j] - prices[i])
+    return best
+```
+
+Carrying the cheapest price removes the inner loop:
+
 ```pseudo
 function best_trade(prices)                     // one buy, then one sell
     cheapest = prices[0]
@@ -93,6 +119,20 @@ Keep two prefix arrays: E[k], the sum of the items before k at even positions, a
 
 - **new even sum = E[i] + (O[n] - O[i + 1])**: evens before i, plus the odds after i, which are now even
 - **new odd sum = O[i] + (E[n] - E[i + 1])**: odds before i, plus the evens after i, which are now odd
+
+The slow way removes each item, rebuilds the list and adds up both kinds of position, 9,999,900,000 additions for n = 100,000:
+
+```pseudo
+function count_special_slow(a)                  // O(n^2): rebuilds the list n times
+    count = 0
+    for i from 0 to length(a) - 1
+        b = a without the item at index i
+        if sum of the even positions of b == sum of the odd positions of b
+            count = count + 1
+    return count
+```
+
+The two prefix arrays make each index four lookups:
 
 ```pseudo
 function count_special(a)                       // O(n) time
@@ -135,7 +175,16 @@ XOR works like subtraction because it undoes itself: x XOR x = 0, so XOR-ing X[l
 
 ## Windows of a fixed length
 
-A **window** is a subarray of a fixed length k. An array of n items has n - k + 1 of them. Adding each one up costs O(k), so O(n × k) in all. Two ways to do it in O(n):
+A **window** is a subarray of a fixed length k. An array of n items has n - k + 1 of them. Adding each one up from scratch costs O(k), so O(n × k) in all:
+
+```pseudo
+function window_sums_slow(a, k)                 // O(n * k): 2,500,050,000 for k = n / 2
+    for i from 0 to length(a) - k
+        sums[i] = a[i] + a[i + 1] + ... + a[i + k - 1]
+    return sums
+```
+
+Neighbouring windows share all but two items, so there are two ways to do it in O(n):
 
 - **Prefix sums:** the window starting at i has sum P[i + k] - P[i].
 - **Sliding:** keep the current window's sum, and move one step by adding the item that enters and subtracting the one that leaves.
@@ -170,6 +219,20 @@ Every subarray a[l..r] is described by two fence posts of the prefix array, P[l]
 | even | have the same parity | 2 counters |
 | divisible by k | leave the same remainder mod k | k counters |
 | exactly t | differ by exactly t | a hash map of counts (lecture 20) |
+
+The slow way visits every subarray, with a running sum for each start, and tests its sum: n(n + 1)/2 subarrays, 5,000,050,000 for n = 100,000.
+
+```pseudo
+function count_divisible_slow(a, k)             // O(n^2)
+    count = 0
+    for i from 0 to length(a) - 1
+        running = 0
+        for j from i to length(a) - 1
+            running = running + a[j]
+            if running mod k == 0
+                count = count + 1
+    return count
+```
 
 A group of c prefixes that match each other gives c(c - 1)/2 subarrays. Or, walking from the left, each new prefix pairs with every earlier one in its group, so add the group's count before adding the new prefix to it. Start with the empty prefix P[0] = 0 already counted.
 
