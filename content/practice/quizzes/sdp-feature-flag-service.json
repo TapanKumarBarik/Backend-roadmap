@@ -1,0 +1,213 @@
+{
+  "title": "Feature Flag Service: Local Evaluation, SSE Streaming & Rollouts",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/29-feature-flag-service/README.md",
+  "description": "Designing a Feature Flag Service for 5B evaluations/day and <5s kill switches: local SDK evaluation, SSE + CDN distribution, SHA-256 bucketing, and PII-safe client SDKs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the #1 architectural trap when designing a feature flag service for 5 billion evaluations/day?",
+      "options": [
+        { "id": "a", "text": "Making applications call a synchronous GET /evaluate RPC over the network on every flag check" },
+        { "id": "b", "text": "Evaluating compiled rulesets locally inside the application's RAM" },
+        { "id": "c", "text": "Requiring a defaultValue parameter in every SDK variation() call" },
+        { "id": "d", "text": "Using Server-Sent Events (SSE) for kill-switch propagation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-request RPC adds network latency and turns the flag service into a critical-path single point of failure; evaluation must happen locally in SDK memory."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a server SDK achieve <5 s global kill-switch propagation while still handling cold-start pod boots?",
+      "options": [
+        { "id": "a", "text": "Bootstrap the full compiled ruleset from CDN/disk on startup, then stream live deltas over SSE with polling fallback" },
+        { "id": "b", "text": "Query PostgreSQL directly from every application pod every 100 ms" },
+        { "id": "c", "text": "Rebuild and redeploy all application Docker images on every flag toggle" },
+        { "id": "d", "text": "Wait 24 hours for DNS TTLs to expire" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDN snapshots handle fast 20 MB (~4 MB gzipped) bootstraps, while persistent SSE connections push small 1 KB deltas globally in under 5 seconds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should percentage rollout bucketing hash SHA256(flag_key + ':' + flag_salt + ':' + user_id) instead of hash(user_id) % 100?",
+      "options": [
+        { "id": "a", "text": "Including flag_key prevents experiment correlation across flags so different flags target independent user slices" },
+        { "id": "b", "text": "SHA-256 is faster than integer modulo" },
+        { "id": "c", "text": "hash(user_id) % 100 always returns 0 for odd user IDs" },
+        { "id": "d", "text": "It allows users to flip variants on every page refresh" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without flag_key in the hash, every 10% rollout selects the exact same 10% of users, biasing A/B tests and overloading that cohort."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Using SHA256(flag_key:salt:user_id) % 100_000 ensures monotonic expansion: increasing a rollout from 10% to 30% keeps all existing 10% users enabled.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Users in buckets [0, 9999] remain below 30,000 when the threshold rises from 10,000 to 30,000, preventing jarring flip-flops."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must browser and mobile Client SDKs NOT download the full environment ruleset?",
+      "options": [
+        { "id": "a", "text": "The full ruleset exposes PII (user IDs, emails, segments) and unreleased feature names to anyone inspecting network traffic" },
+        { "id": "b", "text": "Browsers cannot parse JSON" },
+        { "id": "c", "text": "Client SDKs only support boolean flags" },
+        { "id": "d", "text": "SHA-256 cannot run in mobile apps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client SDKs call an Edge Evaluator that evaluates rules for that single user and returns only a ~2 KB map of their final variants."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the 3-tier fallback hierarchy in a resilient Feature Flag SDK?",
+      "options": [
+        { "id": "a", "text": "Live in-memory ruleset -> Local disk cache / baked bootstrap file -> Mandatory in-code defaultValue" },
+        { "id": "b", "text": "Live RAM -> Throw FatalException -> Crash pod" },
+        { "id": "c", "text": "PostgreSQL primary -> Redis -> S3" },
+        { "id": "d", "text": "SSE Hub -> Synchronous RPC -> HTTP 503" }
+      ],
+      "answer": ["a"],
+      "explanation": "A flag evaluation must never block or throw; if live and cached rulesets are unavailable, it returns the developer's safe in-code defaultValue."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the SDK prevent a corrupt JSON ruleset update from breaking in-memory flag evaluations?",
+      "options": [
+        { "id": "a", "text": "Validate the payload checksum and schema before performing an atomic pointer swap, keeping v(N-1) if validation fails" },
+        { "id": "b", "text": "Clear the current in-memory ruleset before downloading the new one" },
+        { "id": "c", "text": "Restart the application container on every SSE message" },
+        { "id": "d", "text": "Disable JSON parsing and use regexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating before atomic pointer swap guarantees that corrupt payloads never overwrite the last-known-good snapshot."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you guarantee that a single in-flight HTTP request sees a consistent set of flags even if an SSE update arrives mid-request?",
+      "options": [
+        { "id": "a", "text": "Bind the immutable ruleset snapshot pointer (or per-request flag cache) to the request context at request start" },
+        { "id": "b", "text": "Pause all SSE connections globally whenever any HTTP request is active" },
+        { "id": "c", "text": "Lock the entire ruleset with an exclusive mutex for the duration of the HTTP request" },
+        { "id": "d", "text": "Only allow flag updates once per week during maintenance windows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding an immutable snapshot reference to the request context gives intra-request consistency with zero lock contention."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you ingest evaluation analytics for 5 billion evaluations/day without overwhelming Kafka or ClickHouse?",
+      "options": [
+        { "id": "a", "text": "Pre-aggregate (flag_key, variation_idx, version) -> count maps in SDK memory and flush summaries every 60 seconds" },
+        { "id": "b", "text": "Send one synchronous HTTP analytics POST per variation() call" },
+        { "id": "c", "text": "Write every evaluation directly to PostgreSQL" },
+        { "id": "d", "text": "Disable analytics completely in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "SDK-side 60-second summarization compresses 5B raw events/day into ~100K compact payloads/minute (>1,000x reduction)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What mitigates a thundering herd when 100,000 backend SDK pods reconnect simultaneously after an SSE Hub deployment?",
+      "options": [
+        { "id": "a", "text": "Full jitter on SDK reconnect backoff timers plus deploying a Relay Proxy inside large Kubernetes clusters" },
+        { "id": "b", "text": "Fixed 1-second reconnect intervals across all 100,000 pods" },
+        { "id": "c", "text": "Disabling automatic reconnects in the SDK" },
+        { "id": "d", "text": "Routing SSE connections through the application's primary SQL database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full jitter spreads reconnects over time, and a cluster-local Relay Proxy multiplexes thousands of pod connections into one upstream SSE stream."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you toggle a Kill Switch to OFF rather than deleting a flag from the database during an incident?",
+      "options": [
+        { "id": "a", "text": "Deleting a flag causes SDKs to fall back to their in-code defaultValue, which might accidentally be true in a legacy service" },
+        { "id": "b", "text": "PostgreSQL does not support DELETE statements" },
+        { "id": "c", "text": "Deleted flags cannot be recreated later" },
+        { "id": "d", "text": "SSE cannot propagate deletions, only updates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicitly publishing an OFF rule overrides any unsafe in-code defaultValue across all services within seconds."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the role of the Transactional Outbox table in the Flag Management Service's PostgreSQL database?",
+      "options": [
+        { "id": "a", "text": "To atomically record flag mutations and publish events to the SSE/CDN pipeline without dual-write data loss" },
+        { "id": "b", "text": "To store 5 billion raw evaluation logs per day" },
+        { "id": "c", "text": "To replace the CDN for serving 20 MB rulesets" },
+        { "id": "d", "text": "To run SHA-256 user bucketing inside SQL triggers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing the flag edit and outbox row in the same ACID transaction guarantees reliable downstream rule compilation and SSE publishing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With 10,000 flags averaging 2 KB each, what is the approximate uncompressed and gzipped size of one environment's ruleset?",
+      "options": [
+        { "id": "a", "text": "20 MB uncompressed, ~4 MB gzipped" },
+        { "id": "b", "text": "200 GB uncompressed, 40 GB gzipped" },
+        { "id": "c", "text": "20 KB uncompressed, 4 KB gzipped" },
+        { "id": "d", "text": "2 TB uncompressed" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000 * 2 KB = 20 MB JSON, which compresses ~5x with gzip to ~4 MB—easily served from CDN edge POPs."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If the SSE stream disconnects temporarily, the SDK should automatically fall back to polling the CDN snapshot (e.g., every 30 seconds) until SSE reconnects.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Polling CDN snapshots as a fallback ensures pods still converge on recent flag changes even when long-lived SSE connections are blocked or degraded."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do engineering teams prevent 'stale flag debt' (hundreds of dead if/else branches left in code)?",
+      "options": [
+        { "id": "a", "text": "Track last_evaluated_at via analytics and alert/auto-create cleanup PRs when a flag is 100% rolled out for >30 days" },
+        { "id": "b", "text": "Never delete any flag from code or database" },
+        { "id": "c", "text": "Limit the entire company to 5 flags total" },
+        { "id": "d", "text": "Randomly disable 100%-rolled-out flags every Friday" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining evaluation telemetry with lifecycle policies surfaces flags ready for code removal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What governance control prevents an accidental 1% -> 100% typo from taking down production?",
+      "options": [
+        { "id": "a", "text": "Two-person peer approval for production changes affecting >10% traffic plus 1-click rollback via immutable audit log" },
+        { "id": "b", "text": "Disabling percentage rollouts completely" },
+        { "id": "c", "text": "Requiring a full Kubernetes cluster restart for every flag change" },
+        { "id": "d", "text": "Evaluating flags over synchronous RPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Approval gates catch fat-finger mistakes before publish, and versioned audit logs enable instant 1-click rollback."
+    }
+  ]
+}

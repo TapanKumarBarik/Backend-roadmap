@@ -1,15 +1,28 @@
 # Logging and Monitoring Platform: Full System Design Mock Interview
 
-> **Difficulty:** Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: Inventory Management System: Full System Design Mock Interview, 9 Steps](../24-inventory-management-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: ingesting, indexing, alerting, and archiving terabytes of logs per day from thousands of services.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 25 of 37** · Prerequisites: [Previous lesson: Inventory Management System: Full System Design Mock Interview, 9 Steps](../24-inventory-management-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md) · Difficulty: Hard (Senior / Staff) · Estimated Reading Time: 25–30 minutes
 
-> [!NOTE]
-> **In one line:** A logging platform is **a write-heavy streaming pipeline with tiered storage and selective indexing**: lightweight host agents buffer and ship compressed batches to Kafka, stateless processors parse/redact/alert, and time-sliced storage keeps recent logs hot on NVMe while archiving older logs cheaply in object storage.
+> [!sixty]
+> 1. **Decouple producers from storage with a durable Kafka buffer—never write straight from apps to Elasticsearch.** Lightweight DaemonSet agents compress batches (5:1 Zstd) into a 1 GB local disk ring-buffer so logging backpressure never blocks application `stdout`.
+> 2. **Tier storage into 7-day Hot NVMe (14 TB) and 365-day Cold S3 Parquet (365 TB).** Indexing 5 TB/day on SSD for a year is cost-prohibitive; keeping only recent logs hot gives `p95 < 2 s` incident triage at `< $0.05/GB/mo` cold.
+> 3. **Use time-sliced indices (`logs-YYYY-MM-DD`) for zero-cost retention.** Dropping a 7-day-old index unlinks files in milliseconds, avoiding the tombstone compaction storms of `DELETE FROM logs WHERE ts < NOW() - 7d`.
+> 4. **Prevent dynamic mapping explosions and PII leaks in stateless processors.** Enforce `dynamic: false` (packing unknown keys into `extra_json`) and run Luhn/JWT/regex scrubbers before writing to Kafka/Hot/S3.
+> 5. **Survive 10x outage log storms via per-service quotas and priority load shedding.** Route `ERROR`/`FATAL` and `INFO`/`DEBUG` to separate Kafka topics so noisy retry-loop storms drop `DEBUG`/`INFO` first while preserving 100% of `ERROR` alerts.
 
-> [!TIP]
-> **The Golden Rule:** Decouple producers from storage with a durable buffer, index only the fields you actually search (or labels like Grafana Loki), drop or sample `DEBUG` logs under overload, and **never** let logging backpressure crash the application producing the logs.
+## Roadmap
+
+A logging and monitoring platform interview tests whether you can ingest 5 TB/day (116K avg / 579K peak lines/s) reliably during production outages when services generate 10x log storms.
+
+After this lecture you will be able to:
+- Size a 10K-host, 5 TB/day logging pipeline (116K avg / 579K peak lines/s, 463 Mbps compressed, 14 TB hot NVMe, 365 TB S3 cold).
+- Compare full-text inverted indexing (OpenSearch/Elastic) vs. label-only compressed chunks (Grafana Loki) and design a hybrid approach.
+- Prevent dynamic mapping explosions, `Query of Death` wildcard OOMs, and GDPR/PCI PII leaks.
+- Use time-sliced indices (`logs-YYYY-MM-DD`) and separate priority Kafka topics to isolate `ERROR` alerting from `DEBUG`/`INFO` floods.
+- Enforce per-service token-bucket quotas and bounded 1 GB agent ring-buffers so logging never crashes host applications.
+
+> [!key]
+> A logging platform is **a write-heavy streaming pipeline with tiered storage and selective indexing**: host DaemonSet agents ship Zstd-compressed batches to priority-separated Kafka topics, stateless processors redact PII and enforce strict schemas, Flink evaluates streaming alerts in < 10 s, and time-sliced NVMe indices plus S3 Parquet archives balance query speed with cost.
 
 ---
 
@@ -288,6 +301,12 @@ Never delete expired logs with `DELETE FROM logs WHERE ts < NOW() - 7d`—that t
 
 ### 3. Dynamic Mapping Explosion Prevention
 If a developer logs `{"user_id_88219": "ok"}`, Elasticsearch's default dynamic mapping creates a new indexed field in cluster state. At 10,000 services, cluster state hits hundreds of megabytes and freezes the master node. **Mitigation:** Enforce `dynamic: false` (or `strict` schema allowlists) in processors, packing unknown arbitrary keys into an unindexed `extra_json` blob or `flattened` field type.
+
+> [!model]
+> **Think of logging as an inverse pyramid: 99.9% of log lines are never read.** Design the write path to be cheap, bounded, and isolated (Zstd 5:1 at agent $\to$ priority Kafka $\to$ schema-validated time-sliced hot NVMe + S3 Parquet), and evaluate streaming alerts directly on the Kafka stream rather than polling the search cluster.
+
+> [!pitfall]
+> **Never let an unindexed retry-loop storm share a single Kafka topic with critical `ERROR` alerts, and never run `DELETE WHERE ts < ...` for retention.** One noisy service logging 4 KB stack traces at 500/s/pod can starve every other team's alerts; use per-service token buckets, separate `ERROR` vs. `DEBUG`/`INFO` topics, and `DELETE INDEX logs-YYYY-MM-DD`.
 
 ---
 
@@ -665,36 +684,85 @@ Run deterministic **PII scrubbing** in the stateless Processors (and optionally 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should logs never be written directly from application servers or host agents into Elasticsearch/OpenSearch?**  
+> During a production outage, log volume spikes 5x–10x at the exact moment you need observability most. Writing directly to Elasticsearch saturates indexing threads, triggers backpressure that can block application `stdout` or fill host disks, and leaves zero buffer during cluster maintenance. A durable Kafka buffer + 1 GB agent disk ring-buffer absorbs bursts safely.
+
+> [!interview]
+> **How do you prevent a single microservice's retry-loop log storm from starving critical `ERROR` alerts for all other teams?**  
+> Enforce per-service token-bucket quotas at the Ingest Gateway (returning `429` so agents sample/deduplicate identical stack traces locally), and split `ERROR`/`FATAL` logs from `INFO`/`DEBUG` onto separate priority Kafka topics so `DEBUG`/`INFO` floods are shed first without delaying `ERROR` alerting.
+
+> [!interview]
+> **Why use time-sliced indices (`logs-YYYY-MM-DD`) and `dynamic: false` schema allowlists in the hot search cluster?**  
+> Time-sliced indices let retention drop expired 7-day-old data via an instant metadata unlink (`DELETE INDEX`) instead of `DELETE FROM` tombstone compaction storms. Setting `dynamic: false` and packing arbitrary JSON keys into `extra_json` prevents developer-emitted dynamic keys (like `user_id_88219`) from bloating cluster state and freezing the master node.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Logging and Monitoring Platform Quiz](/practice/quizzes/sdp-logging-and-monitoring-platform/).
+
+<details>
+<summary><strong>1. At 5 TB/day raw logs (500 B/line) and 5:1 Zstd compression, roughly how much hot NVMe (7 days, 2x replicated) and cold S3 storage (365 days) are required?</strong></summary>
+
+7-day hot NVMe is `(5 TB × 7 / 5) × 2 = 14 TB NVMe`; 365-day cold S3 Parquet/Zstd is `(5 TB × 365) / 5 = 365 TB`.
+</details>
+
+<details>
+<summary><strong>2. Why should streaming log alerts (e.g., PagerDuty on `ERROR` spikes) run in Flink directly off Kafka rather than polling Elasticsearch every 10 seconds?</strong></summary>
+
+Polling Elasticsearch adds heavy read load on the hot index during outage spikes and introduces indexing-refresh lag. Evaluating sliding windows directly on the Kafka stream delivers < 5–10 s alert latency even if the search cluster is under load.
+</details>
+
+<details>
+<summary><strong>3. What happens if a host's network is partitioned and the DaemonSet agent's local buffer fills up?</strong></summary>
+
+The agent caps its local disk ring-buffer (e.g., `1 GB` FIFO, dropping oldest `DEBUG`/`INFO` first) and **never** blocks the host application's `stdout` pipe, ensuring logging failures never crash production services.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent a user from OOM-killing the search cluster with a wildcard query (`*`) across 7 days?</strong></summary>
+
+Require mandatory `[from, to]` time bounds, cap maximum hot query span (e.g., 24 hours per query), and enforce a 10-second query timeout plus per-user concurrency limits.
+</details>
+
+<details>
+<summary><strong>5. How does Grafana Loki's storage model differ from OpenSearch/Elasticsearch full-text indexing?</strong></summary>
+
+OpenSearch indexes every token in `message` (~1.0–1.5x raw footprint), giving sub-second arbitrary keyword search. Loki indexes only low-cardinality labels (`service`, `env`, `level`) and stores Zstd-compressed log chunks in S3 (~0.15–0.25x footprint), trading broad grep speed for massive cost savings.
+</details>
+
+<details>
+<summary><strong>6. Where and how must PII (credit card numbers, JWTs, passwords) be scrubbed?</strong></summary>
+
+Stateless Processors (and optionally host agents) run deterministic compiled regexes + Luhn/entropy scrubbers (`Bearer ...`, `4111-...`) **before** logs are written to Kafka, Hot NVMe, or S3.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|             LOGGING & MONITORING PLATFORM ARCHITECTURE CHEAT SHEET          |
-+-----------------------------------------------------------------------------+
-| SCALE:     10K hosts | 5 TB/day | 116K avg / 579K peak lines/sec            |
-| STORAGE:   7d Hot (14 TB NVMe, 2x rep) | 365d Cold (365 TB S3 Parquet/Zstd) |
-+-----------------------------------------------------------------------------+
-| CORE FLOW:                                                                  |
-|  1. Collect: DaemonSet Agent (1GB ring, Zstd) -> Ingest Gateway (Quotas)    |
-|  2. Buffer:  Kafka (72h durable buffer absorbs 10x outage log storms)       |
-|  3. Process: Parse + Redact PII + Schema Allowlist -> Hot Index + S3 Parquet|
-|  4. Alert:   Flink evaluates rules directly on Kafka stream (< 5s latency)  |
-|  5. Query:   Mandatory [from, to] -> 0-7d Hot Cluster | 7-365d Trino on S3  |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULES:                                                               |
-|  * Never write logs straight from app/agent to Elasticsearch.               |
-|  * Time-sliced indices (logs-YYYY-MM-DD) make retention an instant drop.    |
-|  * Priority load shedding: drop DEBUG/INFO first; never crash the host app. |
-+-----------------------------------------------------------------------------+
-```
-
-| Step | Key Decision | Target Number |
-| :--- | :--- | :--- |
-| **Clarify** | 10K hosts, 5 TB/day, 7d hot / 1y cold | < 10s ingest-to-search |
-| **Capacity** | 116K avg / 579K peak lines/s | 14 TB hot, 365 TB cold |
-| **Buffer** | Kafka partitioned by `service` | 5x–10x burst absorption |
-| **Safety** | Mandatory `[from, to]`, schema allowlist | Zero mapping explosion |
-| **Overload** | Drop `DEBUG`/`INFO`, cap agent disk at 1 GB | 100% `ERROR` preserved |
+> [!cheatsheet] Logging and Monitoring Platform — Master Cheat Sheet
+> ### 1. Scale & Storage Tiers
+> - **Throughput:** `10K hosts` | `5 TB/day` = `116K avg` / `579K peak lines/s` (`~463 Mbps` at 5:1 Zstd).
+> - **Hot Tier (7d):** `14 TB NVMe` (`2x` replicated, `p95 < 2 s` search) using time-sliced `logs-YYYY-MM-DD`.
+> - **Cold Tier (365d):** `365 TB` Zstd/Parquet in S3 (`< $0.05/GB/mo`, queried via Trino/Athena).
+>
+> ### 2. Pipeline & Alerting Flow
+> - **Collect & Buffer:** DaemonSet Agent (`1 GB` ring-buffer, Zstd) $\to$ Ingest Gateway (per-service token buckets) $\to$ priority Kafka (`72h` retention).
+> - **Process & Alert:** Stateless Processors redact PII + enforce `dynamic: false` schema; Flink evaluates streaming alerts in `< 5–10 s`.
+>
+> ### 3. Overload & Query Guardrails
+> - **Priority Load Shedding:** Drop `DEBUG`/`INFO` first when Kafka lag > 60 s; preserve `100%` of `ERROR`/`FATAL`.
+> - **Query Safety:** Mandatory `[from, to]` bounds, 24h max hot span, 10 s timeout, per-user concurrency caps.
+>
+> ### 4. Interview Checklist
+> - [ ] Decouple apps from storage with bounded 1 GB agent buffers + 72h Kafka
+> - [ ] Separate `ERROR` and `DEBUG`/`INFO` Kafka topics + per-service quotas for 10x log storms
+> - [ ] Use `logs-YYYY-MM-DD` time-sliced indices and `dynamic: false` schema allowlists
+> - [ ] Scrub PII before sinks and run streaming alerts directly off Kafka (not polling ES)
 
 ---
 

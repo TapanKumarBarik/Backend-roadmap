@@ -1,15 +1,28 @@
 # Job Queue: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Senior / Staff (L5–L6) — Message Brokers, Visibility Timeouts, Ordering & Backpressure
-> **Prerequisites:** [Previous lesson: Distributed Task Scheduler: Full System Design Mock Interview, 9 Steps](../18-distributed-task-scheduler/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: running background work reliably from a queue.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 19 of 37** · Prerequisites: [Previous lesson: Distributed Task Scheduler: Full System Design Mock Interview, 9 Steps](../18-distributed-task-scheduler/README.md) and the [Interview Framework track](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L6) · Estimated Reading Time: 25–30 minutes
 
-> [!NOTE]
-> **In one line:** A job queue **decouples producers from workers**: producers enqueue work in milliseconds, workers pull at their own pace with visibility timeouts, and the broker guarantees zero lost jobs, exponential retries, and dead-letter isolation.
+> [!sixty]
+> 1. **At-least-once delivery is the practical sweet spot.** Workers pull jobs, execute them, and call `ack()` only after success—paired with idempotent handlers so occasional redeliveries stay safe.
+> 2. **Visibility timeouts + `receipt_handle` fencing prevent lost or corrupted work.** If a worker crashes mid-job, the lease expires and another worker retries it; late `ack()` calls carrying an old `receipt_handle` are rejected with `409 Conflict`.
+> 3. **Isolate poison messages out-of-line.** Never retry failing jobs at the head of the queue; route them to a Delay Index with exponential backoff + jitter and move them to a Dead-Letter Queue (DLQ) after `max_attempts`.
+> 4. **Offer per-key ordering, never global FIFO.** Hashing `ordering_key` across 32–64 partitions with at most 1 in-flight job per key preserves entity order without throttling throughput to a single consumer.
+> 5. **Autoscale on oldest unacked job age, not raw depth.** A depth of 10,000 jobs means 1 second of backlog for 10 ms jobs but 10 hours for 60 s jobs; `oldest_unacked_job_age_sec` directly measures SLA risk.
 
-> [!TIP]
-> **The Golden Rule:** Acknowledge only after work succeeds, isolate poison messages with a max-attempts cap + Dead-Letter Queue (DLQ), offer strict ordering only per key (never globally), and autoscale workers on oldest-job age rather than raw depth alone.
+## Roadmap
+
+Every job queue interview tests whether you can balance durability, throughput, ordering, and fault isolation when producers and consumers operate at wildly different speeds.
+
+After this lecture you will be able to:
+- Size a 1M jobs/min (16.7K jobs/s) job queue's worker fleet, bandwidth, and 7-day replicated storage using Little's Law.
+- Design a visibility-timeout lease protocol with `receipt_handle` fencing tokens and `extend()` heartbeats.
+- Isolate poison messages using a Delay Index (exponential backoff + jitter) and Dead-Letter Queue (DLQ) redrive.
+- Implement per-key FIFO ordering and weighted fair priority polling without starving low-priority queues.
+- Select autoscaling signals (`oldest_unacked_job_age_sec`) and backpressure mitigations for downstream outages.
+
+> [!key]
+> A job queue **decouples producers from workers**: producers enqueue work in milliseconds with synchronous 3-AZ durability, workers pull at their own pace via long-polling and visibility timeouts, and the broker guarantees zero lost jobs, exponential retries, and dead-letter isolation.
 
 ---
 
@@ -318,6 +331,12 @@ $$
 $$
 
 Once `attempts >= max_attempts`, eject the job to the **DLQ** and fire an alert.
+
+> [!model]
+> **Think of `receipt_handle` as a lease fencing token.** A job itself is durable across retries, but each *delivery attempt* gets a fresh `receipt_handle`. If Worker A pauses (GC or network partition) past `visibility_timeout`, Worker B acquires a new lease; Worker A's late `ack(old_handle)` fails safely instead of deleting Worker B's active job.
+
+> [!pitfall]
+> **Never autoscale solely on raw queue depth or use strict priority polling.** Raw depth ignores job duration variance (10 ms vs 60 s), and strict priority (`always drain high first`) completely starves `low` queues during spikes. Scale on `oldest_unacked_job_age_sec` and use weighted fair polling (e.g., 60% / 30% / 10%).
 
 ### 2. Per-Key Ordering vs. Global Throughput
 
@@ -800,29 +819,88 @@ Scale on **`oldest_unacked_job_age_sec`** (SLA breach indicator) combined with `
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why must `ack()` require a `receipt_handle` rather than just `job_id`?**  
+> If Worker A stalls past `visibility_timeout`, the broker redelivers the job to Worker B with a new `receipt_handle`. Without per-delivery fencing, Worker A waking up and calling `ack(job_id)` would delete the job while Worker B is still processing it—or worse, right after Worker B failed and expected a retry.
+
+> [!interview]
+> **Why is Kafka alone awkward for a general-purpose job queue with per-job retries and delays?**  
+> Kafka commits offsets sequentially per partition (`offset 105` cannot be committed without committing `104`). If `job 104` fails and needs a 5-minute backoff while `job 105` succeeds, a single consumer group cannot skip `104` without copying it to separate retry/delay topics.
+
+> [!interview]
+> **How do you support per-key FIFO ordering without capping the whole system to 1 worker?**  
+> Hash `ordering_key` (e.g., `user_id` or `order_id`) to one of 32–64 partitions, and maintain an in-memory `active_keys` set per partition so at most one job per key is in flight at a time. Different keys in the same partition still execute concurrently across the worker fleet.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Job Queue Quiz](/practice/quizzes/sdp-job-queue/).
+
+<details>
+<summary><strong>1. Using Little's Law, how many concurrent worker slots are needed for 16,667 jobs/s averaging 2 seconds each?</strong></summary>
+
+`L = λ × W = 16,667 × 2 = 33,334` concurrent job slots (about 1,667 worker pods at 20 tasks per pod).
+</details>
+
+<details>
+<summary><strong>2. What happens if a worker takes 90 seconds to process a job when `visibility_timeout` is 30 seconds and it never calls `extend()`?</strong></summary>
+
+At `t = 30 s`, the broker assumes the worker crashed, makes the job visible again, and hands it to another worker—causing duplicate execution and eventually exhausting `max_attempts` into the DLQ.
+</details>
+
+<details>
+<summary><strong>3. Why do we add jitter to exponential retry backoff?</strong></summary>
+
+Without jitter, all jobs that failed during a brief downstream outage wake up at the exact same timestamp (`2^k * T_base`), creating synchronized thundering-herd retry storms.
+</details>
+
+<details>
+<summary><strong>4. How does weighted fair polling (e.g., 60/30/10) improve on strict priority queues?</strong></summary>
+
+Strict priority starves `low` priority jobs indefinitely whenever `high` priority traffic is sustained. Weighted fair polling prioritizes `high` while guaranteeing bounded progress for `default` and `low` tiers.
+</details>
+
+<details>
+<summary><strong>5. How do you deduplicate jobs when a producer retries `enqueue()` after a network timeout?</strong></summary>
+
+Accept an optional `dedup_key` and atomically check/set it in a fast Redis dedup cache (`SET dedup:{queue}:{key} job_id NX EX 300`). If present, return the original `job_id` without enqueuing a second job.
+</details>
+
+<details>
+<summary><strong>6. Why is `oldest_unacked_job_age_sec` a better autoscaling signal than raw queue depth?</strong></summary>
+
+Job durations vary from 100 ms to 10 minutes. Queue depth alone cannot tell whether 10,000 queued jobs will drain in 1 second or breach latency SLAs for hours; oldest-job age directly tracks SLA headroom.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                    JOB QUEUE — MASTER CHEAT SHEET                           |
-+-----------------------------------------------------------------------------+
-| 1. DELIVERY      : At-least-once | Ack AFTER success | Idempotent handlers  |
-| 2. VISIBILITY    : 30s timeout + 10s extend() heartbeat + receipt_handle    |
-| 3. POISON GUARD  : Exponential backoff + jitter in Delay Index -> DLQ       |
-| 4. ORDERING      : Per-key (hash ordering_key -> partition), NEVER global   |
-| 5. PRIORITIES    : Separate queues + Weighted Fair Polling (e.g. 60/30/10)  |
-| 6. AUTOSCALING   : Scale on oldest_unacked_job_age_sec + ready_depth        |
-| 7. SCALE         : 16.7K jobs/s (50K burst) | 33.3K workers | 31 TB (RF=3)  |
-+-----------------------------------------------------------------------------+
-```
-
-| Step | Key Decision to State Aloud |
-| :--- | :--- |
-| **Clarify** | At-least-once, per-key ordering, 3 priorities, delays, 1M jobs/min |
-| **Estimate** | 16.7K jobs/s, 33.3K concurrent slots (Little's Law), ~31 TB (7d, RF=3) |
-| **Data Model** | Partitioned queue storage, Delay Index, Redis Dedup store, DLQ |
-| **Deep Dive** | Visibility timeout + `receipt_handle`, poison message isolation, weighted priorities |
-| **Reliability** | 3-AZ quorum broker, circuit-breaker pause on downstream outage, DLQ redrive |
+> [!cheatsheet] Job Queue — Master Cheat Sheet
+> ### 1. Core Architecture & Guarantees
+> - **Delivery:** At-least-once (`ack()` only after work succeeds) + idempotent worker handlers.
+> - **Visibility & Fencing:** `30 s` visibility timeout + `10 s` `extend()` heartbeat + unique `receipt_handle` per delivery (`409` on stale ack).
+> - **Durability:** Synchronous 3-AZ quorum write before returning `201 Created` (`RPO = 0`).
+>
+> ### 2. Capacity & Scale Numbers
+> - **Throughput:** `1M jobs/min` = `16.7K jobs/s` sustained (`50K jobs/s` 3x burst).
+> - **Workers (Little's Law):** `16,667 × 2 s = 33.3K` concurrent slots (~1,667 pods @ 20 tasks/pod).
+> - **7-Day Storage:** `10.3 TB` raw (`~31 TB` at `RF = 3`) across 32–64 partitions.
+>
+> ### 3. Poison Isolation, Ordering & Autoscaling
+> - **Retries & DLQ:** Out-of-line Delay Index with exponential backoff + jitter; move to DLQ at `max_attempts`.
+> - **Ordering:** Per-key FIFO via `hash(ordering_key) % N` + `active_keys` concurrency = 1 (never global FIFO).
+> - **Priorities:** Separate queues with weighted fair polling (e.g., `60 / 30 / 10`) to prevent starvation.
+> - **Autoscaling:** Scale on `oldest_unacked_job_age_sec` + `ready_depth / drain_rate`.
+>
+> ### 4. Interview Checklist
+> - [ ] Clarify delivery semantics, per-key vs global ordering, priority tiers, and job duration variance
+> - [ ] Apply Little's Law ($L = \lambda \cdot W$) to size concurrent worker slots
+> - [ ] Include `receipt_handle` fencing, `extend()` heartbeats, and `dedup_key` idempotency
+> - [ ] Route failed jobs to a Delay Index + DLQ so poison messages never head-of-line block healthy jobs
 
 ---
 

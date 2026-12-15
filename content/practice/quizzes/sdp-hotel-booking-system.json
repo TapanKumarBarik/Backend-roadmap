@@ -1,0 +1,213 @@
+{
+  "title": "Hotel Booking System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/23-hotel-booking-system/README.md",
+  "description": "Designing a hotel booking system with hotel_id sharding, 365-bit availability masks, Hold-then-Pay Sagas, deadlock-free multi-night ACID updates, and controlled overbooking.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should hotel inventory be modeled per `(hotel_id, room_type_id, date)` rather than per physical room number (e.g., Room 402)?",
+      "options": [
+        { "id": "a", "text": "Rooms within a category are fungible at booking time, keeping the dataset compact (1.825B rows ≈ 182.5 GB) and avoiding premature room assignment" },
+        { "id": "b", "text": "Physical room numbers cannot be stored in SQL databases" },
+        { "id": "c", "text": "Modeling by room type eliminates the need for `hotel_id` sharding" },
+        { "id": "d", "text": "Guests always select their exact room number during search" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracking fungible counts (`total_rooms`, `reserved_rooms`) per room type and night makes multi-night availability checks and atomic updates compact and fast."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is the inventory database sharded by `hotel_id` instead of `stay_date`?",
+      "options": [
+        { "id": "a", "text": "Every night of a multi-night stay lives on the same shard, enabling a single local ACID transaction with zero cross-shard 2PC" },
+        { "id": "b", "text": "Sharding by `hotel_id` eliminates all row locks on mega-resorts" },
+        { "id": "c", "text": "Sharding by `stay_date` reduces total row count by 365x" },
+        { "id": "d", "text": "SQL databases cannot index `DATE` columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 5-night booking would span 5 shards if sharded by date. Sharding by `hotel_id` keeps all nights of a hotel together."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "At 1M hotels, 5 room types per hotel, 365 bookable nights, and 100 bytes per row, roughly how large is the active inventory dataset?",
+      "options": [
+        { "id": "a", "text": "1.825 billion rows (~182.5 GB)" },
+        { "id": "b", "text": "18.25 million rows (~1.8 GB)" },
+        { "id": "c", "text": "182.5 billion rows (~18.25 TB)" },
+        { "id": "d", "text": "5 million rows (~500 MB)" }
+      ],
+      "answer": ["a"],
+      "explanation": "10^6 × 5 × 365 = 1.825 × 10^9 rows × 100 B = 182.5 GB, which fits comfortably across 16–32 shards."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the Search Service check whether a hotel has availability for all 10 nights of a stay in nanoseconds?",
+      "options": [
+        { "id": "a", "text": "It checks `(avail_mask & Q_mask) == Q_mask` against a 365-bit availability bitmask per room type in Redis/Elasticsearch" },
+        { "id": "b", "text": "It runs a distributed 10-way SQL `JOIN` against all 32 PostgreSQL shards on every search" },
+        { "id": "c", "text": "It calls the Payment Gateway to pre-authorize every search result" },
+        { "id": "d", "text": "It scans the 7.9 TB annual `bookings` ledger" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bitwise masking over a 365-bit (46-byte) availability vector lets search filter 10-night stays in a single CPU instruction."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "The Booking Service should hold its PostgreSQL row locks open while calling the external Payment Gateway so inventory cannot change mid-payment.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Holding DB locks during a 1–3 second external HTTP call exhausts connection pools and locks hot hotels. Instead, commit a 10-minute `HELD` reservation first, charge outside the lock, and then confirm or compensate."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent row-lock deadlocks when two concurrent users book overlapping nights at the same hotel?",
+      "options": [
+        { "id": "a", "text": "Sort the stay dates in ascending order before acquiring locks / running conditional `UPDATE`s" },
+        { "id": "b", "text": "Disable transactions on the inventory shard" },
+        { "id": "c", "text": "Randomize the order of dates updated per request" },
+        { "id": "d", "text": "Shard each night onto a different database server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic lock ordering (ascending `stay_date`) guarantees there are no circular lock-wait cycles."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should Debezium CDC only update the search availability bitmask when a room type's availability crosses the `0 ↔ 1` boundary?",
+      "options": [
+        { "id": "a", "text": "Search only cares whether ≥ 1 room is free; ignoring `10 -> 9` transitions cuts ~90% of search index writes" },
+        { "id": "b", "text": "Debezium cannot read integer columns greater than 1" },
+        { "id": "c", "text": "Elasticsearch rejects updates when `reserved_rooms` increases" },
+        { "id": "d", "text": "It makes `POST /bookings` eventually consistent" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 365-bit search mask is binary (available vs. sold out), so intermediate count changes do not change the bitmask."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in the multi-night conditional SQL update if night 2 of a 3-night stay for 2 rooms only has 1 room left?",
+      "options": [
+        { "id": "a", "text": "`affected_rows < total_nights`, so the transaction `ROLLBACK`s all nights and returns `409 Conflict`" },
+        { "id": "b", "text": "Nights 1 and 3 are committed and night 2 is skipped" },
+        { "id": "c", "text": "The database automatically doubles `overbook_limit`" },
+        { "id": "d", "text": "The Payment Gateway refunds night 2 automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking `affected_rows == expected_nights` inside a single ACID transaction guarantees all-or-nothing multi-night reservations."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does the system prevent a user from double-booking when their mobile app retries `POST /v1/bookings` after a network timeout?",
+      "options": [
+        { "id": "a", "text": "Enforce an `Idempotency-Key` checked inside the same shard transaction as the inventory reservation" },
+        { "id": "b", "text": "Block the user's IP address for 24 hours after any booking" },
+        { "id": "c", "text": "Use `301 Moved Permanently` on the checkout endpoint" },
+        { "id": "d", "text": "Rely on the 365-bit Redis mask to reject duplicates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing the `Idempotency-Key` atomically with the booking ensures retries return the original `booking_id` without reserving rooms twice."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If a user abandons checkout after inventory is placed in `HELD` status, how is that room released?",
+      "options": [
+        { "id": "a", "text": "A background expiry sweeper releases `HELD` bookings whose 10-minute `expires_at` TTL has elapsed and decrements `reserved_rooms`" },
+        { "id": "b", "text": "The room stays locked until the check-in date passes" },
+        { "id": "c", "text": "The CDN purges the hotel's search page" },
+        { "id": "d", "text": "The guest must call customer support" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timed `HELD` leases ensure abandoned checkouts automatically return capacity to the pool within 10 minutes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How is controlled hotel overbooking modeled cleanly in the inventory schema?",
+      "options": [
+        { "id": "a", "text": "A per-hotel/room-type `overbook_limit` integer updated daily from cancellation statistics, checked via `reserved + qty <= total + overbook_limit`" },
+        { "id": "b", "text": "Disabling all conditional `WHERE` checks during weekends" },
+        { "id": "c", "text": "Allowing negative `total_rooms` values" },
+        { "id": "d", "text": "Storing duplicate rows for every guest" }
+      ],
+      "answer": ["a"],
+      "explanation": "An explicit `overbook_limit` bounds walk risk (e.g., P(walk) < 0.01) while still enforcing a strict upper ceiling in SQL."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At 5,000 peak bookings/s averaging 3 nights per stay across 32 `hotel_id` shards, roughly how many inventory row updates/s does each shard handle?",
+      "options": [
+        { "id": "a", "text": "~470 row updates/s per shard" },
+        { "id": "b", "text": "~15,000 row updates/s per shard" },
+        { "id": "c", "text": "~500,000 row updates/s per shard" },
+        { "id": "d", "text": "~5 row updates/s per shard" }
+      ],
+      "answer": ["a"],
+      "explanation": "5,000 bookings/s × 3 nights = 15,000 updates/s total; divided by 32 shards ≈ 469 row updates/s per shard."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Because search uses an eventually consistent 365-bit availability cache (< 5 s lag), a guest might see a hotel in search results that returns `409 Conflict` at checkout.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "CQRS trades sub-5-second search staleness for 500K QPS read scale, while the `hotel_id`-sharded DB enforces strong ACID consistency at booking time and cleanly returns `409 Conflict` if the last room just sold."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is a 100:1 search-to-booking ratio (500K search QPS vs 5K booking TPS) a strong signal to use CQRS?",
+      "options": [
+        { "id": "a", "text": "Read traffic is 100x write traffic and tolerates brief staleness, so offloading reads to CDN/Redis/Elasticsearch protects the transactional shards" },
+        { "id": "b", "text": "CQRS eliminates the need for a Payment Gateway" },
+        { "id": "c", "text": "CQRS makes every search query run inside a `SERIALIZABLE` SQL transaction" },
+        { "id": "d", "text": "CQRS removes the need for `Idempotency-Key`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating read-optimized search projections from the write-authoritative relational shards lets each tier scale independently."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if a guest cancels a confirmed booking 72 hours before check-in (within the free cancellation window)?",
+      "options": [
+        { "id": "a", "text": "A single-shard ACID transaction marks the booking `CANCELLED`, decrements `reserved_rooms` for all nights of the stay, and emits a CDC event" },
+        { "id": "b", "text": "Only the first night of the stay is released" },
+        { "id": "c", "text": "The inventory row is deleted permanently" },
+        { "id": "d", "text": "The 365-bit mask is rebuilt from scratch across all 1M hotels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic cancellation on the hotel's shard releases every night of the stay and triggers CDC if availability flips from 0 to 1."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the purpose of CDC (e.g., Debezium + Kafka) in the hotel booking architecture?",
+      "options": [
+        { "id": "a", "text": "Reliably stream committed inventory changes from PostgreSQL shards to update the Redis/Elasticsearch search availability masks asynchronously" },
+        { "id": "b", "text": "Replace ACID transactions on `POST /bookings`" },
+        { "id": "c", "text": "Execute credit card captures directly from WAL logs" },
+        { "id": "d", "text": "Assign physical room numbers at check-in" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC decouples the transactional booking commit from search-index synchronization without dual-write inconsistencies."
+    }
+  ]
+}

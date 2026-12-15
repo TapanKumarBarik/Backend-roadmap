@@ -1,15 +1,31 @@
 # File Storage and Sharing: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Hard (L5/L6 Core Prompt: Chunking, Resumable Uploads, Deduplication, ACLs & Control/Data Plane Split)
-> **Prerequisites:** [Previous lesson: Pastebin: Full System Design Mock Interview, All 9 Steps](../03-pastebin/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 28–32 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: uploading, storing, versioning, and sharing large files at petabyte scale.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 4 of 37** · Prerequisites: [Previous lesson: Pastebin: Full System Design Mock Interview, All 9 Steps](../03-pastebin/README.md) and the [Interview Framework track](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A scalable file storage service **separates the control plane (metadata, folders, ACLs) from the data plane (4 MB content-addressed chunks)** so clients stream bytes directly to Object Storage via pre-signed URLs without ever saturating API servers.
+> [!sixty]
+> 1. **Separate Control Plane from Data Plane.** Keep metadata, folders, versions, and ACLs on your API + sharded DB, and stream file bytes directly between the client and S3/CDN via short-lived pre-signed URLs—never proxy gigabytes through app servers.
+> 2. **Chunk into 4 MB SHA-256 blocks.** Fixed 4 MB chunks (1,250 hashes for a 5 GB file) make flaky mobile uploads resumable, enable deduplication, and make file versioning copy-on-write over chunk lists.
+> 3. **Guard cross-user deduplication against Oracle Attacks.** Default to per-user/per-org dedup; if cross-tenant dedup is required, verify **Proof of Ownership** (`SHA256(nonce + chunk_bytes)`) so attackers cannot probe or hijack files by hash alone.
+> 4. **Use deferred ref-counting + a 24h grace period for GC.** Never delete an S3 chunk the instant `ref_count == 0`—mark `unreferenced_since` and sweep after 24 hours to avoid racing concurrent uploads.
+> 5. **Keep shared-link revocation tight.** Combine materialized-path folder ACLs, a 60s Redis ACL cache with explicit `DEL` on revoke, and 5-minute pre-signed download URLs.
 
 > [!TIP]
 > **The Golden Rule:** Never proxy file bytes through your application servers. Split large files into fixed or content-defined 4 MB chunks, address them by SHA-256 hash for free versioning and deduplication, upload directly via pre-signed URLs, and commit metadata atomically only when every chunk verifies.
+
+## Roadmap
+
+File storage and sharing (Dropbox / Google Drive) tests whether you can keep API servers completely off the byte-transfer path while handling resumable 5 GB uploads, content-addressed deduplication, hierarchical ACLs, and safe garbage collection.
+
+After this lecture you will be able to:
+- Split Control Plane (metadata, folders, ACLs) from Data Plane (client $\leftrightarrow$ S3 pre-signed URLs + CDN).
+- Design 4 MB SHA-256 chunked resumable uploads with atomic `/complete` verification.
+- Defend cross-tenant deduplication against hash-oracle attacks using Proof of Ownership (PoW).
+- Implement deferred reference counting with a 24-hour grace period for safe chunk garbage collection.
+- Model hierarchical folder permissions with materialized paths, 60s Redis ACL caches, and 5-minute pre-signed URLs.
+
+> [!key]
+> A scalable file storage service separates the control plane (sharded metadata, folder trees, and ACLs) from the data plane (4 MB content-addressed S3 chunks), letting clients stream bytes directly via pre-signed URLs with resumable chunk verification and deferred garbage collection.
 
 ---
 
@@ -367,6 +383,9 @@ If you allow **cross-user deduplication** purely on client-supplied SHA-256 hash
 When a user deletes a file or a 30-day version expires, we cannot immediately delete chunks from S3 because other files/versions may share those `chunk_hash`es.
 - **Deferred Ref-Counting + Grace Period:** Decrement `ref_count` in the `chunks` table. Never delete immediately on `ref_count == 0`; mark `unreferenced_since = now()` and let an async GC worker delete from S3 only after a **24-hour grace period** (avoiding race conditions with concurrent uploads referencing the same hash).
 
+> [!model]
+> **Mental Model — Files as Immutable Chunk Recipes:** A file version is just an ordered list of 4 MB SHA-256 chunk hashes. Editing 100 KB inside a 1 GB file only uploads 1 new 4 MB chunk and writes a tiny new version row—everything else is reused via copy-on-write.
+
 ---
 
 ## 9. Failure Modes, Reliability & Backpressure Mitigations
@@ -378,6 +397,9 @@ When a user deletes a file or a 30-day version expires, we cannot immediately de
 | **Revoked Share Still Cached** | Ex-collaborator downloads file briefly | Single shared file | ACL cache TTL = 60s + explicit Redis `DEL` on `POST /share/revoke`; pre-signed URLs expire in **5 minutes** |
 | **Metadata DB Shard Down** | Cannot browse folders or start uploads | $1/N$ of users | Multi-AZ synchronous standby + automatic failover in < 15s; existing S3 downloads continue via CDN |
 | **Malware Uploaded** | Infected file shared | Workspace | Quarantine flag in `nodes` until async Kafka AV worker clears `scan_status = CLEAN` (optional strict mode) |
+
+> [!pitfall]
+> **Common Pitfall — Proxying Bytes or Trusting Client Hashes:** Routing 5 GB uploads through your API servers exhausts worker threads and bandwidth, while skipping server-side checksums (`x-amz-checksum-sha256`) or Proof-of-Ownership lets attackers corrupt chunks or probe other tenants' files by SHA-256.
 
 ---
 
@@ -839,23 +861,82 @@ Enforce per-user **pending-upload quotas** (e.g., max 10 active upload sessions 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why must a file storage system separate the Control Plane from the Data Plane?**  
+> Proxying 5 GB uploads and downloads through API servers saturates app-tier CPU, memory, and NICs. By keeping only metadata, folder trees, and ACLs on the API/DB (Control Plane) and issuing short-lived S3 pre-signed URLs for direct client $\leftrightarrow$ S3/CDN transfers (Data Plane), API servers stay lightweight and stateless.
+
+> [!interview]
+> **What is the "Hash Oracle Attack" in cross-user deduplication, and how do you stop it?**  
+> If the server skips upload purely because a client-supplied SHA-256 exists globally, an attacker can probe whether another user owns a sensitive file—or link that file to their own account. Stop it by scoping dedup per user/org by default, or requiring Proof of Ownership (`SHA256(server_nonce + chunk_bytes)`).
+
+> [!interview]
+> **Why can't you delete an S3 chunk immediately when its `ref_count` hits 0?**  
+> Another concurrent upload might be referencing that same `chunk_hash` right as the delete runs, creating a race condition where the new file points to a deleted S3 object. Instead, mark `unreferenced_since = now()` and let an async GC worker delete from S3 only after a 24-hour grace period.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question File Storage & Sharing Practice Quiz](/practice/quizzes/sdp-file-storage-and-sharing/).
+
+<details>
+<summary><strong>1. Why is 4 MB the industry sweet spot for fixed chunking over 256 KB or 64 MB?</strong></summary>
+
+At 4 MB, a 5 GB file produces ~1,250 chunk hashes (manageable metadata) while keeping retry costs on flaky mobile networks to at most 4 MB per dropped chunk.
+</details>
+
+<details>
+<summary><strong>2. What problem does Content-Defined Chunking (Rabin Fingerprinting) solve over fixed 4 MB chunking?</strong></summary>
+
+The byte-shift problem: inserting 1 byte at the start of a 1 GB file shifts all fixed 4 MB boundaries and breaks deduplication, whereas Rabin fingerprinting aligns boundaries to content patterns.
+</details>
+
+<details>
+<summary><strong>3. How does a client resume an interrupted 5 GB upload cleanly?</strong></summary>
+
+The client calls `GET /v1/files/{upload_id}/status` to retrieve the list of missing chunks and uploads only those remaining 4 MB chunks via pre-signed S3 PUT URLs before calling `/complete`.
+</details>
+
+<details>
+<summary><strong>4. How do you ensure a client actually uploaded the exact bytes matching the declared SHA-256?</strong></summary>
+
+Bind `x-amz-checksum-sha256` into the pre-signed S3 PUT URL so S3 rejects mismatched bytes at upload time, and verify all chunk records before committing the file version in `/complete`.
+</details>
+
+<details>
+<summary><strong>5. How are `nodes`/`versions` sharded differently from the `chunks` registry?</strong></summary>
+
+`nodes` and `versions` are sharded by `owner_id` so folder listings and user operations stay on one shard, while the `chunks` registry is sharded by `chunk_hash` for uniform distribution.
+</details>
+
+<details>
+<summary><strong>6. What limits the exposure window when a collaborator's share permission is revoked?</strong></summary>
+
+An explicit Redis `DEL` on `POST /share/revoke`, a short 60s ACL cache TTL, and 5-minute expiry on pre-signed S3 download URLs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-| FILE STORAGE & SHARING: MASTER INTERVIEW CHEAT SHEET                        |
-+-----------------------------------------------------------------------------+
-| SCALE: 10M DAU | 116 uploads/s (579 peak) | 10 TB/day (3.65 PB/yr raw)      |
-| SPLIT: Control Plane (API + Sharded DB) vs Data Plane (Client <-> S3/CDN)   |
-|-----------------------------------------------------------------------------|
-| UPLOAD: /init (4 MB SHA-256s) -> Dedup check -> Pre-signed S3 PUTs (missing)|
-|         -> Client PUTs to S3 (with x-amz-checksum-sha256) -> /complete      |
-| SHARD:  nodes/versions by owner_id | chunks registry by chunk_hash          |
-| DEDUP:  Per-user/org by default (cross-user needs Proof-of-Ownership nonce)  |
-| GC:     Decrement ref_count -> 24h tombstone grace period -> S3 delete      |
-| ACLs:   Materialized path + Redis 60s cache + 5-min pre-signed download URLs|
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] File Storage & Sharing — Master Cheat Sheet
+> ### 1. Scale & Architecture Split
+> - **Scale:** 10M DAU | 116 uploads/s (579 peak) | 10 TB/day (3.65 PB/yr raw)
+> - **Split:** **Control Plane** (API + Sharded DB) vs **Data Plane** (Client $\leftrightarrow$ S3 / CDN via pre-signed URLs)
+>
+> ### 2. Chunking, Sharding & GC
+> - **Upload Flow:** `/init` (4 MB SHA-256s) $\rightarrow$ Dedup check $\rightarrow$ Pre-signed S3 `PUT`s (`x-amz-checksum-sha256`) $\rightarrow$ `/complete`
+> - **Sharding:** `nodes` / `versions` by `owner_id`; `chunks` registry by `chunk_hash`
+> - **Dedup Security:** Per-user/org by default; cross-user requires Proof-of-Ownership nonce
+> - **GC:** Decrement `ref_count` $\rightarrow$ 24h tombstone grace period $\rightarrow$ S3 delete
+>
+> ### 3. ACLs & Interview Checklist
+> - [ ] Never proxy file bytes through API servers—use pre-signed S3 URLs
+> - [ ] Use 4 MB chunks (mention Rabin Fingerprinting for byte-shift dedup)
+> - [ ] Guard uncommitted chunks in `staging/` with a 7-day S3 Lifecycle rule
+> - [ ] Enforce materialized-path ACLs + 60s Redis cache + 5-min pre-signed download URLs
 
 ## Further Reading
 

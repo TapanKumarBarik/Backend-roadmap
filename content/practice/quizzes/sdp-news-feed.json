@@ -1,0 +1,211 @@
+{
+  "title": "News Feed: Full System Design",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/22-interview-design-problems/08-news-feed/README.md",
+  "description": "Hybrid Fan-Out, Redis ZSET post_id caches, dormant-user filtering, read-time unfollow/block filtering, viral hydration, and ranker circuit breakers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core idea of Hybrid Fan-Out in a news feed system?",
+      "options": [
+        { "id": "a", "text": "Push post_ids to followers' feed caches at write time for ordinary authors (<100K followers), and merge celebrity timelines at read time" },
+        { "id": "b", "text": "Use fan-out on read for every user regardless of follower count" },
+        { "id": "c", "text": "Push 50M Redis entries synchronously during a celebrity's POST /posts request" },
+        { "id": "d", "text": "Only show posts from users with fewer than 10 followers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hybrid Fan-Out gives O(1) cached reads for most authors while avoiding 50M-write queue meltdowns when celebrities post."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should feed:{user_id} in Redis store only 8-byte post_ids rather than full denormalized post JSON?",
+      "options": [
+        { "id": "a", "text": "It reduces Redis RAM by 10-50x, avoids stale author/engagement data, and lets MGET hydrate only the top ranked posts" },
+        { "id": "b", "text": "Redis cannot store JSON strings" },
+        { "id": "c", "text": "Browsers directly read Redis ZSETs over TCP" },
+        { "id": "d", "text": "Full post JSON cannot be serialized in UTF-8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching compact IDs (~800 per user) keeps 300M-DAU feed caches feasible (~4.8 TB) and ensures hydrated posts reflect fresh edits and counts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happened in Twitter's early pure fan-out-on-write architecture when a mega-celebrity tweeted?",
+      "options": [
+        { "id": "a", "text": "The 30M+ write fan-out took minutes to drain, so followers saw fast replies before seeing the celebrity's original tweet" },
+        { "id": "b", "text": "The tweet was automatically deleted after 1 second" },
+        { "id": "c", "text": "Followers could only read the tweet via email" },
+        { "id": "d", "text": "SQL JOINs became faster than Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Massive celebrity fan-out queues lagged for minutes while small-follower replies fanned out instantly, breaking reply ordering."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you cut fan-out write amplification by 50-65% without hurting active users?",
+      "options": [
+        { "id": "a", "text": "Skip pushing to followers inactive for >14 days (using last_active_ts) and rebuild their feed on-demand when they return" },
+        { "id": "b", "text": "Delete accounts after 24 hours of inactivity" },
+        { "id": "c", "text": "Only fan out posts on weekends" },
+        { "id": "d", "text": "Disable Redis persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping dormant followers avoids wasting writes on feeds nobody reads, while lazy cold-start rebuilds restore their feed seamlessly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent an unfollowed or blocked user's previously fanned-out posts from appearing in a viewer's feed?",
+      "options": [
+        { "id": "a", "text": "Filter author_id against the viewer's current follow_set and block_list at read time before returning" },
+        { "id": "b", "text": "Scan all 300M Redis feed caches synchronously on every unfollow" },
+        { "id": "c", "text": "Flush the entire Redis cluster on every block" },
+        { "id": "d", "text": "Wait 30 days for the cache to expire" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-time filtering is O(200) per feed request and guarantees immediate privacy/unfollow enforcement."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "If the ML Ranking Service exceeds its 40 ms latency budget, the Feed Service should return 504 Gateway Timeout until the ranker recovers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A circuit breaker should degrade gracefully to reverse-chronological order (ZREVRANGE) so the home feed remains available."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you protect a Post Cache Redis shard when 10 million users hydrate the exact same viral celebrity post?",
+      "options": [
+        { "id": "a", "text": "Use an L1 in-process LRU cache (e.g., 5s TTL) inside Feed Service pods plus Redis key replication (post:{id}#1..N)" },
+        { "id": "b", "text": "Route all 10M hydrations directly to PostgreSQL" },
+        { "id": "c", "text": "Disable caching for celebrity posts" },
+        { "id": "d", "text": "Store the post only in Kafka" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 local LRU absorbs hot-key reads in pod memory, and key salting spreads remaining Redis reads across shards."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why use cursor-based pagination (GET /v1/feed?cursor=) instead of SQL OFFSET pagination on a live news feed?",
+      "options": [
+        { "id": "a", "text": "New posts arriving at the top shift offsets and cause duplicate or skipped items on Page 2" },
+        { "id": "b", "text": "Cursor pagination disables HTTPS" },
+        { "id": "c", "text": "OFFSET pagination is O(1) on 10M rows" },
+        { "id": "d", "text": "Cursors automatically rank posts with ML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cursor pagination anchors to a stable score/timestamp, preventing page drift when new posts arrive."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why cap each user's Redis ZSET feed:{user_id} at ~800 post_ids?",
+      "options": [
+        { "id": "a", "text": "Users rarely scroll past a few hundred posts, and capping bounds Redis memory to a predictable size" },
+        { "id": "b", "text": "Redis ZSETs crash at 801 items" },
+        { "id": "c", "text": "JSON arrays are limited to 800 elements" },
+        { "id": "d", "text": "Celebrities can only post 800 times in their lifetime" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounding the ZSET via ZREMRANGEBYRANK keeps per-user cache memory fixed while covering virtually all active scrolling."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when a dormant user (inactive > 14 days) opens the app and hits an empty feed:{user_id} cache?",
+      "options": [
+        { "id": "a", "text": "The Feed Service falls back to merging their top followed Author Timelines, serves Page 1, and rebuilds feed:{user_id} asynchronously" },
+        { "id": "b", "text": "The user sees a permanent empty screen" },
+        { "id": "c", "text": "The user's account is reset" },
+        { "id": "d", "text": "The app crashes with 404" }
+      ],
+      "answer": ["a"],
+      "explanation": "On-demand cold-start backfill merges Author Timelines seamlessly so returning users always see a fresh feed."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In Stage 1 (1,000 users), a single PostgreSQL database executing a SQL JOIN between follows and posts is sufficient before introducing Redis fan-out caches.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "At small scale, a simple SQL JOIN works cleanly; fan-out workers and Redis feed caches are added when read QPS outgrows SQL JOIN latency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the candidate retrieval step of a ranked feed, what two sources are combined before scoring?",
+      "options": [
+        { "id": "a", "text": "Top ~200 post_ids from feed:{user_id} (pushed) + top ~50 recent post_ids from followed celebrities (pulled)" },
+        { "id": "b", "text": "Random posts from S3 + DNS logs" },
+        { "id": "c", "text": "Only posts from the last 100 milliseconds" },
+        { "id": "d", "text": "Every post ever written by all 300M users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining pushed candidates from feed:{user_id} with pulled celebrity timeline candidates feeds the ranker."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What signals typically feed a lightweight news-feed ranker?",
+      "options": [
+        { "id": "a", "text": "Recency decay, author affinity, and engagement velocity" },
+        { "id": "b", "text": "Author's IP address and TCP port" },
+        { "id": "c", "text": "Alphabetical order of post_id" },
+        { "id": "d", "text": "Database disk temperature" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recency, user-author affinity, and engagement velocity balance freshness with relevance."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the fallback if an entire Redis Feed Cache shard goes down and cannot be immediately recovered?",
+      "options": [
+        { "id": "a", "text": "Promote a replica automatically, or fall back to read-time Author Timeline merge for affected users" },
+        { "id": "b", "text": "Return HTTP 500 for all 300M users" },
+        { "id": "c", "text": "Delete all posts from the primary database" },
+        { "id": "d", "text": "Disable authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Author Timelines in durable storage/cache act as the source-of-truth fallback for rebuilding any lost feed shard."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Separating Kafka fan-out topics by priority (e.g., VIP/high-engagement authors vs normal authors) helps prevent queue backlogs from delaying fresh posts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tiered Kafka topics and autoscaled consumers keep high-priority fan-out latency low during viral bursts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens during the hydration step at the end of GET /v1/feed?",
+      "options": [
+        { "id": "a", "text": "The Feed Service batch-fetches post text, media URLs, author profiles, and like counts via MGET for only the final ~20 ranked post_ids" },
+        { "id": "b", "text": "It downloads all 5 GB of video files into Redis" },
+        { "id": "c", "text": "It runs fan-out on write for the viewer" },
+        { "id": "d", "text": "It re-indexes the entire social graph" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hydrating only the final page of ~20 ranked post_ids minimizes network payload and cache read load."
+    }
+  ]
+}

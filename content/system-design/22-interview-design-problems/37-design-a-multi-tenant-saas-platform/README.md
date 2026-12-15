@@ -1,15 +1,30 @@
 # Design a Multi-Tenant SaaS Platform: Isolation, Routing, Noisy Neighbors
 
-> **Difficulty:** Senior / Staff (L5–L6)
-> **Prerequisites:** [Previous lesson: Design an Enterprise AI Agent Platform: Harness, Tools, MCP, Multi-Agent](../36-design-an-enterprise-ai-agent-platform/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic enterprise architecture prompt: one application serving thousands of customer organizations safely with strict isolation and noisy-neighbor protection.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 37 of 37** · Prerequisites: [Design an Enterprise AI Agent Platform](../36-design-an-enterprise-ai-agent-platform/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L6) · ~25–30 min
 
-> [!NOTE]
-> **In one line:** A multi-tenant SaaS platform **shares compute and operational control planes across customers while strictly isolating their data, encryption keys, and performance**: every request carries a cryptographically verified `tenant_id`, and every layer enforces it.
+> [!sixty]
+> 1. **Derive `tenant_id` exclusively from verified auth tokens, never client inputs.** Enforce it at the database layer with PostgreSQL `FORCE ROW LEVEL SECURITY` (Pooled) or dedicated Silo instances for enterprise whales.
+> 2. **Design for power-law skew (top 1% whales = 50% of traffic).** Pool 99% of SMBs for high unit margins and isolate whales in Silo DBs or dedicated cells, avoiding Bridge (schema-per-tenant) above ~1,000 tenants due to `pg_catalog` bloat.
+> 3. **Use `SET LOCAL app.tenant_id` inside transactions behind PgBouncer.** Session-scoped `SET` leaks tenant context across pooled connections in transaction-pooling mode; `SET LOCAL` resets automatically at `COMMIT`.
+> 4. **Prefix every cache/queue key (`t:{tenant_id}:*`) and isolate noisy neighbors.** Pair edge token-bucket rate limits and DB `statement_timeout` with Weighted Fair Queuing (WFQ) and Cell-based blast-radius isolation ($\le 5\%$ tenants/cell).
+> 5. **Migrate whales live (`Pooled -> Silo`) and offboard via CMEK crypto-erasure.** Use dual-write + CDC backfill + 1–3 s cutover to promote growing tenants, and destroy their Customer-Managed Encryption Key (CMEK) for instant GDPR erasure.
 
 > [!TIP]
 > **The Golden Rule:** Derive `tenant_id` exclusively from the verified auth token—never from client headers or query params—enforce it at the database layer via Row-Level Security (RLS) or dedicated silos, prefix every cache/queue key with `tenant_id`, and give whales a seamless migration path to dedicated shards.
+
+## Roadmap
+
+Multi-tenant SaaS architecture balances two existential risks: **cross-tenant data leakage** (one missing `WHERE` clause ends the company) and **noisy neighbors** (one tenant's batch import degrades p99 latency for 19,999 others).
+
+After this lecture you will be able to:
+- Choose between Pooled (RLS), Bridge (schema-per-tenant), and Silo isolation models under 99/50 power-law skew.
+- Prevent PgBouncer transaction-pooling tenant leaks using `SET LOCAL app.tenant_id` inside explicit transactions and `FORCE ROW LEVEL SECURITY`.
+- Contain noisy neighbors with edge per-tenant token buckets, DB `statement_timeout`, Weighted Fair Queuing (WFQ), and cell-based blast-radius isolation.
+- Execute zero-downtime `Pooled -> Silo` live tenant migrations and GDPR offboarding via CMEK cryptographic erasure.
+
+> [!key]
+> A multi-tenant SaaS platform **shares compute and operational control planes across customers while strictly isolating their data, encryption keys, and performance**: every request carries a cryptographically verified `tenant_id`, and every layer enforces it.
 
 ---
 
@@ -306,6 +321,12 @@ sequenceDiagram
 
 A classic production trap: `SET app.tenant_id = '...'` is **session-scoped**, so in **transaction-pooling mode** (PgBouncer), the next tenant's transaction on the same backend connection could inherit the previous tenant's `tenant_id`!
 **Fix:** Always use `SET LOCAL app.tenant_id = '...'` inside an explicit `BEGIN ... COMMIT` transaction block, which automatically resets at transaction end, or pass `tenant_id` via `DISCARD ALL` / connection-level reset.
+
+> [!model]
+> **Mental Model: Apartment Building vs. Custom Villa (Pooled + Silo).** 99% of SMBs share the same apartment building's plumbing and elevators (Pooled DB + RLS + WFQ) for unit-economic efficiency, while paying enterprise whales get a detached villa (Silo DB + CMEK) with their own private utility lines and zero noisy neighbors.
+
+> [!pitfall]
+> **Common Pitfall: Session-Scoped `SET` Behind PgBouncer & Schema-per-Tenant at 20K Orgs.** Using session-scoped `SET app.tenant_id` in PgBouncer transaction-pooling mode leaks Tenant A's identity into Tenant B's next transaction, while creating 20,000 Postgres schemas bloats `pg_catalog` to 1M+ table entries and stalls migrations. Always use `SET LOCAL` inside transactions and stick to Pooled (RLS) + Silo.
 
 ### 3. Live Tenant Migration (Pooled $\rightarrow$ Silo) Without Downtime
 
@@ -771,24 +792,85 @@ One giant cluster has an unbounded blast radius: a bad config push, BGP hiccup, 
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|            MULTI-TENANT SAAS PLATFORM - MASTER CHEAT SHEET                  |
-+-----------------------------------------------------------------------------+
-| 1. GOLDEN RULE : Derive tenant_id from verified JWT ONLY. Never client param|
-| 2. SKEW MATH   : Top 1% whales = 50% traffic -> Pooled (RLS) + Silo whales. |
-| 3. DB ISOLATION: Pooled = tenant_id + FORCE RLS + SET LOCAL (PgBouncer!).   |
-| 4. CACHE/QUEUE : Mandatory t:{tenant_id}:* prefix; WFQ for background jobs. |
-| 5. NOISY NEIGH.: Edge token bucket + DB statement_timeout + Cell isolation. |
-| 6. LIFECYCLE   : Dual-write + CDC live mover; CMEK crypto-erasure offboard. |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Design a Multi-Tenant SaaS Platform — Master Cheat Sheet
+> ### 1. Golden Rule & Power-Law Skew
+> Derive `tenant_id` from **verified JWT/OIDC claims ONLY**—never client headers or query params. Top 1% whales generate ~50% of traffic $\rightarrow$ **Pooled (RLS)** for 99% SMBs + **Silo** for whales.
+>
+> ### 2. Isolation, Noisy-Neighbor & Lifecycle
+> - **DB Isolation:** Pooled uses `tenant_id` + `FORCE ROW LEVEL SECURITY` + `SET LOCAL app.tenant_id` inside transactions (safe behind PgBouncer!). Avoid Bridge (>1K schemas bloats `pg_catalog`).
+> - **Cache & Queue:** Mandatory `t:{tenant_id}:*` Redis key prefix; **Weighted Fair Queuing (WFQ)** for background workers.
+> - **Noisy Neighbors:** Edge per-tenant token buckets + DB `statement_timeout` + Cell-based architecture ($\le 5\%$ tenants/cell).
+> - **Lifecycle:** Live `Pooled -> Silo` promotion via dual-write + CDC backfill + 1–3 s cutover; GDPR offboarding via CMEK cryptographic erasure.
+>
+> ### 3. Interview Checklist
+> - [ ] Derive `tenant_id` solely from verified auth tokens and enforce defense-in-depth with Postgres `FORCE RLS`
+> - [ ] Explain the PgBouncer transaction-pooling `SET` vs `SET LOCAL` cross-tenant leak trap
+> - [ ] Justify Pooled + Silo over Bridge (schema-per-tenant `pg_catalog` bloat at 20K orgs)
+> - [ ] Cover WFQ, cell blast-radius isolation, live `Pooled -> Silo` migration, and CMEK crypto-erasure
 
 | Stage | Scale | Core Architecture | Breaking Point |
 | :--- | :--- | :--- | :--- |
 | **Stage 1** | 100 – 1K | Monolith + Single Postgres (RLS) + Prefixed Redis | Connection exhaustion; no rate limits |
 | **Stage 2** | 10K – 100K | Control/Data split + PgBouncer + Pooled/Silo + WFQ | Single pooled DB IOPS; single-region latency |
 | **Stage 3** | 1M – 10M+ | Regional Data Planes + Cells + Sharded DBs + Live Mover | Cross-cell global analytics & compliance |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `SET app.tenant_id = '...'` dangerous behind PgBouncer in transaction-pooling mode, and how do you fix it?**  
+> `SET` without `LOCAL` is **session-scoped**: when PgBouncer returns the backend Postgres connection to the pool after Tenant A's transaction commits, the next Tenant B transaction reusing that connection still has `app.tenant_id = Tenant A`, leaking Tenant A's rows under RLS! Always use `SET LOCAL app.tenant_id = '...'` inside an explicit `BEGIN ... COMMIT` block so Postgres resets it automatically at transaction end.
+
+> [!interview]
+> **Why do multi-tenant Postgres architectures avoid Bridge (schema-per-tenant) at 20,000+ organizations?**  
+> PostgreSQL stores every table and index in `pg_class` and `pg_attribute`. At 20,000 schemas $\times$ 50 tables = 1,000,000 catalog entries, `pg_catalog` bloats, connection pooler statement caches thrash, and rolling out a single `ALTER TABLE` migration across 20,000 schemas takes hours. **Pooled (RLS) + Silo** for whales scales cleanly.
+
+> [!interview]
+> **How do you promote a rapidly growing SMB tenant from a Pooled DB shard to a dedicated Silo DB without downtime?**  
+> Provision the new Silo DB, set `TenantDirectory.migration_state = DUAL_WRITE`, backfill historical rows for that `tenant_id` via CDC/batch copy, verify row counts and checksums, then briefly pause writes for that single `tenant_id` (1–3 seconds) to drain in-flight transactions before flipping `TenantDirectory` to `tier = silo, dsn = silo_dsn`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Tenant SaaS Platform Quiz](/practice/quizzes/sdp-multi-tenant-saas-platform/).
+
+<details>
+<summary><strong>1. Why must `tenant_id` never be read from an HTTP header like `X-Tenant-Id` or a URL query parameter?</strong></summary>
+
+A malicious client can trivially spoof `X-Tenant-Id` to read or mutate another organization's data; `tenant_id` must be extracted exclusively from a cryptographically verified JWT/OIDC token.
+</details>
+
+<details>
+<summary><strong>2. Why use `FORCE ROW LEVEL SECURITY` in PostgreSQL?</strong></summary>
+
+Standard `ENABLE ROW LEVEL SECURITY` is bypassed if the application connects as the table owner; `FORCE ROW LEVEL SECURITY` ensures RLS policies apply even to the table owner (using a non-superuser app role).
+</details>
+
+<details>
+<summary><strong>3. How does Weighted Fair Queuing (WFQ) stop a noisy neighbor in background job processing?</strong></summary>
+
+In a shared FIFO queue, one tenant enqueuing 50,000 jobs blocks everyone else; WFQ gives each tenant a virtual queue and schedules workers round-robin weighted by plan tier (`enterprise: 4`, `pro: 2`, `free: 1`).
+</details>
+
+<details>
+<summary><strong>4. Why do large SaaS platforms adopt a Cell-based architecture?</strong></summary>
+
+A single giant cluster has a 100% blast radius on bad config pushes or noisy-neighbor storms; Cells cap blast radius (e.g., $\le 5\%$ of tenants per cell), simplify capacity planning, and enable safe progressive rollouts.
+</details>
+
+<details>
+<summary><strong>5. How does Customer-Managed Encryption Key (CMEK) crypto-erasure simplify GDPR offboarding?</strong></summary>
+
+Destroying a tenant's dedicated KMS encryption key renders all backups, logs, and S3 objects encrypted with that key permanently unreadable immediately, without waiting weeks for backup tape/snapshot expiration.
+</details>
+
+<details>
+<summary><strong>6. How do you prevent cross-tenant cache collisions in a shared Redis cluster?</strong></summary>
+
+Enforce a mandatory `t:{tenant_id}:*` key prefix inside the data-access/cache SDK so keys from different tenants can never collide or be read across tenant boundaries.
+</details>
 
 ---
 

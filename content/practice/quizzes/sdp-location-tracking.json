@@ -1,0 +1,213 @@
+{
+  "title": "Location Tracking System Design: Spatial Grids, H3 & Geofencing",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/32-location-tracking-system-design/README.md",
+  "description": "Designing a 2M writes/s live location tracking system: in-memory spatial grids, Uber H3 vs Geohash, atomic cell moves, pre-indexed geofencing, and hot-cell sub-sharding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can't a standard disk-backed RDBMS (even with PostGIS) handle 2M live location updates/sec directly?",
+      "options": [
+        { "id": "a", "text": "2M in-place updates/sec saturate WAL fsyncs and spatial B-tree/R-tree index page locks; live positions belong in an in-memory overwrite grid" },
+        { "id": "b", "text": "PostgreSQL cannot store latitude and longitude floats" },
+        { "id": "c", "text": "PostGIS only supports 2D polygons, not points" },
+        { "id": "d", "text": "RDBMS databases cannot run on Linux" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only the latest coordinate matters for live queries, so overwriting a ~4 GB in-memory spatial grid avoids disk WAL and index lock bottlenecks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With 10M active moving devices reporting an 80-byte payload every 5 seconds, what is the peak write rate?",
+      "options": [
+        { "id": "a", "text": "2M updates/s (160 MB/s)" },
+        { "id": "b", "text": "200K updates/s" },
+        { "id": "c", "text": "10M updates/s" },
+        { "id": "d", "text": "50M updates/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000,000 active devices / 5 seconds = 2,000,000 updates/s; at 80 B/ping, that is 160 MB/s raw ingress."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Uber H3 (hexagons) often preferred over Geohash (rectangles) for live maps and proximity smoothing?",
+      "options": [
+        { "id": "a", "text": "Hexagons have 6 equidistant neighbors with zero edge/corner ambiguity and minimal distortion" },
+        { "id": "b", "text": "Geohash strings cannot be stored in Redis" },
+        { "id": "c", "text": "H3 requires zero CPU to compute" },
+        { "id": "d", "text": "Geohash only covers the Northern Hemisphere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rectangles have 4 edge neighbors and 4 farther diagonal neighbors; H3 hexagons give uniform neighbor distances."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you move a device from prev_cell to new_cell without briefly losing it or double-counting it in two cells?",
+      "options": [
+        { "id": "a", "text": "Store prev_cell on the device record and execute SREM prev_cell + SADD new_cell atomically via a Lua script or single-shard mutex" },
+        { "id": "b", "text": "Run SREM, wait 5 seconds, then run SADD" },
+        { "id": "c", "text": "Rebuild the entire 4 GB spatial index on every ping" },
+        { "id": "d", "text": "Never remove devices from old cells" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic cell transitions ensure viewport queries always see every active device in exactly one cell."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you evaluate 100,000 geofence polygons at 2M writes/s without running 2x10^11 point-in-polygon checks/sec?",
+      "options": [
+        { "id": "a", "text": "Pre-index polygons into H3 cells (FULLY_INSIDE, FULLY_OUTSIDE, BOUNDARY) and run ray-casting only on BOUNDARY cells" },
+        { "id": "b", "text": "Run ray-casting on all 100,000 polygons for every ping on GPU clusters" },
+        { "id": "c", "text": "Only check geofences once per day" },
+        { "id": "d", "text": "Approximate all polygons as a single global bounding box" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cell pre-indexing turns most geofence checks into an O(1) lookup, reserving ray-casting for the 1–3 fences touching a BOUNDARY cell."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should Kafka on the location ingestion path be partitioned by device_id?",
+      "options": [
+        { "id": "a", "text": "To preserve per-device chronological order for speed-outlier filtering, prev_cell tracking, and ENTER/EXIT geofence transitions" },
+        { "id": "b", "text": "To force all 2M writes/s into a single Kafka partition" },
+        { "id": "c", "text": "Because Kafka cannot partition by any other field" },
+        { "id": "d", "text": "To automatically cluster map pins on the frontend" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-device ordering prevents out-of-order pings from triggering false geofence flaps or corrupting prev_cell state."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you handle a 'hot cell' such as 50,000 taxis waiting at a major airport?",
+      "options": [
+        { "id": "a", "text": "Sub-shard dense cells by device_id % K across shards and serve viewport queries from a 1-second cached/clustered summary" },
+        { "id": "b", "text": "Drop 90% of airport taxi pings randomly" },
+        { "id": "c", "text": "Merge all world cities into one Redis key" },
+        { "id": "d", "text": "Disable location tracking near airports" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sub-sharding distributes write load across K buckets while short-TTL viewport caching absorbs read fan-out."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "When a user zooms out to view an entire country on the live map, the backend should stream all 500,000 individual device coordinates over WebSockets.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Low-zoom viewports must return server-side clustered counts at a coarser H3 resolution to avoid saturating bandwidth and browser rendering."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you filter out GPS 'teleportation' caused by skyscraper multipath reflections?",
+      "options": [
+        { "id": "a", "text": "Compute implied speed v = delta_d / delta_t from the last valid ping; drop outliers where v > v_max (e.g., 300 km/h) or accuracy > 100 m" },
+        { "id": "b", "text": "Trust every raw coordinate unconditionally" },
+        { "id": "c", "text": "Delete the user's account on the first noisy ping" },
+        { "id": "d", "text": "Disable GPS in cities" }
+      ],
+      "answer": ["a"],
+      "explanation": "Physical speed plausibility and accuracy-radius checks prevent wild jumps from polluting live maps and triggering false geofence alerts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does the History Writer store 90 days of location trails (~1.2 PB raw) cost-effectively?",
+      "options": [
+        { "id": "a", "text": "Batch 10K points into columnar storage (ClickHouse/Parquet) and downsample trails older than 7 days" },
+        { "id": "b", "text": "Keep all 90 days of raw JSON in Redis RAM" },
+        { "id": "c", "text": "Run 2M individual SQL INSERTs/sec into a single MySQL table" },
+        { "id": "d", "text": "Store trails in etcd" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batched columnar writes achieve high compression and throughput, while downsampling cold trails cuts long-term storage cost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when a tracked vehicle parks and stops sending pings?",
+      "options": [
+        { "id": "a", "text": "Its entry in the live in-memory spatial grid expires automatically via TTL so ghost pins don't linger forever" },
+        { "id": "b", "text": "It stays on the live map permanently until manual deletion" },
+        { "id": "c", "text": "The Position Updater crashes" },
+        { "id": "d", "text": "Kafka replays its last ping infinitely" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTLs on live spatial entries automatically evict stale/parked devices from active map cells."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do mobile/courier clients batch multiple GPS pings (e.g., every 5–15 seconds) over MQTT or HTTP/2?",
+      "options": [
+        { "id": "a", "text": "To reduce radio wakeups, TLS overhead, and battery drain while preserving 1-second trail granularity" },
+        { "id": "b", "text": "Because MQTT cannot send single coordinates" },
+        { "id": "c", "text": "To intentionally increase end-to-end latency above 1 minute" },
+        { "id": "d", "text": "Because HTTP/2 only works on Wi-Fi" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lightweight persistent connections + small client batches dramatically cut mobile battery and header overhead."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do dispatchers receive live map updates without polling /map every 100 ms?",
+      "options": [
+        { "id": "a", "text": "Subscribe via WebSocket to the H3 cells currently visible in their viewport and receive throttled (e.g., 1 Hz) diffs" },
+        { "id": "b", "text": "Receive all 2M global updates/sec over a single browser WebSocket" },
+        { "id": "c", "text": "Query ClickHouse directly from the browser" },
+        { "id": "d", "text": "Reload the webpage every second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cell-scoped WebSocket subscriptions + 1 Hz throttling limit fan-out strictly to visible regions."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A geofence evaluator should emit an ENTER alert on every single ping while a device remains inside a polygon.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Comparing against device.prev_fences ensures ENTER and EXIT events fire only on state transitions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the target end-to-end freshness and viewport query p99 latency in the Location Tracking design?",
+      "options": [
+        { "id": "a", "text": "Freshness < 2 seconds; viewport query p99 < 200 ms" },
+        { "id": "b", "text": "Freshness < 5 minutes; viewport query p99 < 10 seconds" },
+        { "id": "c", "text": "Freshness < 1 hour; viewport query p99 < 1 ms" },
+        { "id": "d", "text": "Freshness < 10 µs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sub-2s freshness and <200 ms p99 viewport queries keep live logistics and ride-hailing maps responsive."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which two in-memory lookups does the live spatial tier need to support simultaneously?",
+      "options": [
+        { "id": "a", "text": "device_id -> latest position (point lookup) and H3_cell -> {active device_ids} (viewport query)" },
+        { "id": "b", "text": "SQL LIKE '%street%' and full-text PDF search" },
+        { "id": "c", "text": "password_hash -> JWT and S3_bucket -> DNS" },
+        { "id": "d", "text": "90-day trajectory join and billing invoice" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dual indexing by device_id and spatial cell serves both single-courier tracking and map bounding-box queries in milliseconds."
+    }
+  ]
+}

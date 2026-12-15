@@ -1,15 +1,30 @@
 # Design a RAG Knowledge Assistant: Hybrid Search, Permissions, Citations
 
-> **Difficulty:** Senior / Staff (L5–L6)
-> **Prerequisites:** [Previous lesson: Design a Recommendation System: Candidate Funnel, Feature Store, Ranking](../34-design-a-recommendation-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic enterprise AI prompt: answering employee questions from company documents with hybrid search, ACL enforcement, and grounded citations.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 35 of 37** · Prerequisites: [Design a Recommendation System](../34-design-a-recommendation-system/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L6) · ~25–30 min
 
-> [!NOTE]
-> **In one line:** An enterprise RAG assistant is **retrieval first, generation second**: find the exact permitted passages with hybrid search and cross-encoder re-ranking, feed only those passages to the LLM, and return a streamed answer with verifiable citations.
+> [!sixty]
+> 1. **Enforce ACLs via pre-filtering inside the search index, never in the prompt.** Intersect the caller's `acl_groups` bitmap during HNSW/BM25 traversal; post-filtering collapses recall and prompt filtering is trivially bypassed by prompt injection.
+> 2. **Combine BM25 + dense vectors with Reciprocal Rank Fusion (RRF).** Dense embeddings handle semantic synonyms ("PTO" $\leftrightarrow$ "annual leave"), BM25 catches exact IDs (`PROJ-4912`, `ERR_CONNECTION_REFUSED`), and RRF ($k=60$) merges them without score calibration.
+> 3. **Re-rank top 50 $\rightarrow$ 6 with a Cross-Encoder and abstain below threshold.** If the top passage scores below `0.35`, return "I don't know" instead of forcing the LLM to hallucinate from irrelevant context.
+> 4. **Separate P0 ACL-revocation streams (<60 s) from P1 document ingestion (<15 min).** Priority Kafka lanes and a Redis ACL sidecar ensure revoked employees lose search access within seconds.
+> 5. **Measure Retrieval (`Recall@k`, `MRR`) separately from Generation (`Faithfulness`, `Relevance`).** If the right chunk never enters the top 6, prompt tuning cannot fix it; evaluate both halves of the RAG Triad independently.
 
 > [!TIP]
 > **The Golden Rule:** Enforce document permissions (ACLs) at retrieval time inside the search index—never rely on the prompt to hide confidential data—and measure retrieval recall separately from generation faithfulness.
+
+## Roadmap
+
+Enterprise RAG assistants fail in quiet, high-impact ways: stale chunks, missed exact ticket IDs, hallucinated claims, and cross-permission data leaks.
+
+After this lecture you will be able to:
+- Design a structure-aware chunking and incremental ingestion pipeline with separate P0 ACL-revocation (<60 s) and P1 content (<15 min) lanes.
+- Combine BM25 + HNSW vector search using Reciprocal Rank Fusion (RRF, $k=60$) and a Cross-Encoder re-ranker with an abstention threshold.
+- Enforce zero-leakage document permissions via pre-filtered ACL bitmaps and ACL-scoped semantic caching.
+- Evaluate retrieval (`Recall@k`, `MRR`) independently from generation (`Faithfulness`, `Relevance`) and control LLM token costs (~2.9B input tokens/day at 50 QPS).
+
+> [!key]
+> An enterprise RAG assistant is **retrieval first, generation second**: find the exact permitted passages with hybrid search and cross-encoder re-ranking, feed only those passages to the LLM, and return a streamed answer with verifiable citations.
 
 ---
 
@@ -365,6 +380,12 @@ RRF requires zero score normalization across incompatible scales (cosine $[-1, 1
 | **Post-Filtering** | Fetch top-50 vectors globally, then drop unauthorized chunks | If 49 of top 50 are restricted, user gets 1 chunk (recall collapse) | **Never use** |
 | **Pre-Filtering (Bitmap)** | Intersect `acl_groups` inverted index bitmap before/during HNSW traversal | Slightly slower graph traversal if user has $< 1\%$ access | **Mandatory** |
 | **Prompt Filtering** | Pass all chunks to LLM and ask it to "ignore secret ones" | Prompt injection trivially extracts restricted text | **Critical Security Bug** |
+
+> [!model]
+> **Mental Model: Security Clearance Before Reading the Folder.** Pre-filtering is like a locked filing room where you only pull folders your badge is cleared to open *before* handing them to the analyst (LLM). Post-filtering pulls 50 folders first and throws 49 away; prompt filtering hands the analyst classified folders and asks them politely not to quote them.
+
+> [!pitfall]
+> **Common Pitfall: Shared Semantic Cache Leaks.** Caching `(query_embedding -> final_answer)` globally across employees leaks confidential answers from an executive's query to an intern asking the same question. Always key semantic caches by an ACL-group hash or re-verify cited chunk ACLs before serving a cached hit.
 
 ### 4. Retrieval vs. Generation Evaluation (RAG Triad)
 
@@ -880,26 +901,86 @@ Single-shot retrieval fails when Doc A mentions "Project Apollo" and Doc B defin
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|            ENTERPRISE RAG KNOWLEDGE ASSISTANT - MASTER CHEAT SHEET          |
-+-----------------------------------------------------------------------------+
-| 1. GOLDEN RULE : Permissions in retrieval index (pre-filter), NEVER prompt. |
-| 2. SCALE MATH  : 50M chunks -> ~205GB float32 (~51GB int8).                 |
-|                  50 QPS * 4K tok -> ~2.9B in-tokens/day (~$13K/day LLM).    |
-| 3. RETRIEVAL   : Structure chunking -> Hybrid (BM25 + HNSW) -> RRF (k=60)   |
-|                  -> Cross-Encoder Re-Rank (50 -> 6) -> Abstain if < 0.35.   |
-| 4. FRESHNESS   : Separate Kafka P0 (ACL revocations <60s) from P1 (docs).   |
-| 5. CACHING     : Semantic cache MUST include ACL hash / chunk ACL check.    |
-| 6. EVALUATION  : Measure Retrieval (Recall@k, MRR) != Generation (Faithful).|
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Design a RAG Knowledge Assistant — Master Cheat Sheet
+> ### 1. Golden Rule & Scale Math
+> Enforce ACLs via **pre-filtering inside the retrieval index**, never in the prompt. 50M chunks $\approx$ 205 GB `float32` (~51 GB `int8`); 50 QPS $\times$ 4K tokens $\approx$ 2.9B input tokens/day.
+>
+> ### 2. Retrieval & Grounding Pipeline
+> - **Chunking:** Structure-aware hierarchical chunking (400–600 tokens, 10% overlap, intact tables, `[Doc > Section]` breadcrumb prefix).
+> - **Hybrid Retrieval:** BM25 (exact IDs/codes) + HNSW dense vectors (semantics) merged via **Reciprocal Rank Fusion (RRF, $k=60$)**, pre-filtered by `acl_groups` bitmap.
+> - **Re-Ranking & Abstention:** Cross-Encoder re-ranks 50 $\rightarrow$ 6 passages; abstain ("I don't know") if max score $< 0.35$.
+> - **Freshness & Caching:** Separate Kafka P0 (ACL revocations <60 s) from P1 (document updates <15 min); scope semantic cache by ACL hash / chunk ACL check.
+> - **Evaluation:** Measure Retrieval (`Recall@k`, `MRR`) independently from Generation (`Faithfulness`, `Answer Relevance`).
+>
+> ### 3. Interview Checklist
+> - [ ] Justify ACL pre-filtering (vs post-filtering recall collapse and prompt-filtering security bugs)
+> - [ ] Explain why Hybrid Search (BM25 + Dense) + RRF outperforms vector-only search on enterprise IDs
+> - [ ] Include Cross-Encoder re-ranking, relevance abstention (<0.35), and verifiable `[1]`, `[2]` citations
+> - [ ] Separate P0 ACL revocation (<60 s) from P1 doc re-indexing and scope semantic caches by ACLs
 
 | Stage | Users / Scale | Core Architecture | Breaking Point |
 | :--- | :--- | :--- | :--- |
 | **Stage 1** | 100 – 1K | Monolith API + `pgvector` + `tsvector` + 15m cron | DB CPU saturation at 5M chunks |
 | **Stage 2** | 10K – 100K | Kafka ingestion + OpenSearch + Redis ACL + Cross-Encoder | Single index tail latency + 800-group ACLs |
 | **Stage 3** | 1M – 10M+ | Tenant-sharded index + ACL bitmaps + Multi-region LLM GW | Cross-region consistency & cost governance |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must document ACLs be enforced via pre-filtering inside the search index rather than post-filtering or prompt instructions?**  
+> Prompt-level filtering is a critical security bug—prompt injection can easily trick the LLM into revealing restricted passages already in its context window. Post-filtering (fetching top-50 globally then dropping unauthorized chunks) collapses recall when 49 of the top 50 chunks belong to restricted folders. **Pre-filtering** intersects the user's `acl_groups` bitmap during HNSW/BM25 search so only authorized chunks are ever retrieved.
+
+> [!interview]
+> **Why is Hybrid Search (BM25 + Dense Vectors) with Reciprocal Rank Fusion (RRF) mandatory for enterprise RAG?**  
+> Dense embeddings excel at semantic paraphrasing ("PTO" $\leftrightarrow$ "annual leave") but struggle with exact identifiers like Jira tickets (`PROJ-4912`) or error codes (`ERR_CONNECTION_REFUSED`). BM25 nails exact lexical tokens. RRF combines their ranked lists using $\sum \frac{1}{60 + \text{rank}}$ with zero score-normalization tuning before passing top-50 candidates to a Cross-Encoder.
+
+> [!interview]
+> **How do you prevent a semantic cache from leaking confidential data across employees?**  
+> Never key a semantic cache solely by query embedding. Either include a hash of the user's sorted `acl_groups` in the cache key (for common role profiles) or store the cited `chunk_ids` with the cached answer and verify the caller's live ACLs against those chunks before returning a cache hit.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question RAG Knowledge Assistant Quiz](/practice/quizzes/sdp-rag-knowledge-assistant/).
+
+<details>
+<summary><strong>1. Why does fixed 500-token chunking degrade enterprise RAG accuracy, and what replaces it?</strong></summary>
+
+Fixed-size splitting cuts through tables, code blocks, and headings mid-thought. Structure-aware hierarchical chunking splits on headings first, keeps tables intact, caps chunks at 400–600 tokens with 10% overlap, and prepends a `[Doc Title > Section]` breadcrumb.
+</details>
+
+<details>
+<summary><strong>2. What is the role of the Cross-Encoder after Hybrid Retrieval + RRF?</strong></summary>
+
+Bi-encoders score query and document independently for fast retrieval, whereas a Cross-Encoder attends jointly over `(query, chunk)` pairs for the top 50 candidates—picking the 6 most relevant passages and providing a calibrated cutoff (e.g., `< 0.35` triggers abstention).
+</details>
+
+<details>
+<summary><strong>3. How do you meet a <60-second ACL revocation SLA when full document re-indexing takes up to 15 minutes?</strong></summary>
+
+Route permission changes on a dedicated **P0 Kafka priority lane** and store group memberships in a fast **Redis ACL sidecar** + bitmap index update, decoupled from slow P1 PDF parsing and embedding jobs.
+</details>
+
+<details>
+<summary><strong>4. How do you handle multi-hop questions where Doc A mentions "Project Apollo" and Doc B defines "Project Apollo's budget"?</strong></summary>
+
+Use **query decomposition / iterative retrieval**: a fast planner rewrites the question into parallel sub-queries or executes a second retrieval hop conditioned on entities extracted from the first hop's chunks.
+</details>
+
+<details>
+<summary><strong>5. Why should you evaluate Retrieval (`Recall@k`, `MRR`) separately from Generation (`Faithfulness`)?</strong></summary>
+
+If the relevant chunk is missing from the top-6 retrieved passages, no amount of prompt engineering can produce a grounded answer; separating metrics isolates search/chunking bugs from LLM hallucination bugs.
+</details>
+
+<details>
+<summary><strong>6. What makes Time-to-First-Token (TTFT) stay under 1.5 seconds p95?</strong></summary>
+
+Run ACL group lookup and query embedding in parallel, execute hybrid search + Cross-Encoder re-ranking within ~200–350 ms, and stream LLM tokens immediately over Server-Sent Events (SSE).
+</details>
 
 ---
 

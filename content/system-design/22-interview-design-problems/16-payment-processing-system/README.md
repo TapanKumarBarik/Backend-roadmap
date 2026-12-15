@@ -1,15 +1,39 @@
 # Payment Processing System: Full System Design Mock Interview, 9 Steps
 
-> **Difficulty:** Senior / Staff (L5–L6) — Distributed Correctness, Idempotency & Financial Ledgers
-> **Prerequisites:** [Previous lesson: E-Commerce Platform: Full System Design Mock Interview, 9 Steps](../15-e-commerce-platform/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: accepting card payments reliably, never charging twice and never losing money.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 16 of 37** · Prerequisites: [E-Commerce Platform](../15-e-commerce-platform/README.md) · [Interview Framework](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A payment system is **a ledger with a retry-safe API**: every request is idempotent, every money movement is recorded as double-entry, and every external call is reconciled.
+> [!sixty]
+> 1. **Idempotency keys + payload hashes prevent silent double-charges.** Store `(merchant_id, idempotency_key, request_hash, response)` atomically; return `409 Conflict` while `IN_PROGRESS` and `422` if a key is reused with a different payload.
+> 2. **Never hold a database transaction open across an external acquirer RPC.** Use the split-transaction pattern (`Tx1: INITIATED` $\to$ network call $\to$ `Tx2: AUTHORIZED/FAILED`) so slow banks never exhaust DB connection pools.
+> 3. **Never retry a timed-out acquirer charge blindly.** Transition the payment to `UNKNOWN` and let an asynchronous Unknown-Outcome Resolver poll status or await settlement reconciliation.
+> 4. **Record every money movement in an append-only double-entry ledger using integer minor units.** Every transaction creates balanced debit/credit rows summing to zero ($\sum = 0$) with `BIGINT` cents—never `FLOAT` or mutable balance columns.
+> 5. **Isolate raw PAN/CVV in a PCI-DSS token vault and deliver webhooks via Transactional Outbox + CDC.** Keeping card numbers out of core payment DBs shrinks audit scope, while outbox events guarantee no lost merchant notifications.
 
 > [!TIP]
 > **The Golden Rule:** Idempotency keys on every mutation, an append-only ledger as the source of truth, and daily reconciliation against the bank. Never delete or update money records.
+
+## Roadmap
+
+In a payment processing interview (Stripe / Adyen style), correctness beats raw throughput: you must guarantee zero double-charges, zero lost money, and clean recovery when external acquiring banks time out.
+
+After this lecture you will be able to:
+- Implement a 3-state idempotency store (`IN_PROGRESS`, `SUCCEEDED`, `FAILED`) with request-hash verification.
+- Design a split-transaction Payment FSM that keeps DB locks off external bank HTTP calls.
+- Resolve ambiguous acquirer timeouts (`UNKNOWN`) safely without blind retries.
+- Model an append-only, range-partitioned double-entry ledger in integer minor units.
+- Guarantee webhook delivery via Transactional Outbox + CDC and catch drift via 3-way daily reconciliation.
+
+> [!key]
+> A payment processing system is an **idempotent split-transaction state machine backed by an append-only double-entry ledger**: every mutation is retry-safe, every unknown bank timeout is resolved asynchronously, and every dollar is reconciled daily.
+
+<!-- play: sd-idempotency-store -->
+
+> [!model]
+> **Two-Phase Reality Without 2PC:** Because you cannot enroll an external bank in a database transaction, you commit your own intent first (`Tx1: INITIATED`), make the HTTP call with zero DB locks held, and then commit the outcome (`Tx2`)—treating timeouts as `UNKNOWN` rather than `FAILED`.
+
+> [!pitfall]
+> **Blindly Retrying a 3-Second Acquirer Timeout:** If the acquirer actually charged the card and only the HTTP response was lost, retrying the `POST /charge` with a new attempt double-charges the customer. Always mark `UNKNOWN` and query status!
 
 ---
 
@@ -940,21 +964,84 @@ Shard by `merchant_id` across 16–32 nodes and **range-partition** `ledger_entr
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you handle a 3-second timeout when calling an external acquiring bank?**  
+> Never retry the charge blindly. Commit the payment as `UNKNOWN`, return `202 Accepted` (pending) to the caller, and enqueue it in an Unknown-Outcome Resolver that polls the acquirer's status endpoint or awaits the settlement file before finalizing the ledger.
+
+> [!interview]
+> **Why must you never hold a PostgreSQL transaction open while making the HTTP call to Visa/Mastercard/Acquirer?**  
+> Acquirer calls take 200–2,000 ms. By Little's Law, at 4,000 TPS with 400 ms latency you have 1,600 concurrent in-flight calls—holding DB connections open across that RPC exhausts the connection pool and stalls the entire payment cluster. Use the split-transaction pattern (`Tx1` $\to$ RPC $\to$ `Tx2`).
+
+> [!interview]
+> **What happens if a buggy client sends a different `$500` payload using an `Idempotency-Key` from an earlier `$50` payment?**  
+> Store a cryptographic `SHA-256(request_body)` alongside `(merchant_id, idempotency_key)`. On replay, compare hashes; if they differ, reject immediately with `422 Unprocessable Entity` instead of silently returning the stale `$50` response.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Payment Processing System Quiz](/practice/quizzes/sdp-payment-processing-system/).
+
+<details>
+<summary><strong>1. Why must monetary amounts be stored as 64-bit integer minor units (`BIGINT` cents) instead of `FLOAT` or `DOUBLE`?</strong></summary>
+
+IEEE-754 binary floats cannot represent base-10 fractions like `0.10` exactly (`0.1 + 0.2 != 0.3`), causing rounding drift across millions of transactions. Integer minor units paired with ISO-4217 currency codes guarantee exact arithmetic.
+</details>
+
+<details>
+<summary><strong>2. Two identical `POST /payments` requests with the same `Idempotency-Key` arrive 1 ms apart. How do you prevent a race?</strong></summary>
+
+Acquire a short-lived atomic lock (`SET idem:{key} IN_PROGRESS NX EX 30` in Redis) backed by a `UNIQUE(merchant_id, idempotency_key)` constraint in SQL; the second request sees `IN_PROGRESS` and receives `409 Conflict` with `Retry-After`.
+</details>
+
+<details>
+<summary><strong>3. How do you keep `ledger_entries` fast when it grows by 37.8 TB/year?</strong></summary>
+
+Shard by `merchant_id` and range-partition by `created_at` (daily/monthly); active partitions stay on NVMe/RAM while partitions older than 90 days are detached, archived to immutable Parquet on S3/Glacier, and dropped from OLTP storage.
+</details>
+
+<details>
+<summary><strong>4. Why does a PSP separate Authorization from Capture?</strong></summary>
+
+Authorization places a temporary hold on cardholder funds (typically 7 days); Capture triggers actual clearing and settlement—letting merchants verify stock or ship goods before settling funds.
+</details>
+
+<details>
+<summary><strong>5. How do you guarantee merchant webhooks are never lost if the Payment Service crashes right after committing?</strong></summary>
+
+Write the outbound webhook event to an `outbox_events` table in the same ACID transaction as the payment/ledger update, then stream it via Debezium CDC $\to$ Kafka $\to$ Webhook Workers with exponential backoff and a DLQ.
+</details>
+
+<details>
+<summary><strong>6. Why is daily 3-way reconciliation required even if real-time API calls succeed?</strong></summary>
+
+Card networks settle asynchronously and can alter amounts (FX), drop batch records, or issue out-of-band chargebacks/fees; comparing PSP ledger vs. Acquirer settlement file vs. Bank statement catches silent financial drift.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                PAYMENT PROCESSING SYSTEM — MASTER CHEAT SHEET               |
-+-----------------------------------------------------------------------------+
-| 1. INVARIANTS    : Integer minor units | Double-entry sum=0 | No raw PAN    |
-| 2. CAPACITY      : 10K TPS peak | 345.6M ledger rows/day | ~37.8 TB/year    |
-| 3. IDEMPOTENCY   : Redis NX lock (409) + SHA256 hash check (422) + 24h TTL  |
-| 4. SPLIT-TX RULE : Tx1(INITIATED) -> [No Lock: Acquirer RPC] -> Tx2(FINAL)  |
-| 5. TIMEOUT RULE  : Never retry charge! Mark UNKNOWN -> Status Poll / Recon  |
-| 6. WEBHOOKS      : Transactional Outbox -> CDC -> Kafka -> Signed Retries   |
-| 7. SCALE         : Shard by merchant_id | Partition ledger by created_at    |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Payment Processing System — Master Cheat Sheet
+> ### 1. Core Invariants & Capacity
+> - **Invariants:** `BIGINT` minor units (no floats) · Double-entry $\sum = 0$ · No raw PAN/CVV outside PCI vault
+> - **Capacity:** 10K TPS peak · 345.6M ledger rows/day · ~37.8 TB/year · 4,000 in-flight acquirer calls
+>
+> ### 2. Idempotency & Split-Transaction Rules
+> - **Idempotency:** Redis `NX` lock (`409` while in-flight) + `SHA-256` payload hash check (`422` on mismatch) + 24h TTL
+> - **Split-TX:** `Tx1 (INITIATED)` $\to$ `[No DB Lock: Acquirer RPC]` $\to$ `Tx2 (FINAL)`
+> - **Timeout Rule:** Never retry a charge blindly! Mark `UNKNOWN` $\to$ Status Poll / Settlement Recon
+>
+> ### 3. Reliability & Scale
+> - **Webhooks:** Transactional Outbox $\to$ Debezium CDC $\to$ Kafka $\to$ Signed Retries + DLQ
+> - **Scale:** Shard by `merchant_id` · Range-partition `ledger_entries` by `created_at`
+>
+> ### 4. Interview Checklist
+> - [ ] Enforce 3-state idempotency + request-hash verification on every mutation
+> - [ ] Keep DB transactions strictly outside external acquirer network calls
+> - [ ] Include `UNKNOWN` outcome resolver, PCI token vault, and daily 3-way reconciliation
 
 | Step | Key Decision to State Aloud |
 | :--- | :--- |

@@ -1,0 +1,211 @@
+{
+  "title": "Pastebin: Full System Design",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/22-interview-design-problems/03-pastebin/README.md",
+  "description": "Metadata-blob split, inline compression tiering, blob-first write ordering, CSPRNG IDs, burn-after-reading atomicity, and Stored XSS defense.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does Pastebin separate ~250-byte metadata rows from the paste text content?",
+      "options": [
+        { "id": "a", "text": "Metadata needs fast indexed lookups and TTL queries in a DB, while 10 KB-10 MB blobs belong in cheap, durable Object Storage (S3)" },
+        { "id": "b", "text": "Object storage cannot store plain text files" },
+        { "id": "c", "text": "Relational databases cannot store strings longer than 10 bytes" },
+        { "id": "d", "text": "Separating them disables CDN caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling small structured metadata from variable-sized blobs keeps DB rows compact and leverages S3's low cost and 11-nines durability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should Pastebin write the S3 blob before inserting the metadata row into the database?",
+      "options": [
+        { "id": "a", "text": "A crash between steps only leaves an invisible orphan blob for cleanup, rather than a visible DB row pointing to a missing S3 key (500 error)" },
+        { "id": "b", "text": "S3 automatically creates the SQL table schema on upload" },
+        { "id": "c", "text": "Databases forbid inserting rows unless an S3 URL is passed" },
+        { "id": "d", "text": "Writing to S3 first guarantees zero latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blob-first write ordering prevents dangling metadata pointers if the API server crashes mid-request."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the benefit of inline tiering for compressed pastes <= 1 KB?",
+      "options": [
+        { "id": "a", "text": "60-70% of pastes are tiny snippets, so storing them in the metadata row skips an S3 network RTT and S3 PUT/GET cost" },
+        { "id": "b", "text": "It removes the need for any database backups" },
+        { "id": "c", "text": "It allows 10 MB pastes to fit inside a single HTTP cookie" },
+        { "id": "d", "text": "It makes sequential counters cryptographically secure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inlining tiny compressed pastes cuts p99 latency and S3 API costs while keeping metadata rows around ~1.3 KB max."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should Pastebin use an 8-character CSPRNG Base62 ID instead of a sequential Base62 counter?",
+      "options": [
+        { "id": "a", "text": "Sequential counters let anyone enumerate unlisted pastes (/1, /2, /3), violating capability-URL privacy" },
+        { "id": "b", "text": "CSPRNG IDs are shorter than 1 character" },
+        { "id": "c", "text": "Sequential counters cannot be stored in DynamoDB" },
+        { "id": "d", "text": "Base62 encoding only works on random bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 62^8 ~ 2.18e14 combinations, CSPRNG IDs make brute-force enumeration of unlisted pastes infeasible."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which response header combination prevents Stored XSS when serving raw user-submitted text?",
+      "options": [
+        { "id": "a", "text": "Content-Type: text/plain; charset=utf-8, X-Content-Type-Options: nosniff, and Content-Security-Policy: default-src 'none' on a sandbox domain" },
+        { "id": "b", "text": "Content-Type: text/html with no CSP header on the main authenticated domain" },
+        { "id": "c", "text": "Access-Control-Allow-Origin: * with document.cookie enabled" },
+        { "id": "d", "text": "Cache-Control: public, max-age=31536000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serving from a cookieless sandbox domain with text/plain, nosniff, and a strict CSP stops browsers from sniffing or executing embedded HTML/JS."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Password-protected pastes should be cached at the shared CDN edge with Cache-Control: public, max-age=3600 to reduce origin load.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Caching a password-protected paste at a shared CDN edge would serve a cached 200 OK to unauthorized visitors without checking the password."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should Redis blob caching be capped at <= 256 KB compressed?",
+      "options": [
+        { "id": "a", "text": "Caching 10 MB blobs in Redis would quickly evict thousands of hot small pastes from RAM" },
+        { "id": "b", "text": "Redis values cannot exceed 1 KB" },
+        { "id": "c", "text": "Gzip only works on files smaller than 256 KB" },
+        { "id": "d", "text": "CDNs refuse to serve files over 256 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protecting Redis RAM from large-blob eviction storms keeps the hit rate high for hot small pastes while large pastes stream from S3/CDN."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you implement 'burn after reading' (single-use) pastes safely under concurrent reads?",
+      "options": [
+        { "id": "a", "text": "Disable CDN caching (no-store) and use an atomic conditional DB update (SET is_deleted = true WHERE is_deleted = false RETURNING)" },
+        { "id": "b", "text": "Cache the paste on the CDN for 60 seconds and delete it via a daily cron job" },
+        { "id": "c", "text": "Perform a SELECT followed by a separate DELETE 100 ms later" },
+        { "id": "d", "text": "Store the single-use flag in client-side cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "An atomic conditional update ensures only one concurrent reader wins and receives the content."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is gzipping pastes before storing them in S3 and Redis so effective?",
+      "options": [
+        { "id": "a", "text": "Source code, logs, and JSON compress 3x-5x, proportionally reducing S3 storage, Redis RAM, and egress bandwidth" },
+        { "id": "b", "text": "Gzip encrypts the paste with Argon2id" },
+        { "id": "c", "text": "Gzip makes sequential counters non-enumerable" },
+        { "id": "d", "text": "Gzip eliminates the need for a metadata database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Text and source code have high redundancy, so gzip yields major savings across storage, cache, and network."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What HTTP status code should be returned when a paste's expires_at timestamp has passed?",
+      "options": [
+        { "id": "a", "text": "410 Gone" },
+        { "id": "b", "text": "302 Found" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "200 OK" }
+      ],
+      "answer": ["a"],
+      "explanation": "410 Gone indicates the paste intentionally expired, checked lazily on read for immediate correctness."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Because pastes are immutable once created, public pastes can be cached aggressively at the CDN edge without update invalidation logic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Immutability makes public paste caching simple; only explicit deletions or abuse takedowns require an async CDN Purge API call."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you clean up orphan S3 blobs left behind by crashed writes without running expensive full-table scans?",
+      "options": [
+        { "id": "a", "text": "Write to a staging/pending prefix with a 24h S3 Lifecycle expiration or reconcile daily S3 Inventory reports against DB exports" },
+        { "id": "b", "text": "Run SELECT * FROM pastes on every write request" },
+        { "id": "c", "text": "Never delete anything from S3" },
+        { "id": "d", "text": "Store all 10 MB blobs inside Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "S3 Lifecycle rules on a pending prefix or offline S3 Inventory reconciliation clean up orphans with zero impact on production DB latency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which password hashing algorithm and protection should guard password-protected pastes?",
+      "options": [
+        { "id": "a", "text": "Argon2id (or bcrypt) hashing plus per-(ip, paste_id) rate limiting" },
+        { "id": "b", "text": "Plaintext password comparison" },
+        { "id": "c", "text": "Unsalted MD5" },
+        { "id": "d", "text": "Base64 encoding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memory-hard hashing (Argon2id) paired with strict per-(ip, paste_id) rate limiting prevents brute-force attacks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when a public paste goes viral on Reddit at 50,000 reads/sec before the CDN edge warms up?",
+      "options": [
+        { "id": "a", "text": "singleflight coalescing in the API ensures only 1 request queries Redis/S3 while concurrent misses share the response" },
+        { "id": "b", "text": "All 50,000 requests must write a new copy of the paste to S3" },
+        { "id": "c", "text": "The API automatically converts the paste to a 301 redirect" },
+        { "id": "d", "text": "The database locks the metadata row for 10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Request coalescing (singleflight) prevents cache-miss stampedes from overwhelming S3 or the database during sudden traffic spikes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does Pastebin handle immediate deletion of an abusive public paste cached on the CDN?",
+      "options": [
+        { "id": "a", "text": "Mark is_deleted=true in Metadata DB, delete from Redis/S3, and trigger an async CDN Purge API call" },
+        { "id": "b", "text": "Wait 30 days for the CDN TTL to expire naturally" },
+        { "id": "c", "text": "Shut down all API servers" },
+        { "id": "d", "text": "Change the paste's syntax highlighting language" }
+      ],
+      "answer": ["a"],
+      "explanation": "Purging Redis, S3, and the CDN edge via the Purge API evicts the abusive content globally within seconds."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "To prevent storage exhaustion from uncompressible random-byte uploads, Pastebin should enforce per-IP/account rate limits and cap anonymous paste sizes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Capping anonymous sizes (e.g., 512 KB), applying shorter anonymous TTLs, and rate-limiting creates protects against storage abuse."
+    }
+  ]
+}

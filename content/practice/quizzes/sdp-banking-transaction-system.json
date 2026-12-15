@@ -1,0 +1,211 @@
+{
+  "title": "Banking Transaction System",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/17-banking-transaction-system/README.md",
+  "description": "Strict CP consistency, conditional overdraft guards, sorted deadlock-free locking, Durable Sagas vs. 2PC over Raft, and forward recovery.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Under CAP theorem, why must a core banking ledger choose CP (Consistency) over AP (Availability) during a network partition?",
+      "options": [
+        { "id": "a", "text": "Allowing both sides of a partition to process withdrawals from the same account enables double-spending and negative balances" },
+        { "id": "b", "text": "CP systems never experience network latency" },
+        { "id": "c", "text": "AP databases cannot store integers" },
+        { "id": "d", "text": "Banking regulations require 50% data loss during failover" }
+      ],
+      "answer": ["a"],
+      "explanation": "Refusing writes on the minority side (`RPO = 0` via 3-AZ Raft quorum) protects monetary invariants."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you prevent a concurrent overdraft race condition without relying on application-side `SELECT` then `UPDATE`?",
+      "options": [
+        { "id": "a", "text": "Use an atomic conditional update: `UPDATE accounts SET balance_minor = balance_minor - $amt WHERE id = $id AND balance_minor >= $amt` plus `CHECK (balance_minor >= 0)`" },
+        { "id": "b", "text": "Read the balance in Python, sleep 10 ms, and update unconditionally" },
+        { "id": "c", "text": "Use eventual consistency with async reconciliation next week" },
+        { "id": "d", "text": "Store balances in a CDN edge cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing `balance_minor >= $amt` inside the SQL `UPDATE` makes the check-and-debit atomic under row locking."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Always locking accounts in deterministic sorted ID order (`min(from_id, to_id)` then `max(from_id, to_id)`) eliminates AB-BA SQL deadlocks between opposing transfers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Canonical lock ordering prevents circular wait cycles when `A -> B` and `B -> A` execute concurrently."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a cross-shard transfer (`Shard A` -> `Shard B`), `Debit(Shard A)` commits, and then `Credit(Shard B)` times out. What is the correct recovery rule?",
+      "options": [
+        { "id": "a", "text": "Forward-recover: keep the Saga in `DEBITED` state and retry `Credit(Shard B)` idempotently until it succeeds or deterministically fails" },
+        { "id": "b", "text": "Immediately refund Account A without checking Shard B" },
+        { "id": "c", "text": "Delete the `transfers` row so the user forgets" },
+        { "id": "d", "text": "Shut down Shard A permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "A timeout is ambiguous—Shard B may have committed. Retrying `Credit(Shard B)` idempotently avoids double-crediting or premature refunds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When SHOULD a cross-shard transfer Saga run a compensating credit to refund Account A?",
+      "options": [
+        { "id": "a", "text": "Only on a deterministic `4xx` rejection from Shard B (e.g., destination account closed or frozen)" },
+        { "id": "b", "text": "On every 500 ms network timeout" },
+        { "id": "c", "text": "After every successful transfer" },
+        { "id": "d", "text": "Whenever a read replica lags by 10 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only deterministic rejections guarantee Shard B did not commit the credit."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you guarantee `Credit(Shard B)` is idempotent if a Recovery Sweeper retries it 5 times?",
+      "options": [
+        { "id": "a", "text": "Enforce `UNIQUE(transfer_id, account_id, delta_type)` on `ledger_entries` in Shard B inside the credit transaction" },
+        { "id": "b", "text": "Hope the sweeper never runs twice" },
+        { "id": "c", "text": "Store a boolean in the client browser's `localStorage`" },
+        { "id": "d", "text": "Disable retries on the sweeper" }
+      ],
+      "answer": ["a"],
+      "explanation": "A unique constraint on the ledger entry makes duplicate credit attempts safely no-op and return `200 OK`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What read-isolation trade-off do Sagas introduce compared to 2PC over Raft (e.g., Spanner)?",
+      "options": [
+        { "id": "a", "text": "Sagas expose an intermediate state where money has left Account A but not yet arrived in Account B" },
+        { "id": "b", "text": "Sagas cannot use PostgreSQL" },
+        { "id": "c", "text": "2PC over Raft allows negative balances" },
+        { "id": "d", "text": "Sagas do not support idempotency keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "If strict external consistency across shards is required for real-time global balance audits, 2PC over Raft avoids intermediate visibility."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you relieve hot-row lock contention on a central bank fee/treasury account receiving 5,000 credits/second?",
+      "options": [
+        { "id": "a", "text": "Split the hot account into $N$ sub-accounts (`treasury#0..31`) and route credits randomly across sub-accounts" },
+        { "id": "b", "text": "Remove ACID transactions from the banking core" },
+        { "id": "c", "text": "Use `FLOAT` balances" },
+        { "id": "d", "text": "Throttle all users to 1 transfer per day" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sub-account sharding spreads lock contention by $N\\times$ and is summed at sweep/read time."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In a double-entry banking ledger, every transfer must satisfy `SUM(ledger_entries.delta_minor) == 0`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Money is never created or destroyed inside internal transfers; debits and credits always balance to zero."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does a banking core deploy 3-AZ synchronous Raft/quorum replication (`RPO = 0`)?",
+      "options": [
+        { "id": "a", "text": "So losing an entire Availability Zone never loses a single committed transfer or allows a split-brain primary" },
+        { "id": "b", "text": "To make SQL `SELECT` queries run without indexes" },
+        { "id": "c", "text": "To cache bank balances at CDN edges" },
+        { "id": "d", "text": "To replace the need for double-entry bookkeeping" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum replication across 3 AZs guarantees zero data loss (`RPO = 0`) on single-AZ failure."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of the `transfers` table acting as a Saga log (`PENDING -> DEBITED -> COMPLETED`)?",
+      "options": [
+        { "id": "a", "text": "So a Recovery Sweeper can find stuck transfers after an orchestrator crash and drive them to completion or compensation" },
+        { "id": "b", "text": "To store user profile avatars" },
+        { "id": "c", "text": "To bypass `accounts.balance_minor` checks" },
+        { "id": "d", "text": "To serve static HTML pages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Persisting Saga state durably ensures no cross-shard transfer is ever stranded mid-flight."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must balance reads for a transfer check hit the synchronous primary (or quorum) rather than an asynchronous read replica?",
+      "options": [
+        { "id": "a", "text": "Async replica lag could serve a stale balance, causing users to see money that was already spent" },
+        { "id": "b", "text": "Read replicas cannot run `SELECT` queries" },
+        { "id": "c", "text": "Primary databases are always slower than S3" },
+        { "id": "d", "text": "Async replicas do not support TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict CP consistency requires reading from the authoritative quorum/primary for financial state."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "When `from_account` and `to_account` live on the same database shard, the debit, credit, and both `ledger_entries` inserts execute in a single local ACID transaction without a Saga.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Single-shard transfers get full local ACID atomicity and isolation at low latency."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does a continuous ledger invariant verifier detect bugs or corruption early?",
+      "options": [
+        { "id": "a", "text": "It checks that `SUM(delta_minor) == 0` per transfer and that each account's summed ledger deltas equal `accounts.balance_minor`" },
+        { "id": "b", "text": "It deletes all rows older than 1 hour" },
+        { "id": "c", "text": "It restarts all 16 shards every 5 minutes" },
+        { "id": "d", "text": "It converts `BIGINT` amounts to `FLOAT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous invariant checks catch any divergence between derived ledger sums and materialized account balances."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At 5,000 transfers/second peak, how many `ledger_entries` rows are inserted per second (2 entries per transfer)?",
+      "options": [
+        { "id": "a", "text": "10,000 ledger inserts/second" },
+        { "id": "b", "text": "2,500 ledger inserts/second" },
+        { "id": "c", "text": "50,000 ledger inserts/second" },
+        { "id": "d", "text": "500 ledger inserts/second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each transfer writes one debit row and one credit row: 5,000 × 2 = 10,000 inserts/second."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do banking APIs require a client-provided `Idempotency-Key` on `POST /transfers`?",
+      "options": [
+        { "id": "a", "text": "So mobile or gateway retries on network timeouts never execute the same money transfer twice" },
+        { "id": "b", "text": "To allow overdrafts up to $1,000" },
+        { "id": "c", "text": "To skip sorted account locking" },
+        { "id": "d", "text": "To disable 3-AZ Raft replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency keys guarantee at-most-once execution for retried transfer requests."
+    }
+  ]
+}

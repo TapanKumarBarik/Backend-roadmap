@@ -1,0 +1,213 @@
+{
+  "title": "Logging and Monitoring Platform System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/25-logging-and-monitoring-platform/README.md",
+  "description": "Designing a multi-terabyte logging and monitoring platform with DaemonSet agents, priority Kafka buffering, PII redaction, time-sliced hot/cold storage, and streaming alerting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must host log agents write to a Kafka buffer rather than indexing directly into Elasticsearch/OpenSearch?",
+      "options": [
+        { "id": "a", "text": "Kafka absorbs 5x–10x outage log storms and decouples app servers from search-cluster backpressure or maintenance" },
+        { "id": "b", "text": "Elasticsearch cannot parse JSON over HTTP" },
+        { "id": "c", "text": "Kafka automatically indexes every log line for full-text search" },
+        { "id": "d", "text": "Kafka eliminates the need for log retention policies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direct writes to a search cluster fail catastrophically during incident log spikes and risk blocking host application stdout."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "At 5 TB/day of raw logs (~500 B/line) with 5:1 Zstd compression, how much 7-day hot NVMe storage (2x replicated) and 365-day cold S3 storage is needed?",
+      "options": [
+        { "id": "a", "text": "14 TB hot NVMe and 365 TB cold S3 Parquet/Zstd" },
+        { "id": "b", "text": "365 TB hot NVMe and 14 TB cold S3" },
+        { "id": "c", "text": "1 TB hot NVMe and 10 TB cold S3" },
+        { "id": "d", "text": "70 TB hot NVMe and 1,825 TB cold S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "(5 TB × 7 / 5) × 2 replicas = 14 TB NVMe; (5 TB × 365) / 5 = 365 TB on S3."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do logging platforms use time-sliced indices (`logs-YYYY-MM-DD`) instead of a single table with `DELETE FROM logs WHERE ts < NOW() - 7d`?",
+      "options": [
+        { "id": "a", "text": "Dropping an expired daily index unlinks files in milliseconds with zero tombstone write or compaction storms" },
+        { "id": "b", "text": "Time-sliced indices encrypt PII automatically" },
+        { "id": "c", "text": "Daily indices compress 100x better than hourly indices" },
+        { "id": "d", "text": "SQL databases do not support `WHERE` clauses on timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Row-level deletes on terabyte-scale inverted indices create massive tombstone overhead and segment merge storms; dropping a daily index is an instant metadata unlink."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What causes an Elasticsearch 'dynamic mapping explosion', and how do stateless processors prevent it?",
+      "options": [
+        { "id": "a", "text": "Services logging arbitrary dynamic keys (like `user_id_88219`) bloat cluster state; prevent by enforcing `dynamic: false` and packing unknown keys into `extra_json`" },
+        { "id": "b", "text": "Compressing batches with Zstd at 5:1 ratio" },
+        { "id": "c", "text": "Using `logs-YYYY-MM-DD` index names" },
+        { "id": "d", "text": "Evaluating alerts in Flink instead of Elasticsearch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded dynamic field creation freezes the cluster master node; strict schema allowlists keep cluster state small and predictable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How did engineers fix the SEV-1 'Retry-Loop Log Storm' where 2,000 pods logged 4 GB/sec of `ERROR` stack traces?",
+      "options": [
+        { "id": "a", "text": "Per-service token-bucket quotas at the Ingest Gateway (`429` + agent stack-trace dedup) and separate priority Kafka topics for `ERROR` vs. `INFO`/`DEBUG`" },
+        { "id": "b", "text": "Disabled all `ERROR` logging across the entire company" },
+        { "id": "c", "text": "Removed the DaemonSet agent disk ring-buffer cap" },
+        { "id": "d", "text": "Switched from Zstd to uncompressed JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-service quotas + priority-separated Kafka topics isolate noisy retry loops so healthy services' alerts are never delayed."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "When a host agent's local disk buffer fills up during a network partition, it should block the application's `stdout` pipe until Kafka recovers so zero `DEBUG` logs are ever dropped.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Logging must never crash or stall the host application. Agents cap local disk ring-buffers (e.g., 1 GB) and shed `DEBUG`/`INFO` first."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Grafana Loki's indexing model compare to OpenSearch/Elasticsearch?",
+      "options": [
+        { "id": "a", "text": "Loki indexes only low-cardinality labels (`service`, `env`, `level`) and stores Zstd chunks in S3 (~0.15–0.25x raw size), whereas OpenSearch full-text indexes every message token (~1.0–1.5x)" },
+        { "id": "b", "text": "Loki stores uncompressed text in RAM for 1 year" },
+        { "id": "c", "text": "OpenSearch does not support keyword search" },
+        { "id": "d", "text": "Loki requires dynamic mapping on every JSON key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Label-only indexing dramatically cuts storage and memory cost while relying on label narrowing + parallel chunk grep."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should real-time log alerting run in a stream processor (e.g., Flink) off Kafka rather than polling the hot search cluster?",
+      "options": [
+        { "id": "a", "text": "Streaming evaluation achieves < 5–10 s alert latency without adding query load or refresh lag to the search cluster during incidents" },
+        { "id": "b", "text": "Flink stores 365 days of logs in S3 Parquet" },
+        { "id": "c", "text": "Elasticsearch does not support timestamps" },
+        { "id": "d", "text": "Polling Elasticsearch is only allowed on cold S3 archives" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inline stream alerting keeps incident detection fast and decoupled from search-cluster saturation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What guardrails prevent a single user's `Query of Death` (e.g., `*` over 7 days) from OOM-killing the hot search cluster?",
+      "options": [
+        { "id": "a", "text": "Require `[from, to]` time bounds, cap max hot query span (e.g., 24h), and enforce a 10 s timeout + per-user concurrency limits" },
+        { "id": "b", "text": "Allow unbounded regex scans with no timeout" },
+        { "id": "c", "text": "Route all wildcard queries to the host DaemonSet agents" },
+        { "id": "d", "text": "Delete the 7-day hot cluster whenever CPU exceeds 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-bounding, span caps, timeouts, and concurrency limits isolate expensive queries."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do stateless processors guarantee credit card numbers and JWTs never reach S3 or the hot index?",
+      "options": [
+        { "id": "a", "text": "Run compiled regex + Luhn/entropy scrubbers (`Bearer ...`, `4111-...`) deterministically before writing to any sink" },
+        { "id": "b", "text": "Ask developers to manually delete PII from S3 every Friday" },
+        { "id": "c", "text": "Only redact logs at the Query Service when displayed in the UI" },
+        { "id": "d", "text": "Store PII in `extra_json` without redacting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redacting in-flight before persistence ensures sensitive data never lands on disk in hot or cold tiers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "At 5 TB/day and 500 bytes/line, what is the average and 5x-peak log ingestion rate?",
+      "options": [
+        { "id": "a", "text": "~116K lines/sec average and ~579K lines/sec at 5x peak" },
+        { "id": "b", "text": "~1,160 lines/sec average and ~5,790 lines/sec peak" },
+        { "id": "c", "text": "~11.6M lines/sec average" },
+        { "id": "d", "text": "~500 lines/sec average" }
+      ],
+      "answer": ["a"],
+      "explanation": "5e12 bytes / (500 B × 86,400 s) ≈ 115,740 lines/s; × 5 ≈ 578,700 lines/s."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "During a planned hot-cluster maintenance upgrade, how does the logging pipeline avoid dropping `ERROR` logs?",
+      "options": [
+        { "id": "a", "text": "Kafka retains 72h on disk; processors pause indexing and drain the backlog cleanly once the hot cluster returns" },
+        { "id": "b", "text": "Host agents drop all `ERROR` logs during maintenance" },
+        { "id": "c", "text": "Applications buffer 5 TB of logs inside heap memory" },
+        { "id": "d", "text": "The Ingest Gateway returns `200 OK` and discards batches" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka's 72-hour durable disk buffer lets downstream indexers pause and catch up without data loss."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do engineers query logs that are 6 months old (archived in the 365 TB S3 cold tier)?",
+      "options": [
+        { "id": "a", "text": "Use a serverless/distributed query engine like Trino or Athena over partitioned Zstd/Parquet files in S3 (< 30 s latency)" },
+        { "id": "b", "text": "Keep all 365 TB permanently loaded in Elasticsearch JVM heap" },
+        { "id": "c", "text": "SSH into the 10,000 Kubernetes pods and run `grep`" },
+        { "id": "d", "text": "Re-ingest 365 TB back through Kafka for every query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partitioned Parquet on S3 queried on-demand by Trino/Athena keeps cold storage under $0.05/GB/mo."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In priority load shedding under overload, `DEBUG` and `INFO` logs should be dropped or sampled before `ERROR` and `FATAL` logs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "During outages, `ERROR` and `FATAL` logs carry the diagnostic signal needed for triage and alerting."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How much network bandwidth does 5x peak log ingestion (~579K lines/s × 500 B = 289.4 MB/s raw) consume after 5:1 Zstd batch compression at the agent?",
+      "options": [
+        { "id": "a", "text": "~58 MB/s (~463 Mbps)" },
+        { "id": "b", "text": "~2.9 GB/s (~23 Gbps)" },
+        { "id": "c", "text": "~58 KB/s" },
+        { "id": "d", "text": "~1.4 TB/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "289.4 MB/s / 5 ≈ 57.9 MB/s ≈ 463 Mbps across the fleet."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What role does the DaemonSet host agent play beyond tailing log files?",
+      "options": [
+        { "id": "a", "text": "Attaches Kubernetes metadata (`pod`, `namespace`, `service`), batches/compresses with Zstd, and manages the 1 GB local ring-buffer" },
+        { "id": "b", "text": "Runs Trino SQL queries across S3 Parquet" },
+        { "id": "c", "text": "Stores 7 days of inverted Lucene indices on every app pod" },
+        { "id": "d", "text": "Replaces Kafka consumer groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enriching metadata, compressing batches, and buffering locally at the host edge keeps central ingest lean and resilient."
+    }
+  ]
+}

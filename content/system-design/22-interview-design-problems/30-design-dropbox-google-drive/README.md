@@ -1,15 +1,30 @@
 # Design Dropbox / Google Drive: Cloud File Storage Mock Interview
 
-> **Difficulty:** Senior / Staff (L5–L7)
-> **Prerequisites:** [Previous lesson: Feature Flag Service: Full System Design Mock Interview, All 9 Steps](../29-feature-flag-service/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: cloud file storage with delta block-level sync, offline reconciliation, and conflict resolution across hundreds of millions of devices.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 30 of 37** · Prerequisites: [Feature Flag Service](../29-feature-flag-service/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L7) · ~25–30 min
 
-> [!NOTE]
-> **In one line:** A Dropbox/Google Drive sync engine **separates immutable content-addressed blocks from a sharded per-namespace metadata & change-log database**: clients upload only modified chunks, commit ordered block lists, and wake sibling devices via lightweight "hint + cursor pull" notifications.
+> [!sixty]
+> 1. **Split immutable blocks from mutable metadata.** Store 4 MB content-addressed chunks (`SHA-256`) in object storage (S3/Magic Pocket) and keep directory trees, revisions, and change logs in a SQL metadata DB sharded by `namespace_id`.
+> 2. **Use Content-Defined Chunking (FastCDC / Rabin) for delta sync.** Fixed 4 MB boundaries shift on a 10-byte insertion at byte 0; rolling-hash chunking isolates edits to a single chunk so 99% of blocks stay deduplicated.
+> 3. **Upload via `check_blocks` $\rightarrow$ presigned PUT $\rightarrow$ `/commit`.** Clients hash locally, upload only missing blocks directly to S3/edge, and atomically commit the ordered block list with an optimistic `base_rev`.
+> 4. **Notify with "hint + cursor pull", never push file bytes over WebSockets.** Send a lightweight wake signal so sibling devices pull `/changes?cursor=X`, guaranteeing zero missed updates even across offline periods.
+> 5. **Never silently overwrite concurrent edits.** When `base_rev != current_rev`, return `409 Conflict` and preserve the second edit as `file (conflicted copy)`, while suppressing self-echo FS watcher loops.
 
 > [!TIP]
 > **The Golden Rule:** Never upload whole files on small edits, never push file payloads inside notifications, and never silently overwrite concurrent edits—preserve both versions as a conflicted copy and let the user reconcile.
+
+## Roadmap
+
+Cloud file storage looks simple until you must sync 50 GB files across offline devices, deduplicate 1 Exabyte of raw data down to 600 PB, and prevent rename storms from melting your metadata shards.
+
+After this lecture you will be able to:
+- Separate an immutable content-addressed Block Store from a `namespace_id`-sharded Metadata & Change-Log database.
+- Explain why Content-Defined Chunking (Rabin/FastCDC) outperforms fixed-size chunking on insertions and how `check_blocks` + presigned URLs offload API servers.
+- Implement optimistic concurrency (`base_rev`) conflict resolution, atomic local `rename()`, and FS-watcher self-echo suppression.
+- Scale sync notifications using lightweight WebSocket hints paired with cursor-based `/changes` pulls and async reference-counted garbage collection.
+
+> [!key]
+> A Dropbox/Google Drive sync engine **separates immutable content-addressed blocks from a sharded per-namespace metadata & change-log database**: clients upload only modified chunks, commit ordered block lists, and wake sibling devices via lightweight "hint + cursor pull" notifications.
 
 ---
 
@@ -313,6 +328,12 @@ Suppose Device A and Device B are both offline, and both edit `budget.xlsx` (at 
 - Device A reconnects first: commits with `base_rev = 4` $\rightarrow$ succeeds, server advances file to `rev = 5`.
 - Device B reconnects second: commits with `base_rev = 4` $\rightarrow$ server sees `current_rev (5) != base_rev (4)` and returns `409 Conflict` with the server's `rev = 5` metadata.
 - Device B downloads `rev = 5` as `budget.xlsx` and saves its own offline edit as `budget (Device B's conflicted copy 2026-11-25).xlsx`, then commits the conflicted copy as a new file. **Zero data loss.**
+
+> [!model]
+> **Mental Model: Git Commit Tree for Binary Blobs.** Every file revision is an immutable ordered list of `SHA-256` block pointers (like a Git tree), and `/commit` is an optimistic compare-and-swap (`base_rev == current_rev`) on the namespace's metadata log.
+
+> [!pitfall]
+> **Common Pitfall: Cross-User Hash Oracle & Sync Loops.** Probing `exists(sha256(plaintext))` globally lets attackers test whether *another* user owns a sensitive file, and writing downloaded files into the watched folder without tagging `(mtime, inode)` triggers an infinite re-upload loop. Scope deduplication per tenant/namespace and suppress daemon self-echoes.
 
 ### 3. Cross-User Deduplication & Encryption Security Trade-Off
 - **Cross-User Dedup:** Saves ~40% storage by storing one copy of popular files (e.g., an Ubuntu ISO or PDF attachment) across all users.
@@ -654,20 +675,22 @@ On startup, the daemon runs a **local tree reconciliation scan**: it walks the w
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|            DROPBOX / GOOGLE DRIVE (500M USERS, 600 PB, 2 PB/DAY)            |
-+-----------------------------------------------------------------------------+
-| 1. ARCHITECTURE : Split immutable Block Store (S3) from Metadata DB (Vitess)|
-| 2. CHUNKING     : Content-Defined Chunking (Rabin/FastCDC ~4 MB) + SHA-256  |
-| 3. UPLOAD PATH  : check_blocks -> Presigned PUT missing blocks -> commit    |
-| 4. SHARDING     : Shard Metadata + Changelog by namespace_id (single-shard) |
-| 5. SYNC SIGNAL  : WebSocket "hint" -> Client pulls /changes?cursor=X        |
-| 6. CONFLICTS    : Optimistic check (base_rev == current_rev) -> 409 copy    |
-| 7. DOWNLOADS    : Global CDN for content-addressed blocks + atomic rename() |
-| 8. CLEANUP      : Soft-delete + 30d version history + Async RefCount GC     |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Design Dropbox / Google Drive — Master Cheat Sheet
+> ### 1. Core Architecture
+> Split **Immutable Block Store** (S3 / Magic Pocket, content-addressed by `SHA-256`) from **Sharded Metadata & Change-Log DB** (Vitess/MySQL sharded by `namespace_id` so folder moves and commits stay single-shard ACID).
+>
+> ### 2. Sync, Chunking & Reliability
+> - **Chunking:** Content-Defined Chunking (Rabin / FastCDC, ~4 MB avg, 1–8 MB bounds) so insertions only dirty 1 chunk.
+> - **Upload Flow:** `POST /check_blocks` $\rightarrow$ client `PUT`s missing blocks via presigned S3 URLs $\rightarrow$ `POST /commit` with `base_rev`.
+> - **Sync Signal:** WebSocket lightweight `"hint"` $\rightarrow$ client pulls `GET /changes?cursor=X` (resilient to missed pushes).
+> - **Conflicts & Downloads:** `409 Conflict` creates a preserved `(conflicted copy)`; downloads assemble into `.tmp/`, verify `SHA-256`, and atomically `rename()`.
+> - **Cleanup:** Soft-delete + 30-day version history + async reference-count GC for `ref_count == 0` blocks >24h old.
+>
+> ### 3. Interview Checklist
+> - [ ] Separate control-plane metadata from data-plane presigned block transfers
+> - [ ] Explain Content-Defined Chunking (CDC) vs fixed-size chunking on byte-0 insertions
+> - [ ] Justify sharding metadata by `namespace_id` and handling hot enterprise shards
+> - [ ] Address optimistic `base_rev` conflicts, atomic `rename()`, self-echo suppression, and cross-user dedup security
 
 | Decision | Choice | Why |
 | :--- | :--- | :--- |
@@ -675,6 +698,64 @@ On startup, the daemon runs a **local tree reconciliation scan**: it walks the w
 | **Metadata Sharding** | By `namespace_id` | Keeps tree moves & change log ACID |
 | **Notifications** | Hint + Cursor Pull | Resilient to dropped WebSockets |
 | **Conflicts** | Preserve Conflicted Copy | Never silently lose user data |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is Content-Defined Chunking (Rabin / FastCDC) preferred over fixed 4 MB chunking for cloud file sync?**  
+> With fixed 4 MB offsets, inserting 10 bytes at the start of a 1 GB file shifts every subsequent boundary and invalidates 100% of chunk hashes, forcing a full 1 GB re-upload. Content-Defined Chunking uses a rolling hash to cut boundaries based on content patterns, so an insertion only alters the first chunk and all trailing chunks align and deduplicate.
+
+> [!interview]
+> **Why should metadata be sharded by `namespace_id` rather than `file_id`, and how do you handle a 50,000-user enterprise shared folder?**  
+> Sharding by `namespace_id` keeps directory trees, folder renames/moves, and the ordered `/changes` log within a single ACID shard. For massive hot enterprise namespaces, isolate them onto dedicated Vitess shards, cache `/changes?cursor=X` responses in Redis, and fan out WebSocket wake hints hierarchically.
+
+> [!interview]
+> **Why does the sync protocol use WebSocket "hints" + `/changes?cursor=X` pulls instead of pushing file deltas directly over WebSockets?**  
+> Pushing payloads over WebSockets risks dropped messages when laptops sleep or switch networks, and saturates notification servers with megabytes of payload fan-out. A tiny wake hint + durable cursor pull guarantees at-least-once convergence after any offline gap while keeping the notification tier stateless and lightweight.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Dropbox / Google Drive Quiz](/practice/quizzes/sdp-dropbox-google-drive/).
+
+<details>
+<summary><strong>1. Why do clients upload blocks directly to S3 via presigned URLs instead of streaming 4 MB chunks through the Metadata API servers?</strong></summary>
+
+Bypassing API servers with presigned URLs keeps 2 PB/day of heavy binary egress/ingress off stateless application pods, preventing memory/socket exhaustion and cutting bandwidth costs.
+</details>
+
+<details>
+<summary><strong>2. What happens when two offline devices edit the same file at `rev = 4` and reconnect one after the other?</strong></summary>
+
+The first device commits with `base_rev = 4` and advances the file to `rev = 5`. The second device's commit with `base_rev = 4` receives `409 Conflict`, downloads `rev = 5`, and saves its own edit as a separate `(conflicted copy)` file with zero data loss.
+</details>
+
+<details>
+<summary><strong>3. How does a desktop sync daemon avoid corrupting a file if the machine crashes mid-download?</strong></summary>
+
+It downloads and verifies `SHA-256` hashes of all blocks into a `.tmp/` staging directory, assembles the complete file, and performs an atomic OS `rename()` into the user's synced folder.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent an infinite sync loop when the daemon writes a newly downloaded file into the watched folder?</strong></summary>
+
+Before the atomic `rename()`, the daemon records the expected `(path, mtime, inode)` in its local SQLite state DB so its filesystem watcher suppresses self-echo events.
+</details>
+
+<details>
+<summary><strong>5. What happens to blocks uploaded by a client that crashes right before calling `/commit`?</strong></summary>
+
+Those blocks have `ref_count == 0` in the metadata database and are reclaimed by an asynchronous garbage collector once they exceed a safety grace period (e.g., 24 hours).
+</details>
+
+<details>
+<summary><strong>6. Why is global cross-user plaintext hash deduplication a security risk?</strong></summary>
+
+If `POST /check_blocks` checks `sha256(plaintext)` globally, an attacker can probe whether *another* user possesses a specific sensitive file (hash-oracle side channel). Scoping dedup per tenant/namespace with per-tenant keys prevents this.
+</details>
 
 ---
 

@@ -1,15 +1,28 @@
 # Web Crawler: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Senior / Staff (L5–L6) — Distributed BFS, Politeness, Bloom Filters, SimHash & Crawler Traps
-> **Prerequisites:** [Previous lesson: Job Queue: Full System Design Mock Interview, All 9 Steps](../19-job-queue/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: fetching billions of web pages politely and without repeats.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 20 of 37** · Prerequisites: [Previous lesson: Job Queue: Full System Design Mock Interview, All 9 Steps](../19-job-queue/README.md) and the [Interview Framework track](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L6) · Estimated Reading Time: 25–30 minutes
 
-> [!NOTE]
-> **In one line:** A web crawler is **a polite, distributed breadth-first graph traversal**: a two-tier URL frontier (priority + per-host politeness), normalized URL & SimHash content deduplication, and crash-recoverable fetchers.
+> [!sixty]
+> 1. **Separate priority from politeness in a two-tier URL Frontier.** Front queues order URLs by PageRank/freshness; per-host back queues + a `(next_fetch_at, host)` min-heap enforce at most 1 in-flight request per host so you never DDoS a site.
+> 2. **Normalize URLs before deduplicating.** Lowercase scheme/host, strip default ports and `#fragment`, resolve dot-segments, and sort query parameters while stripping `utm_*` tracking params before hashing.
+> 3. **10 billion seen URLs fit in ~12 GB of RAM with a Bloom filter.** At $p = 1\%$ false positives, a partitioned Bloom filter rejects 98%+ of repeat links in memory before falling back to a persistent KV store.
+> 4. **Use 64-bit SimHash + 4-band LSH to catch near-duplicate mirrors.** Splitting a 64-bit SimHash into four 16-bit bands guarantees (via the Pigeonhole Principle) that any two pages with Hamming distance $\le 3$ share at least one identical band.
+> 5. **Defend against hostile web traps and SSRF.** Enforce max depth/host caps, 5 MB / 10 s streaming timeouts, and a custom dialer that resolves DNS and blocks RFC1918 / `169.254.169.254` IPs on every `302` redirect.
 
-> [!TIP]
-> **The Golden Rule:** Separate **priority** (front queues) from **politeness** (per-host back queues) so one host never gets hammered, deduplicate URLs with a Bloom filter + DB before fetching, deduplicate content with SimHash, and guard against SSRF and infinite crawler traps.
+## Roadmap
+
+A web crawler interview tests whether you can traverse a 10B+ node adversarial graph politely, deduplicate at petabyte scale, and protect your own VPC from SSRF and infinite traps.
+
+After this lecture you will be able to:
+- Size a 1B pages/month (~386 pages/s avg, ~1K peak) crawler's bandwidth, object storage, and 12 GB Bloom filter.
+- Design a Mercator two-tier URL Frontier (priority front queues + per-host politeness back queues).
+- Combine URL normalization, Bloom filters, SHA-256, and 64-bit SimHash (4-band LSH) for URL and content deduplication.
+- Partition the crawler by `hash(host) % N_cells` so politeness, DNS, and `robots.txt` state remain strictly local.
+- Prevent crawler traps, slow-loris tar-pits, and DNS-rebinding/redirect SSRF attacks.
+
+> [!key]
+> A web crawler is **a polite, distributed breadth-first graph traversal**: a two-tier URL frontier separates priority from per-host politeness, Bloom filters and 64-bit SimHash deduplicate URLs and near-duplicate content, and `hash(host)` cell sharding scales fetchers linearly while isolating traps and SSRF.
 
 ---
 
@@ -327,6 +340,12 @@ Before checking the Bloom filter, normalize every URL so `HTTP://Example.COM:80/
 Web mirrors and print-friendly pages differ by only a few bytes (e.g., timestamps or ads), defeating exact SHA-256 hashing.
 - **SimHash:** Tokenizes extracted visible text into weighted shingles, hashes each to 64 bits, sums $+w$ / $-w$ per bit position, and takes the sign to produce a 64-bit fingerprint.
 - **Fast Lookup:** Two documents with Hamming distance $\le 3$ out of 64 bits are near-duplicates. Split the 64-bit SimHash into four 16-bit bands; by the Pigeonhole Principle, any two hashes differing in $\le 3$ bits must match **identically** in at least 1 of the 4 bands!
+
+> [!model]
+> **Partition the entire crawler by `hash(host) % N_cells`.** When one cell owns all state for `example.com`—its back queue, `robots.txt` cache, DNS cache, and rate-limit timer—politeness needs zero distributed locks across machines.
+
+> [!pitfall]
+> **Never check SSRF only on the initial URL string.** Attackers serve a clean public URL that responds with `302 Found -> http://169.254.169.254/latest/meta-data/`, or use DNS rebinding. Always validate the resolved IP inside the network dialer on every redirect hop.
 
 ### Architectural Trade-Offs Summary
 
@@ -781,29 +800,87 @@ Because every component—Frontier, Fetchers, DNS/Robots Cache, Bloom Filter, an
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does a single priority queue fail as a web crawler's URL Frontier?**  
+> If a popular domain like `cnn.com` has 10,000 high-PageRank URLs at the top of a single priority heap, concurrent fetchers will pop them together and send thousands of requests per second to `cnn.com`, violating politeness and getting your crawler IP banned. Separating Front Queues (priority) from Back Queues (one queue per host with a `next_fetch_at` min-heap) guarantees at most 1 in-flight request per host.
+
+> [!interview]
+> **How do you find near-duplicate pages across 1 billion HTML documents without $O(N^2)$ comparisons?**  
+> Compute a 64-bit **SimHash** over weighted text shingles; near-duplicates differ by Hamming distance $\le 3$. Split each 64-bit SimHash into four 16-bit bands and index them in four lookup tables. By the Pigeonhole Principle, any two hashes differing in $\le 3$ bits must match identically in at least 1 of the 4 bands, turning $O(N^2)$ into $O(1)$ candidate lookups.
+
+> [!interview]
+> **Why can't a standard Bloom filter alone manage URL recrawling and expiration?**  
+> Standard Bloom filters do not support deletion—clearing a bit to expire an old URL can corrupt other hashed URLs sharing that bit. Keep `last_crawled_at` in the persistent KV store and schedule recrawls from an Adaptive Recrawl Scheduler (or rotate generational Bloom filters).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Web Crawler Quiz](/practice/quizzes/sdp-web-crawler/).
+
+<details>
+<summary><strong>1. Roughly how much RAM does a Bloom filter need for 10 billion seen URLs at a 1% false-positive rate?</strong></summary>
+
+Using $m = -\frac{n \ln p}{(\ln 2)^2}$, $10^{10}$ URLs at $p = 0.01$ require $\approx 9.58 \times 10^{10}$ bits $\approx 12\text{ GB}$ of RAM (with $k \approx 7$ hash functions).
+</details>
+
+<details>
+<summary><strong>2. Why do we shard the URL Frontier and Fetchers by `hash(host)` instead of `hash(url)`?</strong></summary>
+
+Sharding by `hash(host)` keeps all URLs for a domain, its `robots.txt` rules, its `Crawl-delay` timer, and its DNS cache on a single cell—enforcing politeness locally without cross-node locking.
+</details>
+
+<details>
+<summary><strong>3. What is an infinite crawler trap, and how do you stop it?</strong></summary>
+
+A trap is an unbounded URL space (such as `/calendar/2099/01/02/...` or arbitrary `?sort=&filter=` facet permutations) that generates infinite unique URLs. Mitigate with max path depth caps, max URLs per host, canonical query-param stripping, and repeating path-segment detectors.
+</details>
+
+<details>
+<summary><strong>4. Why does `robots.txt` require caching and periodic refresh?</strong></summary>
+
+Fetching `robots.txt` before every single page doubles request volume and latency. Caching `robots.txt` per host (e.g., 24-hour TTL) avoids redundant fetches while honoring updated disallow rules.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a crawler from hitting internal VPC metadata (`169.254.169.254`) via an HTTP `302` redirect?</strong></summary>
+
+Hook the custom TCP/HTTP dialer so that after every DNS resolution (including redirect hops), private/loopback/link-local CIDRs (`10.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`) are rejected before opening the socket.
+</details>
+
+<details>
+<summary><strong>6. How can you crawl JavaScript-heavy SPAs without paying headless-browser CPU costs for the whole web?</strong></summary>
+
+Run 95%+ of fetches on fast raw-HTTP fetchers and route only domains detected as empty-shell SPAs (or high-value domains) to a separate, rate-limited headless Chromium rendering pool.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                    WEB CRAWLER — MASTER CHEAT SHEET                         |
-+-----------------------------------------------------------------------------+
-| 1. FRONTIER      : Mercator 2-tier: Front (Priority) + Back (Per-Host)      |
-| 2. POLITENESS    : <=1 in-flight/host | robots.txt (RFC 9309) | Crawl-delay |
-| 3. URL DEDUP     : Normalize URL -> Bloom Filter (12GB for 10B) -> KV Store |
-| 4. CONTENT DEDUP : SHA-256 (exact) + 64-bit SimHash (Hamming <= 3 mirrors)  |
-| 5. TRAPS & SSRF  : Depth/host caps | 5MB/10s cap | Block private IPs on 302 |
-| 6. SCALE         : Partition by hash(host) % N_cells -> 100% local state    |
-| 7. CAPACITY      : 1B pages/mo = 386/s avg (1K peak) | 25 TB/mo zstd in S3  |
-+-----------------------------------------------------------------------------+
-```
-
-| Step | Key Decision to State Aloud |
-| :--- | :--- |
-| **Clarify** | 1B pages/mo, HTML only, `robots.txt` politeness, adaptive freshness |
-| **Estimate** | 386 pages/s avg, 100 TB raw (25 TB zstd)/mo, ~12 GB Bloom filter for 10B URLs |
-| **Data Model** | Two-tier Frontier, Bloom+KV seen set, Robots cache, S3 content, SimHash LSH |
-| **Deep Dive** | Front/Back Frontier, URL normalization, SimHash 4-band LSH, SSRF dialer guard |
-| **Reliability** | Host-consistent sharding, lease-based frontier recovery, trap & slow-loris caps |
+> [!cheatsheet] Web Crawler — Master Cheat Sheet
+> ### 1. Core Architecture & Politeness
+> - **Mercator 2-Tier Frontier:** Front queues (priority by PageRank/freshness) $\to$ Back queues (1 per host + `(next_fetch_at, host)` min-heap).
+> - **Politeness:** $\le 1$ in-flight request per host + `robots.txt` (RFC 9309) + `max(crawl_delay, 10 * last_rtt)`.
+> - **Cell Sharding:** Partition Frontier, Fetchers, DNS/Robots cache, and Dedup by `hash(host) % N_cells`.
+>
+> ### 2. Capacity & Scale Numbers
+> - **Throughput:** `1B pages/mo` = `386 pages/s` avg (`~1,000 pages/s` peak).
+> - **Bandwidth & Storage:** `~0.77 Gbps` peak download; `100 TB/mo` raw HTML $\to$ `25 TB/mo` zstd in S3.
+> - **URL Dedup Memory:** `10B` seen URLs at `p = 1%` fits in `~12 GB` RAM Bloom filter + KV confirmation.
+>
+> ### 3. Deduplication, Traps & Security
+> - **URL Normalization:** Lowercase scheme/host, strip `:80`/`:443` and `#fragment`, resolve `/../`, sort query params, drop `utm_*`.
+> - **Content Dedup:** Exact `SHA-256` + `64-bit SimHash` split into four `16-bit` bands (catches Hamming distance $\le 3$).
+> - **Safety Caps:** Max depth/host caps for traps, `5 s` connect / `10 s` total / `5 MB` body cap, custom dialer SSRF block on every redirect.
+>
+> ### 4. Interview Checklist
+> - [ ] Clarify crawl scale (1B/mo), HTML-only scope, `robots.txt`, and freshness targets
+> - [ ] Separate priority (front) from politeness (per-host back queues) in the Frontier
+> - [ ] Size the 10B-URL Bloom filter (~12 GB RAM) and explain SimHash 4-band LSH
+> - [ ] Address crawler traps, slow-loris timeouts, and DNS/redirect SSRF protection
 
 ---
 

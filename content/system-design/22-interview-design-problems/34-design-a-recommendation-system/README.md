@@ -1,15 +1,30 @@
 # Design a Recommendation System: Candidate Funnel, Feature Store, Ranking
 
-> **Difficulty:** Hard (Staff / Principal System Design)
-> **Prerequisites:** [Previous lesson: Design a Leaderboard: Redis Sorted Sets, Real-Time Ranks, 50M Players](../33-design-a-leaderboard/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 26 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: choosing a few items out of millions for each user in under 200 ms.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 34 of 37** · Prerequisites: [Design a Leaderboard](../33-design-a-leaderboard/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Staff / Principal (L6–L7) · ~26 min
 
-> [!NOTE]
-> **In one line:** A production recommender is **a multi-stage funnel**: cheap retrieval (ANN + heuristics) narrows 10M items to ~500 candidates, a ranking model scores those 500 using an online feature store, and business/diversity rules finalize the top 30—all within a strict 200 ms latency budget.
+> [!sixty]
+> 1. **Use a 3-stage funnel to cut compute by 20,000x.** Narrow 10M items $\rightarrow$ 500 via multi-source Retrieval (Two-Tower ANN + Trending + Followed), score 500 with a GPU/ONNX Ranker, and filter 50 $\rightarrow$ 30 with diversity/policy rules—all within 200 ms p99.
+> 2. **Split the 200 ms latency budget explicitly.** Allocate ~35 ms to Retrieval, ~20 ms to Redis Online Feature Store hydration, ~70 ms to batched GPU Ranking, and ~15 ms to Re-Ranking, leaving headroom for network/fallbacks.
+> 3. **Eliminate training-serving skew with Log-and-Wait.** Log the exact serving-time feature vector to Kafka at inference time and join it with delayed click/watch labels 1 hour later—never recompute offline features with different windowing logic.
+> 4. **Use HNSW for <50M items in RAM, IVF-PQ for 100M–1B+ items.** HNSW delivers 97–99% recall@100 with fast incremental inserts; IVF-PQ uses 4–10x less RAM via quantized codes when the corpus outgrows memory.
+> 5. **Defeat cold-start and clickbait with bandits and multi-task learning.** Reserve 1–2 exploration slots per page for <2h items (UCB / Thompson Sampling) and optimize a multi-task utility (watch time + likes − quick bounce) instead of raw CTR.
 
 > [!TIP]
 > **The Golden Rule:** Spend micro-cents per item at the top of the funnel and heavy GPU/CPU compute only on the final few hundred candidates; log serving features at inference time to eliminate training-serving skew.
+
+## Roadmap
+
+In a Recommendation System interview, the bottleneck is not neural network layer math—it is scoring 5.8M–17.5M candidate-user pairs per second under a strict 200 ms p99 SLA while keeping session features fresh within 10 seconds.
+
+After this lecture you will be able to:
+- Architect a 3-stage Retrieval $\rightarrow$ Ranking $\rightarrow$ Re-Ranking funnel with explicit per-stage latency budgets totaling <200 ms p99.
+- Choose between HNSW and IVF-PQ Approximate Nearest Neighbor (ANN) indexes and pair Redis Online Feature Stores with Flink 10-second session features.
+- Eliminate training-serving skew using inference-time Feature Logging (Log-and-Wait) and handle cold-start items with content embeddings + bandit exploration slots.
+- Replace pure-CTR ranking with Multi-Task Learning (MTL) and degrade gracefully to cached trending feeds if the GPU ranker times out.
+
+> [!key]
+> A production recommender is **a multi-stage funnel**: cheap retrieval (ANN + heuristics) narrows 10M items to ~500 candidates, a ranking model scores those 500 using an online feature store, and business/diversity rules finalize the top 30—all within a strict 200 ms latency budget.
 
 ---
 
@@ -299,6 +314,12 @@ Training-serving skew occurs when offline training computes a feature differentl
 New videos have zero clicks/impressions, so collaborative filtering ignores them.
 - **Content-Based Embeddings:** Generate initial embeddings from title, tags, thumbnail, and audio/video frames so new items enter the ANN index within 2 minutes.
 - **Exploration Slot (Bandits / Epsilon-Greedy):** Reserve 1–2 slots per page (e.g., positions 4 and 12) for fresh items (< 2 hours old) using Upper Confidence Bound (UCB) or Thompson Sampling to gather unbiased engagement labels.
+
+> [!model]
+> **Mental Model: Recruiting Funnel (Sourcing $\rightarrow$ Phone Screen $\rightarrow$ Onsite Panel).** You never fly 10 million applicants onsite for a 1-hour panel. Cheap sourcing (Two-Tower ANN + Trending) narrows 10M items to 500; the Ranker runs a deep model on those 500; Re-Ranking picks the final diverse 30.
+
+> [!pitfall]
+> **Common Pitfall: Optimizing Pure CTR & Recomputing Offline Features.** Optimizing raw click-through rate rewards sensationalist clickbait that users bounce from in 2 seconds, while recomputing training features offline introduces subtle windowing bugs (training-serving skew). Use Multi-Task Learning (watch time + negative bounce penalty) and log exact serving features at inference time.
 
 ---
 
@@ -705,31 +726,85 @@ Replace single-objective CTR optimization with a **multi-task learning (MTL)** o
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+------------------------------------------------------------------------------+
-|               DESIGN A RECOMMENDATION SYSTEM: MASTER CHEAT SHEET             |
-+------------------------------------------------------------------------------+
-| SCALE: 100M DAU | 11.6K-35K QPS | 5.8M-17.5M scores/s | 5.1 GB Embeddings    |
-| SLAs : p99 <200ms (Retrieval 35ms, Features 20ms, GPU Rank 70ms, Rules 15ms) |
-+------------------------------------------------------------------------------+
-| 3-STAGE FUNNEL:                                                              |
-|  1. Retrieval (10M -> 500): Two-Tower ANN (HNSW/IVF-PQ) + Trending + Followed|
-|  2. Ranking (500 -> 50): Batch GPU/ONNX Ranker + Redis Online Feature Store. |
-|  3. Re-Ranking (50 -> 30): Seen Bloom Filter, Creator Diversity, Policy.     |
-|  4. Feedback Loop: Log serving features -> Kafka -> Flink (10s) & Data Lake. |
-+------------------------------------------------------------------------------+
-| KEY INTERVIEW TRADE-OFFS:                                                    |
-|  * Funnel vs Single Model: 20,000x compute reduction fits 200ms SLA.         |
-|  * Feature Logging vs Recomputing: Eliminates training-serving skew.         |
-|  * Multi-Task Objective vs Pure CTR: Prevents clickbait & optimizes retention|
-+------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Design a Recommendation System — Master Cheat Sheet
+> ### 1. Scale & Latency Budget
+> 100M DAU $\cdot$ 11.6K avg / 35K peak QPS $\cdot$ 5.8M–17.5M scores/s $\cdot$ 5.1 GB embeddings $\cdot$ **p99 <200 ms** (Retrieval 35 ms + Features 20 ms + GPU Rank 70 ms + Rules 15 ms).
+>
+> ### 2. 3-Stage Funnel & Feedback Loop
+> - **Stage 1 Retrieval (10M $\rightarrow$ 500):** Two-Tower ANN (`HNSW` <50M RAM, `IVF-PQ` 100M+) + Trending + Followed creators.
+> - **Stage 2 Ranking (500 $\rightarrow$ 50):** Batched GPU/ONNX Ranker hydrated from Redis Online Feature Store (updated every ~10 s by Flink).
+> - **Stage 3 Re-Ranking (50 $\rightarrow$ 30):** Seen Bloom Filter deduplication, creator diversity caps, policy filtering, and 1–2 bandit exploration slots.
+> - **Feedback Loop:** Log exact serving features $\rightarrow$ Kafka $\rightarrow$ Flink (10 s real-time features) & Data Lake (Log-and-Wait join with delayed labels).
+>
+> ### 3. Interview Checklist
+> - [ ] Justify the 3-stage funnel (20,000x compute reduction) and break down the 200 ms latency budget
+> - [ ] Compare HNSW vs IVF-PQ for ANN retrieval and Redis Feature Store for online hydration
+> - [ ] Explain Log-and-Wait feature logging to eliminate training-serving skew
+> - [ ] Address cold-start exploration slots, multi-task objectives (vs clickbait CTR), and trending fallback on GPU timeout
 
 | Stage | Users / QPS | Architecture Highlight | Primary Bottleneck Solved |
 | :--- | :--- | :--- | :--- |
 | **Stage 1** | 1K / 1 QPS | Monolith + SQL Trending + Co-Occurrence | Simple MVP |
 | **Stage 2** | 100K / 100 QPS | HNSW + Redis Feature Store + ONNX + Kafka | Real-time personalization & SQL `NOT IN` |
 | **Stage 3** | 100M / 35K QPS | Multi-Source Retrieval + GPU Ranker + Feature Logging | 17.5M scores/s & training-serving skew |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can't you run your deep ranking neural network over all 10M items on every request?**  
+> Scoring 10M items per request at 35K peak QPS would require $3.5 \times 10^{11}$ model evaluations per second—impossible within a 200 ms p99 latency and finite GPU budget. A 3-stage funnel uses cheap Two-Tower ANN retrieval + heuristics to narrow 10M $\rightarrow$ 500 items (20,000x reduction) before invoking the expensive GPU Ranker.
+
+> [!interview]
+> **What is training-serving skew, and how does "Log-and-Wait" eliminate it?**  
+> Training-serving skew occurs when offline training computes features slightly differently from online serving (e.g., calendar-day UTC aggregates vs rolling 24h windows), causing offline AUC gains to fail in production. With **Log-and-Wait**, the Ranker logs the exact serving-time feature vector to Kafka at inference time; the offline pipeline joins those logged vectors with delayed click/watch labels 1 hour later.
+
+> [!interview]
+> **How do you prevent a pure-CTR ranking model from flooding the home feed with clickbait?**  
+> Replace single-objective CTR with **Multi-Task Learning (MTL)** combining $P(\text{click})$, $E[\text{watch\_time}]$, $P(\text{like})$, and a negative penalty $-P(\text{quick\_bounce/report})$. Videos with high clicks but 2-second bounces are penalized in the final utility score.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Recommendation System Quiz](/practice/quizzes/sdp-recommendation-system/).
+
+<details>
+<summary><strong>1. Why does the Two-Tower architecture work so well for Stage 1 Retrieval?</strong></summary>
+
+User and item embeddings are computed by separate towers; item embeddings can be precomputed offline and indexed in HNSW/IVF-PQ, so serving only computes one user vector and runs an ANN dot-product search in ~35 ms.
+</details>
+
+<details>
+<summary><strong>2. When should you pick IVF-PQ over HNSW for Approximate Nearest Neighbor search?</strong></summary>
+
+Pick **HNSW** when the corpus (<50M items) fits in RAM and you need 97–99% recall; pick **IVF-PQ** when scaling to 100M–1B+ items where quantized codes (4–10x smaller memory) are required.
+</details>
+
+<details>
+<summary><strong>3. How do you filter out items a user has already seen without running a slow SQL `NOT IN` query?</strong></summary>
+
+Maintain a per-user **Bloom Filter** (or compact ring buffer of recent item IDs) in Redis/memory and filter candidates in microseconds during Retrieval/Re-Ranking.
+</details>
+
+<details>
+<summary><strong>4. How do you solve the cold-start problem for newly uploaded items with zero clicks?</strong></summary>
+
+Generate initial content-based embeddings (title, tags, frames) within 2 minutes of upload and reserve 1–2 **exploration slots** per feed page using UCB or Thompson Sampling to gather unbiased labels.
+</details>
+
+<details>
+<summary><strong>5. How does the system reflect a user's click or skip from 10 seconds ago in the next feed refresh?</strong></summary>
+
+Impression/click events stream through Kafka into **Apache Flink**, which updates rolling session features in the **Redis Online Feature Store** within ~10 seconds.
+</details>
+
+<details>
+<summary><strong>6. What should happen if the GPU Ranker times out at 120 ms?</strong></summary>
+
+Degrade gracefully instead of returning an empty feed or HTTP 500: fall back to the Stage 1 retrieval scores (or a precomputed trending/followed cache) to still return 30 items within 200 ms.
+</details>
 
 ---
 

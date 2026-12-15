@@ -1,15 +1,30 @@
 # Feature Flag Service: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Senior / Staff (L5–L7)
-> **Prerequisites:** [Previous lesson: API Gateway: Full System Design Mock Interview, All 9 Steps](../28-api-gateway/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: evaluating billions of feature flags per day at microsecond latency with sub-5-second global kill-switch propagation.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 29 of 37** · Prerequisites: [API Gateway](../28-api-gateway/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L7) · ~25–30 min
 
-> [!NOTE]
-> **In one line:** A feature flag service is **a globally distributed rules compiler and streaming bus paired with local SDK evaluators**: flags are evaluated in-memory inside the application in microseconds, never over a per-request network RPC.
+> [!sixty]
+> 1. **Evaluate flags locally in RAM, never over RPC.** At 5 billion evaluations/day, a synchronous `GET /evaluate` service would be a massive bottleneck and SPOF—push compiled rulesets to SDKs for ~15 µs in-process evaluation.
+> 2. **Push deltas via SSE + CDN bootstrap for <5 s kill switches.** A PostgreSQL transactional outbox streams flag edits to a pub/sub bus and SSE hub, while CDNs serve full 20 MB snapshots (~4 MB gzipped) on cold start.
+> 3. **Hash `SHA256(flag_key : salt : user_id) % 100_000` for rollouts.** Including `flag_key` prevents experiment correlation across flags, and numeric buckets guarantee monotonic expansion (10% $\rightarrow$ 30% never drops existing users).
+> 4. **Never leak PII or unpublished rules to browser/mobile clients.** Server SDKs hold the full ruleset inside the VPC; client SDKs hit an Edge Evaluator that returns only that single user's evaluated boolean/variant map.
+> 5. **Degrade gracefully with a 3-tier fallback and SDK-side analytics.** Fall back from live RAM $\rightarrow$ local disk bootstrap $\rightarrow$ safe in-code `defaultValue`, and pre-aggregate evaluation counts in 60-second SDK flushes (1,000x compression).
 
 > [!TIP]
 > **The Golden Rule:** Keep the flag service completely off the application's critical request path. Distribute compiled rulesets via CDN + Server-Sent Events (SSE), evaluate locally with deterministic hashing, and guarantee that any failure returns the safe in-code default—never an exception or timeout.
+
+## Roadmap
+
+Feature flags turn risky big-bang deployments into controlled, reversible releases—provided the flag system itself can never take down your application.
+
+After this lecture you will be able to:
+- Design a push-based rules compiler + SSE/CDN distribution architecture supporting 5B local evaluations/day and <5 s global kill switches.
+- Implement deterministic, uncorrelated, monotonic percentage rollouts using `SHA256(flag_key:salt:user_id) % 100_000`.
+- Separate Server SDKs (full ruleset in VPC) from Client SDKs (Edge-evaluated single-user map) to prevent PII and unreleased-feature leaks.
+- Enforce safety guardrails: 3-tier fallback hierarchy, immutable atomic ruleset swaps, two-person prod approvals, and 60s SDK analytics pre-aggregation.
+
+> [!key]
+> A feature flag service is **a globally distributed rules compiler and streaming bus paired with local SDK evaluators**: flags are evaluated in-memory inside the application in microseconds, never over a per-request network RPC.
 
 ---
 
@@ -320,6 +335,12 @@ What if the Flag Service, CDN, and SSE Hub are all down when a new Kubernetes po
 1. **Tier 1 (Memory):** Live in-memory ruleset updated by SSE.
 2. **Tier 2 (Local Disk Cache / Bootstrap File):** SDK persists the last valid snapshot to `/tmp/flags-cache.json` (or ships a baked-in JSON snapshot in the container image).
 3. **Tier 3 (In-Code Default):** Every call requires a default (`sdk.BoolVariation("new-checkout", user, false)`). Evaluation **never blocks or throws**.
+
+> [!model]
+> **Mental Model: Compiled Newspaper Distribution.** Instead of 100,000 readers phoning the newsroom every second to ask "What's the score?" (RPC evaluation), the newsroom prints an edition (compiled ruleset) to newsstands (CDN) and sends breaking-news tickers (SSE deltas) so every reader checks their own copy in microseconds.
+
+> [!pitfall]
+> **Common Pitfall: Unsafe Code Defaults & Deleting Active Flags.** Passing `true` as the in-code fallback for an unoptimized feature or deleting a flag from the DB instead of toggling it `off` can lock an outage in place—if pods lose the ruleset or restart, they fall back to the code default. Always use a Kill Switch (`off` state) and safe defaults.
 
 ### 3. Server-Side vs. Client-Side SDK Security Trade-Off
 
@@ -650,20 +671,21 @@ Use **immutable ruleset snapshots** with atomic pointer swaps in the SDK, and op
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|            FEATURE FLAG SERVICE (10K FLAGS, 100K SDKS, 5B EVALS/DAY)        |
-+-----------------------------------------------------------------------------+
-| 1. CORE RULE    : Never evaluate over RPC. Push rulesets; evaluate in RAM.  |
-| 2. SIZING       : 10K flags x 2 KB = 20 MB (~4 MB gz); 58K local evals/sec  |
-| 3. PROPAGATION  : PG Outbox -> Publisher -> CDN (bootstrap) + SSE (<5s)     |
-| 4. BUCKETING    : SHA256(flag:salt:user) % 100K -> sticky & monotonic       |
-| 5. FALLBACK     : RAM -> Local Disk Cache -> Code Default (never throws)    |
-| 6. CLIENT SDKS  : Edge Evaluator returns single-user variants (no PII leak) |
-| 7. ANALYTICS    : SDK-side 60s counter summarization (1000x compression)    |
-| 8. SAFETY       : Audit log, 2-person prod approval, 1-click rollback       |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Feature Flag Service — Master Cheat Sheet
+> ### 1. Core Architecture
+> Never evaluate flags over per-request RPC. Compile rulesets via a **PG Outbox $\rightarrow$ Publisher $\rightarrow$ CDN (20 MB / ~4 MB gz bootstrap) + SSE Hub (<5 s deltas)** and evaluate locally inside SDK RAM (~15 µs).
+>
+> ### 2. Bucketing, Security & Analytics
+> - **Bucketing:** `uint32(SHA256(flag_key + ":" + salt + ":" + user_id)[0:4]) % 100_000` — deterministic, uncorrelated across flags, and monotonic on rollout expansion.
+> - **Fallback Hierarchy:** Live RAM Snapshot $\rightarrow$ Local Disk / Baked Bootstrap File $\rightarrow$ In-Code `defaultValue` (never blocks or throws).
+> - **Server vs. Client SDKs:** Server SDKs get the full ruleset in VPC; Client SDKs call an Edge Evaluator that returns only that single user's evaluated variants (zero PII/segment leak).
+> - **Analytics:** SDK-side 60-second counter pre-aggregation compresses 5B raw evaluations/day by >1,000x.
+>
+> ### 3. Interview Checklist
+> - [ ] Reject synchronous `GET /evaluate` RPC on the hot path immediately and justify local SDK evaluation
+> - [ ] Explain monotonic, uncorrelated percentage bucketing with `flag_key` + `salt` + `user_id`
+> - [ ] Distinguish Server SDKs from Client SDKs (PII & unreleased flag protection)
+> - [ ] Cover SSE thundering-herd mitigation (full jitter + Relay Proxy) and two-person prod approval / kill switches
 
 | Pattern | Choice | Why |
 | :--- | :--- | :--- |
@@ -671,6 +693,64 @@ Use **immutable ruleset snapshots** with atomic pointer swaps in the SDK, and op
 | **Updates** | SSE Stream + CDN Poll Fallback | <5 s kill switch + high resilience |
 | **Failure Mode** | Return `defaultValue` | Flag outage never causes app outage |
 | **Rollout Math** | `SHA256(flag:salt:user) % 100K` | Deterministic, uncorrelated, monotonic |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why shouldn't microservices call a central `GET /evaluate` HTTP/gRPC endpoint on every request?**  
+> At 5 billion evaluations/day (~58K RPS average, much higher at peak), per-request RPC adds milliseconds of network latency, turns the flag service into a Tier-0 single point of failure, and creates a massive scaling bottleneck. Pushing compiled rulesets via CDN + SSE lets SDKs evaluate flags in ~15 µs in local RAM with zero runtime dependency on the flag service.
+
+> [!interview]
+> **Why is `hash(user_id) % 100` flawed for percentage rollouts, and how do you fix it?**  
+> Hashing only `user_id` correlates every flag—the exact same 10% of users get *all* new features and experiments simultaneously, biasing A/B metrics. Instead, compute `uint32(SHA256(flag_key + ":" + flag_salt + ":" + user_id)[0:4]) % 100_000`. Including `flag_key` decorrelates flags, and comparing `< percentage * 1000` guarantees monotonic expansion (raising 10% to 30% keeps all existing 10% users enabled).
+
+> [!interview]
+> **How do you prevent browser and mobile SDKs from leaking user segments, email allowlists, and unreleased feature names?**  
+> Never ship the raw 20 MB environment ruleset to public clients. Client SDKs authenticate with a public Environment ID and call an **Edge Evaluator** (at CDN/edge) with their own user context; the edge evaluates the ruleset and returns only a ~2 KB map of `{flagKey: evaluatedVariant}` for that single user.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Feature Flag Service Quiz](/practice/quizzes/sdp-feature-flag-service/).
+
+<details>
+<summary><strong>1. How long does an in-memory SDK flag evaluation typically take?</strong></summary>
+
+Roughly 15–50 microseconds (in-process memory lookup + SHA-256 hash), with zero network I/O on the request path.
+</details>
+
+<details>
+<summary><strong>2. What happens when a new Kubernetes pod boots while the Flag Service and SSE Hub are temporarily unreachable?</strong></summary>
+
+The SDK falls back through its 3-tier hierarchy: live RAM $\rightarrow$ local disk cache / baked-in bootstrap JSON $\rightarrow$ the mandatory `defaultValue` passed in code. It never blocks startup or throws an exception.
+</details>
+
+<details>
+<summary><strong>3. Why do we use a Transactional Outbox in PostgreSQL when publishing flag mutations?</strong></summary>
+
+Writing the flag mutation and the outbox event in the same ACID transaction guarantees that every committed flag change is reliably published to the SSE Hub and CDN compiler without dual-write lost updates.
+</details>
+
+<details>
+<summary><strong>4. How do you avoid overwhelming ClickHouse/Kafka with 5 billion raw evaluation events per day?</strong></summary>
+
+Pre-aggregate counts inside the SDK in an in-memory map `(flag_key, variation_idx, version) -> count` and flush compact summaries every 60 seconds, cutting event volume by >1,000x.
+</details>
+
+<details>
+<summary><strong>5. How do you ensure a single HTTP request sees a consistent set of flags even if an SSE update arrives mid-request?</strong></summary>
+
+Use immutable ruleset snapshots with atomic pointer swaps in the SDK, and bind the snapshot pointer (or per-request evaluation cache) to the request context at request start.
+</details>
+
+<details>
+<summary><strong>6. What mitigates a thundering herd of 100,000 SDKs reconnecting simultaneously after an SSE Hub deploy?</strong></summary>
+
+Apply **full jitter** to SDK reconnect backoff timers and deploy a **Relay Proxy** inside large Kubernetes clusters so thousands of pods share a single upstream SSE connection.
+</details>
 
 ---
 

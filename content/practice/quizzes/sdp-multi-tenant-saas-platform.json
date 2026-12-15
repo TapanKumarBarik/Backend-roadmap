@@ -1,0 +1,213 @@
+{
+  "title": "Design a Multi-Tenant SaaS Platform: Isolation, RLS & Noisy Neighbors",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/37-design-a-multi-tenant-saas-platform/README.md",
+  "description": "Designing a multi-tenant SaaS platform: Pooled vs Bridge vs Silo isolation, Postgres RLS + PgBouncer SET LOCAL, WFQ noisy-neighbor control, Cells, and live tenant migration.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where must tenant_id be derived from on every incoming API request?",
+      "options": [
+        { "id": "a", "text": "Exclusively from a cryptographically verified JWT/OIDC token—never from client-supplied headers or query parameters" },
+        { "id": "b", "text": "From the client's X-Tenant-Id HTTP header without verification" },
+        { "id": "c", "text": "From a URL query parameter ?tenant_id=..." },
+        { "id": "d", "text": "From the client's IP address" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client headers and query parameters are trivially spoofed; verified auth claims are the only trustworthy source of tenant identity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does PostgreSQL Bridge isolation (schema-per-tenant) break down at 20,000+ tenants?",
+      "options": [
+        { "id": "a", "text": "20,000 schemas x 50 tables creates 1M+ pg_catalog entries, thrashing pooler caches and making schema migrations take hours" },
+        { "id": "b", "text": "PostgreSQL only allows 10 schemas per database" },
+        { "id": "c", "text": "Schemas cannot have primary keys" },
+        { "id": "d", "text": "Bridge isolation costs $500/month per free user" }
+      ],
+      "answer": ["a"],
+      "explanation": "System catalog bloat and migration fan-out make schema-per-tenant unmanageable at high tenant counts; Pooled (RLS) + Silo scales much better."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if you run session-scoped `SET app.tenant_id = '...'` behind PgBouncer in transaction-pooling mode?",
+      "options": [
+        { "id": "a", "text": "The next tenant's transaction reusing that backend connection can inherit the previous tenant's tenant_id, causing a cross-tenant leak" },
+        { "id": "b", "text": "PgBouncer automatically encrypts the row with CMEK" },
+        { "id": "c", "text": "PostgreSQL rejects all queries" },
+        { "id": "d", "text": "Query latency drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always use `SET LOCAL app.tenant_id = '...'` inside an explicit BEGIN...COMMIT block so Postgres resets the variable at transaction end."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Enabling standard PostgreSQL ROW LEVEL SECURITY (without FORCE) is enough to protect a table even if the application connects as the table owner.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Table owners bypass standard RLS by default; you must enable `FORCE ROW LEVEL SECURITY` and connect with a non-superuser app role."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Under a 99/50 power-law traffic distribution (20,000 tenants, 20,000 RPS), how much traffic do the top 1% (200) whale tenants generate?",
+      "options": [
+        { "id": "a", "text": "10,000 RPS (50% of total traffic, ~50 RPS/whale vs ~0.5 RPS/SMB)" },
+        { "id": "b", "text": "200 RPS (1% of total traffic)" },
+        { "id": "c", "text": "19,800 RPS" },
+        { "id": "d", "text": "100 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Power-law skew means 1% of enterprise whales drive half the load, justifying Silo isolation for whales and dense Pooled infra for SMBs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Weighted Fair Queuing (WFQ) protect background workers from noisy neighbors?",
+      "options": [
+        { "id": "a", "text": "Each tenant gets a virtual queue scheduled round-robin weighted by plan tier, so one tenant's 50K-job burst cannot starve others" },
+        { "id": "b", "text": "It drops all jobs from free-tier tenants permanently" },
+        { "id": "c", "text": "It runs all 50,000 jobs in a single FIFO queue" },
+        { "id": "d", "text": "It pauses all enterprise tenants during SMB spikes" }
+      ],
+      "answer": ["a"],
+      "explanation": "WFQ prevents head-of-line blocking in shared worker pools while honoring paid SLA tiers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the primary benefit of a Cell-based multi-tenant architecture?",
+      "options": [
+        { "id": "a", "text": "It caps blast radius (e.g., <=5% of tenants per cell), simplifies capacity planning, and enables safe progressive rollouts" },
+        { "id": "b", "text": "It puts 100% of global tenants on a single database primary" },
+        { "id": "c", "text": "It eliminates the need for authentication" },
+        { "id": "d", "text": "It forces cross-region synchronous replication on every write" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cells isolate failures—a bad config push or runaway tenant in Cell 1 cannot affect tenants in Cells 2..20."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the zero-downtime sequence for migrating a growing tenant from a Pooled shard to a dedicated Silo DB?",
+      "options": [
+        { "id": "a", "text": "Provision Silo -> enable DUAL_WRITE -> backfill via CDC -> verify checksums -> 1-3 s write pause & cutover in TenantDirectory" },
+        { "id": "b", "text": "Shut down the entire SaaS platform for 12 hours and pg_dump the database" },
+        { "id": "c", "text": "Delete the tenant's rows and ask them to re-enter data" },
+        { "id": "d", "text": "Point DNS directly to the Pooled replica" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dual-write + CDC backfill + brief single-tenant cutover migrates whales live without impacting other tenants."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does Customer-Managed Encryption Key (CMEK) crypto-erasure help with GDPR offboarding?",
+      "options": [
+        { "id": "a", "text": "Destroying the tenant's KMS key renders all their data across backups, logs, and S3 permanently unreadable immediately" },
+        { "id": "b", "text": "It compresses backups by 90%" },
+        { "id": "c", "text": "It automatically migrates tenants between EU and US" },
+        { "id": "d", "text": "It disables PostgreSQL RLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crypto-erasure satisfies immediate right-to-be-forgotten requirements without rewriting immutable historical backups."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent cross-tenant key collisions and data leaks in a shared Redis cache?",
+      "options": [
+        { "id": "a", "text": "Enforce a mandatory t:{tenant_id}:* key prefix inside the cache client/SDK" },
+        { "id": "b", "text": "Use short 2-character integer keys like user:1" },
+        { "id": "c", "text": "Store all tenants in one unprefixed JSON blob" },
+        { "id": "d", "text": "Disable Redis TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralizing tenant-prefixed key construction in the SDK prevents developers from accidentally sharing cache keys across orgs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you meet strict EU/US/APAC data residency requirements in a global multi-tenant SaaS platform?",
+      "options": [
+        { "id": "a", "text": "Route tenants via a global Control Plane / Tenant Directory to pinned regional Data Planes with zero cross-region data replication" },
+        { "id": "b", "text": "Replicate all EU PII into US-East PostgreSQL synchronously" },
+        { "id": "c", "text": "Store all data in a single global US database and filter by country in React" },
+        { "id": "d", "text": "Block EU users from logging in" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regional Data Planes keep customer data physically inside their chosen jurisdiction while sharing one codebase."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which database-level guard stops one tenant's runaway analytical query from hogging Pooled DB CPU?",
+      "options": [
+        { "id": "a", "text": "Per-transaction statement_timeout combined with edge per-tenant token-bucket rate limits and connection caps" },
+        { "id": "b", "text": "Removing all indexes on tenant_id" },
+        { "id": "c", "text": "Allowing unlimited open transactions per tenant" },
+        { "id": "d", "text": "Disabling PgBouncer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defense in depth across edge rate limits, pooler caps, and DB statement_timeout contains noisy neighbors."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a multi-tenant SaaS platform, enterprise customization (branding, RBAC, feature limits) should be driven by configuration and feature flags rather than deploying custom code forks per tenant.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Maintaining a single deployable codebase with config-driven multi-tenancy keeps operability scalable across 20K+ tenants."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What role does the Tenant Directory play on the request path?",
+      "options": [
+        { "id": "a", "text": "Maps verified tenant_id to isolation tier (pooled/silo), regional data plane, shard DSN, and plan quotas (cached at edge/app)" },
+        { "id": "b", "text": "Stores every tenant's full 10 TB file archive" },
+        { "id": "c", "text": "Replaces OIDC identity providers" },
+        { "id": "d", "text": "Executes analytical SQL joins" }
+      ],
+      "answer": ["a"],
+      "explanation": "A fast, cached Tenant Directory enables dynamic routing, tiering, and live Pooled -> Silo migrations."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why are composite indexes in a Pooled database ordered as (tenant_id, ...other_columns)?",
+      "options": [
+        { "id": "a", "text": "So every tenant-scoped query narrows to that tenant's B-tree slice first, keeping lookups fast and isolated" },
+        { "id": "b", "text": "Because PostgreSQL forbids tenant_id as the first column of an index" },
+        { "id": "c", "text": "To bypass Row-Level Security" },
+        { "id": "d", "text": "To disable B-tree indexing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leading with tenant_id ensures queries scan only the active tenant's index range rather than scanning across all 20K tenants."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you roll out schema migrations safely across a multi-tenant platform with both Pooled shards and Silo DBs?",
+      "options": [
+        { "id": "a", "text": "Use backward-compatible expand-and-contract migrations rolled out progressively (canary cell/silo first, then fleet)" },
+        { "id": "b", "text": "Run LOCK TABLE ... ACCESS EXCLUSIVE on all 20K tenants simultaneously" },
+        { "id": "c", "text": "Drop columns before deploying new application code" },
+        { "id": "d", "text": "Never change database schemas after launch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expand-and-contract migrations keep old and new app versions compatible during progressive cell/shard rollouts."
+    }
+  ]
+}

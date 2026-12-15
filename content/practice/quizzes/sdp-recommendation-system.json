@@ -1,0 +1,213 @@
+{
+  "title": "Design a Recommendation System: Candidate Funnel, ANN & Feature Store",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/34-design-a-recommendation-system/README.md",
+  "description": "Designing a 200ms p99 recommendation system for 100M DAU: 3-stage funnel, Two-Tower ANN (HNSW vs IVF-PQ), Redis Online Feature Store, Log-and-Wait, and multi-task ranking.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do production recommendation systems use a 3-stage funnel (Retrieval -> Ranking -> Re-Ranking) instead of scoring all 10M items with a deep neural network?",
+      "options": [
+        { "id": "a", "text": "Scoring 10M items per request at 35K QPS is impossible under 200 ms; the funnel cuts compute by ~20,000x by running heavy models only on ~500 candidates" },
+        { "id": "b", "text": "Deep neural networks can only accept lists of length 500 in Python" },
+        { "id": "c", "text": "Users prefer seeing 10M items on one page" },
+        { "id": "d", "text": "Retrieval models are more accurate than ranking models" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cheap retrieval narrows 10M -> 500 in ~35 ms so the GPU Ranker can spend ~70 ms scoring only the top 500 candidates."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 200 ms p99 latency budget, which stage typically receives the largest single compute allocation (~70 ms)?",
+      "options": [
+        { "id": "a", "text": "Batched GPU/ONNX Ranking of the 500 candidates" },
+        { "id": "b", "text": "Seen Bloom Filter check" },
+        { "id": "c", "text": "JSON serialization" },
+        { "id": "d", "text": "DNS lookup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retrieval (~35 ms), Feature Store hydration (~20 ms), GPU Ranking (~70 ms), and Re-Ranking rules (~15 ms) sum to ~140 ms, leaving margin under 200 ms."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does a Two-Tower neural network work so well for Stage 1 Retrieval?",
+      "options": [
+        { "id": "a", "text": "Item embeddings are precomputed offline and indexed in ANN; online serving only computes one user embedding and runs an ANN dot-product lookup" },
+        { "id": "b", "text": "It evaluates cross-features between user and item inside a single transformer for all 10M items" },
+        { "id": "c", "text": "It eliminates the need for embeddings" },
+        { "id": "d", "text": "It runs entirely inside the user's browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling user and item towers allows sub-50 ms Approximate Nearest Neighbor search across millions of pre-indexed items."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do HNSW and IVF-PQ compare for Approximate Nearest Neighbor (ANN) search?",
+      "options": [
+        { "id": "a", "text": "HNSW gives 97–99% recall and fast incremental inserts for <50M items in RAM; IVF-PQ uses quantized codes (4–10x less RAM) for 100M–1B+ items" },
+        { "id": "b", "text": "IVF-PQ always has higher recall than HNSW" },
+        { "id": "c", "text": "HNSW uses 10x less memory than IVF-PQ" },
+        { "id": "d", "text": "Neither supports cosine or dot-product similarity" }
+      ],
+      "answer": ["a"],
+      "explanation": "HNSW trades higher RAM for top recall and easy streaming inserts, while IVF-PQ compresses vectors when corpus size outgrows RAM."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is 'training-serving skew' and how does the Log-and-Wait pattern eliminate it?",
+      "options": [
+        { "id": "a", "text": "Skew happens when offline training computes features differently than online serving; Log-and-Wait logs exact serving features to Kafka and joins delayed labels later" },
+        { "id": "b", "text": "Skew happens when GPUs overheat; Log-and-Wait cools the GPUs" },
+        { "id": "c", "text": "Log-and-Wait deletes all offline training data" },
+        { "id": "d", "text": "Skew is caused by using float32 instead of float64" }
+      ],
+      "answer": ["a"],
+      "explanation": "Training directly on the exact feature vectors logged at inference time guarantees zero divergence between training and production."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent a pure-CTR objective from filling the feed with low-quality clickbait?",
+      "options": [
+        { "id": "a", "text": "Use Multi-Task Learning (MTL) combining P(click), E[watch_time], P(like), and a negative penalty for quick bounces/reports" },
+        { "id": "b", "text": "Sort all items alphabetically" },
+        { "id": "c", "text": "Maximize raw clicks without any watch-time signal" },
+        { "id": "d", "text": "Remove all thumbnails" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-task utility penalizes items that earn a click but cause users to bounce within 2 seconds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do newly uploaded items with zero clicks enter the recommendation pool within 2–5 minutes?",
+      "options": [
+        { "id": "a", "text": "Stream content-based embeddings into the ANN index and reserve 1–2 bandit exploration slots (UCB / Thompson Sampling) per feed page" },
+        { "id": "b", "text": "Wait 30 days for collaborative filtering batch jobs" },
+        { "id": "c", "text": "Hardcode every new video into position #1 for all 100M DAU" },
+        { "id": "d", "text": "Only recommend items older than 1 year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Content embeddings enable immediate retrieval, and bounded exploration slots gather unbiased engagement labels safely."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If the GPU Ranker times out during a traffic spike, the recommender should return HTTP 503 or an empty feed rather than falling back to Stage 1 retrieval scores or cached trending items.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Graceful degradation to Stage 1 retrieval scores or a trending cache ensures users never see an empty home feed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does the system reflect a user's clicks and skips from the last 10 seconds in the very next feed request?",
+      "options": [
+        { "id": "a", "text": "Kafka streams events to Apache Flink, which updates rolling session features in the Redis Online Feature Store within ~10 seconds" },
+        { "id": "b", "text": "Daily Spark batch jobs update PostgreSQL at midnight" },
+        { "id": "c", "text": "The user must log out and log back in" },
+        { "id": "d", "text": "The browser emails the clicks to the ML team" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming Flink aggregations into Redis give the Ranker near-real-time session context."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you avoid serving the same already-seen items repeatedly without a slow SQL NOT IN query?",
+      "options": [
+        { "id": "a", "text": "Check a per-user Bloom Filter (or compact seen-ID ring buffer) in memory during Retrieval/Re-Ranking" },
+        { "id": "b", "text": "Scan the entire 100M-row impressions table in MySQL on every feed load" },
+        { "id": "c", "text": "Ignore seen history completely" },
+        { "id": "d", "text": "Only show 1 item per day" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-user Bloom Filters check seen membership in O(1) with tiny memory overhead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens during Stage 3 Re-Ranking (50 -> 30 items)?",
+      "options": [
+        { "id": "a", "text": "Enforce creator diversity caps, deduplicate seen items, apply safety/policy filters, and inject exploration slots" },
+        { "id": "b", "text": "Train a new 70B-parameter LLM from scratch" },
+        { "id": "c", "text": "Scan all 10M items in the catalog" },
+        { "id": "d", "text": "Rebuild the HNSW graph" }
+      ],
+      "answer": ["a"],
+      "explanation": "Re-ranking applies business rules, diversity, and safety constraints over the top-scored candidates."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At 100M DAU making 10 feed requests/day with 500 candidates scored per request, roughly how many candidate scores/sec occur at average vs 3x peak?",
+      "options": [
+        { "id": "a", "text": "~5.8M scores/sec average (~17.5M scores/sec at 3x peak)" },
+        { "id": "b", "text": "500 scores/sec" },
+        { "id": "c", "text": "1,000 scores/sec" },
+        { "id": "d", "text": "500B scores/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "11,574 avg QPS * 500 = ~5.8M scores/s; 35K peak QPS * 500 = 17.5M scores/s."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do we combine multiple Retrieval sources (Two-Tower ANN + Trending + Followed Creators) in Stage 1?",
+      "options": [
+        { "id": "a", "text": "No single source covers all intents—Followed captures subscriptions, Trending captures breaking viral hits, and ANN captures personalized discovery" },
+        { "id": "b", "text": "Because Two-Tower ANN only returns 1 item" },
+        { "id": "c", "text": "To triple the latency above 500 ms" },
+        { "id": "d", "text": "To avoid using a Ranker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-source candidate generation ensures high recall across personalization, social graph, and breaking trends."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Stage 2 Ranking, sending 500 candidate feature vectors as a single batched tensor to the GPU/ONNX Ranker is much faster than 500 sequential single-item RPCs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Batching 500 candidates into one tensor saturates GPU SIMD/matrix units and avoids 500x RPC serialization overhead."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is creator diversity enforced in Stage 3 Re-Ranking (e.g., max 2 posts from the same creator per page)?",
+      "options": [
+        { "id": "a", "text": "Without diversity rules, a single viral creator could dominate 10+ consecutive slots and make the feed feel repetitive" },
+        { "id": "b", "text": "Because Redis cannot store more than 2 items per creator" },
+        { "id": "c", "text": "To reduce GPU memory usage" },
+        { "id": "d", "text": "Because HNSW only indexes 2 items per creator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pointwise rankers score items independently; listwise diversity rules in Re-Ranking ensure a balanced page."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Roughly how much memory do 10M items with 128-dimensional float32 embeddings consume before index overhead?",
+      "options": [
+        { "id": "a", "text": "~5.1 GB (10M * 128 * 4 bytes)" },
+        { "id": "b", "text": "~51 MB" },
+        { "id": "c", "text": "~510 GB" },
+        { "id": "d", "text": "~5 TB" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000,000 * 128 * 4 bytes = 5,120,000,000 bytes (~5.1 GB)."
+    }
+  ]
+}

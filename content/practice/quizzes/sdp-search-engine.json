@@ -1,0 +1,213 @@
+{
+  "title": "Search Engine System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/21-search-engine/README.md",
+  "description": "Designing a web-scale search engine with document-sharded inverted indexes, PForDelta compression, BM25 ranking, hedged scatter-gather queries, and two-tier freshness.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do web-scale search engines partition the inverted index by document rather than by term?",
+      "options": [
+        { "id": "a", "text": "Document partitioning keeps posting-list intersections local to each shard, avoids hot-word bottlenecks, and degrades gracefully if one shard is slow" },
+        { "id": "b", "text": "Term partitioning cannot store positional data for phrase queries" },
+        { "id": "c", "text": "Document partitioning eliminates the need for an aggregator node" },
+        { "id": "d", "text": "Term partitioning requires 10x more disk space per document" }
+      ],
+      "answer": ["a"],
+      "explanation": "With document-partitioned shards, every shard intersects terms locally and returns top-k doc IDs, avoiding cross-network posting-list transfers and single-term hotspots."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "At 50,000 QPS with a 35% query cache hit rate and 200 shards, how many shard RPCs per second does the aggregator issue?",
+      "options": [
+        { "id": "a", "text": "6,500,000 shard RPCs/sec" },
+        { "id": "b", "text": "32,500 shard RPCs/sec" },
+        { "id": "c", "text": "10,000,000 shard RPCs/sec" },
+        { "id": "d", "text": "200,000 shard RPCs/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "35% cache hit leaves 32,500 cache-miss QPS; fanning out to 200 shards yields 32,500 × 200 = 6,500,000 shard RPCs/sec."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If each of 200 shards has p99 = 100 ms, what percentage of unhedged queries will experience a slow shard (> 100 ms)?",
+      "options": [
+        { "id": "a", "text": "~86.6% (1 - 0.99^200)" },
+        { "id": "b", "text": "~1.0%" },
+        { "id": "c", "text": "~13.4%" },
+        { "id": "d", "text": "~50.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "The probability all 200 shards finish within 100 ms is 0.99^200 = 0.134, so 1 - 0.134 = 86.6% of queries hit tail latency."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do hedged requests cut tail-latency amplification across 200 shards without doubling cluster load?",
+      "options": [
+        { "id": "a", "text": "Wait until p95 (e.g., 25 ms) and only send a backup RPC to a second replica for the ~5% of shards still in flight" },
+        { "id": "b", "text": "Send every RPC to all 3 replicas simultaneously from t = 0 ms" },
+        { "id": "c", "text": "Query only 10 random shards instead of all 200" },
+        { "id": "d", "text": "Disable timeouts on the aggregator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delaying the hedge until p95 adds only ~5% extra RPCs while dropping the probability both replicas are slow from 0.01 to 0.0001."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is raw/compressed document text for snippets stored in a separate NVMe-backed Document Store instead of inside the inverted index?",
+      "options": [
+        { "id": "a", "text": "To keep the inverted index compact in RAM/OS page cache, since snippet text (20 TB) is only needed for the final top-10 winning documents" },
+        { "id": "b", "text": "Because Lucene segments cannot store UTF-8 strings" },
+        { "id": "c", "text": "Because snippets are computed by the web browser" },
+        { "id": "d", "text": "To avoid needing a query cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating the 20 TB Document Store from the RAM-resident inverted index maximizes posting-list cache hit rates."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Search engines should compute exact total match counts for every query so the UI displays an exact number of results.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Exact counts prevent early-termination algorithms like Block-Max WAND from skipping non-competitive blocks, wasting 50–80% of query CPU."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does PForDelta compression accelerate posting-list traversal?",
+      "options": [
+        { "id": "a", "text": "It encodes sorted `doc_id` delta gaps into fixed-bit-width blocks of 128 ints, shrinking memory 4–8x and enabling SIMD decoding" },
+        { "id": "b", "text": "It hashes terms into 16-bit SimHash bands" },
+        { "id": "c", "text": "It converts `OR` queries into `AND` queries" },
+        { "id": "d", "text": "It stores full HTML pages inside each posting entry" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delta-gap + PForDelta packing keeps more posting lists in L3 CPU cache / RAM and decodes at billions of integers per second."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When intersecting a rare term (`\"k8s\"`, 50K docs) with a common term (`\"error\"`, 500M docs), which technique avoids scanning all 500M entries?",
+      "options": [
+        { "id": "a", "text": "Galloping (exponential) search using skip pointers on the longer list in O(|A| log(|B|/|A|)) time" },
+        { "id": "b", "text": "Linearly scanning all 500M entries of `\"error\"` on every query" },
+        { "id": "c", "text": "Fetching all 500M documents from the Document Store" },
+        { "id": "d", "text": "Rebuilding the inverted index at query time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Iterating the shorter list and galloping over skip pointers in the longer list skips massive stretches of non-matching doc IDs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a two-tier index achieve < 5-minute freshness for breaking news without hurting query p99?",
+      "options": [
+        { "id": "a", "text": "A small in-memory Real-Time Tier ingests news within seconds, while massive Static Segments are built offline and swapped atomically; the aggregator queries both" },
+        { "id": "b", "text": "Re-index all 10 billion documents from scratch every 2 minutes on the query servers" },
+        { "id": "c", "text": "Route breaking-news queries directly to the web crawler's Frontier" },
+        { "id": "d", "text": "Disable query caching for all users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating a small real-time buffer from offline-built immutable segments keeps live query nodes free of heavy compaction I/O."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent a sudden 100K-QPS spike on a single breaking-news query from melting all 200 shards?",
+      "options": [
+        { "id": "a", "text": "Pair a short-TTL Redis Query Cache with Singleflight (request coalescing) so only 1 in-flight miss fans out to shards" },
+        { "id": "b", "text": "Increase `max_result_window` to 50,000" },
+        { "id": "c", "text": "Disable hedged requests globally" },
+        { "id": "d", "text": "Move the query to a background DLQ" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleflight collapses 100K concurrent identical cache misses into a single backend scatter-gather RPC."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does deep pagination (`offset=5000`) hurt aggregator memory, and how do you fix it?",
+      "options": [
+        { "id": "a", "text": "Each of 200 shards must return 5,010 results (1M items total); fix by capping `max_result_window` or using `search_after` cursor tokens" },
+        { "id": "b", "text": "Deep pagination forces the crawler to re-fetch every URL" },
+        { "id": "c", "text": "It disables PForDelta compression on disk" },
+        { "id": "d", "text": "It increases Document Store compression ratio" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `search_after` cursor `(last_score, last_doc_id)` lets each shard return only `size=10` items past the cursor."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What causes IDF skew across document-partitioned shards, and how is it fixed?",
+      "options": [
+        { "id": "a", "text": "A rare term may appear differently across 50M-doc shards, skewing local BM25 scores; fix by periodically broadcasting `global_df` from a coordinator" },
+        { "id": "b", "text": "Using `mmap` instead of `read()` syscalls" },
+        { "id": "c", "text": "Storing positional data for phrase queries" },
+        { "id": "d", "text": "Returning approximate total counts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharing global document frequencies ensures every shard scores rare terms with the same corpus-wide IDF."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a multi-tenant search engine, filtering ACLs (`acl IN user_groups`) after merging the top-10 results at the aggregator is both secure and complete.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Post-filtering can strip out most or all of the top-10 results (leaving authorized users with empty pages) and risks leaking counts/snippets. ACLs must be indexed and filtered at the shard level before scoring."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What caused the classic SEV-1 segment merge storm on live Lucene/Elasticsearch query nodes?",
+      "options": [
+        { "id": "a", "text": "Background segment compaction saturated NVMe I/O and triggered GC pauses on 5–10% of shards, causing 99.996% of 200-shard queries to time out and retry-storm" },
+        { "id": "b", "text": "The Document Store ran out of Zstandard compression levels" },
+        { "id": "c", "text": "Users typed queries with fewer than 3 characters" },
+        { "id": "d", "text": "The Spell/Suggest service returned too many corrections" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 200-shard fan-out, even 5% slow nodes break 1 - 0.95^200 = 99.996% of queries. Building/merging segments offline on batch workers prevents this."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does Block-Max WAND optimize during `OR` query evaluation?",
+      "options": [
+        { "id": "a", "text": "It tracks the max possible BM25 score per 128-doc block and skips entire blocks that cannot beat the current k-th best score in the top-k heap" },
+        { "id": "b", "text": "It converts `OR` queries into exact phrase queries" },
+        { "id": "c", "text": "It encrypts posting lists in RAM" },
+        { "id": "d", "text": "It replaces PageRank with alphabetical sorting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Block-Max WAND avoids scoring documents in blocks whose upper-bound score cannot enter the top-k results."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you safely roll out a new ranking model or analyzer change across 200 shards?",
+      "options": [
+        { "id": "a", "text": "Build immutable segments offline, validate on a shadow canary pool, and perform a rolling atomic `mmap` swap with the old segment pinned for instant rollback" },
+        { "id": "b", "text": "Mutate the live posting lists in place during peak QPS" },
+        { "id": "c", "text": "Delete all 600 servers and rebuild from the web crawler" },
+        { "id": "d", "text": "Disable hedged requests during the deploy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offline immutable builds + canary validation + atomic `mmap` swaps allow zero-downtime rollouts and instant rollback."
+    }
+  ]
+}

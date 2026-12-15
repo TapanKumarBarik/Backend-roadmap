@@ -1,15 +1,28 @@
 # Search Engine: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: Web Crawler: Full System Design Mock Interview, All 9 Steps](../20-web-crawler/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: indexing billions of documents and answering text queries in under 200 ms.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 21 of 37** · Prerequisites: [Previous lesson: Web Crawler: Full System Design Mock Interview, All 9 Steps](../20-web-crawler/README.md) and the [Interview Framework track](../../21-interview-framework/README.md) · Difficulty: Hard (Senior / Staff) · Estimated Reading Time: 25–30 minutes
 
-> [!NOTE]
-> **In one line:** A search engine is **an inverted index plus a ranking function**: index time builds a compressed, document-sharded map from terms to posting lists, and query time fans out in parallel, intersects lists, scores with BM25 + quality signals, and merges top-k results.
+> [!sixty]
+> 1. **Shard the inverted index by document, never by term.** Document-partitioned sharding keeps posting-list intersections local to each shard and isolates failures so a dead shard only drops 1/200th of the corpus instead of breaking every query containing a specific word.
+> 2. **Keep posting lists in RAM/mmap and raw text in a separate Document Store.** For 10B documents (50 TB index, 20 TB compressed doc store across 200 shards × 3 replicas = 600 servers), you only fetch snippets for the final top-10 `doc_id`s.
+> 3. **Compress sorted doc IDs as delta gaps with PForDelta / SIMD-BP128.** Combined with galloping search and Block-Max WAND early termination, this cuts index footprint 4–8x and skips entire 128-doc blocks that cannot beat the top-$k$ heap.
+> 4. **Crush 200-shard tail latency with hedged requests and strict deadlines.** If each shard has $p99 = 100\text{ ms}$, $1 - 0.99^{200} = 86.6\%$ of queries are slow; hedging at 25 ms and dropping stragglers at 80 ms restores 98%+ fast responses.
+> 5. **Split indexing into a Real-Time Tier and a Static Segment Tier.** Breaking news enters an in-memory buffer within seconds while heavy segment merges run offline on batch workers—never saturating live query NVMe I/O.
 
-> [!TIP]
-> **The Golden Rule:** Do the expensive work at index time. Partition the inverted index by **document** (not by term), fan out queries to every shard in parallel with hedged requests and strict time budgets, and accept eventual freshness via a small real-time tier.
+## Roadmap
+
+A search engine interview tests whether you can turn 10 billion documents into sub-200 ms ranked results under massive scatter-gather fan-out.
+
+After this lecture you will be able to:
+- Size a 10B-document, 50K-QPS search cluster (50 TB index, 200 shards, 600 servers, 6.5M shard RPCs/s).
+- Explain why document-partitioned sharding beats term-partitioned sharding for intersections and fault tolerance.
+- Apply delta-gap + PForDelta compression, galloping search, Block-Max WAND, and BM25 + PageRank scoring.
+- Solve tail-latency amplification ($1 - 0.99^{200} = 86.6\%$) using hedged requests, time budgets, and singleflight query caching.
+- Maintain < 5-minute breaking-news freshness using a two-tier (Real-Time + immutable Static Segment) index.
+
+> [!key]
+> A search engine is **a document-sharded inverted index paired with scatter-gather ranking**: expensive tokenization, compression, and segment merging happen at index time, while query time uses singleflight caching, hedged parallel RPCs across 200 shards, BM25 + static authority scoring, and lazy snippet fetching for only the final top-10 results.
 
 ---
 
@@ -316,6 +329,12 @@ $$\text{BM25}(D, Q) = \sum_{i=1}^{n} \text{IDF}(q_i) \cdot \frac{f(q_i, D) \cdot
 $$\text{FinalScore}(D, Q) = w_1 \cdot \text{BM25}(D, Q) + w_2 \cdot \log(1 + \text{PageRank}(D)) + w_3 \cdot \text{Freshness}(D)$$
 
 Where $k_1 \approx 1.2$, $b \approx 0.75$, and $\text{IDF}(q_i)$ is precomputed at segment build time.
+
+> [!model]
+> **Think of the Query Aggregator as a scatter-gather funnel.** After a 35% query cache hit rate, 32,500 QPS fan out to 200 shards (6.5M shard RPCs/sec). Each shard returns only `(doc_id, score)` for its local top-20; the aggregator merges them with a min-heap and hits the Document Store **only** for the final 10 winners.
+
+> [!pitfall]
+> **Never run heavy segment compaction on live query-serving nodes during peak traffic, and never filter multi-tenant ACLs after merging top-10.** Compaction saturates NVMe I/O and triggers GC pauses that explode $1 - 0.95^{200} = 99.996\%$ tail latency; post-merge ACL filtering both leaks unauthorized counts and returns fewer than 10 results.
 
 ---
 
@@ -810,35 +829,86 @@ Posting lists are sorted, so delta gaps are small integers. PForDelta packs 128 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do web-scale search engines shard the inverted index by document rather than by term?**  
+> Term-partitioned sharding forces multi-word queries (`"cat food"`) to stream massive posting lists across the network to intersect them, creates severe hot spots on common words like `"the"`, and makes a single shard failure break every query containing that term. Document-partitioned sharding keeps intersections 100% local to each shard and degrades gracefully if 1 of 200 shards times out.
+
+> [!interview]
+> **Why does tail latency explode across 200 shards, and how do hedged requests fix it?**  
+> If each shard has $p99 = 100\text{ ms}$, the probability all 200 shards finish under 100 ms is $0.99^{200} = 13.4\%$, meaning $86.6\%$ of searches hit tail latency. Hedging to a second replica after 25 ms ($p95$) drops the chance both replicas are slow from $0.01$ to $0.01^2 = 0.0001$, pushing $(0.9999)^{200} = 98.0\%$ fast queries for ~5% extra RPC load.
+
+> [!interview]
+> **How do you prevent IDF skew across document-partitioned shards and keep breaking news fresh within 2 minutes?**  
+> Broadcast global document frequencies (`global_df`) periodically from a coordinator so every shard computes consistent BM25 IDF weights. For freshness, pair immutable batch-built Static Segments with a small in-memory **Real-Time Tier** that ingests breaking news within seconds and is queried in parallel by the aggregator.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Search Engine Quiz](/practice/quizzes/sdp-search-engine/).
+
+<details>
+<summary><strong>1. Why should raw/compressed document text for snippets live in a separate Document Store rather than inside the inverted index?</strong></summary>
+
+The inverted index must stay in RAM or OS page cache for sub-50 ms intersections. Raw/compressed text is 20+ TB and is only needed for the final **10** winning documents, so keeping it on NVMe preserves precious index memory.
+</details>
+
+<details>
+<summary><strong>2. Why do search engines return approximate result counts (`total_estimate`) instead of exact totals?</strong></summary>
+
+Computing an exact count requires exhaustively intersecting all posting lists on every shard, disabling early-termination optimizations like Block-Max WAND. Estimating from posting-list lengths saves 50–80% of query CPU.
+</details>
+
+<details>
+<summary><strong>3. How does `Singleflight` (request coalescing) protect the 200 shards during a celebrity news spike?</strong></summary>
+
+When 100K QPS hit an expired or cold cache key simultaneously, Singleflight lets only 1 request fan out to the 200 shards while the other 99,999 wait on the same in-flight promise.
+</details>
+
+<details>
+<summary><strong>4. How do you support deep pagination (e.g., `page=500`) without forcing every shard to return 5,010 results?</strong></summary>
+
+Cap `max_result_window` (e.g., 1,000) or use **`search_after` cursor tokens** `(last_score, last_doc_id)` so each shard only returns `size=10` items past the cursor.
+</details>
+
+<details>
+<summary><strong>5. Where must multi-tenant ACL checks (`acl IN user_groups`) be enforced?</strong></summary>
+
+At the **shard query parser** level as an indexed bitset/posting-list filter before scoring—never after merging top-10 at the aggregator, which would return fewer than 10 results or leak restricted snippets.
+</details>
+
+<details>
+<summary><strong>6. How does PForDelta compression speed up posting-list scans?</strong></summary>
+
+Sorted `doc_id` lists have small delta gaps. PForDelta packs 128 deltas into fixed bit-widths (shrinking lists 4–8x), keeping more of the index in L3 CPU cache / RAM and enabling SIMD vectorized decoding.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                    SEARCH ENGINE ARCHITECTURE CHEAT SHEET                   |
-+-----------------------------------------------------------------------------+
-| SCALE:     10B docs | 50 TB text | 200 shards x 3 replicas = 600 servers    |
-| LATENCY:   p99 < 200 ms | 50K QPS -> 35% Cache Hit -> 6.5M Shard RPCs/sec   |
-+-----------------------------------------------------------------------------+
-| CORE FLOW:                                                                  |
-|  1. Ingest: Crawler -> Kafka -> Tokenize/Stem -> Batch Segments + RT Tier   |
-|  2. Query:  User -> Cache (Singleflight) -> Aggregator -> 200 Shards (gRPC) |
-|  3. Merge:  Min-Heap Top-10 -> Batch Fetch Snippets from Doc Store -> 200   |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULES:                                                               |
-|  * Shard by DOCUMENT (not term) for local intersections & fault isolation.  |
-|  * Pin FST + hot posting lists in RAM/mmap; keep raw text in Doc Store.     |
-|  * Crush tail latency (1 - 0.99^200 = 86.6%) with Hedged Requests + Budget. |
-|  * Rank with BM25 + PageRank/Freshness; skip blocks with Block-Max WAND.    |
-+-----------------------------------------------------------------------------+
-```
-
-| Step | Key Decision | Target Number |
-| :--- | :--- | :--- |
-| **Clarify** | 10B docs, keyword + phrase, no exact counts | p99 < 200 ms |
-| **Capacity** | 50 TB index, 20 TB doc store, 200 shards | 600 servers |
-| **Sharding** | Document-partitioned + 3x replication | 50M docs/shard |
-| **Tail Latency** | Hedge at 25 ms, hard budget at 80 ms | 98%+ fast queries |
-| **Freshness** | In-memory Real-Time Tier + S3 immutable segments | < 5 min news SLA |
+> [!cheatsheet] Search Engine — Master Cheat Sheet
+> ### 1. Scale & Cluster Sizing
+> - **Corpus & Storage:** `10B` docs (`5 KB` avg) $\to$ `50 TB` raw text, `50 TB` inverted index, `20 TB` zstd Document Store.
+> - **Sharding:** `200` document-partitioned shards (`50M` docs/shard) $\times$ `3` replicas = `600` index servers.
+> - **Traffic:** `50K QPS` (`35%` cache hit) $\to$ `32.5K` misses $\times 200 = 6.5\text{M}$ shard RPCs/sec (`p99 < 200 ms`).
+>
+> ### 2. Index & Query Mechanics
+> - **Compression & Traversal:** Delta gaps + PForDelta/SIMD-BP128; galloping search for `AND`; Block-Max WAND for `OR` early termination.
+> - **Ranking:** $\text{BM25} + \log(1 + \text{PageRank}) + \text{Freshness}$, using broadcasted `global_df` to avoid per-shard IDF skew.
+> - **Two-Tier Freshness:** In-memory **Real-Time Tier** (< 5 min news) + offline batch-built immutable **Static Segments** (`mmap` swap).
+>
+> ### 3. Tail Latency & Reliability
+> - **Tail Amplification:** $1 - 0.99^{200} = 86.6\%$ slow queries $\to$ **hedge at 25 ms** + hard **80 ms budget** (`"partial": true`).
+> - **Stampede & Bad Queries:** Singleflight cache coalescing, reject leading wildcards (`*foo`), max 16 query terms, shard-level ACL bitsets.
+>
+> ### 4. Interview Checklist
+> - [ ] Justify document-partitioned sharding over term-partitioned sharding
+> - [ ] Size shards, replicas, and fan-out RPCs (and fetch snippets only for final top-10)
+> - [ ] Derive tail-latency amplification ($1 - 0.99^{200}$) and solve with hedged requests
+> - [ ] Decouple offline segment building/merging from live query-serving nodes
 
 ---
 

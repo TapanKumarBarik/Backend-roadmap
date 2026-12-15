@@ -1,0 +1,213 @@
+{
+  "title": "Design a RAG Knowledge Assistant: Hybrid Search, ACLs & Grounding",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/35-design-a-rag-knowledge-assistant/README.md",
+  "description": "Designing an enterprise RAG assistant: structure-aware chunking, BM25 + HNSW hybrid search with RRF, ACL pre-filtering, cross-encoder re-ranking, and RAG Triad evaluation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is prompt-level ACL filtering (passing restricted chunks to the LLM and instructing it to ignore them) a critical security bug?",
+      "options": [
+        { "id": "a", "text": "Prompt injection can easily trick the LLM into disclosing restricted passages already present in its context window" },
+        { "id": "b", "text": "LLMs cannot read English instructions" },
+        { "id": "c", "text": "It makes BM25 indexing 10x slower" },
+        { "id": "d", "text": "It prevents SSE streaming" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unauthorized text must never enter the LLM prompt; permissions must be enforced at retrieval time."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What goes wrong with ACL post-filtering (fetching top-50 vectors globally, then dropping chunks the user cannot access)?",
+      "options": [
+        { "id": "a", "text": "Recall collapses—if 49 of the top 50 chunks are restricted, the user is left with 1 chunk or 0 chunks" },
+        { "id": "b", "text": "It leaks restricted chunks to the user" },
+        { "id": "c", "text": "It requires training a custom LLM" },
+        { "id": "d", "text": "It breaks BM25 tokenization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-filtering by intersecting the user's acl_groups bitmap during search ensures all 50 retrieved candidates are authorized."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should enterprise RAG combine BM25 keyword search with dense vector search (HNSW)?",
+      "options": [
+        { "id": "a", "text": "Dense vectors capture semantic synonyms while BM25 excels at exact identifiers like Jira IDs (PROJ-4912) and error codes" },
+        { "id": "b", "text": "BM25 is needed to generate 1,024-dim embeddings" },
+        { "id": "c", "text": "Dense vectors cannot search PDFs" },
+        { "id": "d", "text": "Combining them eliminates the need for ACLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hybrid search covers both conceptual phrasing and exact lexical tokens that embeddings often blur."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is Reciprocal Rank Fusion (RRF, k=60) preferred for merging BM25 and dense vector result lists?",
+      "options": [
+        { "id": "a", "text": "It merges by rank position without needing fragile score normalization between unbounded BM25 scores and [-1, 1] cosine similarity" },
+        { "id": "b", "text": "It automatically translates documents into 50 languages" },
+        { "id": "c", "text": "It replaces the LLM generator" },
+        { "id": "d", "text": "It compresses float32 vectors into int8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rank-based fusion avoids scale mismatches between lexical and semantic scoring functions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the Cross-Encoder re-ranker do in the RAG pipeline?",
+      "options": [
+        { "id": "a", "text": "Jointly attends over (query, chunk) pairs for the top 50 RRF candidates to select the best 6 passages and enforce an abstention threshold (<0.35)" },
+        { "id": "b", "text": "Generates the final Markdown answer with citations" },
+        { "id": "c", "text": "Parses PDFs into Markdown tables" },
+        { "id": "d", "text": "Syncs Slack webhooks into Kafka" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-encoders are too slow for 50M chunks but highly accurate on 50 candidates, improving precision and grounding."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "If the Cross-Encoder's top passage relevance score falls below the abstention threshold (e.g., 0.35), the assistant should still force the LLM to guess an answer so the user isn't disappointed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Abstaining ('I don't know / insufficient evidence') when retrieval scores are below threshold is essential to prevent hallucinations."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does structure-aware hierarchical chunking improve over naive fixed 500-token splitting?",
+      "options": [
+        { "id": "a", "text": "It splits on headings first, keeps tables/code intact, uses 10% overlap, and prepends a [Doc Title > Section] breadcrumb to every chunk" },
+        { "id": "b", "text": "It puts the entire 200-page PDF into one single chunk" },
+        { "id": "c", "text": "It strips all headings and tables before embedding" },
+        { "id": "d", "text": "It splits randomly on every 10th character" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preserving structural boundaries and prepending breadcrumbs keeps context intact for both retrieval and LLM synthesis."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you guarantee ACL revocations take effect in <60 seconds while normal document re-indexing has a 15-minute SLA?",
+      "options": [
+        { "id": "a", "text": "Separate a high-priority P0 Kafka lane for ACL revocations + fast Redis ACL sidecar from the P1 document parsing/embedding lane" },
+        { "id": "b", "text": "Run a full 50M-chunk re-index every 30 seconds" },
+        { "id": "c", "text": "Wait 24 hours for nightly batch jobs" },
+        { "id": "d", "text": "Disable document updates during business hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling lightweight ACL metadata updates from heavy PDF parsing/embedding prevents head-of-line blocking."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent a semantic cache from leaking confidential answers across users with different permissions?",
+      "options": [
+        { "id": "a", "text": "Scope cache keys by the caller's ACL-group hash or re-verify live ACLs on all cited chunk_ids before serving a cached hit" },
+        { "id": "b", "text": "Share one global semantic cache across all employees without ACL checks" },
+        { "id": "c", "text": "Only cache answers to questions containing passwords" },
+        { "id": "d", "text": "Store the semantic cache in browser localStorage for all employees" }
+      ],
+      "answer": ["a"],
+      "explanation": "ACL-aware cache keys or post-cache chunk ACL verification ensures cached responses never bypass source permissions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the RAG Triad evaluation framework, why must you measure Retrieval (Recall@k, MRR) separately from Generation (Faithfulness)?",
+      "options": [
+        { "id": "a", "text": "Because if the right chunk isn't in top-k, prompt tuning cannot fix it; separating metrics isolates search bugs from LLM hallucination bugs" },
+        { "id": "b", "text": "Because Recall@k measures LLM token speed" },
+        { "id": "c", "text": "Because Faithfulness only applies to BM25" },
+        { "id": "d", "text": "Because offline evaluation requires no golden dataset" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent retrieval and generation metrics pinpoint whether failures stem from chunking/search or LLM synthesis."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "50M chunks with 1,024-dimensional float32 embeddings consume roughly how much raw vector memory (before HNSW overhead or int8 quantization)?",
+      "options": [
+        { "id": "a", "text": "~204.8 GB (~51 GB if quantized to int8)" },
+        { "id": "b", "text": "~20 MB" },
+        { "id": "c", "text": "~20 TB" },
+        { "id": "d", "text": "~2 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "5e7 * 1024 * 4 bytes = 204.8 GB in float32, reducible ~4x to ~51 GB with int8 quantization."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you answer multi-hop questions where Doc A names 'Project Apollo' and Doc B defines 'Project Apollo's budget'?",
+      "options": [
+        { "id": "a", "text": "Use query decomposition into parallel sub-queries or iterative second-hop retrieval conditioned on entities from hop 1" },
+        { "id": "b", "text": "Reduce chunk size to 5 tokens" },
+        { "id": "c", "text": "Disable BM25 search" },
+        { "id": "d", "text": "Ask the user to manually merge the two documents" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-shot retrieval misses bridge entities; decomposition or multi-hop retrieval gathers both pieces of evidence."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does the query API achieve Time-to-First-Token (TTFT) < 1.5 s p95?",
+      "options": [
+        { "id": "a", "text": "Parallelize ACL lookup and query embedding, keep hybrid search + re-ranking ~300 ms, and stream LLM tokens via SSE" },
+        { "id": "b", "text": "Buffer the entire 400-token LLM response before sending byte 1" },
+        { "id": "c", "text": "Re-embed all 50M chunks on every query" },
+        { "id": "d", "text": "Use synchronous email delivery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallelizing pre-retrieval steps and streaming tokens via SSE minimizes perceived wait time."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Attaching clickable [1], [2] inline citations mapped to exact retrieved chunk IDs and enforcing a post-retrieval auth re-check helps ensure both faithfulness and zero permission leaks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Explicit citations let users verify claims against source documents, and a display-time auth check provides defense in depth."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At 50 QPS with 4,000 input tokens per query, roughly how many LLM input tokens are processed per day?",
+      "options": [
+        { "id": "a", "text": "~2.9B–17.3B input tokens/day (at 50 QPS sustained: 50 * 4,000 * 86,400 = ~17.28B; with caching/active hours ~2.9B)" },
+        { "id": "b", "text": "200,000 tokens/day" },
+        { "id": "c", "text": "50,000 tokens/day" },
+        { "id": "d", "text": "1 trillion tokens/second" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 50 QPS * 4,000 tokens/query, daily input token volume is in the multi-billion range, making semantic caching and tiered LLM routing critical for cost control."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do we run a Stage 2 OpenSearch + Redis ACL + Cross-Encoder architecture instead of keeping pgvector forever?",
+      "options": [
+        { "id": "a", "text": "At 50M+ chunks and complex 800-group enterprise ACLs, a single Postgres instance hits CPU/memory saturation and tail-latency spikes" },
+        { "id": "b", "text": "pgvector cannot store 1,024-dim vectors" },
+        { "id": "c", "text": "Postgres does not support SQL" },
+        { "id": "d", "text": "OpenSearch automatically trains LLMs" }
+      ],
+      "answer": ["a"],
+      "explanation": "pgvector is great for Stage 1 (100–1K users), while distributed search engines with bitmap ACLs scale cleanly to tens of millions of chunks."
+    }
+  ]
+}

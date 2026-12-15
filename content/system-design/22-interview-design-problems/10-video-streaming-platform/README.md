@@ -1,15 +1,37 @@
 # Video Streaming Platform: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Senior to Staff (L6+)
-> **Prerequisites:** [Previous lesson: Social Media Platform: Full System Design Mock Interview, All 9 Steps](../09-social-media-platform/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: delivering smooth, adaptive-bitrate video-on-demand (Netflix/Disney+ style) to tens of millions of concurrent viewers.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 10 of 37** · Prerequisites: [Social Media Platform](../09-social-media-platform/README.md) · [Interview Framework](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** Video streaming is **a global CDN & ISP-edge caching problem wrapped around an offline chunked transcoding pipeline**: pre-encode every title into a bitrate ladder of 2–6 second immutable segments so the player can adapt quality seamlessly on every chunk.
+> [!sixty]
+> 1. **CDN and ISP-edge caching solve 95%+ of the bandwidth problem.** At 45+ Tbps peak egress, origin servers cannot serve video bytes directly; pre-populate ISP-embedded caches with Zipfian top titles and shield origin with request coalescing.
+> 2. **Adaptive Bitrate (ABR) relies on 2–6 second GOP-aligned segments.** Every title is encoded into a bitrate ladder (240p to 4K) with aligned keyframes so players can switch quality mid-stream without stutter.
+> 3. **Parallelize transcoding across GOP chunks in a DAG.** Splitting a 2-hour movie into independent 10-second chunks cuts encoding time from hours to minutes across spot-instance worker fleets.
+> 4. **Protect origin with an Origin Shield and clean cache keys.** Strip per-user auth tokens from the CDN cache key (validate via signed cookies or path signatures) and coalesce concurrent cache-miss storms at the shield tier.
+> 5. **Separate playback control plane from data plane.** The control plane (manifests, DRM licenses, watch progress KV) handles low-bandwidth JSON/metadata, while the data plane streams immutable `.m4s` chunks from edge POPs.
 
 > [!TIP]
 > **The Golden Rule:** **Never serve video bytes from application servers or origin.** Pre-transcode into HLS/DASH segments, push popular titles proactively to ISP-embedded CDN edges, and protect origin with an origin shield + request coalescing.
+
+## Roadmap
+
+Delivering smooth, adaptive-bitrate video-on-demand (Netflix/Disney+ style) to tens of millions of concurrent viewers tests your ability to separate a low-bandwidth control plane from a massive CDN data plane.
+
+After this lecture you will be able to:
+- Scope VOD requirements, DRM constraints, and back-of-the-envelope egress (45 Tbps) and storage (1.1 PB+ origin) numbers.
+- Design a parallel GOP-chunked DAG transcoding pipeline producing GOP-aligned HLS and MPEG-DASH bitrate ladders.
+- Architect a multi-tier CDN with ISP-embedded edge caches, Origin Shield request coalescing, and multi-CDN steering.
+- Tune client-side ABR switching using EWMA bandwidth estimation, hysteresis, and buffer thresholds.
+- Handle playback resume state, cache-key hygiene for signed URLs, and multi-CDN failover.
+
+> [!key]
+> A global VOD streaming platform is an **offline chunked transcoding pipeline paired with a multi-tier CDN data plane**: encode immutable 2–6 second ABR segments once, cache hot Zipfian titles at ISP edges, coalesce origin misses, and keep playback state in a fast KV store.
+
+> [!model]
+> **Control Plane vs. Data Plane:** Your API servers only hand out the "map" (the signed HLS/DASH manifest and DRM license). The heavy cargo (gigabytes of `.m4s` video segments) flows strictly from edge CDN POPs to the player—never through your app tier.
+
+> [!pitfall]
+> **Query-String Cache-Key Poisoning:** Putting `?token=user123` into the segment URL without stripping it from the CDN cache key gives every user a unique cache key, collapsing your 95% cache hit rate to 0% and melting origin.
 
 ---
 
@@ -668,26 +690,84 @@ Apply **hysteresis** and **EWMA smoothing** on throughput measurements: require 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why must video segments be GOP-aligned across every rung of the bitrate ladder?**  
+> If keyframes (I-frames) do not land on exact segment boundaries (e.g., every 4.0 seconds) across 480p, 1080p, and 4K renditions, switching quality mid-playback forces the decoder to wait for the next keyframe or decode against a mismatched reference frame, causing visible macroblocking or stalls.
+
+> [!interview]
+> **How do you prevent a new blockbuster premiere from overwhelming your S3 origin?**  
+> Pre-push the top Zipfian titles to ISP-embedded CDN caches during off-peak hours before release, place an Origin Shield tier between edge POPs and origin, and enable request coalescing (collapsed forwarding) so 10,000 simultaneous edge misses trigger only one origin fetch.
+
+> [!interview]
+> **How do you authenticate segment downloads without destroying CDN cache hit rates?**  
+> Issue short-lived signed cookies or path-scoped HMAC tokens scoped to the title/prefix rather than per-user query parameters, or configure the CDN to validate the token at the edge and strip auth query parameters before computing the cache key.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Video Streaming Platform Quiz](/practice/quizzes/sdp-video-streaming-platform/).
+
+<details>
+<summary><strong>1. Why does a VOD platform split a 2-hour movie into 4-second segments before transcoding?</strong></summary>
+
+Two reasons: it enables parallel chunked transcoding across many worker nodes (cutting encode time from hours to minutes), and it lets the player switch ABR bitrates cleanly at every 4-second boundary.
+</details>
+
+<details>
+<summary><strong>2. What problem does an Origin Shield solve?</strong></summary>
+
+Without an Origin Shield, hundreds of regional edge POPs experiencing a cache miss on the same new segment all hit origin simultaneously. The shield aggregates misses into a single origin request via request coalescing.
+</details>
+
+<details>
+<summary><strong>3. Why should ABR upshifts use EWMA smoothing and hysteresis instead of instant switching?</strong></summary>
+
+Instant switching on noisy TCP throughput measurements causes bitrate oscillation (ping-ponging between 480p and 1080p), degrading perceived quality and wasting buffer bandwidth.
+</details>
+
+<details>
+<summary><strong>4. Why do platforms like Netflix deploy embedded cache appliances inside ISP networks?</strong></summary>
+
+Because the top few thousand titles follow a steep Zipfian distribution; serving them from inside the ISP's own network eliminates expensive transit/peering hops and reduces latency and packet loss.
+</details>
+
+<details>
+<summary><strong>5. Where should user watch-progress heartbeats (every 10 seconds) be stored?</strong></summary>
+
+In a high-write, low-latency KV store (such as Cassandra or DynamoDB) keyed by `(user_id, title_id)`, rather than a single relational primary database.
+</details>
+
+<details>
+<summary><strong>6. How does a player recover if its primary CDN suffers a regional outage mid-stream?</strong></summary>
+
+The manifest lists multiple CDN base URLs (multi-CDN steering); on consecutive segment timeouts or HTTP 5xx errors, the player fails over to the secondary CDN URL for subsequent chunks.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                VIDEO STREAMING PLATFORM — MASTER CHEAT SHEET                |
-+-----------------------------------------------------------------------------+
-| SCALE       : 50M DAU | 15M peak concurrent | 45 Tbps egress | 67.5 PB/day  |
-| GOLDEN RULE : Never serve video from origin/app servers. Pre-transcode into |
-|               4s fMP4 segments, push to ISP/CDN edges, use ABR + OriginShld.|
-+-----------------------------------------------------------------------------+
-| STAGE 1 (1K)   : Monolith + Single FFmpeg -> S3 -> Single CDN               |
-| STAGE 2 (100K) : Chunked Transcode Fleet + Origin Shield + Progress KV      |
-| STAGE 3 (50M)  : Per-Title DAG + ISP-Embedded Caches + Multi-CDN Steering   |
-+-----------------------------------------------------------------------------+
-| HOT PATH    : Play -> Manifest (CDN list) -> DRM Key -> 480p start -> ABR   |
-|               loop (EWMA BW + Buffer check) -> ISP Edge (95%+ hit)          |
-| BOTTLENECKS : Thundering herd misses (Origin Shield coalescing!), token in  |
-|               cache key (strip query params!), single CDN outage (multi-CDN)|
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Video Streaming Platform — Master Cheat Sheet
+> ### 1. Scale & Core Numbers
+> - **Scale:** 50M DAU · 15M peak concurrent · ~45 Tbps peak egress · ~67.5 PB/day served
+> - **Golden Rule:** Never serve video bytes from app servers or origin—pre-transcode into 4s fMP4 segments and serve from ISP/CDN edge caches.
+>
+> ### 2. Scaling & Pipeline Architecture
+> - **Stage 1 (1K):** Monolith + single FFmpeg worker $\to$ S3 $\to$ single CDN
+> - **Stage 2 (100K):** Chunked transcode fleet + Origin Shield + KV watch-progress store
+> - **Stage 3 (50M):** Per-title GOP DAG + ISP-embedded edge caches + Multi-CDN steering
+>
+> ### 3. Hot Path & Bottlenecks
+> - **Playback Flow:** Play $\to$ Signed Manifest (CDN list) $\to$ DRM License $\to$ 480p fast start $\to$ ABR loop (EWMA BW + buffer hysteresis) $\to$ ISP edge (95%+ hit rate)
+> - **Key Safeguards:** Origin Shield request coalescing, strip per-user tokens from CDN cache keys, GOP-aligned keyframes across all ladder rungs
+>
+> ### 4. Interview Checklist
+> - [ ] Separate low-bandwidth control plane (manifests, DRM, progress) from CDN data plane
+> - [ ] Justify 2–6s GOP-aligned segments for both parallel transcoding and ABR switching
+> - [ ] Address Zipfian cache fill, Origin Shield coalescing, and multi-CDN failover
 
 | Step | Key Decision |
 | :--- | :--- |

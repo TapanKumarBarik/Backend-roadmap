@@ -1,16 +1,28 @@
 # Inventory Management System: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: Hotel Booking System: Full System Design Mock Interview, All 9 Steps](../23-hotel-booking-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: tracking real-time stock across hundreds of warehouses and sales channels without overselling or losing auditability.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 24 of 37** · Prerequisites: [Previous lesson: Hotel Booking System: Full System Design Mock Interview, 9 Steps](../23-hotel-booking-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md) · Difficulty: Hard (Senior / Staff) · Estimated Reading Time: 25–30 minutes
 
-> [!NOTE]
-> **In one line:** An inventory system is **an append-only ledger of stock movements paired with strongly consistent reservation counters**: `available_to_promise = on_hand - reserved`, updated atomically via conditional writes and reconciled against physical cycle counts.
+> [!sixty]
+> 1. **Use Hybrid Event Sourcing: update `stock_balance` and append to `stock_events` in one ACID transaction.** Pure event replay is $O(N_{\text{events}})$ and too slow at checkout; mutable counters alone lose auditability.
+> 2. **Core formula: `available_to_promise (ATP) = on_hand - reserved`.** Browse pages read ATP from a CDC-updated Redis cache (`p99 < 30 ms`), while checkout enforces `on_hand - reserved >= qty` on the `sku`-sharded DB.
+> 3. **Split flash-sale hot SKUs into 20–50 `bucket_id` sub-rows on the same shard.** One Postgres row caps at ~500–1,000 serialized updates/s; linear-probing across 20 buckets scales write throughput 20x without cross-shard transactions.
+> 4. **Attach a 15-minute TTL to every reservation and guard `commit` vs. `expiry` with status CAS.** `UPDATE reservations SET status = 'COMMITTED' WHERE id = ? AND status = 'ACTIVE' AND expires_at > NOW()` prevents committing an already-expired hold.
+> 5. **Never overwrite `on_hand` silently during warehouse cycle counts.** Compute `delta = physical_count - system_on_hand` and emit an explicit `ADJUST` event with a `reason_code` and `approver_id`, plus safety-stock buffers for slow-syncing third-party marketplaces.
 
-> [!TIP]
-> **The Golden Rule:** Never mutate a stock count in place without recording an immutable event. Reserve stock with an expiration TTL before order capture, split flash-sale hot SKUs into bucketed sub-counters, and treat physical cycle counts as adjustment events.
+## Roadmap
 
+An inventory management interview tests whether you can eliminate overselling and phantom stock across 500 warehouses and flash-sale traffic while preserving a 100% immutable financial audit ledger.
+
+After this lecture you will be able to:
+- Size a 10M-SKU, 500-location inventory cluster (250M balance rows = 30 GB hot; ~130 GB/day event log = 47.3 TB/year cold).
+- Combine an append-only `stock_events` ledger with a materialized `(on_hand, reserved)` balance row in a single ACID transaction.
+- Break single-row flash-sale lock contention using 20–50 bucketed sub-counters on the same `sku` shard.
+- Design timed reservations (`15-min TTL`), multi-SKU Saga rollbacks, and warehouse cycle-count `ADJUST` reconciliation.
+- Protect slow-syncing external marketplaces (e.g., 5-minute poll lag) using channel safety-stock buffers.
+
+> [!key]
+> An inventory management system is **an append-only ledger of stock movements paired with strongly consistent reservation counters**: `ATP = on_hand - reserved` is cached in Redis via Debezium CDC for sub-30 ms browse reads, while checkout reserves stock atomically on `sku`-sharded balances with bucketed hot-SKU counters, timed TTLs, and `ADJUST` reconciliation events.
 ---
 
 ## 1. Clarifying Questions, Functional & Non-Functional Requirements
@@ -310,6 +322,12 @@ For a normal SKU, `bucket_id = 0` holds all 1,000 units. For a flash-sale SKU (`
 
 ### 3. Warehouse Cycle-Count Reconciliation
 Physical reality drifts from software (damaged goods, theft, mis-scans). Never run `UPDATE stock_balance SET on_hand = 48`. Instead, the Reconciler computes `delta = physical_count - system_on_hand` and emits an explicit `ADJUST` event with `reason_code = 'CYCLE_COUNT_SHRINKAGE'` and `approver_id`, preserving the full ledger.
+
+> [!model]
+> **Think of `stock_balance` as a materialized view updated synchronously inside the same transaction as `stock_events`.** You get $O(1)$ conditional row checks (`WHERE on_hand - reserved >= qty`) at checkout *and* a lossless SOX/ERP audit trail—while tiering events older than 30 days (~47.3 TB/year) to S3 Parquet / ClickHouse.
+
+> [!pitfall]
+> **Never rely on the Redis ATP cache as an authority during checkout, and never leave a hot flash-sale SKU on a single `bucket_id = 0` row.** Redis is eventually consistent (< 2 s lag); only the `sku`-shard conditional `UPDATE` prevents overselling, and 80,000 concurrent buyers on one row will pile up behind a single Postgres exclusive lock unless sharded into 20–50 buckets.
 
 ---
 
@@ -758,37 +776,87 @@ Apply **Safety Stock / Channel Buffers**: publish `MAX(0, ATP - safety_buffer)` 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why use Hybrid Event Sourcing (materialized balance + append-only event log in one transaction) instead of pure event replay or mutable counters alone?**  
+> Pure event replay must sum all historical `stock_events` on every checkout ($O(N_{\text{events}})$), which collapses under flash-sale latency. Mutable counters alone lose auditability when stock goes missing. Updating `stock_balance` and inserting into `stock_events` in one local ACID transaction gives both $O(1)$ checkout checks and a 100% lossless audit trail.
+
+> [!interview]
+> **How do you handle 10,000+ concurrent checkout requests/sec for a single limited-edition sneaker SKU without row-lock pileups?**  
+> Split the hot SKU into $B = 20\text{–}50$ `bucket_id` sub-rows on the same `sku` shard. Checkout hashes `request_id % B` and linear-probes up to 3 buckets for `on_hand - reserved >= qty`. Because all buckets of a SKU live on one shard, multi-unit orders that span tail buckets can still commit in one local ACID transaction, and Redis sums all buckets for browse ATP.
+
+> [!interview]
+> **How do you prevent an expired reservation from being committed after the expiry worker already released it, and how do you avoid overselling on slow-syncing third-party marketplaces?**  
+> Guard both `commit` and `expire` with an atomic status CAS (`WHERE reservation_id = ? AND status = 'ACTIVE' AND expires_at > NOW()` vs. `expires_at <= NOW()`), so only the winner mutates `stock_balance`. For third-party marketplaces with 5-minute polling lag, publish `MAX(0, ATP - safety_buffer)` so the last few units are reserved exclusively for your strongly consistent checkout.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Inventory Management System Quiz](/practice/quizzes/sdp-inventory-management-system/).
+
+<details>
+<summary><strong>1. Why is the hot `stock_balance` table (~250M rows = 30 GB) easy to keep in RAM while `stock_events` (~47.3 TB/year) must be tiered?</strong></summary>
+
+`stock_balance` only holds current `(sku, location_id, bucket_id)` state (30 GB total across 8–16 shards), whereas `stock_events` grows append-only by ~130 GB/day (~47.3 TB/year) and must be tiered after 7–30 days to S3 Parquet / ClickHouse.
+</details>
+
+<details>
+<summary><strong>2. On a bucketed hot SKU, what happens if 10 buckets each have 1 unit left and a shopper orders 3 units?</strong></summary>
+
+Because all buckets of a SKU reside on the **same shard**, a single local ACID transaction can draw 1 unit from 3 buckets—and a background consolidator merges tail units back into `bucket_id = 0` when remaining stock drops below 5%.
+</details>
+
+<details>
+<summary><strong>3. What happens in a multi-SKU order if items 1 and 2 reserve successfully, but item 3 is out of stock?</strong></summary>
+
+The Reservation Service executes a **Saga rollback**, immediately issuing compensating `release` calls for items 1 and 2 (backed by an async retry queue if a shard briefly blips) before returning `409 Conflict`.
+</details>
+
+<details>
+<summary><strong>4. How does a Fulfillment Sourcing Optimizer choose which of 500 warehouses fulfills an order?</strong></summary>
+
+It filters warehouses with `ATP >= qty` from the per-location Redis ATP cache, ranks candidates by shipping distance/cost to the customer's zip code and split-shipment minimization, and attempts reservation at the top warehouse (falling back to #2 on `409`).
+</details>
+
+<details>
+<summary><strong>5. Why must physical warehouse cycle counts emit an `ADJUST` event rather than running `UPDATE stock_balance SET on_hand = physical_count`?</strong></summary>
+
+Overwriting `on_hand` silently breaks financial auditability (SOX/ERP reconciliation) and loses the reason for shrinkage or mis-scans. Computing `delta = physical_count - system_on_hand` and emitting an `ADJUST` event preserves the immutable ledger.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between `reserve`, `commit`, and `release` in the reservation lifecycle?</strong></summary>
+
+`reserve` increments `reserved` (decreasing `ATP = on_hand - reserved`) with a 15-minute TTL; `commit` on shipment decrements both `on_hand` and `reserved` (`SHIP` event); `release` on cancellation/expiry decrements only `reserved`, returning stock to `ATP`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|               INVENTORY MANAGEMENT SYSTEM ARCHITECTURE CHEAT SHEET          |
-+-----------------------------------------------------------------------------+
-| SCALE:     10M SKUs | 500 locations | 250M rows (30 GB) | 47 TB/yr events   |
-| TRAFFIC:   50K stock events/s peak | 400K-2M ATP reads/s (Redis cache)      |
-+-----------------------------------------------------------------------------+
-| CORE EQUATION:  available_to_promise (ATP) = on_hand - reserved             |
-| CORE FLOW:                                                                  |
-|  1. Browse:  Channels -> Redis ATP Cache (CDC-updated, eventual < 2s)       |
-|  2. Reserve: Checkout -> Saga -> SKU Shard TX (+reserved, +event, TTL 15m)  |
-|  3. Commit:  Shipment -> SKU Shard TX (-on_hand, -reserved, +SHIP event)    |
-|  4. Hot SKU: Split into 20-50 buckets on same shard; linear-probe buckets   |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULES:                                                               |
-|  * Hybrid Event Sourcing: update balance row + append event in ONE TX.      |
-|  * Always attach TTL to reservations; guard commit vs expiry with status CAS|
-|  * Never overwrite counts silently; cycle counts emit ADJUST events.        |
-+-----------------------------------------------------------------------------+
-```
-
-| Step | Key Decision | Target Number |
-| :--- | :--- | :--- |
-| **Clarify** | Zero oversell, 500 locations, full audit | 50K events/s peak |
-| **Capacity** | 250M balance rows (30 GB), 130 GB/day log | 16 shards by `sku` |
-| **Hot SKUs** | 20–50 `bucket_id` sub-rows per hot SKU | 20–50x write scale |
-| **Reads** | Debezium CDC $\to$ Kafka $\to$ Redis ATP | p99 < 30 ms |
-| **Retention** | 30d events in Postgres $\to$ S3 Parquet | 47 TB/year cold |
-
+> [!cheatsheet] Inventory Management System — Master Cheat Sheet
+> ### 1. Core Equation & Scale Numbers
+> - **Core Formula:** `available_to_promise (ATP) = on_hand - reserved`.
+> - **Footprint:** `10M SKUs × 500 locations × 5% density` = `250M` rows (`30 GB` hot in 8–16 `sku` shards); `~130 GB/day` events (`~47.3 TB/yr` cold in S3/ClickHouse).
+> - **Traffic:** `50K` stock events/s peak; `400K–2M` ATP reads/s via Redis (`p99 < 30 ms`).
+>
+> ### 2. Consistency & Lifecycle
+> - **Hybrid Event Sourcing:** Update `stock_balance` + insert `stock_events` in **one** local ACID transaction.
+> - **Timed Reservations:** `reserve` (+`reserved`, `15-min TTL`) $\to$ `commit` (-`on_hand`, -`reserved`, `SHIP`) or `release` (-`reserved`).
+> - **Commit vs. Expiry Guard:** Atomic status CAS (`WHERE status = 'ACTIVE' AND expires_at > NOW()`).
+>
+> ### 3. Flash Sales, Multi-Channel & Reconciliation
+> - **Hot-SKU Buckets:** Split flash-sale SKUs into `20–50` `bucket_id` rows on the same shard; linear-probe buckets; consolidate below `5%`.
+> - **Marketplace Lag:** Publish `MAX(0, ATP - safety_buffer)` to slow-polling third-party channels.
+> - **Cycle Counts:** Emit reasoned `ADJUST` events (`delta = physical - system`), never silent overwrites.
+>
+> ### 4. Interview Checklist
+> - [ ] Pair `stock_balance` + `stock_events` in one ACID transaction (Hybrid Event Sourcing)
+> - [ ] Shard by `sku` and use `20–50` bucketed sub-counters for flash-sale contention
+> - [ ] Guard `commit` vs. `15-min TTL` expiry with an atomic `status = 'ACTIVE'` CAS
+> - [ ] Cover multi-SKU Saga rollback, warehouse sourcing, and channel safety-stock buffers
 ---
 
 ## Further Reading

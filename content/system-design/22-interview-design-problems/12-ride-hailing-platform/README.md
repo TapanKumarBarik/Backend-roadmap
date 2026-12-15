@@ -1,15 +1,37 @@
 # Ride-Hailing Platform: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: YouTube-like Service: Full System Design Mock Interview, All 9 Steps](../11-youtube-like-service/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: matching riders with nearby drivers in real time at global scale.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 12 of 37** · Prerequisites: [YouTube-like Service](../11-youtube-like-service/README.md) · [Interview Framework](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** Ride hailing is a **high-throughput geospatial matching engine**: ingest a firehose of live driver coordinates into an in-memory spatial index, rank nearby candidates by road ETA, and atomically assign each trip to **at most one** driver.
+> [!sixty]
+> 1. **Separate the ephemeral location firehose from strongly consistent trip state.** 1M drivers pinging every 4 seconds (250K writes/s) belong in an in-memory spatial index + Kafka log, while trip lifecycle transitions live in a sharded ACID database.
+> 2. **Use hexagonal spatial cells (H3) instead of naive lat/lng bounding boxes.** H3 gives uniform cell areas and 6 equidistant neighbors (`k-ring`), eliminating polar distortion and diagonal corner artifacts.
+> 3. **Rank spatial candidates by road-network ETA, not Euclidean distance.** A driver 200 meters away across a river or highway divider may be 12 minutes away by road; pass top $K$ H3 candidates to OSRM/Valhalla.
+> 4. **Prevent double-booking with atomic Compare-And-Set (CAS) + TTL.** A Redis Lua script transitions `available -> offered` with a 10-second `offer_until` TTL so at most one rider claims a driver at a time.
+> 5. **Sharded by H3 cell ID, an in-memory geo-index self-heals in 4 seconds.** Even if a shard restarts empty, incoming 4-second driver pings repopulate live positions without heavy disk snapshots.
 
 > [!TIP]
 > **The Golden Rule:** Keep ephemeral live driver positions in an in-memory cell-sharded index (never a disk SQL DB), and make the driver offer/claim an atomic Compare-And-Set (CAS) with a strict TTL so no driver is ever double-booked.
+
+## Roadmap
+
+Real-time ride hailing (Uber/Lyft) is a high-throughput geospatial matching problem where stale positions or race conditions immediately produce ghost cars and double-booked drivers.
+
+After this lecture you will be able to:
+- Size a 250K writes/s location ingestion pipeline and separate it from ACID trip state.
+- Choose and shard an in-memory H3 hexagonal spatial index and query `k-ring` neighbors.
+- Combine fast spatial filtering with road-network ETA ranking (OSRM/Valhalla) and bipartite batch matching.
+- Implement double-booking-proof driver offers using atomic Redis Lua CAS + 10s offer TTLs.
+- Evict ghost drivers with 30s heartbeat TTLs and recover crashed geo-shards from live pings.
+
+> [!key]
+> A ride-hailing platform combines an **in-memory H3-sharded location index** (250K pings/s, 30s TTL) with **road-ETA ranking**, **atomic Redis Lua CAS driver offers** (10s TTL), and an **ACID trip state machine**.
+
+> [!model]
+> **Two Speeds of State:** Live driver coordinates are *ephemeral* (4-second half-life, in-memory RAM, self-healing); trip assignments and fares are *durable contracts* (atomic CAS locks + sharded SQL ledger).
+
+> [!pitfall]
+> **Greedy Nearest-First Trap:** Immediately assigning the closest driver to each incoming request can send a driver across a river while a nearby rider waits 10 minutes. Batching requests over 2–5 second windows for bipartite min-cost matching lowers global ETA.
 
 ---
 
@@ -786,26 +808,85 @@ Run a Flink stream check comparing consecutive `(lat, lng, ts)` pings for imposs
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why use Uber H3 hexagons instead of Geohash rectangles for live driver indexing?**  
+> Geohash cells distort into narrow rectangles near the poles and have uneven distances to their 8 neighbors (4 edge neighbors vs. 4 farther corner neighbors). H3 hexagons have uniform neighbor distances across all 6 adjacent cells (`k-ring`) and consistent cell areas.
+
+> [!interview]
+> **How do you guarantee two dispatchers never assign the same driver to two riders simultaneously?**  
+> Store driver availability in Redis and execute offer/accept transitions via an atomic single-threaded Lua CAS script: `if status == 'available' then set status = 'offered', offer_id = X, EX = 10`. Acceptance checks `status == 'offered' AND offer_id == expected` before transitioning to `matched`.
+
+> [!interview]
+> **If a geo-index shard crashes and restarts empty, do you need to restore it from a database backup?**  
+> No—restoring stale coordinates from 5 minutes ago is worse than empty. Every online driver sends a GPS ping every 4 seconds, so the in-memory shard repopulates and self-heals completely within 4 seconds of failover.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Ride-Hailing Platform Quiz](/practice/quizzes/sdp-ride-hailing-platform/).
+
+<details>
+<summary><strong>1. Why should 250K driver GPS pings/second never be written directly to a relational SQL database?</strong></summary>
+
+Sustaining 250K random `UPDATE`s/s on B-tree indexes saturates disk IOPS and WAL locks for ephemeral data that becomes obsolete in 4 seconds. Keep live coordinates in an in-memory H3 index and stream history to Kafka/S3.
+</details>
+
+<details>
+<summary><strong>2. What happens when a driver's phone loses signal or they force-close the app without logging out?</strong></summary>
+
+Each driver's live geo-entry carries a 30-second TTL refreshed by 4-second pings; once pings stop, the entry expires automatically, preventing "ghost cars" from receiving offers.
+</details>
+
+<details>
+<summary><strong>3. Why does dispatch rank H3 candidates with OSRM/Valhalla instead of Haversine straight-line distance?</strong></summary>
+
+Straight-line distance ignores one-way streets, highways, rivers, and traffic; road-network ETA accurately predicts actual pickup time.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent a mega-city like Tokyo from overloading a single geo-index shard?</strong></summary>
+
+Shard by consistent-hashed **H3 cell ID** rather than `city_id`. A dense city spans hundreds of Resolution-7 H3 cells distributed evenly across all shards.
+</details>
+
+<details>
+<summary><strong>5. What happens if a driver taps "Accept" at 10.1 seconds, just after the 10-second offer TTL expired?</strong></summary>
+
+The Redis Lua CAS script sees that `offer_id` no longer matches or `status` is no longer `offered` and returns `409 Conflict` ("Offer expired") cleanly with zero double-booking.
+</details>
+
+<details>
+<summary><strong>6. Why does batching ride requests over 2–5 seconds outperform greedy nearest-first matching?</strong></summary>
+
+Greedy matching optimizes locally for one rider at a time; solving bipartite min-cost matching over a short batch window minimizes total pickup ETA across all nearby riders and drivers.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+------------------------------------------------------------------------------+
-|                RIDE-HAILING PLATFORM — SYSTEM DESIGN CHEAT SHEET             |
-+------------------------------------------------------------------------------+
-| SCALE: 1M online drivers / 4s ping -> 250K writes/s (32 MB/s, ~150 MB RAM)   |
-|        500K rides/hr peak -> 139 req/s avg (417 req/s burst)                 |
-+------------------------------------------------------------------------------+
-| 4 GOLDEN RULES:                                                              |
-|  1. Never write GPS pings to SQL DB -> in-memory H3 cell index + Kafka log.  |
-|  2. Use H3 hexagons (6 equidistant neighbors) + OSRM road-ETA ranking.       |
-|  3. Atomic Redis Lua CAS (available -> offered + 10s TTL) prevents 2x book.  |
-|  4. WebSocket Gateway pushes offers & live ETAs; 30s TTL evicts ghost cars.  |
-+------------------------------------------------------------------------------+
-| DATA STORES:                                                                 |
-|  Geo Index: Sharded In-Memory H3  | Driver Lock: Redis Cluster (Lua CAS)     |
-|  Trips DB: Sharded Postgres/Vitess| History: Kafka -> Parquet/Iceberg on S3  |
-+------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Ride-Hailing Platform — Master Cheat Sheet
+> ### 1. Scale & Core Numbers
+> - **Location Ingest:** 1M online drivers / 4s ping $\to$ 250K writes/s (~32 MB/s, ~150 MB live RAM)
+> - **Dispatch:** 500K rides/hr peak $\to$ 139 req/s avg (417 req/s burst)
+>
+> ### 2. The 4 Golden Rules
+> - **No SQL for Pings:** In-memory H3 cell index + Kafka cold log (never disk SQL `UPDATE`s).
+> - **Spatial + Road ETA:** H3 `k-ring` (6 equidistant neighbors) + OSRM road-ETA matrix ranking.
+> - **Atomic Offers:** Redis Lua CAS (`available -> offered` + 10s TTL) prevents double-booking.
+> - **Live Push & Eviction:** WebSocket gateway pushes offers/ETAs; 30s TTL evicts ghost cars.
+>
+> ### 3. Storage Tiers
+> - **Geo Index:** Sharded In-Memory H3 · **Driver Lock:** Redis Cluster (Lua CAS)
+> - **Trips DB:** Sharded Postgres/Vitess · **History:** Kafka $\to$ Parquet/Iceberg on S3
+>
+> ### 4. Interview Checklist
+> - [ ] Separate ephemeral 4s location firehose from strongly consistent trip state
+> - [ ] Explain H3 cell sharding to avoid single-city hotspots
+> - [ ] Walk through the Lua CAS offer/accept race condition and 10s TTL recovery
 
 | Step | Key Decision | Primary Bottleneck Solved |
 | :--- | :--- | :--- |

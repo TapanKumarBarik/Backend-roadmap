@@ -1,0 +1,211 @@
+{
+  "title": "Payment Processing System",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/16-payment-processing-system/README.md",
+  "description": "3-state idempotency stores, split-transaction payment state machines, Unknown-Outcome resolvers, append-only double-entry ledgers, and 3-way reconciliation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What HTTP status code should the idempotency store return if a client reuses an existing `Idempotency-Key` with a DIFFERENT request payload (e.g., `$500` instead of `$50`)?",
+      "options": [
+        { "id": "a", "text": "`422 Unprocessable Entity` (detected via SHA-256 request_hash mismatch)" },
+        { "id": "b", "text": "`200 OK` with the old `$50` response" },
+        { "id": "c", "text": "`201 Created` charging `$500` silently" },
+        { "id": "d", "text": "`302 Found` redirecting to the bank" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing `SHA-256(request_body)` prevents a buggy client from accidentally reusing a key across different charges."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What should happen if two identical `POST /payments` requests with the same `Idempotency-Key` arrive 1 millisecond apart while the first is still calling the acquiring bank?",
+      "options": [
+        { "id": "a", "text": "The second request hits the `IN_PROGRESS` lock (`SET NX`) and immediately returns `409 Conflict` with `Retry-After`" },
+        { "id": "b", "text": "Both requests call the acquiring bank concurrently" },
+        { "id": "c", "text": "The second request cancels the first request" },
+        { "id": "d", "text": "The database drops the `UNIQUE` constraint" }
+      ],
+      "answer": ["a"],
+      "explanation": "An atomic `IN_PROGRESS` lock prevents concurrent duplicate acquirer calls."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Holding a PostgreSQL transaction open while making an HTTP call to an acquiring bank (200–2,000 ms) is safe at 10,000 TPS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "By Little's Law, holding DB connections across slow WAN calls exhausts connection pools; use the split-transaction pattern (`Tx1` -> RPC -> `Tx2`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When an acquiring bank call times out after 3 seconds, why must the PSP transition the payment to `UNKNOWN` instead of retrying the charge immediately?",
+      "options": [
+        { "id": "a", "text": "The bank may have already charged the card and only the response was lost; blind retries cause silent double charges" },
+        { "id": "b", "text": "HTTP clients cannot retry `POST` requests" },
+        { "id": "c", "text": "PostgreSQL forbids `RETRY` keywords" },
+        { "id": "d", "text": "Idempotency keys expire after 100 milliseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mark `UNKNOWN` and let an Unknown-Outcome Resolver poll the acquirer's status endpoint or await settlement reconciliation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must monetary amounts in a payment ledger be stored as 64-bit integer minor units (`BIGINT` cents) rather than `FLOAT` or `DOUBLE`?",
+      "options": [
+        { "id": "a", "text": "Binary floating-point cannot represent base-10 fractions like `0.10` exactly, causing rounding drift" },
+        { "id": "b", "text": "SQL databases do not support floating-point arithmetic" },
+        { "id": "c", "text": "Integers automatically convert USD to EUR" },
+        { "id": "d", "text": "PCI-DSS bans decimal points in JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "`BIGINT` minor units paired with ISO-4217 currency codes guarantee exact integer arithmetic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What invariant defines a double-entry ledger transaction?",
+      "options": [
+        { "id": "a", "text": "Every money movement creates balanced debit (+1) and credit (-1) rows whose signed amounts sum to zero (`SUM = 0`)" },
+        { "id": "b", "text": "Every user balance is stored as a single mutable `UPDATE` row" },
+        { "id": "c", "text": "Refunds delete the original payment row from the database" },
+        { "id": "d", "text": "Debits are stored in Redis and credits in S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zero-sum double-entry rows provide an immutable, self-verifying audit trail."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent a flash-sale merchant processing 3,000 checkouts/sec from hitting row-lock contention on their merchant balance?",
+      "options": [
+        { "id": "a", "text": "Write only append-only `ledger_entries` on the checkout hot path and compute balances asynchronously or via sharded sub-accounts" },
+        { "id": "b", "text": "Lock the merchant's single `balance` row with `SERIALIZABLE` isolation on every checkout" },
+        { "id": "c", "text": "Disable ledger entries during flash sales" },
+        { "id": "d", "text": "Batch all 3,000 checkouts into one manual spreadsheet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Append-only inserts have zero update-row lock contention."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a PSP minimize PCI-DSS Level 1 audit scope across its microservices?",
+      "options": [
+        { "id": "a", "text": "Isolate raw PAN/CVV inside a dedicated PCI Token Vault and pass surrogate tokens (`pm_tok_...`) to core payment services" },
+        { "id": "b", "text": "Log raw credit card numbers in Kafka for 7 days" },
+        { "id": "c", "text": "Store CVV codes in Redis with a 24-hour TTL" },
+        { "id": "d", "text": "Encrypt PANs with Base64 in the `payments` table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tokenization keeps raw cardholder data strictly inside the isolated vault boundary."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Writing outbound merchant webhook events to an `outbox_events` table in the same ACID transaction as the payment/ledger commit guarantees webhooks are never lost on a pod crash.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Transactional Outbox + Debezium CDC + Kafka eliminates the dual-write failure window."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does a Multi-Acquirer Smart Router maintain 99.99% availability if Acquirer A suffers an outage?",
+      "options": [
+        { "id": "a", "text": "Per-acquirer circuit breakers trip on high error/latency rates and route NEW authorizations to Acquirer B while pinning existing captures/refunds to Acquirer A" },
+        { "id": "b", "text": "It routes refunds for Acquirer A's authorizations to Acquirer B" },
+        { "id": "c", "text": "It returns `503` for all merchants until Acquirer A recovers" },
+        { "id": "d", "text": "It disables idempotency keys during failover" }
+      ],
+      "answer": ["a"],
+      "explanation": "New auths fail over cleanly, while follow-on captures/refunds must stay pinned to the acquirer holding the original `acquirer_ref`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you keep PostgreSQL fast when `ledger_entries` grows by ~37.8 TB/year?",
+      "options": [
+        { "id": "a", "text": "Shard by `merchant_id` and range-partition by `created_at`, detaching and archiving partitions >90 days old to immutable Parquet on S3/Glacier" },
+        { "id": "b", "text": "Delete rows older than 7 days permanently without archiving" },
+        { "id": "c", "text": "Keep all 37.8 TB/year in a single unpartitioned heap table" },
+        { "id": "d", "text": "Store all ledger rows in browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-range partitioning keeps hot indexes in NVMe/RAM while preserving 7-year compliance archives cheaply."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is daily 3-way reconciliation (PSP ledger vs. Acquirer settlement file vs. Bank statement) mandatory even when real-time APIs succeed?",
+      "options": [
+        { "id": "a", "text": "Acquirers settle asynchronously and can apply FX differences, drop batch records, or issue out-of-band chargebacks/fees" },
+        { "id": "b", "text": "PostgreSQL randomly drops committed rows overnight" },
+        { "id": "c", "text": "Idempotency keys only work on Mondays" },
+        { "id": "d", "text": "Double-entry ledgers cannot sum integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "3-way reconciliation is the final safety net that detects silent financial drift between internal books and real bank money."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you prevent race conditions when processing multiple partial refunds against a single captured payment?",
+      "options": [
+        { "id": "a", "text": "Lock the `payments` row (`FOR UPDATE` or optimistic version) and enforce `refunded_minor + delta <= captured_minor` atomically" },
+        { "id": "b", "text": "Allow refunds to exceed `captured_minor` and fix it next month" },
+        { "id": "c", "text": "Check `refunded_minor` in client-side JavaScript only" },
+        { "id": "d", "text": "Forbid partial refunds altogether" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-shard row locking/versioning guarantees cumulative refunds never exceed the captured amount."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Authorization places a temporary hold on cardholder funds, whereas Capture triggers actual clearing and settlement of those funds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Separating auth and capture lets merchants verify inventory or ship physical goods before settling."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "By Little's Law, if the PSP handles 10,000 TPS peak and each acquirer HTTP call averages 400 ms (0.4 s), how many concurrent in-flight acquirer calls exist?",
+      "options": [
+        { "id": "a", "text": "4,000 concurrent in-flight calls" },
+        { "id": "b", "text": "400 concurrent in-flight calls" },
+        { "id": "c", "text": "25,000 concurrent in-flight calls" },
+        { "id": "d", "text": "40 concurrent in-flight calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = λ × W = 10,000 req/s × 0.4 s = 4,000 concurrent in-flight requests."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do PSPs enforce a 24-hour (or similar bounded) TTL on idempotency keys rather than keeping them forever in Redis?",
+      "options": [
+        { "id": "a", "text": "To bound hot cache memory while covering realistic client retry windows, with durable DB records backing long-term uniqueness" },
+        { "id": "b", "text": "Because Redis deletes all keys every 24 hours automatically" },
+        { "id": "c", "text": "So clients can intentionally double-charge after 24 hours" },
+        { "id": "d", "text": "Because SHA-256 hashes expire after 1 day" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded TTLs keep the fast idempotency store lean while the payments ledger remains permanent."
+    }
+  ]
+}

@@ -1,15 +1,31 @@
 # Chat Application: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Intermediate to Senior (L5/L6)
-> **Prerequisites:** [Previous lesson: Notification Service: Full System Design Mock Interview, All 9 Steps](../05-notification-service/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: one-to-one and group chat with live delivery, presence, and searchable history.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 6 of 37** · Prerequisites: [Previous lesson: Notification Service: Full System Design Mock Interview, All 9 Steps](../05-notification-service/README.md) and the [Interview Framework track](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A chat system keeps a **persistent connection per online user** (WebSocket) and routes each message through a chat server that knows which connection the recipient is on, while persisting every message to a partitioned store before acknowledging the sender.
+> [!sixty]
+> 1. **Separate stateful WebSockets from durable message storage.** Keep millions of persistent connections on horizontally scaled Chat Servers, track `user_id -> server_id` in Redis, and persist every message to ScyllaDB/Cassandra *before* sending `server_ack`.
+> 2. **Order messages without a central lock.** Generate 64-bit Snowflake IDs (`41b` timestamp + `10b` worker + `12b` seq) and partition messages by `(conversation_id, time_bucket)` so wide-column partitions stay bounded forever.
+> 3. **Deduplicate retries with `client_msg_id`.** Flaky mobile networks resend frames before receiving `server_ack`; deduplicate with a short-lived Redis cache (5m TTL) and DB `IF NOT EXISTS`.
+> 4. **Prevent presence storms and reconnect thundering herds.** Use lazy presence pull + a 10–15s disconnect grace period, and enforce exponential backoff + full jitter (`rand(0, 30s)`) on WebSocket reconnects.
+> 5. **Bound per-socket buffers and pick fan-out by group size.** Fan-out on write works cleanly for groups `<= 500` members; drop slow 2G sockets with bounded send buffers (e.g., 256 msgs) and fall back to offline inbox + push.
 
 > [!TIP]
 > **The Golden Rule:** Separate the **connection layer** (stateful, millions of long-lived sockets) from the **message layer** (durable, ordered per conversation). Store first, then deliver.
+
+## Roadmap
+
+A real-time chat system tests how you bridge stateful WebSocket gateways with durable, time-ordered storage while surviving reconnect storms, presence amplification, and slow mobile consumers.
+
+After this lecture you will be able to:
+- Design a persistent WebSocket gateway tier decoupled from a partitioned `(conversation_id, bucket)` wide-column message store.
+- Guarantee store-before-ack durability, `client_msg_id` idempotency, and canonical per-conversation ordering via 64-bit Snowflake IDs.
+- Route cross-server 1:1 and group (`<= 500` members) messages using a Redis session registry and Kafka routing bus.
+- Defend gateways against 1M-client thundering herd reconnects and presence broadcast storms.
+- Protect Chat Server memory from slow 2G consumers using bounded per-socket send buffers and offline inbox fallback.
+
+> [!key]
+> A scalable chat system decouples stateful WebSocket connection servers (tracked in a Redis session registry) from a durable, time-bucketed message store, guaranteeing store-before-ack delivery, Snowflake ordering, and jittered reconnect resilience.
 
 ---
 
@@ -337,6 +353,9 @@ If a user with 2,000 contacts logs in and out on a flaky subway connection, broa
 - **Lazy Pull + Active Window Push:** Only push real-time presence changes to users who currently have that chat open; all other contacts fetch presence lazily when opening their chat list.
 - **Grace Period:** Wait 10–15 seconds after socket disconnect before marking offline to absorb brief cellular handoffs.
 
+> [!model]
+> **Mental Model — Post Office vs. Switchboard:** The Chat Server tier is a **switchboard** (ephemeral live WebSocket routing), while ScyllaDB/Cassandra is the **certified post office** (durable, time-bucketed storage). Every message is stamped and logged at the post office *before* the switchboard tries to ring the recipient's phone.
+
 ---
 
 ## 9. Failure Modes, Reliability & Backpressure Mitigations
@@ -348,6 +367,9 @@ If a user with 2,000 contacts logs in and out on a flaky subway connection, broa
 | **Duplicate Send** | Double message bubble | Network drop before `server_ack` | Deduplicate using `client_msg_id` in short-lived Redis cache (TTL 5m) + DB `IF NOT EXISTS` |
 | **Slow Consumer Socket** | Chat server OOM | Recipient on 2G network | Bounded per-socket send buffer (e.g., 256 msgs); drop slow socket and fall back to offline inbox |
 | **Redis Registry Outage** | Real-time routing misses | Redis shard failover | Route via fallback offline inbox + APNs/FCM push; rebuild registry keys on next heartbeat |
+
+> [!pitfall]
+> **Common Pitfall — Unjittered Reconnects & Unbounded Partitions:** Letting 1M disconnected clients reconnect immediately without jitter pins gateway TLS CPU at 100%, while partitioning chat history only by `conversation_id` creates multi-gigabyte hot partitions in ScyllaDB/Cassandra over years of active group chat.
 
 ---
 
@@ -854,26 +876,82 @@ Bucket partitions by time `(conversation_id, yyyy_mm_dd)` or `(conversation_id, 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does a message sent by User A on Chat Server 1 reach User B on Chat Server 2—and what if User B is offline?**  
+> Chat Server 1 assigns a Snowflake ID, persists the message to ScyllaDB (store-before-ack), and sends `server_ack` to User A. It then looks up `user_B -> server_id` in Redis: if online on Chat Server 2, it routes via the Kafka/PubSub bus to Chat Server 2 for WebSocket push; if offline, it writes to User B's offline inbox and triggers an APNs/FCM push notification.
+
+> [!interview]
+> **How do you prevent a single active group chat from creating an unbounded, multi-gigabyte partition in ScyllaDB/Cassandra?**  
+> Use a composite partition key `(conversation_id, time_bucket)` (e.g., monthly or 10-day buckets) with `message_id` (Snowflake) as the clustering key. Each partition stays bounded in size and hot reads always hit the most recent bucket.
+
+> [!interview]
+> **How do you prevent 1.2 million mobile clients from causing a cascading brownout when an AZ or load balancer flaps?**  
+> Enforce exponential backoff with full jitter (`rand(0, 30s)`) on client WebSocket reconnects, pair it with a token-bucket handshake rate limit at the gateway, and decouple health checks from upstream sync bursts.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Chat Application Practice Quiz](/practice/quizzes/sdp-chat-application/).
+
+<details>
+<summary><strong>1. Why must Chat Server 1 persist the message to ScyllaDB *before* pushing to the recipient or returning `server_ack`?</strong></summary>
+
+If the server crashes or the recipient's WebSocket drops mid-push, store-before-ack guarantees the message is durable and can be synced cleanly via `GET /messages?after=last_seen_id`.
+</details>
+
+<details>
+<summary><strong>2. How do 64-bit Snowflake IDs order messages across distributed chat servers without a central lock?</strong></summary>
+
+Each ID packs a 41-bit millisecond timestamp, 10-bit worker ID, and 12-bit per-ms sequence, making IDs globally unique, time-sortable, and deterministically tie-broken across workers.
+</details>
+
+<details>
+<summary><strong>3. How do you prevent duplicate message bubbles when a mobile client retries a send after a dropped `server_ack`?</strong></summary>
+
+Attach a client-generated `client_msg_id` (UUID) to every send and deduplicate against a short-lived Redis cache (5m TTL) plus a conditional DB insert (`IF NOT EXISTS`).
+</details>
+
+<details>
+<summary><strong>4. Why is fan-out on write viable for groups `<= 500` members, and when does it break?</strong></summary>
+
+500 members require at most 500 inbox entries and `<= 100` batched frames to target Chat Servers. For 10,000+ member channels (Discord/Telegram), switch to fan-out on read (pull on open).
+</details>
+
+<details>
+<summary><strong>5. How do you stop a user on a flaky subway connection from triggering a presence broadcast storm to 2,000 contacts?</strong></summary>
+
+Use a 10–15 second disconnect grace period to absorb brief handoffs, and only push live presence updates to contacts who currently have that user's chat window open (lazy pull for everyone else).
+</details>
+
+<details>
+<summary><strong>6. What protects a Chat Server from OOMing when a recipient on a 2G network cannot drain incoming WebSocket frames?</strong></summary>
+
+Enforce a bounded per-socket send buffer (e.g., 256 messages); if the buffer fills, close the slow socket and fall back to offline inbox + push notification.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                    CHAT APPLICATION — MASTER CHEAT SHEET                    |
-+-----------------------------------------------------------------------------+
-| SCALE       : 50M DAU | 2B msgs/day | 69.4K peak QPS | 5M WS | 73 TB/yr     |
-| GOLDEN RULE : Separate stateful WS gateways from durable partitioned store. |
-|               Always store-before-ack; deduplicate with client_msg_id.      |
-+-----------------------------------------------------------------------------+
-| STAGE 1 (1K)   : Nginx -> Single Monolith (in-mem map) -> Single Postgres   |
-| STAGE 2 (100K) : L4 LB -> Chat Servers + Redis Pub/Sub + Read Replicas      |
-| STAGE 3 (50M)  : Edge WS -> Chat Pool + Redis Cluster + Kafka + ScyllaDB    |
-+-----------------------------------------------------------------------------+
-| HOT PATH    : WS send -> Snowflake ID -> ScyllaDB quorum -> server_ack ->   |
-|               Redis session lookup -> Kafka route -> Target CS -> WS push   |
-| BOTTLENECKS : Thundering herd reconnects (jitter!), presence storms (lazy   |
-|               pull + grace period), unbounded partitions (time-bucketing).  |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Chat Application — Master Cheat Sheet
+> ### 1. Scale & Golden Rule
+> - **Scale:** 50M DAU | 2B msgs/day | 69.4K peak QPS | 5M concurrent WebSockets | 73 TB/yr
+> - **Golden Rule:** Separate stateful WS gateways from durable `(conversation_id, bucket)` wide-column storage; **store-before-ack** and deduplicate with `client_msg_id`
+>
+> ### 2. Evolution & Hot Path
+> - **Stage 1 (1K):** Nginx $\rightarrow$ Single Monolith (in-mem map) $\rightarrow$ Single Postgres
+> - **Stage 2 (100K):** L4 LB $\rightarrow$ Chat Servers + Redis Pub/Sub + Read Replicas
+> - **Stage 3 (50M):** Edge WS $\rightarrow$ Chat Pool + Redis Cluster + Kafka + ScyllaDB
+> - **Hot Path:** WS send $\rightarrow$ Snowflake ID $\rightarrow$ ScyllaDB quorum $\rightarrow$ `server_ack` $\rightarrow$ Redis session lookup $\rightarrow$ Kafka route $\rightarrow$ Target CS $\rightarrow$ WS push (or APNs/FCM)
+>
+> ### 3. Bottlenecks & Interview Checklist
+> - [ ] Time-bucketed partitions `(conversation_id, bucket)` prevent unbounded ScyllaDB rows
+> - [ ] Jittered reconnects (`rand(0, 30s)`) + gateway token bucket stop thundering herds
+> - [ ] Presence storms prevented via 10–15s grace period + lazy pull + active-window push
+> - [ ] Bounded per-socket send buffers (256 msgs) protect Chat Server RAM from slow 2G sockets
 
 | Step | Key Decision |
 | :--- | :--- |

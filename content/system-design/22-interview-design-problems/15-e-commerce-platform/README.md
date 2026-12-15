@@ -1,15 +1,37 @@
 # E-Commerce Platform: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: Ticket Booking System: Full System Design Mock Interview, All 9 Steps](../14-ticket-booking-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic large-scale commerce prompt: product catalog, search, shopping cart, inventory reservation, and checkout saga.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 15 of 37** · Prerequisites: [Ticket Booking System](../14-ticket-booking-system/README.md) · [Interview Framework](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** An e-commerce platform splits cleanly along **consistency boundaries**: product browsing and search are heavily cached and eventually consistent, while checkout is an **idempotent orchestrated Saga** across inventory, payment, and orders.
+> [!sixty]
+> 1. **Split the architecture along consistency boundaries.** Product browsing and search (99% of traffic) are heavily cached and eventually consistent; checkout (1% of traffic) is strict, idempotent, and ACID-backed.
+> 2. **Use an orchestrated Checkout Saga instead of distributed 2-Phase Commit (2PC).** 2PC holds locks across Inventory, Payment, and Orders while waiting on external PSPs; a Saga reserves inventory with a 10-minute TTL, charges the card, and runs compensating releases on failure.
+> 3. **Never trust client-submitted prices or totals.** Always re-fetch authoritative SKU prices, tax rules, and promo discounts on the server at checkout time.
+> 4. **Eliminate flash-sale hot-SKU row contention with bucketed inventory.** Sharding a viral SKU across `(sku_id, bucket 0..99)` turns 5,000 TX/s on one row into 50 TX/s per bucket.
+> 5. **Store shopping carts in a high-availability KV store (DynamoDB/Redis) with a 30-day TTL.** Merge anonymous guest carts into authenticated user carts on login without blocking checkout.
 
 > [!TIP]
 > **The Golden Rule:** Never use distributed 2-Phase Commit (2PC) across checkout microservices, never trust client-submitted prices, and never charge a card before atomically reserving inventory with a timed TTL.
+
+## Roadmap
+
+An e-commerce platform (Amazon / Shopify style) tests your ability to isolate massive read-heavy catalog traffic from write-critical inventory and payment orchestration.
+
+After this lecture you will be able to:
+- Separate AP-style catalog/search reads (58K/s peak) from CP-style inventory and checkout writes.
+- Design a DynamoDB-backed shopping cart with 30-day TTLs and guest-to-user merge semantics.
+- Orchestrate an idempotent Checkout Saga (`Reserve Inventory -> Authorize/Capture Payment -> Create Order`) with compensating rollbacks.
+- Scale flash-sale hot SKUs using inventory bucket sharding `(sku_id, 0..99)` and request queueing.
+- Keep Redis and CDN product caches fresh via Debezium CDC and surrogate-key purges.
+
+> [!key]
+> An e-commerce platform pairs **eventually consistent CDN/Redis/Elasticsearch discovery** with an **idempotent orchestrated Checkout Saga** backed by **bucket-sharded atomic inventory reservations**.
+
+> [!model]
+> **Two Halves of Commerce:** **Discovery** is a magazine—fast, cached, and tolerant of 1–2 seconds of price/stock staleness. **Checkout** is a bank vault—every price is re-verified, every stock decrement is atomic (`available >= qty`), and every failure triggers a compensating action.
+
+> [!pitfall]
+> **Charging Before Reserving:** Capturing a customer's card before reserving inventory leads to selling out-of-stock items during flash sales and issuing slow refunds. Always reserve inventory with a timed TTL first, then charge.
 
 ---
 
@@ -645,26 +667,85 @@ Use Debezium CDC on the Catalog DB: every committed price change emits a `Produc
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why use an orchestrated Saga instead of distributed Two-Phase Commit (2PC) for e-commerce checkout?**  
+> Checkout calls external Payment Service Providers (Stripe/Adyen) over WAN with 200–1,000 ms latency. Holding database row locks across Inventory and Orders during 2PC `PREPARE` phases stalls throughput and breaks availability if any service hiccups. An orchestrated Saga executes local ACID steps with timed reservations and compensating actions on failure.
+
+> [!interview]
+> **How do you prevent a Black Friday flash-sale SKU from locking up your Inventory database?**  
+> Shard hot SKU stock across $B$ buckets (e.g., `(sku_id, bucket_0..99)`), routing reservation writes randomly to a bucket with `available >= qty` (falling back to adjacent buckets if one runs dry). This spreads 5,000 concurrent decrements/s across 100 independent rows.
+
+> [!interview]
+> **How do you keep product prices in CDN/Redis caches fresh while guaranteeing nobody checks out at a stale price?**  
+> Stream Catalog DB commits via Debezium CDC to Kafka to update Redis and purge CDN surrogate keys within 1–2 seconds—and have the Checkout Service re-read authoritative prices from the Catalog DB during Saga step 1 rather than trusting the cart or client payload.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question E-Commerce Platform Quiz](/practice/quizzes/sdp-e-commerce-platform/).
+
+<details>
+<summary><strong>1. Why should inventory be reserved with a 10-minute TTL before charging the payment card?</strong></summary>
+
+Reserving first guarantees the item is in stock before taking money; if payment fails or the user abandons checkout, the 10-minute reservation expires and stock returns to `available`.
+</details>
+
+<details>
+<summary><strong>2. What happens if a customer clicks "Place Order" twice on a flaky mobile connection?</strong></summary>
+
+The client sends a deterministic `Idempotency-Key` per checkout attempt; the Saga orchestrator returns the existing checkout/order state instead of reserving inventory or charging twice.
+</details>
+
+<details>
+<summary><strong>3. Why is DynamoDB (or Redis) preferred over a normalized SQL join table for shopping carts?</strong></summary>
+
+Shopping carts are high-write, low-relation key-value blobs accessed by `cart_id`/`user_id` that benefit from native 30-day TTL expiration and high availability.
+</details>
+
+<details>
+<summary><strong>4. How do you handle "ghost inventory" where physical warehouse counts drift from DB counts?</strong></summary>
+
+Run periodic WMS-to-Inventory reconciliation jobs comparing physical counts against `available + reserved`; if a rare oversell occurs, trigger an automated apology, refund, and coupon.
+</details>
+
+<details>
+<summary><strong>5. How does Elasticsearch stay in sync with 50M SKUs in the Catalog PostgreSQL database?</strong></summary>
+
+Debezium CDC tails the Postgres WAL and publishes `ProductUpdated` events to Kafka, which an indexer consumes to update Elasticsearch facets and full-text documents.
+</details>
+
+<details>
+<summary><strong>6. What is a compensating transaction in the Checkout Saga if payment authorization declines after inventory was reserved?</strong></summary>
+
+The Saga orchestrator calls `ReleaseReservation(reservation_id)` to restore `available` inventory and transitions the checkout state to `FAILED_PAYMENT`.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+------------------------------------------------------------------------------+
-|                E-COMMERCE PLATFORM — SYSTEM DESIGN CHEAT SHEET               |
-+------------------------------------------------------------------------------+
-| SCALE: 50M DAU, 1M orders/day -> 5.8K views/s avg (58K peak), 116 orders/s   |
-|        50M SKUs (~250 GB catalog metadata, ~25 TB product media on S3/CDN)   |
-+------------------------------------------------------------------------------+
-| 4 GOLDEN RULES:                                                              |
-|  1. Split Consistency: Browse/Search = cached (AP); Checkout = strict Saga.  |
-|  2. Orchestrated Saga (Reserve -> Pay -> Order) with reverse compensations.  |
-|  3. Never trust client prices; re-validate authoritatively at checkout.      |
-|  4. Bucket-shard hot SKUs (sku, 0..99) to survive flash-sale row contention. |
-+------------------------------------------------------------------------------+
-| DATA STORES:                                                                 |
-|  Catalog: Postgres + Redis + ES (CDC) | Cart: DynamoDB KV (30d TTL)          |
-|  Inventory: Sharded Postgres (buckets)| Orders: Vitess Sharded + Outbox      |
-+------------------------------------------------------------------------------+
-```
+> [!cheatsheet] E-Commerce Platform — Master Cheat Sheet
+> ### 1. Scale & Core Numbers
+> - **Traffic:** 50M DAU, 1M orders/day $\to$ 5.8K views/s avg (58K peak), 116 orders/s peak (5K/s flash drop)
+> - **Catalog:** 50M SKUs (~250 GB metadata, ~25 TB product media on S3/CDN)
+>
+> ### 2. The 4 Golden Rules
+> - **Split Consistency:** Browse/Search = cached (AP); Checkout = strict idempotent Saga (CP).
+> - **Orchestrated Saga:** `Reserve (TTL) -> Pay -> Order` with reverse compensations (never 2PC).
+> - **Authoritative Pricing:** Never trust client prices; re-validate server-side at checkout.
+> - **Hot SKUs:** Bucket-shard hot inventory `(sku_id, 0..99)` to survive flash-sale contention.
+>
+> ### 3. Data Stores
+> - **Catalog:** Postgres + Redis + Elasticsearch (CDC) · **Cart:** DynamoDB KV (30d TTL)
+> - **Inventory:** Sharded Postgres (bucketed) · **Orders:** Vitess Sharded + Transactional Outbox
+>
+> ### 4. Interview Checklist
+> - [ ] Partition 99% read-heavy discovery from 1% write-critical checkout
+> - [ ] Walk through Saga steps and compensating rollbacks on payment failure
+> - [ ] Explain inventory bucket sharding for Black Friday hot-SKU contention
 
 | Step | Key Decision | Primary Bottleneck Solved |
 | :--- | :--- | :--- |

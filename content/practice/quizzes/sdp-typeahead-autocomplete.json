@@ -1,0 +1,213 @@
+{
+  "title": "Typeahead / Autocomplete System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/22-typeahead-autocomplete/README.md",
+  "description": "Designing a sub-50 ms typeahead autocomplete service using precomputed top-k Radix Tries, CDN edge caching, exponential recency decay, and anti-poisoning defenses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do production typeahead systems precompute `top_k` suggestions on every trie node rather than traversing the subtree at query time?",
+      "options": [
+        { "id": "a", "text": "Precomputing `top_k` reduces read complexity from O(N_subtree) across millions of nodes to O(len(prefix)) in single-digit milliseconds" },
+        { "id": "b", "text": "Subtree traversal cannot return alphabetical results" },
+        { "id": "c", "text": "Precomputing `top_k` eliminates the need for query logs" },
+        { "id": "d", "text": "Subtree traversal only works for numbers, not UTF-8 text" }
+      ],
+      "answer": ["a"],
+      "explanation": "A short prefix like `'a'` has millions of descendants. Storing the top-5 completions directly at each node makes every lookup O(L)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With 1B searches/day averaging 20 characters, how does 150 ms client-side debouncing affect average typeahead QPS?",
+      "options": [
+        { "id": "a", "text": "It cuts ~20 raw keystrokes per search down to ~5 requests per search (~58K avg QPS instead of ~231K avg QPS)" },
+        { "id": "b", "text": "It increases QPS by 4x because of retries" },
+        { "id": "c", "text": "It eliminates all 1–3 character requests" },
+        { "id": "d", "text": "It has no effect on origin QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Debouncing collapses rapid bursts of keystrokes into ~5 API calls per search, cutting both client bandwidth and backend QPS by 4x."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which three techniques shrink a 64 GB naive trie down to ~15–20 GB in RAM?",
+      "options": [
+        { "id": "a", "text": "String interning (4-byte `query_id` ints), Radix/Patricia edge compression, and pruning rare tail prefixes" },
+        { "id": "b", "text": "Storing full HTML pages in each node, disabling compression, and sharding by user_id" },
+        { "id": "c", "text": "Moving the trie to a relational SQL `LIKE '%q%'` table" },
+        { "id": "d", "text": "Disabling `top_k` caching on 1–3 character prefixes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replacing repeated 30-byte strings with 4-byte integer IDs, collapsing single-child chains, and pruning low-frequency tails shrinks memory 3–4x."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Sharding the prefix trie alphabetically by first letter (`a`–`z` across 26 shards) distributes QPS evenly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Query traffic is heavily skewed by starting letter (`'s'` has ~10x more queries than `'x'` or `'z'`). Dynamic range-based prefix sharding balances load evenly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does CDN edge caching absorb 70–85% of typeahead traffic?",
+      "options": [
+        { "id": "a", "text": "The vast majority of requests hit short 1–3 character global prefixes, which are unpersonalized and cacheable at the CDN edge" },
+        { "id": "b", "text": "The CDN runs a full Radix Trie inside every browser" },
+        { "id": "c", "text": "The CDN caches each user's private search history globally" },
+        { "id": "d", "text": "The CDN intercepts SQL queries to PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short prefixes like `'a'`, `'ap'`, and `'app'` are shared by millions of users, making CDN edge caching extraordinarily effective."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can you support personalized recent-search suggestions without breaking CDN caching for global prefixes?",
+      "options": [
+        { "id": "a", "text": "Keep the CDN endpoint unpersonalized and merge the user's local/session search history with global CDN results client-side" },
+        { "id": "b", "text": "Include `user_id` in the CDN cache key for every prefix" },
+        { "id": "c", "text": "Disable CDN caching completely" },
+        { "id": "d", "text": "Rebuild a separate 20 GB trie per user" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client-side merging of `localStorage`/session history with unpersonalized CDN responses preserves 80%+ CDN hit rates while still showing personal history."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does offline query-log aggregation apply exponential time decay (e.g., half-life $T_{1/2} = 7$ days)?",
+      "options": [
+        { "id": "a", "text": "So recent searches outweigh stale queries from last year, letting seasonal and current topics rise naturally" },
+        { "id": "b", "text": "To compress query strings into 32-bit integers" },
+        { "id": "c", "text": "To prevent `AbortController` from cancelling requests" },
+        { "id": "d", "text": "To guarantee alphabetical sorting of suggestions" }
+      ],
+      "answer": ["a"],
+      "explanation": "With a 7-day half-life, a search from 7 days ago carries 0.5x weight and 14 days ago carries 0.25x, keeping rankings fresh."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you surface breaking news trends in < 5 minutes if full trie snapshots rebuild hourly?",
+      "options": [
+        { "id": "a", "text": "Compute 5-minute sliding-window trending queries in Flink/Redis and merge them with the static trie results at serve time" },
+        { "id": "b", "text": "Run a full 100M-query Spark trie rebuild every 10 seconds" },
+        { "id": "c", "text": "Let clients query raw Kafka topics directly" },
+        { "id": "d", "text": "Disable string interning in the trie" }
+      ],
+      "answer": ["a"],
+      "explanation": "A tiny real-time trending overlay in Redis merges cleanly with the immutable hourly trie snapshot."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What prevents a botnet from poisoning autocomplete suggestions by flooding search logs with a defamatory query from one IP?",
+      "options": [
+        { "id": "a", "text": "HyperLogLog (HLL) distinct-user/IP counting so 100K botnet searches from one IP count as 1 user" },
+        { "id": "b", "text": "Increasing the trie prefix depth cap to 100 characters" },
+        { "id": "c", "text": "Disabling client-side debouncing" },
+        { "id": "d", "text": "Using `vmtouch -t` on the `.fst` file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Counting unique users/IPs with HLL prevents single-source spam floods from inflating query popularity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you suppress a newly discovered offensive or PII suggestion in under 5 seconds across all Suggest Service nodes?",
+      "options": [
+        { "id": "a", "text": "Push the term via `etcd` to an in-memory Aho-Corasick serve-time filter in addition to the build-time blocklist" },
+        { "id": "b", "text": "Wait 60 minutes for the next offline Spark trie rebuild" },
+        { "id": "c", "text": "Restart all CDN edge POPs manually" },
+        { "id": "d", "text": "Delete the entire S3 bucket" }
+      ],
+      "answer": ["a"],
+      "explanation": "A dual-layer blocklist strips known bad terms at build time and enforces emergency takedowns in < 5 seconds at serve time via Aho-Corasick."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you pre-warm the OS page cache (`vmtouch -t` or sequential read) before atomically swapping in a new 20 GB `mmap` trie snapshot?",
+      "options": [
+        { "id": "a", "text": "To load the `.fst` pages from NVMe into RAM beforehand so live keystrokes do not suffer cold major page-fault latency spikes" },
+        { "id": "b", "text": "To encrypt the trie snapshot with TLS" },
+        { "id": "c", "text": "To clear the client's `localStorage`" },
+        { "id": "d", "text": "To convert the Radix Trie into a B-Tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "Swapping a cold `mmap` file immediately causes major page faults on the first live requests, spiking p99 latency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What causes the 'out-of-order flicker' bug where typing `'app'` briefly shows suggestions for `'ap'`?",
+      "options": [
+        { "id": "a", "text": "An earlier slow network request (`'ap'`) resolves after a faster cached request (`'app'`); fix with `AbortController` and monotonic sequence IDs" },
+        { "id": "b", "text": "The trie uses UTF-8 instead of ASCII" },
+        { "id": "c", "text": "The CDN TTL is set too short" },
+        { "id": "d", "text": "The server uses string interning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cancelling prior in-flight requests with `AbortController` and checking monotonic request IDs prevents stale responses from overwriting newer UI state."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If a trie shard crashes, the Suggest Service should block for 5 seconds retrying so the dropdown never returns partial results.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Autocomplete is non-critical enhancement under a 50 ms budget; with 3x replication + circuit breaker, it should fail fast (empty `[]` or truncated prefix within 20 ms) rather than blocking typing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How big is the dynamic range-based prefix-to-shard routing table (e.g., `sa–sh -> Shard 12`), and where is it stored?",
+      "options": [
+        { "id": "a", "text": "Under 1,000 ranges (< 50 KB), held directly in RAM by every Suggest Service instance" },
+        { "id": "b", "text": "50 GB, stored in S3 and queried over HTTP per keystroke" },
+        { "id": "c", "text": "10 TB, stored in PostgreSQL" },
+        { "id": "d", "text": "Stored only in the browser's cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "A < 50 KB prefix range map fits in L1/L2 cache on every Suggest Service instance for zero-hop routing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do we keep the old `mmap` snapshot mapped for 60 seconds after an atomic pointer swap?",
+      "options": [
+        { "id": "a", "text": "So in-flight requests still reading the previous snapshot can finish cleanly without segfaults or errors" },
+        { "id": "b", "text": "To double the RAM usage permanently" },
+        { "id": "c", "text": "Because S3 requires 60 seconds to delete files" },
+        { "id": "d", "text": "To allow `a–z` naive sharding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful draining of the old `mmap` pointer ensures zero failed requests during snapshot cutover."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Before swapping a newly built `.fst` trie snapshot into production, what automated validation should run?",
+      "options": [
+        { "id": "a", "text": "Verify golden canary prefixes (`\"a\"`, `\"google\"`, `\"weather\"`) and minimum node count checks, keeping the previous snapshot on failure" },
+        { "id": "b", "text": "Flush all CDN caches globally before checking the file" },
+        { "id": "c", "text": "Delete the Kafka query logs" },
+        { "id": "d", "text": "Run a full web crawl of 1 billion pages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canary prefix and node-count assertions catch corrupt or truncated offline builds before they reach live traffic."
+    }
+  ]
+}

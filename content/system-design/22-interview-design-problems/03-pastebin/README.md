@@ -1,15 +1,31 @@
 # Pastebin: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Medium (L4/L5 Baseline; L6+ with Inline Compression Tiering, CDN Edge & Abuse Pipelines)
-> **Prerequisites:** [Previous lesson: Rate Limiter: Full System Design Mock Interview, All 9 Steps](../02-rate-limiter/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: storing and sharing immutable blocks of text by a short link.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 3 of 37** · Prerequisites: [Previous lesson: Rate Limiter: Full System Design Mock Interview, All 9 Steps](../02-rate-limiter/README.md) and the [Interview Framework track](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** Pastebin is a URL shortener whose values are **variable-sized text blobs** (up to 10 MB), so the defining architectural decision is **decoupling tiny metadata from blob storage** and serving immutable reads through CDN + cache.
+> [!sixty]
+> 1. **Split metadata from text blobs.** Store ~250-byte metadata rows in a sharded DB (with TTL and auth fields) and 10 KB–10 MB gzipped text blobs in Object Storage (S3), inlining tiny `<= 1 KB` compressed pastes directly in the row.
+> 2. **Write blob-first, metadata-second.** Uploading to S3 before inserting the metadata row ensures a crash never leaves a dangling DB pointer returning `500` errors; orphan blobs are harmlessly swept later.
+> 3. **Use CSPRNG IDs, never sequential counters.** Unlisted pastes rely on capability-URL privacy—an 8-char CSPRNG Base62 ID ($62^8 \approx 2.18 \times 10^{14}$) with conditional `PutItem` prevents trivial `/1, /2, /3` enumeration.
+> 4. **Immutability unlocks CDN caching.** Because pastes are never edited in place, public pastes cache aggressively at the CDN edge (`singleflight` on miss), with an async Purge API for deletions.
+> 5. **Lock down Stored XSS on a sandbox domain.** Serve raw user text from a cookieless origin with `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`, and `Content-Security-Policy: default-src 'none'`.
 
 > [!TIP]
 > **The Golden Rule:** Keep metadata rows small in a sharded DB, store compressed text blobs in Object Storage (or inline tiny `< 1 KB` pastes), write **blob-first then metadata** to prevent dangling pointers, and always serve raw user text with `Content-Type: text/plain` + `X-Content-Type-Options: nosniff` to prevent stored XSS.
+
+## Roadmap
+
+Pastebin extends the URL shortener pattern to variable-sized text blobs up to 10 MB, testing your judgment on storage tiering, crash-safe write ordering, unguessable capability URLs, and XSS defense.
+
+After this lecture you will be able to:
+- Size metadata vs compressed blob storage (3–5x gzip reduction) and apply inline tiering for `<= 1 KB` pastes.
+- Guarantee crash-safe writes using the blob-first, metadata-second commit order.
+- Choose 8-char CSPRNG Base62 IDs over sequential counters to protect unlisted paste privacy.
+- Cache immutable public pastes across CDN and Redis (`<= 256 KB` cap) while bypassing caches for password-protected or burn-after-reading pastes.
+- Prevent Stored XSS and secret leaks using a cookieless sandbox domain, strict response headers, and async scanning.
+
+> [!key]
+> Pastebin is a metadata-content split architecture for immutable text blobs: write compressed blobs to S3 before committing metadata, generate unguessable CSPRNG IDs, and serve raw text from a hardened cookieless sandbox domain.
 
 ---
 
@@ -361,6 +377,9 @@ Unlike a URL shortener, **unlisted Pastebin links are a security boundary** (use
 - **Sequential counter:** Fatal privacy flaw—anyone can enumerate `/1`, `/2`, `/3`.
 - **8-character CSPRNG Base62:** $62^8 \approx 2.18 \times 10^{14}$ combinations (~47.6 bits of entropy). At 1M pastes/day, collision probability is negligible ($< 10^{-6}$ over years), and a conditional `PutItem (attribute_not_exists(paste_id))` guarantees 0 collisions.
 
+> [!model]
+> **Mental Model — Inline Tiering Cutoff:** Think of the `<= 1 KB` compressed inline threshold as a fast-lane envelope. Since 60–70% of pastes are tiny snippets, tucking them inside the metadata row eliminates an extra S3 network hop and PUT/GET charge without bloating database B-trees.
+
 ---
 
 ## 9. Failure Modes, Reliability & Backpressure Mitigations
@@ -372,6 +391,9 @@ Unlike a URL shortener, **unlisted Pastebin links are a security boundary** (use
 | **10 MB Paste Flood (Cache Eviction)** | Large blobs evict hot small pastes from Redis | Cache hit rate drops | Enforce `MAX_REDIS_BLOB_BYTES = 262144` (256 KB); stream larger blobs directly from S3/CDN |
 | **Malware / Phishing Hosting** | Domain blocklisted by Chrome Safe Browsing | Whole site reputation | Rate-limit anonymous creates, async Kafka scanner (YARA + secret regex), instant takedown + CDN purge API |
 | **Password Brute-Forcing** | Unauthorized access to protected pastes | Protected pastes | Argon2id hashing + per-`(ip, paste_id)` rate limit (5 attempts/min) |
+
+> [!pitfall]
+> **Common Pitfall — Caching Protected Pastes or 10 MB Blobs:** Caching a password-protected paste on a shared CDN lets subsequent visitors bypass auth with a cached `200 OK`, while caching 10 MB blobs in Redis evicts thousands of hot small pastes. Enforce `Cache-Control: private, no-store` on protected pastes and cap Redis blobs at `<= 256 KB`.
 
 ---
 
@@ -794,26 +816,81 @@ Our async Kafka `paste.created` pipeline runs regex/entropy secret detection (li
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why must Pastebin write the S3 blob before inserting the metadata row—and why not the reverse?**  
+> If a process crashes after writing to S3 but before committing metadata, it only leaves an invisible orphan blob that a lifecycle rule or sweeper can clean up. Writing metadata first risks a visible DB row pointing to a missing S3 object, causing `500` errors on reads.
+
+> [!interview]
+> **Why can't Pastebin reuse the sequential Base62 counter from a URL shortener?**  
+> Unlisted pastes act as capability URLs holding private logs or configs. Sequential counters allow trivial `/1`, `/2`, `/3` enumeration. An 8-character CSPRNG Base62 ID ($62^8 \approx 2.18 \times 10^{14}$) paired with a conditional `PutItem` prevents guessing while guaranteeing uniqueness.
+
+> [!interview]
+> **How do you prevent Stored XSS when users paste raw HTML or JavaScript?**  
+> Serve raw paste payloads from a cookieless sandbox domain with `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff` (to block browser MIME sniffing), and `Content-Security-Policy: default-src 'none'`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pastebin Practice Quiz](/practice/quizzes/sdp-pastebin/).
+
+<details>
+<summary><strong>1. Why inline compressed pastes `<= 1 KB` directly in the metadata row?</strong></summary>
+
+Because 60–70% of pastes are tiny snippets, inlining them skips an S3 network RTT (25–50 ms) and S3 PUT/GET cost while keeping metadata rows compact (~1.3 KB max).
+</details>
+
+<details>
+<summary><strong>2. Why does gzip compression help Pastebin across three layers simultaneously?</strong></summary>
+
+Source code, JSON, and logs compress 3x–5x with gzip, cutting S3 storage costs, Redis RAM usage, and network egress bandwidth proportionally.
+</details>
+
+<details>
+<summary><strong>3. What should happen when a user requests a paste whose `expires_at` timestamp has passed?</strong></summary>
+
+Check `expires_at` lazily on every read and return `410 Gone` immediately—never rely solely on background DB TTL or S3 lifecycle deletion for correctness.
+</details>
+
+<details>
+<summary><strong>4. How do you implement "burn after reading" (single-use) pastes safely under concurrent reads?</strong></summary>
+
+Disable CDN caching (`Cache-Control: no-store`) and execute an atomic conditional update (`UPDATE ... SET is_deleted = true WHERE paste_id = $1 AND is_deleted = false RETURNING *`) so only the single winning reader receives the content.
+</details>
+
+<details>
+<summary><strong>5. Why cap Redis blob caching at `<= 256 KB` compressed?</strong></summary>
+
+A handful of 10 MB pastes would evict thousands of hot small pastes from Redis RAM. Stream large blobs directly from S3 or the CDN instead.
+</details>
+
+<details>
+<summary><strong>6. How do you remove an abusive public paste that is already cached at CDN edge PoPs?</strong></summary>
+
+Mark `is_deleted = true` in the Metadata DB, delete from Redis and S3, and fire an asynchronous CDN Purge / Surrogate-Key invalidation API call so edge PoPs evict it within seconds.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-| PASTEBIN: MASTER INTERVIEW CHEAT SHEET                                      |
-+-----------------------------------------------------------------------------+
-| SCALE: 1M writes/day (12 QPS, 116 peak) | 5:1 R:W (58 QPS, 579 peak)        |
-| STORAGE: 10 KB avg -> 3.65 TB/yr raw -> ~1 TB/yr gzipped (5.2 TB in 5 yrs)  |
-|-----------------------------------------------------------------------------|
-| WRITE PATH: Client -> Edge (10 MB cap) -> API -> CSPRNG 8-char ID + Gzip    |
-|             -> <=1 KB? Inline in DB : >1 KB? S3 Blob FIRST -> Metadata DB   |
-| READ PATH:  Client -> CDN (Public Immutable) -> API -> DB (TTL/Auth check)  |
-|             -> Redis (<=256 KB gz) -> S3 -> Serve text/plain + nosniff      |
-|-----------------------------------------------------------------------------|
-| KEY TRADEOFFS:                                                              |
-|  * Blob-first write prevents dangling DB pointers on crash                  |
-|  * CSPRNG IDs (not counters) protect unlisted paste privacy                 |
-|  * Sandbox domain + nosniff + CSP: default-src 'none' blocks Stored XSS     |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Pastebin — Master Cheat Sheet
+> ### 1. Scale & Storage Tiering
+> - **Traffic:** 1M writes/day (~12 QPS, ~116 peak) | 5:1 R:W (~58 QPS, ~579 peak)
+> - **Storage:** 10 KB avg $\rightarrow 3.65\text{ TB/yr}$ raw $\rightarrow \sim 1\text{ TB/yr}$ gzipped ($5.2\text{ TB}$ in 5 yrs)
+> - **Inline Cutoff:** `<= 1 KB` compressed stored inline in Metadata DB; `> 1 KB` stored in S3
+>
+> ### 2. Write & Read Paths
+> - **Write Path:** Client $\rightarrow$ Edge (10 MB cap) $\rightarrow$ API $\rightarrow$ CSPRNG 8-char ID + Gzip $\rightarrow$ (`<= 1 KB` inline : `> 1 KB` S3 Blob FIRST) $\rightarrow$ Metadata DB (`PutItem`)
+> - **Read Path:** Client $\rightarrow$ CDN (Public Immutable) $\rightarrow$ API $\rightarrow$ DB (TTL/Auth check) $\rightarrow$ Redis (`<= 256 KB` gz) $\rightarrow$ S3 $\rightarrow$ Sandbox `text/plain` + `nosniff`
+>
+> ### 3. Key Trade-Offs & Interview Checklist
+> - [ ] Write S3 blob **before** Metadata DB row to prevent dangling `500` pointers
+> - [ ] Use 8-char CSPRNG Base62 IDs (never sequential counters) for unlisted privacy
+> - [ ] Serve raw text on a cookieless sandbox domain with `nosniff` and `CSP: default-src 'none'`
+> - [ ] Bypass CDN/shared cache (`Cache-Control: private, no-store`) for password-protected & burn-after-reading pastes
 
 ## Further Reading
 

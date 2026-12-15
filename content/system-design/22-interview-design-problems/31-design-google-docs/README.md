@@ -1,15 +1,30 @@
 # Design Google Docs: Real-Time Collaborative Editor Mock Interview
 
-> **Difficulty:** Hard (Senior / Staff System Design)
-> **Prerequisites:** [Previous lesson: Design Dropbox / Google Drive: Cloud File Storage Mock Interview](../30-design-dropbox-google-drive/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: several people editing the same document live without overwriting each other.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 31 of 37** · Prerequisites: [Design Dropbox / Google Drive](../30-design-dropbox-google-drive/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L7) · ~25 min
 
-> [!NOTE]
-> **In one line:** Collaborative editing needs a way to **merge concurrent edits so every client converges to the same document**; the two main approaches are Operational Transformation (OT) and Conflict-free Replicated Data Types (CRDTs).
+> [!sixty]
+> 1. **Send small deltas, never whole documents.** Route every `doc_id` via consistent hashing to one authoritative Session Server that orders concurrent edits and broadcasts ~100 B operations in <300 ms p99.
+> 2. **Pick OT for online-first docs, CRDTs for multi-day offline P2P.** Operational Transformation keeps memory tiny (~100 B/op) with a central server assigning total order (`rev`); CRDTs (Yjs/Automerge) trade per-character IDs and tombstones for decentralized offline merges.
+> 3. **Cap clients at 1 unacked in-flight op (Jupiter/Wave protocol).** Batching subsequent keystrokes into `pending_op` while `sent_op` awaits `OP_ACK` collapses client-side OT from a 2D matrix into a clean 1-on-1 transform.
+> 4. **Protect the op log with fencing tokens and periodic snapshots.** Issue a monotonically increasing `epoch` from `etcd` on Session Server lease so zombie servers fail Cassandra CAS writes, and compact snapshots to S3 every 200 ops.
+> 5. **Keep cursors in RAM and offload viral viewers to Pub/Sub.** Throttle presence/cursor broadcasts to 5 Hz in memory, and route >100 read-only viewers to a dedicated Pub/Sub fan-out tier.
 
 > [!TIP]
 > **The Golden Rule:** Send small operations, not whole documents; route each document's edits through one authoritative session server that orders them; and persist an append-only operation log with periodic snapshots.
+
+## Roadmap
+
+Collaborative editing is the canonical test of distributed state convergence: multiple users typing simultaneously must never overwrite each other and must reach the exact same document state in under 300 ms.
+
+After this lecture you will be able to:
+- Compare Operational Transformation (OT) vs. CRDTs and justify central-server OT for online-first rich-text editors.
+- Explain the Jupiter/Wave 1-in-flight-op invariant and how server transformation against `[base_rev..head]` guarantees convergence.
+- Design a durable storage pipeline using Cassandra append-only op logs, fencing tokens (`epoch`), and 200-op S3 snapshot compaction.
+- Scale globally and handle viral documents by separating active editors from read-only viewer Pub/Sub fan-out.
+
+> [!key]
+> Collaborative editing needs a way to **merge concurrent edits so every client converges to the same document**; the two main approaches are Operational Transformation (OT) and Conflict-free Replicated Data Types (CRDTs).
 
 ---
 
@@ -317,6 +332,12 @@ If Alice sends 5 operations before receiving `OP_ACK` for the first one, transfo
 - The client maintains **at most 1 unacknowledged in-flight operation** (`sent_op`).
 - Any further keystrokes while `sent_op` is in flight are composed into a local **buffer** (`pending_op`).
 - When `OP_ACK` arrives, the client flushes `pending_op` as the next single in-flight operation. This reduces client-side OT to a simple 1-on-1 transform.
+
+> [!model]
+> **Mental Model: Single-Lane Air Traffic Control.** Each document has one air-traffic controller (Session Server) assigning sequential runway numbers (`rev`). Every client sends one plane (`sent_op`) at a time and holds additional keystrokes in a local taxi queue (`pending_op`) until `OP_ACK` lands.
+
+> [!pitfall]
+> **Common Pitfall: Split-Brain Session Servers & Zombie Writes.** If two Session Servers temporarily think they own `doc_id` during a network partition or GC pause, both will assign `rev = 43` and corrupt the op log. Always enforce `etcd` ownership leases with monotonic `epoch` fencing tokens on every Cassandra CAS write.
 
 ### 3. Snapshot Compaction & Bounded Replay
 Replaying 100,000 operations on document open would violate our latency SLA.
@@ -863,33 +884,85 @@ Each document has a single **home region** (typically the creator's region) wher
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+------------------------------------------------------------------------------+
-|                   DESIGN GOOGLE DOCS: MASTER CHEAT SHEET                     |
-+------------------------------------------------------------------------------+
-| SCALE: 10M active docs | 20M ops/s | 40M broadcasts/s | 500 Session Servers  |
-| SLAs : Local echo <10ms | Remote sync p99 <300ms | RPO=0 | 99.95% Avail      |
-+------------------------------------------------------------------------------+
-| CORE FLOW:                                                                   |
-|  1. Client sends small delta (pos, text, base_rev, client_seq) over WS.      |
-|  2. Stateless WS Gateway routes by consistent-hash(doc_id) -> 1 Session Srv. |
-|  3. Session Server transforms op against [base_rev..head], assigns rev+1.    |
-|  4. Append op to Cassandra (fenced by epoch) -> ACK sender -> Broadcast.     |
-|  5. Every 200 ops, async worker compacts snapshot to S3 (bounds replay).     |
-|  6. Cursors/presence are throttled (5 Hz) and kept strictly in memory.       |
-+------------------------------------------------------------------------------+
-| KEY INTERVIEW TRADE-OFFS:                                                    |
-|  * OT (Central Server) vs CRDT: Pick OT for online-first low memory;         |
-|    pick CRDT (Yjs/Automerge) if multi-day offline P2P editing is required.   |
-|  * Viewers vs Editors: Offload >100 read-only viewers to Pub/Sub fan-out.    |
-+------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Design Google Docs — Master Cheat Sheet
+> ### 1. Scale & SLAs
+> 10M active docs $\cdot$ 20M ops/s $\cdot$ 40M broadcasts/s $\cdot$ ~500 Session Servers $\cdot$ Local echo <10 ms $\cdot$ Remote sync p99 <300 ms $\cdot$ `RPO = 0`.
+>
+> ### 2. Core Collaboration Flow
+> - **Edge Routing:** Stateless WS Gateway routes by `consistent_hash(doc_id)` to **1 authoritative Session Server**.
+> - **Client Protocol (Jupiter/Wave):** Keep at most 1 unacked `sent_op` in flight; buffer typing into `pending_op` until `OP_ACK`.
+> - **Server OT & Persistence:** Transform op against `[base_rev..head]`, assign `rev + 1`, append to Cassandra with `epoch` fencing token, ACK sender, broadcast to editors.
+> - **Compaction & Presence:** Compact S3 snapshot every 200 ops (bounds replay <15 ms); throttle cursors at 5 Hz in RAM; offload >100 viewers to Pub/Sub.
+>
+> ### 3. Interview Checklist
+> - [ ] Justify OT (online-first, low memory) vs CRDT (multi-day offline P2P) in the first 3 minutes
+> - [ ] Explain the 1-in-flight-op (`sent_op` + `pending_op`) invariant to avoid 2D transform matrices
+> - [ ] Protect Cassandra op log against zombie Session Servers using `etcd` `epoch` fencing tokens
+> - [ ] Separate active editors from read-only viewer Pub/Sub fan-out and keep home-region ordering for global users
 
 | Stage | Users / Docs | Architecture Highlight | Primary Bottleneck Solved |
 | :--- | :--- | :--- | :--- |
 | **Stage 1** | 100–1K | Monolith + WS + Single Postgres | Simple convergence for MVP |
 | **Stage 2** | 10K–100K | WS Gateway + Consistent Hash Session Pool + Kafka | Split-brain routing & DB write IOPS |
 | **Stage 3** | 1M–10M+ | Cassandra Op Log + S3 Snapshots + Viewer Pub/Sub | Storage bloat & viral doc fan-out |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When would you choose Operational Transformation (OT) over CRDTs (Yjs/Automerge) for a collaborative editor?**  
+> Choose **OT** when the system is online-first with a central authoritative server (like Google Docs): it avoids per-character unique IDs and delete tombstones, keeping memory footprint low (~100 B/op). Choose **CRDTs** when you need decentralized peer-to-peer syncing or multi-day offline editing where clients must merge long divergent branches without a central coordinator.
+
+> [!interview]
+> **How does the Jupiter / Google Wave protocol simplify client-side OT?**  
+> Instead of letting a client send 10 unacknowledged operations in parallel (which creates a complex 2D transformation matrix), the client keeps **at most 1 in-flight operation (`sent_op`)** and composes any new keystrokes into a local `pending_op` buffer. Only after `OP_ACK` arrives does it flush `pending_op`, reducing client transformation to a simple 1-on-1 transform.
+
+> [!interview]
+> **How do you prevent a zombie Session Server waking up from a long GC pause from corrupting the document's operation log?**  
+> Use **fencing tokens**: when `etcd` assigns a `doc_id` lease to a Session Server, it issues a monotonically increasing `epoch`. Every append to Cassandra uses a Lightweight Transaction (`IF epoch >= stored_epoch AND rev == stored_rev + 1`), so a stale zombie server with an old `epoch` is rejected by storage.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Google Docs Quiz](/practice/quizzes/sdp-google-docs/).
+
+<details>
+<summary><strong>1. Why does the WebSocket Gateway route all connections for a `doc_id` to a single Session Server?</strong></summary>
+
+A single authoritative Session Server establishes a total order (`rev = 1, 2, 3...`) for all concurrent edits to that document in memory without requiring cross-server distributed consensus on every keystroke.
+</details>
+
+<details>
+<summary><strong>2. What happens if two users type at the exact same character index simultaneously?</strong></summary>
+
+The Session Server processes one first (`rev`), then transforms the second operation against the first using a deterministic tie-breaker (e.g., `clientId` ordering) so both clients converge to the identical string.
+</details>
+
+<details>
+<summary><strong>3. How do you avoid replaying 100,000 historical operations every time a user opens an old document?</strong></summary>
+
+Compact a new immutable snapshot to S3 every `K = 200` operations (or 60s of inactivity). `GET /docs/{id}` fetches the latest S3 snapshot and replays at most 199 operations from Cassandra (<15 ms).
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't live cursor positions be written to Cassandra or the operation log?</strong></summary>
+
+Cursors are high-frequency ephemeral presence data (throttled to ~5 Hz). Persisting them would bloat the durable op log unnecessarily; they belong strictly in Session Server RAM.
+</details>
+
+<details>
+<summary><strong>5. How do you handle a viral public Google Doc with 50 active editors and 50,000 read-only viewers?</strong></summary>
+
+Keep the 50 editors on the Session Server for low-latency OT, and offload the 50,000 read-only viewers to a scalable **Pub/Sub fan-out tier** that subscribes to committed document revisions.
+</details>
+
+<details>
+<summary><strong>6. How does the architecture keep local echo <10 ms when Alice is in New York and Bob is in Tokyo?</strong></summary>
+
+Clients apply their own keystrokes optimistically in local memory (<10 ms echo). Each document has one **home region** for its Session Server; Bob's Tokyo Edge Gateway proxies his WebSocket over a persistent backbone tunnel to US-East (~150 ms remote sync), avoiding cross-ocean consensus on every keystroke.
+</details>
 
 ---
 

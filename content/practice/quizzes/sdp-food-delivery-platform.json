@@ -1,0 +1,211 @@
+{
+  "title": "Food Delivery Platform",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/13-food-delivery-platform/README.md",
+  "description": "Three-sided marketplace order state machines, Transactional Outbox + CDC, Just-in-Time (JIT) courier dispatch, geo-menu discovery, and dinner-rush throttling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What structural difference distinguishes food delivery dispatch from ride-hailing dispatch?",
+      "options": [
+        { "id": "a", "text": "A three-sided marketplace (customer, restaurant, courier) with a 10–35 minute food prep delay requiring Just-in-Time synchronization" },
+        { "id": "b", "text": "Food delivery does not require GPS coordinates from couriers" },
+        { "id": "c", "text": "Food orders are always eventually consistent with no ACID state" },
+        { "id": "d", "text": "Couriers never pick up multiple orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dispatching a courier at order creation wastes courier time waiting at the kitchen; JIT dispatch aligns courier arrival with `ready_at_est`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When should the JIT dispatcher trigger courier matching for an order with a 25-minute predicted prep time and 7-minute courier travel time?",
+      "options": [
+        { "id": "a", "text": "Around 18 minutes after restaurant confirmation (`ready_at_est - travel_time`)" },
+        { "id": "b", "text": "At t = 0 before the customer even pays" },
+        { "id": "c", "text": "Only after the courier arrives at the restaurant" },
+        { "id": "d", "text": "25 minutes after the food is already cold" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scheduling dispatch at `ready_at_est - travel_time` minimizes both courier idle time and food wait time."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "An optimistic versioned CAS update (`WHERE id = $id AND state = $expected AND version = $v`) prevents duplicate restaurant tablet taps or webhook retries from corrupting order state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Conditional state-and-version transitions ensure only one valid transition commits; retries affect 0 rows and return idempotently."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the Order Service write domain events to a Transactional Outbox table in the same SQL transaction as the order update?",
+      "options": [
+        { "id": "a", "text": "To eliminate dual-write inconsistency between the Orders database and Kafka if the pod crashes mid-request" },
+        { "id": "b", "text": "To bypass Debezium CDC" },
+        { "id": "c", "text": "To store courier GPS coordinates in PostgreSQL" },
+        { "id": "d", "text": "To avoid indexing primary keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Committing both the order row and outbox row atomically lets CDC reliably publish every committed transition to Kafka."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should 46,000 QPS of 'open restaurants near me' and menu reads be served without overloading the Orders database?",
+      "options": [
+        { "id": "a", "text": "Elasticsearch with H3 delivery polygons for restaurant discovery and Redis for menu items (invalidated via CDC)" },
+        { "id": "b", "text": "Running `SELECT *` with geospatial polygons directly on the Orders PostgreSQL primary" },
+        { "id": "c", "text": "Polling every restaurant's tablet over cellular data on each customer search" },
+        { "id": "d", "text": "Caching all menus in browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Purpose-built search and Redis menu caches absorb massive discovery traffic cleanly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do food delivery platforms authorize the customer's card at checkout and capture funds only after pickup?",
+      "options": [
+        { "id": "a", "text": "If the restaurant rejects or runs out of an item, voiding an auth is instant, whereas refunding a capture takes days" },
+        { "id": "b", "text": "Payment processors forbid capturing funds before 6 PM" },
+        { "id": "c", "text": "Authorization does not require an Idempotency-Key" },
+        { "id": "d", "text": "Couriers receive cash directly from the authorization API" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auth-and-capture protects user UX when kitchen rejections or partial item substitutions occur."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What constraint governs batching 2 orders onto a single courier in a 15-second VRP batching window?",
+      "options": [
+        { "id": "a", "text": "Both orders must share a compatible route and stay within the food freshness SLA cap" },
+        { "id": "b", "text": "Orders must be from different continents" },
+        { "id": "c", "text": "Couriers must accept at least 10 orders per batch" },
+        { "id": "d", "text": "Batching ignores prep-time estimates" }
+      ],
+      "answer": ["a"],
+      "explanation": "VRP batching improves courier efficiency only when detour overhead does not violate food temperature/freshness SLAs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "During a Friday night rainstorm when courier supply drops sharply, what is 'dynamic radius throttling'?",
+      "options": [
+        { "id": "a", "text": "Temporarily shrinking restaurant delivery radii in Elasticsearch (e.g., 8 km to 3 km) and showing honest inflated ETAs to dampen demand" },
+        { "id": "b", "text": "Shutting down the Orders PostgreSQL cluster" },
+        { "id": "c", "text": "Expanding delivery radii to 50 km so more restaurants appear" },
+        { "id": "d", "text": "Disabling courier GPS pings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shrinking delivery radii reduces long-haul courier trips and protects delivery SLAs during supply crunches."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If a restaurant tablet goes offline and fails to confirm an order within 5 minutes, the system should escalate via automated IVR/SMS and auto-cancel/void if unconfirmed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bounded confirmation timeouts prevent orders from hanging indefinitely while the customer waits."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where are 300,000 live courier GPS pings per second stored for real-time dispatch and customer map tracking?",
+      "options": [
+        { "id": "a", "text": "Sharded in-memory Redis / H3 geo-index with short TTLs (and streamed to Kafka for cold history)" },
+        { "id": "b", "text": "Appended as rows in the Orders Vitess table" },
+        { "id": "c", "text": "Stored in Elasticsearch full-text documents" },
+        { "id": "d", "text": "Written synchronously to S3 Glacier" }
+      ],
+      "answer": ["a"],
+      "explanation": "Live coordinates are high-write and ephemeral, fitting an in-memory H3-sharded index."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does a menu item marked 'Sold Out' on a restaurant's tablet disappear from customer search results within seconds?",
+      "options": [
+        { "id": "a", "text": "The Menu Service commits the change, and CDC/Kafka invalidates the Redis menu cache and updates the search index" },
+        { "id": "b", "text": "Customers wait 24 hours for the CDN TTL to expire" },
+        { "id": "c", "text": "The Orders database locks the entire restaurant table" },
+        { "id": "d", "text": "The courier manually edits Elasticsearch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event-driven cache invalidation via CDC keeps sold-out state fresh in near real time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At 20 million orders/day with a 5x dinner peak, roughly what is the peak order creation rate?",
+      "options": [
+        { "id": "a", "text": "~1,155 orders/second" },
+        { "id": "b", "text": "~115 orders/second" },
+        { "id": "c", "text": "~11,550 orders/second" },
+        { "id": "d", "text": "~23 orders/second" }
+      ],
+      "answer": ["a"],
+      "explanation": "20,000,000 / 86,400 ≈ 231 orders/s average; 231 × 5 ≈ 1,155 orders/s at dinner peak."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a three-sided marketplace, an `Idempotency-Key` on `POST /orders` prevents double-charging if a customer's mobile app retries on a 504 gateway timeout.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Idempotency keys ensure network retries return the original order instead of creating duplicate orders and charges."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which component pushes live `FOOD_PREPARING`, `PICKED_UP`, and courier ETA updates to the customer's app?",
+      "options": [
+        { "id": "a", "text": "A stateful WebSocket / SSE Gateway subscribed to Kafka order & courier location topics" },
+        { "id": "b", "text": "The Elasticsearch discovery cluster" },
+        { "id": "c", "text": "A nightly cron job sending email summaries" },
+        { "id": "d", "text": "The PSP webhook handler directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka fans out order and location events to the WebSocket gateway for real-time client push."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should the Orders database be sharded at 20M orders/day?",
+      "options": [
+        { "id": "a", "text": "Sharded by `order_id` (or `customer_id` with a secondary lookup index) in Vitess / sharded Postgres" },
+        { "id": "b", "text": "Unsharded single SQLite file" },
+        { "id": "c", "text": "Sharded by `food_item_name`" },
+        { "id": "d", "text": "Stored only in Redis with `volatile-lru` eviction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding by `order_id` distributes writes evenly and keeps single-order FSM transitions on one shard."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do delivery platforms use H3 polygons in Elasticsearch for restaurant discovery instead of simple circular radius queries?",
+      "options": [
+        { "id": "a", "text": "Delivery zones follow irregular road networks, rivers, and bridge boundaries that H3 cell sets model accurately and cache fast" },
+        { "id": "b", "text": "Elasticsearch cannot compute Euclidean distance" },
+        { "id": "c", "text": "H3 polygons replace the need for restaurant menus" },
+        { "id": "d", "text": "Circles cannot be represented in JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-computing restaurant coverage as H3 cell sets turns expensive point-in-polygon geometry into fast set-membership lookups."
+    }
+  ]
+}

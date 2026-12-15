@@ -1,0 +1,211 @@
+{
+  "title": "Chat Application: Full System Design",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/22-interview-design-problems/06-chat-application/README.md",
+  "description": "Stateful WebSocket gateways, store-before-ack durability, Snowflake ordering, time-bucketed wide-column storage, presence storms, and reconnect jitter.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Golden Rule of real-time chat architecture?",
+      "options": [
+        { "id": "a", "text": "Separate the stateful WebSocket connection layer from the durable partitioned message store, and always store before acknowledging" },
+        { "id": "b", "text": "Deliver messages over WebSocket first and persist them in the database 5 minutes later" },
+        { "id": "c", "text": "Store all 73 TB/yr of chat history in Chat Server local RAM" },
+        { "id": "d", "text": "Use HTTP 301 redirects for every chat message" }
+      ],
+      "answer": ["a"],
+      "explanation": "Store-before-ack guarantees durability if a connection or server crashes mid-delivery, while decoupling sockets from storage lets both tiers scale independently."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Chat Server 1 know which Chat Server holds User B's active WebSocket connection?",
+      "options": [
+        { "id": "a", "text": "It queries a distributed Redis session registry mapping user_id -> server_id" },
+        { "id": "b", "text": "It broadcasts the message to every user on the internet" },
+        { "id": "c", "text": "It runs a full-table SQL scan on the messages table" },
+        { "id": "d", "text": "User A's phone connects directly to User B's phone via DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Redis session registry tracks which Chat Server owns each online user's socket."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do 64-bit Snowflake IDs provide global message ordering without a central database sequence lock?",
+      "options": [
+        { "id": "a", "text": "They pack a 41-bit ms timestamp, 10-bit worker ID, and 12-bit sequence number, making IDs time-sortable and unique per worker" },
+        { "id": "b", "text": "They use random UUIDv4 strings" },
+        { "id": "c", "text": "They require a 2-phase commit across all Chat Servers on every message" },
+        { "id": "d", "text": "They sort messages alphabetically by message text" }
+      ],
+      "answer": ["a"],
+      "explanation": "Snowflake IDs generate up to 4,096 unique, time-ordered IDs per millisecond per worker with zero central coordination."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should wide-column message tables (ScyllaDB/Cassandra) use a composite partition key of (conversation_id, time_bucket)?",
+      "options": [
+        { "id": "a", "text": "To keep partitions bounded in size over years of active group chat instead of creating multi-gigabyte hot partitions" },
+        { "id": "b", "text": "Because Cassandra cannot store integers" },
+        { "id": "c", "text": "To force every message in a chat to live on a different continent" },
+        { "id": "d", "text": "To disable chronological sorting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-bucketing caps partition growth while keeping recent conversation history co-located for fast sequential reads."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent duplicate message bubbles when a mobile client retries sending after missing a server_ack?",
+      "options": [
+        { "id": "a", "text": "Deduplicate by client_msg_id in a short-lived Redis cache (5m TTL) and conditional DB insert (IF NOT EXISTS)" },
+        { "id": "b", "text": "Block the user from sending messages for 1 hour" },
+        { "id": "c", "text": "Delete the previous message whenever a new one arrives" },
+        { "id": "d", "text": "Disable retries in the mobile app" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotent client_msg_id tracking absorbs network retries cleanly without creating duplicate messages."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Fan-out on write is practical for small groups (<= 500 members), whereas mega-channels (> 10,000 members) should switch to fan-out on read.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Writing 500 inbox entries and <= 100 batched server frames is fast, whereas 10,000+ member channels would cause excessive write amplification."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent a 'presence storm' when a user with 2,000 contacts rides a subway with flaky cellular coverage?",
+      "options": [
+        { "id": "a", "text": "Use a 10-15s disconnect grace period, push live changes only to active chat windows, and let other contacts lazy-pull presence" },
+        { "id": "b", "text": "Broadcast an online/offline push notification to all 2,000 contacts on every packet drop" },
+        { "id": "c", "text": "Ping the database every 100 ms for every contact" },
+        { "id": "d", "text": "Mark all users permanently online" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grace periods absorb brief handoffs, and lazy pull + active-window push eliminates 2,000x write amplification."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What prevents 1.2 million mobile clients from causing a cascading TLS CPU meltdown when a gateway or AZ flaps?",
+      "options": [
+        { "id": "a", "text": "Client reconnect exponential backoff with full jitter (e.g., rand(0, 30s)) plus gateway token-bucket handshake rate limiting" },
+        { "id": "b", "text": "Reconnecting immediately in a tight 0 ms loop" },
+        { "id": "c", "text": "Disabling TLS encryption on WebSockets" },
+        { "id": "d", "text": "Routing all 1.2M clients to a single monolith server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jitter spreads the reconnect wave over time, and gateway handshake rate limits protect TLS CPU and health checks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you protect a Chat Server from running out of memory when a recipient on a slow 2G connection cannot drain WebSocket frames?",
+      "options": [
+        { "id": "a", "text": "Enforce a bounded per-socket send buffer (e.g., 256 msgs); drop the slow socket and fall back to offline inbox + push" },
+        { "id": "b", "text": "Buffer unlimited megabytes in Chat Server heap until the process crashes" },
+        { "id": "c", "text": "Block all other users' chats until the 2G user catches up" },
+        { "id": "d", "text": "Delete the sender's message" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded per-socket buffers isolate slow consumers so they never OOM the Chat Server."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When a recipient is offline (not present in the Redis session registry), how is the message delivered?",
+      "options": [
+        { "id": "a", "text": "It is already persisted in ScyllaDB; trigger an APNs/FCM push notification and sync via GET /messages?after=last_seen_id on reconnect" },
+        { "id": "b", "text": "It is discarded because the user is offline" },
+        { "id": "c", "text": "The sender's phone retries every second for 3 days" },
+        { "id": "d", "text": "It is stored only in the Chat Server's local RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Store-before-ack ensures offline users never miss messages; push alerts them and catch-up sync fetches missed history."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Large media attachments (photos, videos) should be sent inline inside the WebSocket text frame alongside the chat message.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Upload media directly to Object Storage via pre-signed URLs and send only the small media URL/metadata (< 1 KB) over the WebSocket hot path."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a Chat Server hosting 100K WebSocket connections crashes suddenly?",
+      "options": [
+        { "id": "a", "text": "Clients reconnect with jitter to healthy Chat Servers, update Redis session registry, and sync missed messages via after=last_seen_id" },
+        { "id": "b", "text": "All historical messages for those 100K users are permanently lost" },
+        { "id": "c", "text": "The entire ScyllaDB cluster must be wiped" },
+        { "id": "d", "text": "Users must create new accounts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because messages are persisted in ScyllaDB before ack, a Chat Server crash only drops ephemeral sockets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does the presence heartbeat mechanism in Redis work without requiring explicit disconnect events from every crashed phone?",
+      "options": [
+        { "id": "a", "text": "Clients send a heartbeat every ~25s and the server refreshes SETEX presence:{user_id} 60 1 so dead clients expire automatically" },
+        { "id": "b", "text": "Redis keys never expire" },
+        { "id": "c", "text": "The server polls every smartphone over SMS every 10 seconds" },
+        { "id": "d", "text": "Presence is stored in a static HTML file" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTL-backed heartbeats (SETEX 60s) automatically mark crashed or battery-dead clients offline."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if a Redis session registry shard fails over briefly?",
+      "options": [
+        { "id": "a", "text": "Real-time routing falls back to offline inbox + APNs/FCM push, and session keys rebuild on the next client heartbeat" },
+        { "id": "b", "text": "All WebSocket connections must be permanently banned" },
+        { "id": "c", "text": "Messages are deleted from ScyllaDB" },
+        { "id": "d", "text": "Snowflake IDs stop working" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durable storage + push fallback bridges brief Redis session registry failovers until heartbeats repopulate keys."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why use an L4 Load Balancer (or long-lived TCP/TLS termination) in front of WebSocket Chat Servers?",
+      "options": [
+        { "id": "a", "text": "WebSockets are long-lived stateful TCP connections that require sticky socket routing and high file-descriptor limits" },
+        { "id": "b", "text": "L4 load balancers convert WebSockets into email" },
+        { "id": "c", "text": "WebSockets do not use TCP" },
+        { "id": "d", "text": "L4 load balancers cache every chat message for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long-lived TCP sockets stay pinned to a Chat Server instance for the lifetime of the connection."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a 500-member group chat, a Group Fan-Out Worker can batch-query Redis MGET for all members' server_ids and send at most one batched frame per unique target Chat Server.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Batching Redis MGET and coalescing frames per target Chat Server keeps group fan-out fast and low-overhead."
+    }
+  ]
+}

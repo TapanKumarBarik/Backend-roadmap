@@ -1,15 +1,31 @@
 # Notification Service: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Medium-Hard (L5/L6 Core Prompt: Multi-Channel Queues, Priority Isolation, Idempotency & Provider Failover)
-> **Prerequisites:** [Previous lesson: File Storage and Sharing: Full System Design Mock Interview, All 9 Steps](../04-file-storage-and-sharing/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: delivering push, email, and SMS notifications reliably at massive burst scale.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 5 of 37** · Prerequisites: [Previous lesson: File Storage and Sharing: Full System Design Mock Interview, All 9 Steps](../04-file-storage-and-sharing/README.md) and the [Interview Framework track](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A notification service is an **asynchronous, priority-isolated pipeline of queues**—accept events fast (`202 Accepted`), check user preferences and idempotency, render templates, and deliver via rate-limited third-party providers with exponential backoff and dead-letter queues.
+> [!sixty]
+> 1. **Isolate queues by channel and priority.** Never let a 10M-message marketing campaign share a Kafka topic or worker pool with 2FA OTPs—dedicate separate topics, worker pools, and reserved provider quota (e.g., 40% reserved for Critical).
+> 2. **Accept fast (`202 Accepted`) and deduplicate at two layers.** Stop duplicate producer retries at ingress with Redis `SET idemp:{key} 1 NX EX 86400`, and check delivery status / provider idempotency keys in workers before retrying.
+> 3. **Rate-limit outbound provider calls.** Enforce a distributed Redis Token Bucket per provider (APNs, FCM, SES, Twilio) and route around outages with circuit breakers, full-jitter exponential backoff, and backup providers.
+> 4. **Partition scheduled sends into 1-minute time buckets.** Never poll `WHERE send_at <= now()` every second; key scheduled jobs by `YYYY-MM-DDTHH:MM` so the scheduler reads only the current minute's bucket.
+> 5. **Protect sender reputation via webhook suppression.** Consume hard-bounce and spam-complaint webhooks immediately into a Suppression List so you don't get blacklisted by Gmail or carriers.
 
 > [!TIP]
 > **The Golden Rule:** **Never** let a 10-million-message marketing campaign share a queue or worker pool with a 1-second OTP password reset. Isolate queues by **channel** (Push/Email/SMS) and **priority** (Critical/Transactional/Marketing), and make every hop idempotent.
+
+## Roadmap
+
+A notification service looks like a simple pub/sub fan-out until a marketing blast starves login OTPs or a third-party SMS provider throttles your entire fleet.
+
+After this lecture you will be able to:
+- Design a multi-channel (`Push`, `Email`, `SMS`), priority-isolated Kafka ingestion and worker architecture.
+- Guarantee at-least-once delivery without duplicate spam using two-layer idempotency (`SET NX` + worker status check).
+- Protect third-party providers (APNs/FCM/SES/Twilio) with Redis token buckets, circuit breakers, and full-jitter exponential backoff.
+- Schedule millions of local-time notifications efficiently using 1-minute time-bucketed partitions and quiet-hours handling.
+- Automate bounce/complaint suppression lists and Dead Letter Queues (DLQs) for poison messages.
+
+> [!key]
+> A notification service is an asynchronous, priority-isolated pipeline of channel queues: accept events fast (`202 Accepted`), enforce preferences and idempotency, and deliver via rate-limited third-party provider adapters with circuit breakers, full-jitter backoff, and DLQs.
 
 ---
 
@@ -340,6 +356,9 @@ How do you schedule 5M notifications for `08:00 AM` user local time?
 - **Never `SELECT * FROM scheduled WHERE send_at <= now()` every second.**
 - **Time-Bucketed Partitions:** Partition scheduled jobs into **1-minute buckets** (`bucket_key = "2026-11-26T08:00"`). A lightweight scheduler polls only the current minute's bucket (e.g., in DynamoDB/Cassandra or Redis ZSET) and pushes ready items into the appropriate Kafka priority topic.
 
+> [!model]
+> **Mental Model — Emergency Lane vs. Freight Lane:** Think of Critical/Transactional topics as an ambulance lane and Marketing topics as freight trucks. Even if 12 million promotional emails hit the highway at midnight, dedicated Kafka topics, worker pools, and reserved provider quota ensure 2FA OTPs arrive in under 5 seconds.
+
 ---
 
 ## 9. Failure Modes, Reliability & Backpressure Mitigations
@@ -351,6 +370,9 @@ How do you schedule 5M notifications for `08:00 AM` user local time?
 | **Poison Message (Bad JSON/Template)** | Worker crash-loop | 1 Kafka partition | Catch serialization/template errors, retry max 3–5 times, route to **DLQ** with alert for engineering inspection |
 | **Hard Bounce / Spam Storm** | Domain/IP blacklisted by Gmail | All email users | Webhook consumer immediately adds hard-bounced/complained addresses to **Suppression List** and pauses offending campaign |
 | **Redis Dedup Cluster Down** | Risk of duplicate sends | All channels | Fail-open on dedup for Critical OTPs (prefer rare duplicate over dropped OTP); fall back to DB unique constraint if needed |
+
+> [!pitfall]
+> **Common Pitfall — Shared Queue or Failing Closed on OTP Dedup:** Mixing marketing campaigns with OTPs in one queue causes head-of-line starvation, while failing closed on Critical OTPs when the Redis dedup cache blips silently locks users out of their accounts. Always isolate priority queues and fail-open on dedup for Critical traffic.
 
 ---
 
@@ -797,22 +819,81 @@ Enforce **per-producer & per-user frequency caps** (e.g., max 5 marketing notifi
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why must marketing blasts and 2FA OTPs never share the same Kafka topic or worker pool?**  
+> A 10-million-message marketing campaign creates massive queue lag and saturates third-party provider rate limits. Isolating queues by channel and priority—and reserving provider quota (e.g., 40% for Critical/Transactional, max 60% for Marketing)—guarantees OTPs still deliver within seconds.
+
+> [!interview]
+> **How do you guarantee at-least-once delivery without flooding users with duplicate notifications?**  
+> Use two-layer deduplication: (1) ingress dedup via Redis `SET idemp:{key} 1 NX EX 86400` to drop duplicate producer retries, and (2) worker/provider dedup by passing `notification_id` as the provider's idempotency key and checking the delivery log (`status != SENT/DELIVERED`) before retrying after ambiguous timeouts.
+
+> [!interview]
+> **How do you schedule 5 million notifications for 08:00 AM in each user's local timezone without hammering the database?**  
+> Partition scheduled jobs into 1-minute time buckets (`bucket_key = "2026-11-26T08:00"` in UTC after converting local times). A lightweight scheduler polls only the current minute's bucket and enqueues those jobs into the appropriate Kafka priority topics.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Notification Service Practice Quiz](/practice/quizzes/sdp-notification-service/).
+
+<details>
+<summary><strong>1. Why should the notification ingestion API return `202 Accepted` instead of waiting for third-party provider delivery?</strong></summary>
+
+APNs, FCM, SES, and Twilio calls can take hundreds of milliseconds or experience transient outages. Returning `202 Accepted` after persisting/enqueuing to Kafka keeps caller latency low and decouples upstream services from provider slowdowns.
+</details>
+
+<details>
+<summary><strong>2. When should you render templates at enqueue time vs at worker send time?</strong></summary>
+
+Render at enqueue time for Critical/Transactional messages (keeps workers stateless and makes exact payloads auditable). Render at worker send time for large marketing campaigns so payloads stay tiny in Kafka and template typos can be fixed mid-campaign.
+</details>
+
+<details>
+<summary><strong>3. What happens if a poison message (malformed JSON or missing template variable) keeps crashing a Kafka consumer?</strong></summary>
+
+Without a retry limit, it blocks that Kafka partition in an infinite crash loop. Cap retries (e.g., 3–5 attempts) and route the poison message to a Dead Letter Queue (DLQ) with alerting.
+</details>
+
+<details>
+<summary><strong>4. Why use full-jitter exponential backoff instead of fixed-interval retries when a provider returns `429` or `503`?</strong></summary>
+
+Fixed-interval retries synchronize all workers into a thundering herd that keeps knocking the recovering provider offline. Full jitter spreads retry attempts evenly across time.
+</details>
+
+<details>
+<summary><strong>5. How do email/SMS webhooks protect your sender reputation?</strong></summary>
+
+Webhook consumers process hard bounces and spam complaints immediately, adding those addresses to a Suppression List and pausing offending campaigns before Gmail or carriers blacklist your domain/IPs.
+</details>
+
+<details>
+<summary><strong>6. What should happen to Critical OTPs if the Redis deduplication cluster is temporarily unreachable?</strong></summary>
+
+Fail-open on dedup for Critical OTPs (a rare duplicate OTP is far better than locking a user out of login), falling back to a DB unique constraint if available.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-| NOTIFICATION SERVICE: MASTER INTERVIEW CHEAT SHEET                          |
-+-----------------------------------------------------------------------------+
-| SCALE: 10M DAU | 50M/day (579/s avg, 5.8K/s peak, 100K/s campaign burst)    |
-|-----------------------------------------------------------------------------|
-| INGEST: Producer -> API (202 Accepted) -> Redis Dedup (SET NX 24h)          |
-|         -> Prefs & Quiet Hours -> Template Render -> Priority Kafka Topic   |
-| ISOLATION: Separate Topics + Workers for Critical (OTP) vs Marketing        |
-| DELIVERY:  Workers -> Redis Provider Token Bucket -> Circuit Breaker        |
-|            -> Primary/Backup Provider -> Full-Jitter Backoff -> DLQ         |
-| FEEDBACK:  Provider Webhooks -> Cassandra Status Log + Bounce Suppression   |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Notification Service — Master Cheat Sheet
+> ### 1. Scale & Isolation
+> - **Scale:** 10M DAU | 50M/day (579/s avg, 5.8K/s peak, 100K/s campaign burst)
+> - **Isolation:** Separate Kafka topics + worker pools for **Critical (OTP)** vs **Transactional** vs **Marketing**; cap marketing at 60% of provider quota
+>
+> ### 2. Pipeline Flow
+> - **Ingest:** Producer $\rightarrow$ API (`202 Accepted`) $\rightarrow$ Redis Dedup (`SET NX 24h`) $\rightarrow$ Prefs & Quiet Hours $\rightarrow$ Template Render $\rightarrow$ Priority Kafka Topic
+> - **Delivery:** Workers $\rightarrow$ Redis Provider Token Bucket $\rightarrow$ Circuit Breaker $\rightarrow$ Primary/Backup Provider $\rightarrow$ Full-Jitter Backoff $\rightarrow$ DLQ
+> - **Feedback:** Provider Webhooks $\rightarrow$ Cassandra Status Log + Bounce Suppression List
+>
+> ### 3. Interview Checklist
+> - [ ] Never mix marketing campaigns and OTPs in the same queue or worker pool
+> - [ ] Use 2-layer idempotency (`SET NX` at ingress + provider idempotency key / log check)
+> - [ ] Partition scheduled sends into 1-minute UTC buckets (`YYYY-MM-DDTHH:MM`)
+> - [ ] Fail-open on dedup for Critical OTPs if Redis blips; route poison messages to DLQ after 3–5 retries
 
 ## Further Reading
 

@@ -1,15 +1,37 @@
 # Banking Transaction System: Full System Design Mock Interview, 9 Steps
 
-> **Difficulty:** Senior / Staff (L5–L6) — Distributed Transactions, Sagas, 2PC & Strict Consistency
-> **Prerequisites:** [Previous lesson: Payment Processing System: Full System Design Mock Interview, 9 Steps](../16-payment-processing-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: moving money between accounts with strict correctness.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 17 of 37** · Prerequisites: [Payment Processing System](../16-payment-processing-system/README.md) · [Interview Framework](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A banking core is **a transactional ledger**: transfers are atomic debit-credit pairs, balances are derived from immutable entries, and strict consistency beats availability when they conflict.
+> [!sixty]
+> 1. **Choose strict Consistency (CP) over Availability (AP) on network partitions.** In a banking core, refusing a transfer during a split-brain partition beats allowing a double-spend or unapproved overdraft (`RPO = 0` via 3-AZ Raft quorum).
+> 2. **Prevent overdrafts and deadlocks with conditional updates and sorted lock order.** `UPDATE accounts SET balance = balance - amt WHERE id = $a AND balance >= amt` guards overdrafts atomically, while locking `min(from_id, to_id)` before `max(from_id, to_id)` eliminates AB-BA deadlocks.
+> 3. **Use a Durable Saga (`PENDING -> DEBITED -> COMPLETED`) for cross-shard transfers.** Recover forward on transient timeouts/5xx, and run compensating credits only on deterministic 4xx rejections.
+> 4. **Make every shard credit idempotent with `UNIQUE(transfer_id, account_id, delta_type)`.** Even if a Recovery Sweeper retries `Credit(Shard B)` five times, the unique constraint prevents crediting the destination twice.
+> 5. **Derive and verify every balance against an immutable double-entry ledger.** `SUM(ledger.delta_minor) == 0` and must match `accounts.balance_minor` continuously.
 
 > [!TIP]
 > **The Golden Rule:** One transaction moves money or it does not. Use double-entry bookkeeping, conditional atomic updates (or serializable isolation) for balance checks, idempotent requests, and partition so most transfers stay on one shard.
+
+## Roadmap
+
+A banking core is the strict-consistency cousin of a payment processor: you are tested on atomic balance invariants, deadlock-free multi-account locking, cross-shard transfer coordination, and zero-data-loss durability.
+
+After this lecture you will be able to:
+- Justify strict CP consistency (`RPO = 0`, 3-AZ synchronous Raft/quorum replication) under CAP/PACELC.
+- Prevent concurrent overdrafts and AB-BA deadlocks in single-shard ACID transfers.
+- Coordinate cross-shard transfers using a Durable Saga (`PENDING -> DEBITED -> COMPLETED`) vs. 2PC over Raft.
+- Apply the forward-recovery rule on timeouts vs. compensating refunds on deterministic rejections.
+- Shard 100M accounts across 16 shards and relieve hot-account contention (e.g., treasury/merchant accounts) via sub-accounts.
+
+> [!key]
+> A banking transaction system is a **strict-CP, double-entry transactional ledger**: single-shard transfers execute with sorted row locks and conditional overdraft guards, while cross-shard transfers use a **durable, forward-recovering Saga** with idempotent ledger constraints.
+
+> [!model]
+> **Debit First, Forward-Recover:** Once `Shard A` commits a debit for a cross-shard transfer, the money has left Account A. If `Shard B` times out, you do **not** blindly refund Account A (Shard B might have committed); you retry `Credit(Shard B)` idempotently until it succeeds or deterministically fails.
+
+> [!pitfall]
+> **Read-Then-Write Overdraft Race:** Running `SELECT balance` in application code, checking `balance >= amt`, and then running `UPDATE accounts SET balance = balance - amt` allows two concurrent withdrawals to both pass the check and overdraw the account. Always enforce `balance >= amt` inside the atomic SQL `UPDATE` (or `SELECT ... FOR UPDATE`).
 
 ---
 
@@ -810,21 +832,84 @@ Include a unique constraint `UNIQUE(transfer_id, account_id, delta_type)` on `le
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you prevent both overdrafts and SQL deadlocks when two concurrent transfers hit Accounts A and B in opposite directions?**  
+> Always acquire row locks in deterministic sorted account ID order (`min(from_id, to_id)` first, then `max(from_id, to_id)`), eliminating circular AB-BA deadlocks, and enforce `balance_minor >= amount_minor` (plus a `CHECK (balance_minor >= 0)` constraint) atomically inside the `UPDATE`.
+
+> [!interview]
+> **In a cross-shard transfer (`Shard A` -> `Shard B`), `Debit(Shard A)` succeeds, and then `Credit(Shard B)` times out. Should you immediately refund Account A?**  
+> No—a timeout is an ambiguous outcome, so `Shard B` may have actually committed the credit. Use **forward recovery**: keep the transfer in `DEBITED` state and let the orchestrator or Recovery Sweeper retry `Credit(Shard B)` idempotently (guarded by `UNIQUE(transfer_id, account_id, delta_type)`). Compensate/refund Account A only on deterministic `4xx` rejections (e.g., closed account).
+
+> [!interview]
+> **When would you choose 2-Phase Commit (2PC) over Raft instead of a Durable Saga for cross-shard transfers?**  
+> Sagas expose an intermediate window where money has left Account A before arriving in Account B (breaking global read-isolation for real-time balance audits). If you control a Raft-replicated storage engine with TrueTime/HLC (like Spanner/CockroachDB) and need external consistency, 2PC over Raft avoids single-coordinator blocking.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Banking Transaction System Quiz](/practice/quizzes/sdp-banking-transaction-system/).
+
+<details>
+<summary><strong>1. Why must a banking core choose CP (Consistency) over AP (Availability) during a network partition?</strong></summary>
+
+Allowing both sides of a partition to accept withdrawals from the same account lets a user double-spend their balance; refusing writes on the minority side preserves financial invariants (`RPO = 0`).
+</details>
+
+<details>
+<summary><strong>2. What prevents a Recovery Sweeper from crediting Shard B twice when retrying a timed-out cross-shard transfer?</strong></summary>
+
+A `UNIQUE(transfer_id, account_id, delta_type)` constraint on `ledger_entries` in Shard B; the retry hits the unique constraint, recognizes the credit already committed, and returns `200 OK`.
+</details>
+
+<details>
+<summary><strong>3. Why is sorting account IDs before locking required for `A -> B` and `B -> A` transfers?</strong></summary>
+
+If Transfer 1 locks `A` then `B` while Transfer 2 locks `B` then `A`, both transactions block forever until the database aborts one with a deadlock error.
+</details>
+
+<details>
+<summary><strong>4. How do you eliminate hot-row lock contention on a central treasury or fee-collection account receiving 5,000 credits/s?</strong></summary>
+
+Split the hot account into $N$ sub-accounts (`treasury#0..31`), route credits across sub-accounts randomly, and sum them when reading total balance or sweeping funds.
+</details>
+
+<details>
+<summary><strong>5. What two invariants must the continuous ledger verifier check?</strong></summary>
+
+Every transfer's `ledger_entries` must sum to zero (`SUM(delta_minor) == 0`), and the sum of ledger deltas for each account must equal `accounts.balance_minor`.
+</details>
+
+<details>
+<summary><strong>6. Why should `accounts` be sharded by `account_id` (or `tenant_id`)?</strong></summary>
+
+Sharding by `account_id` distributes 100M accounts evenly across 16 shards, and sharding by `tenant_id`/`region` keeps most local transfers on a single shard for fast ACID execution.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|               BANKING TRANSACTION SYSTEM — MASTER CHEAT SHEET               |
-+-----------------------------------------------------------------------------+
-| 1. CAP / CONSISTENCY : Strict CP (refuse on partition; RPO=0 via 3-AZ Raft) |
-| 2. OVERDRAFT GUARD   : UPDATE accounts SET bal=bal-amt WHERE bal>=amt       |
-| 3. DEADLOCK GUARD    : Always lock accounts in sorted ID order (min -> max) |
-| 4. CROSS-SHARD       : Durable Saga (PENDING -> DEBITED -> COMPLETED)       |
-| 5. TIMEOUT RULE      : Forward-recover on timeout; compensate only on 4xx   |
-| 6. SCALE (100M ACCT) : 16 shards by account_id | Sub-accounts for hot rows  |
-| 7. AUDIT INVARIANT   : SUM(ledger.delta_minor) == 0 & == accounts.balance   |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Banking Transaction System — Master Cheat Sheet
+> ### 1. Consistency & Correctness Guards
+> - **CAP / Consistency:** Strict CP (refuse writes on partition; `RPO = 0` via 3-AZ Raft quorum)
+> - **Overdraft Guard:** `UPDATE accounts SET bal = bal - amt WHERE id = $id AND bal >= amt` + `CHECK (bal >= 0)`
+> - **Deadlock Guard:** Always lock accounts in sorted ID order (`min(a, b)` $\to$ `max(a, b)`)
+>
+> ### 2. Cross-Shard & Audit Rules
+> - **Cross-Shard:** Durable Saga (`PENDING -> DEBITED -> COMPLETED`) with idempotent `UNIQUE(transfer_id, account_id, delta_type)`
+> - **Timeout Rule:** Forward-recover on network timeouts; compensate only on deterministic `4xx` rejections
+> - **Audit Invariant:** `SUM(ledger.delta_minor) == 0` and matches `accounts.balance_minor`
+>
+> ### 3. Scale (100M Accounts, 5K TPS Peak)
+> - **Sharding:** 16 shards by `account_id` · **Hot Accounts:** Split into $N$ sub-accounts (`acct#0..31`)
+>
+> ### 4. Interview Checklist
+> - [ ] Enforce sorted lock order and atomic conditional overdraft guards
+> - [ ] Explain forward recovery vs. compensation in cross-shard Sagas
+> - [ ] Contrast Saga intermediate visibility against 2PC over Raft
 
 | Step | Key Decision to State Aloud |
 | :--- | :--- |

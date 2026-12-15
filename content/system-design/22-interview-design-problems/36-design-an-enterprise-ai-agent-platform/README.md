@@ -1,15 +1,30 @@
 # Design an Enterprise AI Agent Platform: Harness, Tools, MCP, Multi-Agent
 
-> **Difficulty:** Senior / Staff (L5–L6)
-> **Prerequisites:** [Previous lesson: Design a RAG Knowledge Assistant: Hybrid Search, Permissions, Citations](../35-design-a-rag-knowledge-assistant/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a modern enterprise AI prompt: running autonomous, multi-step AI agents that call tools via MCP safely across many teams.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 36 of 37** · Prerequisites: [Design a RAG Knowledge Assistant](../35-design-a-rag-knowledge-assistant/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L6) · ~25–30 min
 
-> [!NOTE]
-> **In one line:** An enterprise agent platform is **a durable, policy-enforced control loop around a non-deterministic model**: the harness asks the model for the next step, executes tools through a sandboxed MCP gateway with strict budgets and human approvals, checkpoints every transition, and stops deterministically.
+> [!sixty]
+> 1. **The model proposes; the platform disposes.** Never trust the LLM with ambient credentials, infinite loops, or budget enforcement—enforce OPA policies, OAuth On-Behalf-Of (OBO) tokens, and Redis atomic dollar caps outside the model.
+> 2. **Checkpoint every step in a durable workflow engine.** Long-running agent runs (minutes to hours) must survive worker crashes and human-in-the-loop (HITL) pauses without re-running side-effecting tools (`idempotency_key = run_id:step`).
+> 3. **Contain context-window $O(N^2)$ token bloat with compaction + artifact offloading.** Keep the last 5 turns verbatim, summarize older turns, and offload 50 KB tool outputs to S3 (`artifact://...` + 20-line preview).
+> 4. **Isolate untrusted tool/code execution in Firecracker MicroVMs (<150 ms claim).** Enforce deny-all network egress by default and validate every MCP tool call against JSON Schema + OPA policy.
+> 5. **Avoid premature multi-agent splits.** Start with a single agent + 5–15 well-scoped MCP tools; split into Supervisor + Sub-Agents only when tool schemas exceed ~20 or security boundaries require separate privilege tiers.
 
 > [!TIP]
 > **The Golden Rule:** The model proposes; the platform disposes. Never grant an agent ambient credentials, never trust tool output as instructions, and enforce step, token, and cost budgets outside the LLM.
+
+## Roadmap
+
+An enterprise AI agent platform wraps a non-deterministic model in a deterministic, durable, policy-enforced control loop capable of pausing for human approval and recovering from crashes without duplicate side effects.
+
+After this lecture you will be able to:
+- Size an agent platform using Little's Law ($10\text{K runs/hr} \approx 333$ concurrent runs, 83.3 model calls/s) and control $O(N^2)$ context costs.
+- Design a durable step-checkpointed Harness paired with a governed MCP Tool Gateway (JSON Schema, OPA policy, OBO OAuth, HITL pause/resume).
+- Enforce hard stop guards outside the LLM: `max_steps`, `max_wall_clock`, Redis atomic dollar reservations, and rolling `(tool_name, args_hash)` loop detection.
+- Choose when to keep a single agent vs. delegating to a Supervisor + Sub-Agent hierarchy with bounded depth.
+
+> [!key]
+> An enterprise agent platform is **a durable, policy-enforced control loop around a non-deterministic model**: the harness asks the model for the next step, executes tools through a sandboxed MCP gateway with strict budgets and human approvals, checkpoints every transition, and stops deterministically.
 
 ---
 
@@ -326,6 +341,12 @@ Models frequently get stuck calling `search("foo")` $\rightarrow$ empty $\righta
 ### 4. Scoped Delegation vs. Ambient Credentials
 
 Never give the agent platform a global `github_admin` token. Use **OAuth 2.0 On-Behalf-Of (OBO) token exchange**: the Tool Gateway mints a short-lived (5-minute), down-scoped token representing the *intersection* of the invoking user's permissions and the agent's allowed tool scopes.
+
+> [!model]
+> **Mental Model: Untrusted Junior Contractor with Escorted Access.** Treat the LLM like a brilliant contractor who proposes actions on a clipboard (`tool_call`), while a security guard (MCP Gateway + OPA + OBO token) checks their badge, enforces their spending limit in Redis, escorts them into a locked room (Firecracker MicroVM), and asks a manager (HITL) before any write action.
+
+> [!pitfall]
+> **Common Pitfall: Ambient Admin Credentials & Unbounded Context Loops.** Giving agents a shared service-account token lets a prompt injection in a Jira ticket read or mutate repos the invoking user cannot access, while appending raw 50 KB tool outputs over 30 steps balloons token bills quadratically ($O(N^2)$). Always use short-lived OBO tokens, offload large outputs to S3, and terminate repeating `(tool, args_hash)` loops deterministically.
 
 ---
 
@@ -845,25 +866,85 @@ Only split when a single agent hits context pollution (too many conflicting tool
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|           ENTERPRISE AI AGENT PLATFORM - MASTER CHEAT SHEET                 |
-+-----------------------------------------------------------------------------+
-| 1. GOLDEN RULE : Model proposes, platform disposes. Budgets/auth outside LLM|
-| 2. SCALE MATH  : 10K runs/hr * 30 calls = 83 QPS, ~333 concurrent runs.     |
-|                  43.2B tokens/day (~$233K/day) -> compaction + caching key. |
-| 3. HARNESS     : Durable step checkpoints + idempotency_key (run_id:step).  |
-| 4. MCP GATEWAY : Schema validation + OPA policy + OBO scoped OAuth + HITL.  |
-| 5. SANDBOX     : Firecracker MicroVM (<150ms claim), deny-all egress.       |
-| 6. STOP GUARDS : max_steps, max_wall_clock, Redis atomic $, loop hash check.|
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Design an Enterprise AI Agent Platform — Master Cheat Sheet
+> ### 1. Golden Rule & Scale Math
+> **Model proposes; platform disposes.** Enforce budgets, auth, and loop guards outside the LLM. 10K runs/hr $\times$ 30 calls = 83.3 QPS, ~333 concurrent runs, 43.2B tokens/day (tamed via compaction + prompt caching).
+>
+> ### 2. Harness, MCP Gateway & Sandboxing
+> - **Harness Loop:** Durable step checkpoints (Temporal/Kafka) + `idempotency_key = run_id:step` so crashes never double-execute writes.
+> - **MCP Gateway:** JSON Schema validation + OPA policy check + 5-min OAuth On-Behalf-Of (OBO) scoped token + HITL pause/resume for write tools.
+> - **Sandbox:** Firecracker MicroVM pool (<150 ms claim) with deny-all network egress for untrusted code/tools.
+> - **Stop Guards:** `max_steps`, `max_wall_clock`, Redis atomic dollar reservation (<1% overshoot), and rolling `(tool, args_hash)` loop termination (`STOPPED_LOOP_DETECTED`).
+>
+> ### 3. Interview Checklist
+> - [ ] Keep budgets, auth (OBO tokens), and loop termination strictly outside the LLM
+> - [ ] Explain durable step checkpointing + tool idempotency keys for crash recovery and HITL pauses
+> - [ ] Tame $O(N^2)$ token growth via sliding-window compaction + S3 artifact offloading
+> - [ ] Justify single-agent + 5–15 tools by default, splitting to Supervisor + Sub-Agents only for >20 tools or privilege isolation
 
 | Stage | Scale | Core Architecture | Breaking Point |
 | :--- | :--- | :--- | :--- |
 | **Stage 1** | 100 – 1K | Single API + async workers + Postgres JSONB + Docker | Deploy kills runs; Postgres WAL bloat |
 | **Stage 2** | 10K – 100K | Temporal/Kafka + MCP GW + OPA + Model GW + ClickHouse | FIFO queue starvation; $O(N^2)$ context cost |
 | **Stage 3** | 1M – 10M+ | WFQ scheduler + Firecracker pool + Compactor + Multi-region | Cross-region state & multi-agent governance |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must an agent platform enforce budgets, permissions, and loop detection outside the LLM rather than in the system prompt?**  
+> System prompts are probabilistic suggestions, not security or financial boundaries—prompt injection or model confusion can easily override them. Enforcing OAuth On-Behalf-Of (OBO) tokens + OPA policies at the MCP Gateway, atomic dollar reservations in Redis, and deterministic `(tool_name, args_hash)` loop counters in the Harness guarantees hard safety and cost bounds.
+
+> [!interview]
+> **How do you prevent a 30-step agent run from costing $O(N^2)$ in input tokens when tools return large payloads?**  
+> Combine **sliding-window compaction** (keep only the last ~5 turns verbatim and summarize older turns into a compact `<memory_summary>`) with **artifact offloading** (write large 50 KB logs/outputs to S3 and pass only an `artifact://s3/...` handle plus a 20-line preview into the model context).
+
+> [!interview]
+> **When should you split a single agent into a Supervisor + Sub-Agent architecture, and what is the cost of splitting too early?**  
+> Split only when one agent suffers context pollution (>20 conflicting tool schemas) or needs strict privilege separation (e.g., a read-only `researcher` vs. a gated `deployer`). Splitting too early duplicates context tokens across agents, adds inter-agent serialization latency, and complicates trace debugging.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Enterprise AI Agent Platform Quiz](/practice/quizzes/sdp-enterprise-ai-agent-platform/).
+
+<details>
+<summary><strong>1. What is OAuth 2.0 On-Behalf-Of (OBO) token exchange in an MCP Tool Gateway?</strong></summary>
+
+Before executing a tool, the gateway mints a short-lived (e.g., 5-minute) token scoped to the **intersection** of the invoking user's permissions and the agent's allowed tool scopes—eliminating dangerous ambient admin credentials.
+</details>
+
+<details>
+<summary><strong>2. How does the platform recover cleanly if a worker pod crashes right after calling an external write tool (e.g., `create_pr`)?</strong></summary>
+
+The Harness checkpoints every step in durable storage (Temporal/Postgres) and passes a deterministic `idempotency_key` (`run_id:step`) to the MCP Tool Gateway so retries return the cached result rather than opening duplicate PRs.
+</details>
+
+<details>
+<summary><strong>3. How does Human-in-the-Loop (HITL) approval work for a 2-hour pause without tying up worker threads?</strong></summary>
+
+Before executing a `write`-risk tool, the Harness persists the run state as `WAITING_APPROVAL`, frees the worker completely, sends an approval webhook/notification, and resumes asynchronously when the human approves or rejects.
+</details>
+
+<details>
+<summary><strong>4. Why are Firecracker MicroVMs preferred over standard shared Docker containers for untrusted agent code execution?</strong></summary>
+
+Firecracker MicroVMs provide hardware-virtualized kernel isolation with <150 ms warm-pool claim times and strict deny-all network egress, preventing container-escape or SSRF lateral movement.
+</details>
+
+<details>
+<summary><strong>5. How does the Harness stop an agent stuck calling `search("foo")` repeatedly?</strong></summary>
+
+It hashes `(tool_name, canonical_args)` across a rolling window: on exact repeat (`k=2`) it injects a corrective system hint; on repeated cycles (`k=4`) it terminates deterministically with `STOPPED_LOOP_DETECTED`.
+</details>
+
+<details>
+<summary><strong>6. At 10,000 runs/hour averaging 2 minutes wall-clock duration, roughly how many concurrent runs are active at any moment?</strong></summary>
+
+By Little's Law ($L = \lambda W$): $\lambda = 10{,}000 / 60 \approx 166.7\text{ runs/min}$ times $W = 2\text{ min} \approx 333\text{ concurrent runs}$.
+</details>
 
 ---
 

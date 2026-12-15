@@ -1,15 +1,31 @@
 # News Feed: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Intermediate to Senior (L5/L6)
-> **Prerequisites:** [Previous lesson: WhatsApp-like Messaging: Full System Design Mock Interview, All 9 Steps](../07-whatsapp-like-messaging/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: a home timeline that merges and ranks posts from followed accounts at sub-200 ms latency.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 8 of 37** · Prerequisites: [Previous lesson: WhatsApp-like Messaging: Full System Design Mock Interview, All 9 Steps](../07-whatsapp-like-messaging/README.md) and the [Interview Framework track](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A news feed is a **read-optimized materialized view** of a social graph: the defining architectural trade-off is choosing **fan-out on write** for ordinary authors (fast reads) and **fan-out on read** for celebrities (no write amplification storms).
+> [!sixty]
+> 1. **Use Hybrid Fan-Out.** Push `post_id`s to followers' Redis `ZSET` feed caches at write time for ordinary authors (`< 100K` followers), and pull/merge celebrity `Author Timelines` at read time so a 50M-follower post never melts your fan-out queue.
+> 2. **Cache post IDs, never full JSON blobs.** Store only compact 8-byte `post_id`s (capped at ~800 per user) in `feed:{user_id}`, then hydrate post bodies and author metadata in a single batched `MGET` after ranking.
+> 3. **Skip dormant followers during fan-out.** Filtering out followers inactive for `> 14 days` cuts fan-out write amplification by 50–65%; rebuild their `feed:{user_id}` lazily on-demand when they return.
+> 4. **Filter unfollows and blocks at read time.** Instead of scanning millions of follower feeds on an unfollow, filter `author_id` against the viewer's `follow_set` and `block_list` during read-path hydration.
+> 5. **Degrade ranking gracefully under a 40 ms cap.** If the ML Ranking Service misses its 40 ms deadline, a circuit breaker falls back to reverse-chronological `ZREVRANGE` order so the home feed never returns `504`.
 
 > [!TIP]
 > **The Golden Rule:** **Hybrid Fan-Out**—push post IDs into followers' Redis feed caches at write time for normal users, skip the push for celebrity accounts ($> 100\text{K}$ followers), and merge celebrity posts at read time before hydrating.
+
+## Roadmap
+
+A news feed is the canonical read-heavy fan-out problem, testing how you balance sub-200 ms feed reads against celebrity write amplification, cache memory budgets, and ML ranking timeouts.
+
+After this lecture you will be able to:
+- Contrast pure fan-out on write, pure fan-out on read, and Hybrid Fan-Out (100K-follower threshold).
+- Size and structure a Redis `ZSET` feed cache storing compact `post_id`s (capped at 800) with post-ranking `MGET` hydration.
+- Cut fan-out waste by 50–65% using `last_active_ts` filtering and lazy cold-start rebuilds.
+- Protect hot celebrity post hydration with L1 in-process LRU caches and key replication.
+- Enforce read-time unfollow/block filtering and 40 ms circuit-breaker fallback to reverse-chronological order.
+
+> [!key]
+> A news feed is a read-optimized materialized view of a social graph: use Hybrid Fan-Out (push `post_id`s at write time for normal authors, merge celebrity timelines at read time), skip dormant followers, and hydrate post bodies only after ranking.
 
 ---
 
@@ -318,6 +334,9 @@ sequenceDiagram
 2. **Scoring:** Lightweight linear/GBDT ranker scores candidates using `(recency_decay, author_affinity, engagement_velocity)`.
 3. **Circuit-Breaker Fallback:** If the Ranking Service exceeds a 40 ms timeout, the Feed Service degrades gracefully to **pure reverse-chronological order** (`ZREVRANGE` sort) so the home screen never fails.
 
+> [!model]
+> **Mental Model — Pre-Plated Inbox + VIP Side Dish:** For normal authors, fan-out workers pre-plate `post_id`s into each active follower's `feed:{user_id}` Redis `ZSET` so reads are $O(1)$. For celebrities ($> 100\text{K}$ followers), we skip pre-plating and simply mix their latest `Author Timeline` items in at read time.
+
 ---
 
 ## 9. Failure Modes, Reliability & Backpressure Mitigations
@@ -329,6 +348,9 @@ sequenceDiagram
 | **Hot Celebrity Post Hydration** | Post Cache shard CPU 100% | 10M users hydrating same `post_id` | Local in-process LRU cache (L1, 5s TTL) inside Feed Service pods + key replication (`post:{id}#1..N`) |
 | **Stale Unfollow / Block Leak** | Deleted/blocked user's post appears | Post was pushed before unfollow | Filter `author_id` against current `follow_set` & `block_list` at **read time** before returning |
 | **Ranking Service Timeout** | Feed endpoint 504 errors | ML model inference latency spike | 40 ms deadline + circuit breaker falling back to reverse-chronological feed |
+
+> [!pitfall]
+> **Common Pitfall — Pure Push for Celebrities or Caching Full Post JSON:** Pushing a 50M-follower celebrity post into Redis queues causes 3–5 minute fan-out backlogs (so replies appear before the original post!), while caching full post JSON in every follower's feed multiplies RAM usage by 10–50x and makes edits/deletes stale.
 
 ---
 
@@ -758,26 +780,82 @@ Use `post_id` as the unique member in the Redis `ZSET` (so `ZADD` naturally dedu
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does pure fan-out on write break for celebrities, and how does Hybrid Fan-Out fix it?**  
+> When a celebrity with 50M followers posts, pure fan-out on write triggers 50M Redis writes, saturating queues for minutes (causing replies to arrive before the original post). Hybrid Fan-Out pushes `post_id`s at write time only for authors under 100K followers, and merges celebrity `Author Timelines` at read time.
+
+> [!interview]
+> **Why should `feed:{user_id}` store only `post_id`s instead of full denormalized post JSON?**  
+> Storing 8-byte `post_id`s (capped at ~800 per active user) keeps the 300M-DAU Redis feed cache around ~4.8 TB instead of 50+ TB, prevents stale author avatars/like counts, and lets a single `MGET` hydrate only the top ranked posts actually shown on screen.
+
+> [!interview]
+> **How do you handle a user unfollowing or blocking someone whose posts were already fanned out into their feed cache?**  
+> Avoid expensive write-time scans across feed caches. Instead, filter `author_id` against the viewer's current `follow_set` and `block_list` at read time right before hydrating and returning the feed.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question News Feed Practice Quiz](/practice/quizzes/sdp-news-feed/).
+
+<details>
+<summary><strong>1. How does skipping dormant users (`inactive > 14 days`) impact fan-out workers?</strong></summary>
+
+It cuts fan-out write amplification by 50–65% without hurting UX—when a dormant user returns, the Feed Service detects the cache miss, merges their top followed `Author Timelines`, and rebuilds `feed:{user_id}` asynchronously.
+</details>
+
+<details>
+<summary><strong>2. What happens in the "Justin Bieber / Lady Gaga" fan-out problem if a celebrity post takes 4 minutes to fan out?</strong></summary>
+
+Followers who receive a friend's reply (fanned out in milliseconds) see the reply *before* the celebrity's original post, breaking conversational causality.
+</details>
+
+<details>
+<summary><strong>3. What should the Feed Service do if the ML Ranking Service stalls beyond 40 ms?</strong></summary>
+
+Trip a circuit breaker and degrade gracefully to reverse-chronological order (`ZREVRANGE` sort) so the home timeline still renders within the 200 ms SLA.
+</details>
+
+<details>
+<summary><strong>4. How do you protect the Post Cache when 10 million users hydrate the same viral celebrity post simultaneously?</strong></summary>
+
+Add an L1 in-process LRU cache (e.g., 5s TTL) inside Feed Service pods and replicate hot keys (`post:{id}#1..N`) across Redis shards.
+</details>
+
+<details>
+<summary><strong>5. Why is `ZSET` (sorted set) preferred over a plain list for `feed:{user_id}`?</strong></summary>
+
+A `ZSET` scored by timestamp/Snowflake ID keeps entries ordered, supports `ZREVRANGE` cursor pagination without page drift, and caps size cleanly with `ZREMRANGEBYRANK` at ~800 items.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between `GET /v1/feed?cursor=` and offset pagination (`OFFSET 20`) on a live news feed?</strong></summary>
+
+Offset pagination suffers from duplicate or skipped posts whenever new posts are inserted at the top of the feed; cursor pagination (`score < last_seen_score`) anchors cleanly to a point in the timeline.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                      NEWS FEED — MASTER CHEAT SHEET                         |
-+-----------------------------------------------------------------------------+
-| SCALE       : 300M DAU | 34.7K avg / 104K peak reads/s | 694 posts/s | 4.8TB|
-| GOLDEN RULE : Hybrid Fan-Out: Push for normal authors (<100K followers),    |
-|               Pull/Merge at read time for celebrities. Cache IDs, not JSON! |
-+-----------------------------------------------------------------------------+
-| STAGE 1 (1K)   : API Monolith -> Single Postgres (SQL JOIN on follows+posts)|
-| STAGE 2 (100K) : Post Service + Queue + Fan-Out Workers -> Redis Feed Cache |
-| STAGE 3 (300M) : Sharded DBs + Kafka Tiered Fan-Out + Celeb Merge + Ranker  |
-+-----------------------------------------------------------------------------+
-| HOT PATH    : GET /feed -> ZREVRANGE feed:{uid} + Celeb Timelines -> Filter |
-|               Unfollowed/Blocked -> Rank (40ms cap) -> MGET Post Cache      |
-| BOTTLENECKS : Celebrity write storms (hybrid!), inactive user waste (skip > |
-|               14d), viral hydration hot keys (L1 local cache), page drift.  |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] News Feed — Master Cheat Sheet
+> ### 1. Scale & Golden Rule
+> - **Scale:** 300M DAU | 34.7K avg / 104K peak reads/s | 694 posts/s | ~4.8 TB Redis feed cache
+> - **Golden Rule:** **Hybrid Fan-Out** — push `post_id`s for normal authors (`< 100K` followers), pull/merge celebrity timelines at read time. Cache IDs, not JSON!
+>
+> ### 2. Evolution & Read Hot Path
+> - **Stage 1 (1K):** API Monolith $\rightarrow$ Single Postgres (`JOIN` on `follows` + `posts`)
+> - **Stage 2 (100K):** Post Service + Queue + Fan-Out Workers $\rightarrow$ Redis Feed Cache
+> - **Stage 3 (300M):** Sharded DBs + Kafka Tiered Fan-Out + Celeb Merge + Ranker
+> - **Hot Path:** `GET /feed` $\rightarrow$ `ZREVRANGE feed:{uid}` + Celeb Timelines $\rightarrow$ Filter Unfollowed/Blocked $\rightarrow$ Rank (40 ms cap) $\rightarrow$ `MGET` Post Cache
+>
+> ### 3. Bottlenecks & Interview Checklist
+> - [ ] Hybrid Fan-Out (`100K` follower threshold) eliminates celebrity write storms
+> - [ ] Skip dormant followers (`> 14 days` inactive) to cut fan-out writes by 50–65%
+> - [ ] Filter unfollows/blocks at read time; use L1 LRU + key salting for viral post hydration
+> - [ ] Circuit-breaker fallback from ML Ranker (40 ms cap) to reverse-chronological order
 
 | Step | Key Decision |
 | :--- | :--- |

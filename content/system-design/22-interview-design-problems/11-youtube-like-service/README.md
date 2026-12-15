@@ -1,15 +1,37 @@
 # YouTube-like Service: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: Video Streaming Platform: Full System Design Mock Interview, All 9 Steps](../10-video-streaming-platform/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: a user-upload video platform covering resumable upload, DAG transcoding, adaptive playback, view-count aggregation, search, and comments.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 11 of 37** · Prerequisites: [Video Streaming Platform](../10-video-streaming-platform/README.md) · [Interview Framework](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A YouTube-like service extends a video streaming CDN with an **asynchronous resumable upload and DAG transcoding pipeline**, a **sharded metadata and search layer**, and **stream-aggregated write-heavy counters** for views, likes, and comments.
+> [!sixty]
+> 1. **Direct-to-object-storage resumable uploads keep API pods out of the media path.** Creators upload multi-gigabyte files via pre-signed S3 multipart / `tus` URLs so API servers never buffer raw video bytes.
+> 2. **Progressive DAG transcoding publishes 360p within minutes while 4K finishes asynchronously.** Splitting raw video on GOP boundaries lets hundreds of workers encode segments in parallel.
+> 3. **Never execute `UPDATE videos SET views = views + 1` per view.** Aggregate view events in Kafka/Flink tumbling windows (deduped for refresh spam) and flush batched deltas to sharded metadata storage.
+> 4. **Separate metadata, comments, and search into purpose-built stores.** Sharded MySQL/Vitess holds video metadata, Cassandra partitioned by `(video_id, month_bucket)` holds comments, and CDC feeds Elasticsearch.
+> 5. **Long-tail UGC demands Origin Shielding and tiered object storage.** Unlike Netflix's small catalog, billions of rarely watched videos cannot all sit on edge SSDs—use Origin Shield coalescing and S3 Intelligent-Tiering/Glacier.
 
 > [!TIP]
 > **The Golden Rule:** Never transcode synchronously on the upload path, never serve video bytes through your API servers, and never execute `UPDATE videos SET views = views + 1` per view—aggregate view events in stream windows and flush batched deltas.
+
+## Roadmap
+
+Unlike curated studio VOD, a user-generated video platform must ingest 500+ hours of arbitrary codecs per minute while serving 5 billion daily views and high-write engagement counters.
+
+After this lecture you will be able to:
+- Design a resumable, chunked direct-to-S3 upload pipeline (`tus` / multipart) that survives flaky mobile networks.
+- Architect a GOP-split DAG transcoding pipeline that prioritizes 360p time-to-playable before 1080p/4K renditions.
+- Eliminate hot-row lock contention on viral view/like counters using Kafka + Flink tumbling-window aggregation.
+- Partition metadata (Vitess), comments (Cassandra), and full-text search (Elasticsearch via Debezium CDC).
+- Protect origin bandwidth on long-tail UGC cache misses with Origin Shielding and storage tiering.
+
+> [!key]
+> A YouTube-like platform pairs a **resumable direct-to-S3 upload and parallel GOP-DAG transcoding pipeline** with **CDN-cached ABR playback**, **sharded metadata/comment stores**, and **stream-aggregated engagement counters**.
+
+> [!model]
+> **Two Halves of YouTube:** The **Ingest Half** turns one messy creator file into immutable GOP-aligned CDN segments (async DAG); the **Watch Half** serves those segments from edge caches while funneling high-frequency view/comment writes into stream aggregators and partitioned stores.
+
+> [!pitfall]
+> **Hot-Row Contention on Viral Videos:** Incrementing a single SQL row for every view on a viral premiere creates massive row-lock queues that stall metadata reads. Always buffer views in Kafka and flush batched deltas every 10–30 seconds.
 
 ---
 
@@ -728,26 +750,85 @@ Partition Cassandra by `(video_id, month_bucket)` to bound partition size, and m
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why use `tus` or S3 multipart pre-signed URLs instead of uploading video through your API servers?**  
+> Proxying 10–256 GB uploads through API pods exhausts pod memory, saturates load balancer connections, and forces restarts on flaky mobile networks. Direct-to-S3 multipart uploads support per-chunk retries, resume from the last committed offset, and keep app servers stateless.
+
+> [!interview]
+> **How do you make a newly uploaded 2-hour 4K video playable in 3 minutes instead of 4 hours?**  
+> Split the raw upload at GOP (keyframe) boundaries into short chunks, dispatch chunks across a parallel worker fleet via a DAG orchestrator, and schedule the lightweight `360p` rendition with highest priority so the manifest goes live immediately while `1080p`/`4K` chunks finish in the background.
+
+> [!interview]
+> **How do you count 5 billion daily views accurately without locking the `videos` table or inflating counts from F5 refreshes?**  
+> Emit view events to Kafka, process them in Flink with a 30-second tumbling window deduplicated by `(user_id/ip_hash, video_id)`, and flush batched `views = views + delta` updates to Vitess/MySQL asynchronously.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question YouTube-like Service Quiz](/practice/quizzes/sdp-youtube-like-service/).
+
+<details>
+<summary><strong>1. Why does YouTube partition comments in Cassandra by `(video_id, month_bucket)`?</strong></summary>
+
+Without a time bucket, a viral video with 10M+ comments would create an unbounded wide partition on a single node; adding `month_bucket` bounds partition size while keeping recent comments fast to query.
+</details>
+
+<details>
+<summary><strong>2. How does search stay synchronized with the sharded Vitess metadata database?</strong></summary>
+
+Debezium (or a binlog CDC pipeline) streams committed metadata inserts/updates to Kafka, which indexes title, tags, and transcripts into Elasticsearch asynchronously.
+</details>
+
+<details>
+<summary><strong>3. What is the difference in CDN caching strategy between Netflix and YouTube?</strong></summary>
+
+Netflix has a small catalog (~100K titles) where proactive edge pre-fill covers most traffic; YouTube has billions of long-tail videos, so only hot videos stay on edge SSDs while cold videos rely on Origin Shielding and S3 lifecycle tiering.
+</details>
+
+<details>
+<summary><strong>4. Why must the chunker split raw uploads on GOP (I-frame) boundaries?</strong></summary>
+
+A P-frame or B-frame depends on preceding frames; splitting mid-GOP produces corrupt chunks that cannot be decoded independently by parallel workers.
+</details>
+
+<details>
+<summary><strong>5. How do top/pinned comments load in under 5 ms on a video with millions of comments?</strong></summary>
+
+Maintain a materialized top-comments cache in Redis sorted by engagement score; the watch page reads the top 20 from Redis and paginates older buckets via keyset cursors.
+</details>
+
+<details>
+<summary><strong>6. What happens if an upload client loses Wi-Fi after uploading 4.2 GB of a 10 GB video?</strong></summary>
+
+With `tus` or S3 multipart upload, the client queries the upload offset/completed parts and resumes from chunk 4.2 GB instead of restarting from byte 0.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+------------------------------------------------------------------------------+
-|                YOUTUBE-LIKE SERVICE — SYSTEM DESIGN CHEAT SHEET              |
-+------------------------------------------------------------------------------+
-| SCALE: 500 hrs/min upload -> 1.08 PB/day raw (~3.8 PB/day w/ renditions)     |
-|        5B views/day -> 58K views/s avg (174K peak) | 43 Tbps avg CDN egress  |
-+------------------------------------------------------------------------------+
-| 4 GOLDEN RULES:                                                              |
-|  1. Upload: Direct-to-S3 resumable (tus) -> never proxy through API pods.    |
-|  2. Transcode: GOP-split parallel DAG; publish 360p fast, 4K asynchronously. |
-|  3. Playback: CDN Edge + Origin Shield (95%+ hit rate); signed URLs if priv. |
-|  4. Views: Kafka -> Flink 30s dedup window -> batched delta flushes to DB.   |
-+------------------------------------------------------------------------------+
-| STORAGE TIERS:                                                               |
-|  Metadata: Vitess (sharded by video_id)  | Comments: Cassandra (vid, bucket) |
-|  Search: Elasticsearch via Debezium CDC  | Media: S3 Hot -> Glacier (90d)    |
-+------------------------------------------------------------------------------+
-```
+> [!cheatsheet] YouTube-like Service — Master Cheat Sheet
+> ### 1. Scale & Core Numbers
+> - **Ingest:** 500 hrs/min uploaded $\to$ ~1.08 PB/day raw (~3.8 PB/day with renditions)
+> - **Playback:** 5B views/day $\to$ 58K views/s avg (174K peak) · ~43 Tbps avg CDN egress
+>
+> ### 2. The 4 Golden Rules
+> - **Upload:** Direct-to-S3 resumable (`tus` / multipart) — never proxy bytes through API pods.
+> - **Transcode:** GOP-split parallel DAG; publish 360p fast, 1080p/4K asynchronously.
+> - **Playback:** CDN Edge + Origin Shield (95%+ hit rate); signed URLs for private videos.
+> - **Views:** Kafka $\to$ Flink 30s dedup window $\to$ batched delta flushes to Vitess.
+>
+> ### 3. Storage Tiers
+> - **Metadata:** Vitess (sharded by `video_id`) · **Comments:** Cassandra `(video_id, month_bucket)`
+> - **Search:** Elasticsearch via Debezium CDC · **Media:** S3 Hot $\to$ Glacier (90d)
+>
+> ### 4. Interview Checklist
+> - [ ] Contrast UGC long-tail scale against curated VOD (Netflix)
+> - [ ] Explain GOP-boundary chunking for parallel DAG transcoding
+> - [ ] Show stream-aggregated view counters to prevent SQL hot-row lock contention
 
 | Step | Key Decision | Primary Bottleneck Solved |
 | :--- | :--- | :--- |

@@ -1,15 +1,37 @@
 # Food Delivery Platform: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: Ride-Hailing Platform: Full System Design Mock Interview, All 9 Steps](../12-ride-hailing-platform/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic three-sided marketplace prompt: customers, restaurants, and couriers.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 13 of 37** · Prerequisites: [Ride-Hailing Platform](../12-ride-hailing-platform/README.md) · [Interview Framework](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A food delivery platform is an **idempotent order state machine** paired with a **Just-in-Time (JIT) courier dispatch engine** and a **geo-filtered, availability-aware menu search index**.
+> [!sixty]
+> 1. **Food delivery is a three-sided marketplace with a physical cooking delay.** Unlike ride-hailing (2 actors, instant pickup), you must synchronize customer, restaurant, and courier around a 10–35 minute prep window.
+> 2. **Model orders as a versioned conditional state machine (`WHERE state = expected AND version = v`).** Combine optimistic CAS with a Transactional Outbox and Debezium CDC so duplicate callbacks never corrupt order state.
+> 3. **Dispatch couriers Just-in-Time (JIT), not at order creation.** Schedule courier assignment around `ready_at_est - travel_time` using ML prep-time estimates so drivers don't idle and food doesn't sit getting cold.
+> 4. **Isolate 46K QPS discovery/menu reads from the transactional Orders DB.** Serve geo-filtered restaurant discovery from Elasticsearch (H3 polygons) and menu items from Redis invalidated via CDC.
+> 5. **Authorize payment at checkout; capture after pickup.** Using auth-and-capture avoids slow refund UX if the restaurant rejects or cancels an order before preparation starts.
 
 > [!TIP]
 > **The Golden Rule:** Model every order as a versioned, conditional state machine (`WHERE state = expected AND version = v`) with outbox events, and dispatch couriers **just-in-time** around predicted food-ready time—not at order creation.
+
+## Roadmap
+
+A food delivery platform (DoorDash / Uber Eats) extends geospatial matching with a multi-actor order state machine and physical kitchen preparation timing.
+
+After this lecture you will be able to:
+- Scope three-sided marketplace traffic (20M orders/day, $5\times$ dinner rush, 46K discovery QPS, 300K courier pings/s).
+- Build a crash-safe Order Finite State Machine (FSM) using optimistic CAS, Transactional Outbox, and CDC.
+- Design a Just-in-Time (JIT) courier dispatch engine with 15-second VRP batching and freshness SLA caps.
+- Separate geo-filtered menu discovery (Elasticsearch + Redis) from sharded transactional order storage (Vitess/Postgres).
+- Handle dinner-rush overload using dynamic delivery radius throttling and honest ETA inflation.
+
+> [!key]
+> A food delivery platform combines a **versioned, outbox-backed Order FSM** with a **Just-in-Time (JIT) VRP courier dispatch engine** and **Elasticsearch + Redis geo-menu discovery**.
+
+> [!model]
+> **The Synchronization Clock:** Ride-hailing minimizes *driver-to-rider* travel time; food delivery minimizes `|courier_arrival_time - food_ready_time|`. Arriving too early wastes courier utilization; arriving too late delivers cold food.
+
+> [!pitfall]
+> **Dual-Write Phantom Orders:** Publishing a `OrderConfirmed` Kafka event separately from committing the SQL `INSERT/UPDATE` risks sending a kitchen ticket without a persisted order (or vice versa) on crash. Always write to an `outbox` table in the same ACID transaction.
 
 ---
 
@@ -719,26 +741,85 @@ Apply **dynamic radius throttling** (temporarily shrink restaurant delivery radi
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why shouldn't you dispatch a courier the instant a customer places a food order?**  
+> Restaurant prep time averages 15–30 minutes. Dispatching immediately leaves the courier sitting idle at the restaurant for 20 minutes, slashing fleet utilization. Instead, an ML prep-time model predicts `ready_at_est` and a delayed scheduler triggers dispatch at `ready_at_est - estimated_travel_time`.
+
+> [!interview]
+> **How do you prevent duplicate webhook retries or double-taps on a restaurant tablet from corrupting order state?**  
+> Enforce an optimistic Compare-And-Set update (`UPDATE orders SET state = $next, version = version + 1 WHERE id = $id AND state = $expected AND version = $v`) inside a single ACID transaction alongside a Transactional Outbox insert. Duplicate requests affect 0 rows and return idempotently.
+
+> [!interview]
+> **During a Friday night rainstorm when courier supply collapses, how do you protect delivery SLAs without crashing the platform?**  
+> Apply dynamic radius throttling (shrink searchable delivery radii in Elasticsearch from 8 km to 3 km), raise courier boost incentives, prioritize 2-order VRP batching, and show honest inflated ETAs at discovery to naturally dampen demand.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Food Delivery Platform Quiz](/practice/quizzes/sdp-food-delivery-platform/).
+
+<details>
+<summary><strong>1. Why does food delivery use payment Authorization at checkout and Capture after pickup?</strong></summary>
+
+If a restaurant rejects the order or runs out of an item before cooking, voiding an authorization is instant and fee-free, whereas refunding a settled capture takes 3–5 business days for the customer.
+</details>
+
+<details>
+<summary><strong>2. What problem does the Transactional Outbox + Debezium CDC solve in the Order Service?</strong></summary>
+
+It eliminates the dual-write failure mode where the database commits an order state change but the process crashes before publishing the event to Kafka (or publishes an event for a rolled-back transaction).
+</details>
+
+<details>
+<summary><strong>3. How does the discovery feed handle 46K QPS of "open restaurants near me" without hitting the Orders SQL DB?</strong></summary>
+
+Queries hit Elasticsearch (indexed with restaurant delivery H3 polygons and open hours) and Redis menu caches kept fresh via CDC events.
+</details>
+
+<details>
+<summary><strong>4. What is the freshness SLA constraint when batching 2 orders onto a single courier?</strong></summary>
+
+The VRP batching solver only pairs orders going in a similar direction if the second pickup/dropoff keeps total delivery time within the food freshness SLA cap.
+</details>
+
+<details>
+<summary><strong>5. How do you handle a restaurant tablet that goes offline or ignores a new order?</strong></summary>
+
+A 5-minute acceptance timeout triggers automated IVR/SMS escalation and auto-cancels/voids the authorization if unconfirmed, preventing orders from hanging indefinitely.
+</details>
+
+<details>
+<summary><strong>6. Where do 300K courier GPS pings per second go?</strong></summary>
+
+Into a sharded in-memory Redis/H3 geo-index (with short TTLs) for live dispatch and tracking, plus Kafka for cold historical archiving.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+------------------------------------------------------------------------------+
-|               FOOD DELIVERY PLATFORM — SYSTEM DESIGN CHEAT SHEET             |
-+------------------------------------------------------------------------------+
-| SCALE: 20M orders/day -> 231/s avg, 1,155/s dinner peak (5x)                 |
-|        46K search/menu QPS | 300K courier GPS pings/s                        |
-+------------------------------------------------------------------------------+
-| 4 GOLDEN RULES:                                                              |
-|  1. Order FSM: Versioned optimistic CAS + Transactional Outbox + CDC.        |
-|  2. JIT Dispatch: Assign courier at (ready_at_est - travel_time), not t=0.   |
-|  3. Discovery: Elasticsearch (H3 polygons) + Redis menu cache; never DB.     |
-|  4. Payments: Idempotency-Key + Auth at checkout, Capture after pickup.      |
-+------------------------------------------------------------------------------+
-| DATA STORES:                                                                 |
-|  Orders: Vitess/Sharded Postgres | Search: Elasticsearch + Redis Menu Cache  |
-|  Couriers: Sharded Redis H3 Geo  | Events: Debezium CDC -> Kafka -> JIT/WS   |
-+------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Food Delivery Platform — Master Cheat Sheet
+> ### 1. Scale & Core Numbers
+> - **Orders:** 20M orders/day $\to$ 231/s avg, 1,155/s dinner peak ($5\times$)
+> - **Reads & Pings:** 46K search/menu QPS · 300K courier GPS pings/s
+>
+> ### 2. The 4 Golden Rules
+> - **Order FSM:** Versioned optimistic CAS (`state` + `version`) + Transactional Outbox + CDC.
+> - **JIT Dispatch:** Assign courier at `ready_at_est - travel_time`, not $t=0$.
+> - **Discovery:** Elasticsearch (H3 polygons) + Redis menu cache; never hit Orders SQL DB.
+> - **Payments:** Idempotency-Key + Auth at checkout, Capture after pickup.
+>
+> ### 3. Data Stores
+> - **Orders:** Vitess / Sharded Postgres · **Discovery:** Elasticsearch + Redis Menu Cache
+> - **Couriers:** Sharded Redis H3 Geo · **Events:** Debezium CDC $\to$ Kafka $\to$ JIT / WebSocket
+>
+> ### 4. Interview Checklist
+> - [ ] Contrast 3-sided marketplace + prep delay against 2-sided ride-hailing
+> - [ ] Show Transactional Outbox preventing dual-write phantom orders
+> - [ ] Explain dynamic radius throttling during rain/dinner-rush supply crunches
 
 | Step | Key Decision | Primary Bottleneck Solved |
 | :--- | :--- | :--- |

@@ -1,0 +1,211 @@
+{
+  "title": "Notification Service: Full System Design",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/22-interview-design-problems/05-notification-service/README.md",
+  "description": "Priority-isolated queues, two-layer idempotency, provider rate limiting and failover, 1-minute scheduled buckets, and bounce suppression.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the single most important architectural rule to prevent a 10M-message marketing blast from delaying 2FA login OTPs?",
+      "options": [
+        { "id": "a", "text": "Isolate Kafka topics, worker pools, and reserved provider quotas by priority (Critical/Transactional vs Marketing)" },
+        { "id": "b", "text": "Put all notifications in one FIFO queue and increase the consumer count" },
+        { "id": "c", "text": "Send all notifications synchronously from the checkout API" },
+        { "id": "d", "text": "Disable retries for OTP messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Priority isolation prevents bulk promotional traffic from causing head-of-line blocking or exhausting third-party provider rate limits needed by OTPs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What HTTP status code should the notification ingestion API return to callers after validating and enqueuing a notification?",
+      "options": [
+        { "id": "a", "text": "202 Accepted" },
+        { "id": "b", "text": "302 Found" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "504 Gateway Timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "202 Accepted signals the request was accepted for asynchronous delivery without blocking on slow third-party providers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Layer 1 (ingress) deduplication stop duplicate producer calls without touching the primary database?",
+      "options": [
+        { "id": "a", "text": "Redis atomic SET idemp:{key} 1 NX EX 86400" },
+        { "id": "b", "text": "Running a full-table SQL scan on every request" },
+        { "id": "c", "text": "Asking the user via email if they already received it" },
+        { "id": "d", "text": "Dropping every second HTTP request" }
+      ],
+      "answer": ["a"],
+      "explanation": "An atomic SET NX with a 24h TTL rejects duplicate producer retries in sub-millisecond time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is rendering notification templates at worker send time preferred over rendering at API enqueue time?",
+      "options": [
+        { "id": "a", "text": "For large marketing campaigns, because Kafka messages stay tiny and template typos can be fixed mid-campaign" },
+        { "id": "b", "text": "For 1-second 2FA OTPs where workers must have zero DB dependencies" },
+        { "id": "c", "text": "Never; templates must always be rendered in the browser" },
+        { "id": "d", "text": "Only when SMS is disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Send-time rendering shrinks Kafka payloads for multi-million-user campaigns and allows mid-flight template fixes, whereas enqueue-time rendering keeps transactional workers stateless."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you schedule 5 million notifications for 08:00 AM user local time without running SELECT * WHERE send_at <= now() every second?",
+      "options": [
+        { "id": "a", "text": "Partition scheduled jobs into 1-minute UTC time buckets (e.g., 2026-11-26T08:00) so the scheduler polls only the current minute's bucket" },
+        { "id": "b", "text": "Sleep inside the HTTP API handler until 08:00 AM" },
+        { "id": "c", "text": "Store all 5M jobs in a single Redis key and scan it every 100 ms" },
+        { "id": "d", "text": "Send all notifications immediately and ask the phone OS to hide them" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-bucketed partitions bound each scheduler tick to only the notifications due in that exact minute."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "At-most-once delivery is recommended for 2FA OTPs and fraud alerts because it guarantees users never receive duplicates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At-most-once risks silently dropping critical OTPs on worker crashes. Use at-least-once delivery paired with two-layer deduplication."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do notification workers avoid exceeding third-party provider rate limits (e.g., Twilio SMS/sec or SES emails/sec)?",
+      "options": [
+        { "id": "a", "text": "Enforce a distributed Redis Token Bucket per provider before dispatching outbound calls" },
+        { "id": "b", "text": "Send as fast as possible until the provider permanently bans the account" },
+        { "id": "c", "text": "Disable Kafka consumer groups" },
+        { "id": "d", "text": "Store all SMS messages in S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "A per-provider Redis Token Bucket paces outbound worker calls within the provider's contractual quota."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should happen when a primary SMS provider (e.g., Twilio) suffers a regional outage?",
+      "options": [
+        { "id": "a", "text": "A circuit breaker trips and automatically fails over to a backup provider (e.g., Sinch), with optional channel fallback for critical alerts" },
+        { "id": "b", "text": "Drop all OTP messages silently" },
+        { "id": "c", "text": "Retry Twilio in a tight loop with zero delay" },
+        { "id": "d", "text": "Shut down the Push and Email pipelines too" }
+      ],
+      "answer": ["a"],
+      "explanation": "Circuit breakers plus multi-provider adapters keep critical notifications flowing during single-provider outages."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why pair exponential backoff with full jitter when retrying transient provider 429/503 errors?",
+      "options": [
+        { "id": "a", "text": "To desynchronize worker retries and prevent a thundering herd against a recovering provider" },
+        { "id": "b", "text": "To guarantee all workers retry at the exact same millisecond" },
+        { "id": "c", "text": "To compress email HTML bodies" },
+        { "id": "d", "text": "To bypass user notification preferences" }
+      ],
+      "answer": ["a"],
+      "explanation": "Full jitter spreads retry spikes smoothly across the backoff window."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you handle a 'poison message' (malformed JSON or missing template) that repeatedly crashes a Kafka worker?",
+      "options": [
+        { "id": "a", "text": "Cap retries (e.g., 3-5 attempts) and route the message to a Dead Letter Queue (DLQ) with alerting" },
+        { "id": "b", "text": "Retry infinitely so the partition stays blocked forever" },
+        { "id": "c", "text": "Delete the entire Kafka topic" },
+        { "id": "d", "text": "Send the raw stack trace to the end user's phone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Routing poison messages to a DLQ after bounded retries unblocks the partition for healthy messages."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does the service protect its email domain/IP reputation from hard bounces and spam complaints?",
+      "options": [
+        { "id": "a", "text": "Webhook consumers immediately add hard-bounced or complained addresses to a Suppression List and pause offending campaigns" },
+        { "id": "b", "text": "Keep retrying hard-bounced addresses every hour for 30 days" },
+        { "id": "c", "text": "Ignore provider webhooks completely" },
+        { "id": "d", "text": "Send emails without a From address" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immediate suppression on hard bounces and spam complaints prevents blacklisting by Gmail and other mailbox providers."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If the Redis deduplication cluster becomes temporarily unreachable, Critical OTPs should fail-open on dedup rather than being dropped.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A rare duplicate OTP is far less harmful than locking users out of authentication."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should user channel opt-ins and quiet-hours preferences be checked in the pipeline?",
+      "options": [
+        { "id": "a", "text": "Before dispatching to channel topics/providers (while allowing Critical security/OTP alerts to bypass marketing opt-outs)" },
+        { "id": "b", "text": "Only after Twilio has already sent the SMS" },
+        { "id": "c", "text": "Inside the user's browser CSS" },
+        { "id": "d", "text": "Quiet hours should block 2FA login OTPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking preferences before dispatch avoids wasted provider calls, while Critical security/OTP notifications bypass marketing opt-outs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can marketing workers be prevented from consuming 100% of a shared provider's rate limit?",
+      "options": [
+        { "id": "a", "text": "Cap marketing workers at e.g. 60% of the provider quota, reserving 40% for Critical/Transactional traffic" },
+        { "id": "b", "text": "Give marketing workers higher priority than OTPs" },
+        { "id": "c", "text": "Remove rate limits on marketing topics" },
+        { "id": "d", "text": "Run marketing and OTP workers in the same consumer group" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quota reservation ensures Critical traffic always has headroom on downstream providers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should workers pass notification_id as an idempotency key to providers (when supported) and check delivery status before retrying?",
+      "options": [
+        { "id": "a", "text": "To prevent double-sending if a network timeout occurred after the provider already accepted the request" },
+        { "id": "b", "text": "To encrypt the SMS payload" },
+        { "id": "c", "text": "To bypass APNs/FCM authentication" },
+        { "id": "d", "text": "To convert Push notifications into Emails" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ambiguous network timeouts mean the provider may have processed the first attempt; worker/provider dedup prevents duplicate user alerts."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Provider delivery receipts and bounce events are typically ingested asynchronously via webhooks into a status log (e.g., Cassandra) and suppression list.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Webhooks provide asynchronous delivery telemetry, bounce tracking, and complaint suppression."
+    }
+  ]
+}

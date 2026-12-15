@@ -1,0 +1,211 @@
+{
+  "title": "Ride-Hailing Platform",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/12-ride-hailing-platform/README.md",
+  "description": "High-throughput geospatial location ingestion, H3 hexagonal indexing, OSRM road-ETA ranking, atomic Redis Lua CAS driver offers, and trip state machines.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should 250,000 driver GPS pings per second be written to an in-memory spatial index rather than a disk-backed SQL database?",
+      "options": [
+        { "id": "a", "text": "Live coordinates are ephemeral (obsolete in 4s) and 250K random SQL UPDATEs/s would saturate disk IOPS and WAL locks" },
+        { "id": "b", "text": "SQL databases cannot store floating-point latitude and longitude columns" },
+        { "id": "c", "text": "In-memory indexes automatically compute road-network traffic lights" },
+        { "id": "d", "text": "SQL databases do not support primary keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching only needs each driver's latest position; keeping it in RAM avoids massive disk write amplification while Kafka archives history asynchronously."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What geometric advantage does Uber's H3 hexagonal grid have over rectangular Geohash cells?",
+      "options": [
+        { "id": "a", "text": "Uniform cell areas and 6 equidistant neighbors (`k-ring`), avoiding polar distortion and diagonal corner artifacts" },
+        { "id": "b", "text": "Hexagons can be stored in a single 8-bit integer" },
+        { "id": "c", "text": "H3 eliminates the need for road-network routing" },
+        { "id": "d", "text": "Geohash cannot index coordinates in the Southern Hemisphere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hexagons have uniform distance from center to all 6 neighbors, making radius expansion (`k-ring`) clean and isotropic."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Straight-line (Haversine) distance is sufficient for final driver ranking in cities with rivers, highways, and one-way streets.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A driver 200 m away across a river may take 12 minutes to arrive; spatial cells filter candidates, then OSRM/Valhalla ranks them by road-network ETA."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the dispatch service prevent two riders from double-booking the same driver simultaneously?",
+      "options": [
+        { "id": "a", "text": "An atomic Redis Lua CAS script transitions driver state `available -> offered` with a 10-second TTL" },
+        { "id": "b", "text": "A global mutex locks the entire city's geo-index for 10 seconds" },
+        { "id": "c", "text": "Drivers manually resolve conflicts after arriving at pickup" },
+        { "id": "d", "text": "The rider's phone holds a PostgreSQL row lock over WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-threaded Lua execution in Redis makes the check-and-set atomic, and the 10s TTL releases the driver if they don't respond."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if a driver taps 'Accept' at 10.1 seconds, just after the 10-second offer TTL has expired?",
+      "options": [
+        { "id": "a", "text": "The Lua CAS script sees the offer expired or was reassigned and returns `409 Conflict` with zero double-booking" },
+        { "id": "b", "text": "Both riders are assigned to the same driver" },
+        { "id": "c", "text": "The driver's app crashes and deletes the trip record" },
+        { "id": "d", "text": "Redis extends the TTL retroactively" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic verification of `status == 'offered' AND offer_id == expected` guarantees at-most-one acceptance."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does the system evict 'ghost cars' when a driver's phone loses battery or signal without logging out?",
+      "options": [
+        { "id": "a", "text": "Each driver's live geo-entry carries a 30-second TTL refreshed by 4-second GPS pings" },
+        { "id": "b", "text": "A nightly batch job deletes inactive drivers at midnight" },
+        { "id": "c", "text": "Riders flag ghost cars manually after waiting 15 minutes" },
+        { "id": "d", "text": "The load balancer closes all WebSockets every 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "If pings stop for 30 seconds, the TTL expires and the driver is automatically removed from the live index."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should the live geo-index be sharded so a mega-city like Tokyo doesn't overload a single machine?",
+      "options": [
+        { "id": "a", "text": "Consistent-hash by H3 cell ID so a dense city's hundreds of cells spread across all shards" },
+        { "id": "b", "text": "Shard strictly by `city_id` so each city lives on one server" },
+        { "id": "c", "text": "Shard by `driver_id % N` so every `k-ring` query must scatter-gather all shards" },
+        { "id": "d", "text": "Keep all global drivers in a single unsharded Redis instance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding by H3 cell ID distributes dense cities across shards while keeping a 7-cell `k-ring` lookup bounded to at most 7 shards."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If an in-memory geo-index shard crashes and restarts empty, it self-heals within ~4 seconds from incoming driver GPS pings.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every online driver pings every 4 seconds, repopulating the live index automatically without restoring stale backups."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can batching ride requests over a 2–5 second window beat greedy nearest-first matching?",
+      "options": [
+        { "id": "a", "text": "Bipartite min-cost matching minimizes total ETA across all nearby riders and drivers instead of local optima" },
+        { "id": "b", "text": "It eliminates the need for H3 spatial cells" },
+        { "id": "c", "text": "It forces drivers to accept every offer automatically" },
+        { "id": "d", "text": "It removes the need for an ACID trips database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch matching avoids assigning a driver to Rider A when that driver is 1 minute from Rider B and another driver is near Rider A."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which protocol delivers real-time dispatch offers and live driver-approaching coordinates to mobile clients?",
+      "options": [
+        { "id": "a", "text": "Persistent WebSockets (or MQTT/gRPC streams) managed by a stateful connection gateway" },
+        { "id": "b", "text": "Sending SMS messages for every 4-second GPS update" },
+        { "id": "c", "text": "HTTP polling every 30 minutes" },
+        { "id": "d", "text": "Email webhooks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-latency bidirectional push over WebSockets delivers offers within the 10-second acceptance window."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where should durable trip state (`REQUESTED -> MATCHED -> IN_PROGRESS -> COMPLETED`) and fare records be stored?",
+      "options": [
+        { "id": "a", "text": "A sharded ACID relational database (PostgreSQL / Vitess)" },
+        { "id": "b", "text": "In-memory Redis with `noeviction` and no persistence" },
+        { "id": "c", "text": "A CDN edge cache" },
+        { "id": "d", "text": "Browser `localStorage`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Trip state transitions and billing records require strong ACID durability."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can the platform detect GPS spoofing by drivers trying to game airport queues or surge zones?",
+      "options": [
+        { "id": "a", "text": "Stream velocity/acceleration anomaly checks in Flink plus cell-tower/Wi-Fi triangulation and road map-matching" },
+        { "id": "b", "text": "Trusting client-reported coordinates without validation" },
+        { "id": "c", "text": "Increasing the GPS ping interval to 10 minutes" },
+        { "id": "d", "text": "Disabling H3 cell sharding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Impossible jumps in velocity or off-road teleportation are caught by real-time stream checks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With 1 million online drivers each sending a GPS ping every 4 seconds, what is the sustained write rate?",
+      "options": [
+        { "id": "a", "text": "250,000 writes/second" },
+        { "id": "b", "text": "25,000 writes/second" },
+        { "id": "c", "text": "4,000,000 writes/second" },
+        { "id": "d", "text": "1,000 writes/second" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,000,000 / 4 seconds = 250,000 writes/second."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Trip GPS history needed for receipts, dispute resolution, and ML ETA training should be streamed via Kafka to cold object storage (Parquet/Iceberg on S3).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Appending historical breadcrumbs asynchronously to Kafka/S3 keeps the hot matching index tiny and fast."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if a driver rejects an offer or lets the 10-second timer expire?",
+      "options": [
+        { "id": "a", "text": "The trip state remains `SEARCHING` and the dispatcher offers the ride to the next-best candidate in the ranked list" },
+        { "id": "b", "text": "The rider's account is suspended" },
+        { "id": "c", "text": "The driver is permanently deleted from the Trips SQL database" },
+        { "id": "d", "text": "The trip transitions immediately to `COMPLETED`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential or batched fallback retries the next candidate until a driver accepts or a search timeout occurs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do ride-hailing systems use the Outbox pattern or idempotent state transitions when creating a trip after Redis CAS succeeds?",
+      "options": [
+        { "id": "a", "text": "To guarantee the SQL trip record and downstream notifications stay consistent even if a dispatcher pod crashes mid-flow" },
+        { "id": "b", "text": "To bypass H3 indexing altogether" },
+        { "id": "c", "text": "To allow multiple drivers to accept the same trip" },
+        { "id": "d", "text": "To compress WebSocket frames" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durable outbox/idempotent transitions ensure a crash between Redis CAS and notification dispatch does not leave orphaned state."
+    }
+  ]
+}

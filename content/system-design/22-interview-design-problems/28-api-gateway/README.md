@@ -1,15 +1,32 @@
 # API Gateway: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Senior / Staff (L5–L7)
-> **Prerequisites:** [Previous lesson: Distributed Cache: Full System Design Mock Interview, All 9 Steps](../27-distributed-cache/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: a high-throughput, low-latency north-south entry point that routes, authenticates, rate-limits, and protects thousands of backend services.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 28 of 37** · Prerequisites: [Distributed Cache](../27-distributed-cache/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L7) · ~25–30 min
 
-> [!NOTE]
-> **In one line:** An API gateway is **a stateless reverse proxy driven by a decoupled control plane**: every external request passes through it for TLS termination, radix-trie routing, local JWT auth, rate limiting, and resilience policies without adding business logic.
+> [!sixty]
+> 1. **Separate Data Plane from Control Plane.** Stateless proxies serve traffic from immutable in-memory snapshots; if the control plane dies, live traffic continues uninterrupted.
+> 2. **Match routes in O(path_len), never O(routes).** Compile routes into a Compressed Radix Trie (<10 µs) and forbid backtracking PCRE regexes that cause ReDoS outages.
+> 3. **Verify JWTs locally via cached JWKS.** Avoid per-request calls to an Auth Service—verify RS256/EdDSA signatures in ~100 µs inside the gateway, checking a short-lived revocation set only for sensitive actions.
+> 4. **Use hybrid rate limiting on the hot path.** Count tokens in local process memory (~1 µs) and asynchronously sync deltas to Redis every 500 ms so a Redis outage degrades gracefully instead of taking down the company.
+> 5. **Contain slow upstreams with bulkheads and circuit breakers.** Enforce strict per-route timeouts, a 10% retry budget on idempotent methods only, and fast-fail circuit breakers to prevent cascading thread/socket exhaustion.
 
 > [!TIP]
 > **The Golden Rule:** Strictly separate the **Data Plane** (stateless, C++/Rust/Go proxies with immutable in-memory routing snapshots) from the **Control Plane** (validated, versioned, canary-rolled config). If the control plane dies, the data plane must keep serving traffic indefinitely.
+
+## Roadmap
+
+An API Gateway sits on the critical path of every external request—meaning every millisecond of overhead and every single point of failure is magnified across all backend services.
+
+After this lecture you will be able to:
+- Separate a stateless Data Plane from a versioned, canary-validated Control Plane using immutable RCU config snapshots.
+- Size an API Gateway fleet for 500K RPS sustained (1.5M burst) and justify O(L) Compressed Radix Trie routing over regex scans.
+- Implement local JWKS authentication, hybrid local+async-Redis rate limiting, and per-upstream circuit breakers with retry budgets.
+- Diagnose and prevent catastrophic failure modes such as ReDoS regexes, retry storms, and Slowloris socket exhaustion.
+
+> [!key]
+> An API gateway is **a stateless reverse proxy driven by a decoupled control plane**: every external request passes through it for TLS termination, radix-trie routing, local JWT auth, rate limiting, and resilience policies without adding business logic.
+
+<!-- play: sd-circuit-breaker -->
 
 ---
 
@@ -312,6 +329,12 @@ Scanning 20,000 regex routes linearly takes $O(R)$ per request—several millise
 ### 2. Zero-Downtime Config Swap (Atomic Pointer / RCU)
 Mutating a live routing table with a `sync.RWMutex` causes lock contention at 500K RPS.
 - **Solution:** Treat every config snapshot as **strictly immutable**. When `v412` arrives, a background goroutine builds the entire new Radix Trie and upstream pool map in memory, verifies it, and performs a single **atomic pointer swap** (`atomic.StorePointer`). In-flight requests finish on `v411` and garbage collection reclaims `v411` once drained.
+
+> [!model]
+> **Mental Model: Read-Copy-Update (RCU) Config Snapshots.** Think of a live routing table like a printed restaurant menu: instead of erasing prices while diners are reading it (mutex locks), you print a brand-new menu in the back and swap the stack at the host stand in one atomic motion.
+
+> [!pitfall]
+> **Common Pitfall: Unbounded PCRE Regexes & Multi-Hop Retries.** Allowing arbitrary backtracking regexes in route matching invites CPU-pinning ReDoS attacks, while retrying every 503 across 3 service hops multiplies load by $3^3 = 27\times$. Enforce RE2/Radix Tries at config admission and cap retries with a 10% retry budget.
 
 ### 3. Retry Amplification & Circuit Breaking
 If Service A calls B calls C and each layer retries 3 times on timeout, a brief hiccup causes $3 \times 3 \times 3 = 27\times$ traffic amplification!
@@ -772,20 +795,22 @@ Stream request/response bodies rather than buffering whole payloads in memory, e
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                 API GATEWAY (500K RPS, 2K SERVICES, <5ms P99)               |
-+-----------------------------------------------------------------------------+
-| 1. SEPARATION   : Stateless Data Plane (45 nodes, 3 AZs) vs Control Plane   |
-| 2. ROUTING      : Compressed Radix Trie O(path_len) + Atomic Snapshot Swap  |
-| 3. AUTH         : Local JWT verification via cached JWKS (~100 us)          |
-| 4. RATE LIMIT   : Hybrid local token bucket + 500ms async Redis sync        |
-| 5. RESILIENCE   : Per-upstream bulkheads, timeouts, retry budget, breakers  |
-| 6. CONFIG PUSH  : Validate -> Canary (2%) -> Fleet gRPC -> Last-Good Backup |
-| 7. SECURITY     : TLS 1.3 at edge, strip untrusted headers, WAF/body caps   |
-| 8. TELEMETRY    : Non-blocking ring buffer -> async OTel/Kafka flush        |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] API Gateway — Master Cheat Sheet
+> ### 1. Core Architecture
+> Strictly separate the **Stateless Data Plane** (~45 nodes across 3 AZs for 500K RPS / 1.5M burst) from the **Control Plane** (schema validation $\rightarrow$ 2% canary $\rightarrow$ fleet gRPC push $\rightarrow$ last-known-good local disk backup).
+>
+> ### 2. Hot-Path Pipeline (<5 ms p99)
+> - **Routing:** Compressed Radix Trie $O(\text{path\_len})$ (<10 µs) + immutable RCU atomic pointer swap (zero mutexes).
+> - **Auth:** Local JWT verification via cached JWKS (~100 µs); strip untrusted client identity headers before injecting `X-User-Id` / `X-Tenant-Id`.
+> - **Rate Limiting:** Hybrid local token bucket (~1 µs) + 500 ms async Redis sync (graceful local degradation if Redis dies).
+> - **Resilience:** Per-upstream connection bulkheads, strict timeouts, 10% retry budget on idempotent methods, and circuit breakers.
+> - **Telemetry:** Non-blocking ring buffer flushed asynchronously to OpenTelemetry / Kafka.
+>
+> ### 3. Interview Checklist
+> - [ ] Clarify north-south gateway vs east-west service mesh and keep business logic / BFF aggregation out of the gateway
+> - [ ] Justify Data Plane vs Control Plane isolation so a Control Plane outage never drops live traffic
+> - [ ] Explain RCU atomic pointer swap for zero-downtime route updates at 500K RPS
+> - [ ] Address ReDoS protection (Radix Trie / RE2), Slowloris body streaming, and retry amplification budgets
 
 | Concern | Pattern | Target |
 | :--- | :--- | :--- |
@@ -793,6 +818,64 @@ Stream request/response bodies rather than buffering whole payloads in memory, e
 | **Auth** | Local JWKS + Revocation Set | < 100 µs |
 | **Rate Limiting** | Local Bucket + Async Redis | ~ 1 µs hot path |
 | **Config Safety** | Canary + Atomic Swap + Rollback | < 2 s rollback |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must an API Gateway separate its Data Plane from its Control Plane?**  
+> The Data Plane sits on the critical path of 100% of external requests and must maintain 99.999% availability with <5 ms p99 overhead. Separating it from the Control Plane ensures that control-plane database outages, config compilation bugs, or deployment restarts never interrupt live proxy traffic—data-plane nodes keep serving from their last-known-good in-memory snapshot.
+
+> [!interview]
+> **How do you implement rate limiting at 500K RPS without adding a 1.5 ms synchronous Redis hop to every request?**  
+> Use a **hybrid two-tier token bucket**: each gateway node enforces limits locally in memory (~1 µs) and asynchronously syncs usage counters with Redis every 500 ms (or on a small batch threshold). Global accuracy stays within ~5%, hot-path latency stays near zero, and if Redis fails, nodes degrade gracefully to local-only limiting.
+
+> [!interview]
+> **Why is a Compressed Radix Trie with RCU atomic swaps preferred over regex lists and `RWMutex` locks?**  
+> Linear regex scanning scales as $O(R)$ and risks catastrophic backtracking (ReDoS). A Compressed Radix Trie matches routes in $O(L)$ where $L$ is path length (<10 µs). Pairing it with immutable snapshots and an atomic pointer swap (RCU) eliminates reader-writer lock contention across worker threads at 500K RPS.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question API Gateway Quiz](/practice/quizzes/sdp-api-gateway/).
+
+<details>
+<summary><strong>1. Why should an API Gateway verify JWTs locally using cached JWKS instead of calling an Auth Service per request?</strong></summary>
+
+Calling an Auth Service synchronously adds a network hop (2–10 ms) and turns the Auth Service into a critical-path single point of failure for every API call. Local signature verification takes ~100 µs and survives Auth Service brownouts.
+</details>
+
+<details>
+<summary><strong>2. What happens if 3 microservices in a call chain each retry 3 times on timeout?</strong></summary>
+
+Retry amplification compounds multiplicatively ($3 \times 3 \times 3 = 27\times$ traffic), turning a brief latency hiccup into a cascading outage. Mitigate this with a retry budget (e.g., max 10% retries) and retrying only idempotent methods.
+</details>
+
+<details>
+<summary><strong>3. How does the gateway prevent clients from spoofing internal identity headers like `X-User-Id`?</strong></summary>
+
+The gateway explicitly strips any incoming `X-User-Id`, `X-Tenant-Id`, or `X-Roles` headers from untrusted external requests before re-injecting verified claims extracted from the validated JWT.
+</details>
+
+<details>
+<summary><strong>4. What is the purpose of a 2% canary rollout in the gateway Control Plane?</strong></summary>
+
+It tests new route/policy snapshots on a tiny slice of live traffic first, allowing automated rollback within seconds if error rates, p99 latency, or CPU spike before pushing to the entire fleet.
+</details>
+
+<details>
+<summary><strong>5. How do you protect gateway memory against Slowloris clients sending 1 byte every 5 seconds?</strong></summary>
+
+Stream request/response bodies instead of buffering them in RAM, enforce strict header-read and idle-stream timeouts, cap max body sizes, and enforce minimum byte-rate thresholds.
+</details>
+
+<details>
+<summary><strong>6. What does a circuit breaker do when an upstream service's error rate exceeds 50% over 10 seconds?</strong></summary>
+
+It transitions to the **Open** state and fails subsequent requests fast (~0.1 ms) without opening upstream sockets, giving the degraded service time to recover before probing with limited **Half-Open** requests.
+</details>
 
 ---
 

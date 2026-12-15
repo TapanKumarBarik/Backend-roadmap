@@ -1,0 +1,211 @@
+{
+  "title": "E-Commerce Platform",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/15-e-commerce-platform/README.md",
+  "description": "Consistency boundaries between cached discovery and strict checkout, DynamoDB carts, orchestrated Checkout Sagas, and bucket-sharded flash-sale inventory.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How should an e-commerce platform split consistency requirements between product browsing and checkout?",
+      "options": [
+        { "id": "a", "text": "Browse/Search is heavily cached and eventually consistent (AP); Checkout is strict, idempotent, and ACID/Saga-backed (CP)" },
+        { "id": "b", "text": "Both browsing and checkout must use serializable distributed locks" },
+        { "id": "c", "text": "Checkout should be eventually consistent with no inventory checks" },
+        { "id": "d", "text": "Product pages should query the Orders database on every page load" }
+      ],
+      "answer": ["a"],
+      "explanation": "99% of traffic is read-heavy discovery that tolerates 1–2s staleness; 1% is write-critical checkout requiring strict correctness."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is an orchestrated Saga preferred over distributed 2-Phase Commit (2PC) across Inventory, Payment, and Orders?",
+      "options": [
+        { "id": "a", "text": "2PC holds database locks across slow external PSP calls (200–1000 ms) and reduces availability on partial failures" },
+        { "id": "b", "text": "2PC cannot be used with PostgreSQL" },
+        { "id": "c", "text": "Sagas eliminate the need for idempotency keys" },
+        { "id": "d", "text": "2PC automatically refunds declined credit cards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sagas execute local ACID transactions with timed reservations and compensating actions instead of blocking locks across network boundaries."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "At checkout, the server should trust the item prices submitted in the client's JSON payload to avoid extra database lookups.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Clients can tamper with payloads or hold stale cached prices; the Checkout Service must re-read authoritative SKU prices and promo rules server-side."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the correct order of operations in the Checkout Saga?",
+      "options": [
+        { "id": "a", "text": "Reserve Inventory (with TTL) -> Authorize/Capture Payment -> Confirm Order & Outbox" },
+        { "id": "b", "text": "Capture Payment -> Ship Package -> Check Inventory" },
+        { "id": "c", "text": "Delete Cart -> Capture Payment -> Reserve Inventory" },
+        { "id": "d", "text": "Create Order -> Wait 10 minutes -> Check Price" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserving stock before charging prevents selling out-of-stock items and needing slow refunds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What compensating action runs if Payment Authorization fails after Inventory was reserved?",
+      "options": [
+        { "id": "a", "text": "The Saga orchestrator calls `ReleaseReservation` to return stock to `available` and marks checkout failed" },
+        { "id": "b", "text": "The reserved inventory is permanently lost" },
+        { "id": "c", "text": "The user's account is deleted" },
+        { "id": "d", "text": "The Order Service ships the item anyway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compensating transactions undo prior Saga steps cleanly when a downstream step fails."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent a Black Friday flash-sale SKU (5,000 orders/s) from deadlocking on a single Inventory database row?",
+      "options": [
+        { "id": "a", "text": "Shard the hot SKU across counter buckets `(sku_id, bucket 0..99)` and route decrements across buckets" },
+        { "id": "b", "text": "Remove all `WHERE available >= qty` checks" },
+        { "id": "c", "text": "Store inventory in browser `localStorage`" },
+        { "id": "d", "text": "Run `LOCK TABLE inventory IN ACCESS EXCLUSIVE MODE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bucket sharding spreads 5,000 TX/s across 100 independent rows (50 TX/s each)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is DynamoDB (or Redis) a strong fit for the Shopping Cart service?",
+      "options": [
+        { "id": "a", "text": "High-availability key-value writes by `cart_id`/`user_id` with native 30-day TTL expiration" },
+        { "id": "b", "text": "It supports complex 12-table SQL analytics joins" },
+        { "id": "c", "text": "It replaces the need for Elasticsearch faceted search" },
+        { "id": "d", "text": "It acts as a CDN edge POP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Carts are simple KV documents with high write availability and natural TTL cleanup."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Elasticsearch stay synchronized with 50M SKUs in the Catalog PostgreSQL database?",
+      "options": [
+        { "id": "a", "text": "Debezium CDC streams Catalog DB WAL changes via Kafka to an Elasticsearch indexer" },
+        { "id": "b", "text": "Every search query runs a full-table scan on PostgreSQL" },
+        { "id": "c", "text": "The Checkout Saga updates Elasticsearch synchronously" },
+        { "id": "d", "text": "S3 Glacier pushes updates to Elasticsearch" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC keeps search facets and full-text documents updated asynchronously without dual-write risks."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "When a merchant updates a product price in the Catalog DB, Debezium CDC can trigger both a Redis cache update and a CDN surrogate-key purge within 1–2 seconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Event-driven invalidation shrinks stale price windows while checkout still validates price authoritatively."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you handle 'ghost inventory' when a physical warehouse loses or damages 10 units?",
+      "options": [
+        { "id": "a", "text": "Run periodic WMS-to-Inventory reconciliation jobs and trigger apology + instant refund + coupon if drift causes a rare oversell" },
+        { "id": "b", "text": "Shut down the entire website until manual physical counts finish" },
+        { "id": "c", "text": "Never reconcile physical warehouse counts" },
+        { "id": "d", "text": "Charge the customer twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "Periodic WMS reconciliation aligns virtual stock with physical warehouse reality."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What prevents a double-charge when a user taps 'Place Order' twice on a slow mobile connection?",
+      "options": [
+        { "id": "a", "text": "A client-generated `Idempotency-Key` checked by the Checkout Saga and forwarded to the Payment Service" },
+        { "id": "b", "text": "Disabling HTTPS keep-alive" },
+        { "id": "c", "text": "Using `volatile-lru` in PostgreSQL" },
+        { "id": "d", "text": "Removing the cart TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency keys ensure retries return the existing checkout/order result."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens to an anonymous guest cart when the user logs in?",
+      "options": [
+        { "id": "a", "text": "The Cart Service merges guest cart items into the user's authenticated cart by `sku_id` and deletes the guest key" },
+        { "id": "b", "text": "The guest cart is permanently discarded" },
+        { "id": "c", "text": "The user is forced to re-register" },
+        { "id": "d", "text": "The Orders database creates a duplicate order" }
+      ],
+      "answer": ["a"],
+      "explanation": "Merging guest and user carts preserves shopping intent across login."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In an e-commerce platform, product images and static media (~25 TB) should be served from S3 + CDN rather than from the Catalog PostgreSQL database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Object storage + CDN offloads massive static media bandwidth from databases and app servers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do inventory reservations carry a 10-minute TTL?",
+      "options": [
+        { "id": "a", "text": "So abandoned checkouts or crashed browsers automatically release held stock back to `available`" },
+        { "id": "b", "text": "To force users to pay within 10 milliseconds" },
+        { "id": "c", "text": "To delete the product from Elasticsearch" },
+        { "id": "d", "text": "To expire the user's password" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded reservation TTLs prevent abandoned carts from starving real buyers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At 1 million orders/day with a 10x Black Friday spike, roughly what is the peak order rate?",
+      "options": [
+        { "id": "a", "text": "~116 orders/second" },
+        { "id": "b", "text": "~12 orders/second" },
+        { "id": "c", "text": "~11,600 orders/second" },
+        { "id": "d", "text": "~1.2 orders/second" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,000,000 / 86,400 ≈ 11.6 orders/s avg; 11.6 × 10 ≈ 116 orders/s peak."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pattern ensures the Order Service reliably notifies Fulfillment and Email services after committing an order?",
+      "options": [
+        { "id": "a", "text": "Transactional Outbox + Debezium CDC to Kafka" },
+        { "id": "b", "text": "Fire-and-forget UDP packets from the checkout controller" },
+        { "id": "c", "text": "Storing emails inside CDN cache headers" },
+        { "id": "d", "text": "Polling the Orders table with `SELECT *` every millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Transactional Outbox guarantees at-least-once event delivery for every committed order."
+    }
+  ]
+}

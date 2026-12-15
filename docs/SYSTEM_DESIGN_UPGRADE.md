@@ -106,4 +106,5 @@ npm run dev
 - [x] **Track 08: `08-performance-and-traffic` (15 / 15 modules complete)** — `queueing-utilization` (`12`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 15 new 16-question `perf-*.json` quiz sets.
 - [x] **Track 09: `09-distributed-systems` (22 / 22 modules complete)** — `quorum-rw-calculator` (`11`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 22 new 16-question `ds-*.json` quiz sets.
 - [x] **Track 10: `10-messaging` (20 / 20 modules complete)** — `kafka-partition-lag` (`05`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 20 new 16-question `msg-*.json` quiz sets.
+- [x] **Track 22: `22-interview-design-problems` (37 / 37 modules complete)** — `scaling-stages` (`01`), `token-bucket` (`02`), `sd-idempotency-store` (`16`), `cache-eviction-lab` (`27`), and `sd-circuit-breaker` (`28`) interactive widgets, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 37 new 16-question `sdp-*.json` quiz sets.
 - [ ] **Track 11: `11-reliability-and-sre` (0 / 18 modules)** — Next up.

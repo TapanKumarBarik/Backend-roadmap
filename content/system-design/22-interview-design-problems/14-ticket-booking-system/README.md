@@ -1,15 +1,37 @@
 # Ticket Booking System: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: Food Delivery Platform: Full System Design Mock Interview, All 9 Steps](../13-food-delivery-platform/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a high-contention flash-sale prompt: selling numbered stadium/concert seats without ever double-selling a single seat.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 14 of 37** · Prerequisites: [Food Delivery Platform](../13-food-delivery-platform/README.md) · [Interview Framework](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A ticket booking system is an **extreme-contention inventory problem**: millions of buyers compete for tens of thousands of numbered seats in seconds, solved via a **virtual waiting room**, **cached seat-map bitmaps**, and **atomic TTL-bounded seat holds**.
+> [!sixty]
+> 1. **A Virtual Waiting Room at the CDN/edge shields your database from 100K/s flash-sale spikes.** Queue 10M users at the edge using a `now_serving_seq` watermark and admit them via short-lived signed JWTs at a rate the DB can sustain (~1K TX/s).
+> 2. **Serve 83K/s seat-map reads from a 4 KB Redis/CDN bitmap refreshed once per second.** Never let browsers run `SELECT * FROM seats WHERE event_id = ?` directly against PostgreSQL.
+> 3. **Shard `seats` by `event_id` so multi-seat holds (`A1–A4`) run in a single-shard ACID transaction.** Avoid cross-shard 2PC locks when a group books adjacent seats together.
+> 4. **Use conditional `UPDATE`s with `hold_expires_at` and sorted `seat_id`s to prevent double-selling and deadlocks.** Checking `status = 'AVAILABLE' OR (status = 'HELD' AND hold_expires_at < NOW())` reclaims expired holds instantly without waiting for a sweeper.
+> 5. **Handle late payments after hold expiry gracefully.** If `confirm_booking` updates 0 rows because the 5-minute TTL elapsed and another buyer claimed the seat, return `410 Gone` and trigger an automatic refund.
 
 > [!TIP]
 > **The Golden Rule:** Never let the full 10M flash-sale crowd hit your transactional database—use a token-gated **Virtual Waiting Room** to cap admission to DB write capacity, and reserve seats using **atomic conditional writes** with a strict 5-minute TTL.
+
+## Roadmap
+
+Selling 50,000 numbered stadium seats to 10 million buyers arriving at 10:00:00 AM sharp is the canonical extreme-contention system design problem.
+
+After this lecture you will be able to:
+- Size flash-sale arrival rates (100K/s burst), seat-map read QPS (83K/s), and 200:1 seat contention.
+- Design an edge-hosted Virtual Waiting Room using monotonic queue tokens and `now_serving_seq` admission JWTs.
+- Eliminate seat-map read storms using a compact 1-second background-refreshed Redis/CDN bitmap.
+- Write deadlock-free, single-shard atomic seat-hold SQL (`sorted seat_ids` + `hold_expires_at` check).
+- Scale General Admission (GA) events with counter bucketing and handle late-payment edge cases safely.
+
+> [!key]
+> A ticket booking system survives extreme flash-sale contention by pairing an **edge Virtual Waiting Room** and **1-second cached seat-map bitmaps** with **event-sharded, deadlock-free conditional SQL seat holds**.
+
+> [!model]
+> **The Velvet Rope + Atomic Claim:** The Virtual Waiting Room is the velvet rope outside the club—it limits how many people enter per second so the bartender (PostgreSQL) never collapses. Inside, every seat claim is an atomic `UPDATE ... WHERE available OR expired` in sorted seat order.
+
+> [!pitfall]
+> **Unsorted Multi-Seat Locking Deadlock:** If User A locks `Seat 12` then `Seat 11` while User B locks `Seat 11` then `Seat 12` inside multi-statement transactions, PostgreSQL deadlocks and aborts one transaction. Always sort `seat_id`s ascending before acquiring row locks.
 
 ---
 
@@ -738,26 +760,85 @@ Instantly upon `hold_expires_at` (5 minutes), even if the background sweeper has
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why isn't an API Gateway rate limiter enough for a 10M-user concert ticket drop?**  
+> A simple rate limiter returns `429 Too Many Requests`, which causes millions of clients and bots to retry aggressively in a thundering herd and feels unfair to early users. An edge Virtual Waiting Room assigns each user a FIFO queue position and admits them smoothly at `now_serving_seq` via a signed admission JWT.
+
+> [!interview]
+> **How do you prevent two users from buying the same seat AND avoid SQL deadlocks when groups book 4 seats together?**  
+> Shard `seats` by `event_id` so all seats of an event live on one shard. Sort requested `seat_id`s ascending (preventing AB-BA lock-order deadlocks) and execute a single atomic `UPDATE seats SET status = 'HELD', hold_expires_at = NOW() + 5m WHERE event_id = $e AND seat_id = ANY($sorted_ids) AND (status = 'AVAILABLE' OR (status = 'HELD' AND hold_expires_at < NOW()))`, verifying `row_count == len(seat_ids)`.
+
+> [!interview]
+> **What happens if a user's browser crashes after holding 4 seats, or if they complete payment 10 seconds after the 5-minute TTL?**  
+> Because the hold `UPDATE` checks `hold_expires_at < NOW()`, expired seats become claimable immediately at second 301 without waiting for a background sweeper. If a late payment arrives after another buyer claimed the seat, `confirm_booking` affects 0 rows, returns `410 Gone`, and triggers an automatic PSP refund.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Ticket Booking System Quiz](/practice/quizzes/sdp-ticket-booking-system/).
+
+<details>
+<summary><strong>1. How does the system serve 83,000 seat-map reads/second for an 80,000-seat stadium without crushing PostgreSQL?</strong></summary>
+
+A single background worker per active event snapshots seat availability into a compact ~10 KB bitmap in Redis/CDN every 1 second; all 83K/s client reads hit that cached snapshot.
+</details>
+
+<details>
+<summary><strong>2. Why should the `seats` table be sharded by `event_id` rather than `seat_id`?</strong></summary>
+
+Group bookings (e.g., 4 adjacent seats `A1–A4`) must succeed or fail atomically; sharding by `event_id` keeps all seats of an event on a single shard for a fast local ACID transaction.
+</details>
+
+<details>
+<summary><strong>3. What happens if a General Admission (GA) concert has 50,000 unnumbered tickets instead of numbered seats?</strong></summary>
+
+A single `available_count` row would serialize all 1,000 TX/s on one row lock. Split the GA inventory into e.g. 100 counter buckets (`bucket_0..99`, 500 tickets each) and route holds randomly across buckets.
+</details>
+
+<details>
+<summary><strong>4. Why must requested `seat_id`s be sorted before running a multi-seat hold transaction?</strong></summary>
+
+Sorting enforces a global lock acquisition order, eliminating circular AB-BA deadlocks when two buyers select overlapping seats concurrently.
+</details>
+
+<details>
+<summary><strong>5. Where should the Virtual Waiting Room run?</strong></summary>
+
+At the CDN / edge layer (e.g., Cloudflare Workers / Fastly Compute) so un-admitted traffic never even reaches your origin API servers or transactional database.
+</details>
+
+<details>
+<summary><strong>6. What is the purpose of the background hold-sweeper if conditional SQL writes already check `hold_expires_at < NOW()`?</strong></summary>
+
+The sweeper transitions stale `HELD` rows back to `AVAILABLE` so the 1-second seat-map bitmap accurately shows those seats as open to waiting buyers.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+------------------------------------------------------------------------------+
-|               TICKET BOOKING SYSTEM — SYSTEM DESIGN CHEAT SHEET              |
-+------------------------------------------------------------------------------+
-| SCALE: 10M users in 10 min -> 16.7K arrivals/s (100K burst), 83K map reads/s |
-|        50K seats (200:1 contention) | Waiting room caps DB writes to ~1K TX/s|
-+------------------------------------------------------------------------------+
-| 4 GOLDEN RULES:                                                              |
-|  1. Edge Virtual Waiting Room + Admission JWT shields DB from 100K/s spikes. |
-|  2. Shard Seats DB by event_id -> multi-seat holds (A1-A4) in 1 ACID TX.     |
-|  3. Conditional UPDATE (available OR expired) + sorted seat_ids (no deadlock)|
-|  4. 1-second background-refreshed seat bitmap in Redis/CDN (no stampedes).   |
-+------------------------------------------------------------------------------+
-| EDGE CASES:                                                                  |
-|  Late payment after TTL -> 0 rows updated -> auto-refund + 410 Gone.         |
-|  General Admission (no seat IDs) -> shard inventory into 100 counter buckets.|
-+------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Ticket Booking System — Master Cheat Sheet
+> ### 1. Scale & Contention
+> - **Flash Sale:** 10M users in 10 min $\to$ 16.7K arrivals/s (100K burst), 83K map reads/s
+> - **Inventory:** 50K seats (200:1 contention); Virtual Waiting Room caps DB writes to ~1K TX/s
+>
+> ### 2. The 4 Golden Rules
+> - **Edge Waiting Room:** `now_serving_seq` + Admission JWT shields origin & DB from 100K/s spikes.
+> - **Event Sharding:** Shard `seats` by `event_id` $\to$ multi-seat holds (`A1–A4`) in 1 ACID TX.
+> - **Atomic Hold:** Conditional `UPDATE` (`available OR expired`) + sorted `seat_id`s (no deadlocks).
+> - **Seat-Map Reads:** 1-second background-refreshed Redis/CDN bitmap (zero DB read stampedes).
+>
+> ### 3. Edge Cases
+> - **Late Payment After TTL:** `confirm_booking` updates 0 rows $\to$ auto-refund + `410 Gone`.
+> - **General Admission (No Seat IDs):** Shard inventory into 100 counter buckets to avoid 1-row lock contention.
+>
+> ### 4. Interview Checklist
+> - [ ] Put Virtual Waiting Room at the edge before the API/DB tier
+> - [ ] Explain sorted `seat_id`s + `hold_expires_at` conditional `UPDATE`
+> - [ ] Cover 1s seat-map bitmap caching and late-payment refund compensation
 
 | Step | Key Decision | Primary Bottleneck Solved |
 | :--- | :--- | :--- |

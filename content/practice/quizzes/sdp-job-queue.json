@@ -1,0 +1,211 @@
+{
+  "title": "Job Queue System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/19-job-queue/README.md",
+  "description": "Designing a high-throughput distributed job queue with visibility timeouts, receipt_handle fencing, poison message isolation, per-key ordering, and worker autoscaling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do most production job queues guarantee at-least-once delivery rather than exactly-once execution?",
+      "options": [
+        { "id": "a", "text": "At-least-once (ack after work succeeds) + idempotent workers avoids distributed two-phase commit overhead while preventing silent job loss on worker crashes" },
+        { "id": "b", "text": "At-least-once never delivers a job more than once under any network failure" },
+        { "id": "c", "text": "At-least-once deletes jobs before the worker starts executing them" },
+        { "id": "d", "text": "TCP guarantees exactly-once application processing across process restarts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workers can crash after finishing side effects but before sending ack(). Pairing at-least-once redelivery with idempotent handlers gives safe, high-throughput reliability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary purpose of returning a unique `receipt_handle` on every `receive()` call?",
+      "options": [
+        { "id": "a", "text": "It acts as a fencing token so a stalled worker's late `ack()` cannot delete a job that was already redelivered to another worker" },
+        { "id": "b", "text": "It encrypts the job payload in transit" },
+        { "id": "c", "text": "It enforces global FIFO ordering across all partitions" },
+        { "id": "d", "text": "It replaces the need for a Dead-Letter Queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each delivery attempt gets a new `receipt_handle`. If Worker A's lease expires and Worker B receives the job, Worker A's stale `ack(old_receipt_handle)` is rejected with 409 Conflict."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using Little's Law (L = λ × W), how many concurrent job slots are needed to sustain 16,667 jobs/s when average job duration is 2 seconds?",
+      "options": [
+        { "id": "a", "text": "33,334 concurrent job slots" },
+        { "id": "b", "text": "8,333 concurrent job slots" },
+        { "id": "c", "text": "16,667 concurrent job slots" },
+        { "id": "d", "text": "1,667 concurrent job slots" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = λ × W = 16,667 jobs/s × 2 s = 33,334 concurrent job slots (which maps to ~1,667 pods if each pod runs 20 concurrent tasks)."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Workers should use 100 ms short-polling loops to achieve sub-second job pickup latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Long-polling (e.g., `wait_sec=20`) achieves instant push-like wakeup when jobs arrive while eliminating wasteful empty-poll RPCs and broker CPU burn."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happened in the SEV-1 video-transcoding incident when `visibility_timeout` was hardcoded to 30 seconds for 90-second jobs?",
+      "options": [
+        { "id": "a", "text": "Healthy workers lost their lease at 30 s, causing duplicate transcodes across multiple workers until `max_attempts` sent the jobs to the DLQ" },
+        { "id": "b", "text": "The broker automatically extended the timeout to 120 seconds" },
+        { "id": "c", "text": "Producers received HTTP 429 errors" },
+        { "id": "d", "text": "The jobs were executed in global FIFO order" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a background heartbeat calling `extend()`, the broker assumed Worker 1 died at 30 s and repeatedly redelivered the same long-running job."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a job queue prevent a single malformed 'poison' message from stalling healthy jobs?",
+      "options": [
+        { "id": "a", "text": "Move failed jobs out-of-line to a Delay Index with exponential backoff + jitter, and eject them to a DLQ after `max_attempts`" },
+        { "id": "b", "text": "Retry the job immediately at the head of the partition until it succeeds" },
+        { "id": "c", "text": "Delete the job silently on its first exception" },
+        { "id": "d", "text": "Pause the entire broker cluster for 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retrying in place causes head-of-line blocking and infinite crash loops. Moving failures to a Delay Index and capping attempts via a DLQ isolates poison pills."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is Kafka alone awkward as a general-purpose job queue when individual jobs need arbitrary 5-minute retry delays?",
+      "options": [
+        { "id": "a", "text": "Kafka commits offsets sequentially per partition, so a consumer cannot skip and defer job 104 while committing job 105 without separate retry/delay topics" },
+        { "id": "b", "text": "Kafka does not support replication across Availability Zones" },
+        { "id": "c", "text": "Kafka cannot store JSON payloads larger than 64 bytes" },
+        { "id": "d", "text": "Kafka only supports at-most-once delivery" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Kafka, committing offset 105 implicitly commits offset 104, making per-message non-blocking retry delays require extra retry/delay topics or external state."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you provide strict FIFO ordering per entity (such as `order_id`) without limiting the entire system to one worker?",
+      "options": [
+        { "id": "a", "text": "Hash `ordering_key` to a partition and enforce at most 1 in-flight job per `ordering_key` via an `active_keys` set" },
+        { "id": "b", "text": "Use a single global partition with concurrency = 1" },
+        { "id": "c", "text": "Sort the entire database table on every `receive()` call" },
+        { "id": "d", "text": "Disable visibility timeouts for ordered queues" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-key ordering preserves sequential execution for each `order_id` while allowing different keys in the same partition to run concurrently."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Strict priority polling (always draining the `high` queue before ever checking `low`) is safe under sustained high-priority load.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Strict priority starves `low` priority jobs indefinitely during sustained spikes. Weighted fair polling (e.g., 60/30/10) guarantees bounded progress for lower tiers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which metric is best for driving worker autoscaling when job durations vary from 100 ms to 10 minutes?",
+      "options": [
+        { "id": "a", "text": "`oldest_unacked_job_age_sec` combined with `ready_depth / current_processing_rate`" },
+        { "id": "b", "text": "Total historical completed jobs over the last 7 days" },
+        { "id": "c", "text": "Raw queue depth alone, ignoring execution time" },
+        { "id": "d", "text": "Producer HTTP connection count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Oldest unacked job age directly measures whether jobs are approaching SLA latency limits regardless of how fast or slow individual jobs run."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can the broker deduplicate duplicate `enqueue()` requests caused by producer network retries?",
+      "options": [
+        { "id": "a", "text": "Check an atomic Redis dedup key (`SET dedup:{queue}:{key} job_id NX EX 300`) and return the existing `job_id` if present" },
+        { "id": "b", "text": "Reject all `POST /jobs` retries with HTTP 500" },
+        { "id": "c", "text": "Run a daily batch job to delete duplicate rows from the DLQ" },
+        { "id": "d", "text": "Disable TCP retries on the producer" }
+      ],
+      "answer": ["a"],
+      "explanation": "An atomic `SET NX EX` in Redis keyed by `(queue, dedup_key)` catches producer retries in sub-millisecond time and returns the original `job_id`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should workers do when a downstream dependency (e.g., an external payment API) suffers a 100% outage?",
+      "options": [
+        { "id": "a", "text": "Trip a worker circuit breaker to pause polling (`pause_queue`) and apply exponential backoff instead of burning `max_attempts` into the DLQ" },
+        { "id": "b", "text": "Increase worker concurrency 10x to force requests through" },
+        { "id": "c", "text": "Call `ack()` on failed jobs so the queue drains quickly" },
+        { "id": "d", "text": "Drop `visibility_timeout` to 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pausing polling via a circuit breaker prevents a retry storm against the failing dependency and stops healthy jobs from being prematurely dead-lettered."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do we add random jitter (`Uniform(0.5, 1.5)`) to exponential backoff retry delays?",
+      "options": [
+        { "id": "a", "text": "To desynchronize retries so thousands of failed jobs do not wake up at the exact same millisecond and create a thundering herd" },
+        { "id": "b", "text": "To make job payloads smaller on disk" },
+        { "id": "c", "text": "To guarantee global FIFO ordering across shards" },
+        { "id": "d", "text": "To bypass the `max_attempts` DLQ threshold" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jitter spreads retry wakeups across a time window, preventing synchronized traffic spikes after a transient outage."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For 16,667 jobs/s at 1 KB average payload and 7-day retention with Replication Factor RF=3, roughly how much replicated broker storage is needed?",
+      "options": [
+        { "id": "a", "text": "~31 TB across broker nodes" },
+        { "id": "b", "text": "~100 GB across broker nodes" },
+        { "id": "c", "text": "~1 TB across broker nodes" },
+        { "id": "d", "text": "~500 TB across broker nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "1M jobs/min × 60 × 24 × 7 × 1,024 B = 10.32 TB raw; multiplied by RF = 3 gives 30.96 TB (~31 TB)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A broker achieves RPO = 0 durability for acknowledged enqueues by writing to one node's RAM and returning `201 Created` before replicating.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Zero lost acknowledged enqueues (RPO = 0) requires synchronous quorum replication across 3 Availability Zones before returning `201 Created`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How should operators handle jobs that land in the Dead-Letter Queue (DLQ) after a bug is fixed?",
+      "options": [
+        { "id": "a", "text": "Alert on `dlq_depth > 0`, inspect error context, and use a controlled DLQ redrive/replay tool to re-enqueue them" },
+        { "id": "b", "text": "Automatically drop all DLQ messages every 60 seconds" },
+        { "id": "c", "text": "Bypass the queue and write directly to producer logs" },
+        { "id": "d", "text": "Disable `max_attempts` permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "DLQs preserve failed payloads and error metadata so engineers can fix the root cause and safely replay the jobs."
+    }
+  ]
+}

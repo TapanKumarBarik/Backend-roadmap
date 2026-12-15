@@ -1,0 +1,211 @@
+{
+  "title": "Distributed Task Scheduler",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/18-distributed-task-scheduler/README.md",
+  "description": "vShard coordination via etcd, partial-indexed lookahead polling, Timing Wheels, fencing-token leases, atomic UTC cron rescheduling, and thundering-herd jitter.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a distributed task scheduler guarantee at-least-once execution rather than exactly-once remote execution?",
+      "options": [
+        { "id": "a", "text": "A worker can run a side effect and crash right before reporting `Complete()`, forcing the Reaper to re-dispatch after lease expiry" },
+        { "id": "b", "text": "PostgreSQL cannot enforce primary keys on `task_id`" },
+        { "id": "c", "text": "Timing wheels randomly fire tasks twice" },
+        { "id": "d", "text": "etcd deletes leases every 1 millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because remote execution + state ack cannot be atomic, at-least-once + idempotent handlers is the only honest guarantee."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a scheduler avoid scanning 100M task rows every second to find due tasks?",
+      "options": [
+        { "id": "a", "text": "Use a partial index `(shard_id, state, run_at) WHERE state = 'SCHEDULED'` and poll a 60-second lookahead window into an in-memory Timing Wheel" },
+        { "id": "b", "text": "Run `SELECT * FROM tasks` in a tight `while(true)` loop" },
+        { "id": "c", "text": "Store all 100M tasks in browser `localStorage`" },
+        { "id": "d", "text": "Disable recurring cron jobs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lookahead range scans on a compact partial index feed an $O(1)$ in-memory Timing Wheel."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A monotonic `lease_token` fencing token prevents a zombie worker (waking from a long GC pause after its lease expired) from committing a stale `Complete()`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The Reaper increments `lease_token` on reassignment, so the zombie's `WHERE lease_token = $old` update affects 0 rows."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when a worker crashes 5 seconds into a 30-second lease?",
+      "options": [
+        { "id": "a", "text": "Heartbeats stop, `lease_until <= now`, and the Lease Reaper transitions the task back to `SCHEDULED` with a bumped `lease_token`" },
+        { "id": "b", "text": "The task is permanently lost" },
+        { "id": "c", "text": "The entire cluster shuts down" },
+        { "id": "d", "text": "The task runs 1,000 times per second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lease expiry + Reaper recovery ensures crashed worker tasks are automatically retried."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must `next_run_at` for a recurring cron task be computed and persisted in the SAME ACID transaction as `Complete()`?",
+      "options": [
+        { "id": "a", "text": "If the scheduler crashes between marking `COMPLETED` and inserting the next run, the recurring job silently vanishes" },
+        { "id": "b", "text": "Because cron expressions cannot be parsed in memory" },
+        { "id": "c", "text": "To force all cron jobs to run at `00:00:00`" },
+        { "id": "d", "text": "To bypass `etcd` vShard locks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic completion + next-run scheduling prevents recurring jobs from being dropped on crash."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent 1 million daily cron jobs scheduled for `00:00:00 UTC` from causing a midnight thundering herd?",
+      "options": [
+        { "id": "a", "text": "Add bounded deterministic jitter (e.g., 0–60s), isolate urgent jobs in priority lanes, and enforce per-tenant concurrency caps" },
+        { "id": "b", "text": "Delete half the cron jobs at `23:59`" },
+        { "id": "c", "text": "Run all 1M jobs synchronously on a single thread" },
+        { "id": "d", "text": "Disable worker heartbeats at midnight" }
+      ],
+      "answer": ["a"],
+      "explanation": "Jitter flattens top-of-the-hour spikes while priority lanes and tenant caps protect interactive SLAs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should recurring cron schedules handle Daylight Saving Time (DST) transitions cleanly?",
+      "options": [
+        { "id": "a", "text": "Store the IANA timezone (e.g., `America/New_York`), compute `next_run_at` in local time via `tzdata`, and convert to UTC (`TIMESTAMPTZ`) for storage" },
+        { "id": "b", "text": "Run all servers in local wall-clock time without UTC" },
+        { "id": "c", "text": "Skip all jobs during March and November" },
+        { "id": "d", "text": "Hardcode UTC offsets like `-05:00` forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Computing next local wall-clock time with `tzdata` and storing UTC handles DST spring-forward/fall-back accurately."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do 256 virtual shards (`vShard`s) coordinated by `etcd` simplify scheduler scaling and failover?",
+      "options": [
+        { "id": "a", "text": "Scheduler nodes hold `etcd` leases on `vShard`s; if a node dies, `etcd` expires its lease and surviving nodes claim those `vShard`s automatically" },
+        { "id": "b", "text": "Each task gets its own dedicated `etcd` cluster" },
+        { "id": "c", "text": "Operators must manually edit DNS records on every crash" },
+        { "id": "d", "text": "It eliminates the need for a task database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling logical `vShard`s from physical nodes enables automatic, zero-downtime shard rebalancing."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A partial index `WHERE state = 'SCHEDULED'` stays small and fast even when `tasks` accumulates tens of millions of historical `COMPLETED` rows.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Only active `SCHEDULED` rows live in the partial index, keeping lookahead range scans fast."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "By Little's Law, if 10,000 tasks start per second at peak and each task takes 2 seconds on average, how many concurrent worker slots are required?",
+      "options": [
+        { "id": "a", "text": "20,000 concurrent worker slots" },
+        { "id": "b", "text": "5,000 concurrent worker slots" },
+        { "id": "c", "text": "2,000 concurrent worker slots" },
+        { "id": "d", "text": "200,000 concurrent worker slots" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = λ × W = 10,000 tasks/s × 2 s = 20,000 concurrent slots (plus headroom)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the time complexity of inserting and firing a task in a Hierarchical Timing Wheel?",
+      "options": [
+        { "id": "a", "text": "$O(1)$ amortized per tick" },
+        { "id": "b", "text": "$O(N^2)$ per tick" },
+        { "id": "c", "text": "$O(N \\log N)$ per tick" },
+        { "id": "d", "text": "$O(2^N)$ per tick" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hashed/Hierarchical Timing Wheels give $O(1)$ bucket insertion and tick advancement, outperforming min-heaps at massive scale."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should execution history (`task_runs`) be stored in a separate time-partitioned table from `tasks`?",
+      "options": [
+        { "id": "a", "text": "To keep the hot `tasks` scheduling table compact while allowing old `task_runs` partitions to be archived/dropped cleanly" },
+        { "id": "b", "text": "Because SQL databases cannot store timestamps in `tasks`" },
+        { "id": "c", "text": "To prevent workers from sending heartbeats" },
+        { "id": "d", "text": "To disable retries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating mutable schedule state from append-only run logs protects scheduler scan performance."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Exponential backoff with jitter on task retries prevents failed downstream dependencies from being hammered synchronously by thousands of retrying tasks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Jitter spreads retry storms over time while backoff gives struggling dependencies room to recover."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does a task handler achieve idempotency when a lease expires and the scheduler dispatches attempt #2?",
+      "options": [
+        { "id": "a", "text": "Pass `(task_id, scheduled_run_at)` as an idempotency key to downstream APIs or guard DB writes with a unique constraint" },
+        { "id": "b", "text": "Use `attempt_number` as the idempotency key" },
+        { "id": "c", "text": "Ignore `task_id` completely" },
+        { "id": "d", "text": "Disable the Lease Reaper" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `(task_id, scheduled_run_at)` (not `attempt_number`) ensures retries of the same logical run deduplicate properly."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should happen to a task that fails all `max_attempts` retries?",
+      "options": [
+        { "id": "a", "text": "Move it to a `DEAD_LETTER` (`DLQ`) state with failure diagnostics and alert the owner" },
+        { "id": "b", "text": "Retry infinitely every 10 ms forever" },
+        { "id": "c", "text": "Silently delete the task without logging" },
+        { "id": "d", "text": "Crash the scheduler node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dead-lettering stops poison-pill tasks from starving healthy queue capacity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do long-running tasks (e.g., 10-minute ETL jobs) send periodic heartbeats (every 10 seconds) during a 30-second lease?",
+      "options": [
+        { "id": "a", "text": "To extend `lease_until` while alive, while still letting crashed workers be detected within ~30 seconds instead of waiting 10 minutes" },
+        { "id": "b", "text": "To bypass `etcd` completely" },
+        { "id": "c", "text": "To increment `attempt_number` every 10 seconds" },
+        { "id": "d", "text": "To convert cron tasks into one-time tasks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short leases + heartbeats give fast crash detection without artificially limiting task duration."
+    }
+  ]
+}

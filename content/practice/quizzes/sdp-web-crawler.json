@@ -1,0 +1,211 @@
+{
+  "title": "Web Crawler System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/20-web-crawler/README.md",
+  "description": "Designing a polite, distributed web crawler with a Mercator two-tier URL frontier, Bloom filter URL deduplication, 64-bit SimHash near-duplicate detection, and SSRF/trap defenses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the Mercator URL Frontier split into Front Queues and Back Queues?",
+      "options": [
+        { "id": "a", "text": "Front queues prioritize URLs by importance/freshness, while per-host back queues enforce politeness (at most 1 in-flight request per host)" },
+        { "id": "b", "text": "Front queues store HTML bodies and Back queues store PNG images" },
+        { "id": "c", "text": "Front queues handle HTTPS and Back queues handle HTTP" },
+        { "id": "d", "text": "Splitting queues eliminates the need to parse `robots.txt`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single priority queue would let workers pop thousands of URLs for the same popular domain simultaneously. Two-tier queues decouple priority from per-host rate limiting."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Approximately how much RAM is required for a Bloom filter storing 10 billion seen URLs at a 1% false-positive rate?",
+      "options": [
+        { "id": "a", "text": "~12 GB of RAM" },
+        { "id": "b", "text": "~120 MB of RAM" },
+        { "id": "c", "text": "~1.2 TB of RAM" },
+        { "id": "d", "text": "~120 TB of RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using m = -n*ln(p)/(ln 2)^2 with n = 10^10 and p = 0.01 gives ~9.58e10 bits ≈ 12 GB of RAM."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A standard Bloom filter alone is sufficient to expire and delete old URLs when scheduling periodic recrawls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard Bloom filters do not support deletion because clearing a bit may corrupt other hashed URLs. Recrawl scheduling relies on `last_crawled_at` in the KV store or rotating generational Bloom filters."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should the crawler's Frontier, Fetchers, and Robots/DNS caches be partitioned by `hash(host) % N_cells`?",
+      "options": [
+        { "id": "a", "text": "It keeps all politeness state, `robots.txt` rules, and `next_fetch_at` timers for a host local to one cell without distributed locks" },
+        { "id": "b", "text": "It ensures every URL on the same host is crawled simultaneously by all N cells" },
+        { "id": "c", "text": "It eliminates the need for URL normalization" },
+        { "id": "d", "text": "It reduces HTML page size by 4x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Host-consistent sharding localizes all per-host state to one cell, enabling linear horizontal scaling."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does splitting a 64-bit SimHash into four 16-bit bands speed up near-duplicate content detection?",
+      "options": [
+        { "id": "a", "text": "By the Pigeonhole Principle, any two hashes with Hamming distance ≤ 3 must match identically in at least 1 of the 4 bands, enabling O(1) index lookups" },
+        { "id": "b", "text": "It compresses the raw HTML into a 16-bit file" },
+        { "id": "c", "text": "It detects exact byte-for-byte duplicates faster than SHA-256" },
+        { "id": "d", "text": "It executes JavaScript inside Single Page Applications" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 4 bands and at most 3 differing bits, at least one band has 0 differing bits, avoiding O(N^2) pairwise comparisons."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which set of transformations belongs in URL normalization before checking the seen-URL Bloom filter?",
+      "options": [
+        { "id": "a", "text": "Lowercase scheme/host, strip `:80`/`:443` and `#fragment`, resolve `/../`, sort query params, and strip `utm_*` tracking params" },
+        { "id": "b", "text": "Replace the hostname with its IP address and append a random timestamp" },
+        { "id": "c", "text": "Uppercase the path and keep all `#fragment` anchors" },
+        { "id": "d", "text": "Compress the URL with zstd before parsing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canonicalizing scheme, host, default ports, dot-segments, fragments, and query parameter order prevents crawling the exact same page under cosmetic URL variations."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you prevent SSRF (Server-Side Request Forgery) when a malicious website returns `302 Found` pointing to `http://169.254.169.254/latest/meta-data/`?",
+      "options": [
+        { "id": "a", "text": "Validate the DNS-resolved IP inside a custom network dialer on every connection and redirect hop, blocking RFC1918, loopback, and link-local CIDRs" },
+        { "id": "b", "text": "Check only whether the initial seed URL string contains `169.254.169.254`" },
+        { "id": "c", "text": "Disable TLS certificate verification" },
+        { "id": "d", "text": "Increase the HTTP response size limit to 50 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating resolved IPs at dial time blocks both malicious `302` redirects and DNS-rebinding attacks targeting internal cloud metadata or VPC IPs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is an infinite crawler trap, and what is a standard mitigation?",
+      "options": [
+        { "id": "a", "text": "An unbounded URL generator (e.g., infinite calendars or faceted filters); mitigate with max depth/host caps and repeating path-segment detectors" },
+        { "id": "b", "text": "A server returning HTTP 200 OK; mitigate by deleting the domain from S3" },
+        { "id": "c", "text": "A Bloom filter false positive; mitigate by disabling URL deduplication" },
+        { "id": "d", "text": "A slow DNS server; mitigate by removing `robots.txt` checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infinite traps waste frontier capacity and storage on junk URLs. Bounding path depth, URLs per host, and repeating segments stops them early."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "At 1 billion pages/month (~386 pages/s avg) and 100 KB raw HTML compressed 4:1 with zstd, roughly how much object storage is added per month?",
+      "options": [
+        { "id": "a", "text": "25 TB/month compressed (100 TB/month raw)" },
+        { "id": "b", "text": "250 GB/month compressed" },
+        { "id": "c", "text": "2.5 PB/month compressed" },
+        { "id": "d", "text": "10 TB/month raw" }
+      ],
+      "answer": ["a"],
+      "explanation": "10^9 pages × 100 KB = 100 TB/month raw; 4:1 zstd compression reduces this to 25 TB/month in S3/GCS."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "To handle JavaScript-heavy Single Page Applications (SPAs), every URL in a 1B/month web crawler should be rendered in headless Chromium.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Headless browsers are orders of magnitude heavier on CPU/RAM. Keep 95%+ of crawls on fast raw-HTTP fetchers and route only detected empty-shell SPAs to a rate-limited Chromium pool."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you protect fetcher goroutines/workers from slow-loris attacks or 1 GB tar-pit responses?",
+      "options": [
+        { "id": "a", "text": "Enforce strict connect (e.g., 5 s) and total request (e.g., 10 s) timeouts plus a streaming 5 MB max response byte cap" },
+        { "id": "b", "text": "Buffer the entire response into RAM before checking `Content-Length`" },
+        { "id": "c", "text": "Retry failed connections immediately in an infinite loop" },
+        { "id": "d", "text": "Disable TCP timeouts so large pages always finish" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict wall-clock deadlines and streaming byte caps prevent adversarial servers from pinning worker connections indefinitely or OOMing fetchers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When a fetcher crashes mid-crawl after leasing a URL from the Frontier, how is that URL recovered?",
+      "options": [
+        { "id": "a", "text": "The Frontier's lease timeout (e.g., 30 s) expires on unacked URLs and returns them to the host's back queue" },
+        { "id": "b", "text": "The URL is permanently lost until the next full seed recrawl" },
+        { "id": "c", "text": "Another fetcher reads the crashed worker's RAM over the network" },
+        { "id": "d", "text": "The Bloom filter automatically re-enqueues the URL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lease-based `LeaseNextHost()` / `Ack(lease_id)` contracts ensure crashed fetchers do not drop frontier URLs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens when a target host begins returning HTTP `429 Too Many Requests` or `503` spikes?",
+      "options": [
+        { "id": "a", "text": "Apply exponential per-host backoff (`next_fetch_at += 2^k * delay`) in that host's back queue" },
+        { "id": "b", "text": "Increase concurrency to that host to finish crawling faster" },
+        { "id": "c", "text": "Ignore `robots.txt` `Crawl-delay` directives" },
+        { "id": "d", "text": "Flush the entire Bloom filter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exponential per-host backoff respects target capacity and prevents IP blacklisting."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does a crawler prefer `SimHash` over `SHA-256` alone for content deduplication?",
+      "options": [
+        { "id": "a", "text": "SHA-256 changes completely if a single timestamp or ad byte differs, whereas SimHash detects near-duplicate mirrors with small Hamming distance" },
+        { "id": "b", "text": "SimHash is cryptographically collision-resistant for TLS certificates" },
+        { "id": "c", "text": "SHA-256 cannot hash HTML strings longer than 64 bytes" },
+        { "id": "d", "text": "SimHash replaces the need for URL normalization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exact cryptographic hashes miss near-duplicate pages that differ only by dynamic timestamps, session banners, or ads."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If a Bloom filter returns 'definitely not seen' for a normalized URL, you still must query the persistent KV store before fetching.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Bloom filters have zero false negatives: 'not present' is 100% certain, so you skip the KV lookup. You only confirm in the KV store when the Bloom filter says 'maybe present' (1% false-positive rate)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does the Adaptive Recrawl Scheduler prioritize news homepages differently from static archive pages?",
+      "options": [
+        { "id": "a", "text": "It tracks historical page change rate (e.g., content hash diffs) so high-churn pages are recrawled frequently without wasting bandwidth on static pages" },
+        { "id": "b", "text": "News sites are exempt from `robots.txt`" },
+        { "id": "c", "text": "Static archive pages cannot be stored in S3" },
+        { "id": "d", "text": "News sites always have fewer outgoing links" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adaptive recrawling maximizes index freshness per unit of crawl bandwidth by matching recrawl intervals to observed content churn."
+    }
+  ]
+}

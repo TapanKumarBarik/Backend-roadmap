@@ -1,0 +1,211 @@
+{
+  "title": "YouTube-like Service",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/11-youtube-like-service/README.md",
+  "description": "Resumable direct-to-S3 uploads, GOP-split DAG transcoding, CDN + Origin Shield playback, sharded metadata/comments, and stream-aggregated view counters.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How should a YouTube-like platform handle 10–256 GB creator video uploads without exhausting API server memory?",
+      "options": [
+        { "id": "a", "text": "Issue pre-signed S3 multipart / tus URLs so clients upload chunks directly to object storage" },
+        { "id": "b", "text": "Buffer the entire file in API pod RAM before writing to disk" },
+        { "id": "c", "text": "Store video bytes as BLOB columns in PostgreSQL" },
+        { "id": "d", "text": "Require creators to email files to an ingestion worker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direct-to-object-storage resumable uploads keep heavy media bytes off application servers and survive flaky mobile connections."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you make a newly uploaded 2-hour 4K video playable in 2–5 minutes instead of waiting hours for full encoding?",
+      "options": [
+        { "id": "a", "text": "Split the raw file on GOP boundaries into chunks and prioritize the 360p DAG branch first while 1080p/4K encode asynchronously" },
+        { "id": "b", "text": "Serve the raw unencoded 4K file directly from S3 until transcoding finishes" },
+        { "id": "c", "text": "Run a single FFmpeg process on the upload API pod" },
+        { "id": "d", "text": "Disable audio encoding for the first 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel GOP-chunked DAG transcoding lets low-resolution playback go live quickly while higher rungs complete in the background."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Executing `UPDATE videos SET views = views + 1` on every video view scales cleanly to 175K views/second on viral videos.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Per-view SQL updates cause severe row-lock contention on viral videos; instead, emit view events to Kafka, aggregate in Flink windows, and flush batched deltas."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does splitting raw video for parallel transcoding require cutting strictly on GOP (I-frame) boundaries?",
+      "options": [
+        { "id": "a", "text": "P-frames and B-frames depend on prior/future frames; cutting mid-GOP produces corrupt, undecodable chunks" },
+        { "id": "b", "text": "S3 multipart uploads reject chunks that do not start with an I-frame" },
+        { "id": "c", "text": "GOP boundaries are required for SQL foreign keys" },
+        { "id": "d", "text": "It reduces the audio sample rate to 8 kHz" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each worker needs a self-contained Group of Pictures starting with a keyframe to decode and re-encode independently."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the view-counting pipeline filter out simple page-refresh spam?",
+      "options": [
+        { "id": "a", "text": "Flink deduplicates view events by (user_id/ip_hash, video_id) within a tumbling time window (e.g., 30 seconds)" },
+        { "id": "b", "text": "The CDN blocks any user who watches more than one video per hour" },
+        { "id": "c", "text": "The browser deletes its cookies after every view" },
+        { "id": "d", "text": "Vitess rejects updates smaller than 1,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateful stream processing deduplicates repeated pings from the same viewer inside a window before flushing counts."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is Cassandra's comment table partitioned by `(video_id, month_bucket)` rather than just `video_id`?",
+      "options": [
+        { "id": "a", "text": "To prevent a viral video with 10M+ comments from creating an unbounded wide partition on a single node" },
+        { "id": "b", "text": "Because Cassandra does not support string partition keys" },
+        { "id": "c", "text": "To enable cross-table SQL JOINs with Elasticsearch" },
+        { "id": "d", "text": "To automatically delete comments older than 30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-bucketing bounds partition growth while keeping chronological pagination fast."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you load pinned/top comments in under 5 ms on a video with 10 million comments?",
+      "options": [
+        { "id": "a", "text": "Serve a materialized top-comments cache from Redis and paginate older buckets with keyset cursors" },
+        { "id": "b", "text": "Run `ORDER BY likes DESC LIMIT 20` across all Cassandra partitions on every watch-page load" },
+        { "id": "c", "text": "Store all comments in the HLS video manifest" },
+        { "id": "d", "text": "Re-index comments in Elasticsearch on every read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Materializing the top 20 comments in Redis avoids scatter-gather scans over millions of rows."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How is Elasticsearch kept synchronized with video metadata stored in sharded Vitess/MySQL?",
+      "options": [
+        { "id": "a", "text": "Debezium binlog CDC streams committed metadata changes via Kafka to an Elasticsearch indexer" },
+        { "id": "b", "text": "API servers perform distributed 2PC transactions across MySQL and Elasticsearch" },
+        { "id": "c", "text": "Elasticsearch queries Vitess directly on every search request" },
+        { "id": "d", "text": "Cron jobs export full CSV dumps every 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC decouples write latency from search indexing and guarantees eventual consistency without dual-write bugs."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Unlike Netflix's curated catalog, YouTube's long-tail UGC catalog means billions of rarely watched videos cannot all be pre-warmed on CDN edge SSDs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Edge SSDs hold hot/trending videos, while long-tail misses rely on Origin Shielding and cold object storage tiers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which storage lifecycle policy reduces object storage costs for cold, rarely watched videos?",
+      "options": [
+        { "id": "a", "text": "Moving infrequently accessed cold renditions or raw masters from S3 Standard to Infrequent Access / Glacier" },
+        { "id": "b", "text": "Deleting all 360p segments after 7 days" },
+        { "id": "c", "text": "Moving cold videos into Redis Cluster" },
+        { "id": "d", "text": "Storing cold videos in Vitess BLOBs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiered object storage cuts storage cost dramatically for the massive UGC long tail."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the role of the Upload Service once all chunks of a `tus`/multipart upload finish arriving in S3?",
+      "options": [
+        { "id": "a", "text": "Verify checksums, commit metadata in Vitess, and publish a `VideoUploaded` event to Kafka to trigger the transcoding DAG" },
+        { "id": "b", "text": "Stream the raw file back to the creator's browser" },
+        { "id": "c", "text": "Encode 4K video synchronously before returning HTTP 200" },
+        { "id": "d", "text": "Purge all CDN edge POPs globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Completing the upload transitions the video state and triggers the asynchronous DAG pipeline."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a creator's mobile Wi-Fi drops after uploading 4.2 GB of a 10 GB video?",
+      "options": [
+        { "id": "a", "text": "The client queries the tus/multipart offset and resumes uploading from 4.2 GB" },
+        { "id": "b", "text": "The upload must restart from byte 0" },
+        { "id": "c", "text": "The partial video is permanently published as a 4.2 GB corrupted clip" },
+        { "id": "d", "text": "The API server holds the TCP socket open for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resumable chunked protocols track committed parts/offsets so interrupted uploads pick up where they left off."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is Vitess (sharded MySQL) a strong choice for video metadata (`video_id`, `channel_id`, `title`, `status`)?",
+      "options": [
+        { "id": "a", "text": "It provides ACID transactions and horizontal sharding by `video_id` for billions of metadata rows" },
+        { "id": "b", "text": "It natively transcodes H.264 video inside SQL queries" },
+        { "id": "c", "text": "It replaces the need for a CDN" },
+        { "id": "d", "text": "It stores 4K video segments in RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metadata is structured and relational; Vitess scales MySQL horizontally while preserving SQL semantics."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a video is marked Private, CDN caching is safe as long as edge POPs validate short-lived signed URLs or cookies before serving segments.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Edge-validated signed URLs/cookies enforce authorization at the POP while still benefiting from edge caching."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What triggers a thundering herd on Origin during a major creator premiere?",
+      "options": [
+        { "id": "a", "text": "Thousands of viewers requesting the same uncached segment at the exact premiere second across many edge POPs" },
+        { "id": "b", "text": "Creators uploading thumbnails in PNG format" },
+        { "id": "c", "text": "Flink flushing view counts every 30 seconds" },
+        { "id": "d", "text": "Cassandra compacting old month buckets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Premieres synchronize viewer requests onto brand-new segments; Origin Shield coalescing and pre-warming prevent origin overload."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "At 5 billion views per day, what is the approximate average view-event rate?",
+      "options": [
+        { "id": "a", "text": "~58,000 views/second" },
+        { "id": "b", "text": "~580 views/second" },
+        { "id": "c", "text": "~5.8 million views/second" },
+        { "id": "d", "text": "~5,800 views/second" }
+      ],
+      "answer": ["a"],
+      "explanation": "5,000,000,000 / 86,400 seconds ≈ 57,870 views/second."
+    }
+  ]
+}

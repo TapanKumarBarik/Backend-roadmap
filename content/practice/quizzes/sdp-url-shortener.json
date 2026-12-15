@@ -1,0 +1,211 @@
+{
+  "title": "URL Shortener: Full System Design",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/22-interview-design-problems/01-url-shortener/README.md",
+  "description": "Collision-free Base62 + Feistel short code generation, 301 vs 302 redirects, Zipfian hot-key mitigation, negative caching, and async click analytics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a URL shortener primarily a read-optimized architecture?",
+      "options": [
+        { "id": "a", "text": "Redirects typically outnumber link creations by 100:1 or more and sit directly on user page-load latency" },
+        { "id": "b", "text": "URL creation requires multi-phase commit across all global CDN edge nodes" },
+        { "id": "c", "text": "Long URLs are stored as multi-megabyte blobs that must be transcoded on every write" },
+        { "id": "d", "text": "Browsers forbid caching of any HTTP redirect responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "With a 100:1 read-to-write ratio and a p99 < 50 ms redirect SLA, almost all optimization targets the read path (CDN, L1/L2 caches, and sharded KV)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many unique short codes are available with 7-character Base62 encoding ([0-9a-zA-Z])?",
+      "options": [
+        { "id": "a", "text": "About 3.52 trillion (62^7)" },
+        { "id": "b", "text": "About 56.8 billion (62^6)" },
+        { "id": "c", "text": "About 4.29 billion (2^32)" },
+        { "id": "d", "text": "About 1.87 million" }
+      ],
+      "answer": ["a"],
+      "explanation": "62^7 is ~3.52 trillion, providing ~586x headroom for 6 billion URLs over 5 years."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the fatal flaw of generating a 7-character short code by taking the first 7 Base62 characters of an MD5 hash of the long URL?",
+      "options": [
+        { "id": "a", "text": "Birthday-paradox collisions occur around ~1.87M links, forcing DB existence checks and retries on writes" },
+        { "id": "b", "text": "MD5 output cannot be represented in Base62 characters" },
+        { "id": "c", "text": "Truncated hashes always produce sequential numbers" },
+        { "id": "d", "text": "Browsers reject MD5-derived URLs as invalid HTTP Locations" }
+      ],
+      "answer": ["a"],
+      "explanation": "7 Base62 chars carry ~41.6 bits of entropy, so birthday collisions emerge around sqrt(2^41.6) ~ 1.87M links."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why pair an etcd/ZooKeeper range allocator with a 3-round Feistel network before Base62 encoding?",
+      "options": [
+        { "id": "a", "text": "It guarantees zero collisions with zero per-write network hops while scrambling sequential IDs so links cannot be enumerated" },
+        { "id": "b", "text": "It compresses the long URL by 10x before storing it in Redis" },
+        { "id": "c", "text": "It allows multiple users to share the exact same short code" },
+        { "id": "d", "text": "It replaces the need for HTTPS TLS termination at the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disjoint 1M-ID leases eliminate cross-node coordination on write, and a Feistel permutation is a bijection that hides monotonic order without introducing collisions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When should a URL shortener return HTTP 302 Found instead of HTTP 301 Moved Permanently?",
+      "options": [
+        { "id": "a", "text": "When accurate click analytics or instant target updates/takedowns are required" },
+        { "id": "b", "text": "When you want browsers to cache the redirect forever and never contact your servers again" },
+        { "id": "c", "text": "Only when the short link has expired" },
+        { "id": "d", "text": "When the destination URL uses HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Browsers aggressively cache 301 redirects, bypassing your servers on repeat clicks. 302 forces clicks to hit your edge/origin so analytics and deletions take effect."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "When an API server crashes while holding an etcd-leased block of 1,000,000 IDs, all previously created links from that server are lost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Created links are already persisted in the sharded KV store. Only the unused IDs remaining in that crashed server's in-memory range buffer are skipped."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which combination best protects a single Redis shard when a celebrity tweets a short link and drives 100,000 QPS to one key?",
+      "options": [
+        { "id": "a", "text": "L1 in-process LRU cache + singleflight request coalescing + Redis hot-key salting" },
+        { "id": "b", "text": "Removing all caches so every request hits the primary SQL database directly" },
+        { "id": "c", "text": "Switching the short code from Base62 to Base16" },
+        { "id": "d", "text": "Using a synchronous distributed lock across all API servers on every read" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 local LRU absorbs most reads in-process, singleflight collapses concurrent misses into one backend lookup, and key salting spreads Redis reads across shards."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does negative caching protect the primary KV store during a 404 scanner flood?",
+      "options": [
+        { "id": "a", "text": "By briefly caching non-existent codes (e.g., __NULL__ for 60s) in Redis so repeated misses never reach the KV store" },
+        { "id": "b", "text": "By returning HTTP 200 OK for all unknown short codes" },
+        { "id": "c", "text": "By storing negative click counts in Kafka" },
+        { "id": "d", "text": "By deleting expired links synchronously during every GET request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairing an in-memory Bloom filter with short-TTL negative cache entries in Redis stops bot scans from hammering the underlying KV store."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What HTTP status code should a URL shortener return when a link existed but has passed its expires_at timestamp?",
+      "options": [
+        { "id": "a", "text": "410 Gone" },
+        { "id": "b", "text": "301 Moved Permanently" },
+        { "id": "c", "text": "429 Too Many Requests" },
+        { "id": "d", "text": "503 Service Unavailable" }
+      ],
+      "answer": ["a"],
+      "explanation": "410 Gone signals that the resource is intentionally expired/removed, whereas 404 indicates an unknown code."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Redirect handlers should synchronously update the click counter in PostgreSQL before returning the 302 Location header so analytics are 100% real-time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Synchronous DB writes on the redirect path add latency and cause row-lock contention on viral links. Click events should be emitted asynchronously to Kafka."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent Server-Side Request Forgery (SSRF) and XSS abuse when users submit arbitrary long_url values?",
+      "options": [
+        { "id": "a", "text": "Enforce an http/https scheme allowlist, block RFC1918/link-local IPs, and run async malware/phishing scans" },
+        { "id": "b", "text": "Allow javascript: and data: URIs as long as they are Base62-encoded" },
+        { "id": "c", "text": "Disable TLS on redirect responses" },
+        { "id": "d", "text": "Only accept URLs shorter than 20 characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allowing only http/https schemes prevents javascript: XSS, and blocking private/metadata IPs (like 169.254.169.254) stops SSRF."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can custom aliases (e.g., sho.rt/launch26) coexist cleanly with auto-generated 7-character Base62 codes?",
+      "options": [
+        { "id": "a", "text": "Use a distinct length/character rule (e.g., 8-16 chars or hyphens) or a conditional PutItem (attribute_not_exists) check" },
+        { "id": "b", "text": "Overwrite any auto-generated link that happens to match the custom alias" },
+        { "id": "c", "text": "Store custom aliases only in browser cookies" },
+        { "id": "d", "text": "Force all auto-generated codes to be 100 characters long" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating namespaces by length/characters or guarding writes with a conditional PutItem prevents custom aliases from colliding with generated codes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you support active-active multi-region link creation without cross-region distributed locks?",
+      "options": [
+        { "id": "a", "text": "Encode a disjoint region_id in the top bits of the integer ID so each region leases from its own local etcd cluster" },
+        { "id": "b", "text": "Route all write requests from APAC and EU to a single primary node in us-east-1" },
+        { "id": "c", "text": "Let every region start its counter at 1 and resolve collisions manually once a week" },
+        { "id": "d", "text": "Disable ID generation and use sequential timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefixing the ID space with region_id bits partitions the keyspace cleanly across regions with zero cross-region write coordination."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does singleflight request coalescing do on an API node during a cache miss?",
+      "options": [
+        { "id": "a", "text": "Deduplicates concurrent identical key lookups in memory so only one request hits Redis/KV while others share its result" },
+        { "id": "b", "text": "Forces all API servers in the cluster to process one HTTP request at a time globally" },
+        { "id": "c", "text": "Compresses HTTP headers into a single byte" },
+        { "id": "d", "text": "Automatically converts 302 redirects into 301 redirects" }
+      ],
+      "answer": ["a"],
+      "explanation": "singleflight collapses a thundering herd of concurrent misses for the same hot key into a single backend call."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If a link is created in Region A and clicked 10 ms later in Region B under async replication, a cross-region fallback read on a 404 miss can resolve the replication lag.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because the short code's top bits encode its home region, Region B can do a targeted cross-region fallback read on a miss before returning 404."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is lazy expiry checking on read paired with native DB TTL or background sweepers?",
+      "options": [
+        { "id": "a", "text": "Read-time checks guarantee immediate 410 Gone correctness while async TTL/sweepers reclaim storage without blocking requests" },
+        { "id": "b", "text": "Native DB TTL runs every millisecond with zero lag" },
+        { "id": "c", "text": "Lazy expiry checking eliminates the need to store expires_at" },
+        { "id": "d", "text": "Background sweepers run inside the user's browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking expires_at on read ensures an expired link is never served even if background TTL deletion hasn't run yet."
+    }
+  ]
+}

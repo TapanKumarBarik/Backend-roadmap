@@ -1,0 +1,211 @@
+{
+  "title": "Ticket Booking System",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/14-ticket-booking-system/README.md",
+  "description": "Edge Virtual Waiting Rooms, 1-second seat-map bitmaps, event-sharded ACID seat holds, deadlock-free sorted locking, and late-payment refunds.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is an edge-hosted Virtual Waiting Room superior to a simple `429 Too Many Requests` rate limiter for a 10M-user concert flash sale?",
+      "options": [
+        { "id": "a", "text": "It assigns FIFO queue tokens and smoothly admits users at DB capacity (`now_serving_seq`) via signed JWTs, avoiding retry storms" },
+        { "id": "b", "text": "It lets all 10M users query PostgreSQL simultaneously" },
+        { "id": "c", "text": "It stores credit card numbers in the CDN edge cache" },
+        { "id": "d", "text": "It disables HTTPS for faster handshakes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate limiters trigger aggressive client/bot retry loops; a Virtual Waiting Room meters admission cleanly at the edge."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does the system serve 83,000 seat-map reads/second for an 80,000-seat stadium without crushing the database?",
+      "options": [
+        { "id": "a", "text": "A background worker snapshots seat availability into a ~10 KB Redis/CDN bitmap every 1 second" },
+        { "id": "b", "text": "Each browser runs `SELECT * FROM seats WHERE event_id = ?` on the SQL primary" },
+        { "id": "c", "text": "Seat availability is emailed to users after the concert" },
+        { "id": "d", "text": "Each seat has its own dedicated PostgreSQL instance" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1-second cached bitmap absorbs all read stampedes while keeping displayed availability within 1 second of truth."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should the `seats` table be sharded so a group booking of 4 adjacent seats (`A1–A4`) executes in a single ACID transaction?",
+      "options": [
+        { "id": "a", "text": "Shard `seats` by `event_id` so all seats for an event live on the same database shard" },
+        { "id": "b", "text": "Shard `seats` randomly by `seat_id`" },
+        { "id": "c", "text": "Shard `seats` by `user_id`" },
+        { "id": "d", "text": "Use 2-Phase Commit across 4 separate shards for every hold" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating all seats of an event on one shard enables fast, single-shard atomic multi-seat holds."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Sorting requested `seat_id`s in ascending order before acquiring row locks prevents AB-BA SQL deadlocks when two users select overlapping seats.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A canonical lock acquisition order eliminates circular wait cycles between concurrent multi-seat transactions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does a conditional `UPDATE` reclaim an expired 5-minute seat hold immediately without waiting for a background sweeper?",
+      "options": [
+        { "id": "a", "text": "By checking `WHERE status = 'AVAILABLE' OR (status = 'HELD' AND hold_expires_at < NOW())`" },
+        { "id": "b", "text": "By restarting PostgreSQL every 5 minutes" },
+        { "id": "c", "text": "By trusting the client browser's local JavaScript timer" },
+        { "id": "d", "text": "By deleting the entire `seats` table after each sale" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-side timestamp checks in the `WHERE` clause make expired holds immediately claimable at second 301."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if a user completes payment 10 seconds after their 5-minute hold expired and another buyer already claimed the seat?",
+      "options": [
+        { "id": "a", "text": "`confirm_booking` updates 0 rows, returns `410 Gone`, and triggers an automatic PSP refund" },
+        { "id": "b", "text": "Both buyers are issued valid tickets for the same seat" },
+        { "id": "c", "text": "The second buyer is silently evicted without notice" },
+        { "id": "d", "text": "The payment is kept without issuing a ticket or refund" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic verification of `hold_id` and `hold_expires_at` prevents double-selling and triggers clean refund compensation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If `confirm_booking` checks `WHERE seat_id = ANY($ids) AND hold_id = $hold_id` and updates fewer rows than `len($ids)`, what must the transaction do?",
+      "options": [
+        { "id": "a", "text": "Roll back the entire transaction so partial seats are never confirmed" },
+        { "id": "b", "text": "Commit the partial seats anyway" },
+        { "id": "c", "text": "Assign random seats in a different section" },
+        { "id": "d", "text": "Ignore the mismatch" }
+      ],
+      "answer": ["a"],
+      "explanation": "All-or-nothing atomicity ensures a group never ends up with 2 of 4 seats."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you avoid single-row lock contention for a General Admission (GA) concert with 50,000 unnumbered tickets?",
+      "options": [
+        { "id": "a", "text": "Split the GA inventory into e.g. 100 counter buckets (`bucket_0..99`, 500 tickets each) and decrement a random bucket" },
+        { "id": "b", "text": "Store all 50,000 tickets in a single `available_count` integer row" },
+        { "id": "c", "text": "Disable transactions for GA events" },
+        { "id": "d", "text": "Force users to pick numbered seats for GA" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bucketed counters reduce single-row lock contention by 100x while preserving exact inventory bounds."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "The background hold-sweeper is still useful even when conditional SQL `UPDATE`s check `hold_expires_at < NOW()`, because it updates rows so the 1-second seat-map bitmap shows them as available again.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The sweeper keeps the read bitmap accurate and clears expired hold metadata."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should the Virtual Waiting Room run at the CDN/edge layer (e.g., Cloudflare Workers) rather than inside your backend API pods?",
+      "options": [
+        { "id": "a", "text": "So 99% of un-admitted flash-sale traffic is absorbed at the edge and never touches origin compute or DB connections" },
+        { "id": "b", "text": "Because backend API pods cannot generate JWTs" },
+        { "id": "c", "text": "Because CDN edges share a single PostgreSQL primary" },
+        { "id": "d", "text": "To bypass TLS encryption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Edge admission control protects origin load balancers, app pods, and database connection pools from collapse."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does the waiting room prevent a user from bypassing the queue by calling `POST /holds` directly?",
+      "options": [
+        { "id": "a", "text": "The API Gateway verifies a short-lived HMAC/JWT admission token issued by the edge waiting room" },
+        { "id": "b", "text": "By hiding the `/holds` URL in minified JavaScript" },
+        { "id": "c", "text": "By requiring users to solve a math quiz in CSS" },
+        { "id": "d", "text": "By blocking all `POST` requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cryptographic admission tokens bound to the user/session prevent direct origin bypass."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Roughly how large is a 1-bit-per-seat availability bitmap for an 80,000-seat stadium?",
+      "options": [
+        { "id": "a", "text": "~10 KB (80,000 bits / 8)" },
+        { "id": "b", "text": "~80 MB" },
+        { "id": "c", "text": "~8 GB" },
+        { "id": "d", "text": "~100 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "80,000 bits = 10,000 bytes ≈ 10 KB, tiny enough to cache in Redis/CDN and transfer instantly."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Using Redis `SETNX` alone as the source of truth for seat ownership without an ACID database risks losing sold ticket records on Redis failover.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Financial ticket commitments require durable ACID persistence in PostgreSQL/Vitess; Redis is for caching and edge rate/bitmap acceleration."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What prevents a single user from holding 500 seats across multiple tabs to scalp or DoS an event?",
+      "options": [
+        { "id": "a", "text": "Enforcing per-user/account active-hold caps (e.g., max 6 seats) inside the hold transaction" },
+        { "id": "b", "text": "Disabling HTTP cookies" },
+        { "id": "c", "text": "Setting `hold_expires_at` to 24 hours" },
+        { "id": "d", "text": "Allowing anonymous unauthenticated holds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Authenticated per-user hold limits prevent inventory hoarding."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do we use `Idempotency-Key` on `POST /bookings/confirm` when calling the Payment Service Provider?",
+      "options": [
+        { "id": "a", "text": "So network retries during checkout never double-charge the customer's card" },
+        { "id": "b", "text": "To make the seat-map bitmap refresh faster" },
+        { "id": "c", "text": "To skip `hold_expires_at` checks" },
+        { "id": "d", "text": "To allow 2 users to share one seat" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency keys guarantee at-most-once payment capture on retry."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If 10M users arrive in 10 minutes for a 50K-seat concert, what is the average arrival rate?",
+      "options": [
+        { "id": "a", "text": "~16,667 users/second" },
+        { "id": "b", "text": "~167 users/second" },
+        { "id": "c", "text": "~1,667 users/second" },
+        { "id": "d", "text": "~166,667 users/second" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000,000 / 600 seconds ≈ 16,667 users/second."
+    }
+  ]
+}

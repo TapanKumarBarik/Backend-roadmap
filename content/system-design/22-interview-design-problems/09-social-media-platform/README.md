@@ -1,15 +1,31 @@
 # Social Media Platform: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Senior to Staff (L6+)
-> **Prerequisites:** [Previous lesson: News Feed: Full System Design Mock Interview, All 9 Steps](../08-news-feed/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a broad platform prompt: a complete social network combining profiles, a follow graph, posts, likes/comments, feeds, and search.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 9 of 37** · Prerequisites: [Previous lesson: News Feed: Full System Design Mock Interview, All 9 Steps](../08-news-feed/README.md) and the [Interview Framework track](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A social media platform is **several distinct data systems orchestrated around one social graph**—user/graph, posts, interactions/counters, feeds, and search—where each subsystem chooses the weakest consistency model it can safely tolerate.
+> [!sixty]
+> 1. **Decompose by access pattern and consistency tier.** Keep follows, blocks, and privacy settings strongly consistent (TAO-style graph cache + sharded SQL), while making like counts, feeds, and search indexes eventually consistent via Kafka and CDC.
+> 2. **Eliminate viral counter locks with micro-batching + sharding.** Aggregate 50K likes/sec over 1–2s tumbling Kafka windows (`INCRBY`), or scatter writes across 16 sharded counters (`post:999:likes:0..15`) and sum on cached reads.
+> 3. **Enforce privacy and blocks at read time across every surface.** If Alice switches to Private or blocks Bob after posting, Feed, Search, Profile, and Direct Link endpoints must all check `(viewer_id, author_id)` against the `Graph/Block` cache before returning data.
+> 4. **Never dual-write to `Posts DB` and `OpenSearch`.** Stream `Posts DB` commits via Change Data Capture (CDC) into Kafka so Search Indexers bulk-upsert cleanly with zero permanent index drift.
+> 5. **Sub-shard celebrity follower lists.** A 100M-follower `followee_id` melts a single graph partition; sub-shard `followers:{id}` into 100 buckets via `hash(follower_id) % 100`.
 
 > [!TIP]
 > **The Golden Rule:** Decompose by **access pattern and consistency tier**. Keep follows, blocks, and privacy settings strongly consistent; make feeds, like counts, and search indexes eventually consistent via event logs and CDC streams.
+
+## Roadmap
+
+A full social media platform widens the News Feed problem into five distinct subsystems—User/Graph, Posts, Interactions/Counters, Feeds, and Search—testing how you prevent conflicting workloads from collapsing a single database.
+
+After this lecture you will be able to:
+- Partition a social platform into specialized subsystems by access pattern and consistency SLA.
+- Model a bidirectional follow graph (`following` + `followers`) with TAO-style two-tier caching and celebrity sub-sharding.
+- Scale viral post counters to 347K+ likes/sec using unique `(post_id, user_id)` dedup, Kafka micro-batching, and 16-way sharded counters.
+- Synchronize OpenSearch asynchronously via Change Data Capture (CDC) without fragile dual-writes.
+- Enforce dynamic privacy changes and user blocks consistently at read time across Feed, Search, and Profile APIs.
+
+> [!key]
+> A social media platform is several specialized data systems orchestrated around one social graph: keep follows, blocks, and privacy strongly consistent, while scaling counters, feeds, and search asynchronously via micro-batching and CDC.
 
 ---
 
@@ -333,6 +349,9 @@ Updating a single row `post:999:likes` at 50,000 likes/sec causes severe lock/ke
 
 Never dual-write from `Post Service` to both `Posts DB` and `OpenSearch`—if one fails, the search index permanently drifts. Instead, stream `Posts DB` commits via **Change Data Capture (CDC)** (or transactional outbox) into Kafka, and let Search Indexers consume and bulk-upsert (`_bulk` API) into OpenSearch every 1–2 seconds.
 
+> [!model]
+> **Mental Model — Consistency Tiers by Blast Radius:** Not all data needs the same consistency. A stale like count (`1.2M` vs `1,200,042`) is harmless (eventual consistency via micro-batching), whereas a stale `BLOCK` or `Private` flag is a severe privacy leak (strong consistency + synchronous cache invalidation + read-time enforcement).
+
 ---
 
 ## 9. Failure Modes, Reliability & Backpressure Mitigations
@@ -344,6 +363,9 @@ Never dual-write from `Post Service` to both `Posts DB` and `OpenSearch`—if on
 | **Graph Cache Stale After Block** | Blocked user's post briefly visible | Cache invalidation race | Synchronous cache-invalidate on `POST /block` + short TTL (30s) on block lists |
 | **Bot Like/Follow Storm** | Inflated counts & DB load | Compromised botnet accounts | Sliding-window rate limits per `user_id`/IP + async fraud scoring before counting |
 | **Celebrity Graph Partition Skew** | One shard hits 100% CPU | 100M followers on one `followee_id` | Sub-shard `followers:{id}` into 100 buckets by `hash(follower_id) % 100` |
+
+> [!pitfall]
+> **Common Pitfall — Dual-Writing Search or Checking Privacy Only at Write Time:** Writing to both `Posts DB` and `OpenSearch` in the API handler causes permanent index drift on partial failures, while checking privacy only when a post is created leaks old posts whenever a user later switches their account to Private or blocks someone.
 
 ---
 
@@ -742,26 +764,83 @@ Apply sliding-window rate limits per `user_id` and IP at the API Gateway, and ro
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you handle 50,000 likes per second on a single viral post without locking a single database row or Redis key?**  
+> Deduplicate `(post_id, user_id)` likes, then either micro-batch increments in Kafka/Flink over 1–2 second tumbling windows into a single `INCRBY`, or split the counter into 16 shards (`post:999:likes:0..15`) where writes pick a random shard and reads sum all 16 (cached for 5 seconds).
+
+> [!interview]
+> **If Alice's account is Public when she posts, and an hour later she blocks Bob or switches to Private, how do you stop Bob from seeing her old post in Search or Feed?**  
+> Never rely solely on write-time privacy flags. Every read surface (Feed, Search, Profile, Direct Link) must check `(viewer_id, author_id)` against the strongly consistent `Graph/Block` cache at read time, backed by synchronous cache invalidation on `POST /block`.
+
+> [!interview]
+> **Why should `Post Service` never dual-write to both `Posts DB` and `OpenSearch`?**  
+> Dual-writes lack distributed atomicity: if `Posts DB` commits and the `OpenSearch` call fails (or vice versa), the search index permanently drifts from the source of truth. Stream `Posts DB` commits via Change Data Capture (CDC) into Kafka so Search Indexers bulk-upsert reliably.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Social Media Platform Practice Quiz](/practice/quizzes/sdp-social-media-platform/).
+
+<details>
+<summary><strong>1. Why store every follow relationship twice (`following:{follower_id}` and `followers:{followee_id}`)?</strong></summary>
+
+Each direction serves a different query pattern at $O(1)$ partition lookup: `following` powers "who do I follow?" and feed merges, while `followers` powers fan-out and follower lists.
+</details>
+
+<details>
+<summary><strong>2. How do you prevent a 100M-follower celebrity from saturating a single graph shard?</strong></summary>
+
+Sub-shard the celebrity's `followers:{id}` adjacency list into 100 buckets using `hash(follower_id) % 100`.
+</details>
+
+<details>
+<summary><strong>3. Which data in a social media platform requires strong consistency vs eventual consistency?</strong></summary>
+
+Follows, blocks, and privacy settings require strong consistency (and synchronous cache invalidation), while like counts, feeds, and search indexes can be eventually consistent.
+</details>
+
+<details>
+<summary><strong>4. How does Facebook's TAO architecture prevent cache-stampede outages on hot social graph objects?</strong></summary>
+
+TAO uses a two-tier write-through graph cache: local follower caches absorb massive read QPS, while a leader cache serializes writes to the sharded MySQL store and broadcasts invalidations.
+</details>
+
+<details>
+<summary><strong>5. How do you enforce idempotent likes so a user clicking "Like" twice doesn't increment the counter by 2?</strong></summary>
+
+Store a unique `(post_id, user_id)` edge in the Interactions DB/store before emitting the increment event to the Kafka micro-batch aggregator.
+</details>
+
+<details>
+<summary><strong>6. What should happen when the OpenSearch cluster lags or times out during a search spike?</strong></summary>
+
+Because indexing is decoupled via Kafka CDC, writes to `Posts DB` remain 100% unaffected; on the read side, a circuit breaker caps search latency and degrades gracefully rather than cascading into the core API.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                SOCIAL MEDIA PLATFORM — MASTER CHEAT SHEET                   |
-+-----------------------------------------------------------------------------+
-| SCALE       : 500M DAU | 1B posts/day (11.6K/s) | 10B likes/day (116K/s)    |
-| GOLDEN RULE : Split by access pattern & consistency tier. Strong for graph/ |
-|               privacy; eventual for counters, feeds, and search indexes.    |
-+-----------------------------------------------------------------------------+
-| STAGE 1 (1K)   : Social Monolith -> Single Postgres + S3 Media              |
-| STAGE 2 (100K) : Core API + Redis + Kafka Counter Aggregator + Elasticsearch|
-| STAGE 3 (500M) : Graph(TAO) + Sharded Posts + Sharded Counters + CDC Search |
-+-----------------------------------------------------------------------------+
-| HOT PATHS   : Like -> Dedup DB (p_id, u_id) -> Kafka -> 1s Micro-Batch Agg  |
-|               Search -> OpenSearch -> Read-Time Block/Privacy Check         |
-| BOTTLENECKS : Viral post row locks (sharded/batched counters!), stale       |
-|               privacy in search/feed (read-time check!), celebrity edges.   |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Social Media Platform — Master Cheat Sheet
+> ### 1. Scale & Golden Rule
+> - **Scale:** 500M DAU | 1B posts/day (11.6K/s avg, 34.7K peak) | 10B likes/day (116K/s avg, 347K peak)
+> - **Golden Rule:** Split by access pattern & consistency tier — **strong** for graph/blocks/privacy, **eventual** for counters, feeds, and search indexes
+>
+> ### 2. Evolution & Hot Paths
+> - **Stage 1 (1K):** Social Monolith $\rightarrow$ Single Postgres + S3 Media
+> - **Stage 2 (100K):** Core API + Redis + Kafka Counter Aggregator + Elasticsearch
+> - **Stage 3 (500M):** Graph (TAO) + Sharded Posts + Sharded Counters + CDC Search
+> - **Like Path:** Like $\rightarrow$ Dedup DB `(post_id, user_id)` $\rightarrow$ Kafka $\rightarrow$ 1s Micro-Batch Aggregator / 16-way Sharded Counter
+> - **Search Path:** `Posts DB` $\rightarrow$ CDC $\rightarrow$ Kafka $\rightarrow$ OpenSearch `_bulk` $\rightarrow$ Read-Time Block/Privacy Check
+>
+> ### 3. Bottlenecks & Interview Checklist
+> - [ ] Prevent viral row-lock contention with Kafka micro-batching + 16-way sharded counters
+> - [ ] Enforce privacy and blocks at **read time** across Feed, Search, Profile, and Direct Link
+> - [ ] Never dual-write DB + Search—use **CDC** (or transactional outbox) $\rightarrow$ Kafka
+> - [ ] Sub-shard celebrity `followers:{id}` into 100 buckets (`hash(follower_id) % 100`)
 
 | Step | Key Decision |
 | :--- | :--- |

@@ -1,0 +1,211 @@
+{
+  "title": "Video Streaming Platform (VOD)",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/10-video-streaming-platform/README.md",
+  "description": "Adaptive Bitrate (ABR) streaming, GOP-aligned chunked transcoding, ISP-embedded CDN caching, Origin Shield coalescing, and multi-CDN failover.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must a global VOD platform never serve video segment bytes directly from application servers or cloud origin?",
+      "options": [
+        { "id": "a", "text": "Peak egress (tens of Tbps) would saturate app compute and cloud egress budgets instead of hitting edge CDN/ISP caches" },
+        { "id": "b", "text": "HTTP/2 does not support binary payloads from application servers" },
+        { "id": "c", "text": "DRM keys cannot be decrypted by clients if segments come from origin" },
+        { "id": "d", "text": "MPEG-DASH manifests forbid origin IP addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 45+ Tbps peak egress, 95%+ of segment requests must be absorbed by ISP-embedded caches and CDN edge POPs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the two main reasons VOD platforms split movies into 2–6 second GOP-aligned segments?",
+      "options": [
+        { "id": "a", "text": "Parallel chunked transcoding across workers and seamless mid-stream Adaptive Bitrate (ABR) switching" },
+        { "id": "b", "text": "Reducing total disk storage by 90% and bypassing TCP slow start" },
+        { "id": "c", "text": "Eliminating the need for manifests and removing audio tracks" },
+        { "id": "d", "text": "Allowing SQL databases to store video chunks as VARCHAR columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent GOP-aligned chunks let hundreds of workers encode in parallel and allow players to switch quality cleanly at segment boundaries."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "If 480p and 1080p renditions do not have keyframes (I-frames) aligned at identical segment boundaries, switching bitrates mid-stream can cause macroblocking or playback stalls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every segment must start with an independent IDR/I-frame so the decoder can switch ladders cleanly without referencing frames from a different resolution."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What failure mode does an Origin Shield with request coalescing (collapsed forwarding) prevent?",
+      "options": [
+        { "id": "a", "text": "Thundering-herd cache misses from hundreds of edge POPs hitting origin simultaneously for the same uncached segment" },
+        { "id": "b", "text": "Clients choosing too low an initial bitrate on 5G networks" },
+        { "id": "c", "text": "Clock skew between mobile players and DRM license servers" },
+        { "id": "d", "text": "Duplicate rows in the user watch-progress KV store" }
+      ],
+      "answer": ["a"],
+      "explanation": "An Origin Shield funnels concurrent regional POP misses into a single upstream origin fetch."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does including an unstripped per-user `?token=...` query parameter in segment URLs affect CDN performance?",
+      "options": [
+        { "id": "a", "text": "It gives every user a unique cache key, collapsing the CDN cache hit rate toward 0%" },
+        { "id": "b", "text": "It doubles CDN edge compression ratios" },
+        { "id": "c", "text": "It forces HLS players to fall back to progressive MP4 download" },
+        { "id": "d", "text": "It automatically enables Origin Shield coalescing" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDNs include query strings in cache keys by default; validate tokens at the edge and strip per-user query params from the cache key, or use path-scoped signatures."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do platforms like Netflix place embedded cache appliances directly inside ISP networks?",
+      "options": [
+        { "id": "a", "text": "Top Zipfian titles served from inside the ISP avoid transit/peering bottlenecks and reduce latency" },
+        { "id": "b", "text": "ISPs require raw unencoded master files to be stored locally" },
+        { "id": "c", "text": "Smart TVs cannot connect to public internet CDNs" },
+        { "id": "d", "text": "It eliminates the need for DRM encryption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because a small fraction of popular titles drives most traffic (Zipf's law), pre-filling ISP-embedded appliances keeps traffic local to the ISP."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two streaming formats cover Apple devices (iOS/tvOS/Safari) and Android/Web/Smart TVs respectively?",
+      "options": [
+        { "id": "a", "text": "HLS for Apple devices and MPEG-DASH for Android/Web/Smart TVs (both sharing CMAF fMP4 segments)" },
+        { "id": "b", "text": "RTMP for Apple devices and FTP for Smart TVs" },
+        { "id": "c", "text": "WebRTC for VOD movies and RTSP for subtitles" },
+        { "id": "d", "text": "AVI for Apple devices and MKV for browsers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using CMAF fragmented MP4 (.m4s) segments lets both HLS (.m3u8) and MPEG-DASH (.mpd) manifests share the same encoded media files."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Adaptive Bitrate (ABR) control, the player should step up to 4K immediately on a single fast chunk download without hysteresis or buffer checks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Instant upshifting on noisy throughput samples causes bitrate oscillation; players use EWMA smoothing, a safety margin (e.g., 1.25x), and healthy buffer thresholds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When should an ABR player step down immediately to a lower bitrate?",
+      "options": [
+        { "id": "a", "text": "When the playback buffer drops below a low-water threshold (e.g., < 6 seconds) to avoid rebuffering" },
+        { "id": "b", "text": "Only after the current movie finishes" },
+        { "id": "c", "text": "Whenever the user pauses the video" },
+        { "id": "d", "text": "Every 10th segment regardless of bandwidth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rebuffering is the worst viewer experience metric; dropping quality immediately on low buffer prevents stalls."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the purpose of per-title encoding optimization?",
+      "options": [
+        { "id": "a", "text": "Tailoring the bitrate ladder to each title's visual complexity (e.g., animation needs far fewer bits than action)" },
+        { "id": "b", "text": "Giving every title a unique DRM encryption algorithm" },
+        { "id": "c", "text": "Storing each title in a separate S3 bucket" },
+        { "id": "d", "text": "Encoding titles only when the first user clicks Play" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simple animation achieves high perceptual quality at much lower bitrates than high-motion film grain, saving CDN egress without hurting quality."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which storage tier best fits user watch-progress heartbeats sent every 10 seconds by 15M concurrent viewers?",
+      "options": [
+        { "id": "a", "text": "A horizontally partitioned KV store (Cassandra/DynamoDB) keyed by (user_id, title_id)" },
+        { "id": "b", "text": "A single-node SQLite file on the API gateway" },
+        { "id": "c", "text": "Appending rows to an S3 Glacier archive on every heartbeat" },
+        { "id": "d", "text": "Storing progress only in CDN edge cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "1.5M+ writes/s of simple key-value progress updates require a distributed, high-write KV store."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does Multi-CDN steering protect playback during a regional CDN provider outage?",
+      "options": [
+        { "id": "a", "text": "The manifest provides ranked CDN base URLs so the player fails over to a backup CDN on consecutive 5xx/timeouts" },
+        { "id": "b", "text": "The player downloads the entire movie via BitTorrent" },
+        { "id": "c", "text": "The API server proxies all video bytes during the outage" },
+        { "id": "d", "text": "DNS TTLs are set to 24 hours so clients stay on the same POP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Embedding multiple CDN endpoints in the manifest lets the player switch CDNs mid-stream without waiting for DNS propagation."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a VOD system, DRM license acquisition happens on the low-bandwidth control plane rather than on every 4-second video segment.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The player fetches the DRM license once at playback start (or per key rotation) and decrypts cached segments locally."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do players commonly start playback at 480p instead of waiting to buffer 4K?",
+      "options": [
+        { "id": "a", "text": "To minimize Time-to-First-Frame (TTFF) while the ABR loop probes available bandwidth" },
+        { "id": "b", "text": "Because 4K segments are not stored on CDNs" },
+        { "id": "c", "text": "Because HLS forbids starting above 480p" },
+        { "id": "d", "text": "To reduce DRM license size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Starting with a small, fast-downloading chunk gets pixels on screen in under a second before ramping up."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does Common Encryption (CENC) allow in a multi-platform VOD architecture?",
+      "options": [
+        { "id": "a", "text": "Encrypting segments once so Widevine, FairPlay, and PlayReady clients can all play the same cached CDN files" },
+        { "id": "b", "text": "Serving unencrypted video to mobile devices" },
+        { "id": "c", "text": "Eliminating the need for HTTPS" },
+        { "id": "d", "text": "Compressing audio tracks inside subtitle files" }
+      ],
+      "answer": ["a"],
+      "explanation": "CENC avoids storing and caching separate encrypted copies per DRM vendor."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If 15M concurrent viewers stream at an average of 3 Mbps, roughly what is the peak CDN egress bandwidth?",
+      "options": [
+        { "id": "a", "text": "45 Tbps" },
+        { "id": "b", "text": "45 Gbps" },
+        { "id": "c", "text": "4.5 Tbps" },
+        { "id": "d", "text": "450 Mbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "15,000,000 × 3 Mbps = 45,000,000 Mbps = 45 Tbps."
+    }
+  ]
+}

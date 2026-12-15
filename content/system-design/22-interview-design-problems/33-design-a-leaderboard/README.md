@@ -1,15 +1,30 @@
 # Design a Leaderboard: Redis Sorted Sets, Real-Time Ranks, 50M Players
 
-> **Difficulty:** Medium-Hard (Senior System Design)
-> **Prerequisites:** [Previous lesson: Location Tracking System Design: Live Maps, Geohash, 2M Writes/s](../32-location-tracking-system-design/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 24 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: ranking tens of millions of players by score, in real time.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 33 of 37** · Prerequisites: [Location Tracking System Design](../32-location-tracking-system-design/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Medium-Hard (L4–L6) · ~24 min
 
-> [!NOTE]
-> **In one line:** A real-time leaderboard is **a dynamic sorted index**: you need `O(log N)` score updates, rank lookups, Top-N queries, and "players near me" slices simultaneously, which is why Redis Sorted Sets (Skip Lists + Hash Tables) are the canonical building block—until one shard gets too big and you must shard by score range.
+> [!sixty]
+> 1. **Use Redis Sorted Sets (`ZSET`) for `O(log N)` updates and ranks.** A `ZSET` pairs a Skip List with a Hash Table, giving `ZADD`, `ZREVRANK`, and `ZREVRANGE` in microseconds—unlike SQL `ORDER BY` + `COUNT(*)` which scans `O(N)` rows.
+> 2. **Pack tie-breakers into the 53-bit IEEE 754 `float64` significand.** Encode `(score << 23) + (EPOCH_END - ts)` so earlier achievers rank higher with zero floating-point precision loss.
+> 3. **Treat Redis as a fast index and SQL/NoSQL as the durable source of truth.** Route HMAC-signed match results through Kafka (partitioned by `match_id`) for idempotent DB writes, and rebuild a lost 50M-player shard in ~20 s using pipelined `ZADD` streams.
+> 4. **Shard mega-boards by score range, not by `hash(player_id)`.** Hash sharding forces scatter-gather across all shards for Top-100; score-range sharding keeps Top-N on one shard and computes global rank via higher-bucket `ZCARD` counts.
+> 5. **Serve friends leaderboards in <1 ms with `ZMSCORE` + in-app sort.** Fetch scores for $\le 500$ friend IDs in one batch call and sort in application memory instead of maintaining per-user `ZSET`s.
 
 > [!TIP]
 > **The Golden Rule:** Keep live rankings in an in-memory Sorted Set for `O(log N)` updates and rank queries, encode tie-breakers into the score, treat the SQL/NoSQL database as the durable source of truth, and shard by score range when a single board exceeds one node's memory or CPU.
+
+## Roadmap
+
+Almost every candidate says "Redis ZSET" in the first 30 seconds of a leaderboard interview; what separates a Senior/Staff answer is tie-breaking precision, idempotent ingestion, fast disaster rebuilds, and score-range sharding for 500M-player boards.
+
+After this lecture you will be able to:
+- Size a 50M-player Redis `ZSET` (~4 GB per board at ~80 B/entry) and justify Skip List + Hash Table `O(log N)` mechanics over SQL `ORDER BY`.
+- Encode deterministic earlier-timestamp tie-breakers inside the 53-bit `float64` significand without precision loss.
+- Design an idempotent write pipeline (HMAC-signed game server $\rightarrow$ Kafka $\rightarrow$ Scores DB + Redis) with ~20 s pipelined shard recovery.
+- Scale beyond single-node Redis using score-range sharding, 1-second Top-100 caching, and `ZMSCORE` friend leaderboards.
+
+> [!key]
+> A real-time leaderboard is **a dynamic sorted index**: you need `O(log N)` score updates, rank lookups, Top-N queries, and "players near me" slices simultaneously, which is why Redis Sorted Sets (Skip Lists + Hash Tables) are the canonical building block—until one shard gets too big and you must shard by score range.
 
 ---
 
@@ -291,6 +306,12 @@ Redis Sorted Sets store scores as **IEEE 754 64-bit floating-point numbers**, wh
 When a player's score crosses from `Shard 2 [1000..4999]` into `Shard 1 [5000..∞)`:
 1. The worker executes a two-step move: `ZREM shard_2 p_91` and `ZADD shard_1 new_score p_91`, plus `DECR count:shard_2` and `INCR count:shard_1`.
 2. **Dynamic Rebalancing:** If `shard_1` grows too large (>10M players), a background splitter picks the median score of `shard_1` using `ZRANGE shard_1 5000000 5000000 WITHSCORES` and splits it into two ranges.
+
+> [!model]
+> **Mental Model: Score-Range Buckets as Leaderboard Leagues.** Think of score-range shards like Bronze, Silver, Gold, and Grandmaster leagues: Top-100 queries only inspect the Grandmaster shard, and a player's global rank is simply `sum(players in higher leagues) + local rank in my league`.
+
+> [!pitfall]
+> **Common Pitfall: Hash-Sharding a Mega-Board & Unbounded Float Precision.** Sharding a 500M-player board by `hash(player_id)` forces every Top-100 and "around me" query to scatter-gather across all shards, while packing more than 53 bits into a Redis `float64` score silently rounds away tie-breaker timestamps. Always shard mega-boards by score range and keep encoded scores within 53 bits.
 
 ### 3. Rebuild Speed After Total Redis Loss
 Suppose an entire Redis shard dies and its replica is also corrupted. How fast can we rebuild 50M rows from PostgreSQL/Cassandra?
@@ -718,32 +739,86 @@ You cannot use raw `ZINCRBY` with bit-packed scores because incrementing the sco
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+------------------------------------------------------------------------------+
-|                   DESIGN A LEADERBOARD: MASTER CHEAT SHEET                   |
-+------------------------------------------------------------------------------+
-| SCALE: 50M players | 4 GB/board | 20K writes/s | 100K reads/s | p99 <20ms    |
-+------------------------------------------------------------------------------+
-| CORE ARCHITECTURE:                                                           |
-|  1. Write Path: Game Server -> API -> Kafka (match_id) -> Worker             |
-|     -> Scores DB (Idempotent + Durable) + Redis ZSET (ZADD).                 |
-|  2. Tie-Break : Pack (score << 22) | (MAX_TS - rel_ts) <= 53 bits (float64). |
-|  3. Read Path : Top-100 (1s cache), ZREVRANK, ZREVRANGE + MGET Profile Cache.|
-|  4. Sharding  : Shard by board_id first; shard mega-boards by score range.   |
-|  5. Friends   : ZMSCORE for <=500 friend IDs + sort in app memory (<1ms).    |
-+------------------------------------------------------------------------------+
-| KEY INTERVIEW TRADE-OFFS:                                                    |
-|  * Redis ZSET vs SQL ORDER BY: O(log N) in RAM vs O(N) index scans.          |
-|  * Score-Range Sharding vs Hash Sharding: Hash breaks Top-N; Range keeps it  |
-|    on 1 shard and computes global rank via higher-bucket counts.             |
-+------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Design a Leaderboard — Master Cheat Sheet
+> ### 1. Scale & SLAs
+> 50M players $\cdot$ ~4 GB per board (~80 B/`ZSET` entry) $\cdot$ 20K writes/s $\cdot$ 100K reads/s $\cdot$ Read p99 <20 ms $\cdot$ Freshness <1 s $\cdot$ `RPO = 0`.
+>
+> ### 2. Core Architecture
+> - **Write Path:** HMAC-signed Game Server $\rightarrow$ API $\rightarrow$ Kafka (`match_id`) $\rightarrow$ Worker $\rightarrow$ Idempotent Scores DB + Redis `ZSET` (`ZADD`).
+> - **Tie-Breaker:** Pack `(score << 23) + (EPOCH_END - ts)` strictly within the 53-bit `float64` significand (earlier achiever wins ties).
+> - **Read Path:** Top-100 (1 s cache) + `ZREVRANK` + `ZREVRANGE` ("around me") + batched `MGET` profile hydration.
+> - **Sharding:** Shard by `board_id` first; shard 500M-player mega-boards by **score range** (not `hash(player_id)`).
+> - **Friends Board:** `ZMSCORE` for $\le 500$ friend IDs + sort in app memory (<1 ms).
+>
+> ### 3. Interview Checklist
+> - [ ] Explain Redis `ZSET` internals (Skip List + Hash Table) for `O(log N)` updates and ranks
+> - [ ] Pack tie-breakers within 53 bits of IEEE 754 `float64` precision
+> - [ ] Justify Score-Range Sharding vs Hash Sharding for Top-N and global rank calculation
+> - [ ] Cover durable DB source of truth, HMAC anti-cheat, and ~20 s parallel pipelined Redis rebuilds
 
 | Stage | Players / Rate | Architecture Highlight | Primary Bottleneck Solved |
 | :--- | :--- | :--- | :--- |
 | **Stage 1** | 1K / 10 writes/s | Monolith + PostgreSQL `ORDER BY` | Simple MVP |
 | **Stage 2** | 100K / 2K writes/s | Redis `ZSET` + Kafka + Profile Cache | SQL `COUNT(*)` rank scan & write locks |
 | **Stage 3** | 50M–500M / 20K+ w/s | Score-Range Sharding + 1s Top-100 Cache | Single-node Redis CPU/RAM limit |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you break score ties so the player who reached a score first ranks higher, without losing precision in Redis `ZSET`s?**  
+> Redis `ZSET` scores are IEEE 754 64-bit floats with 53 exact integer significand bits. Allocate 30 bits to `score` (up to $10^9$) and 23 bits to `(EPOCH_END - ts)` so `encoded = (score << 23) + (EPOCH_END - ts)` fits within 53 bits—guaranteeing exact integer ordering with earlier timestamps winning ties.
+
+> [!interview]
+> **Why must a 500M-player global leaderboard be sharded by score range rather than `hash(player_id)`?**  
+> Under `hash(player_id)`, Top-100 requires querying every shard and merging results, and `ZREVRANK` requires counting higher-scoring players on all shards. Under **score-range sharding**, Top-100 lives on the single highest shard, and global rank equals `sum(ZCARD of higher shards) + local ZREVRANK`.
+
+> [!interview]
+> **If a Redis shard and its replica are both lost, how fast can you rebuild 50M player rankings from the durable Scores DB?**  
+> Sequential single-key `ZADD`s take ~500 seconds. Instead, stream rows from the Scores DB in 10K batches and use **Redis Pipelining** (`ZADD` with 1,000 members per command) across 5 parallel streams—rebuilding all 50M entries in ~20 seconds.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Leaderboard Quiz](/practice/quizzes/sdp-leaderboard/).
+
+<details>
+<summary><strong>1. What two data structures power a Redis Sorted Set (`ZSET`) under the hood?</strong></summary>
+
+A **Skip List** (providing `O(log N)` ordered range queries and rank lookups) paired with a **Hash Table** (providing `O(1)` member-to-score lookups).
+</details>
+
+<details>
+<summary><strong>2. Roughly how much RAM does a 50M-player Redis `ZSET` consume?</strong></summary>
+
+At ~80 bytes per entry (Skip List node + Dict entry + `player_id` + allocator overhead), 50M players consume `50M * 80 B = 4 GB` per board.
+</details>
+
+<details>
+<summary><strong>3. How do you compute a player's "Friends Leaderboard" without maintaining a separate `ZSET` per user?</strong></summary>
+
+Fetch the player's friend list ($\le 500$ IDs), run a single batched `ZMSCORE` against the global `ZSET`, and sort the returned scores in application memory in <1 ms.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent a client from spoofing impossible match scores?</strong></summary>
+
+Only accept **HMAC-signed** score payloads from authoritative game servers (never mobile/browser clients), enforce sanity bounds in the ingestion worker, and `ZREM` + mark `is_banned = true` in the Scores DB if a cheater is flagged.
+</details>
+
+<details>
+<summary><strong>5. What happens when a player's score crosses a score-range shard boundary (e.g., from `[1000..4999]` to `[5000..∞)`)?</strong></summary>
+
+The worker removes the player from the lower shard (`ZREM`), adds them to the upper shard (`ZADD`), and updates the cached per-shard player counts (`DECR` / `INCR`).
+</details>
+
+<details>
+<summary><strong>6. Why should Top-100 lobby queries be cached for 1 second in front of Redis?</strong></summary>
+
+During tournament peaks, 100K read QPS hit the exact same Top-100 slice and user profile hydration; a 1-second edge/app cache absorbs hot-key read pressure while keeping freshness <1 second.
+</details>
 
 ---
 

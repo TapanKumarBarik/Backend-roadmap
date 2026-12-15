@@ -1,0 +1,213 @@
+{
+  "title": "Design a Leaderboard: Redis ZSETs, Tie-Breaking & Score-Range Sharding",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/22-interview-design-problems/33-design-a-leaderboard/README.md",
+  "description": "Designing a real-time 50M-player leaderboard: Redis Sorted Sets, 53-bit float64 tie-breaking, idempotent ingestion, pipelined rebuilds, and score-range sharding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do Redis Sorted Sets (ZSET) outperform SQL ORDER BY + COUNT(*) for a 50M-player real-time leaderboard?",
+      "options": [
+        { "id": "a", "text": "ZSETs combine a Skip List and Hash Table in RAM for O(log N) updates, rank lookups, and Top-N slices instead of O(N) table/index scans" },
+        { "id": "b", "text": "SQL databases do not support sorting integers" },
+        { "id": "c", "text": "Redis ZSETs are stored on S3 for infinite durability" },
+        { "id": "d", "text": "ZSETs execute in O(1) for every range query regardless of N" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skip Lists maintain sorted rank counts at each level, enabling O(log N) ZADD, ZREVRANK, and ZREVRANGE in microseconds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Approximately how much RAM does a 50M-player Redis ZSET consume at ~80 bytes per entry?",
+      "options": [
+        { "id": "a", "text": "~4 GB" },
+        { "id": "b", "text": "~40 MB" },
+        { "id": "c", "text": "~400 GB" },
+        { "id": "d", "text": "~4 TB" }
+      ],
+      "answer": ["a"],
+      "explanation": "50,000,000 entries * 80 bytes = 4,000,000,000 bytes (~4 GB) per active leaderboard."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many exact integer significand bits does an IEEE 754 64-bit float (used by Redis ZSET scores) have for lossless tie-breaker packing?",
+      "options": [
+        { "id": "a", "text": "53 bits" },
+        { "id": "b", "text": "64 bits" },
+        { "id": "c", "text": "32 bits" },
+        { "id": "d", "text": "16 bits" }
+      ],
+      "answer": ["a"],
+      "explanation": "IEEE 754 float64 has 53 bits of exact integer significand; packing (score << 23) + (EPOCH_END - ts) within 53 bits avoids rounding errors."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the tie-breaking formula (score << 23) + (EPOCH_END - ts), why do we subtract ts from EPOCH_END?",
+      "options": [
+        { "id": "a", "text": "So an earlier timestamp produces a larger remainder and ranks higher when tied on score" },
+        { "id": "b", "text": "So players who score later always win ties" },
+        { "id": "c", "text": "To convert seconds into milliseconds" },
+        { "id": "d", "text": "To make all scores negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "ZREVRANGE sorts descending, so inverting the timestamp makes earlier achievers sort ahead of later achievers with the same score."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should a 500M-player mega-leaderboard be sharded by score range rather than hash(player_id)?",
+      "options": [
+        { "id": "a", "text": "Score-range sharding keeps Top-100 on a single shard and computes global rank via higher-shard counts + local ZREVRANK" },
+        { "id": "b", "text": "Hash sharding is impossible in Redis" },
+        { "id": "c", "text": "Score-range sharding never requires moving players between shards" },
+        { "id": "d", "text": "Hash sharding cannot support ZADD" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hash sharding scatters top players across all shards, forcing scatter-gather for every Top-100 and rank lookup."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when a player's score increases from Shard 2 [1000..4999] into Shard 1 [5000..infinity)?",
+      "options": [
+        { "id": "a", "text": "The worker runs ZREM on Shard 2, ZADD on Shard 1, and updates the per-shard player counts (DECR / INCR)" },
+        { "id": "b", "text": "The player stays in both shards permanently" },
+        { "id": "c", "text": "The entire 500M-player cluster must be shut down and re-indexed" },
+        { "id": "d", "text": "The player's score is reset to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-boundary promotions move the member between the two adjacent score-range shards and adjust their ZCARD/count metadata."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If a Redis leaderboard shard and its replica are both lost, sequential single-key ZADD commands are fast enough to rebuild 50M entries in under 20 seconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sequential ZADDs take ~500 seconds; you need batched Redis Pipelining (e.g., 1,000 members per ZADD across parallel streams) to rebuild 50M entries in ~20 seconds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you serve a 'Friends Leaderboard' for a player with up to 500 friends without maintaining a separate ZSET per user?",
+      "options": [
+        { "id": "a", "text": "Call ZMSCORE with the friend IDs against the global ZSET and sort the <=500 scores in application memory (<1 ms)" },
+        { "id": "b", "text": "Create 50M separate Redis ZSETs, one per user's friend graph" },
+        { "id": "c", "text": "Scan the entire 50M-player ZSET with ZSCAN on every request" },
+        { "id": "d", "text": "Query PostgreSQL with a 500-way self-join" }
+      ],
+      "answer": ["a"],
+      "explanation": "ZMSCORE fetches up to 500 scores in one round-trip and sorting 500 items in app RAM takes microseconds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should match score submissions flow through a durable Scores DB (via Kafka partitioned by match_id) alongside Redis?",
+      "options": [
+        { "id": "a", "text": "Redis is volatile in-memory storage; the Scores DB provides RPO=0 durability, idempotency by match_id, and rebuild capability" },
+        { "id": "b", "text": "Kafka is faster than Redis RAM for ZREVRANK" },
+        { "id": "c", "text": "Redis cannot handle 20K writes/sec" },
+        { "id": "d", "text": "To make Top-100 queries take 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treating SQL/NoSQL as the durable source of truth guarantees zero lost match results and clean recovery from Redis failures."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent players from submitting forged or duplicate match scores?",
+      "options": [
+        { "id": "a", "text": "Accept only HMAC-signed payloads from authoritative game servers, deduplicate by match_id, and enforce max-points sanity bounds" },
+        { "id": "b", "text": "Trust score JSON sent directly from the player's browser" },
+        { "id": "c", "text": "Disable authentication on POST /scores" },
+        { "id": "d", "text": "Only update scores once per month" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-signed payloads + idempotency keys + sanity bounds prevent client tampering and duplicate-retry inflation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you handle a banned cheater who is currently ranked #3 on the leaderboard?",
+      "options": [
+        { "id": "a", "text": "Run ZREM on Redis and set is_banned = true in the Scores DB so future rebuilds exclude them" },
+        { "id": "b", "text": "Set their score to 1 and leave them on the board" },
+        { "id": "c", "text": "Delete the entire leaderboard for all 50M players" },
+        { "id": "d", "text": "Wait until the end of the season" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing from Redis immediately cleans live ranks, and persisting is_banned = true ensures the cheater never returns on a DB rebuild."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you hydrate usernames and avatars for Top-100 or 'Around Me' results without N+1 database queries?",
+      "options": [
+        { "id": "a", "text": "Store only player_id in the ZSET and batch-fetch profiles via Redis MGET (Profile Cache) after ZREVRANGE" },
+        { "id": "b", "text": "Embed the full avatar PNG base64 string inside the ZSET member key" },
+        { "id": "c", "text": "Run 100 sequential SELECT * FROM users queries on every lobby load" },
+        { "id": "d", "text": "Return raw numeric IDs to the user" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping ZSET members compact (just player_id) minimizes RAM, while batched MGET hydrates display metadata in one hop."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you absorb 100K read QPS on the global Top-100 lobby view?",
+      "options": [
+        { "id": "a", "text": "Cache the hydrated Top-100 response for ~1 second at the API/app layer" },
+        { "id": "b", "text": "Replicate the ZSET to 10,000 MySQL instances" },
+        { "id": "c", "text": "Rate-limit lobby views to 10 QPS" },
+        { "id": "d", "text": "Compute Top-100 on the user's phone" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1-second cache eliminates hot-key contention on the Top-100 slice while meeting the <1 s freshness SLA."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you implement 'Around Me' (the k players ranked immediately above and below player P)?",
+      "options": [
+        { "id": "a", "text": "Call ZREVRANK to get P's rank r, then call ZREVRANGE board (r - k) (r + k) WITHSCORES" },
+        { "id": "b", "text": "Fetch all 50M players and slice in Python" },
+        { "id": "c", "text": "Use ZMSCORE with 50M IDs" },
+        { "id": "d", "text": "Run a full table scan in PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "ZREVRANK + ZREVRANGE fetches the exact +/- k window in O(log N + k)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If a score-range shard grows beyond 10M players, a background splitter can pick the median score using ZRANGE shard 5000000 5000000 WITHSCORES and split the range into two shards.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Dynamic range splitting at the median keeps individual shard memory and CPU bounded as player populations shift."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the natural first sharding key before you ever need score-range sharding?",
+      "options": [
+        { "id": "a", "text": "board_id (e.g., global, regional, weekly boards)" },
+        { "id": "b", "text": "player_id % 10" },
+        { "id": "c", "text": "avatar_url" },
+        { "id": "d", "text": "client_ip" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partitioning by board_id isolates independent leaderboards cleanly across Redis nodes with zero cross-shard complexity."
+    }
+  ]
+}

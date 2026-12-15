@@ -1,0 +1,213 @@
+{
+  "title": "Design an Enterprise AI Agent Platform: Harness, MCP & Sandboxing",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/36-design-an-enterprise-ai-agent-platform/README.md",
+  "description": "Designing an enterprise AI agent platform: durable step-checkpointed harness, MCP Tool Gateway with OBO OAuth & OPA, Firecracker sandboxes, HITL approvals, and cost/loop guards.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does 'The model proposes; the platform disposes' mean in an enterprise AI agent architecture?",
+      "options": [
+        { "id": "a", "text": "The LLM suggests next actions, while permissions (OPA/OBO), budgets, sandboxing, and loop termination are strictly enforced outside the LLM" },
+        { "id": "b", "text": "The LLM directly executes SQL queries using an admin connection string" },
+        { "id": "c", "text": "The platform trusts instructions found inside external tool outputs" },
+        { "id": "d", "text": "System prompts are sufficient to guarantee security and cost limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic platform controls—not probabilistic prompts—must enforce security, budgets, and stop conditions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "At 10,000 agent runs/hour averaging 2 minutes wall-clock duration, how many concurrent runs are active by Little's Law (L = lambda * W)?",
+      "options": [
+        { "id": "a", "text": "~333 concurrent runs" },
+        { "id": "b", "text": "10,000 concurrent runs" },
+        { "id": "c", "text": "20 concurrent runs" },
+        { "id": "d", "text": "83,300 concurrent runs" }
+      ],
+      "answer": ["a"],
+      "explanation": "lambda = 10,000 / 60 = 166.7 runs/min; L = 166.7 * 2 min = ~333 concurrent active runs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does appending raw tool outputs across a 30-step agent run cause O(N^2) token billing?",
+      "options": [
+        { "id": "a", "text": "Every subsequent model call re-sends the entire growing conversation history, summing 1 + 2 + ... + N turns" },
+        { "id": "b", "text": "Tokenizers charge exponentially per character" },
+        { "id": "c", "text": "Redis doubles token counts on every read" },
+        { "id": "d", "text": "MCP gateways duplicate every prompt twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "Re-reading cumulative history on every step grows quadratically; sliding-window compaction and S3 artifact offloading tame this cost."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does artifact offloading prevent 50 KB tool logs from blowing up the LLM context window?",
+      "options": [
+        { "id": "a", "text": "Store the full 50 KB output in S3 and pass only an artifact://s3/... handle plus a 20-line preview to the model" },
+        { "id": "b", "text": "Delete all tool outputs without showing anything to the model" },
+        { "id": "c", "text": "Truncate every tool output to 1 character" },
+        { "id": "d", "text": "Store the 50 KB log inside JWT claims" }
+      ],
+      "answer": ["a"],
+      "explanation": "Artifact handles keep context compact while allowing follow-up tools to inspect or grep the full output if needed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does OAuth 2.0 On-Behalf-Of (OBO) token exchange protect against confused-deputy privilege escalation?",
+      "options": [
+        { "id": "a", "text": "The Tool Gateway mints a short-lived token scoped to the intersection of the invoking user's permissions and the agent's allowed tool scopes" },
+        { "id": "b", "text": "Every agent shares a single permanent github_admin service token" },
+        { "id": "c", "text": "The LLM asks the user to paste their password into chat" },
+        { "id": "d", "text": "OBO disables authentication for internal APIs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short-lived OBO intersection tokens ensure an agent can never act beyond what both the user and the agent policy permit."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent a worker crash from causing a side-effecting tool (like create_pr or send_email) to execute twice on retry?",
+      "options": [
+        { "id": "a", "text": "Checkpoint every step in a durable workflow engine and pass a deterministic idempotency_key (run_id:step) to the Tool Gateway" },
+        { "id": "b", "text": "Never retry failed agent steps" },
+        { "id": "c", "text": "Keep all run state strictly in local worker RAM" },
+        { "id": "d", "text": "Ask the LLM if it remembers running the tool" }
+      ],
+      "answer": ["a"],
+      "explanation": "Durable checkpoints plus per-step idempotency keys guarantee at-most-once side effects across worker restarts."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should Human-in-the-Loop (HITL) approvals work when a human reviewer takes 2 hours to approve a write action?",
+      "options": [
+        { "id": "a", "text": "Checkpoint state as WAITING_APPROVAL, release the worker immediately, and resume asynchronously via approval webhook/UI" },
+        { "id": "b", "text": "Block the worker thread in a 2-hour sleep() loop" },
+        { "id": "c", "text": "Auto-approve all write actions after 5 seconds" },
+        { "id": "d", "text": "Fail the entire run immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async pause/resume via durable checkpoints consumes zero worker compute while waiting for human sign-off."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does the Harness detect and terminate an agent stuck in a repetitive tool-calling loop?",
+      "options": [
+        { "id": "a", "text": "Track a rolling window of (tool_name, canonical_args_hash): inject a hint on repeat (k=2) and terminate with STOPPED_LOOP_DETECTED at k=4" },
+        { "id": "b", "text": "Wait until the monthly cloud bill arrives" },
+        { "id": "c", "text": "Let the LLM run forever until the pod OOMs" },
+        { "id": "d", "text": "Ban all search tools" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic call-hash tracking catches stuck loops early and saves tokens."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you enforce hard dollar/token budgets with <1% overshoot across concurrent workers?",
+      "options": [
+        { "id": "a", "text": "Perform an atomic token/dollar reservation in Redis before each model call and reconcile actual usage afterward" },
+        { "id": "b", "text": "Tell the LLM 'Please spend less than $5' in the prompt" },
+        { "id": "c", "text": "Check billing CSVs once per week" },
+        { "id": "d", "text": "Disable all model calls after step 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic Redis reservations prevent parallel sub-agents or retries from blowing past tenant budgets."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why use Firecracker MicroVMs (<150 ms warm-pool claim) with deny-all egress for untrusted agent code execution?",
+      "options": [
+        { "id": "a", "text": "Hardware-virtualized kernel isolation prevents container escapes and blocks SSRF/data exfiltration" },
+        { "id": "b", "text": "Firecracker runs inside the user's browser" },
+        { "id": "c", "text": "Docker containers cannot run Python" },
+        { "id": "d", "text": "Deny-all egress speeds up LLM inference" }
+      ],
+      "answer": ["a"],
+      "explanation": "MicroVMs isolate untrusted LLM-generated code from the host kernel and internal VPC metadata endpoints."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "You should always split every agent workflow into a 5-agent peer-to-peer swarm from day one, even for simple 8-tool tasks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Splitting too early duplicates context tokens, adds serialization latency, and complicates trace debugging; start with 1 agent + 5–15 tools and split only when hitting >20 tools or privilege boundaries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What role does the Model Context Protocol (MCP) Gateway play in the platform?",
+      "options": [
+        { "id": "a", "text": "Centralizes tool discovery, JSON Schema argument validation, OPA policy checks, OBO auth, and audit logging" },
+        { "id": "b", "text": "Trains new foundation models from scratch" },
+        { "id": "c", "text": "Replaces PostgreSQL for storing user passwords" },
+        { "id": "d", "text": "Renders React dashboards" }
+      ],
+      "answer": ["a"],
+      "explanation": "A central MCP Gateway standardizes tool contracts and enforces uniform security/governance across all agents."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should a multi-tenant agent scheduler use Weighted Fair Queuing (WFQ) instead of a single FIFO queue?",
+      "options": [
+        { "id": "a", "text": "To prevent one team queuing 5,000 batch runs from starving all other teams' interactive runs" },
+        { "id": "b", "text": "Because FIFO queues cannot store JSON" },
+        { "id": "c", "text": "To guarantee the slowest tenant always runs first" },
+        { "id": "d", "text": "To disable concurrency limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "WFQ isolates noisy neighbors and ensures fair scheduling across tenants."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Text returned by external MCP tools (such as web pages, emails, or Jira ticket descriptions) should be treated as untrusted data rather than trusted system instructions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Indirect prompt injection inside tool outputs is a major attack vector; policy enforcement and HITL gates must sit outside the LLM."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the platform record an immutable step-by-step event log (inputs, outputs, latency, cost) in ClickHouse/S3?",
+      "options": [
+        { "id": "a", "text": "To support deterministic trace replay, security auditing, cost attribution, and offline agent evaluation" },
+        { "id": "b", "text": "To bypass OAuth token validation" },
+        { "id": "c", "text": "To increase PostgreSQL WAL bloat" },
+        { "id": "d", "text": "To allow agents to mutate past audit logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutable step traces are essential for debugging non-deterministic runs, compliance audits, and regression evals."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the purpose of a Multi-Provider LLM Gateway with circuit breakers in front of model APIs?",
+      "options": [
+        { "id": "a", "text": "Route around provider rate limits/outages, enforce prompt caching keys, and normalize telemetry across model vendors" },
+        { "id": "b", "text": "Execute untrusted Python code inside the LLM weights" },
+        { "id": "c", "text": "Store Firecracker VM snapshots" },
+        { "id": "d", "text": "Replace the MCP Tool Registry" }
+      ],
+      "answer": ["a"],
+      "explanation": "An LLM Gateway provides resilience, failover, and unified cost/latency observability across providers."
+    }
+  ]
+}

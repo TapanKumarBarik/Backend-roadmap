@@ -1,0 +1,213 @@
+{
+  "title": "Design Dropbox / Google Drive: Block Sync, CDC & Metadata Sharding",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/30-design-dropbox-google-drive/README.md",
+  "description": "Designing cloud file storage for 500M users: Content-Defined Chunking, presigned block uploads, namespace_id metadata sharding, hint+cursor sync, and optimistic conflict resolution.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does Dropbox/Google Drive separate the immutable Block Store from the Metadata & Change-Log database?",
+      "options": [
+        { "id": "a", "text": "Object storage scales cheaply for exabytes of immutable 4 MB chunks while sharded SQL handles ACID directory trees, permissions, and ordered change logs" },
+        { "id": "b", "text": "S3 supports multi-row ACID transactions across folders" },
+        { "id": "c", "text": "MySQL/Vitess is optimized for storing 50 GB video blobs in BLOB columns" },
+        { "id": "d", "text": "Separating them eliminates the need for SHA-256 hashing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Content-addressed blocks are immutable and cheap in S3/Magic Pocket, whereas directory moves and revision commits require ACID metadata."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens when you insert 10 bytes at the beginning of a 1 GB file under fixed 4 MB chunking vs. Content-Defined Chunking (CDC)?",
+      "options": [
+        { "id": "a", "text": "Fixed chunking shifts every boundary and invalidates 100% of chunks; CDC only changes the first chunk and preserves all trailing chunk hashes" },
+        { "id": "b", "text": "Both approaches invalidate 100% of chunks" },
+        { "id": "c", "text": "Fixed chunking only changes the first chunk" },
+        { "id": "d", "text": "CDC requires re-uploading the entire 1 GB file" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC uses a rolling hash (Rabin/FastCDC) to cut boundaries based on byte content, isolating byte-0 insertions to a single chunk."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the correct 3-step block upload sequence for a modified file?",
+      "options": [
+        { "id": "a", "text": "POST /check_blocks (find missing hashes) -> Presigned PUT missing blocks to S3 -> POST /commit with ordered block list and base_rev" },
+        { "id": "b", "text": "Stream the entire 50 GB file through the Metadata API server -> S3 -> check_blocks" },
+        { "id": "c", "text": "POST /commit first -> upload blocks later if needed" },
+        { "id": "d", "text": "Push all 4 MB blocks over a WebSocket connection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking hashes first avoids redundant uploads, presigned URLs offload heavy data transfer from API servers, and /commit atomically publishes the new revision."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should the Metadata & Change-Log database be sharded by namespace_id rather than file_id?",
+      "options": [
+        { "id": "a", "text": "Folder renames, tree queries, and ordered /changes?cursor=X logs stay within a single ACID shard" },
+        { "id": "b", "text": "Sharding by namespace_id removes the need for optimistic concurrency" },
+        { "id": "c", "text": "file_id cannot be indexed in SQL" },
+        { "id": "d", "text": "It guarantees every user has only one file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating a user's or shared folder's files and change log on one shard avoids distributed transactions on folder moves and cursor pagination."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the 'hint + cursor pull' notification pattern work across devices?",
+      "options": [
+        { "id": "a", "text": "WebSocket delivers a tiny wake hint; the client then pulls GET /changes?cursor=X over HTTPS" },
+        { "id": "b", "text": "The server pushes all 4 MB file blocks inside WebSocket frames" },
+        { "id": "c", "text": "Devices poll S3 directly every 100 milliseconds" },
+        { "id": "d", "text": "If a WebSocket message is missed while offline, the file edit is permanently lost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hints keep the notification tier tiny and stateless, while durable cursor pulls guarantee convergence even after long offline periods."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Device A and Device B both edit budget.xlsx (rev=4) while offline. Device A commits first (advancing to rev=5). What happens when Device B commits with base_rev=4?",
+      "options": [
+        { "id": "a", "text": "Server returns 409 Conflict; Device B downloads rev=5 and saves its own edit as a separate '(conflicted copy)' file" },
+        { "id": "b", "text": "Server silently overwrites Device A's changes with Device B's file" },
+        { "id": "c", "text": "Server deletes budget.xlsx from both devices" },
+        { "id": "d", "text": "Server merges arbitrary binary Excel bytes line-by-line" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimistic concurrency (base_rev == current_rev) prevents silent data loss by preserving both versions for user reconciliation."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A desktop sync client should write downloaded blocks directly to the user's target file path byte-by-byte so partial downloads are immediately visible.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Writing directly risks leaving corrupted half-written files on crash; clients should assemble and verify SHA-256 in a .tmp/ staging area and atomically rename()."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What causes an infinite 'sync loop' on desktop clients, and how do you prevent it?",
+      "options": [
+        { "id": "a", "text": "The FS watcher reacts to files written by the sync daemon itself; prevent it with in-daemon self-echo suppression (recording expected path/mtime/inode before rename())" },
+        { "id": "b", "text": "Using SHA-256 instead of MD5 causes infinite loops" },
+        { "id": "c", "text": "Having more than 100 files in a folder" },
+        { "id": "d", "text": "Using HTTP/2 for /changes pulls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without self-echo suppression and per-file commit rate limits, daemon writes can trigger FS watcher re-uploads across devices."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens to a 4 MB block uploaded to S3 if the client crashes before calling POST /commit?",
+      "options": [
+        { "id": "a", "text": "It remains unreferenced (ref_count == 0) until an async garbage collector deletes orphan blocks older than a grace period (e.g., 24 hours)" },
+        { "id": "b", "text": "It is permanently leaked forever" },
+        { "id": "c", "text": "S3 automatically rolls back the PUT after 1 second" },
+        { "id": "d", "text": "The server commits a half-empty file revision" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delayed async reference-count garbage collection cleans up aborted uploads without racing against in-flight commits."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is global cross-user plaintext hash deduplication (checking exists(sha256(plaintext)) across all users) a security concern?",
+      "options": [
+        { "id": "a", "text": "It creates a hash-oracle side channel allowing an attacker to probe whether another user possesses a specific sensitive file" },
+        { "id": "b", "text": "SHA-256 produces different hashes for identical files" },
+        { "id": "c", "text": "It doubles the storage footprint" },
+        { "id": "d", "text": "It breaks Content-Defined Chunking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scoping deduplication within a user/organization namespace with per-tenant KMS keys prevents cross-tenant hash-oracle probing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent a viral public shared link from throttling origin S3 egress?",
+      "options": [
+        { "id": "a", "text": "Serve content-addressed immutable blocks through a Global CDN with signed URLs and range-request caching" },
+        { "id": "b", "text": "Proxy every download byte through the Metadata SQL database" },
+        { "id": "c", "text": "Disable downloads for shared links" },
+        { "id": "d", "text": "Push the file over WebSockets to all viewers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because blocks are immutable and content-addressed, they are infinitely cacheable at CDN edge POPs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you handle a 'hot shard' caused by an enterprise customer with 50,000 users in a single shared namespace?",
+      "options": [
+        { "id": "a", "text": "Isolate the enterprise namespace onto a dedicated Vitess shard, cache /changes?cursor=X in Redis, and fan out WS hints hierarchically" },
+        { "id": "b", "text": "Split the single folder across 100 random shards without a cursor" },
+        { "id": "c", "text": "Limit shared folders to 2 users" },
+        { "id": "d", "text": "Turn off conflict detection for enterprise accounts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dedicated shard isolation + Redis cursor caching + hierarchical pub/sub fan-out handles massive shared namespaces cleanly."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does a desktop sync client detect local file edits that occurred while the sync daemon was shut down?",
+      "options": [
+        { "id": "a", "text": "On startup, it runs a tree reconciliation scan comparing (path, size, mtime, inode) against its local SQLite state snapshot" },
+        { "id": "b", "text": "It re-uploads every file in the user's home directory unconditionally" },
+        { "id": "c", "text": "It asks the user to manually list edited files" },
+        { "id": "d", "text": "It deletes local files and re-downloads everything from S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing filesystem metadata against the local SQLite snapshot quickly identifies only modified files to re-hash and sync."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "With 500M users storing 2 GB each on average and 40% deduplication savings, what is the approximate deduped storage footprint?",
+      "options": [
+        { "id": "a", "text": "600 PB (1,000 PB raw minus 40%)" },
+        { "id": "b", "text": "60 TB" },
+        { "id": "c", "text": "1,000 EB" },
+        { "id": "d", "text": "6 PB" }
+      ],
+      "answer": ["a"],
+      "explanation": "500M * 2 GB = 1,000 PB raw; 40% dedup savings reduces physical storage to ~600 PB."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Real-time character-by-character collaborative editing (OT/CRDTs) is required for a Dropbox/Google Drive file-sync engine.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "File-sync engines operate on binary/file block revisions with optimistic concurrency and conflicted copies; character-level OT/CRDTs belong to Google Docs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do we clamp Content-Defined Chunking sizes between a minimum (e.g., 1 MB) and maximum (e.g., 8 MB)?",
+      "options": [
+        { "id": "a", "text": "To avoid tiny-chunk metadata explosion and overly large chunks that hurt dedup and resumable upload granularity" },
+        { "id": "b", "text": "Because SHA-256 only hashes inputs between 1 MB and 8 MB" },
+        { "id": "c", "text": "Because S3 rejects objects smaller than 1 MB" },
+        { "id": "d", "text": "To force fixed-size chunking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clamping bounds worst-case chunking variance from rolling hashes so metadata rows and retry units stay predictable."
+    }
+  ]
+}

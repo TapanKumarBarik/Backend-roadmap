@@ -1,15 +1,33 @@
 # Rate Limiter: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Medium-Hard (L4/L5 Baseline; L6+ with Local Token Reserves, Hot-Key Sharding & Failover)
-> **Prerequisites:** [Previous lesson: URL Shortener: Full System Design Mock Interview, All 9 Steps](../01-url-shortener/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: limiting how many requests a client may make across a distributed fleet.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 2 of 37** · Prerequisites: [Previous lesson: URL Shortener: Full System Design Mock Interview, All 9 Steps](../01-url-shortener/README.md) and the [Interview Framework track](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A distributed rate limiter is a **low-latency atomic counter with a clock** placed in front of your services; the core engineering trade-off is balancing **global accuracy** against **network coordination latency** and **blast-radius isolation**.
+> [!sixty]
+> 1. **Pick the algorithm from the burst behavior.** Use **Token Bucket** for public APIs that permit short, legitimate bursts up to `capacity`, and **Sliding Window Counter** for strict rolling quotas in $O(1)$ space—never naked Fixed Window (2x boundary burst).
+> 2. **Atomicity requires server-side Lua.** Separate `GET` and `SET` calls race across gateways; execute the refill-and-deduct logic inside a single Redis Lua script (`EVALSHA`) using `redis.call('TIME')` to eliminate clock skew.
+> 3. **Isolate hot keys in gateway memory.** Cache `blocked_until` locally in L1 memory so already-throttled bots are dropped in microseconds without hitting Redis, and lease token batches (50–100 tokens) for high-QPS legitimate tenants.
+> 4. **Choose fail-open vs fail-closed per endpoint.** A Redis hiccup must never take down your entire platform: fail-open with a coarse local fallback for general reads, and fail-closed only on `/login`, `/otp`, and `/payments`.
+> 5. **Always return `429` with `Retry-After`.** Standard `X-RateLimit-*` and `Retry-After` headers let well-behaved SDKs back off cleanly instead of triggering retry storms.
 
 > [!TIP]
 > **The Golden Rule:** Pick the algorithm from the burst behavior you want (Token Bucket for controlled bursts, Sliding Window Counter for strict rolling quotas), execute the read-modify-write atomically inside Redis via Lua, and explicitly choose **fail-open** vs **fail-closed** per endpoint criticality.
+
+## Roadmap
+
+A distributed rate limiter sits synchronously on every incoming request, forcing you to balance global quota accuracy against sub-2 ms p99 latency and blast-radius isolation.
+
+After this lecture you will be able to:
+- Compare Fixed Window, Sliding Window Log, Sliding Window Counter, Token Bucket, and Leaky Bucket on burst behavior and memory cost.
+- Implement an atomic Redis Lua token bucket (`EVALSHA`) that avoids race conditions and gateway clock skew.
+- Defend Redis shards against 100K RPS bot floods and hot keys using L1 negative caching and local token batching.
+- Design circuit-breaker degradation (fail-open vs fail-closed) and multi-region quota partitioning.
+- Pair RPS rate limits with a Redis `INCR`/`DECR` concurrency limiter to block slow-query connection exhaustion.
+
+> [!key]
+> A distributed rate limiter is a low-latency atomic counter with a clock placed at the API gateway; the core engineering trade-off is balancing global accuracy against network coordination latency and failure blast-radius isolation.
+
+<!-- play: token-bucket -->
 
 ---
 
@@ -292,6 +310,9 @@ $$\text{Estimated Count} = 80 \times \left(1 - \frac{15}{60}\right) + 30 = 60 + 
 - **Never use Gateway Wall Clock:** If Gateway A's clock is 2 seconds ahead of Gateway B's, refill math goes negative or over-credits tokens. Always call `redis.call('TIME')` inside the Lua script so **one authoritative clock** governs each key.
 - **Shadow / Dry-Run Mode:** Before enforcing a new rule on production traffic, run it in `shadow: true` mode (evaluates Redis and logs `would_reject` metrics without returning `429`) to verify false-positive rates.
 
+> [!model]
+> **Mental Model — Two-Tier Token Leasing:** For extreme scale, treat Redis as the central bank and each API gateway as a branch office. Instead of calling the central bank for every $1 withdrawal, a gateway leases 50–100 tokens at once into L1 RAM and deducts locally—trading ~1–5% accuracy for 50x fewer Redis round-trips.
+
 ---
 
 ## 9. Failure Modes, Reliability & Backpressure Mitigations
@@ -303,6 +324,9 @@ $$\text{Estimated Count} = 80 \times \left(1 - \frac{15}{60}\right) + 30 = 60 + 
 | **Rule Config Push Bug** | Accidental `limit=0` blocks 100% of users | Global API outage | Schema validation (`limit >= 1`), canary rollout (1% gateways), instant rollback + `shadow_mode` |
 | **Client Retry Storm** | Blocked clients immediately retry `429` | Doubles gateway CPU | Return `Retry-After` + jitter; drop connections at Edge WAF if client ignores `429` > 100x/sec |
 | **Redis Memory Exhaustion** | Evictions wipe active rate-limit state | Unintended bursts | Strict `EXPIRE` TTL on every key + `volatile-ttl` eviction policy + alert at 75% RAM |
+
+> [!pitfall]
+> **Common Pitfall — Fail-Closed Everywhere:** Configuring every endpoint to return `429` or `503` when Redis times out turns a single Redis shard blip into a total company outage. Always fail-open (with a coarse local in-memory limiter) for general traffic and reserve fail-closed for `/login`, `/otp`, and `/payments`.
 
 ---
 
@@ -686,24 +710,81 @@ Even 500 ms of NTP clock skew between Gateway A and Gateway B causes Gateway B t
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is a Fixed Window Counter dangerous for public APIs, and how do Token Bucket and Sliding Window Counter fix it?**  
+> A Fixed Window Counter allows up to $2\times$ the limit across a minute boundary (e.g., 100 requests at `00:59` and 100 at `01:01`). Token Bucket bounds bursts via a `capacity` cap and steady `refill_rate`, while Sliding Window Counter blends the previous and current window counts in $O(1)$ space to eliminate the boundary spike.
+
+> [!interview]
+> **How do you prevent race conditions and clock skew when multiple API gateways share a Redis rate-limiter store?**  
+> Execute the entire read-refill-deduct-write sequence inside a single Redis Lua script (`EVALSHA`), which runs atomically on Redis's single thread. Inside that script, read `redis.call('TIME')` rather than passing the gateway's wall clock so NTP drift between gateways never corrupts refill math.
+
+> [!interview]
+> **What happens if a Redis shard crashes or a bot sends 100,000 RPS against a single key?**  
+> For a Redis outage, a circuit breaker trips after short timeouts (> 5 ms) and switches general endpoints to fail-open with a coarse local in-memory fallback (`limit / N_gateways`), while auth/payment endpoints fail closed. For a 100K RPS bot flood, L1 local negative caching (`blocked_until` in gateway RAM) drops repeat `429` requests in microseconds without touching Redis.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rate Limiter Practice Quiz](/practice/quizzes/sdp-rate-limiter/).
+
+<details>
+<summary><strong>1. Why must rate limiting by authenticated `api_key` or `user_id` take precedence over `client_ip`?</strong></summary>
+
+Thousands of legitimate users can share a single corporate or mobile carrier NAT IP address. Keying by authenticated identity isolates tenants, while IP fallback protects unauthenticated routes like `/login`.
+</details>
+
+<details>
+<summary><strong>2. In a Sliding Window Counter with $W = 60\text{s}$, $C_{\text{prev}} = 80$, $C_{\text{curr}} = 30$, and $t_{\text{elapsed}} = 15\text{s}$, what is the estimated count?</strong></summary>
+
+$80 \times (1 - 15/60) + 30 = 60 + 30 = 90$.
+</details>
+
+<details>
+<summary><strong>3. Why use `redis.call('TIME')` inside a Lua script instead of passing the gateway's timestamp?</strong></summary>
+
+Even 500 ms of NTP clock skew across gateways can produce negative elapsed times or over-credited tokens. Using Redis's local clock ensures monotonic consistency per shard.
+</details>
+
+<details>
+<summary><strong>4. How do you enforce both `10 req/sec` and `1,000 req/hour` atomically on the same request?</strong></summary>
+
+Co-locate both keys on the same Redis Cluster shard using hash tags (`{user_id}`) and evaluate both buckets in one Lua script, deducting tokens only if both rules pass.
+</details>
+
+<details>
+<summary><strong>5. Why isn't an RPS rate limiter alone enough to stop a slow-query attack?</strong></summary>
+
+Just 5 requests/sec that each take 30 seconds will hold 150 concurrent DB connections open. Pair the RPS limiter with a Concurrency Limiter (`INCR` on start with a TTL lease, `DECR` on completion).
+</details>
+
+<details>
+<summary><strong>6. How do you roll out a strict new rate-limit rule safely without breaking paying customers?</strong></summary>
+
+Enable `shadow: true` (dry-run mode) first to evaluate the Lua script and log `would_reject` metrics without returning `429`, audit affected tenants, and then flip enforcement on via canary.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-| DISTRIBUTED RATE LIMITER: MASTER INTERVIEW CHEAT SHEET                      |
-+-----------------------------------------------------------------------------+
-| SCALE: 1M RPS peak | 10M active keys | ~1.3 GB RAM | < 2 ms p99 overhead    |
-|-----------------------------------------------------------------------------|
-| ALGORITHM: Token Bucket (controlled bursts) or Sliding Window Counter       |
-|            (never naked Fixed Window -> 2x boundary burst!)                 |
-| ATOMICITY: Single Redis Lua script (EVALSHA) using Redis TIME (no skew)     |
-| HOT KEYS:  1. L1 local negative cache for 429s (drop bots in memory)        |
-|            2. L1 local token batching (lease 50-100 tokens per Redis RTT)   |
-| RESILIENCE: Circuit breaker -> Fail-OPEN (local fallback) for general APIs, |
-|             Fail-CLOSED for /login, /otp, /payments                         |
-| HEADERS:   429 Too Many Requests + Retry-After + X-RateLimit-Remaining      |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Distributed Rate Limiter — Master Cheat Sheet
+> ### 1. Scale & Targets
+> - **Throughput:** 1,000,000+ checks/sec | 10M active keys (~1.3 GB Redis RAM) | **p99 < 2 ms** overhead
+>
+> ### 2. Algorithm & Atomicity
+> - **Algorithms:** **Token Bucket** (controlled bursts) or **Sliding Window Counter** (strict rolling quota, $O(1)$ space) — never naked Fixed Window ($2\times$ boundary burst)
+> - **Atomicity:** Single Redis Lua script (`EVALSHA`) using `redis.call('TIME')` (zero clock skew)
+> - **Multi-Rule Co-location:** Use Redis hash tags (`rl:sec:{u1}`, `rl:hr:{u1}`) so one Lua call checks both atomically
+>
+> ### 3. Hot Keys, Resilience & Checklist
+> - [ ] Cache `429 blocked_until` in L1 gateway RAM so throttled bots never hit Redis
+> - [ ] Batch-lease 50–100 tokens in L1 RAM for high-throughput legitimate tenants
+> - [ ] Circuit breaker: **Fail-OPEN** (coarse local fallback) for general APIs; **Fail-CLOSED** for `/login`, `/otp`, `/payments`
+> - [ ] Always return `429 Too Many Requests` + `Retry-After` + `X-RateLimit-Remaining`
+> - [ ] Add a Concurrency Limiter (`INCR`/`DECR` + TTL) for expensive/slow endpoints
 
 ## Further Reading
 

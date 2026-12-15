@@ -1,0 +1,213 @@
+{
+  "title": "Inventory Management System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/24-inventory-management-system/README.md",
+  "description": "Designing an omnichannel inventory management system with Hybrid Event Sourcing, hot-SKU bucketed counters, timed reservations, Saga rollbacks, and cycle-count reconciliation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core equation for Available-to-Promise (ATP) inventory?",
+      "options": [
+        { "id": "a", "text": "`available_to_promise = on_hand - reserved`" },
+        { "id": "b", "text": "`available_to_promise = on_hand + reserved`" },
+        { "id": "c", "text": "`available_to_promise = reserved - shipped`" },
+        { "id": "d", "text": "`available_to_promise = total_events / warehouses`" }
+      ],
+      "answer": ["a"],
+      "explanation": "ATP equals physical stock `on_hand` minus active timed `reserved` holds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Hybrid Event Sourcing update `stock_balance` and insert into `stock_events` inside the same local ACID transaction?",
+      "options": [
+        { "id": "a", "text": "It provides O(1) conditional checkout checks on `stock_balance` while preserving a 100% lossless audit trail in `stock_events`" },
+        { "id": "b", "text": "It allows checkout to replay 10 billion historical events on every request" },
+        { "id": "c", "text": "It eliminates the need for `sku` sharding" },
+        { "id": "d", "text": "It makes Redis the authoritative source of truth for reservations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pure event replay is too slow for checkout, and mutable counters alone lose auditability. Updating both atomically gives speed and full lineage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does splitting a flash-sale hot SKU into 20–50 `bucket_id` sub-rows solve PostgreSQL row-lock pileups?",
+      "options": [
+        { "id": "a", "text": "Requests hash across 20–50 separate rows on the same `sku` shard (with linear probing), multiplying write throughput 20–50x without cross-shard 2PC" },
+        { "id": "b", "text": "It disables row-level locking in PostgreSQL" },
+        { "id": "c", "text": "It moves checkout writes to the Redis ATP cache" },
+        { "id": "d", "text": "It limits flash sales to 1 request per second" }
+      ],
+      "answer": ["a"],
+      "explanation": "One Postgres row caps around 500–1,000 serialized updates/s; distributing updates across 20–50 bucket rows scales contention linearly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On a bucketed hot SKU, what happens if 10 buckets each have 1 unit left and a customer orders 3 units?",
+      "options": [
+        { "id": "a", "text": "Because all buckets of a SKU live on one shard, a single ACID transaction can draw 1 unit from 3 buckets (and a consolidator merges tail stock below 5%)" },
+        { "id": "b", "text": "The order must be rejected as out of stock" },
+        { "id": "c", "text": "The system must run a cross-region 2PC across 500 warehouses" },
+        { "id": "d", "text": "The customer is charged 3 times for 1 unit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating all buckets of a SKU on the same shard lets one local transaction span multiple buckets cleanly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent an expired reservation from being committed right after an expiry worker releases it?",
+      "options": [
+        { "id": "a", "text": "Use an atomic status CAS: `UPDATE reservations SET status = 'COMMITTED' WHERE reservation_id = ? AND status = 'ACTIVE' AND expires_at > NOW()`" },
+        { "id": "b", "text": "Wait 24 hours before expiring abandoned carts" },
+        { "id": "c", "text": "Delete the `stock_events` table every hour" },
+        { "id": "d", "text": "Check Redis ATP cache instead of the `reservations` row" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both `commit` and `expire` compete for the `status = 'ACTIVE'` row lock; only the winner mutates `stock_balance`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Because the Redis ATP cache is updated via Debezium CDC (< 2 s lag), checkout can safely rely on Redis alone to prevent overselling.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Redis ATP is for fast browse reads (p99 < 30 ms). Only the conditional `UPDATE ... WHERE on_hand - reserved >= qty` on the `sku` shard is authoritative at checkout."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When an order ships (`commit`), how do `on_hand` and `reserved` change?",
+      "options": [
+        { "id": "a", "text": "Both `on_hand` and `reserved` decrement by `qty`, and a `SHIP` event is appended" },
+        { "id": "b", "text": "Only `reserved` decrements; `on_hand` stays unchanged" },
+        { "id": "c", "text": "`on_hand` increments and `reserved` decrements" },
+        { "id": "d", "text": "Both `on_hand` and `reserved` increment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shipping removes the physical item from `on_hand` and clears the `reserved` hold, leaving ATP unchanged."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should warehouse physical cycle-count discrepancies (e.g., damaged or missing units) be recorded?",
+      "options": [
+        { "id": "a", "text": "Compute `delta = physical_count - system_on_hand` and emit an explicit `ADJUST` event with `reason_code` and `approver_id`" },
+        { "id": "b", "text": "Run `UPDATE stock_balance SET on_hand = physical_count` without logging an event" },
+        { "id": "c", "text": "Ignore discrepancies under 100 units" },
+        { "id": "d", "text": "Delete past `SHIP` events until the sum matches" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never overwrite counts silently. Emitting a reasoned `ADJUST` event preserves full financial and ERP auditability."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For 10M SKUs stocked in 5% of 500 warehouses (250M rows at 120 B/row) vs. 10,000 events/s avg (150 B/event), how do storage tiers compare?",
+      "options": [
+        { "id": "a", "text": "Hot `stock_balance` is only ~30 GB (fits in RAM across 8–16 shards), while `stock_events` grows ~47.3 TB/year and must tier to S3 Parquet / ClickHouse" },
+        { "id": "b", "text": "`stock_balance` is 47.3 TB and `stock_events` is 30 GB" },
+        { "id": "c", "text": "Both fit comfortably inside a single 64 GB Redis node forever" },
+        { "id": "d", "text": "`stock_events` shrinks over time as orders ship" }
+      ],
+      "answer": ["a"],
+      "explanation": "Current balances are tiny (30 GB), whereas the append-only event ledger accumulates ~130 GB/day (~47.3 TB/year)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a multi-SKU checkout, items 1 and 2 are reserved, but item 3 returns `409 Out of Stock`. What must happen?",
+      "options": [
+        { "id": "a", "text": "The Saga immediately issues compensating `release` calls for items 1 and 2 (with an async retry queue if a shard blips)" },
+        { "id": "b", "text": "Leave items 1 and 2 reserved permanently" },
+        { "id": "c", "text": "Ship items 1 and 2 and charge for item 3 anyway" },
+        { "id": "d", "text": "Convert item 3 into a negative `on_hand` balance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compensating `release` operations roll back partial multi-SKU reservations cleanly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent overselling on a third-party marketplace (e.g., Amazon) that polls inventory with a 5-minute sync lag?",
+      "options": [
+        { "id": "a", "text": "Publish `MAX(0, ATP - safety_buffer)` to slow-syncing external channels, reserving the last few units for your own strongly consistent checkout" },
+        { "id": "b", "text": "Double the published ATP count to account for cancellations" },
+        { "id": "c", "text": "Disable reservations on your own website" },
+        { "id": "d", "text": "Run a 5-minute global lock across all 500 warehouses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Channel safety-stock buffers absorb polling lag when stock runs low."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does the Fulfillment Sourcing Optimizer decide which of the 500 warehouses fulfills an order?",
+      "options": [
+        { "id": "a", "text": "Filter warehouses with `ATP >= qty` from Redis, rank by shipping distance/cost and split-shipment minimization, and reserve at the top candidate (fallback on `409`)" },
+        { "id": "b", "text": "Always pick Warehouse #1 regardless of stock or distance" },
+        { "id": "c", "text": "Pick a warehouse at random without checking ATP" },
+        { "id": "d", "text": "Lock all 500 warehouses simultaneously before ranking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using cached per-location ATP for candidate ranking + authoritative conditional reservation with fallback avoids unnecessary split shipments and lock contention."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you deduplicate duplicate warehouse handheld scanner `RECEIVE` events caused by flaky Wi-Fi retries?",
+      "options": [
+        { "id": "a", "text": "Enforce a unique `(sku, created_at, event_id)` / idempotency key constraint inside the stock shard transaction" },
+        { "id": "b", "text": "Ignore all `RECEIVE` events larger than 1 unit" },
+        { "id": "c", "text": "Wait 15 minutes before recording warehouse receipts" },
+        { "id": "d", "text": "Use a Bloom filter without a persistent DB check" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotent event ingestion prevents retried scanner calls from double-counting physical receipts."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Attaching a 15-minute expiration TTL to reservations prevents abandoned shopping carts from locking up sellable stock indefinitely.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Background expiry workers release `ACTIVE` reservations past `expires_at`, returning phantom holds back to ATP."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "During a celebrity flash sale, how can you protect the database shard once all buckets hit 0 remaining stock?",
+      "options": [
+        { "id": "a", "text": "Fast-fail at the edge/API layer from the Redis ATP cache when `available == 0` for > 5 seconds, shedding excess traffic before it hits Postgres" },
+        { "id": "b", "text": "Increase the Postgres connection pool to 100,000 connections" },
+        { "id": "c", "text": "Remove the `WHERE on_hand - reserved >= qty` predicate" },
+        { "id": "d", "text": "Disable Redis ATP caching during flash sales" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shedding sold-out traffic at the edge/cache layer prevents futile checkout retries from saturating database shards."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the ATP Projector for a bucketed SKU, how is the browse-page availability count computed?",
+      "options": [
+        { "id": "a", "text": "Sum `SUM(on_hand - reserved)` across all 20–50 `bucket_id` rows into a single Redis key for the SKU" },
+        { "id": "b", "text": "Return only `bucket_id = 0`" },
+        { "id": "c", "text": "Multiply `bucket_id = 0` by 20" },
+        { "id": "d", "text": "Count rows in the `reservations` table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggregating across all buckets gives shoppers an accurate total ATP while writes stay distributed."
+    }
+  ]
+}

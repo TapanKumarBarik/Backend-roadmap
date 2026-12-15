@@ -1,0 +1,213 @@
+{
+  "title": "Design Google Docs: OT vs CRDTs, Session Servers & Snapshot Compaction",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/31-design-google-docs/README.md",
+  "description": "Designing a real-time collaborative editor for 10M active docs: OT vs CRDTs, Jupiter 1-in-flight-op protocol, fencing tokens, S3 snapshots, and viewer Pub/Sub fan-out.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do real-time collaborative editors send small character/delta operations instead of the entire document on every keystroke?",
+      "options": [
+        { "id": "a", "text": "Sending whole documents wastes massive bandwidth and causes last-writer-wins overwrites of concurrent edits" },
+        { "id": "b", "text": "WebSockets cannot transmit payloads larger than 100 bytes" },
+        { "id": "c", "text": "Browsers cannot serialize JSON strings" },
+        { "id": "d", "text": "Operations eliminate the need for any backend storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small delta operations (~100 B) allow concurrent edits to be transformed and merged deterministically without clobbering other users' typing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is Operational Transformation (OT) with a central server preferred over CRDTs?",
+      "options": [
+        { "id": "a", "text": "For online-first editors where low memory overhead (~100 B/op) and a single authoritative server order are desired" },
+        { "id": "b", "text": "When clients must merge multi-day offline peer-to-peer edits with no central server" },
+        { "id": "c", "text": "When you want to store per-character tombstones forever" },
+        { "id": "d", "text": "When documents are strictly read-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "OT keeps document representation lightweight on a central Session Server, whereas CRDTs shine for decentralized/local-first multi-day offline workflows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Jupiter / Google Wave OT protocol, how many unacknowledged operations may a client have in flight at once?",
+      "options": [
+        { "id": "a", "text": "At most 1 (sent_op), while additional keystrokes compose into a local pending_op buffer" },
+        { "id": "b", "text": "Unlimited parallel operations" },
+        { "id": "c", "text": "Zero; clients must wait for a full database backup before typing the next letter" },
+        { "id": "d", "text": "Exactly 200 operations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Limiting to 1 in-flight operation reduces client-side transformation from a complex 2D state matrix to a simple 1-on-1 transform."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the WebSocket Gateway route connections for a given document to preserve a single total order of edits?",
+      "options": [
+        { "id": "a", "text": "Route by consistent_hash(doc_id) to a single authoritative Session Server" },
+        { "id": "b", "text": "Round-robin every keystroke across 500 random Session Servers" },
+        { "id": "c", "text": "Route by user_id % 500" },
+        { "id": "d", "text": "Broadcast every keystroke to all 500 Session Servers simultaneously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing by doc_id pins all active editors of a document to one Session Server that assigns sequential revision numbers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent a zombie Session Server (waking up after a long GC pause) from corrupting Cassandra's operation log?",
+      "options": [
+        { "id": "a", "text": "Include a monotonic etcd epoch fencing token in every Cassandra CAS write (IF epoch >= stored_epoch AND rev == stored_rev + 1)" },
+        { "id": "b", "text": "Disable garbage collection on all JVM/Go processes" },
+        { "id": "c", "text": "Use UDP instead of TCP for WebSockets" },
+        { "id": "d", "text": "Overwrite the entire document on every write" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fencing tokens guarantee that storage rejects any writes from a deposed Session Server holding a stale lease epoch."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Google Docs avoid replaying 100,000 operations when a user opens a long-lived document?",
+      "options": [
+        { "id": "a", "text": "Compact an immutable snapshot to S3 every K=200 operations so opening only fetches the latest snapshot and replays <200 ops" },
+        { "id": "b", "text": "Delete operations older than 10 minutes" },
+        { "id": "c", "text": "Force users to wait 30 seconds on document open" },
+        { "id": "d", "text": "Store the rendered HTML inside etcd" }
+      ],
+      "answer": ["a"],
+      "explanation": "Periodic snapshot compaction bounds replay work to at most K-1 operations, keeping document open latency under 15 ms."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Live cursor positions and text selections should be appended to the durable Cassandra operation log so they can be replayed in revision history.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cursors are ephemeral presence data (throttled to ~5 Hz) and should stay strictly in memory, never bloating the durable op log."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you scale a viral public document that has 30 active editors and 50,000 read-only viewers?",
+      "options": [
+        { "id": "a", "text": "Keep active editors on the Session Server and offload the 50,000 viewers to a dedicated Pub/Sub fan-out tier" },
+        { "id": "b", "text": "Have the single Session Server loop over 50,000 WebSocket connections on every keystroke" },
+        { "id": "c", "text": "Reject all viewers above 100" },
+        { "id": "d", "text": "Convert viewers into active editors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating read-only viewer fan-out onto a horizontally scalable Pub/Sub tier protects the Session Server's CPU and latency for editors."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When Alice in New York and Bob in Tokyo co-edit a document, how does the system avoid 150 ms+ cross-ocean consensus on every keystroke?",
+      "options": [
+        { "id": "a", "text": "Pin the document's authoritative Session Server to one home region and proxy Bob's WebSocket over a persistent edge-to-home tunnel" },
+        { "id": "b", "text": "Run 2-phase commit across New York and Tokyo for every character typed" },
+        { "id": "c", "text": "Block Bob from typing until Alice closes the tab" },
+        { "id": "d", "text": "Run two independent Session Servers without synchronization" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single home-region Session Server preserves total order while local optimistic echo keeps typing <10 ms for both users."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when an Editor's permission is downgraded to Viewer mid-session?",
+      "options": [
+        { "id": "a", "text": "Permissions service notifies the Session Server, which immediately switches the WS session to read-only and rejects OP_SUBMIT with 403" },
+        { "id": "b", "text": "The user can keep editing until their browser tab is closed" },
+        { "id": "c", "text": "The document is deleted" },
+        { "id": "d", "text": "All other editors are disconnected" }
+      ],
+      "answer": ["a"],
+      "explanation": "Real-time ACL invalidation to the authoritative Session Server enforces permission downgrades immediately."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In OT, what happens when two users concurrently insert text at the exact same position `pos = 5`?",
+      "options": [
+        { "id": "a", "text": "The transform function uses a deterministic tie-breaker (such as clientId) to shift one insertion's index so all clients converge identically" },
+        { "id": "b", "text": "One user's character is silently deleted" },
+        { "id": "c", "text": "The document enters a permanent conflicted state" },
+        { "id": "d", "text": "The Session Server crashes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic tie-breaking on concurrent same-position inserts is essential for OT convergence (TP1 property)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the target local echo latency vs. remote broadcast latency in a Google Docs design?",
+      "options": [
+        { "id": "a", "text": "Local echo < 10 ms; remote broadcast p99 < 300 ms" },
+        { "id": "b", "text": "Local echo < 5 seconds; remote broadcast < 1 minute" },
+        { "id": "c", "text": "Local echo 300 ms; remote broadcast < 10 ms" },
+        { "id": "d", "text": "Both must be > 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimistic local application gives <10 ms typing feel, while remote collaboration feels real-time under 300 ms p99."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is Cassandra (or a wide-column store) a strong fit for the append-only operation log?",
+      "options": [
+        { "id": "a", "text": "Partitioning by doc_id and clustering by rev gives fast sequential writes and O(1) range reads for [snap_rev..head]" },
+        { "id": "b", "text": "Cassandra runs OT transforms inside SQL stored procedures" },
+        { "id": "c", "text": "Cassandra has zero network latency" },
+        { "id": "d", "text": "Cassandra replaces WebSockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clustering by rev within a doc_id partition makes appending ops and replaying recent ops since the last snapshot extremely fast."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a client's local echo is applied optimistically before OP_ACK arrives, the client never needs to transform incoming remote operations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Incoming remote operations must be transformed against the client's unacknowledged sent_op and buffered pending_op so local text indices stay aligned."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At 10M active documents averaging 2 ops/s each (~100 B/op), what is the aggregate operation write rate?",
+      "options": [
+        { "id": "a", "text": "20M ops/s" },
+        { "id": "b", "text": "200K ops/s" },
+        { "id": "c", "text": "2M ops/s" },
+        { "id": "d", "text": "200M ops/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000,000 active docs * 2 ops/s = 20,000,000 ops/s aggregate."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How is rich-text formatting (bold, italic, links) represented in OT?",
+      "options": [
+        { "id": "a", "text": "As character sequences with attribute spans (e.g., retain(5, {bold: true})) with deterministic per-attribute merge rules" },
+        { "id": "b", "text": "By re-uploading a PDF on every bold click" },
+        { "id": "c", "text": "By storing screenshots of each paragraph" },
+        { "id": "d", "text": "OT only supports plain ASCII text" }
+      ],
+      "answer": ["a"],
+      "explanation": "Attribute-span deltas (like Quill Delta) transform cleanly alongside text insertions and deletions."
+    }
+  ]
+}

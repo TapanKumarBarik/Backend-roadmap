@@ -1,15 +1,37 @@
 # Distributed Task Scheduler: Full System Design Mock Interview, 9 Steps
 
-> **Difficulty:** Senior / Staff (L5–L6) — Distributed Coordination, Timing Wheels, Leases & Thundering Herds
-> **Prerequisites:** [Previous lesson: Banking Transaction System: Full System Design Mock Interview, 9 Steps](../17-banking-transaction-system/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: running jobs at a given time or on a schedule across many machines.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 18 of 37** · Prerequisites: [Banking Transaction System](../17-banking-transaction-system/README.md) · [Interview Framework](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A distributed task scheduler is **a durable timetable plus a leased worker pool**: persist when each job is due, partition the schedule so no single node is a bottleneck, claim due jobs atomically with leases, and execute at-least-once.
+> [!sixty]
+> 1. **At-least-once execution + idempotent handlers is the only honest distributed guarantee.** Network partitions and worker crashes mean a task can execute twice; make task handlers idempotent rather than chasing impossible exactly-once remote execution.
+> 2. **Partition the timetable into virtual shards (`vShard`s) coordinated by etcd/ZooKeeper.** 256 `vShard`s spread 100M tasks across scheduler nodes with fast automatic failover and a partial index `(shard_id, state, run_at)`.
+> 3. **Pair DB lookahead polling with an in-memory Hierarchical Timing Wheel.** Polling every 10 seconds for the next 60 seconds of due tasks eliminates per-second full-table scans while keeping trigger precision within 1–5 seconds.
+> 4. **Use time-bounded leases + fencing tokens (`lease_token`) to prevent split-brain execution.** If a slow worker pauses for GC past its 30s lease and the Reaper reassigns the task, a higher `lease_token` prevents the zombie worker from committing stale completion.
+> 5. **Tame midnight cron thundering herds with bounded jitter, priority lanes, and atomic UTC rescheduling.** Compute `next_run_at` in the user's IANA timezone, store in UTC, and insert the next run in the same transaction as `Complete()`.
 
 > [!TIP]
 > **The Golden Rule:** Persist schedules durably, claim due tasks with fencing-token leases, add jitter to top-of-the-hour cron spikes, and design task handlers to be idempotent because at-least-once is the only honest distributed guarantee.
+
+## Roadmap
+
+Scheduling 100M+ one-time and recurring tasks across a fleet of machines tests your mastery of time-indexed storage, distributed leases, timing wheels, and thundering-herd protection.
+
+After this lecture you will be able to:
+- Size task storage (~154 GB), polling scan rates, and worker pool concurrency using Little's Law.
+- Design a partial-indexed, `vShard`-partitioned task store coordinated via `etcd` leases.
+- Combine 60-second lookahead DB polling with an in-memory Hierarchical Timing Wheel.
+- Prevent zombie-worker corruption using 30s leases, 10s heartbeats, a Lease Reaper, and monotonic `lease_token`s.
+- Protect against `00:00` cron spikes using bounded jitter, priority lanes, per-tenant caps, and DST-safe UTC scheduling.
+
+> [!key]
+> A distributed task scheduler is a **vShard-partitioned durable timetable paired with a leased worker pool**: lookahead polling feeds an in-memory Timing Wheel, monotonic fencing tokens prevent zombie completions, and bounded jitter flattens midnight cron spikes.
+
+> [!model]
+> **Durable Timetable + In-Memory Alarm Clock:** The database is your durable notebook (survives crashes), while the 60-second in-memory Timing Wheel is your alarm clock ($O(1)$ tick dispatch). You never scan 100M rows every second—you load the next minute's due tasks in one batched range scan per `vShard`.
+
+> [!pitfall]
+> **Non-Atomic Cron Rescheduling:** If a worker executes a recurring job and crashes *after* marking it `COMPLETED` but *before* scheduling the next run, that cron job vanishes forever. Always compute and insert `next_run_at` inside the same ACID transaction as `Complete()`.
 
 ---
 
@@ -869,20 +891,81 @@ Store the user's IANA timezone (e.g., `America/New_York`) alongside the cron exp
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you prevent a slow worker that suffered a 45-second GC pause from corrupting task state after its 30-second lease expired?**  
+> Attach a monotonically increasing `lease_token` (or `version`) when claiming a task. When the Reaper reclaims the expired lease and assigns the task to Worker B, `lease_token` increments. When zombie Worker A wakes up and calls `Complete(task_id, old_token)`, the conditional `UPDATE ... WHERE lease_token = $token` affects 0 rows and rejects the stale completion.
+
+> [!interview]
+> **How do you handle 1 million users all scheduling a daily report at `00:00:00 UTC` without melting the scheduler and worker fleet?**  
+> Apply bounded deterministic jitter (e.g., `hash(tenant_id, task_id) % 60` seconds) to non-strict cron triggers to spread the spike over a minute, isolate interactive/urgent jobs into separate priority lanes, and enforce per-tenant concurrency caps so one noisy tenant cannot starve others.
+
+> [!interview]
+> **How do you schedule recurring cron jobs cleanly across Daylight Saving Time (DST) transitions?**  
+> Store the user's IANA timezone (e.g., `America/New_York`) alongside the cron expression, compute `next_run_at` in that local timezone using `tzdata`, and convert to `UTC` (`TIMESTAMPTZ`) before persisting—keeping the scheduler engine strictly in UTC.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Task Scheduler Quiz](/practice/quizzes/sdp-distributed-task-scheduler/).
+
+<details>
+<summary><strong>1. Why does a distributed task scheduler offer at-least-once rather than exactly-once execution?</strong></summary>
+
+A worker can execute a side effect (e.g., send an email or call an API) and crash right before reporting `Complete()` to the scheduler; the Reaper must re-dispatch on lease expiry, requiring idempotent task handlers.
+</details>
+
+<details>
+<summary><strong>2. Why combine a DB partial index `(shard_id, state, run_at)` with a 60-second lookahead Timing Wheel?</strong></summary>
+
+Querying 100M rows every second wastes DB CPU; loading the next 60 seconds of `SCHEDULED` tasks every 10 seconds via a compact partial index lets the in-memory Timing Wheel fire tasks in $O(1)$ time.
+</details>
+
+<details>
+<summary><strong>3. What happens if a worker crashes 5 seconds into a 30-second lease?</strong></summary>
+
+Heartbeats stop; once `lease_until <= now`, the Lease Reaper transitions the task back to `SCHEDULED` (incrementing `attempt` and `lease_token`) so another healthy worker picks it up.
+</details>
+
+<details>
+<summary><strong>4. Why must `next_run_at` for a cron task be inserted/updated in the same ACID transaction as `Complete()`?</strong></summary>
+
+If `Complete()` commits and the scheduler crashes before scheduling the next occurrence, the recurring job silently stops running forever.
+</details>
+
+<details>
+<summary><strong>5. How do 256 virtual shards (`vShard`s) managed by `etcd` simplify scheduler node scaling and failover?</strong></summary>
+
+Each scheduler node holds `etcd` leases on a subset of `vShard`s; if a node dies, `etcd` expires its lease and surviving nodes claim those `vShard`s automatically without manual resharding.
+</details>
+
+<details>
+<summary><strong>6. With 10,000 tasks starting/sec and an average task duration of 2 seconds, how many concurrent worker slots are needed (Little's Law)?</strong></summary>
+
+$L = \lambda \times W = 10{,}000 \times 2 = 20{,}000$ concurrent worker slots (plus headroom for spikes and retries).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|             DISTRIBUTED TASK SCHEDULER — MASTER CHEAT SHEET                 |
-+-----------------------------------------------------------------------------+
-| 1. GUARANTEE     : At-least-once execution + Idempotent task handlers       |
-| 2. LOOKUP        : Partial index (shard_id, state, run_at) + Timing Wheel   |
-| 3. LEASES        : 30s lease + 10s heartbeat + Reaper + Fencing lease_token |
-| 4. CRON RULE     : Compute next_run_at in same tx as Complete() (in UTC)    |
-| 5. SPIKE GUARD   : Bounded jitter (0-60s) + Priority lanes + Tenant caps    |
-| 6. SCALE         : 100M tasks (~154 GB) | 256 vShards via etcd | 10K/s peak |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] Distributed Task Scheduler — Master Cheat Sheet
+> ### 1. Guarantees & Lookup
+> - **Guarantee:** At-least-once execution + idempotent task handlers
+> - **Lookup:** Partial index `(shard_id, state, run_at)` + 60s lookahead Timing Wheel ($O(1)$ tick)
+> - **Scale:** 100M tasks (~154 GB) · 256 `vShard`s via `etcd` · 10K tasks/s peak · 20K worker slots (Little's Law)
+>
+> ### 2. Leases, Cron & Spike Guards
+> - **Leases:** 30s lease + 10s heartbeat + Lease Reaper + monotonic fencing `lease_token`
+> - **Cron Rule:** Compute `next_run_at` (IANA tz $\to$ UTC) in the same ACID tx as `Complete()`
+> - **Spike Guard:** Bounded jitter (0–60s) + priority lanes + per-tenant concurrency caps
+>
+> ### 3. Interview Checklist
+> - [ ] Explain `vShard` coordination via `etcd` and partial-index lookahead polling
+> - [ ] Walk through `lease_token` fencing to reject zombie worker completions
+> - [ ] Address midnight `00:00` cron thundering herds and DST-safe UTC storage
 
 | Step | Key Decision to State Aloud |
 | :--- | :--- |

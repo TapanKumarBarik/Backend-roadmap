@@ -1,15 +1,30 @@
 # Location Tracking System Design: Live Maps, Geohash, 2M Writes/s
 
-> **Difficulty:** Hard (Senior / Staff System Design)
-> **Prerequisites:** [Previous lesson: Design Google Docs: Real-Time Collaborative Editor Mock Interview](../31-design-google-docs/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: ingesting millions of live location updates and showing them on a map.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 32 of 37** · Prerequisites: [Design Google Docs](../31-design-google-docs/README.md), [Interview Framework](../../21-interview-framework/README.md) · Difficulty: Senior / Staff (L5–L7) · ~25 min
 
-> [!NOTE]
-> **In one line:** Live location tracking is **a high-rate write firehose of tiny coordinates where only the latest value matters for live queries**, paired with spatial indexing (Geohash / H3 / S2) and a durable stream for history and geofencing.
+> [!sixty]
+> 1. **Overwrite live positions in RAM, never in a disk-backed RDBMS.** At 2M writes/s (10M active devices every 5 s), maintain a ~4 GB in-memory spatial grid (`device_id -> pos` and `cell -> {devices}`) with TTL expiry.
+> 2. **Prefer Uber H3 hexagons over Geohash for live maps.** H3 gives 6 equidistant neighbors with zero polar distortion or edge/corner ambiguity, while Geohash rectangles suffer from unequal neighbor distances.
+> 3. **Decouple history and geofencing via Kafka partitioned by `device_id`.** Batch 10K trail points into ClickHouse/Parquet (downsampled after 7 days to tame 1.2 PB/90d) while the Position Updater overwrites RAM in <2 s end-to-end.
+> 4. **Pre-index geofence polygons into H3 cells (`FULLY_INSIDE`, `FULLY_OUTSIDE`, `BOUNDARY`).** Only run ray-casting point-in-polygon checks on `BOUNDARY` cells against the 1–3 fences touching that cell.
+> 5. **Sub-shard hot cells and cluster low-zoom viewports.** Split dense airport/downtown cells by `device_id % K`, cache viewport reads for 1 s, and filter GPS multipath teleportation ($v > v_{\max}$).
 
 > [!TIP]
 > **The Golden Rule:** Treat the current position as an in-memory overwrite indexed by spatial cell, decouple history and geofencing via a partitioned stream, and push live map updates only to viewers subscribed to the visible cells.
+
+## Roadmap
+
+Live location tracking combines three distinct workload shapes in one system: a 2M writes/s ingestion firehose, low-latency spatial range queries, and real-time WebSocket map fan-out.
+
+After this lecture you will be able to:
+- Size an ingestion and spatial-index pipeline for 20M devices (2M writes/s, 160 MB/s ingress, 4 GB live RAM, 1.2 PB 90-day history).
+- Compare Geohash, Google S2, and Uber H3 and execute atomic cell transitions (`prev_cell` $\rightarrow$ `new_cell`).
+- Evaluate 100,000 geofence polygons at 2M writes/s using pre-indexed `FULLY_INSIDE` / `BOUNDARY` H3 cell classifications.
+- Mitigate hot-cell skew, low-zoom map overload, and GPS multipath "teleportation" outliers.
+
+> [!key]
+> Live location tracking is **a high-rate write firehose of tiny coordinates where only the latest value matters for live queries**, paired with spatial indexing (Geohash / H3 / S2) and a durable stream for history and geofencing.
 
 ---
 
@@ -289,6 +304,12 @@ Testing every device against 100,000 polygons on every ping is $2 \times 10^{11}
   - If `FULLY_INSIDE`: immediately know it's inside without ray-casting.
   - If `BOUNDARY`: run point-in-polygon ray-casting only against the 1–3 fences touching that cell.
 - Compare with `device.prev_fences` to emit `ENTER` or `EXIT` only on state transitions.
+
+> [!model]
+> **Mental Model: Two-Speed State Separation.** Live tracking splits into a **RAM Overwrite Plane** (only the latest coordinate per device, ~4 GB total) and an **Append-Only Trail Plane** (Kafka $\rightarrow$ batched ClickHouse/Parquet for 90-day history). Never force the live map to query historical disk tables.
+
+> [!pitfall]
+> **Common Pitfall: Non-Atomic Cell Transitions & Unbounded Viewport Queries.** Doing `SREM prev_cell` then `SADD new_cell` as two separate calls briefly makes moving vehicles disappear or double-count; always update `prev_cell` $\rightarrow$ `new_cell` atomically (Lua script / shard mutex) and return server-side clusters at low zoom instead of 500,000 raw pins.
 
 ---
 
@@ -763,32 +784,86 @@ Maintain the device's last valid `(lat, lng, ts)` in the Position Updater. Compu
 
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+------------------------------------------------------------------------------+
-|              LOCATION TRACKING SYSTEM DESIGN: MASTER CHEAT SHEET             |
-+------------------------------------------------------------------------------+
-| SCALE: 20M devices | 2M writes/s | 160 MB/s in | 4 GB RAM | 1.2 PB raw/90d   |
-| SLAs : Freshness <2s | Viewport p99 <200ms | 99.95% Availability             |
-+------------------------------------------------------------------------------+
-| ARCHITECTURE:                                                                |
-|  1. Devices batch pings via MQTT/HTTP2 -> Ingest Gateway -> Kafka (by devID).|
-|  2. Position Updater maintains 4 GB H3/Geohash spatial grid in RAM (with TTL)|
-|  3. History Writer batches 10K points -> ClickHouse/Parquet (downsampled >7d)|
-|  4. Geofence Evaluator checks only BOUNDARY fences in device's current cell. |
-|  5. Viewers query /map (clustered at low zoom) & subscribe to cells at 1 Hz. |
-+------------------------------------------------------------------------------+
-| KEY INTERVIEW TRADE-OFFS:                                                    |
-|  * In-Memory Grid vs Disk DB: Overwrite-in-place in RAM handles 2M writes/s. |
-|  * H3 vs Geohash: H3 hexagons give uniform 6-neighbor distance for maps.     |
-|  * Hot-Cell Skew: Sub-shard dense cells by device_id % K + 1s read cache.    |
-+------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Location Tracking System Design — Master Cheat Sheet
+> ### 1. Scale & SLAs
+> 20M devices (10M active) $\cdot$ 2M writes/s $\cdot$ 160 MB/s ingress $\cdot$ ~4 GB live RAM grid $\cdot$ 1.2 PB raw/90d $\cdot$ Freshness <2 s $\cdot$ Viewport p99 <200 ms.
+>
+> ### 2. Architecture & Spatial Pipeline
+> - **Ingest:** Devices batch pings over MQTT/HTTP2 $\rightarrow$ Ingest Gateway $\rightarrow$ Kafka partitioned by `device_id`.
+> - **Live Grid:** Position Updater maintains 4 GB H3/Geohash spatial grid in RAM with TTL expiry and atomic `prev_cell` $\rightarrow$ `new_cell` moves.
+> - **History:** History Writer batches 10K points $\rightarrow$ ClickHouse / Parquet (downsampled after 7 days).
+> - **Geofencing:** Pre-index polygons into H3 cells; run ray-casting *only* on `BOUNDARY` cells and emit `ENTER`/`EXIT` on state transitions.
+> - **Map Viewers:** Query `/map` (clustered at low zoom) and subscribe to visible H3 cells at 1 Hz; sub-shard dense cells by `device_id % K`.
+>
+> ### 3. Interview Checklist
+> - [ ] Explain why 2M writes/s must overwrite in RAM rather than updating disk-backed RDBMS B-trees
+> - [ ] Compare Geohash, Google S2, and Uber H3 (6 equidistant neighbors)
+> - [ ] Show how H3 cell pre-indexing avoids $2 \times 10^{11}$ polygon checks/sec for geofencing
+> - [ ] Address hot-cell sub-sharding, zoom-level clustering, and GPS multipath outlier filtering ($v > v_{\max}$)
 
 | Stage | Devices / Rate | Architecture Highlight | Primary Bottleneck Solved |
 | :--- | :--- | :--- | :--- |
 | **Stage 1** | 1K / 200 writes/s | Monolith + PostgreSQL/PostGIS | Simple spatial queries for MVP |
 | **Stage 2** | 100K / 20K writes/s | Kafka + Redis Geohash + ClickHouse | RDBMS index lock contention & polling |
 | **Stage 3** | 20M / 2M writes/s | Sharded H3 Grid + Sub-sharding + Zoom Clusters | Hot-cell skew & 1.2 PB history cost |
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can't a relational database with PostGIS handle 2M live location writes/sec, and how do you structure storage instead?**  
+> Updating 2M rows/sec in a disk-backed B-tree/R-tree saturates WAL fsyncs and spatial index page locks. Instead, separate the **latest-position plane** (a ~4 GB sharded in-memory H3/Geohash grid doing fast overwrites with TTL) from the **historical trail plane** (Kafka $\rightarrow$ batched 10K-point inserts into ClickHouse/Parquet).
+
+> [!interview]
+> **How do you evaluate 100,000 geofence polygons against 2M location pings/sec without $2 \times 10^{11}$ point-in-polygon checks?**  
+> Pre-index every polygon into the H3 cells it intersects, labeling each cell `FULLY_INSIDE`, `FULLY_OUTSIDE`, or `BOUNDARY`. On each ping, an $O(1)$ lookup of the device's current H3 cell skips `FULLY_OUTSIDE` and `FULLY_INSIDE` completely, running ray-casting *only* on `BOUNDARY` cells against the 1–3 fences that touch them.
+
+> [!interview]
+> **What happens when 50,000 taxis gather at an airport (hot-cell skew), and how do you prevent a single spatial shard from melting?**  
+> Sub-shard dense H3 cells across $K$ virtual sub-buckets using `device_id % K` so writes distribute evenly, and serve viewport queries from a 1-second cached/clustered aggregate rather than scanning all 50,000 individual pins on every map pan.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Location Tracking Quiz](/practice/quizzes/sdp-location-tracking/).
+
+<details>
+<summary><strong>1. Why does Uber H3 outperform Geohash for live map heatmaps and proximity queries?</strong></summary>
+
+H3 uses hexagons with **6 equidistant neighbors** and minimal polar distortion, whereas Geohash rectangles have 8 neighbors at varying center-to-center distances and severe distortion near poles/datelines.
+</details>
+
+<details>
+<summary><strong>2. How do you prevent a moving vehicle from briefly disappearing or appearing twice during a cell transition?</strong></summary>
+
+Store `prev_cell` on the device record and execute `SREM prev_cell` + `SADD new_cell` + metadata update atomically inside a Redis Lua script or single-shard mutex.
+</details>
+
+<details>
+<summary><strong>3. How do you keep 90 days of location history (1.2 PB raw) affordable?</strong></summary>
+
+Batch 10,000 points per write into columnar storage (ClickHouse / Parquet) for high compression, and downsample trails older than 7 days (e.g., Douglas-Peucker or 1-minute intervals).
+</details>
+
+<details>
+<summary><strong>4. What happens if a viewer zooms out to view an entire continent?</strong></summary>
+
+Instead of streaming 500,000 raw pins over WebSockets, the backend returns pre-aggregated cell counts (clusters) at a coarser H3 resolution.
+</details>
+
+<details>
+<summary><strong>5. How do you filter out GPS "teleportation" caused by skyscraper multipath reflections?</strong></summary>
+
+Compare the new ping against the device's last valid `(lat, lng, ts)`: if implied speed $v = \Delta d / \Delta t > v_{\max}$ (e.g., 300 km/h) or accuracy radius > 100 m, flag it as an outlier and drop it from live map fan-out.
+</details>
+
+<details>
+<summary><strong>6. Why is Kafka partitioned by `device_id` on the ingestion path?</strong></summary>
+
+Partitioning by `device_id` preserves chronological ordering of a single device's pings, which is required for accurate speed-outlier filtering, `prev_cell` tracking, and `ENTER`/`EXIT` geofence state transitions.
+</details>
 
 ---
 

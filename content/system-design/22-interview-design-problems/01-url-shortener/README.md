@@ -1,15 +1,33 @@
 # URL Shortener: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Medium (L4/L5 Baseline; L6+ with Multi-Region & Hot-Key Extensions)
-> **Prerequisites:** [Lesson 15: Senior vs Staff System Design Interviews](../../21-interview-framework/15-senior-vs-staff-system-design-interviews/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full system design interview on a classic prompt: turning a long URL into a short one and redirecting at global scale.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 1 of 37** · Prerequisites: [Lesson 15: Senior vs Staff System Design Interviews](../../21-interview-framework/15-senior-vs-staff-system-design-interviews/README.md) and the [Interview Framework track](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** A URL shortener is a **read-heavy key-value lookup** (short code to long URL) with two core distributed systems challenges: collision-free short-code generation without a global lock, and sub-50 ms global redirects under heavy Zipfian skew.
+> [!sixty]
+> 1. **Read-heavy 100:1 asymmetry.** Design the redirect path first (CDN + L1/L2 Redis cache + sharded KV store) because 99% of traffic is `GET /{code}`, not `POST /links`.
+> 2. **Collision-free IDs without a global lock.** Lease disjoint 1M-ID blocks from etcd/ZooKeeper to API nodes, scramble with a reversible Feistel permutation, and Base62-encode locally in zero network hops.
+> 3. **302 vs 301 is a product trade-off.** `302 Found` hits your edge/origin on every click so analytics and instant takedowns work; `301 Moved Permanently` lets browsers cache redirects and hides repeat clicks.
+> 4. **Never block redirects on analytics.** Emit click events asynchronously to Kafka with bounded ring-buffer backpressure so analytics lag never raises p99 redirect latency.
+> 5. **Defend against both viral skew and 404 floods.** Use L1 in-process LRU + `singleflight` + Redis key salting for celebrity links, and negative caching + Bloom filters for scanner bots.
 
 > [!TIP]
 > **The Golden Rule:** Redirects are 100x more frequent than creates. Design the read path first (CDN + Redis cache + sharded key-value store), decouple click analytics onto an async stream, and make code generation deterministic and lock-free via pre-allocated counter ranges.
+
+## Roadmap
+
+A URL shortener looks deceptively simple, which is why interviewers use it to test whether you can turn a 100:1 read-heavy key-value lookup into a collision-free, globally fast, abuse-resilient distributed architecture.
+
+After this lecture you will be able to:
+- Size the Base62 code space ($62^7 \approx 3.52\text{T}$), QPS, bandwidth, and 5-year storage for a global URL shortener.
+- Generate non-sequential, zero-collision short codes locally using etcd range leases and a reversible Feistel permutation.
+- Choose between `301` and `302` redirects based on click analytics, cache invalidation, and takedown requirements.
+- Protect the read path against both viral Zipfian hot keys (`singleflight`, L1 LRU, key salting) and 404 scanner DDoS floods (Bloom filters, negative caching).
+- Decouple click analytics onto an asynchronous Kafka + ClickHouse pipeline without risking redirect SLA.
+
+> [!key]
+> A URL shortener is a read-heavy key-value lookup whose core distributed challenges are lock-free, collision-free short-code generation (range-allocated counters + Feistel + Base62) and sub-50 ms global redirects under extreme Zipfian skew.
+
+<!-- play: scaling-stages -->
 
 ---
 
@@ -386,6 +404,9 @@ When a single short link goes viral (100,000+ QPS):
 1. **L1 In-Process Cache + Request Coalescing (`singleflight`):** On an L1/L2 miss, `singleflight` ensures only **1** goroutine/thread queries Redis or the KV store for `3h1H2M` while 9,999 concurrent requests wait on the same in-memory future.
 2. **Hot-Key Replication in Redis:** If a key exceeds a threshold (e.g., 5K QPS on one Redis shard), replicate it across $K$ salted keys (`url:3h1H2M#0` .. `url:3h1H2M#9`) so reads fan out across all Redis shards.
 
+> [!model]
+> **Mental Model — Bijective Scrambling:** Think of the Feistel network as a deterministic shuffle over all $2^{42}$ possible counter values. Every input integer maps to exactly one unique output integer, and vice versa—so you get non-predictable URLs with the mathematical guarantee of zero collisions.
+
 ---
 
 ## 9. Failure Modes, Reliability & Backpressure Mitigations
@@ -398,6 +419,9 @@ When a single short link goes viral (100,000+ QPS):
 | **404 Scanner / Bot Flood** | Cache miss storm saturating DB | Whole read path | Negative cache missing codes (`"__NULL__"`, 60s TTL) + Bloom filter in API + Edge WAF rate limit |
 | **Kafka Analytics Lag / Down** | Click stats delayed | Analytics only | Ring buffer drops/spills oldest click events after memory cap; **never block redirects** |
 | **SSRF / Malware Link Abuse** | Service used as open redirector to internal IPs or phishing | Security / domain reputation | Strict scheme allowlist (`http`/`https`), block RFC1918/link-local IPs, async Safe Browsing scan + instant `DELETE` |
+
+> [!pitfall]
+> **Common Pitfall — Truncating MD5/SHA-256:** Hashing `long_url` and slicing the first 7 Base62 characters (~41.6 bits) hits a 50% birthday-paradox collision probability around ~1.87M links. You either force read-before-write retry loops on every create or silently overwrite existing links.
 
 ---
 
@@ -836,26 +860,81 @@ Yes, under asynchronous cross-region replication. Mitigate by (1) routing the cr
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why shouldn't you generate short codes by hashing the long URL with MD5 and taking the first 7 characters?**  
+> Truncating MD5 to 7 Base62 characters (~41.6 bits) triggers birthday-paradox collisions around $\sqrt{2^{41.6}} \approx 1.87\text{M}$ links, forcing read-before-write DB checks and retry loops. Leasing disjoint counter ranges from etcd + a reversible Feistel permutation + Base62 guarantees zero collisions with zero network hops per write.
+
+> [!interview]
+> **How do you choose between `301 Moved Permanently` and `302 Found` for redirects?**  
+> Use `302 Found` when you need accurate click analytics or instant link updates/takedowns, because browsers do not cache `302` by default. Use `301` only when clients want browser/CDN caching to minimize origin load and don't need per-click tracking.
+
+> [!interview]
+> **A celebrity tweets a short link and traffic spikes to 100,000 QPS on one key. What breaks and how do you protect the backend?**  
+> A single Redis shard saturates on that hot key. Protect it with three layers: an L1 in-process LRU cache (e.g., 5s TTL) on API nodes, `singleflight` request coalescing on cache misses so only one request queries Redis/KV, and hot-key salting (`url:code#0..#9`) across Redis shards (plus CDN caching for `301` or short-TTL edge redirects).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question URL Shortener Practice Quiz](/practice/quizzes/sdp-url-shortener/).
+
+<details>
+<summary><strong>1. How many unique 7-character codes does Base62 (`[0-9a-zA-Z]`) provide?</strong></summary>
+
+$62^7 \approx 3.52\text{ trillion}$ codes—nearly 586x headroom for 6 billion links over 5 years.
+</details>
+
+<details>
+<summary><strong>2. Why pass a range-allocated counter through a Feistel network before Base62 encoding?</strong></summary>
+
+A Feistel network is a bijection over the ID space, so it scrambles sequential IDs into pseudorandom codes (preventing enumeration/scraping) while mathematically preserving zero collisions.
+</details>
+
+<details>
+<summary><strong>3. What happens if an API server crashes while holding an etcd-leased block of 1,000,000 IDs?</strong></summary>
+
+Only the unused portion of that server's local ID block is wasted. Other API nodes continue serving from their own disjoint blocks, and reads are completely unaffected.
+</details>
+
+<details>
+<summary><strong>4. How do you stop 404 vulnerability scanners from DDoS-ing your primary KV store?</strong></summary>
+
+Combine negative caching in Redis (`missing:{code}` with a short 60s TTL), an in-memory Bloom filter on API servers to reject non-existent codes in sub-millisecond time, and Edge WAF rate limiting.
+</details>
+
+<details>
+<summary><strong>5. Why must click analytics be emitted asynchronously to Kafka instead of written synchronously to the database on redirect?</strong></summary>
+
+Synchronous DB writes add tail latency to the < 50 ms p99 redirect SLA and cause row-lock contention on viral links. An async stream with bounded ring-buffer backpressure keeps redirects fast and isolated.
+</details>
+
+<details>
+<summary><strong>6. How can you support active-active multi-region link creation without cross-region write locks?</strong></summary>
+
+Reserve the top bits of the integer ID for `region_id` (e.g., `00` US, `01` EU, `10` APAC) so each region leases disjoint ranges from its local etcd cluster and replicates asynchronously.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-| URL SHORTENER: MASTER INTERVIEW CHEAT SHEET                                 |
-+-----------------------------------------------------------------------------+
-| SCALE: 100M writes/mo (39 QPS avg, 193 peak) | 100:1 R:W (3.9K avg, 19K pk) |
-| CODE SPACE: 7-char Base62 = 62^7 = 3.52 Trillion (6B rows in 5 yrs = 3 TB)  |
-|-----------------------------------------------------------------------------|
-| WRITE PATH: Client -> ALB -> API (SSRF check) -> Local 1M-ID Range (etcd)   |
-|             -> 3-round Feistel -> Base62 -> Sharded KV (Conditional Put)    |
-| READ PATH:  Client -> CDN -> ALB -> API (L1 LRU) -> Redis L2 (Neg Cache)    |
-|             -> Singleflight -> Sharded KV -> Async Kafka Click -> 302/301   |
-|-----------------------------------------------------------------------------|
-| KEY TRADEOFFS:                                                              |
-|  * Code Gen: Range Counter + Feistel (0 collisions, 0 hops) > MD5 truncate  |
-|  * Redirect: 302 (analytics + instant delete) vs 301 (browser cache offload)|
-|  * Hot Keys: L1 local cache + singleflight + Redis key salting              |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] URL Shortener — Master Cheat Sheet
+> ### 1. Scale & Code Space
+> - **Traffic:** 100M writes/mo (~39 QPS avg, ~193 peak) | 100:1 R:W (~3.9K QPS avg, ~19K peak)
+> - **Code Space:** 7-char Base62 = $62^7 \approx 3.52\text{T}$ codes (6B rows in 5 yrs $\approx 3\text{ TB}$)
+>
+> ### 2. Write & Read Paths
+> - **Write Path:** Client $\rightarrow$ ALB $\rightarrow$ API (SSRF check) $\rightarrow$ Local 1M-ID Range (etcd) $\rightarrow$ 3-round Feistel $\rightarrow$ Base62 $\rightarrow$ Sharded KV (Conditional Put)
+> - **Read Path:** Client $\rightarrow$ CDN $\rightarrow$ ALB $\rightarrow$ API (L1 LRU) $\rightarrow$ Redis L2 (Negative Cache) $\rightarrow$ `singleflight` $\rightarrow$ Sharded KV $\rightarrow$ Async Kafka Click $\rightarrow$ `302`/`301`
+>
+> ### 3. Key Trade-Offs & Interview Checklist
+> - [ ] Scope `302` (analytics + instant takedown) vs `301` (browser cache offload) up front
+> - [ ] Use Range Counter + Feistel + Base62 (0 collisions, 0 hops) instead of truncated MD5
+> - [ ] Mitigate hot keys with L1 LRU + `singleflight` + Redis key salting
+> - [ ] Mitigate 404 floods with Bloom filter + Redis negative caching (`60s` TTL)
+> - [ ] Validate URLs against SSRF (`http`/`https` only, block RFC1918/link-local IPs)
 
 ## Further Reading
 

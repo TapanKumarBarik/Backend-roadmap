@@ -1,15 +1,28 @@
 # Hotel Booking System: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: Typeahead / Autocomplete: Full System Design Mock Interview, 9 Steps](../22-typeahead-autocomplete/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: high-throughput hotel search paired with strongly consistent multi-night room reservations.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 23 of 37** · Prerequisites: [Previous lesson: Typeahead / Autocomplete: Full System Design Mock Interview, 9 Steps](../22-typeahead-autocomplete/README.md) and the [Interview Framework track](../../21-interview-framework/README.md) · Difficulty: Hard (Senior / Staff) · Estimated Reading Time: 25–30 minutes
 
-> [!NOTE]
-> **In one line:** Hotel booking is **inventory over time with asymmetric read/write consistency**: search serves 500K QPS from an eventually consistent geo-index + availability cache, while booking runs an ACID multi-night conditional update on a hotel-sharded database.
+> [!sixty]
+> 1. **Model fungible `(hotel_id, room_type_id, date)` inventory rows, never physical room numbers.** A hotel sells *10 King Deluxe rooms* on Dec 1, so inventory is a compact 1.825B-row (~182.5 GB) table across 16–32 shards.
+> 2. **Shard by `hotel_id`, never by `date`.** Every night of a multi-night stay (`Dec 1–4`) lives on one shard, turning multi-night reservations into a single local ACID transaction with zero cross-shard 2PC.
+> 3. **Separate 500K QPS search from 5K TPS bookings via CQRS + 365-bit availability masks.** Elasticsearch + Redis check multi-night availability in nanoseconds using `(avail_mask & Q_mask) == Q_mask`, while Debezium CDC updates search only on `0 ↔ 1` availability flips.
+> 4. **Never hold a database lock while calling an external Payment Gateway.** Use a two-step Hold-then-Pay Saga: reserve inventory with a 10-minute TTL (`HELD`), commit the DB transaction, charge the card outside the lock, and then mark `CONFIRMED` or compensate.
+> 5. **Prevent double-bookings and deadlocks with `Idempotency-Key` and sorted date updates.** Always lock/update stay dates in ascending chronological order and check `reserved + qty <= total + overbook_limit`.
 
-> [!TIP]
-> **The Golden Rule:** Model inventory as `(hotel_id, room_type_id, date)` rows—never specific room numbers—shard by `hotel_id` so every night of a stay lives on one shard, and reserve all nights atomically before charging payment.
+## Roadmap
+
+A hotel booking interview tests whether you can pair high-throughput geo/date search (500K QPS) with strongly consistent multi-night reservations (5K TPS) without overselling or holding DB locks across payment calls.
+
+After this lecture you will be able to:
+- Size a 1M-hotel, 365-day inventory table (1.825B rows, ~182.5 GB) and 500K search QPS vs. 5K booking TPS workload.
+- Justify sharding by `hotel_id` so multi-night reservations execute as single-shard ACID transactions.
+- Accelerate multi-night availability search using 365-bit bitmasks and Debezium CDC edge-triggered sync.
+- Implement a Hold-then-Pay Saga with a 10-minute TTL, `Idempotency-Key`, and sorted-date deadlock prevention.
+- Model controlled overbooking (`overbook_limit`) and conditional SQL updates without unintended oversells.
+
+> [!key]
+> Hotel booking is **inventory over time with asymmetric read/write consistency**: search serves 500K QPS from an eventually consistent Elasticsearch + 365-bit availability mask cache, while `POST /bookings` runs an ACID multi-night conditional update on a `hotel_id`-sharded database before charging payment outside the lock.
 
 ---
 
@@ -330,6 +343,12 @@ How does Elasticsearch/Redis check if a hotel has $\ge 1$ room free for **all** 
 
 ### 3. Dynamic Overbooking Math
 Hotels overbook because historical no-show/cancellation rates are non-zero (often 5–12%). If a hotel has $N=100$ rooms and historical cancellation probability $p=0.08$, the probability of walking a guest if we sell $100 + k$ rooms follows a Binomial distribution, capped by business risk tolerance (e.g., $P(\text{walk}) < 0.01$). We model this as a simple per-hotel-type integer `overbook_limit` updated daily by an analytics job.
+
+> [!model]
+> **Think in two planes: eventual availability masks for Search, and local shard ACID for Checkout.** A 365-bit mask in Redis/Elasticsearch answers 500K QPS of *"which hotels have a room for Dec 1–4?"* in nanoseconds, while the `hotel_id`-sharded relational DB is the sole source of truth for `reserved_rooms + qty <= total_rooms + overbook_limit`.
+
+> [!pitfall]
+> **Never hold a relational DB transaction open while calling Stripe/Adyen, and never update stay dates in arbitrary order.** Holding locks across a 2-second payment RPC exhausts DB connection pools at 5K TPS; unsorted date updates between concurrent bookings cause classic row-lock deadlocks. Always release the lock after `HELD` and sort dates ascending.
 
 ---
 
@@ -723,36 +742,86 @@ The conditional SQL update checks `WHERE reserved_rooms + :qty <= total_rooms + 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do we shard the inventory database by `hotel_id` instead of `stay_date`?**  
+> A multi-night stay (e.g., Dec 28 – Jan 2) spans multiple dates. Sharding by `stay_date` scatters those nights across 5 shards, forcing slow Two-Phase Commit (2PC) or distributed Sagas. Sharding by `hotel_id` guarantees every night of a stay lives on **one** shard so the entire multi-night reservation commits in a single local ACID transaction.
+
+> [!interview]
+> **How do you prevent holding database row locks while waiting on a slow external Payment Gateway?**  
+> Use a two-step **Hold-then-Pay Saga**: (1) atomically increment `reserved_rooms` and insert a `HELD` booking with `expires_at = now() + 10 min`, then `COMMIT` immediately to release DB locks; (2) call the Payment Gateway outside any DB transaction; (3) mark `CONFIRMED` on success or run a compensating transaction to decrement `reserved_rooms` on failure/expiry.
+
+> [!interview]
+> **How does search check multi-night availability across 1 million hotels in under 400 ms?**  
+> Store a 365-bit availability mask per `(hotel_id, room_type_id)` in Redis/Elasticsearch where bit `i = 1` means at least one room is available on day `i`. A 10-night query builds `Q_mask` and checks `(avail_mask & Q_mask) == Q_mask` in a single CPU bitwise instruction, while Debezium CDC only updates the mask when availability crosses the `0 ↔ 1` boundary.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Hotel Booking System Quiz](/practice/quizzes/sdp-hotel-booking-system/).
+
+<details>
+<summary><strong>1. Why should hotel inventory track `(hotel_id, room_type_id, date)` counts rather than physical room numbers like `#402`?</strong></summary>
+
+Rooms within a category (e.g., *King Deluxe*) are fungible at booking time. Tracking aggregate counts (`total_rooms`, `reserved_rooms`) keeps the table compact (1.825B rows = ~182.5 GB for 1M hotels × 5 types × 365 days) and avoids assigning specific rooms until check-in.
+</details>
+
+<details>
+<summary><strong>2. How do you prevent deadlocks when two concurrent guests book overlapping date ranges at the same hotel?</strong></summary>
+
+Sort the `[checkin, checkout)` date rows in **ascending chronological order** before executing conditional `UPDATE`s so every transaction acquires row locks in the same deterministic order.
+</details>
+
+<details>
+<summary><strong>3. What happens if a guest's payment fails or they abandon checkout after `HELD` inventory is reserved?</strong></summary>
+
+On explicit payment failure, a compensating transaction immediately decrements `reserved_rooms` and marks the booking `CANCELLED`. If the client vanishes, a background expiry sweeper releases `HELD` rows once `expires_at` (10 min TTL) passes.
+</details>
+
+<details>
+<summary><strong>4. Why does Debezium CDC only update the search index when availability crosses the `0 ↔ 1` boundary?</strong></summary>
+
+Search only needs to know whether a room type has $\ge 1$ room free (`bit = 1`) or `0` rooms free (`bit = 0`). Ignoring `10 -> 9` transitions eliminates ~90% of unnecessary Elasticsearch/Redis index writes.
+</details>
+
+<details>
+<summary><strong>5. How does the conditional SQL update handle a 3-night booking for 2 rooms when night 2 only has 1 room left?</strong></summary>
+
+The update checks `WHERE reserved_rooms + 2 <= total_rooms + overbook_limit`. Because night 2 fails the predicate, `affected_rows < total_nights`, triggering an immediate `ROLLBACK` and `409 Conflict` so no partial nights are left reserved.
+</details>
+
+<details>
+<summary><strong>6. How do you prevent double-booking when a guest clicks "Pay" twice or retries after a mobile timeout?</strong></summary>
+
+Require an `Idempotency-Key` on `POST /v1/bookings` checked inside the same shard transaction as the reservation, returning the original `booking_id` if the key was already processed.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                  HOTEL BOOKING SYSTEM ARCHITECTURE CHEAT SHEET              |
-+-----------------------------------------------------------------------------+
-| SCALE:     1M hotels | 1.8B inventory rows (~182 GB) | 32 Shards by hotel_id|
-| TRAFFIC:   500K Search QPS (Eventual) | 5K Bookings/s (Strong ACID)         |
-+-----------------------------------------------------------------------------+
-| CORE FLOW:                                                                  |
-|  1. Search:  Guest -> CDN -> Search Service -> ES Geo + 365-bit Redis Mask  |
-|  2. Hold:    Booking Service -> Hotel Shard TX (Sort dates ASC, +1, TTL 10m)|
-|  3. Pay:     Call Payment Gateway OUTSIDE DB lock -> Confirm or Rollback    |
-|  4. Sync:    Debezium CDC -> Kafka -> Update Search only on 0<->1 boundary  |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULES:                                                               |
-|  * Model fungible room_type per night, never physical room numbers.         |
-|  * Shard by hotel_id so all nights of a stay live on ONE shard (no 2PC).    |
-|  * Never hold DB locks during external Payment HTTP calls.                  |
-|  * Require Idempotency-Key + sort dates ASC to prevent double-book/deadlock.|
-+-----------------------------------------------------------------------------+
-```
-
-| Step | Key Decision | Target Number |
-| :--- | :--- | :--- |
-| **Clarify** | Room type/night, controlled overbooking | 5K bookings/s, 500K search QPS |
-| **Capacity** | 1.825B rows, ~182.5 GB, 32 shards | ~470 row updates/s/shard |
-| **Sharding** | Hash by `hotel_id` (single-shard ACID) | 0 cross-shard 2PC |
-| **Search** | Elasticsearch + 365-bit availability mask | p99 < 400 ms |
-| **Reliability** | 10-min Hold TTL + Idempotency-Key + CDC | Zero unintended oversell |
+> [!cheatsheet] Hotel Booking System — Master Cheat Sheet
+> ### 1. Scale & Capacity Numbers
+> - **Inventory Footprint:** `1M hotels × 5 room types × 365 days` = `1.825B rows` (`~182.5 GB` across 16–32 shards).
+> - **Traffic Split (CQRS):** `500K Search QPS` (70% CDN/Redis hit $\to$ `150K` origin) vs. `5K Bookings/s` (`15K` inventory row updates/s, `~470/shard`).
+> - **Latency:** Search `p99 < 400 ms` (eventual `< 5 s`); Booking strong ACID.
+>
+> ### 2. Core Data & Consistency Model
+> - **Fungible Schema:** `(hotel_id, room_type_id, stay_date, total_rooms, reserved_rooms, overbook_limit)`.
+> - **Sharding:** Hash by `hotel_id` so all nights of a stay live on **one** shard (zero cross-shard 2PC).
+> - **Search Bitmask:** `365-bit` mask per room type; check `(avail_mask & Q_mask) == Q_mask`; Debezium CDC updates only on `0 ↔ 1` flips.
+>
+> ### 3. Hold-then-Pay Saga & Safety
+> - **Lock-Free Payment:** `HELD` (`10-min TTL`) commits first $\to$ Payment Gateway outside DB lock $\to$ `CONFIRMED` or compensate.
+> - **Concurrency Guards:** `Idempotency-Key` against double-clicks; sort dates `ASC` to prevent deadlocks; conditional `UPDATE` checks `reserved + qty <= total + overbook_limit`.
+>
+> ### 4. Interview Checklist
+> - [ ] Model fungible room types per night and shard by `hotel_id` (not `date`)
+> - [ ] Separate 500K QPS search (365-bit mask + CDC) from 5K TPS ACID bookings
+> - [ ] Keep Payment Gateway calls outside DB transactions using a 10-min `HELD` Saga
+> - [ ] Sort stay dates ascending and require `Idempotency-Key` on `POST /bookings`
 
 ---
 

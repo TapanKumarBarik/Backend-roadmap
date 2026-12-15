@@ -1,0 +1,211 @@
+{
+  "title": "Social Media Platform: Full System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/09-social-media-platform/README.md",
+  "description": "Subsystem decomposition by consistency tier, TAO-style graph caching, micro-batched & sharded viral counters, CDC search indexing, and read-time privacy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How should a large-scale social media platform decompose its data systems?",
+      "options": [
+        { "id": "a", "text": "By access pattern and consistency tier: strong consistency for graph/blocks/privacy, eventual consistency for counters, feeds, and search" },
+        { "id": "b", "text": "Store graph edges, posts, search indexes, and 347K/s likes in one unsharded SQL table" },
+        { "id": "c", "text": "Make user blocks eventually consistent over 24 hours and like counts strongly consistent with 2PC" },
+        { "id": "d", "text": "Serve all search queries via SQL LIKE '%term%' on the primary Posts DB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching each subsystem to its weakest safe consistency model prevents a single monolithic DB from collapsing under conflicting workloads."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you handle 50,000 likes/sec on a single viral post without row-lock contention?",
+      "options": [
+        { "id": "a", "text": "Write-side micro-batching over 1-2s Kafka tumbling windows (single INCRBY) and/or 16-way sharded counters summed on cached reads" },
+        { "id": "b", "text": "Acquire a global distributed lock before every like" },
+        { "id": "c", "text": "Run SELECT COUNT(*) FROM likes on every feed view" },
+        { "id": "d", "text": "Disable likes on posts with more than 100 views" }
+      ],
+      "answer": ["a"],
+      "explanation": "Micro-batching and 16-way sharded counters cut per-key write contention by orders of magnitude."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must privacy and block checks be enforced at read time across Feed, Search, and Profile endpoints?",
+      "options": [
+        { "id": "a", "text": "If Alice switches from Public to Private or blocks Bob after posting, write-time flags would still leak her old posts" },
+        { "id": "b", "text": "Read-time checks are slower so they force users to wait" },
+        { "id": "c", "text": "Databases cannot store boolean privacy columns" },
+        { "id": "d", "text": "Search indexes automatically know who blocked whom without querying the graph" }
+      ],
+      "answer": ["a"],
+      "explanation": "Privacy state changes dynamically after posts are created and indexed, so every read surface must verify (viewer_id, author_id) against the Graph/Block cache."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should Post Service never dual-write directly to both Posts DB and OpenSearch?",
+      "options": [
+        { "id": "a", "text": "Partial failures cause permanent drift between the DB and search index; use CDC (or transactional outbox) -> Kafka -> OpenSearch bulk-upsert" },
+        { "id": "b", "text": "OpenSearch cannot index JSON documents" },
+        { "id": "c", "text": "Dual-writes are faster than CDC" },
+        { "id": "d", "text": "Kafka deletes all search indexes every hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming DB commits via CDC guarantees eventual consistency between the source-of-truth database and OpenSearch."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why store every follow relationship twice in adjacency lists (following:{follower_id} and followers:{followee_id})?",
+      "options": [
+        { "id": "a", "text": "To support O(1) partition lookups in both directions: 'who do I follow?' and 'who follows me?' (fan-out)" },
+        { "id": "b", "text": "Because Redis cannot store sets" },
+        { "id": "c", "text": "To double storage costs intentionally" },
+        { "id": "d", "text": "Because SQL does not support foreign keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bidirectional adjacency lists make both follower enumeration and followee lookups fast without cross-shard scans."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "When a celebrity has 100M followers, storing all 100M edges under a single followers:{celeb_id} partition causes severe shard CPU skew, which is solved by sub-sharding into e.g. 100 buckets by hash(follower_id) % 100.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sub-sharding hot celebrity follower lists distributes both storage and read/write load across 100 partitions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you ensure a user clicking 'Like' twice on the same post does not increment the like count twice?",
+      "options": [
+        { "id": "a", "text": "Enforce uniqueness on (post_id, user_id) in the Interactions store before emitting the increment to Kafka" },
+        { "id": "b", "text": "Trust the browser not to send two POST requests" },
+        { "id": "c", "text": "Divide all like counts by 2" },
+        { "id": "d", "text": "Run a global distributed lock across all 500M users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unique (post_id, user_id) deduplication guarantees idempotent likes before micro-batched counting."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Facebook's TAO architecture, how do the two cache tiers coordinate writes and prevent stampedes?",
+      "options": [
+        { "id": "a", "text": "Local follower caches absorb read QPS, while a leader cache serializes writes to sharded MySQL and broadcasts invalidations" },
+        { "id": "b", "text": "Clients write directly to MySQL without any cache invalidation" },
+        { "id": "c", "text": "TAO flushes every cache globally every 5 seconds" },
+        { "id": "d", "text": "TAO stores all data in browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leader-follower two-tier caching serializes mutations cleanly and scales read throughput horizontally."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent a blocked user's posts from remaining visible due to stale Graph/Block cache entries?",
+      "options": [
+        { "id": "a", "text": "Trigger synchronous cache invalidation on POST /block paired with a short TTL (e.g., 30s) on block lists" },
+        { "id": "b", "text": "Cache block lists for 7 days" },
+        { "id": "c", "text": "Only check block lists once a month" },
+        { "id": "d", "text": "Delete the blocker's account" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synchronous invalidation on block + short TTLs keep privacy enforcement tight."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Displaying approximate like counts (e.g., '1.2M') allows the UI and counter cache to tolerate 1-5 seconds of eventual consistency without user-visible issues.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Users do not need linearizable precision on viral like counts, making micro-batched and cached sharded counters ideal."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you defend the Like and Follow endpoints against automated botnet storms?",
+      "options": [
+        { "id": "a", "text": "Apply sliding-window rate limits per user_id/IP and async fraud scoring before counting interactions" },
+        { "id": "b", "text": "Remove authentication from POST /like" },
+        { "id": "c", "text": "Disable all caching" },
+        { "id": "d", "text": "Store likes only in S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate limiting plus async fraud filtering protects both DB capacity and platform integrity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if OpenSearch experiences a 30-second indexing lag or temporary outage?",
+      "options": [
+        { "id": "a", "text": "Post creation in Posts DB stays 100% unaffected because indexing is decoupled via Kafka CDC; search degrades gracefully via circuit breaker" },
+        { "id": "b", "text": "Users cannot create new posts or view their home feed" },
+        { "id": "c", "text": "All historical posts are deleted from Posts DB" },
+        { "id": "d", "text": "All user sessions are logged out" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC decoupling isolates core post writes from search cluster lag or downtime."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a 16-way sharded counter (post:999:likes:0..15), how do writes and reads work?",
+      "options": [
+        { "id": "a", "text": "Writes increment a random shard rand(0, 15) to cut contention 16x; reads sum all 16 shards and cache the total briefly" },
+        { "id": "b", "text": "Every write increments all 16 shards simultaneously" },
+        { "id": "c", "text": "Reads pick one random shard and multiply by 16" },
+        { "id": "d", "text": "Shards are stored on the user's phone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scattering writes across K shards and caching the summed read eliminates single-key write bottlenecks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which storage pattern is used for OpenSearch updates consumed from the Kafka CDC stream?",
+      "options": [
+        { "id": "a", "text": "Micro-batched _bulk API upserts every 1-2 seconds" },
+        { "id": "b", "text": "Synchronous single-document HTTP PUTs inside the user's POST /posts request" },
+        { "id": "c", "text": "Rebuilding the entire 1.8 PB index from scratch every minute" },
+        { "id": "d", "text": "Storing OpenSearch shards inside Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bulk upserts every 1-2 seconds maximize OpenSearch indexing throughput while keeping search freshness within seconds."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Because social media comments can be nested or high-volume on viral posts, they are typically stored separately from the primary post row and paginated by cursor.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Separating comments into their own partitioned store with cursor pagination prevents viral comment threads from bloating post records."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When scaling from Stage 1 (1K users) to Stage 3 (500M DAU), what replaces the single PostgreSQL monolith?",
+      "options": [
+        { "id": "a", "text": "A TAO-style Graph store, sharded Posts DB, Kafka + sharded/batched Counters, Hybrid Feed service, and CDC-fed OpenSearch" },
+        { "id": "b", "text": "A single larger vertical SQLite file" },
+        { "id": "c", "text": "Storing all user profiles in DNS TXT records" },
+        { "id": "d", "text": "Removing all indexes from PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting into specialized subsystems per access pattern lets each tier scale independently."
+    }
+  ]
+}

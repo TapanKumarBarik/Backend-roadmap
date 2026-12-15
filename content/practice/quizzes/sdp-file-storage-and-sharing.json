@@ -1,0 +1,211 @@
+{
+  "title": "File Storage and Sharing: Full System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/04-file-storage-and-sharing/README.md",
+  "description": "Control vs data plane split, 4 MB content-addressed chunking, resumable uploads, hash-oracle Proof of Ownership, deferred GC, and folder ACLs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must a scalable file storage service separate the Control Plane from the Data Plane?",
+      "options": [
+        { "id": "a", "text": "To keep metadata/ACLs on API+DB while clients stream large file bytes directly to/from Object Storage via pre-signed URLs" },
+        { "id": "b", "text": "Because S3 cannot store files larger than 4 MB" },
+        { "id": "c", "text": "So that every file byte passes through the relational database twice" },
+        { "id": "d", "text": "To disable HTTPS encryption on file transfers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direct client-to-S3 transfers via pre-signed URLs prevent multi-gigabyte uploads and downloads from saturating API server threads and bandwidth."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is 4 MB chosen as the standard fixed chunk size over 256 KB or 64 MB?",
+      "options": [
+        { "id": "a", "text": "It balances metadata size (1,250 hashes for 5 GB) with low retry cost on flaky mobile networks" },
+        { "id": "b", "text": "TCP packets are 4 MB each" },
+        { "id": "c", "text": "SHA-256 only hashes 4 MB inputs" },
+        { "id": "d", "text": "S3 rejects objects smaller than 4 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "4 MB avoids excessive metadata/PUT overhead (unlike 256 KB) while keeping resumable retry payloads small (unlike 64 MB)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What problem does Content-Defined Chunking (Rabin Fingerprinting) solve compared to fixed 4 MB chunking?",
+      "options": [
+        { "id": "a", "text": "The byte-shift problem, where inserting 1 byte at the start of a file shifts all fixed boundaries and breaks deduplication" },
+        { "id": "b", "text": "It eliminates the need for SHA-256 checksums" },
+        { "id": "c", "text": "It replaces folder ACLs with public links" },
+        { "id": "d", "text": "It compresses video files by 50x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rabin fingerprinting places chunk boundaries based on rolling content hashes, preserving downstream chunk matches after small edits."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the 'Hash Oracle Attack' in cross-user deduplication?",
+      "options": [
+        { "id": "a", "text": "An attacker submits a known SHA-256 hash to /init to probe if another user owns that file or to link it to their account" },
+        { "id": "b", "text": "An attacker guesses an S3 bucket name via DNS" },
+        { "id": "c", "text": "A database shard runs out of auto-increment IDs" },
+        { "id": "d", "text": "A client uploads 0-byte files repeatedly" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the server skips upload solely on a client-supplied SHA-256 across tenants, attackers can confirm existence or hijack access."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you safely prevent Hash Oracle Attacks if cross-user deduplication is enabled?",
+      "options": [
+        { "id": "a", "text": "Require Proof of Ownership (PoW): challenge the client to compute SHA256(server_nonce + chunk_bytes)" },
+        { "id": "b", "text": "Use MD5 instead of SHA-256" },
+        { "id": "c", "text": "Return 200 OK without checking anything" },
+        { "id": "d", "text": "Disable HTTPS on the /init endpoint" }
+      ],
+      "answer": ["a"],
+      "explanation": "A nonce-salted challenge proves the client actually possesses the raw chunk bytes."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "When a file version is deleted and a chunk's ref_count drops to 0, the API should synchronously delete that chunk from S3 in the same HTTP request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Immediate deletion can race with concurrent uploads referencing the same chunk_hash. Mark unreferenced_since and sweep after a 24-hour grace period."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does S3 verify that a client actually uploaded the exact bytes matching a declared chunk SHA-256?",
+      "options": [
+        { "id": "a", "text": "Include x-amz-checksum-sha256 in the pre-signed PUT URL so S3 rejects mismatched uploads" },
+        { "id": "b", "text": "Download the entire 5 GB file back to the API server to re-hash it" },
+        { "id": "c", "text": "Trust the filename extension" },
+        { "id": "d", "text": "Check the client's User-Agent header" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding the checksum into the signed S3 PUT URL enforces integrity at the storage layer without proxying bytes through the API."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How are metadata tables (nodes/versions) typically sharded compared to the chunks registry?",
+      "options": [
+        { "id": "a", "text": "nodes/versions are sharded by owner_id; chunks registry is sharded by chunk_hash" },
+        { "id": "b", "text": "Both are stored unsharded on a single SQLite file" },
+        { "id": "c", "text": "nodes are sharded by file extension and chunks by upload timestamp" },
+        { "id": "d", "text": "Both are stored exclusively in Redis without persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding nodes/versions by owner_id keeps folder listings local to one shard, while sharding chunks by chunk_hash distributes block lookups evenly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens to S3 chunks if a client crashes mid-upload and never calls POST /complete?",
+      "options": [
+        { "id": "a", "text": "Uncommitted chunks in the staging/ prefix are automatically cleaned up by a 7-day S3 Lifecycle rule" },
+        { "id": "b", "text": "They remain in S3 forever and corrupt the folder tree" },
+        { "id": "c", "text": "The database automatically commits a partial file" },
+        { "id": "d", "text": "All other users' files are deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Staging uncommitted uploads with an S3 Lifecycle expiration prevents silent storage leaks from abandoned uploads."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does a client resume a 5 GB upload after losing cellular connectivity halfway through?",
+      "options": [
+        { "id": "a", "text": "Call GET /v1/files/{upload_id}/status to see which chunks are missing and upload only those remaining chunks" },
+        { "id": "b", "text": "Restart the entire 5 GB upload from byte 0" },
+        { "id": "c", "text": "Email support to merge the chunks manually" },
+        { "id": "d", "text": "Switch from S3 to Redis for the 5 GB file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chunk-level status tracking lets the client resume from the exact missing 4 MB chunks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you limit the window where an ex-collaborator can still download a file after their share access is revoked?",
+      "options": [
+        { "id": "a", "text": "Short 60s Redis ACL cache TTL + explicit Redis DEL on revoke + 5-minute pre-signed download URLs" },
+        { "id": "b", "text": "Issue 30-day pre-signed download URLs" },
+        { "id": "c", "text": "Restart all database shards on every revoke" },
+        { "id": "d", "text": "Cache ACLs in the CDN for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Invalidating Redis immediately on revoke and keeping pre-signed download URLs short (5 min) tightly bounds stale access."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Because chunks are content-addressed by SHA-256 and immutable, file versioning only needs to store a new ordered list of chunk hashes rather than duplicating unchanged 4 MB blocks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Immutable content-addressed chunks give copy-on-write versioning for free."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which ACL modeling technique helps evaluate hierarchical folder permissions quickly without recursive SQL joins on every read?",
+      "options": [
+        { "id": "a", "text": "Materialized paths paired with a 60s Redis ACL cache" },
+        { "id": "b", "text": "Storing permissions only in client-side localStorage" },
+        { "id": "c", "text": "Scanning all S3 buckets on every GET" },
+        { "id": "d", "text": "Disabling nested folders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Materialized paths encode ancestor folder IDs in the row, allowing fast indexed ancestor ACL checks backed by Redis caching."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can malware scanning be integrated without blocking the /complete commit on a 5 GB file?",
+      "options": [
+        { "id": "a", "text": "Mark the file with a quarantine/pending scan_status and emit an event to an async Kafka AV worker that sets scan_status = CLEAN" },
+        { "id": "b", "text": "Run antivirus inside the user's browser before upload" },
+        { "id": "c", "text": "Only scan files smaller than 10 bytes" },
+        { "id": "d", "text": "Skip malware scanning completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async Kafka AV scanning keeps upload commits responsive while blocking external sharing until scan_status = CLEAN."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Per-user or per-org deduplication is the safest default because it eliminates cross-tenant hash-oracle information leakage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scoping deduplication to the user or organization boundary prevents any cross-tenant existence probing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if a Metadata DB shard goes down for 10 seconds during peak traffic?",
+      "options": [
+        { "id": "a", "text": "Folder browsing fails for 1/N users until multi-AZ standby promotes (<15s), while active S3/CDN downloads continue uninterrupted" },
+        { "id": "b", "text": "All 3.65 PB of S3 chunks are permanently deleted" },
+        { "id": "c", "text": "Pre-signed S3 downloads stop immediately for all users" },
+        { "id": "d", "text": "All chunks must be re-hashed by clients" }
+      ],
+      "answer": ["a"],
+      "explanation": "Control-plane/data-plane separation means active pre-signed S3/CDN transfers are unaffected by a brief metadata shard failover."
+    }
+  ]
+}

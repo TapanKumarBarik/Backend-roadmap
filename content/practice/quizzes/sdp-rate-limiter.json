@@ -1,0 +1,211 @@
+{
+  "title": "Rate Limiter: Full System Design",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/22-interview-design-problems/02-rate-limiter/README.md",
+  "description": "Token Bucket vs Sliding Window Counter, atomic Redis Lua scripts, L1 negative caching and token batching, fail-open vs fail-closed resilience, and concurrency limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the main flaw of the Fixed Window Counter rate-limiting algorithm?",
+      "options": [
+        { "id": "a", "text": "It allows up to 2x the configured limit across a window boundary (e.g., 00:59 and 01:01)" },
+        { "id": "b", "text": "It requires storing every single request timestamp in a sorted set" },
+        { "id": "c", "text": "It cannot be implemented in Redis" },
+        { "id": "d", "text": "It permanently blocks users after a single 429 response" }
+      ],
+      "answer": ["a"],
+      "explanation": "A burst right before a window resets plus another burst right after the reset lets 2x the limit pass in a short interval."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which algorithm is best suited for most public APIs when you want to allow short, legitimate bursts while enforcing a steady long-term rate?",
+      "options": [
+        { "id": "a", "text": "Token Bucket" },
+        { "id": "b", "text": "Fixed Window Counter" },
+        { "id": "c", "text": "Leaky Bucket queue with zero burst" },
+        { "id": "d", "text": "Random drop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Token Bucket permits controlled bursts up to bucket capacity while refilling at a steady long-term rate."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the Sliding Window Log algorithm struggle at 10M+ active keys?",
+      "options": [
+        { "id": "a", "text": "It stores every allowed request timestamp (e.g., in a Redis ZSET), consuming large amounts of RAM" },
+        { "id": "b", "text": "It suffers from the 2x boundary burst problem" },
+        { "id": "c", "text": "It cannot use Redis EXPIRE" },
+        { "id": "d", "text": "It only works for IPv4 addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping every request timestamp in memory does not scale to millions of high-volume keys; Sliding Window Counter approximates it with just two integers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must the Token Bucket check-and-deduct logic run inside a Redis Lua script (EVALSHA) instead of separate GET and SET commands?",
+      "options": [
+        { "id": "a", "text": "Separate GET/SET calls race across concurrent gateways, letting multiple requests consume the same last token" },
+        { "id": "b", "text": "Redis does not support GET and SET on strings" },
+        { "id": "c", "text": "Lua scripts automatically encrypt TLS traffic" },
+        { "id": "d", "text": "Lua scripts bypass network TCP sockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis executes a Lua script atomically on its single thread, eliminating read-modify-write races across API gateways."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should a rate-limiter Lua script call redis.call('TIME') rather than accepting the gateway's wall-clock timestamp?",
+      "options": [
+        { "id": "a", "text": "NTP clock skew between gateways causes negative elapsed time or over-credited tokens" },
+        { "id": "b", "text": "Gateways do not have access to system clocks" },
+        { "id": "c", "text": "redis.call('TIME') compresses the key name" },
+        { "id": "d", "text": "Passing an argument to EVALSHA is forbidden in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using Redis's local clock guarantees monotonic time consistency for every key on that shard."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Rate limiting by client IP address should always take priority over authenticated user_id or api_key.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Many legitimate users share corporate or mobile NAT IPs. Keying by authenticated user_id/api_key isolates tenants; IP fallback is for unauthenticated routes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does L1 local negative caching protect Redis during a 100K RPS bot flood?",
+      "options": [
+        { "id": "a", "text": "Once a key is rejected with 429, the gateway caches blocked_until in local RAM and drops repeat requests without calling Redis" },
+        { "id": "b", "text": "It deletes the key from Redis immediately" },
+        { "id": "c", "text": "It forwards all bot traffic to the primary SQL database" },
+        { "id": "d", "text": "It doubles the bucket capacity for that bot" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching blocked_until in gateway memory absorbs repeat 429 traffic in microseconds and shields the Redis shard."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the recommended failure posture when the Redis rate-limiter cluster becomes unreachable?",
+      "options": [
+        { "id": "a", "text": "Fail-open (with coarse local fallback) for general APIs, and fail-closed for sensitive endpoints like /login and /payments" },
+        { "id": "b", "text": "Fail-closed globally so 100% of company APIs return errors" },
+        { "id": "c", "text": "Disable TLS termination at the load balancer" },
+        { "id": "d", "text": "Retry Redis synchronously 100 times per request" }
+      ],
+      "answer": ["a"],
+      "explanation": "A rate-limiter outage should not take down all APIs; fail-open preserves availability while critical auth/payment routes stay protected."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which HTTP status code and header should be returned when a client exceeds its rate limit?",
+      "options": [
+        { "id": "a", "text": "429 Too Many Requests with Retry-After and X-RateLimit-* headers" },
+        { "id": "b", "text": "500 Internal Server Error with no headers" },
+        { "id": "c", "text": "301 Moved Permanently" },
+        { "id": "d", "text": "204 No Content" }
+      ],
+      "answer": ["a"],
+      "explanation": "429 signals client quota exhaustion, and Retry-After tells SDKs how long to back off to avoid retry storms."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Using Sliding Window Counter with W=60s, C_prev=80, C_curr=30, and t_elapsed=15s, what is the estimated request count?",
+      "options": [
+        { "id": "a", "text": "90" },
+        { "id": "b", "text": "110" },
+        { "id": "c", "text": "50" },
+        { "id": "d", "text": "60" }
+      ],
+      "answer": ["a"],
+      "explanation": "Estimated Count = 80 * (1 - 15/60) + 30 = 60 + 30 = 90."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you atomically enforce both a 10 req/sec limit and a 1,000 req/hour limit on the same request in Redis Cluster?",
+      "options": [
+        { "id": "a", "text": "Use Redis hash tags ({user_id}) so both keys live on the same shard and check/deduct both in one Lua script" },
+        { "id": "b", "text": "Check the hourly key first, deduct it, and then check the per-second key in a separate round trip" },
+        { "id": "c", "text": "Store the per-second limit in Redis and the hourly limit in browser localStorage" },
+        { "id": "d", "text": "Only enforce the hourly limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating keys with hash tags lets a single Lua script verify both buckets before deducting from either, preventing rejected requests from wasting hourly quota."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "An RPS rate limiter alone prevents slow-query attacks where 5 requests/sec each hold a database connection for 30 seconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "5 RPS * 30s = 150 concurrent in-flight connections. You need a Concurrency Limiter (INCR/DECR with TTL lease) alongside RPS limits."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does L1 local token batching do for high-throughput legitimate tenants?",
+      "options": [
+        { "id": "a", "text": "Gateways lease 50-100 tokens at a time from Redis into local memory, cutting Redis RTTs dramatically" },
+        { "id": "b", "text": "It disables rate limiting for all paying customers" },
+        { "id": "c", "text": "It batches HTTP responses into a single ZIP file" },
+        { "id": "d", "text": "It forces every request to wait 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch-leasing tokens reduces Redis calls by ~50-100x at the cost of small bounded inaccuracy across gateways."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should a new strict rate-limit rule be validated in production before blocking paying customers?",
+      "options": [
+        { "id": "a", "text": "Run it in shadow (dry-run) mode to emit would_reject metrics without returning 429" },
+        { "id": "b", "text": "Enable it at 100% enforcement immediately on Friday evening" },
+        { "id": "c", "text": "Test it only in unit tests with mocked clocks" },
+        { "id": "d", "text": "Return 500 Internal Server Error for 10% of requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shadow mode reveals real-world false positives and lets you notify affected tenants before flipping enforce: true."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you enforce a global rate limit across 3 active-active geographic regions without 100 ms cross-region RTTs on every request?",
+      "options": [
+        { "id": "a", "text": "Partition quotas per region (dynamically rebalanced by a control plane) or use local Redis + async CRDT gossip" },
+        { "id": "b", "text": "Route every global API request to a single Redis instance in us-east-1" },
+        { "id": "c", "text": "Use a 2-phase commit across all 3 regions per HTTP request" },
+        { "id": "d", "text": "Disable rate limiting outside the primary region" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regional quota partitioning or async gossip keeps rate-limit checks local (< 2 ms) while approximating global limits."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Redis keys for rate limiting should always have an EXPIRE TTL and a volatile-ttl eviction policy to prevent memory exhaustion.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every rate-limit window expires; setting EXPIRE TTLs ensures inactive keys are automatically reclaimed."
+    }
+  ]
+}

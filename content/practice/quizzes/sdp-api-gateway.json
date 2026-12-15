@@ -1,0 +1,213 @@
+{
+  "title": "API Gateway: Data Plane, Routing, Rate Limiting & Resilience",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/28-api-gateway/README.md",
+  "description": "Designing a 500K RPS API Gateway: Data vs Control Plane separation, Radix Trie routing, RCU config swaps, local JWKS auth, hybrid rate limiting, and circuit breakers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary reason to strictly separate an API Gateway's Data Plane from its Control Plane?",
+      "options": [
+        { "id": "a", "text": "So Data Plane proxies keep serving live traffic from immutable snapshots even if the Control Plane goes down" },
+        { "id": "b", "text": "So the Data Plane can execute SQL joins against the Control Plane database on every request" },
+        { "id": "c", "text": "To eliminate the need for TLS termination at the edge" },
+        { "id": "d", "text": "To allow clients to bypass authentication during deployments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling ensures Control Plane outages, config compilation failures, or restarts never interrupt the 99.999% availability of live request proxying."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a Compressed Radix Trie preferred over a list of PCRE regular expressions for matching 20,000 routes?",
+      "options": [
+        { "id": "a", "text": "Lookup time is O(path_length) (<10 µs) and immune to catastrophic backtracking (ReDoS)" },
+        { "id": "b", "text": "Radix Tries automatically encrypt JWT payloads" },
+        { "id": "c", "text": "PCRE regexes cannot match HTTP GET requests" },
+        { "id": "d", "text": "Radix Tries store upstream response bodies in RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linear regex scanning is O(R) and vulnerable to ReDoS CPU pinning; a Compressed Radix Trie resolves routes in O(L) regardless of total route count."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does the Data Plane apply new routing table updates at 500K RPS without reader-writer lock contention?",
+      "options": [
+        { "id": "a", "text": "Compile an immutable snapshot in a background thread and swap the pointer atomically (RCU)" },
+        { "id": "b", "text": "Acquire a global exclusive mutex across all worker threads for 50 ms" },
+        { "id": "c", "text": "Restart all gateway processes simultaneously" },
+        { "id": "d", "text": "Query etcd on every incoming HTTP request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-Copy-Update (RCU) lets worker threads read the active snapshot lock-free while in-flight requests drain on the old snapshot."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should an API Gateway verify JWT access tokens on the hot path?",
+      "options": [
+        { "id": "a", "text": "Verify signatures locally in ~100 µs using periodically cached JWKS public keys" },
+        { "id": "b", "text": "Make a synchronous RPC call to the Auth Service for every incoming request" },
+        { "id": "c", "text": "Trust the unverified X-User-Id header sent by the client" },
+        { "id": "d", "text": "Store every user's password hash in gateway memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local signature verification via cached JWKS avoids adding a network hop and keeps the Auth Service off the critical path."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "An API Gateway should forward client-supplied X-User-Id and X-Tenant-Id headers untouched to upstream microservices.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Untrusted external identity headers must be stripped at the edge and replaced only with verified claims extracted from the validated JWT or API key."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the main advantage of hybrid rate limiting (local token bucket + 500 ms async Redis sync) over synchronous Redis EVALSHA per request?",
+      "options": [
+        { "id": "a", "text": "Hot-path latency stays ~1 µs and the gateway degrades gracefully to local limits if Redis fails" },
+        { "id": "b", "text": "It guarantees 0.00% drift across 45 nodes under all burst patterns" },
+        { "id": "c", "text": "It removes the need for any Redis cluster in the architecture" },
+        { "id": "d", "text": "It eliminates TLS handshake overhead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hybrid limiting avoids a +1.5 ms Redis network hop on every request and prevents a Redis outage from taking down the entire API."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If Service A -> B -> C each retry 3 times on timeout, what is the worst-case traffic amplification at Service C?",
+      "options": [
+        { "id": "a", "text": "27x (3 x 3 x 3)" },
+        { "id": "b", "text": "9x (3 + 3 + 3)" },
+        { "id": "c", "text": "3x" },
+        { "id": "d", "text": "1x (retries cancel out)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uncapped retries across layered services compound multiplicatively, turning minor hiccups into cascading brownouts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which HTTP methods are generally safe to retry automatically at an API Gateway?",
+      "options": [
+        { "id": "a", "text": "Idempotent methods like GET, HEAD, PUT, and DELETE on transient 502/503 errors" },
+        { "id": "b", "text": "All POST payment-creation requests regardless of idempotency keys" },
+        { "id": "c", "text": "Requests that returned 400 Bad Request or 401 Unauthorized" },
+        { "id": "d", "text": "Only WebSocket upgrade frames" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retrying non-idempotent POST requests risks duplicate side effects, and retrying 4xx client errors wastes capacity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a circuit breaker achieve when an upstream service enters a slow brownout?",
+      "options": [
+        { "id": "a", "text": "It trips Open and fails fast in ~0.1 ms, preventing gateway sockets and threads from hanging on 5 s timeouts" },
+        { "id": "b", "text": "It increases the upstream timeout to 60 seconds so all requests eventually succeed" },
+        { "id": "c", "text": "It automatically scales up the upstream PostgreSQL primary" },
+        { "id": "d", "text": "It buffers all failing payloads indefinitely in gateway RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing fast protects gateway connection pools and gives the degraded upstream breathing room to recover."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does a bulkhead protect healthy upstream services when one upstream service becomes slow?",
+      "options": [
+        { "id": "a", "text": "It caps the max concurrent connections or queue depth per upstream so one slow service cannot exhaust shared gateway pools" },
+        { "id": "b", "text": "It routes all traffic for healthy services through the slow service" },
+        { "id": "c", "text": "It disables HTTP/2 multiplexing globally" },
+        { "id": "d", "text": "It drops all TLS 1.3 session tickets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-upstream connection and concurrency isolation prevents one failing dependency from starving unrelated services."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should an API Gateway protect its memory against Slowloris attacks and huge payloads?",
+      "options": [
+        { "id": "a", "text": "Stream bodies without full buffering, enforce header/idle timeouts, cap body size, and enforce minimum byte rates" },
+        { "id": "b", "text": "Buffer the entire request body in RAM before checking Content-Length" },
+        { "id": "c", "text": "Disable timeouts so slow mobile users never see errors" },
+        { "id": "d", "text": "Allow unlimited HTTP/2 concurrent streams per connection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming with strict timeouts and minimum throughput thresholds prevents slow connections from pinning memory and file descriptors."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "An API Gateway should aggregate responses from 5 microservices and run domain business logic (BFF orchestration) inside its hot-path filter chain.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Business-logic aggregation belongs in a separate Backend-for-Frontend (BFF) service so the gateway stays lean, stateless, and <5 ms p99."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the safest rollout sequence when the Control Plane pushes a new route/policy configuration?",
+      "options": [
+        { "id": "a", "text": "Schema/RE2 validation -> 2% canary rollout -> full fleet gRPC push -> keep last-known-good backup" },
+        { "id": "b", "text": "Push raw unvalidated JSON to 100% of nodes simultaneously" },
+        { "id": "c", "text": "Delete the previous snapshot before compiling the new one" },
+        { "id": "d", "text": "Require manual SSH edits on each of the 45 gateway nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validation + canary rollout catches bad rules or CPU spikes on a tiny blast radius before fleet-wide propagation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should the gateway emit access logs and OpenTelemetry traces at 500K RPS without slowing down responses?",
+      "options": [
+        { "id": "a", "text": "Write events to a non-blocking in-memory ring buffer and flush asynchronously in batches" },
+        { "id": "b", "text": "Perform a synchronous HTTP POST to the logging collector before returning each response" },
+        { "id": "c", "text": "Write unbuffered JSON lines synchronously to local disk with fsync on every request" },
+        { "id": "d", "text": "Disable all observability in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-blocking ring buffers decouple telemetry I/O from the request critical path and drop or sample safely under extreme overload."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With 500K RPS sustained and each 16-vCPU gateway node handling 25K RPS at 50% CPU, roughly how many nodes are needed before burst headroom?",
+      "options": [
+        { "id": "a", "text": "20 nodes (500,000 / 25,000)" },
+        { "id": "b", "text": "2 nodes" },
+        { "id": "c", "text": "200 nodes" },
+        { "id": "d", "text": "5,000 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "500,000 / 25,000 = 20 nodes for sustained load, typically scaled to ~40–45 nodes across 3 AZs for N+1 resilience and 1.5M burst headroom."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What distinguishes a north-south API Gateway from an east-west Service Mesh (e.g., Envoy sidecars)?",
+      "options": [
+        { "id": "a", "text": "The API Gateway handles external client-to-platform ingress (TLS, public auth, WAF, external rate limits), while a service mesh handles internal service-to-service traffic" },
+        { "id": "b", "text": "A service mesh only works for PostgreSQL databases" },
+        { "id": "c", "text": "An API Gateway runs as a sidecar inside every internal pod" },
+        { "id": "d", "text": "There is no difference; they are identical deployments" }
+      ],
+      "answer": ["a"],
+      "explanation": "North-south gateways guard the external perimeter; east-west service meshes manage internal mTLS, service discovery, and traffic splitting."
+    }
+  ]
+}

@@ -1,15 +1,31 @@
 # WhatsApp-like Messaging: Full System Design Mock Interview, All 9 Steps
 
-> **Difficulty:** Senior to Staff (L6+)
-> **Prerequisites:** [Previous lesson: Chat Application: Full System Design Mock Interview, All 9 Steps](../06-chat-application/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: a WhatsApp-like messenger with end-to-end encryption, delivery receipts, and multi-device sync.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 7 of 37** · Prerequisites: [Previous lesson: Chat Application: Full System Design Mock Interview, All 9 Steps](../06-chat-application/README.md) and the [Interview Framework track](../../21-interview-framework/README.md)
 
-> [!NOTE]
-> **In one line:** WhatsApp-style messaging transforms the server from a permanent archive into a **zero-knowledge, store-and-forward relay of encrypted blobs**: the server cannot read messages, holds ciphertexts only until every target device acknowledges receipt, and routes per-device.
+> [!sixty]
+> 1. **Turn the server into a blind store-and-forward relay.** Unlike Slack/Discord, WhatsApp never archives plaintext history on the server: it holds opaque ciphertexts per `device_id` only until the target device sends `ack` (or 30-day TTL expires).
+> 2. **Encrypt per-device for 1:1, Sender Keys for groups.** 1:1 chats use X3DH + Double Ratchet per linked device; 1,024-member groups use **Sender Keys** so the sender uploads **1 ciphertext** instead of 2,048, rotating keys only on membership changes.
+> 3. **Key everything by `device_id`, not `user_id`.** Multi-device means `bob_phone` and `bob_laptop` each have separate Double Ratchet sessions, separate offline queues, and separate delivery `ack`s—plus Alice encrypts a self-sync copy to her own other devices.
+> 4. **Prevent LSM tombstone storms and reconnect floods.** Deleting immediately on `ack` creates tombstones in LSM-tree queues; mitigate with watermarked cursors/aggressive compaction, and drain 5,000-message offline queues in windowed batches of 50.
+> 5. **Minimize routing metadata.** Pair E2EE with Sealed Sender (encrypted sender identity), fixed-bucket PKCS#7 padding, and Key Transparency to detect silent MITM key swaps.
 
 > [!TIP]
 > **The Golden Rule:** The server is a **blind store-and-forward router**. Encrypt per-device for 1:1 chats, use **Sender Keys** for groups, and delete server-side blobs immediately upon recipient `ack` (or 30-day TTL expiry).
+
+## Roadmap
+
+WhatsApp-style messaging builds on real-time chat by adding three Staff-level constraints: end-to-end encryption (zero server knowledge), ephemeral store-and-forward queues, and independent multi-device fan-out.
+
+After this lecture you will be able to:
+- Design a zero-knowledge store-and-forward relay that deletes ciphertexts immediately upon per-device `ack` (bounded by a 30-day TTL).
+- Contrast Pairwise E2EE (X3DH + Double Ratchet) for 1:1 chats with Sender Keys for $O(1)$ upload cost in 1,024-member groups.
+- Manage multi-device fan-out, self-device sync, and device revocation without a primary phone proxy.
+- Handle One-Time Pre-Key (OPK) exhaustion, LSM-tree tombstone storms, and windowed offline-queue draining.
+- Minimize metadata leakage using Sealed Sender, ciphertext padding, and zero-log routing.
+
+> [!key]
+> WhatsApp-like messaging is a zero-knowledge, store-and-forward relay of encrypted blobs: encrypt per-device for 1:1 chats, use Sender Keys for groups, key offline queues by `device_id`, and delete ciphertexts immediately upon recipient `ack`.
 
 ---
 
@@ -313,6 +329,9 @@ Even with E2EE, the server must see `(sender, recipient, timestamp, packet_size)
 - **PKCS#7 / Random Padding:** Pad ciphertexts to fixed bucket sizes (e.g., multiples of 256 bytes) so an eavesdropper cannot guess message length ("yes" vs. a paragraph).
 - **Zero-Log Routing:** Never log message IDs alongside IP addresses in persistent analytics.
 
+> [!model]
+> **Mental Model — Sealed Envelopes in Mailboxes:** The server operates a bank of per-device PO boxes (`offline_queue:{device_id}`). It cannot open any envelope (E2EE), hands envelopes out as soon as a device connects, and shreds each envelope the moment that device signs the `ack` receipt.
+
 ---
 
 ## 9. Failure Modes, Reliability & Backpressure Mitigations
@@ -324,6 +343,9 @@ Even with E2EE, the server must see `(sender, recipient, timestamp, packet_size)
 | **Safety Number / Key Change** | Potential MITM or device reinstall | User reinstalled app or swapped phone | Server notifies active chat partners of `identity_key` change; client displays "Security code changed" warning |
 | **Media Upload Succeeds, Send Fails** | Orphaned encrypted blob in S3 | Client crashed before `send` frame | Apply 30-day S3 lifecycle expiration rule on all media objects |
 | **Slow Draining Queue on Reconnect** | Gateway memory spike | User returns after 2 weeks with 5,000 queued messages | Stream offline queue in paginated batches of 50 messages, waiting for client `ack` before pushing the next batch (windowed flow control) |
+
+> [!pitfall]
+> **Common Pitfall — Pairwise Group E2EE or Unbounded Offline Dumps:** Encrypting pairwise for a 1,024-member group forces the sender to upload 2,048 ciphertexts per message, while dumping 5,000 queued offline messages at once on reconnect spikes gateway RAM and drops slow mobile sockets. Always use Sender Keys for groups and windowed 50-message batching on reconnect.
 
 ---
 
@@ -739,26 +761,82 @@ The server learns who talks to whom, timestamps, and message sizes. Minimize it 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does WhatsApp's server architecture differ fundamentally from Slack or Discord?**  
+> Slack and Discord archive plaintext/searchable history forever on the server. WhatsApp is a zero-knowledge store-and-forward relay: it stores only opaque E2EE ciphertexts in per-`device_id` offline queues and deletes each blob immediately upon recipient `ack` (with a 30-day max TTL).
+
+> [!interview]
+> **Why doesn't WhatsApp use pairwise Double Ratchet encryption for a 1,024-member group, and how do Sender Keys solve it?**  
+> With 1,024 members and ~2 devices each, pairwise encryption would force the sender to encrypt and upload 2,048 ciphertexts per message. With **Sender Keys**, each member distributes a 32-byte `ChainKey` pairwise once, then steps it forward via `HMAC-SHA256` to upload **1 ciphertext** per message while the server fans it out. Keys rotate only when a member joins or leaves.
+
+> [!interview]
+> **What happens if a user's One-Time Pre-Keys (OPKs) are exhausted when dozens of new contacts message them simultaneously?**  
+> The Key Directory atomically pops OPKs until the pool is empty, then gracefully falls back to the recipient's `signed_prekey` so X3DH session setup still succeeds with E2EE (only slightly weaker initial forward secrecy until the client replenishes OPKs).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question WhatsApp-like Messaging Practice Quiz](/practice/quizzes/sdp-whatsapp-like-messaging/).
+
+<details>
+<summary><strong>1. Why must offline queues and sessions be keyed by `device_id` rather than `user_id`?</strong></summary>
+
+With up to 4 linked devices per user (`bob_phone`, `bob_laptop`), each device has its own Double Ratchet state, online/offline schedule, and delivery `ack`—so the server cannot delete a message for `bob_laptop` just because `bob_phone` acknowledged it.
+</details>
+
+<details>
+<summary><strong>2. When must Sender Keys be rotated in a group chat?</strong></summary>
+
+Whenever a member joins or leaves/is removed from the group, ensuring a removed member cannot decrypt future messages.
+</details>
+
+<details>
+<summary><strong>3. How does a sender's own linked laptop receive messages the sender sent from their phone without server-side plaintext history?</strong></summary>
+
+The sender's phone encrypts a self-sync copy of the outgoing message using the Double Ratchet session for each of her own other linked `device_id`s (`alice_laptop`).
+</details>
+
+<details>
+<summary><strong>4. Why does deleting every delivered message immediately in an LSM-tree store risk read amplification, and how do you mitigate it?</strong></summary>
+
+High-rate deletes create millions of LSM tombstones that slow down range scans. Mitigate by advancing a per-device `acked_seq` watermark cursor and deleting/compacting expired ranges in batches.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a user returning after 2 weeks offline with 5,000 queued messages from crashing the gateway?</strong></summary>
+
+Stream the offline queue using windowed flow control: push paginated batches of 50 messages and wait for client `ack` before streaming the next batch.
+</details>
+
+<details>
+<summary><strong>6. What do Sealed Sender and fixed-bucket PKCS#7 padding protect against?</strong></summary>
+
+Sealed Sender hides the sender's identity from the routing server using a delivery certificate, while fixed-bucket padding (e.g., 256-byte multiples) prevents traffic-analysis length guessing.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                WHATSAPP-LIKE MESSAGING — MASTER CHEAT SHEET                 |
-+-----------------------------------------------------------------------------+
-| SCALE       : 1B DAU | 100B msgs/day | 2.3M peak QPS | 10 TB transient Q    |
-| GOLDEN RULE : Server is a blind store-and-forward relay. Encrypt per-device |
-|               (1:1) or with Sender Keys (groups). Delete immediately on ack.|
-+-----------------------------------------------------------------------------+
-| STAGE 1 (1K)   : Single Relay -> Postgres (Keys + Offline Queue)            |
-| STAGE 2 (100K) : Edge Gateways + Redis Sessions/Streams + S3 Encrypted Media|
-| STAGE 3 (1B)   : Multi-Region Gateways + Partitioned Disk Queues + Mesh     |
-+-----------------------------------------------------------------------------+
-| HOT PATH    : Fetch PreKeys -> Client Encrypt -> Gateway -> Persist Queue ->|
-|               Single Tick -> Push Online Device -> Ack -> Delete Blob       |
-| BOTTLENECKS : Pairwise group explosion (Sender Keys!), LSM tombstones       |
-|               (watermarks/compaction), reconnect drain (windowed batching). |
-+-----------------------------------------------------------------------------+
-```
+> [!cheatsheet] WhatsApp-like Messaging — Master Cheat Sheet
+> ### 1. Scale & Golden Rule
+> - **Scale:** 1B DAU | 100B msgs/day | 2.3M peak QPS | ~10 TB transient offline queue (vs 36.5 PB/yr archive)
+> - **Golden Rule:** Server is a **blind store-and-forward relay**; encrypt per-device (1:1) or with **Sender Keys** (groups), and delete immediately on `ack` (30d TTL cap)
+>
+> ### 2. Evolution & Hot Path
+> - **Stage 1 (1K):** Single Relay $\rightarrow$ Postgres (Keys + Offline Queue)
+> - **Stage 2 (100K):** Edge Gateways + Redis Sessions/Streams + S3 Encrypted Media
+> - **Stage 3 (1B):** Multi-Region Gateways + Partitioned Disk Queues + Mesh
+> - **Hot Path:** Fetch PreKeys $\rightarrow$ Client Encrypt $\rightarrow$ Gateway $\rightarrow$ Persist Queue $\rightarrow$ Single Tick $\rightarrow$ Push Online Device $\rightarrow$ `ack` $\rightarrow$ Delete Blob
+>
+> ### 3. Bottlenecks & Interview Checklist
+> - [ ] Use **Sender Keys** for groups (1 upload instead of $2{,}048$), rotating on member join/leave
+> - [ ] Key sessions & offline queues by `device_id`, including self-device sync copies
+> - [ ] Mitigate LSM tombstone storms via watermark cursors + aggressive compaction
+> - [ ] Drain large offline queues in windowed 50-message batches; fall back to `signed_prekey` if OPKs exhaust
 
 | Step | Key Decision |
 | :--- | :--- |

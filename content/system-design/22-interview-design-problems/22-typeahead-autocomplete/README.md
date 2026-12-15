@@ -1,15 +1,28 @@
 # Typeahead / Autocomplete: Full System Design Mock Interview, 9 Steps
 
-> **Difficulty:** Medium–Hard (Senior / Staff)
-> **Prerequisites:** [Previous lesson: Search Engine: Full System Design Mock Interview, All 9 Steps](../21-search-engine/README.md) and the [Interview Framework track](../../21-interview-framework/README.md).
-> **Estimated Reading Time:** 25–30 minutes
-> **Target Audience:** Engineers practising the full 9-step system design interview on a classic prompt: returning top-k query completions on every keystroke in single-digit milliseconds.
+<!-- hero: hld -->
+**Track 22: Interview Design Problems · Lesson 22 of 37** · Prerequisites: [Previous lesson: Search Engine: Full System Design Mock Interview, All 9 Steps](../21-search-engine/README.md) and the [Interview Framework track](../../21-interview-framework/README.md) · Difficulty: Medium–Hard (Senior / Staff) · Estimated Reading Time: 25–30 minutes
 
-> [!NOTE]
-> **In one line:** Typeahead is **a read-heavy prefix lookup under an ultra-tight latency budget (< 50 ms p99)**: precompute the top-k completions at every trie node offline from weighted query logs, pin the immutable snapshot in RAM, and cache short prefixes at the CDN edge.
+> [!sixty]
+> 1. **Precompute `top_k` at every trie node offline—never traverse a subtree on a keystroke.** Storing the top-5 completions on each node drops lookup complexity from $O(N_{\text{subtree}})$ to $O(\text{len(prefix)})$ in single-digit milliseconds.
+> 2. **Debounce on the client and cache short prefixes at the CDN edge.** A 150 ms client debounce + `AbortController` cuts keystrokes by 4x (~58K avg / ~232K peak QPS), and CDN caching for 1–3 char prefixes absorbs 70–85% of origin load.
+> 3. **Shrink the trie into 15–20 GB of RAM with string interning and Radix compression.** Storing 4-byte `query_id` ints instead of repeated strings and collapsing single-child chains lets 20M–100M queries fit in memory.
+> 4. **Keep freshness with exponential recency decay plus a 5-minute trending overlay.** Weight query logs with $T_{1/2} = 7\text{ days}$ in batch rebuilds and merge a small Flink/Redis real-time trend layer at serve time.
+> 5. **Defend against log poisoning and offensive completions at two layers.** Count distinct users with HyperLogLog so botnets cannot game rankings, and run both a build-time blocklist and an in-memory Aho-Corasick serve-time filter for < 5 s emergency takedowns.
 
-> [!TIP]
-> **The Golden Rule:** Never query a database or traverse a subtree on a keystroke. Precompute top-k per prefix, debounce/cancel stale requests on the client, and serve read-only snapshots from memory + edge cache.
+## Roadmap
+
+A typeahead / autocomplete interview tests whether you can deliver sub-50 ms p99 responses on every keystroke while absorbing massive 1–3 character hot-key traffic.
+
+After this lecture you will be able to:
+- Size a 1B-search/day typeahead system (~58K avg / ~232K peak QPS, 80% CDN hit rate, 15–64 GB compact trie).
+- Design a string-interned Radix Trie / FST with precomputed `top_k` per prefix and dynamic range-based prefix sharding.
+- Combine exponential recency decay ($T_{1/2} = 7\text{d}$) batch builds with a 5-minute Flink/Redis trending overlay.
+- Deploy 20 GB `mmap` trie snapshots with zero downtime using page-cache pre-warming and atomic pointer swaps.
+- Prevent out-of-order UI flicker (`AbortController`), log poisoning (HyperLogLog), and toxic suggestions (Aho-Corasick filter).
+
+> [!key]
+> Typeahead is **a read-heavy prefix lookup under a < 50 ms p99 budget**: precompute top-5 completions at every Radix Trie / FST node offline with exponential recency decay, pin immutable `mmap` snapshots in RAM, cache short prefixes at the CDN edge, and merge a real-time trending overlay with dual-layer blocklist filtering.
 
 ---
 
@@ -310,6 +323,12 @@ Where $\lambda = \frac{\ln(2)}{T_{1/2}}$ sets a half-life $T_{1/2}$ (e.g., 7 day
 ### 3. Prefix Sharding Skew
 Sharding naively by first letter (`a`–`z` across 26 shards) fails because `'s'` has ~10x more queries than `'x'` or `'z'`.
 - **Solution:** **Range-based dynamic sharding** using a prefix-to-shard map computed from query volume (e.g., `sa–sh` on Shard 12, `si–sz` on Shard 13, `x–z` combined on Shard 25). Since the routing table has < 1,000 ranges (< 50 KB), every Suggest Service holds it in RAM.
+
+> [!model]
+> **Think of Typeahead as an immutable static read layer plus a tiny dynamic delta.** The heavy 20 GB Radix Trie / FST is rebuilt offline and swapped atomically via `mmap`, while a small Redis/Flink trending overlay injects breaking queries within 5 minutes and a serve-time Aho-Corasick filter suppresses toxic terms in < 5 seconds.
+
+> [!pitfall]
+> **Never shard prefixes naively by first letter (`a`–`z` across 26 shards) or personalize the CDN-cached endpoint.** First-letter sharding leaves `'s'` with ~10x the QPS of `'x'`/`'z'`, and per-user personalization destroys CDN hit rates (merge personal `localStorage` history client-side instead).
 
 ---
 
@@ -781,36 +800,85 @@ Stage the new `.fst` snapshot on local NVMe from S3, pre-warm the OS page cache 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you add personalized suggestions (a user's past searches) without destroying CDN cache hit rates?**  
+> Keep the CDN-cached `/suggest?q=...` endpoint 100% unpersonalized so 1–3 character prefixes achieve 70–85% edge hit rates. Store the user's recent 50–100 searches in browser `localStorage` (or fetch a tiny per-user Redis hash once on page load) and merge personal history with global CDN suggestions client-side.
+
+> [!interview]
+> **How do you prevent memory bloat when storing top-5 completions on 500M+ trie nodes?**  
+> Use three optimizations: (1) **string interning**—store 4-byte `query_id` ints instead of 30-byte strings, (2) **Radix/Patricia compression**—collapse single-child paths into one edge, and (3) **tail pruning**—precompute `top_k` only for prefixes up to length 25 and queries appearing $\ge 5$ times.
+
+> [!interview]
+> **How do you deploy a new 20 GB `mmap` trie snapshot across 50 servers with zero downtime or latency spikes?**  
+> Download the new `.fst` snapshot to local NVMe, pre-warm the OS page cache (`vmtouch -t` or sequential read) so the first live requests do not hit page faults, validate golden canary prefixes, and atomically swap the pointer while keeping the old `mmap` alive for 60 seconds to drain in-flight requests.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Typeahead / Autocomplete Quiz](/practice/quizzes/sdp-typeahead-autocomplete/).
+
+<details>
+<summary><strong>1. Why must `top_k` completions be precomputed at every trie node instead of traversing the subtree at query time?</strong></summary>
+
+For a short prefix like `"a"`, the subtree contains millions of descendant nodes. Precomputing `top_k` offline reduces lookup from $O(N_{\text{subtree}})$ (hundreds of milliseconds) to $O(\text{len(prefix)})$ (< 10 ms).
+</details>
+
+<details>
+<summary><strong>2. How much does client-side debouncing (150 ms) reduce QPS for 1B searches/day averaging 20 characters?</strong></summary>
+
+It cuts ~20 raw keystrokes per search down to ~5 API requests per search (4x reduction), dropping average QPS from ~231K to ~58K req/s (~232K peak QPS).
+</details>
+
+<details>
+<summary><strong>3. Why does naive first-letter sharding (`a`–`z` across 26 shards) fail in production?</strong></summary>
+
+Character distribution is heavily skewed: `'s'` and `'c'` receive ~10x more traffic than `'x'` or `'z'`. Range-based dynamic sharding balances query volume across shards using a < 50 KB routing table in RAM.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent a botnet from poisoning autocomplete rankings with spam queries?</strong></summary>
+
+Use **HyperLogLog (HLL) distinct-user/IP counting** during log aggregation so one botnet IP sending 100,000 identical searches counts as 1 user rather than 100,000 votes.
+</details>
+
+<details>
+<summary><strong>5. How do you fix out-of-order UI flickering when `"ap"` arrives after `"app"` on a slow mobile connection?</strong></summary>
+
+Use `AbortController` to cancel prior in-flight `fetch` requests on every new keystroke, and tag requests with a monotonic sequence ID so late responses are discarded.
+</details>
+
+<details>
+<summary><strong>6. How can offensive suggestions be blocked in under 5 seconds without waiting for an hourly trie rebuild?</strong></summary>
+
+Maintain a dual-layer blocklist: strip known bad terms during the offline build, and push emergency blocklist updates via `etcd` to an in-memory **Aho-Corasick** serve-time filter.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-+-----------------------------------------------------------------------------+
-|                TYPEAHEAD / AUTOCOMPLETE ARCHITECTURE CHEAT SHEET            |
-+-----------------------------------------------------------------------------+
-| SCALE:     1B searches/day | 58K avg / 232K peak QPS | 100M unique queries  |
-| LATENCY:   p99 < 50 ms end-to-end (< 10 ms server-side)                     |
-+-----------------------------------------------------------------------------+
-| CORE FLOW:                                                                  |
-|  1. Client:  150 ms Debounce + AbortController -> Browser Cache             |
-|  2. Edge:    CDN caches 1-3 char prefixes (absorbs 80%+ traffic)            |
-|  3. Origin:  Suggest Service -> Prefix-Sharded Radix Trie + Real-Time Redis |
-|  4. Offline: Kafka Logs -> Spark (Exp Decay) -> S3 Snapshot -> Atomic Swap  |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULES:                                                               |
-|  * Precompute top-k at every trie node for O(len(prefix)) reads.            |
-|  * Intern strings (uint32 IDs) + Radix compression to fit in RAM.           |
-|  * Merge 5-min Flink trending layer for breaking news freshness.            |
-|  * Dual-layer blocklist (build-time + serve-time Aho-Corasick) + HLL anti-bot|
-+-----------------------------------------------------------------------------+
-```
-
-| Step | Key Decision | Target Number |
-| :--- | :--- | :--- |
-| **Clarify** | Top-5 global suggestions, debounced keystrokes | p99 < 50 ms |
-| **Capacity** | 58K avg / 232K peak QPS, 80% CDN hit | 15–64 GB RAM |
-| **Data Structure** | String-interned Radix Trie / FST | $O(L)$ lookup |
-| **Freshness** | Exponential decay ($T_{1/2}=7\text{d}$) + 5-min Flink trends | < 5 min trends |
-| **Safety** | HLL unique-user count + Aho-Corasick filter | < 5s takedown |
+> [!cheatsheet] Typeahead / Autocomplete — Master Cheat Sheet
+> ### 1. Scale & Latency Budget
+> - **Traffic:** `1B searches/day` $\to$ `58K avg / 232K peak QPS` (with 150 ms debounce); `~80%` absorbed by CDN on 1–3 char prefixes.
+> - **Latency:** `p99 < 50 ms` end-to-end (`< 10 ms` server-side).
+> - **Memory:** `100M` unique queries $\to$ `15–20 GB` compact string-interned Radix Trie / FST in RAM (`mmap`).
+>
+> ### 2. Core Read & Offline Write Flows
+> - **Read Path:** Client (`150 ms` debounce + `AbortController`) $\to$ CDN Edge $\to$ Suggest Service (Prefix-Sharded Trie + 5-min Flink/Redis trends + Aho-Corasick filter).
+> - **Write Path:** Kafka query logs (`50 GB/day`) $\to$ Spark aggregation with exponential decay ($T_{1/2} = 7\text{d}$) + HLL anti-bot $\to$ S3 `.fst` snapshot $\to$ pre-warm & atomic `mmap` swap.
+>
+> ### 3. Sharding & Safety
+> - **Sharding:** Range-based dynamic prefix map (`sa–sh`, `x–z`) held in RAM (< 50 KB), never naive `a–z`.
+> - **Safety:** Build-time blocklist + serve-time Aho-Corasick filter (< 5 s emergency takedown via `etcd`).
+>
+> ### 4. Interview Checklist
+> - [ ] Quantify debounce impact (20 $\to$ 5 req/search) and CDN offload on 1–3 char prefixes
+> - [ ] Precompute `top_k` per node ($O(L)$ lookup) and shrink RAM with string interning + Radix compression
+> - [ ] Pair exponential recency decay with a 5-min real-time trending overlay
+> - [ ] Cover atomic `mmap` page-cache pre-warming, HLL anti-poisoning, and client-side personalization merge
 
 ---
 

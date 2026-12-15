@@ -1,0 +1,211 @@
+{
+  "title": "WhatsApp-like Messaging: Full System Design",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/22-interview-design-problems/07-whatsapp-like-messaging/README.md",
+  "description": "Zero-knowledge store-and-forward relay, X3DH + Double Ratchet, Sender Keys for groups, per-device offline queues, and LSM tombstone mitigation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a WhatsApp-like server handle message storage differently from Slack or Discord?",
+      "options": [
+        { "id": "a", "text": "It acts as a zero-knowledge store-and-forward relay, holding encrypted blobs per device_id only until acknowledged (or 30-day TTL)" },
+        { "id": "b", "text": "It indexes all plaintext messages in Elasticsearch forever" },
+        { "id": "c", "text": "It never persists offline messages to disk" },
+        { "id": "d", "text": "It decrypts messages on the gateway to check grammar" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ephemeral encrypted storage keeps server footprint around ~10 TB instead of 36.5 PB/yr and preserves end-to-end privacy."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is pairwise Double Ratchet encryption impractical for a 1,024-member group with 2 devices per user?",
+      "options": [
+        { "id": "a", "text": "The sender would have to encrypt and upload 2,048 separate ciphertexts for every single group message" },
+        { "id": "b", "text": "Double Ratchet cannot encrypt strings shorter than 1 KB" },
+        { "id": "c", "text": "Groups cannot use WebSockets" },
+        { "id": "d", "text": "The server would have to hold everyone's private keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairwise encryption scales O(N) on the sender's upload bandwidth; Sender Keys reduce it to 1 ciphertext upload."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do Sender Keys reduce group upload cost to O(1) while preserving E2EE?",
+      "options": [
+        { "id": "a", "text": "Each member distributes a 32-byte ChainKey pairwise once, then steps it with HMAC-SHA256 to upload 1 ciphertext per message for server fan-out" },
+        { "id": "b", "text": "The server shares a single plaintext AES key across all 1B users" },
+        { "id": "c", "text": "Group messages are sent unencrypted" },
+        { "id": "d", "text": "Only the group admin can send messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributing the ChainKey once pairwise lets subsequent messages be encrypted once and fanned out by the server."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When must Sender Keys be rotated in a group chat?",
+      "options": [
+        { "id": "a", "text": "Whenever a member joins or leaves/is removed from the group" },
+        { "id": "b", "text": "Never; the same key is kept forever" },
+        { "id": "c", "text": "Only once every 10 years" },
+        { "id": "d", "text": "On every single keystroke" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rotating Sender Keys on membership changes ensures a removed member cannot decrypt future messages."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must offline queues and active sessions be keyed by device_id instead of user_id?",
+      "options": [
+        { "id": "a", "text": "Each linked device (phone, laptop) has independent Double Ratchet sessions, online state, and delivery acks" },
+        { "id": "b", "text": "user_id cannot be hashed in Redis" },
+        { "id": "c", "text": "WhatsApp only allows 1 device per user" },
+        { "id": "d", "text": "Devices share the exact same TCP socket" }
+      ],
+      "answer": ["a"],
+      "explanation": "In true multi-device E2EE, deleting a message after phone ack would prevent the user's offline laptop from ever receiving it."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "When Alice sends a message from her phone, she must also encrypt a self-sync copy for her own other linked devices (e.g., alice_laptop).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because the server stores no plaintext history, Alice's laptop receives her sent messages via encrypted self-device fan-out."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a celebrity's One-Time Pre-Keys (OPKs) are exhausted by a sudden burst of new contacts?",
+      "options": [
+        { "id": "a", "text": "X3DH gracefully falls back to the user's signed_prekey (still E2EE) until the client replenishes its OPK pool" },
+        { "id": "b", "text": "All messages fall back to plaintext" },
+        { "id": "c", "text": "The celebrity's account is permanently deleted" },
+        { "id": "d", "text": "The server generates fake OPKs using its own private key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Signed pre-keys ensure X3DH session initiation never stalls when OPKs temporarily run dry."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a user returning after 2 weeks offline with 5,000 queued messages from spiking gateway memory?",
+      "options": [
+        { "id": "a", "text": "Stream the offline queue in paginated batches of 50 messages, waiting for client ack before pushing the next batch" },
+        { "id": "b", "text": "Push all 5,000 messages in a single 50 MB WebSocket frame" },
+        { "id": "c", "text": "Delete all 5,000 messages on reconnect" },
+        { "id": "d", "text": "Force the user to download a ZIP file over email" }
+      ],
+      "answer": ["a"],
+      "explanation": "Windowed flow control bounds per-socket memory usage during large catch-up drains."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What storage problem arises in LSM-tree offline queues when billions of messages are inserted and immediately deleted upon ack?",
+      "options": [
+        { "id": "a", "text": "Tombstone storms that degrade range-scan read latency, mitigated via watermarked cursors and aggressive compaction" },
+        { "id": "b", "text": "B-tree page splits in browser localStorage" },
+        { "id": "c", "text": "DNS cache poisoning" },
+        { "id": "d", "text": "Snowflake ID integer overflow after 1 day" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-churn delete workloads accumulate LSM tombstones; advancing per-device watermark cursors and tuning compaction keeps scans fast."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Sealed Sender reduce metadata exposure on the routing server?",
+      "options": [
+        { "id": "a", "text": "It encrypts the sender's identity inside the envelope using a short-lived delivery certificate so the server only sees the recipient" },
+        { "id": "b", "text": "It removes the recipient's device_id as well" },
+        { "id": "c", "text": "It broadcasts every message to all 1B users" },
+        { "id": "d", "text": "It disables TLS on the gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sealed Sender hides who is messaging whom from the relay server while still allowing delivery."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why pad E2EE ciphertexts to fixed bucket sizes (e.g., multiples of 256 bytes)?",
+      "options": [
+        { "id": "a", "text": "To prevent network eavesdroppers from inferring message content length (e.g., 'yes' vs a paragraph)" },
+        { "id": "b", "text": "To increase S3 storage bills" },
+        { "id": "c", "text": "Because AES-GCM only encrypts 256-byte multiples" },
+        { "id": "d", "text": "To bypass WebSocket framing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed-bucket padding (PKCS#7/random padding) mitigates packet-size traffic analysis."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In an E2EE messenger, media attachments are encrypted client-side with a random AES key before uploading to S3, and that key + SHA-256 hash are sent inside the E2EE chat message.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Client-side media encryption ensures S3 only ever holds opaque encrypted blobs while recipients verify and decrypt using the key inside the E2EE message."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens to an encrypted media blob in S3 if the sender's app crashes after uploading to S3 but before sending the chat message?",
+      "options": [
+        { "id": "a", "text": "A 30-day S3 lifecycle expiration rule automatically cleans up the orphaned encrypted blob" },
+        { "id": "b", "text": "The server decrypts it and emails it to the sender" },
+        { "id": "c", "text": "It stays in S3 forever" },
+        { "id": "d", "text": "It corrupts the Key Directory" }
+      ],
+      "answer": ["a"],
+      "explanation": "S3 lifecycle rules bound storage for abandoned media uploads with zero DB coordination."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does the system handle a recipient device that stays offline for more than 30 days?",
+      "options": [
+        { "id": "a", "text": "The 30-day TTL on the offline_queue expires the undelivered ciphertexts to prevent unbounded storage growth" },
+        { "id": "b", "text": "The server keeps the messages for 50 years" },
+        { "id": "c", "text": "The sender's account is suspended" },
+        { "id": "d", "text": "The messages are converted to SMS automatically in plaintext" }
+      ],
+      "answer": ["a"],
+      "explanation": "A strict 30-day TTL bounds transient server storage even for abandoned devices."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should happen when a user reinstalls the app or swaps phones, changing their public identity_key?",
+      "options": [
+        { "id": "a", "text": "The server notifies active chat partners and clients display a 'Security code changed' warning (verifiable via Safety Numbers)" },
+        { "id": "b", "text": "The server silently overwrites keys without any client visibility" },
+        { "id": "c", "text": "All group chats are permanently deleted" },
+        { "id": "d", "text": "The user loses their phone number" }
+      ],
+      "answer": ["a"],
+      "explanation": "Surfacing identity_key changes lets users detect potential MITM key swaps."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In the Key Directory, popping a One-Time Pre-Key (OPK) must be atomic so two concurrent senders never receive and reuse the same OPK.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Atomic pop guarantees each OPK is consumed by at most one X3DH session initiation."
+    }
+  ]
+}
