@@ -1261,6 +1261,28 @@ test('lecture 40: F(13) by doubling goes down 13, 6, 3, 1, 0 and back up through
   await context.close();
 });
 
+test('lecture 41: the Gray code of 3 bits is i ^ (i >> 1), 0, 1, 3, 2, 6, 7, 5, 4, with the bit that changes given by the zeros at the end of i', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const gray = await piece(page, 'gray-xor');
+  assert.equal(await gray.locator('.mx__cell').count(), 9, 'three rows of three bits');
+  assert.match(await caption(gray), /The Gray code of 3 bits, for i from 0 to 7/);
+  await next(gray);
+  assert.match(await caption(gray), /i = 0: 0 \^ 0 = 0\. The first code is 0\./);
+  await next(gray);
+  assert.match(await caption(gray), /i = 001, shifted right 000, XOR 001 = 1\. The code before it was 000: only bit 0 changed, and 0 is the number of zeros at the end of 1 in binary\./);
+  await next(gray);
+  assert.match(await caption(gray), /i = 010, shifted right 001, XOR 011 = 3\. The code before it was 001: only bit 1 changed, and 1 is the number of zeros at the end of 2 in binary\./);
+  assert.deepEqual(await gray.locator('.mx__cell .ar__v').allInnerTexts(), ['0', '1', '0', '0', '0', '1', '0', '1', '1']);
+  assert.match(await finish(page, gray), /All 8 codes are different/);
+  assert.deepEqual(await gray.locator('.ar__n').allInnerTexts(), ['4', '0']);
+  await gray.getByRole('button', { name: '4 bits', exact: true }).click();
+  assert.match(await finish(page, gray), /All 16 codes are different/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

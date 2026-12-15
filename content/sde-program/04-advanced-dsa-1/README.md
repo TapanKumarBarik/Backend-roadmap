@@ -2,7 +2,7 @@
 
 Advanced arrays, number theory (modular arithmetic, GCD, primes, combinatorics), bit manipulation, recursion and sorting.
 
-Track 04 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 10 of the 14 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
+Track 04 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 11 of the 14 lectures below are written (**Ready**); the others are being added one lecture at a time and are marked *Soon* until then.
 
 ## Lectures
 
@@ -18,7 +18,7 @@ Track 04 of the [SDE Program: DSA, LLD, HLD and Data](../README.md). 10 of the 1
 | 08 | [Bit Manipulation 1](08-bit-manipulation-1/README.md) | 7 | **Ready** |
 | 09 | [Bit Manipulation 2](09-bit-manipulation-2/README.md) | 6 | **Ready** |
 | 10 | [Recursion 1](10-recursion-1/README.md) | 7 | **Ready** |
-| 11 | [Recursion 2](11-recursion-2/README.md) | 3 | *Soon* |
+| 11 | [Recursion 2](11-recursion-2/README.md) | 3 | **Ready** |
 | 12 | [Sorting 1](12-sorting-1/README.md) | 6 | *Soon* |
 | 13 | [Sorting 2](13-sorting-2/README.md) | 5 | *Soon* |
 | 14 | [Sorting 3](14-sorting-3/README.md) | 4 | *Soon* |

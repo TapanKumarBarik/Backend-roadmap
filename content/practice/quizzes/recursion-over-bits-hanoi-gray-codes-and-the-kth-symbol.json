@@ -1,0 +1,441 @@
+{
+  "title": "Recursion over bits: Hanoi, Gray codes and the kth symbol",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/11-recursion-2/README.md",
+  "description": "The Tower of Hanoi recursion, its base case, its 2^n - 1 moves and 2^(n+1) - 1 calls; the disk moved at move k from the lowest 1 bit; the number of Gray codes and the reflected construction; the code of i as i ^ (i >> 1) and the bit that changes; and the kth symbol of the rows 0 -> 01, 1 -> 10 by the place above and by the parity of the 1 bits of k - 1.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many moves does the Tower of Hanoi take for 4 disks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "15"
+        },
+        {
+          "id": "c",
+          "text": "16"
+        },
+        {
+          "id": "d",
+          "text": "31"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "2⁴ − 1 = 15. For n disks it is 2ⁿ − 1, and a search over all 3ⁿ positions confirms that none is shorter."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the base case of the Tower of Hanoi recursion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 disks: there is nothing to move"
+        },
+        {
+          "id": "b",
+          "text": "1 disk and 3 pegs"
+        },
+        {
+          "id": "c",
+          "text": "The biggest disk"
+        },
+        {
+          "id": "d",
+          "text": "2 disks and 2 pegs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With 0 disks the call returns at once. The recursive case moves k − 1 disks aside, the biggest disk, and k − 1 disks back."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why are there 2^(n+1) − 1 calls for n disks, and not 2^n − 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each move needs two calls"
+        },
+        {
+          "id": "b",
+          "text": "The pegs are counted as calls"
+        },
+        {
+          "id": "c",
+          "text": "The calls for 0 disks are counted too: 2^n − 1 calls move a disk, and 2^n calls have nothing to move"
+        },
+        {
+          "id": "d",
+          "text": "There is a call for each position"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For 3 disks there are 7 moves and 8 calls with 0 disks: 15 = 2⁴ − 1 calls."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which disk moves at move 6 of the Tower of Hanoi?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Disk 1"
+        },
+        {
+          "id": "b",
+          "text": "Disk 3"
+        },
+        {
+          "id": "c",
+          "text": "Disk 6"
+        },
+        {
+          "id": "d",
+          "text": "Disk 2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "6 = 110 has one zero at the end: disk 1 + 1 = 2. (k & −k = 2, whose bit length is 2.)"
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With 5 disks, at which move does the biggest disk move?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Move 16, the middle one of the 31"
+        },
+        {
+          "id": "b",
+          "text": "Move 31"
+        },
+        {
+          "id": "c",
+          "text": "Move 5"
+        },
+        {
+          "id": "d",
+          "text": "Move 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The biggest disk moves once, after the 15 moves that carry the other four aside. 16 = 10000 has four zeros: disk 5."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does k & -k give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k without its lowest 1 bit"
+        },
+        {
+          "id": "b",
+          "text": "The lowest 1 bit of k, whose bit length is the disk of move k"
+        },
+        {
+          "id": "c",
+          "text": "The number of 1 bits of k"
+        },
+        {
+          "id": "d",
+          "text": "The highest 1 bit of k"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "k & (k − 1) would remove the lowest 1 bit. k & −k keeps only it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many of the 5,040 orders of the numbers 1 to 7 (after 0) make a Gray code of 3 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "18"
+        },
+        {
+          "id": "d",
+          "text": "5,040"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Many orders work, which is why the problem asks for the reflected one. For 2 bits two of the 6 orders work."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How is the reflected Gray code of n bits built from the code of n − 1 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The list twice, the second time with a leading 1"
+        },
+        {
+          "id": "b",
+          "text": "The list with a 0 added at the end of each number"
+        },
+        {
+          "id": "c",
+          "text": "The list sorted"
+        },
+        {
+          "id": "d",
+          "text": "The list, then the same list backwards with a leading 1 added"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Reflecting makes the two neighbours at the seam the same number, one with a leading 0 and one with a leading 1: one bit apart."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the Gray code of 5 as i ^ (i >> 1)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "5"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "5 = 101 and 5 >> 1 = 010, so 101 ^ 010 = 111 = 7. That is the entry of 0, 1, 3, 2, 6, 7, 5, 4 at i = 5."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Between the Gray codes of i − 1 and i, which bit changes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always bit 0"
+        },
+        {
+          "id": "b",
+          "text": "The bit numbered by the number of zeros at the end of i"
+        },
+        {
+          "id": "c",
+          "text": "The highest bit of i"
+        },
+        {
+          "id": "d",
+          "text": "The bit numbered by the number of 1s of i"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0, 1, 0, 2, 0, 1, 0, 3, ...: the ruler of the Tower of Hanoi, shifted by one. It is the wheel to turn in the combination lock."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the rows 0, 01, 0110, 01101001, what are the two children of place p of the row above?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The places p and p + 1, both the same symbol"
+        },
+        {
+          "id": "b",
+          "text": "The places 2p and 2p + 1"
+        },
+        {
+          "id": "c",
+          "text": "The places 2p − 1 and 2p: the symbol itself, then its opposite"
+        },
+        {
+          "id": "d",
+          "text": "The places p and 2p"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0 becomes 01 and 1 becomes 10, so the first child is the symbol and the second is its opposite."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the symbol at place 3 of row 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "It depends on n"
+        },
+        {
+          "id": "d",
+          "text": "It is not defined"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Row 3 is 0110. By the recursion: place 3 is the place 2 of row 2, kept (3 is odd), and place 2 of row 2 is the place 1 flipped: 1."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many calls does the place-above recursion make for place k of row n?",
+      "options": [
+        {
+          "id": "a",
+          "text": "k"
+        },
+        {
+          "id": "b",
+          "text": "2^n"
+        },
+        {
+          "id": "c",
+          "text": "log k"
+        },
+        {
+          "id": "d",
+          "text": "n, one for each row"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each call goes up one row until row 1, whatever k is."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the kth symbol turn into when the recursion is unrolled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The parity of the number of 1 bits of k"
+        },
+        {
+          "id": "b",
+          "text": "The parity of the number of 1 bits of k − 1"
+        },
+        {
+          "id": "c",
+          "text": "The number of zeros at the end of k"
+        },
+        {
+          "id": "d",
+          "text": "k mod 2"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Going up flips the symbol once for each 1 bit of k − 1. Wikipedia: the Thue–Morse sequence is the parity of the number of 1s of the index."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the symbol at place 11 of row 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "It needs row 5 to be built"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "It is 5 mod 2"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "k − 1 = 10 = 1010 has two 1 bits: even, so 0."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does the kth symbol not depend on n in the formula?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because n is always 500"
+        },
+        {
+          "id": "b",
+          "text": "Because the rows are all equal"
+        },
+        {
+          "id": "c",
+          "text": "Because k is always 1"
+        },
+        {
+          "id": "d",
+          "text": "The row only has to be long enough to hold the place: the symbol is decided by the bits of k − 1"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A place of row n has the same symbol in every longer row, since each row begins with the one before it."
+    }
+  ]
+}
