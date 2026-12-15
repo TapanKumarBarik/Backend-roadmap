@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Recurrences and Induction](../04-recurrences-and-induction/README.md) · Next: [Modular Arithmetic and Number Theory Basics](../06-modular-arithmetic-and-number-theory-basics/README.md) · Track overview: [Track: Discrete Maths and Combinatorics](../README.md)
+> [!cheatsheet] Graphs for Counting and Paths — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

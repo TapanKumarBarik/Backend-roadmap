@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Race Conditions and Critical Sections](../00-race-conditions-and-critical-sections/README.md) · Next: [Semaphores and Mutexes](../02-semaphores-and-mutexes/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)
+> [!cheatsheet] Locks and Atomic Instructions — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

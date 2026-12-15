@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Next: [Containers from the Inside: Namespaces](../01-containers-from-the-inside-namespaces/README.md) · Track overview: [Track: Virtualization and Containers](../README.md)
+> [!cheatsheet] Virtual Machines and Hypervisors — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Classic Problems: Producer-Consumer, Readers-Writers, Dining Philosophers](../04-classic-problems-producer-consumer-readers-writers-dining-philosophers/README.md) · Next: [The Banker's Algorithm, Livelock and Starvation](../06-the-bankers-algorithm-livelock-and-starvation/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)
+> [!cheatsheet] Deadlock: Conditions and Prevention — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

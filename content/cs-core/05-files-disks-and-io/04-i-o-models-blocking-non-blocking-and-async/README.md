@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [I/O, Buffering, the Page Cache and fsync](../03-i-o-buffering-the-page-cache-and-fsync/README.md) · Next: [RAID and Storage Reliability](../05-raid-and-storage-reliability/README.md) · Track overview: [Track: Files, Disks and I/O](../README.md)
+> [!cheatsheet] I/O Models: Blocking, Non-Blocking and Async — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

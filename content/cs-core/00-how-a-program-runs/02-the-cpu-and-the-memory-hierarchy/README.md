@@ -18,15 +18,18 @@ The CPU can do useful work only when instructions and data reach it, so a machin
 
 ## Cheat Sheet
 
-| Term | Quick meaning |
-|---|---|
-| Registers | Small processor storage for operands and execution state. |
-| CPU cache | Copies of instruction/data lines kept close to a core. |
-| DRAM | Main memory for resident process and OS pages. |
-| Temporal locality | Recently used data may be used again soon. |
-| Spatial locality | Nearby addresses may be used soon; cache lines make this useful. |
-| TLB miss | A translation lookup miss; distinct from a data-cache miss. |
-| Page fault | A mapping or permission event handled by the OS; it is not a CPU-cache miss. |
+> [!cheatsheet] The CPU and the Memory Hierarchy — Master Cheat Sheet
+> ### Quick reference
+> ### Quick reference
+> | Term | Quick meaning |
+> |---|---|
+> | Registers | Small processor storage for operands and execution state. |
+> | CPU cache | Copies of instruction/data lines kept close to a core. |
+> | DRAM | Main memory for resident process and OS pages. |
+> | Temporal locality | Recently used data may be used again soon. |
+> | Spatial locality | Nearby addresses may be used soon; cache lines make this useful. |
+> | TLB miss | A translation lookup miss; distinct from a data-cache miss. |
+> | Page fault | A mapping or permission event handled by the OS; it is not a CPU-cache miss. |
 
 ## Roadmap
 

@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Deadlock: Conditions and Prevention](../05-deadlock-conditions-and-prevention/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)
+> [!cheatsheet] The Banker's Algorithm, Livelock and Starvation — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

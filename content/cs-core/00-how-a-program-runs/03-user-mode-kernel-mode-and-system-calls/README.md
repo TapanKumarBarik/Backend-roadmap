@@ -18,14 +18,16 @@ Programs run with limited privilege and request protected operating-system work 
 
 ## Cheat Sheet
 
-| Layer | Responsibility |
-|---|---|
-| User mode | Runs application code with restricted privilege. |
-| Library wrapper | Shapes the API request and may buffer or translate errors. |
-| System-call ABI | Transfers operation, arguments, and result across the privilege boundary. |
-| Kernel mode | Validates the request and performs or coordinates protected work. |
-
-One library call is not necessarily one system call, and one system call is not necessarily device I/O.
+> [!cheatsheet] User Mode, Kernel Mode and System Calls — Master Cheat Sheet
+> ### Quick reference
+> ### Quick reference
+> | Layer | Responsibility |
+> |---|---|
+> | User mode | Runs application code with restricted privilege. |
+> | Library wrapper | Shapes the API request and may buffer or translate errors. |
+> | System-call ABI | Transfers operation, arguments, and result across the privilege boundary. |
+> | Kernel mode | Validates the request and performs or coordinates protected work. |
+> One library call is not necessarily one system call, and one system call is not necessarily device I/O.
 
 ## Roadmap
 

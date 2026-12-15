@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Files and File Systems](../00-files-and-file-systems/README.md) · Next: [Disks and SSDs](../02-disks-and-ssds/README.md) · Track overview: [Track: Files, Disks and I/O](../README.md)
+> [!cheatsheet] How a File System Lays Out Data — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

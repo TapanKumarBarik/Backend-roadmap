@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Next: [Locks and Atomic Instructions](../01-locks-and-atomic-instructions/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)
+> [!cheatsheet] Race Conditions and Critical Sections — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

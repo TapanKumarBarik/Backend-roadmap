@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Logic Puzzles and Knights and Knaves](../03-logic-puzzles-and-knights-and-knaves/README.md) · Next: [Game Puzzles and Winning Strategies](../05-game-puzzles-and-winning-strategies/README.md) · Track overview: [Track: Puzzles and Ways of Thinking](../README.md)
+> [!cheatsheet] Probability Puzzles and Paradoxes — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

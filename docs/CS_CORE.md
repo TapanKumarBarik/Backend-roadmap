@@ -17,7 +17,7 @@ Keep these sections in this order. Skip a section only when it would add no lear
 2. `<!-- hero: topic -->` directly above the bold track/lecture/prerequisite line. Use a known topic from `lectureMotifs.js`.
 3. `> [!sixty]`: five concise points that preview the chapter.
 4. A `[!TIP]` PDF link. The PDF build adds or updates this link automatically.
-5. `## Cheat Sheet`: a compact reference table or list of the chapter's key terms, distinctions, and rules.
+5. `## Cheat Sheet`: a `> [!cheatsheet] <Lesson Title> — Master Cheat Sheet` notebook card with `###` subsections. Put the chapter's key terms, distinctions, and rules inside the card; keep it concise enough to scan without horizontal scrolling. Lessons marked `Soon` still get the card, with reference notes filled in when the full lesson is written.
 6. `## Roadmap`: four to six observable outcomes and a `[!key]` summary suitable for a search description.
 7. A concrete motivating situation; explain one idea at a time and show the request/state flow with a useful Mermaid diagram or table where it helps.
 8. Runnable examples in Python followed by JavaScript when code clarifies the concept. Label toy models as toy models; include output only after running it.

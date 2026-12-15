@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Multilevel Queues and Real Schedulers](../03-multilevel-queues-and-real-schedulers/README.md) · Track overview: [Track: CPU Scheduling](../README.md)
+> [!cheatsheet] Scheduling Problems for Interviews — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

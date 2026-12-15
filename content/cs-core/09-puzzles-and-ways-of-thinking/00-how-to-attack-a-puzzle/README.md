@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Next: [Invariants and Parity](../01-invariants-and-parity/README.md) · Track overview: [Track: Puzzles and Ways of Thinking](../README.md)
+> [!cheatsheet] How to Attack a Puzzle — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

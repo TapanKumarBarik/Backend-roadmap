@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Next: [Process and Thread Questions](../01-process-and-thread-questions/README.md) · Track overview: [Track: OS Interview Prep and Capstone](../README.md)
+> [!cheatsheet] The Questions Every OS Interview Asks — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Round Robin and Time Slices](../02-round-robin-and-time-slices/README.md) · Next: [Scheduling Problems for Interviews](../04-scheduling-problems-for-interviews/README.md) · Track overview: [Track: CPU Scheduling](../README.md)
+> [!cheatsheet] Multilevel Queues and Real Schedulers — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

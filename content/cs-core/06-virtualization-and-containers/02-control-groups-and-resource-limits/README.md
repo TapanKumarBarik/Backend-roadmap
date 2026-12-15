@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Containers from the Inside: Namespaces](../01-containers-from-the-inside-namespaces/README.md) · Next: [Container Images and Layered File Systems](../03-container-images-and-layered-file-systems/README.md) · Track overview: [Track: Virtualization and Containers](../README.md)
+> [!cheatsheet] Control Groups and Resource Limits — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

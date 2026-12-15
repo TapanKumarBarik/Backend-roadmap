@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Weighing and Coin Puzzles](../02-weighing-and-coin-puzzles/README.md) · Next: [Probability Puzzles and Paradoxes](../04-probability-puzzles-and-paradoxes/README.md) · Track overview: [Track: Puzzles and Ways of Thinking](../README.md)
+> [!cheatsheet] Logic Puzzles and Knights and Knaves — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

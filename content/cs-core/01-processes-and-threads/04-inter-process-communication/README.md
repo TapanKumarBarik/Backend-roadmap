@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Threads](../03-threads/README.md) · Next: [Processes, Threads or Async: Choosing for a Backend Service](../05-processes-threads-or-async-choosing-for-a-backend-service/README.md) · Track overview: [Track: Processes and Threads](../README.md)
+> [!cheatsheet] Inter-Process Communication — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

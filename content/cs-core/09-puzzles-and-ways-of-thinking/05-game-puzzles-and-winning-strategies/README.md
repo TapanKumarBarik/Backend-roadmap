@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Probability Puzzles and Paradoxes](../04-probability-puzzles-and-paradoxes/README.md) · Next: [River Crossings and State-Space Search](../06-river-crossings-and-state-space-search/README.md) · Track overview: [Track: Puzzles and Ways of Thinking](../README.md)
+> [!cheatsheet] Game Puzzles and Winning Strategies — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

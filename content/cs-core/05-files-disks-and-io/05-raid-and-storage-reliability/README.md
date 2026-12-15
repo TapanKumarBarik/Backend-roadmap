@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [I/O Models: Blocking, Non-Blocking and Async](../04-i-o-models-blocking-non-blocking-and-async/README.md) · Track overview: [Track: Files, Disks and I/O](../README.md)
+> [!cheatsheet] RAID and Storage Reliability — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

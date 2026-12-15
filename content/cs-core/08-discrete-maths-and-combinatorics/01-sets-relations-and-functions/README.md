@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Logic and Proofs](../00-logic-and-proofs/README.md) · Next: [Counting: Permutations and Combinations](../02-counting-permutations-and-combinations/README.md) · Track overview: [Track: Discrete Maths and Combinatorics](../README.md)
+> [!cheatsheet] Sets, Relations and Functions — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

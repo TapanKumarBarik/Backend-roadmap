@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Sets, Relations and Functions](../01-sets-relations-and-functions/README.md) · Next: [Inclusion-Exclusion and the Pigeonhole Principle](../03-inclusion-exclusion-and-the-pigeonhole-principle/README.md) · Track overview: [Track: Discrete Maths and Combinatorics](../README.md)
+> [!cheatsheet] Counting: Permutations and Combinations — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

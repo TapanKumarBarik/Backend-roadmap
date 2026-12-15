@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Monitors and Condition Variables](../03-monitors-and-condition-variables/README.md) · Next: [Deadlock: Conditions and Prevention](../05-deadlock-conditions-and-prevention/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)
+> [!cheatsheet] Classic Problems: Producer-Consumer, Readers-Writers, Dining Philosophers — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Page Replacement Algorithms](../04-page-replacement-algorithms/README.md) · Next: [Thrashing, Swap and Memory Pressure](../06-thrashing-swap-and-memory-pressure/README.md) · Track overview: [Track: Memory and Virtual Memory](../README.md)
+> [!cheatsheet] The Heap, Fragmentation and malloc — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

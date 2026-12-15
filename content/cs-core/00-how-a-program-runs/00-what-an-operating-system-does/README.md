@@ -18,12 +18,15 @@ The OS lets programs use hardware through protected, shared services.
 
 ## Cheat Sheet
 
-| Question | Quick answer |
-|---|---|
-| Who manages protected resources? | The kernel, as the privileged core of the OS. |
-| How does an app request OS work? | Usually through a runtime or library and a system-call interface. |
-| Does a file read always touch storage? | No. A runtime buffer or kernel cache may satisfy it. |
-| Why might a request fail? | Permissions, invalid input, a missing object, or an unavailable resource. |
+> [!cheatsheet] What an Operating System Does — Master Cheat Sheet
+> ### Quick reference
+> | Question | Quick answer |
+> |---|---|
+> | Who manages protected resources? | The kernel, as the privileged core of the OS. |
+> | How does an app request OS work? | Usually through a runtime or library and a system-call interface. |
+> | Does a file read always touch storage? | No. A runtime buffer or kernel cache may satisfy it. |
+> | Why might a request fail? | Permissions, invalid input, a missing object, or an unavailable resource. |
+
 ## Roadmap
 
 By the end, you can:

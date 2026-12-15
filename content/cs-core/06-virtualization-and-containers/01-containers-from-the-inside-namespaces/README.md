@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Virtual Machines and Hypervisors](../00-virtual-machines-and-hypervisors/README.md) · Next: [Control Groups and Resource Limits](../02-control-groups-and-resource-limits/README.md) · Track overview: [Track: Virtualization and Containers](../README.md)
+> [!cheatsheet] Containers from the Inside: Namespaces — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

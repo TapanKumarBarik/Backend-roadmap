@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Locks and Atomic Instructions](../01-locks-and-atomic-instructions/README.md) · Next: [Monitors and Condition Variables](../03-monitors-and-condition-variables/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)
+> [!cheatsheet] Semaphores and Mutexes — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

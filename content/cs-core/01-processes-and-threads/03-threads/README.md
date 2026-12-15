@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Context Switching](../02-context-switching/README.md) · Next: [Inter-Process Communication](../04-inter-process-communication/README.md) · Track overview: [Track: Processes and Threads](../README.md)
+> [!cheatsheet] Threads — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

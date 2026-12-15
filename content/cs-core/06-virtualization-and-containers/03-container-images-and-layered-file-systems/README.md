@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Control Groups and Resource Limits](../02-control-groups-and-resource-limits/README.md) · Next: [Isolation, Sandboxing and Security Boundaries](../04-isolation-sandboxing-and-security-boundaries/README.md) · Track overview: [Track: Virtualization and Containers](../README.md)
+> [!cheatsheet] Container Images and Layered File Systems — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

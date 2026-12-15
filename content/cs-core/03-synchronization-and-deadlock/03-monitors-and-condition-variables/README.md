@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Semaphores and Mutexes](../02-semaphores-and-mutexes/README.md) · Next: [Classic Problems: Producer-Consumer, Readers-Writers, Dining Philosophers](../04-classic-problems-producer-consumer-readers-writers-dining-philosophers/README.md) · Track overview: [Track: Synchronization and Deadlock](../README.md)
+> [!cheatsheet] Monitors and Condition Variables — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [The TLB and the Cost of Translation](../02-the-tlb-and-the-cost-of-translation/README.md) · Next: [Page Replacement Algorithms](../04-page-replacement-algorithms/README.md) · Track overview: [Track: Memory and Virtual Memory](../README.md)
+> [!cheatsheet] Page Faults and Demand Paging — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

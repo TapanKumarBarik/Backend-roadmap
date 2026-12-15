@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [Memory and Paging Questions](../02-memory-and-paging-questions/README.md) · Next: [Capstone: Write a Tiny Shell](../04-capstone-write-a-tiny-shell/README.md) · Track overview: [Track: OS Interview Prep and Capstone](../README.md)
+> [!cheatsheet] Synchronization and Deadlock Questions — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

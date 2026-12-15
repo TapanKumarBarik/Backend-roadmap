@@ -18,14 +18,16 @@ Interrupts and exceptions redirect execution so the CPU can handle important eve
 
 ## Cheat Sheet
 
-| Event | Usual cause | Possible outcome |
-|---|---|---|
-| Hardware interrupt | External device or timer | Handle/defer work; resume or schedule another thread. |
-| Exception | Instruction-related condition | Repair and retry, notify the process, or terminate it. |
-| System call | Program requests a kernel service | Validate, perform work, and return a result or error. |
-| Signal | OS notification to a process/thread | Run a handler, ignore where allowed, or take the default action. |
-
-Typical UEFI/Linux outline: firmware → boot manager → OS loader → kernel → early userspace → system services. Details vary by platform and configuration.
+> [!cheatsheet] Interrupts, Exceptions and Booting — Master Cheat Sheet
+> ### Quick reference
+> ### Quick reference
+> | Event | Usual cause | Possible outcome |
+> |---|---|---|
+> | Hardware interrupt | External device or timer | Handle/defer work; resume or schedule another thread. |
+> | Exception | Instruction-related condition | Repair and retry, notify the process, or terminate it. |
+> | System call | Program requests a kernel service | Validate, perform work, and return a result or error. |
+> | Signal | OS notification to a process/thread | Run a handler, ignore where allowed, or take the default action. |
+> Typical UEFI/Linux outline: firmware → boot manager → OS loader → kernel → early userspace → system services. Details vary by platform and configuration.
 
 ## Roadmap
 

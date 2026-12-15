@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Next: [Creating Processes: fork, exec and wait](../01-creating-processes-fork-exec-and-wait/README.md) · Track overview: [Track: Processes and Threads](../README.md)
+> [!cheatsheet] What a Process Is — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

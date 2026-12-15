@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [The Questions Every OS Interview Asks](../00-the-questions-every-os-interview-asks/README.md) · Next: [Memory and Paging Questions](../02-memory-and-paging-questions/README.md) · Track overview: [Track: OS Interview Prep and Capstone](../README.md)
+> [!cheatsheet] Process and Thread Questions — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.

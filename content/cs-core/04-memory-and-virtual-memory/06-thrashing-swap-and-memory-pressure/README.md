@@ -13,8 +13,6 @@
 
 ## Cheat Sheet
 
-> This lesson is marked Soon; its concise reference notes will be added with the complete lesson.
-
----
-
-Previous: [The Heap, Fragmentation and malloc](../05-the-heap-fragmentation-and-malloc/README.md) · Track overview: [Track: Memory and Virtual Memory](../README.md)
+> [!cheatsheet] Thrashing, Swap and Memory Pressure — Master Cheat Sheet
+> ### Quick reference
+> Reference notes will be added when this lesson is written.
