@@ -11,7 +11,7 @@
 > 5. **Automate future partitions and keep partition counts sane.** Use `pg_partman` so inserts never fall into `DEFAULT` (or fail), and aim for ~10–150 active partitions rather than thousands of daily tables.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-026.pdf](/notes/system-design/SD-E-026.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-026.pdf](/notes/system-design/SD-E-026.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -458,7 +458,7 @@ When slices are categorical (region, tenant tier) and queries almost always filt
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Postgres Table Partitioning Quiz](/practice/quizzes/db-postgres-table-partitioning/).
+Test your understanding with these 6 quick questions, or take the full [16-question Postgres Table Partitioning Quiz](/practice/quiz/db-postgres-table-partitioning/).
 
 <details>
 <summary><strong>1. When is Postgres table partitioning a better fit than distributed sharding?</strong></summary>

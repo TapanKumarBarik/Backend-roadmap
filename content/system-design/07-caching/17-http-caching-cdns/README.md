@@ -395,7 +395,7 @@ curl -sI -H 'If-None-Match: "v7"' https://example.com/logo.png | head
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question HTTP Caching & CDNs Quiz](/practice/quizzes/cache-http-caching-and-cdns/).
+Test your understanding with these 6 quick questions, or take the full [16-question HTTP Caching & CDNs Quiz](/practice/quiz/cache-http-caching-and-cdns/).
 
 <details>
 <summary><strong>1. Which `Cache-Control` directive allows a browser to cache a response but forbids a shared CDN from caching it?</strong></summary>

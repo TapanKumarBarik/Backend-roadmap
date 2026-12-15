@@ -605,7 +605,7 @@ A rebuild holds a database connection for its whole duration, so concurrency = m
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cache Stampede & Thundering Herd Quiz](/practice/quizzes/cache-stampede-thundering-herd/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Stampede & Thundering Herd Quiz](/practice/quiz/cache-stampede-thundering-herd/).
 
 <details>
 <summary><strong>1. Why must a Redis distributed rebuild lock (`SET NX EX`) always include a TTL?</strong></summary>

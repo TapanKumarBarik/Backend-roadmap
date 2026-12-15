@@ -11,7 +11,7 @@
 > 5. **Enforce limits and upstream keepalive.** Always set `client_max_body_size`, client header/body timeouts (Slowloris defense), rate limits, and `keepalive` pools to upstreams.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-G-009.pdf](/notes/system-design/SD-G-009.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+> **Free PDF Notes:** [Download SD-G-009.pdf](/notes/system-design/SD-G-009.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
 
 ## Roadmap
 
@@ -694,7 +694,7 @@ A reverse proxy fronts servers for inbound client requests; a forward proxy fron
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Reverse Proxy Config Quiz](/practice/quizzes/lb-reverse-proxy-config-in-production/).
+Test your understanding with these 6 quick questions, or take the full [16-question Reverse Proxy Config Quiz](/practice/quiz/lb-reverse-proxy-config-in-production/).
 
 <details>
 <summary><strong>1. If 3 service layers each retry up to 3 attempts, what is the worst-case traffic amplification at the leaf dependency?</strong></summary>

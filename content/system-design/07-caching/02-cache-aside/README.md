@@ -597,7 +597,7 @@ Keys loaded together expire together and cause a burst of misses. A random sprea
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cache-Aside Quiz](/practice/quizzes/cache-aside/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cache-Aside Quiz](/practice/quiz/cache-aside/).
 
 <details>
 <summary><strong>1. Why is cache-aside also called lazy loading?</strong></summary>

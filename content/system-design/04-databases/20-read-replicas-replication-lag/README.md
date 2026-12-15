@@ -447,7 +447,7 @@ Sync reduces loss on failover and can tighten lag, but async read replicas (comm
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Read Replicas & Replication Lag Quiz](/practice/quizzes/db-read-replicas-replication-lag/).
+Test your understanding with these 6 quick questions, or take the full [16-question Read Replicas & Replication Lag Quiz](/practice/quiz/db-read-replicas-replication-lag/).
 
 <details>
 <summary><strong>1. A service handles 20,000 reads/s and 2,000 writes/s. Each replica handles ~6,000 reads/s. How many replicas do you need?</strong></summary>

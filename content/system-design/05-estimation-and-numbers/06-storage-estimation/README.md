@@ -374,7 +374,7 @@ Write each factor, round, multiply step by step out loud so slips are catchable.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Storage Estimation Quiz](/practice/quizzes/est-storage-estimation/).
+Test your understanding with these 6 quick questions, or take the full [16-question Storage Estimation Quiz](/practice/quiz/est-storage-estimation/).
 
 <details>
 <summary><strong>1. What are the four core factors in the storage estimation formula?</strong></summary>

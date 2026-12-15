@@ -438,7 +438,7 @@ for a,b in ((3,4),(10,11)):
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed Caching Quiz](/practice/quizzes/cache-distributed-caching/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Caching Quiz](/practice/quiz/cache-distributed-caching/).
 
 <details>
 <summary><strong>1. In a 10-node consistent-hashed cache, roughly what fraction of keys move when you add an 11th node?</strong></summary>

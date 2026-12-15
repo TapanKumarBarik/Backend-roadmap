@@ -505,7 +505,7 @@ No. Systems fail at peak—multiply by a peak factor (often 2×–5×) and note 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Back-of-the-Envelope Estimation Quiz](/practice/quizzes/est-back-of-the-envelope-estimation/).
+Test your understanding with these 6 quick questions, or take the full [16-question Back-of-the-Envelope Estimation Quiz](/practice/quiz/est-back-of-the-envelope-estimation/).
 
 <details>
 <summary><strong>1. Which user metric drives daily request volume (RPS), and which drives account storage?</strong></summary>

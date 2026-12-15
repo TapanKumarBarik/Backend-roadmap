@@ -495,7 +495,7 @@ python -c "import math; n=10_000_000; p=0.01; m=-n*math.log(p)/(math.log(2)**2);
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cache Penetration & Avalanche Quiz](/practice/quizzes/cache-penetration-and-avalanche/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Penetration & Avalanche Quiz](/practice/quiz/cache-penetration-and-avalanche/).
 
 <details>
 <summary><strong>1. Why does negative caching alone fail against a random-ID scraping attack?</strong></summary>

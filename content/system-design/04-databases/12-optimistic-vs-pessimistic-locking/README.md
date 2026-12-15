@@ -604,7 +604,7 @@ Do not put 50k CAS attempts on one Postgres row. Shard inventory into $N$ bucket
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Optimistic vs Pessimistic Locking Quiz](/practice/quizzes/db-optimistic-vs-pessimistic-locking/).
+Test your understanding with these 6 quick questions, or take the full [16-question Optimistic vs Pessimistic Locking Quiz](/practice/quiz/db-optimistic-vs-pessimistic-locking/).
 
 <details>
 <summary><strong>1. Why does read-modify-write in application code fail even under Postgres READ COMMITTED?</strong></summary>

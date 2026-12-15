@@ -420,7 +420,7 @@ Spanner/Cockroach still shard underneath; they automate placement/rebalance and 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Database Sharding Fundamentals Quiz](/practice/quizzes/db-database-sharding-fundamentals/).
+Test your understanding with these 6 quick questions, or take the full [16-question Database Sharding Fundamentals Quiz](/practice/quiz/db-database-sharding-fundamentals/).
 
 <details>
 <summary><strong>1. Why should you exhaust indexes, caching, replicas, and vertical scaling before sharding?</strong></summary>

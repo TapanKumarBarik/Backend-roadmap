@@ -715,7 +715,7 @@ Read-heavy, update-in-place OLTP with range scans and strong transactional needs
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LSM Trees & SSTables Quiz](/practice/quizzes/db-lsm-trees-sstables/).
+Test your understanding with these 6 quick questions, or take the full [16-question LSM Trees & SSTables Quiz](/practice/quiz/db-lsm-trees-sstables/).
 
 <details>
 <summary><strong>1. What two structures receive every write immediately in an LSM-tree engine?</strong></summary>

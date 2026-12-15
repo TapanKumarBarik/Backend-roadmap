@@ -394,7 +394,7 @@ Non-essential: recommendations, reviews, expensive personalization—keep checko
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Peak vs Average Traffic Quiz](/practice/quizzes/est-peak-vs-average-traffic/).
+Test your understanding with these 6 quick questions, or take the full [16-question Peak vs Average Traffic Quiz](/practice/quiz/est-peak-vs-average-traffic/).
 
 <details>
 <summary><strong>1. What is the difference between a diurnal peak and a flash crowd?</strong></summary>

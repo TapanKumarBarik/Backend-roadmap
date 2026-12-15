@@ -349,7 +349,7 @@ Unlabeled arrows and queues drawn as anonymous lines.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Architecture Diagrams Quiz](/practice/quizzes/est-architecture-diagrams/).
+Test your understanding with these 6 quick questions, or take the full [16-question Architecture Diagrams Quiz](/practice/quiz/est-architecture-diagrams/).
 
 <details>
 <summary><strong>1. What are the four levels of the C4 model, and which two belong in a High-Level Design interview?</strong></summary>

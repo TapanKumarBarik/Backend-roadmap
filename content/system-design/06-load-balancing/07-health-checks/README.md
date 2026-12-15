@@ -468,7 +468,7 @@ A failing dependency would restart healthy processes, worsening the outage.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Health Checks Quiz](/practice/quizzes/lb-health-checks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Health Checks Quiz](/practice/quiz/lb-health-checks/).
 
 <details>
 <summary><strong>1. With probe interval T = 5 s and failureThreshold F = 2, roughly how long does it take to mark a dead server unready?</strong></summary>

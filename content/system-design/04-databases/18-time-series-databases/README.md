@@ -435,7 +435,7 @@ Usually no if each event has unique IDs as labels/tags—that’s cardinality de
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Time-Series Databases Quiz](/practice/quizzes/db-time-series-databases/).
+Test your understanding with these 6 quick questions, or take the full [16-question Time-Series Databases Quiz](/practice/quiz/db-time-series-databases/).
 
 <details>
 <summary><strong>1. Why is deleting expired metrics cheap in a TSDB compared to `DELETE FROM metrics WHERE ts < ...` in plain Postgres?</strong></summary>

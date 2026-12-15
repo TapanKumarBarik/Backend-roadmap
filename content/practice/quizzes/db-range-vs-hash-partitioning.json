@@ -1,5 +1,5 @@
 {
-  "title": "Range vs Hash Partitioning — Scans, Hot Spots & Compound Keys",
+  "title": "Range vs Hash Partitioning",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/04-databases/23-range-vs-hash-partitioning/README.md",

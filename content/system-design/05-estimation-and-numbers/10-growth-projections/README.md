@@ -361,7 +361,7 @@ Recompute runway; don't cancel buffers already bought for peaks.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Growth Projections Quiz](/practice/quizzes/est-growth-projections/).
+Test your understanding with these 6 quick questions, or take the full [16-question Growth Projections Quiz](/practice/quiz/est-growth-projections/).
 
 <details>
 <summary><strong>1. Why is 10%/month growth equal to ~3.14x per year rather than 2.2x?</strong></summary>

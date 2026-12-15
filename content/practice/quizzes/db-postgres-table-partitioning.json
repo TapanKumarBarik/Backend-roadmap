@@ -1,5 +1,5 @@
 {
-  "title": "Postgres Table Partitioning — Pruning, Retention & No Sharding",
+  "title": "Postgres Table Partitioning",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/04-databases/26-postgres-table-partitioning/README.md",

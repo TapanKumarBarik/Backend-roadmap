@@ -11,7 +11,7 @@
 > 5. **In DynamoDB, LSIs share table capacity and require the same partition key.** GSIs can use any partition key and have independent throughput, but cannot support strongly consistent reads.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-025.pdf](/notes/system-design/SD-E-025.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-025.pdf](/notes/system-design/SD-E-025.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -459,7 +459,7 @@ Minimize GSI count; project only needed attributes; use sparse indexes; bucket h
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Secondary Indexes in Partitioned Data Quiz](/practice/quizzes/db-secondary-indexes-in-partitioned-data/).
+Test your understanding with these 6 quick questions, or take the full [16-question Secondary Indexes in Partitioned Data Quiz](/practice/quiz/db-secondary-indexes-in-partitioned-data/).
 
 <details>
 <summary><strong>1. What is the main read-path downside of a local secondary index when querying without the partition key?</strong></summary>

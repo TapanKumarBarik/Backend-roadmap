@@ -559,7 +559,7 @@ The event is written in the same database transaction as the data, so you never 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cache Invalidation Strategies Quiz](/practice/quizzes/cache-invalidation-strategies/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Invalidation Strategies Quiz](/practice/quiz/cache-invalidation-strategies/).
 
 <details>
 <summary><strong>1. Why should invalidation events in Kafka be partitioned by entity key?</strong></summary>

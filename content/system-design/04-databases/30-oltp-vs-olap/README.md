@@ -11,7 +11,7 @@
 > 5. **Move data to a columnar warehouse (BigQuery, Snowflake, Redshift) via ETL or ELT.** Modern pipelines favor **ELT** (load raw via CDC/batch, then transform in-warehouse with dbt into a star schema of `fact` and `dim` tables).
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-030.pdf](/notes/system-design/SD-E-030.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-030.pdf](/notes/system-design/SD-E-030.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -397,7 +397,7 @@ They can accelerate specific aggregates but still share OLTP resources, rarely m
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question OLTP vs OLAP Quiz](/practice/quizzes/db-oltp-vs-olap/).
+Test your understanding with these 6 quick questions, or take the full [16-question OLTP vs OLAP Quiz](/practice/quiz/db-oltp-vs-olap/).
 
 <details>
 <summary><strong>1. Why does a heavy BI report on an OLTP primary hurt checkout latency even if it only runs `SELECT`?</strong></summary>

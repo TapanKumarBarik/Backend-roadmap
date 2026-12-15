@@ -448,7 +448,7 @@ As a storage trick it can be OK for opaque payloads, but if you filter/join/cons
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Database Normalization Quiz](/practice/quizzes/db-database-normalization/).
+Test your understanding with these 6 quick questions, or take the full [16-question Database Normalization Quiz](/practice/quiz/db-database-normalization/).
 
 <details>
 <summary><strong>1. What are the three anomalies that normalization eliminates?</strong></summary>

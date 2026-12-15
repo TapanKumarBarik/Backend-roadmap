@@ -751,7 +751,7 @@ No. Every index must be updated on each insert/update/delete (and prevents some 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question SQL Query Optimization Quiz](/practice/quizzes/db-sql-query-optimization/).
+Test your understanding with these 6 quick questions, or take the full [16-question SQL Query Optimization Quiz](/practice/quiz/db-sql-query-optimization/).
 
 <details>
 <summary><strong>1. Why should you rank queries in <code>pg_stat_statements</code> by <code>total_exec_time</code> instead of only <code>mean_exec_time</code>?</strong></summary>

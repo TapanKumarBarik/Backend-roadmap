@@ -525,7 +525,7 @@ They compute different owners → misses and duplicates; distribute membership c
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Consistent Hashing Quiz](/practice/quizzes/lb-consistent-hashing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Consistent Hashing Quiz](/practice/quiz/lb-consistent-hashing/).
 
 <details>
 <summary><strong>1. Roughly what fraction of keys move when you add a 5th node to a 4-node consistent hash ring?</strong></summary>

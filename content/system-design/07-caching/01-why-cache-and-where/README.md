@@ -623,7 +623,7 @@ No. A cache is disposable and can be wrong or empty at any time; the system must
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Why Cache & Where Quiz](/practice/quizzes/cache-why-cache-and-where/).
+Test your understanding with these 6 quick questions, or take the full [16-question Why Cache & Where Quiz](/practice/quiz/cache-why-cache-and-where/).
 
 <details>
 <summary><strong>1. At 10,000 reads/s with a 95% hit ratio (1 ms cache, 20 ms DB), how many QPS reach the database?</strong></summary>

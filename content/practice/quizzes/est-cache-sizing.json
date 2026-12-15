@@ -1,5 +1,5 @@
 {
-  "title": "Cache Sizing: Working Set, the 80/20 Rule & Redis Nodes",
+  "title": "Cache Sizing",
   "topic": "system-design",
   "difficulty": "beginner",
   "module": "system-design/05-estimation-and-numbers/08-cache-sizing/README.md",

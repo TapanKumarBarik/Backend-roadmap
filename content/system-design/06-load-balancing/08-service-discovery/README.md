@@ -11,7 +11,7 @@
 > 5. **Run the registry as an HA quorum.** A single-node Consul/etcd is a global SPOF; run a Raft/Zab quorum and let clients cache the last-known-good endpoint list.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-G-008.pdf](/notes/system-design/SD-G-008.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+> **Free PDF Notes:** [Download SD-G-008.pdf](/notes/system-design/SD-G-008.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
 
 ## Roadmap
 
@@ -611,7 +611,7 @@ No. It follows TTLs and resolver/runtime caches, so it lags behind instance chan
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Service Discovery Quiz](/practice/quizzes/lb-service-discovery/).
+Test your understanding with these 6 quick questions, or take the full [16-question Service Discovery Quiz](/practice/quiz/lb-service-discovery/).
 
 <details>
 <summary><strong>1. When should you use a Kubernetes Headless Service (`clusterIP: None`) instead of a standard `ClusterIP` Service?</strong></summary>

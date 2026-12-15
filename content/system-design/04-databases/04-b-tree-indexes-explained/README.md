@@ -600,7 +600,7 @@ No. An index scan costs random heap fetches per matching row; a seq scan reads p
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question B-Tree Indexes Quiz](/practice/quizzes/db-b-tree-indexes-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question B-Tree Indexes Quiz](/practice/quiz/db-b-tree-indexes-explained/).
 
 <details>
 <summary><strong>1. Approximately how many levels does a B-tree with fan-out 500 need to index 125 million keys?</strong></summary>

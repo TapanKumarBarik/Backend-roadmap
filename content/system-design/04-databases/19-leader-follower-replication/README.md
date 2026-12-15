@@ -437,7 +437,7 @@ Often no for sole truth—failover can lose increments. Use durable store/semi-s
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Leader-Follower Replication Quiz](/practice/quizzes/db-leader-follower-replication/).
+Test your understanding with these 6 quick questions, or take the full [16-question Leader-Follower Replication Quiz](/practice/quiz/db-leader-follower-replication/).
 
 <details>
 <summary><strong>1. A primary processes 2,000 writes/sec with 800 ms of p99 async replication lag. Roughly how many writes can be lost on a sudden primary crash?</strong></summary>

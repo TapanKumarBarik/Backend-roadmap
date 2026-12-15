@@ -372,7 +372,7 @@ Compare to known μ from similar services; if absurd, revisit assumptions.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Full URL Shortener Estimation Drill Quiz](/practice/quizzes/est-full-url-shortener-drill/).
+Test your understanding with these 6 quick questions, or take the full [16-question Full URL Shortener Estimation Drill Quiz](/practice/quiz/est-full-url-shortener-drill/).
 
 <details>
 <summary><strong>1. What is the fixed 5-step order for a whiteboard estimation drill?</strong></summary>

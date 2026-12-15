@@ -11,7 +11,7 @@
 > 5. **Fail back slowly and rehearse on game days.** An untested standby is false confidence; measure actual RTO in drills and never rush failback before resyncing data.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-G-012.pdf](/notes/system-design/SD-G-012.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+> **Free PDF Notes:** [Download SD-G-012.pdf](/notes/system-design/SD-G-012.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
 
 ## Roadmap
 
@@ -588,7 +588,7 @@ Game days with real failovers, measuring RTO and RPO against targets.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Failover Strategies Quiz](/practice/quizzes/lb-failover-strategies/).
+Test your understanding with these 6 quick questions, or take the full [16-question Failover Strategies Quiz](/practice/quiz/lb-failover-strategies/).
 
 <details>
 <summary><strong>1. Which standby tier offers recovery in seconds vs minutes vs hours?</strong></summary>

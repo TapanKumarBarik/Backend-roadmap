@@ -745,7 +745,7 @@ No. Postgres's `SERIALIZABLE` (SSI since 9.1) is truly serializable. Oracle's `S
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Isolation Levels & Write Skew Quiz](/practice/quizzes/db-isolation-levels-write-skew/).
+Test your understanding with these 6 quick questions, or take the full [16-question Isolation Levels & Write Skew Quiz](/practice/quiz/db-isolation-levels-write-skew/).
 
 <details>
 <summary><strong>1. Which anomalies can still occur under PostgreSQL's default <code>READ COMMITTED</code> isolation level?</strong></summary>

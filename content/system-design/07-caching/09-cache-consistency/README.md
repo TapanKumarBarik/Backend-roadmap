@@ -566,7 +566,7 @@ For example: "entries are at most 60 seconds old, usually fresher because update
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cache Consistency Quiz](/practice/quizzes/cache-consistency/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Consistency Quiz](/practice/quiz/cache-consistency/).
 
 <details>
 <summary><strong>1. Why is delayed double delete considered a heuristic rather than a strict guarantee?</strong></summary>

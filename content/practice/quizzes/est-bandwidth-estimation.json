@@ -1,5 +1,5 @@
 {
-  "title": "Bandwidth Estimation: Ingress, Egress, Gbps & CDN Offload",
+  "title": "Bandwidth Estimation",
   "topic": "system-design",
   "difficulty": "beginner",
   "module": "system-design/05-estimation-and-numbers/07-bandwidth-estimation/README.md",

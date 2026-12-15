@@ -491,7 +491,7 @@ Set weight to 0 so it gets no new requests, then wait for in-flight ones.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Round Robin vs Weighted Round Robin Quiz](/practice/quizzes/lb-round-robin-vs-weighted-round-robin/).
+Test your understanding with these 6 quick questions, or take the full [16-question Round Robin vs Weighted Round Robin Quiz](/practice/quiz/lb-round-robin-vs-weighted-round-robin/).
 
 <details>
 <summary><strong>1. In a pool of two 4-core servers and one 8-core server, what weights give 25% / 25% / 50% traffic shares?</strong></summary>

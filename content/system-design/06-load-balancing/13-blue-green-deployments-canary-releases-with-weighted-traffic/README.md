@@ -11,7 +11,7 @@
 > 5. **Drain in-flight requests and watch sticky sessions.** Never terminate old targets before draining, and keep sticky sessions from bouncing users randomly between incompatible versions.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-G-013.pdf](/notes/system-design/SD-G-013.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+> **Free PDF Notes:** [Download SD-G-013.pdf](/notes/system-design/SD-G-013.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
 
 ## Roadmap
 
@@ -563,7 +563,7 @@ Prefer automation on clear thresholds, with human override for ambiguous judgmen
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Blue-Green & Canary Quiz](/practice/quizzes/lb-blue-green-deployments-canary-releases-with-weighted-traffic/).
+Test your understanding with these 6 quick questions, or take the full [16-question Blue-Green & Canary Quiz](/practice/quiz/lb-blue-green-deployments-canary-releases-with-weighted-traffic/).
 
 <details>
 <summary><strong>1. What is the main cost/benefit trade-off between Blue-Green and Weighted Canary?</strong></summary>

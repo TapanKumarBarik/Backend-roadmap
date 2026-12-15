@@ -469,7 +469,7 @@ It runs over UDP/QUIC; many balancers handle it at L4 using connection IDs, or t
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Layer 4 vs Layer 7 Load Balancing Quiz](/practice/quizzes/lb-layer-4-vs-layer-7-load-balancing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Layer 4 vs Layer 7 Load Balancing Quiz](/practice/quiz/lb-layer-4-vs-layer-7-load-balancing/).
 
 <details>
 <summary><strong>1. What is the balancing unit of a Layer 4 load balancer vs a Layer 7 load balancer?</strong></summary>

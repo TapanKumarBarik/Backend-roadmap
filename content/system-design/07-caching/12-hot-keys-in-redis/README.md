@@ -473,7 +473,7 @@ python -c "print('L1 reduction:', 200/2, 'Redis reads/s vs 17000')"
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Hot Keys in Redis Quiz](/practice/quizzes/cache-hot-keys-in-redis/).
+Test your understanding with these 6 quick questions, or take the full [16-question Hot Keys in Redis Quiz](/practice/quiz/cache-hot-keys-in-redis/).
 
 <details>
 <summary><strong>1. If 200 app servers each hold a 2-second L1 cache for a key receiving 20,000 reads/s, roughly how many reads/s still reach Redis?</strong></summary>

@@ -1,5 +1,5 @@
 {
-  "title": "Blue-Green Deployments & Canary Releases with Weighted Traffic",
+  "title": "Blue-Green Deployments & Canary Releases",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/06-load-balancing/13-blue-green-deployments-canary-releases-with-weighted-traffic/README.md",

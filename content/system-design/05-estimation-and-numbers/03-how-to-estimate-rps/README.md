@@ -395,7 +395,7 @@ Don't fan-out on write; store once and merge at read (hybrid).
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question How to Estimate RPS Quiz](/practice/quizzes/est-how-to-estimate-rps/).
+Test your understanding with these 6 quick questions, or take the full [16-question How to Estimate RPS Quiz](/practice/quiz/est-how-to-estimate-rps/).
 
 <details>
 <summary><strong>1. What is the difference between DAU and concurrent users?</strong></summary>

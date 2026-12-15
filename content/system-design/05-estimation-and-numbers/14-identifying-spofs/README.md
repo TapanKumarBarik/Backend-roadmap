@@ -353,7 +353,7 @@ DNS, certs, IdP, secrets, CI/CD, third parties, people.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Identifying SPOFs Quiz](/practice/quizzes/est-identifying-spofs/).
+Test your understanding with these 6 quick questions, or take the full [16-question Identifying SPOFs Quiz](/practice/quiz/est-identifying-spofs/).
 
 <details>
 <summary><strong>1. What are the three categories of SPOFs to check in every design?</strong></summary>

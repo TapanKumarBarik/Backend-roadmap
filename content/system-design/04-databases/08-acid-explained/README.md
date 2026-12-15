@@ -743,7 +743,7 @@ No. MySQL InnoDB and Oracle keep undo records and apply them on rollback. Postgr
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question ACID & WAL Quiz](/practice/quizzes/db-acid-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question ACID & WAL Quiz](/practice/quiz/db-acid-explained/).
 
 <details>
 <summary><strong>1. If a database crashes halfway through a multi-statement transaction before <code>COMMIT</code>, what happens on restart?</strong></summary>

@@ -360,7 +360,7 @@ No—hot fraction with high hit rate beats storing lukewarm keys.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cache Sizing Quiz](/practice/quizzes/est-cache-sizing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Sizing Quiz](/practice/quiz/est-cache-sizing/).
 
 <details>
 <summary><strong>1. Why don't you size a cache to hold 100% of your total historical database?</strong></summary>

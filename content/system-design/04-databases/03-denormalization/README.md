@@ -628,7 +628,7 @@ Under MVCC, an `UPDATE` writes a **new row version** and leaves the old one as a
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Denormalization Quiz](/practice/quizzes/db-denormalization/).
+Test your understanding with these 6 quick questions, or take the full [16-question Denormalization Quiz](/practice/quiz/db-denormalization/).
 
 <details>
 <summary><strong>1. Why is updating <code>posts.like_count</code> by reading the value in app code and writing <code>current + 1</code> broken?</strong></summary>

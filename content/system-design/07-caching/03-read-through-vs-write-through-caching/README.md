@@ -566,7 +566,7 @@ It caches everything written, including unread data. TTLs and eviction remove it
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Read-Through vs Write-Through Quiz](/practice/quizzes/cache-read-through-vs-write-through/).
+Test your understanding with these 6 quick questions, or take the full [16-question Read-Through vs Write-Through Quiz](/practice/quiz/cache-read-through-vs-write-through/).
 
 <details>
 <summary><strong>1. Can plain Redis act as a native read-through cache out of the box?</strong></summary>

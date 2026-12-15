@@ -358,7 +358,7 @@ Next-narrowest becomes the min.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Identifying Bottlenecks Quiz](/practice/quizzes/est-identifying-bottlenecks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Identifying Bottlenecks Quiz](/practice/quiz/est-identifying-bottlenecks/).
 
 <details>
 <summary><strong>1. How do you systematically find the primary bottleneck on an architecture diagram?</strong></summary>

@@ -1,5 +1,5 @@
 {
-  "title": "Secondary Indexes in Partitioned Data — Local vs Global (GSI)",
+  "title": "Secondary Indexes in Partitioned Data",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/04-databases/25-secondary-indexes-in-partitioned-data/README.md",

@@ -708,7 +708,7 @@ Postgres XIDs are 32-bit and compared circularly, so a row created more than ~2 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question MVCC Explained Quiz](/practice/quizzes/db-mvcc-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question MVCC Explained Quiz](/practice/quiz/db-mvcc-explained/).
 
 <details>
 <summary><strong>1. In PostgreSQL, what do the hidden <code>xmin</code> and <code>xmax</code> columns on a row tuple represent?</strong></summary>

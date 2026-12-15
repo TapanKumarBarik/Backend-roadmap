@@ -595,7 +595,7 @@ Eviction removes entries because memory is full, by policy. Expiry removes them 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LFU vs LRU vs FIFO Quiz](/practice/quizzes/cache-lfu-vs-lru-vs-fifo/).
+Test your understanding with these 6 quick questions, or take the full [16-question LFU vs LRU vs FIFO Quiz](/practice/quiz/cache-lfu-vs-lru-vs-fifo/).
 
 <details>
 <summary><strong>1. A nightly batch job scans 1M cold products once each, tanking your LRU hit ratio. Why does LFU survive?</strong></summary>

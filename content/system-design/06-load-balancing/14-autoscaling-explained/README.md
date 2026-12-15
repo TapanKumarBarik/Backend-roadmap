@@ -11,7 +11,7 @@
 > 5. **Autoscaling adds more of what you already have.** It cannot fix a slow query, N+1 loop, or lock contention—it only scales healthy horizontal bottlenecks.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-G-014.pdf](/notes/system-design/SD-G-014.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+> **Free PDF Notes:** [Download SD-G-014.pdf](/notes/system-design/SD-G-014.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
 
 ## Roadmap
 
@@ -538,7 +538,7 @@ No—it adds more of the same app instances and may even add database load. Fix 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Autoscaling Quiz](/practice/quizzes/lb-autoscaling-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question Autoscaling Quiz](/practice/quiz/lb-autoscaling-explained/).
 
 <details>
 <summary><strong>1. Using the HPA formula (`desired = ceil(current * metric / target)`), if you have 4 pods at 90 RPS/pod and your target is 50 RPS/pod, how many pods does HPA request?</strong></summary>

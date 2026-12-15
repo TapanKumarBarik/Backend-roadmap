@@ -370,7 +370,7 @@ Irrelevant beyond what DB can take; scale/cache DB path first.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Server Capacity & N+2 Quiz](/practice/quizzes/est-how-many-servers-capacity-n-2/).
+Test your understanding with these 6 quick questions, or take the full [16-question Server Capacity & N+2 Quiz](/practice/quiz/est-how-many-servers-capacity-n-2/).
 
 <details>
 <summary><strong>1. Why target 60–70% utilization at peak instead of 90–95%?</strong></summary>

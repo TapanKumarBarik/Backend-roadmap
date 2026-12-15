@@ -407,7 +407,7 @@ redis-cli SCAN 0 MATCH 'session:*' COUNT 100
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Redis Fundamentals Quiz](/practice/quizzes/cache-redis-fundamentals/).
+Test your understanding with these 6 quick questions, or take the full [16-question Redis Fundamentals Quiz](/practice/quiz/cache-redis-fundamentals/).
 
 <details>
 <summary><strong>1. Why is Redis typically network-bound rather than CPU-bound for simple `GET`/`SET` workloads?</strong></summary>

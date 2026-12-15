@@ -11,7 +11,7 @@
 > 5. **Respect data residency and home-region data.** Never route EU personal data out of the EU just because another region is 20 ms faster, and ensure survivors actually have the data before shifting writes.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-G-011.pdf](/notes/system-design/SD-G-011.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+> **Free PDF Notes:** [Download SD-G-011.pdf](/notes/system-design/SD-G-011.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
 
 ## Roadmap
 
@@ -614,7 +614,7 @@ A CDN caches content at the edge; a GSLB steers traffic to dynamic origins—tho
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Global Server Load Balancing Quiz](/practice/quizzes/lb-global-server-load-balancing/).
+Test your understanding with these 6 quick questions, or take the full [16-question Global Server Load Balancing Quiz](/practice/quiz/lb-global-server-load-balancing/).
 
 <details>
 <summary><strong>1. Under the $N - 1$ capacity rule, how much of global peak traffic must each of 3 equal regions be able to handle?</strong></summary>

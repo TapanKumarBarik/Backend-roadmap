@@ -449,7 +449,7 @@ Shrink bucket window for that workload class, or add another bucket dimension (s
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Wide-Column Stores Quiz](/practice/quizzes/db-wide-column-stores/).
+Test your understanding with these 6 quick questions, or take the full [16-question Wide-Column Stores Quiz](/practice/quiz/db-wide-column-stores/).
 
 <details>
 <summary><strong>1. What is the difference between a partition key and a clustering key in Cassandra?</strong></summary>

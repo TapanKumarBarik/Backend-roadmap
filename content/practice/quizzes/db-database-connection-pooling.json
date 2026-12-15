@@ -1,5 +1,5 @@
 {
-  "title": "Database Connection Pooling — PgBouncer & Sizing Your Pools",
+  "title": "Database Connection Pooling",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/04-databases/29-database-connection-pooling/README.md",

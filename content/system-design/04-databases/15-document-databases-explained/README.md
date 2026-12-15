@@ -442,7 +442,7 @@ Rare cross-entity invariants you can’t reshape into one document—accept late
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Document Databases Quiz](/practice/quizzes/db-document-databases-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question Document Databases Quiz](/practice/quiz/db-document-databases-explained/).
 
 <details>
 <summary><strong>1. What are the hard document size limits in MongoDB and Azure Cosmos DB?</strong></summary>

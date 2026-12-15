@@ -394,7 +394,7 @@ Replicas are slightly stale; read-your-writes needs primary routing shortly afte
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Read/Write Ratio Quiz](/practice/quizzes/est-read-write-ratio/).
+Test your understanding with these 6 quick questions, or take the full [16-question Read/Write Ratio Quiz](/practice/quiz/est-read-write-ratio/).
 
 <details>
 <summary><strong>1. Which architecture pattern fits a 100:1 read-heavy workload like a URL shortener or product catalog?</strong></summary>

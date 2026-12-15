@@ -363,7 +363,7 @@ redis-cli INFO memory
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Memcached vs Redis Quiz](/practice/quizzes/cache-memcached-vs-redis/).
+Test your understanding with these 6 quick questions, or take the full [16-question Memcached vs Redis Quiz](/practice/quiz/cache-memcached-vs-redis/).
 
 <details>
 <summary><strong>1. What is the default maximum item size in Memcached?</strong></summary>

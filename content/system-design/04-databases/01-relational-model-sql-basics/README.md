@@ -595,7 +595,7 @@ Cross-database/service references (no FK possible), or extreme write paths where
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Relational Model & SQL Basics Quiz](/practice/quizzes/db-relational-model-sql-basics/).
+Test your understanding with these 6 quick questions, or take the full [16-question Relational Model & SQL Basics Quiz](/practice/quiz/db-relational-model-sql-basics/).
 
 <details>
 <summary><strong>1. Why should integrity rules like <code>quantity &gt; 0</code> live in the database rather than only in application code?</strong></summary>

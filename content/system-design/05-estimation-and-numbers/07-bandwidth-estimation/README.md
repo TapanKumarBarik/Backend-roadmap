@@ -360,7 +360,7 @@ Replication/backups billed; multi-region multiplies.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Bandwidth Estimation Quiz](/practice/quizzes/est-bandwidth-estimation/).
+Test your understanding with these 6 quick questions, or take the full [16-question Bandwidth Estimation Quiz](/practice/quiz/est-bandwidth-estimation/).
 
 <details>
 <summary><strong>1. Why must you multiply payload bytes per second by 8 when sizing network links?</strong></summary>

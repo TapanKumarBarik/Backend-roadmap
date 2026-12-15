@@ -605,7 +605,7 @@ No. After a range on `b`, entries are ordered by `c` only within each single `b`
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Composite, Covering & Partial Indexes Quiz](/practice/quizzes/db-composite-covering-partial-indexes/).
+Test your understanding with these 6 quick questions, or take the full [16-question Composite, Covering & Partial Indexes Quiz](/practice/quiz/db-composite-covering-partial-indexes/).
 
 <details>
 <summary><strong>1. Given an index on <code>(a, b, c)</code>, which query filters can seek directly using the index order?</strong></summary>

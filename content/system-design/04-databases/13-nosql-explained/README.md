@@ -465,7 +465,7 @@ Strangler: dual-write or CDC to Postgres for integrity paths; move reads gradual
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question NoSQL Explained Quiz](/practice/quizzes/db-nosql-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question NoSQL Explained Quiz](/practice/quiz/db-nosql-explained/).
 
 <details>
 <summary><strong>1. What are the four main NoSQL database families?</strong></summary>

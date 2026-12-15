@@ -11,7 +11,7 @@
 > 5. **Add a small hash prefix to tame sequential range hot spots.** Bucketing timestamps with `hash(source) % B` spreads writes across $B$ partitions while keeping range queries bounded to $B$ buckets instead of all $N$ shards.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-023.pdf](/notes/system-design/SD-E-023.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-023.pdf](/notes/system-design/SD-E-023.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -599,7 +599,7 @@ When the dominant query is a contiguous key/time scan and retention is by droppi
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Range vs Hash Partitioning Quiz](/practice/quizzes/db-range-vs-hash-partitioning/).
+Test your understanding with these 6 quick questions, or take the full [16-question Range vs Hash Partitioning Quiz](/practice/quiz/db-range-vs-hash-partitioning/).
 
 <details>
 <summary><strong>1. Why does an auto-increment primary key create a write cliff under range partitioning?</strong></summary>
@@ -661,7 +661,7 @@ $1 - (1 - 0.01)^{50} \approx 39.5\%$ of queries will wait on at least one slow p
 
 ## Free PDF notes
 
-[SD-E-023.pdf](/notes/system-design/SD-E-023.pdf) · [Phase 2 notes](/notes/system-design/Phase2_Notes.pdf)
+[SD-E-023.pdf](/notes/system-design/SD-E-023.pdf) · [Phase 2 notes](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Sources
 

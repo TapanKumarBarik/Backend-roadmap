@@ -11,7 +11,7 @@
 > 5. **Don't pay the distributed SQL tax if one Postgres primary fits.** Single-row writes are slower than local Postgres, and sequential primary keys still hot-spot the rightmost range unless hashed or UUID-keyed.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-032.pdf](/notes/system-design/SD-E-032.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-032.pdf](/notes/system-design/SD-E-032.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -396,7 +396,7 @@ Spanner delays visibility by ~ε on every commit (predictable wait). CRDB may re
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed SQL Quiz](/practice/quizzes/db-distributed-sql-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed SQL Quiz](/practice/quiz/db-distributed-sql-explained/).
 
 <details>
 <summary><strong>1. What is the unit of replication, splitting, and rebalancing in Spanner and CockroachDB?</strong></summary>

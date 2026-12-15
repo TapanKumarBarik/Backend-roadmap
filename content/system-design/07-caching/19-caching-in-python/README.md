@@ -455,7 +455,7 @@ asyncio.run(main())"
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Caching in Python Quiz](/practice/quizzes/cache-caching-in-python/).
+Test your understanding with these 6 quick questions, or take the full [16-question Caching in Python Quiz](/practice/quiz/cache-caching-in-python/).
 
 <details>
 <summary><strong>1. What happens if you decorate `async def get_user(id)` with `@functools.lru_cache`?</strong></summary>

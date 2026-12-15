@@ -433,7 +433,7 @@ When conflict handling cost > latency pain; or strong invariants (ledger). Use r
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Multi-Leader & Leaderless Replication Quiz](/practice/quizzes/db-multi-leader-leaderless-replication/).
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Leader & Leaderless Replication Quiz](/practice/quiz/db-multi-leader-leaderless-replication/).
 
 <details>
 <summary><strong>1. With $N=3, W=2, R=2$, can the cluster still serve both reads and writes if 1 replica goes down?</strong></summary>

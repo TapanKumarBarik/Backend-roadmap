@@ -11,7 +11,7 @@
 > 5. **Pair shedding with client backoff + full jitter.** Clients must honor `Retry-After`, add random jitter to avoid synchronized retry waves, and stay within a retry budget.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-G-010.pdf](/notes/system-design/SD-G-010.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Notes.pdf)
+> **Free PDF Notes:** [Download SD-G-010.pdf](/notes/system-design/SD-G-010.pdf) · [Phase 3 Notes (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
 
 ## Roadmap
 
@@ -637,7 +637,7 @@ It increases the limit while latency is flat and decreases it when latency rises
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Load Shedding & Traffic Shaping Quiz](/practice/quizzes/lb-load-shedding-traffic-shaping/).
+Test your understanding with these 6 quick questions, or take the full [16-question Load Shedding & Traffic Shaping Quiz](/practice/quiz/lb-load-shedding-traffic-shaping/).
 
 <details>
 <summary><strong>1. In the priority admission rule (`Tier 0 = 1.20`, `Tier 1 = 0.95`, `Tier 2 = 0.80`), what happens at 85% load ($\rho = 0.85$)?</strong></summary>

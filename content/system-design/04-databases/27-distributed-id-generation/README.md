@@ -11,7 +11,7 @@
 > 5. **UUID v7 (RFC 9562) and ULID eliminate worker-ID coordination at 128 bits.** They embed a 48-bit ms timestamp plus 74–80 random bits, trading 16-byte storage for zero cluster lease management.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-027.pdf](/notes/system-design/SD-E-027.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-027.pdf](/notes/system-design/SD-E-027.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -508,7 +508,7 @@ Yes for simplicity (especially batched ranges), but you reintroduce a network de
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Distributed ID Generation Quiz](/practice/quizzes/db-distributed-id-generation/).
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed ID Generation Quiz](/practice/quiz/db-distributed-id-generation/).
 
 <details>
 <summary><strong>1. How long does a 41-bit millisecond timestamp in Snowflake last before wrapping?</strong></summary>

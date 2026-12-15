@@ -487,7 +487,7 @@ No — use source IP or a connection-level key at layer 4.
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Sticky Sessions & IP Hash Quiz](/practice/quizzes/lb-sticky-sessions-ip-hash/).
+Test your understanding with these 6 quick questions, or take the full [16-question Sticky Sessions & IP Hash Quiz](/practice/quiz/lb-sticky-sessions-ip-hash/).
 
 <details>
 <summary><strong>1. What is the difference between IP hash and cookie-based stickiness?</strong></summary>

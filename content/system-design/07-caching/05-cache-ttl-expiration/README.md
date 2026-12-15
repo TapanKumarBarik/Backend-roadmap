@@ -447,7 +447,7 @@ Soft TTL + stale-while-revalidate, or probabilistic early refresh, so one backgr
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Cache TTL & Expiration Quiz](/practice/quizzes/cache-ttl-expiration/).
+Test your understanding with these 6 quick questions, or take the full [16-question Cache TTL & Expiration Quiz](/practice/quiz/cache-ttl-expiration/).
 
 <details>
 <summary><strong>1. What is the risk of using a sliding TTL without a maximum absolute lifetime?</strong></summary>

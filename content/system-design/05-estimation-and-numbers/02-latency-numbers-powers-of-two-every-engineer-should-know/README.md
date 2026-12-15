@@ -450,7 +450,7 @@ No — sequential disk throughput is high; large scans can beat scattered memory
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Latency Numbers & Powers of Two Quiz](/practice/quizzes/est-latency-numbers-powers-of-two/).
+Test your understanding with these 6 quick questions, or take the full [16-question Latency Numbers & Powers of Two Quiz](/practice/quiz/est-latency-numbers-powers-of-two/).
 
 <details>
 <summary><strong>1. Roughly how many bytes are in 2^30 and 2^40?</strong></summary>

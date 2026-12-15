@@ -453,7 +453,7 @@ Pattern thinking + bounded traversals + when to use graph vs SQL. Language choic
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Graph Databases Quiz](/practice/quizzes/db-graph-databases-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question Graph Databases Quiz](/practice/quiz/db-graph-databases-explained/).
 
 <details>
 <summary><strong>1. What are the three building blocks of the property graph model?</strong></summary>

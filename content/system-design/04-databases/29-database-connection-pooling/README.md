@@ -11,7 +11,7 @@
 > 5. **Transaction mode breaks session-scoped features.** Session-level `SET`, `LISTEN/NOTIFY`, and session advisory locks cannot span transactions on different server connections—route those paths to a session-mode pool or use transaction-scoped alternatives.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-029.pdf](/notes/system-design/SD-E-029.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-029.pdf](/notes/system-design/SD-E-029.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -435,7 +435,7 @@ Yes commonly: small app pools limit threads waiting on the network and provide l
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Database Connection Pooling Quiz](/practice/quizzes/db-database-connection-pooling/).
+Test your understanding with these 6 quick questions, or take the full [16-question Database Connection Pooling Quiz](/practice/quiz/db-database-connection-pooling/).
 
 <details>
 <summary><strong>1. Using Little's Law ($L = \lambda W$), how many connections are actively busy at 4,000 QPS with 5 ms average query time?</strong></summary>

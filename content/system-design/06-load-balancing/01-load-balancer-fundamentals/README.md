@@ -522,7 +522,7 @@ They add a hop and processing — typically sub-ms to a few ms; layer 7 costs mo
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Load Balancer Fundamentals Quiz](/practice/quizzes/lb-load-balancer-fundamentals/).
+Test your understanding with these 6 quick questions, or take the full [16-question Load Balancer Fundamentals Quiz](/practice/quiz/lb-load-balancer-fundamentals/).
 
 <details>
 <summary><strong>1. If a backend pool runs at 95% utilization, how much higher is its relative queue wait ($\rho / (1 - \rho)$) compared to 50% utilization?</strong></summary>

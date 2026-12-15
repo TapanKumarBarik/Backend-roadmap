@@ -495,7 +495,7 @@ Both smooth bursts. A durable queue is safer; write-behind in cache is faster bu
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Write-Behind vs Write-Around Quiz](/practice/quizzes/cache-write-behind-vs-write-around/).
+Test your understanding with these 6 quick questions, or take the full [16-question Write-Behind vs Write-Around Quiz](/practice/quiz/cache-write-behind-vs-write-around/).
 
 <details>
 <summary><strong>1. How does write-behind reduce database write QPS by orders of magnitude?</strong></summary>

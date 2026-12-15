@@ -624,7 +624,7 @@ Guard get/put with a lock, or shard by key hash into independent LRUs to reduce 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question LRU Cache Quiz](/practice/quizzes/cache-lru-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question LRU Cache Quiz](/practice/quiz/cache-lru-explained/).
 
 <details>
 <summary><strong>1. In a capacity-3 LRU cache, if you insert A, B, C, then call `get(A)`, then `put(D)`, which key is evicted?</strong></summary>

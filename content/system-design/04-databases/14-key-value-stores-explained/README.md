@@ -469,7 +469,7 @@ Large values, high write volume, or treating it as a general database. It’s a 
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Key-Value Stores Quiz](/practice/quizzes/db-key-value-stores-explained/).
+Test your understanding with these 6 quick questions, or take the full [16-question Key-Value Stores Quiz](/practice/quiz/db-key-value-stores-explained/).
 
 <details>
 <summary><strong>1. Which KV store is built on Raft consensus for leader election and cluster config?</strong></summary>

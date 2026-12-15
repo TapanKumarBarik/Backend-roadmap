@@ -11,7 +11,7 @@
 > 5. **Salt only detected hot keys and cache the merged read.** Appending a random suffix (`key#0..S-1`) fans writes across $S$ partitions; reads issue a parallel multi-get, sum the buckets, and cache the result briefly.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-024.pdf](/notes/system-design/SD-E-024.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-024.pdf](/notes/system-design/SD-E-024.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -555,7 +555,7 @@ The logical counter becomes a **distributed aggregate**. Strong consistency requ
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Rebalancing & Hot Partitions Quiz](/practice/quizzes/db-rebalancing-hot-partitions/).
+Test your understanding with these 6 quick questions, or take the full [16-question Rebalancing & Hot Partitions Quiz](/practice/quiz/db-rebalancing-hot-partitions/).
 
 <details>
 <summary><strong>1. Roughly what percentage of keys move when scaling from 10 to 11 nodes under `hash(key) % N`?</strong></summary>

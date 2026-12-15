@@ -789,7 +789,7 @@ Some databases (SQL Server, Db2) convert thousands of fine-grained row locks int
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Database Locks & Deadlocks Quiz](/practice/quizzes/db-database-locks-deadlocks/).
+Test your understanding with these 6 quick questions, or take the full [16-question Database Locks & Deadlocks Quiz](/practice/quiz/db-database-locks-deadlocks/).
 
 <details>
 <summary><strong>1. In PostgreSQL, does a plain <code>SELECT</code> acquire a row-level Shared (S) lock?</strong></summary>

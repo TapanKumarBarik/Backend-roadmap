@@ -11,7 +11,7 @@
 > 5. **Backfill in small, idempotent batches and never run migrations on app startup.** Batch ~10k rows with pauses to avoid WAL/replication lag, and run migrations once as a dedicated deploy job.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-028.pdf](/notes/system-design/SD-E-028.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-028.pdf](/notes/system-design/SD-E-028.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -461,7 +461,7 @@ Time-box the window with metrics (null residual count → 0), then stop old writ
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Zero-Downtime Database Migrations Quiz](/practice/quizzes/db-zero-downtime-database-migrations/).
+Test your understanding with these 6 quick questions, or take the full [16-question Zero-Downtime Database Migrations Quiz](/practice/quiz/db-zero-downtime-database-migrations/).
 
 <details>
 <summary><strong>1. Why does renaming a column in one migration + deploy break a rolling deployment?</strong></summary>

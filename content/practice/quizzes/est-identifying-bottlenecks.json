@@ -1,5 +1,5 @@
 {
-  "title": "Identifying Bottlenecks: Find What Breaks First (50k Writes/s)",
+  "title": "Identifying Bottlenecks",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/05-estimation-and-numbers/13-identifying-bottlenecks/README.md",

@@ -473,7 +473,7 @@ redis-cli GET flag:my-flag
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Multi-Level Caching Quiz](/practice/quizzes/cache-multi-level-caching/).
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Level Caching Quiz](/practice/quiz/cache-multi-level-caching/).
 
 <details>
 <summary><strong>1. If you have 80 app pods and each keeps a 150 MB L1 cache, how much total RAM is spent on L1 across the fleet?</strong></summary>

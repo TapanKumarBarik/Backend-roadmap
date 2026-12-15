@@ -11,7 +11,7 @@
 > 5. **Sync derived stores via CDC or Transactional Outbox, never app dual writes.** Every extra database adds operational toil, backups, monitoring, and failure modes at 3 a.m.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-033.pdf](/notes/system-design/SD-E-033.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-033.pdf](/notes/system-design/SD-E-033.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -456,7 +456,7 @@ If you can flush Redis and rebuild from Postgres without lasting incorrect money
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question How to Choose a Database Quiz](/practice/quizzes/db-how-to-choose-a-database/).
+Test your understanding with these 6 quick questions, or take the full [16-question How to Choose a Database Quiz](/practice/quiz/db-how-to-choose-a-database/).
 
 <details>
 <summary><strong>1. What are the five questions you should ask before naming a database in an interview?</strong></summary>

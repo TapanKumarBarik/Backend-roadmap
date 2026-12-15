@@ -500,7 +500,7 @@ It weights recent samples, so the score follows sudden changes instead of laggin
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Least Connections, EWMA & P2C Quiz](/practice/quizzes/lb-least-connections-ewma-power-of-two-choices/).
+Test your understanding with these 6 quick questions, or take the full [16-question Least Connections, EWMA & P2C Quiz](/practice/quiz/lb-least-connections-ewma-power-of-two-choices/).
 
 <details>
 <summary><strong>1. How does Weighted Least Connections score a backend?</strong></summary>

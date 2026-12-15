@@ -11,7 +11,7 @@
 > 5. **Use the Transactional Outbox pattern for business domain events.** When downstream services need clean `OrderPlaced` events rather than raw table row diffs, insert the event into an `outbox` table in the same DB transaction and stream it via CDC.
 
 > [!TIP]
-> **Free PDF Notes:** [Download SD-E-031.pdf](/notes/system-design/SD-E-031.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+> **Free PDF Notes:** [Download SD-E-031.pdf](/notes/system-design/SD-E-031.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
 
 ## Roadmap
 
@@ -429,7 +429,7 @@ They flow to every consumer. Use a schema registry, expand-contract on payloads,
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Change Data Capture Quiz](/practice/quizzes/db-change-data-capture/).
+Test your understanding with these 6 quick questions, or take the full [16-question Change Data Capture Quiz](/practice/quiz/db-change-data-capture/).
 
 <details>
 <summary><strong>1. Why should CDC Kafka messages be keyed by the entity ID (e.g., `product_id`)?</strong></summary>

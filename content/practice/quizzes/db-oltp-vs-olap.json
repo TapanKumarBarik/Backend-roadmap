@@ -1,5 +1,5 @@
 {
-  "title": "OLTP vs OLAP — Row vs Column Stores, Warehouses, ETL vs ELT",
+  "title": "OLTP vs OLAP",
   "topic": "system-design",
   "difficulty": "intermediate",
   "module": "system-design/04-databases/30-oltp-vs-olap/README.md",

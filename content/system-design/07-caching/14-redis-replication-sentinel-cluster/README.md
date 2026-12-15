@@ -380,7 +380,7 @@ redis-cli CLUSTER KEYSLOT 'user:{42}:profile'   # same slot if tagged
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Redis Replication, Sentinel & Cluster Quiz](/practice/quizzes/cache-redis-replication-sentinel-cluster/).
+Test your understanding with these 6 quick questions, or take the full [16-question Redis Replication, Sentinel & Cluster Quiz](/practice/quiz/cache-redis-replication-sentinel-cluster/).
 
 <details>
 <summary><strong>1. How many hash slots does Redis Cluster divide the keyspace into?</strong></summary>
