@@ -145,7 +145,7 @@ function estimateMinutes(texts) {
   return Math.max(5, Math.round(words / 180));
 }
 
-export async function buildPdf(browser, { outPath, title, subtitle, category, edition = 'Python Edition', files = [], documents = null, extraMarkdown = '' }) {
+export async function buildPdf(browser, { outPath, title, subtitle, category, edition = 'Python Edition', files = [], documents = null, extraMarkdown = '', bookLayout = null }) {
   const katexCssPath = require.resolve('katex/dist/katex.min.css');
   const mermaidJsPath = require.resolve('mermaid/dist/mermaid.min.js');
 
@@ -157,7 +157,15 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, ed
       ? `${md}\n\n${extraMarkdown}`
       : md;
     const h1 = combined.match(/^#\s+(.+)$/m)?.[1]?.trim() || `Chapter ${idx + 1}`;
-    return { title: h1, h2s: extractH2s(combined), html: preprocessMarkdown(combined), idx: idx + 1 };
+    const bookChapter = bookLayout?.chapters?.[idx] || null;
+    return {
+      title: bookChapter?.title || h1,
+      h2s: extractH2s(combined),
+      html: preprocessMarkdown(bookChapter ? combined.replace(/^#\s+.+$/m, `# ${bookChapter.title}`) : combined),
+      idx: idx + 1,
+      bookChapter,
+      id: `chapter-${String(idx + 1).padStart(2, '0')}`,
+    };
   });
 
   if (rawMds.length > 1 && extraMarkdown) {
@@ -170,7 +178,12 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, ed
     });
   }
 
-  const tocHtml = chapters.length > 1
+  const tocHtml = bookLayout
+    ? `<section class="book-toc"><div class="book-section-kicker">CONTENTS</div><h2>In this book</h2>${bookLayout.parts.map((part) => {
+        const partChapters = chapters.filter((chapter) => chapter.bookChapter?.partId === part.id);
+        return `<section class="toc-part"><h3><a href="#part-${escapeHtml(part.id)}"><span>${escapeHtml(part.number)}</span>${escapeHtml(part.title)}</a></h3><ol>${partChapters.map((chapter) => `<li><a href="#${chapter.id}"><span>${escapeHtml(chapter.bookChapter.lectureNumber)}</span>${escapeHtml(chapter.title)}</a></li>`).join('')}</ol></section>`;
+      }).join('')}</section>`
+    : chapters.length > 1
     ? `<section class="toc-page"><h2>Table of Contents</h2><ol class="toc-list">${chapters
         .map((c) => `<li><span class="toc-num">${String(c.idx).padStart(2, '0')}</span><div><div class="toc-title">${escapeHtml(c.title)}</div>${c.h2s.length ? `<div class="toc-sub">${escapeHtml(c.h2s.slice(0, 6).join(' · '))}</div>` : ''}</div></li>`)
         .join('')}</ol></section>`
@@ -181,8 +194,22 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, ed
       : '';
 
   const chaptersHtml = chapters
-    .map((c, i) => `<article class="chapter${i > 0 || chapters.length > 1 ? ' page-break' : ''}">${c.html}</article>`)
+    .map((c, i) => {
+      const previousPart = chapters[i - 1]?.bookChapter?.partId;
+      const part = bookLayout?.parts.find((entry) => entry.id === c.bookChapter?.partId);
+      const partOpener = part && previousPart !== part.id
+        ? `<section class="part-opener" id="part-${escapeHtml(part.id)}"><div class="part-number">${escapeHtml(part.number)}</div><div class="part-label">CS CORE · OPERATING SYSTEMS</div><h2>${escapeHtml(part.title)}</h2><p>${escapeHtml(part.description)}</p><div class="part-count">${part.chapterCount} lectures</div></section>`
+        : '';
+      const chapterLabel = c.bookChapter
+        ? `<div class="chapter-kicker">${escapeHtml(part?.number || '')} &nbsp; / &nbsp; LECTURE ${escapeHtml(c.bookChapter.lectureNumber)}</div>`
+        : '';
+      return `${partOpener}<article id="${c.id}" class="chapter${i > 0 || chapters.length > 1 ? ' page-break' : ''}">${chapterLabel}${c.html}</article>`;
+    })
     .join('\n');
+
+  const bookFrontMatter = bookLayout
+    ? `<section class="book-preface"><div class="book-section-kicker">A GUIDE TO THE COURSE</div><h2>How to use this book</h2><p>This book follows an operating system from program launch to process and thread management, through scheduling, synchronization and virtual memory, and onward to files, storage and virtualization. The final part brings those ideas together in systems interviews and a capstone.</p><p>Read the parts in order for a complete first pass. Each lecture is self-contained enough to revisit later; use the contents to return to a topic, then work through its examples and practice before moving on.</p><div class="preface-note"><strong>Course map</strong><span>8 parts · 49 lectures · ${escapeHtml(edition)} edition</span></div><p class="book-imprint">Backend Roadmap · Computer Science Core</p></section>`
+    : '';
 
   const fullHtml = `<!doctype html>
 <html lang="en">
@@ -193,6 +220,8 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, ed
   @page { size: A4; margin: 17mm 15mm 17mm 15mm; }
   * { box-sizing: border-box; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #16181c; font-size: 9.8pt; line-height: 1.54; margin: 0; }
+  body.book-edition { --book-ink: #18212b; --book-muted: #617080; --book-accent: #9a6900; --book-rule: #d9d4c8; font-family: Georgia, "Times New Roman", serif; font-size: 10.2pt; line-height: 1.62; }
+  body.book-edition p { orphans: 3; widows: 3; }
   .cover { display: flex; flex-direction: column; justify-content: center; min-height: 245mm; padding: 22mm 16mm; border-left: 7px solid #5b21b6; background: linear-gradient(135deg, #faf5ff 0%, #ffffff 55%, #f8fafc 100%); page-break-after: always; }
   .cover-badges { display: flex; gap: 8px; margin-bottom: 14px; }
   .cover-tag { font-size: 9pt; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; color: #5b21b6; background: #ede9fe; padding: 4px 10px; border-radius: 4px; }
@@ -243,9 +272,42 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, ed
   .mermaid-wrap { margin: 9px 0 13px; padding: 8px; border: 1px solid #e2e8f0; border-radius: 6px; background: #ffffff; text-align: center; page-break-inside: avoid; max-width: 100%; overflow: hidden; }
   .mermaid-wrap svg { max-width: 100%; height: auto !important; }
   .math-display { margin: 9px 0; text-align: center; page-break-inside: avoid; }
+  .book-edition .cover { border-left: 0; border-top: 8px solid var(--book-accent); background: linear-gradient(145deg, #f5f1e8 0%, #fffefa 72%, #eeece5 100%); padding: 28mm 19mm; }
+  .book-edition .cover-tag { color: #fff; background: var(--book-ink); border-radius: 0; letter-spacing: .14em; }
+  .book-edition .cover-lang { color: var(--book-accent); background: #eee6d2; border-radius: 0; }
+  .book-edition .cover h1 { font-family: Georgia, "Times New Roman", serif; font-size: 39pt; letter-spacing: -.035em; max-width: 13ch; margin-top: 28mm; }
+  .book-edition .cover-sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13pt; max-width: 42ch; }
+  .book-edition .cover-meta { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; border-color: #c8c0ae; flex-wrap: wrap; }
+  .book-preface { min-height: 245mm; page-break-after: always; padding: 21mm 8mm 10mm; display: flex; flex-direction: column; justify-content: center; }
+  .book-section-kicker, .part-label, .chapter-kicker { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 8pt; font-weight: 800; letter-spacing: .15em; color: var(--book-accent); }
+  .book-preface h2, .book-toc > h2 { font-family: Georgia, "Times New Roman", serif; font-size: 27pt; color: var(--book-ink); border: 0; margin: 8px 0 20px; }
+  .book-preface p { max-width: 62ch; font-size: 11.2pt; }
+  .preface-note { display: flex; flex-direction: column; gap: 4px; border-left: 3px solid var(--book-accent); background: #f4f0e7; padding: 12px 15px; margin-top: 12px; max-width: 52ch; }
+  .preface-note span { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--book-muted); font-size: 9pt; }
+  .book-imprint { margin-top: 26mm !important; color: var(--book-muted); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 8.5pt !important; }
+  .book-toc { page-break-after: always; padding: 10mm 3mm 0; }
+  .book-toc > h2 { margin-bottom: 12px; }
+  .toc-part { margin: 0 0 10px; break-inside: avoid; }
+  .toc-part h3 { border-bottom: 1px solid var(--book-rule); padding: 0 0 4px; margin: 0 0 4px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 10pt; }
+  .toc-part h3 a { color: var(--book-ink); }
+  .toc-part h3 span { color: var(--book-accent); margin-right: 9px; font-variant-numeric: tabular-nums; }
+  .toc-part ol { columns: 2; column-gap: 22px; list-style: none; padding: 0; margin: 0; }
+  .toc-part li { break-inside: avoid; margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 8.4pt; line-height: 1.38; }
+  .toc-part li a { display: flex; gap: 7px; padding: 2px 0; color: #34404c; }
+  .toc-part li span { min-width: 16px; color: var(--book-muted); font-variant-numeric: tabular-nums; }
+  .part-opener { min-height: 245mm; page-break-before: always; page-break-after: always; padding: 30mm 15mm 20mm; display: flex; flex-direction: column; justify-content: center; background: #f5f1e8; border-top: 5px solid var(--book-accent); }
+  .part-number { font-family: Georgia, "Times New Roman", serif; font-size: 54pt; line-height: 1; color: var(--book-accent); margin-bottom: 18px; }
+  .part-opener h2 { font-family: Georgia, "Times New Roman", serif; font-size: 31pt; line-height: 1.12; color: var(--book-ink); border: 0; margin: 12px 0; max-width: 16ch; }
+  .part-opener p { max-width: 45ch; font-size: 12pt; color: #45515d; }
+  .part-count { margin-top: 18mm; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 9pt; font-weight: 700; color: var(--book-muted); text-transform: uppercase; letter-spacing: .1em; }
+  .part-opener + .chapter { page-break-before: auto !important; }
+  .book-edition .chapter { padding-top: 2mm; }
+  .chapter-kicker { margin-bottom: 8px; }
+  .book-edition .chapter h1 { font-family: Georgia, "Times New Roman", serif; font-size: 25pt; line-height: 1.14; border-bottom: 1px solid var(--book-rule); padding-bottom: 11px; margin-bottom: 16px; }
+  .book-edition h2 { font-family: Georgia, "Times New Roman", serif; }
 </style>
 </head>
-<body>
+<body class="${bookLayout ? 'book-edition' : ''}">
   <section class="cover">
     <div class="cover-badges">
       <span class="cover-tag">${escapeHtml(category)}</span>
@@ -254,15 +316,12 @@ export async function buildPdf(browser, { outPath, title, subtitle, category, ed
     <h1>${escapeHtml(title)}</h1>
     <p class="cover-sub">${escapeHtml(subtitle)}</p>
     <div class="cover-meta">
-      <span>Backend Roadmap</span>
-      <span>·</span>
-      <span>${chapters.length} Chapter${chapters.length > 1 ? 's' : ''}</span>
-      <span>·</span>
-      <span>~${readMins} min read</span>
-      <span>·</span>
-      <span>Offline Study &amp; Interview Pack</span>
+      ${bookLayout
+        ? `<span>Backend Roadmap</span><span>·</span><span>${bookLayout.parts.length} Parts</span><span>·</span><span>${chapters.length} Lectures</span><span>·</span><span>~${readMins} min read</span>`
+        : `<span>Backend Roadmap</span><span>·</span><span>${chapters.length} Chapter${chapters.length > 1 ? 's' : ''}</span><span>·</span><span>~${readMins} min read</span><span>·</span><span>Offline Study &amp; Interview Pack</span>`}
     </div>
   </section>
+  ${bookFrontMatter}
   ${tocHtml}
   ${chaptersHtml}
 </body>

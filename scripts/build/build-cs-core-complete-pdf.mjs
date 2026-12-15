@@ -37,15 +37,31 @@ export async function buildCompleteOperatingSystemsPdf({ force = false } = {}) {
   const lessons = tracks.flatMap((track) => lessonsIn(path.join(contentRoot, track)));
   if (lessons.length !== 49) throw new Error(`Expected 49 OS lessons across tracks 00–07; found ${lessons.length}.`);
 
-  const documents = lessons.map(({ markdown }, index) => {
-    const metadata = /^\*\*Track\s+(\d+):.*?Lecture\s+(\d+)\s+of\s+(\d+)\*\*/m.exec(markdown);
-    const title = markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || `Lecture ${index + 1}`;
-    const chapterTitle = metadata
-      ? `Track ${metadata[1]} · Lecture ${String(Number(metadata[2])).padStart(2, '0')}: ${title}`
-      : title;
-    return markdown.replace(/^#\s+.+$/m, `# ${chapterTitle}`);
+  const parts = tracks.map((track, index) => {
+    const trackMarkdown = fs.readFileSync(path.join(contentRoot, track, 'README.md'), 'utf8').replace(/\r\n?/g, '\n');
+    const title = trackMarkdown.match(/^#\s+Track:\s*(.+)$/m)?.[1]?.trim() || track.replace(/^\d+-/, '');
+    const description = trackMarkdown.split('\n').map((line) => line.trim()).find((line) => line && !line.startsWith('#') && !line.startsWith('Track ')) || '';
+    return {
+      id: track.slice(0, 2),
+      number: `PART ${String(index + 1).padStart(2, '0')}`,
+      title,
+      description,
+      chapterCount: lessons.filter(({ full }) => path.relative(contentRoot, full).split(path.sep)[0] === track).length,
+    };
   });
-  const source = createHash('sha256').update(documents.join('\n--- CS CORE CHAPTER ---\n')).digest('hex');
+
+  const bookChapters = lessons.map(({ full, markdown }) => {
+    const metadata = /^\*\*Track\s+(\d+):.*?Lecture\s+(\d+)\s+of\s+(\d+)\*\*/m.exec(markdown);
+    const title = markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() || 'Untitled lecture';
+    const track = path.relative(contentRoot, full).split(path.sep)[0];
+    return {
+      title,
+      partId: track.slice(0, 2),
+      lectureNumber: String(Number(metadata?.[2] || '0')).padStart(2, '0'),
+    };
+  });
+  const documents = lessons.map(({ markdown }) => markdown);
+  const source = createHash('sha256').update(JSON.stringify({ layout: 2, documents, parts, bookChapters })).digest('hex');
   const outputPath = path.join(outputRoot, outputFile);
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : { chapters: {} };
   manifest.chapters ||= {};
@@ -60,10 +76,11 @@ export async function buildCompleteOperatingSystemsPdf({ force = false } = {}) {
   await withBrowser((browser) => buildPdf(browser, {
     outPath: `webapp/public/notes/cs-core/${outputFile}`,
     title: 'Operating Systems · Complete Study Guide',
-    subtitle: 'All 49 lessons across CS Core tracks 00–07: processes, scheduling, synchronization, memory, storage, virtualization and interview preparation.',
+    subtitle: 'A practical journey through processes, scheduling, memory, storage, virtualization and systems design.',
     category: 'CS CORE · OPERATING SYSTEMS',
     edition: 'CS Core',
     documents,
+    bookLayout: { parts, chapters: bookChapters },
   }));
 
   const bytes = fs.readFileSync(outputPath);

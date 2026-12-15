@@ -330,10 +330,10 @@
   "books": {
     "operatingSystems": {
       "file": "operating-systems-complete-guide.pdf",
-      "source": "89a5c13122e2c8670734c1b870695a81cbc67b37921fe95f13c72e0687bf607d",
+      "source": "87048bd8cdf1cdc96fd611cb1be825327e109e31d32583b1702b01368b756b16",
       "chapters": 49,
-      "pages": 332,
-      "bytes": 2620489
+      "pages": 356,
+      "bytes": 2891822
     }
   }
 }
