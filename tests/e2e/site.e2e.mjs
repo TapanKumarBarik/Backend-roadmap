@@ -202,7 +202,7 @@ function firstUnwrittenLecture() {
     const text = (f) => fs.readFileSync(path.join(track, f, 'README.md'), 'utf8');
     const soon = (f) => /\*\*Coming soon\.\*\*/.test(text(f));
     const at = folders.findIndex((f, k) => k > 0 && soon(f) && !soon(folders[k - 1]) && k + 1 < folders.length && soon(folders[k + 1]));
-    if (at > 0) return { url: `/sde-program/${trackName}/${folders[at]}/`, previous: text(folders[at - 1]).match(/^# (.+)$/m)[1] };
+    if (at > 0) return { url: `/sde-program/${trackName}/${folders[at]}/`, after: `/sde-program/${trackName}/${folders[at + 1]}/`, previous: text(folders[at - 1]).match(/^# (.+)$/m)[1] };
   }
   throw new Error('every lecture of the SDE Program is written: this test needs one that is not');
 }
@@ -214,10 +214,12 @@ test('a page whose text has no ending of its own gets the pager, drawn with the 
   const pager = page.locator('#pager');
   await pager.waitFor({ state: 'visible', timeout: 10000 });
   assert.match(await pager.getAttribute('class'), /\blec-next\b/, 'the same block as everywhere');
-  // the lecture after it is not written either, and the pager only offers lessons that are, so there is a previous card and no next one
+  // the lecture after it is not written either, and the pager only offers lessons that are: there is a previous card, and a next card (a written lesson from further on in the library, once one exists) is never the unwritten lecture
   assert.equal(await pager.locator('a.lec-next__card--prev').count(), 1, 'the previous lesson');
   assert.equal((await pager.locator('a.lec-next__card--prev .lec-next__title').innerText()).trim(), soon.previous);
-  assert.equal(await pager.locator('a.lec-next__card--next').count(), 0);
+  for (const href of await pager.locator('a.lec-next__card--next').evaluateAll((links) => links.map((a) => a.getAttribute('href')))) {
+    assert.notEqual(href, soon.after, 'the next card never leads to a lecture that is not written');
+  }
   // and a written lesson's pager (this one is hidden under the cards of its own text) draws a next card in its colour: the same stylesheet as the cards of the text
   const strong = await page.evaluate(() => {
     const nav = document.createElement('nav');
