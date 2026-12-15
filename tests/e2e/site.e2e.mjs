@@ -193,24 +193,22 @@ test('every page says where to go next in one way: a lesson that ends with a sen
   await context.close();
 });
 
-/** The first lecture of the SDE Program that is not written yet, comes after a written lecture of its own track, and is followed (in the next folder of its track, or the first lecture of the next track) by one that is not written either, or by nothing (it is found, so writing the next lecture does not break the test): its pager has a previous card and no next one. */
+/** The first lecture of the SDE Program that is not written yet, comes right after a written lecture (the last one of the track before it, when it is the first of its track) and is followed by one that is not written either, or by nothing (it is found, so writing the next lecture does not break the test): its pager has a previous card and no next one. */
 function firstUnwrittenLecture() {
   const program = path.join(CONTENT_ROOT, 'sde-program');
-  const tracks = fs.readdirSync(program).filter((f) => /^\d\d-/.test(f)).sort().map((trackName) => {
+  // every lecture of the program in order, track after track
+  const all = fs.readdirSync(program).filter((f) => /^\d\d-/.test(f)).sort().flatMap((trackName) => {
     const track = path.join(program, trackName);
-    const folders = fs.readdirSync(track).filter((f) => fs.existsSync(path.join(track, f, 'README.md'))).sort();
-    const text = (f) => fs.readFileSync(path.join(track, f, 'README.md'), 'utf8');
-    return { trackName, folders, text, soon: (f) => /\*\*Coming soon\.\*\*/.test(text(f)) };
+    return fs.readdirSync(track).filter((f) => fs.existsSync(path.join(track, f, 'README.md'))).sort().map((folder) => {
+      const text = fs.readFileSync(path.join(track, folder, 'README.md'), 'utf8');
+      return { url: `/sde-program/${trackName}/${folder}/`, soon: /\*\*Coming soon\.\*\*/.test(text), title: (text.match(/^# (.+)$/m) || [])[1] };
+    });
   });
-  for (const [t, { trackName, folders, text, soon }] of tracks.entries()) {
-    for (const [k, folder] of folders.entries()) {
-      if (k === 0 || !soon(folder) || soon(folders[k - 1])) continue;
-      // the lecture after it in the program: the next folder of this track, or the first of the next track (none after the last lecture of the program)
-      const next = k + 1 < folders.length ? { track: trackName, folder: folders[k + 1], soon: soon(folders[k + 1]) }
-        : tracks[t + 1] && tracks[t + 1].folders.length ? { track: tracks[t + 1].trackName, folder: tracks[t + 1].folders[0], soon: tracks[t + 1].soon(tracks[t + 1].folders[0]) } : null;
-      if (next && !next.soon) continue;
-      return { url: `/sde-program/${trackName}/${folder}/`, after: next ? `/sde-program/${next.track}/${next.folder}/` : null, previous: text(folders[k - 1]).match(/^# (.+)$/m)[1] };
-    }
+  for (const [k, lecture] of all.entries()) {
+    if (k === 0 || !lecture.soon || all[k - 1].soon) continue;
+    const next = all[k + 1];
+    if (next && !next.soon) continue;
+    return { url: lecture.url, after: next ? next.url : null, previous: all[k - 1].title };
   }
   throw new Error('every lecture of the SDE Program is written: this test needs one that is not');
 }

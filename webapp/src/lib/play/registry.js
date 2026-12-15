@@ -179,6 +179,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Counting pairs while merging'
   },
+  'partition-pivot': {
+    kind: 'Step through',
+    title: 'Partitioning around a pivot'
+  },
   'pair-scan': {
     kind: 'Step through',
     title: 'Counting pairs from both ends'

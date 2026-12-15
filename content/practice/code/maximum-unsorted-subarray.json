@@ -1,0 +1,61 @@
+{
+  "title": "Maximum Unsorted Subarray",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/14-sorting-3/README.md",
+  "description": "Find the shortest stretch of a list that, once sorted, makes the whole list sorted: one pass from the left finds its end, one pass from the right finds its start, without a sort.",
+  "related": [
+    {
+      "slug": "array-with-consecutive-elements",
+      "why": "Another question answered from running values along the list, with no sort."
+    },
+    {
+      "slug": "wave-array",
+      "why": "Another problem about how a list differs from its sorted order."
+    },
+    {
+      "slug": "kth-smallest-element",
+      "why": "Another problem that compares a list with its sorted copy."
+    }
+  ],
+  "statement": "Write `maximum_unsorted_subarray(nums)`. Find the **shortest** stretch `nums[start .. end]` (both ends included, places counted from 0) such that sorting **only that stretch** puts the whole list in increasing order. Return `[start, end]`. If the list is already in order (each value at most the next), return `[-1]`.\n\n- `1 <= len(nums) <= 10**5` and each value is between `-10**9` and `10**9`. Values can repeat, and **equal values are in order**.\n- Do not change `nums`.\n- Trying every stretch, shortest first, looks at up to 5 billion stretches and sorts each.\n\n**Examples**\n\n```python\nmaximum_unsorted_subarray([1, 3, 2, 4, 5])          # [1, 2]\nmaximum_unsorted_subarray([1, 2, 3])                # [-1]\nmaximum_unsorted_subarray([1, 5, 3, 4, 2, 6])       # [1, 4]\nmaximum_unsorted_subarray([1, 3, 3, 2, 2, 5])       # [1, 4]\n```",
+  "starter": "def maximum_unsorted_subarray(nums):\n    \"\"\"[start, end] of the shortest stretch whose sorting sorts the list, or [-1].\"\"\"\n    ...\n",
+  "tests": [
+    "assert maximum_unsorted_subarray([1, 3, 2, 4, 5]) == [1, 2]",
+    "assert maximum_unsorted_subarray([1, 2, 3]) == [-1]",
+    "assert maximum_unsorted_subarray([1, 5, 3, 4, 2, 6]) == [1, 4]",
+    "assert maximum_unsorted_subarray([1, 3, 3, 2, 2, 5]) == [1, 4]",
+    "assert maximum_unsorted_subarray([2, 1]) == [0, 1]",
+    "assert maximum_unsorted_subarray([4, 3, 2, 1]) == [0, 3]",
+    "assert maximum_unsorted_subarray([7]) == [-1]",
+    "assert maximum_unsorted_subarray([2, 2, 2]) == [-1], \"equal values are in order\"",
+    "assert maximum_unsorted_subarray([1, 2, 2, 3]) == [-1]",
+    "assert maximum_unsorted_subarray([3, 1, 2, 4]) == [0, 2]",
+    "assert maximum_unsorted_subarray([1, 2, 4, 3]) == [2, 3], \"the stretch can end at the last place\"",
+    "assert maximum_unsorted_subarray([2, 1, 3, 4]) == [0, 1], \"and begin at the first\"",
+    "assert maximum_unsorted_subarray([1, 4, 2, 3, 5]) == [1, 3]",
+    "assert maximum_unsorted_subarray([1, 2, 5, 3, 4, 6, 7]) == [2, 4]",
+    "assert maximum_unsorted_subarray([1, 3, 2, 2, 2]) == [1, 4], \"the 3 has to pass every 2\"",
+    "assert maximum_unsorted_subarray([5, 5, 1, 5, 5]) == [0, 2], \"the 5s at the end are in place\"",
+    "assert maximum_unsorted_subarray([-3, -1, -2, 0]) == [1, 2]",
+    "original = [1, 3, 2, 4, 5]\nbefore = list(original)\nmaximum_unsorted_subarray(original)",
+    "assert original == before, \"nums must not be changed\"",
+    "def by_trying_every_stretch(values):\n    n = len(values)\n    if values == sorted(values):\n        return [-1]\n    for length in range(2, n + 1):\n        for lo in range(n - length + 1):\n            hi = lo + length - 1\n            candidate = values[:lo] + sorted(values[lo:hi + 1]) + values[hi + 1:]\n            if candidate == sorted(values):\n                return [lo, hi]\nseed = 5\nfor _ in range(400):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 10\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 8 - 3)\n    assert maximum_unsorted_subarray(values) == by_trying_every_stretch(values), f\"{values}\"\nn = 100000",
+    "assert maximum_unsorted_subarray(list(range(n))) == [-1]",
+    "assert maximum_unsorted_subarray([4] * n) == [-1]",
+    "assert maximum_unsorted_subarray(list(range(n, 0, -1))) == [0, n - 1]",
+    "swapped = list(range(n))\nswapped[100], swapped[99900] = swapped[99900], swapped[100]",
+    "assert maximum_unsorted_subarray(swapped) == [100, 99900], \"two values far apart swapped\"",
+    "assert maximum_unsorted_subarray(list(range(1, n)) + [0]) == [0, n - 1], \"the smallest value at the end\"",
+    "huge = list(range(n))\nhuge[50000] = 10**9",
+    "assert maximum_unsorted_subarray(huge) == [50000, n - 1], \"one huge value in the middle has to pass everything after it\"",
+    "assert maximum_unsorted_subarray([1] * (n - 1) + [0]) == [0, n - 1]"
+  ],
+  "hints": [
+    "Find the stretch by hand for `[1, 5, 3, 4, 2, 6]`. Which items are in their final places already? What do the items just outside the stretch have in common with it?",
+    "An item is out of place when something bigger stands before it or something smaller after it. Walking from the left with the biggest value so far, which item is the end of the stretch?",
+    "Walk from the left with `biggest`: every `nums[i] < biggest` sets `end = i`, otherwise update `biggest`. No `end` means `[-1]`. Walk from the right with `smallest`: every `nums[i] > smallest` sets `start = i`, otherwise update `smallest`."
+  ],
+  "solution": "def maximum_unsorted_subarray(nums):\n    n = len(nums)\n    end = -1\n    biggest = nums[0]\n    for i in range(1, n):\n        if nums[i] < biggest:\n            end = i\n        else:\n            biggest = nums[i]\n    if end == -1:\n        return [-1]\n    start = 0\n    smallest = nums[n - 1]\n    for i in range(n - 2, -1, -1):\n        if nums[i] > smallest:\n            start = i\n        else:\n            smallest = nums[i]\n    return [start, end]\n",
+  "explanation": "**The idea.** An item is out of place when a **bigger** item stands before it, or a **smaller** one after it. Walk from the left, keeping the **biggest value so far**: an item smaller than that has something bigger before it, so it must be inside the stretch, and the **last** such item is the end of the stretch. Walk from the right, keeping the **smallest value so far**: an item bigger than that has something smaller after it, and the last such item, counting from the right (the one with the smallest place), is the start. The items before the start and after the end are already where they belong in the sorted list. If the walk from the left finds no item smaller than the biggest so far, the list is in order and the answer is `[-1]`.\n\n**The slow way.** Try every stretch, shortest first: sort a copy of it into the list and look at whether the whole list is in order. That is up to `n * (n - 1) / 2` stretches, each sorted, hopeless for 100,000 values. A cheaper way sorts a copy of the whole list and takes the first and the last place where the two differ, in `n * log2(n)`; the two passes do it in `2n`, with no sort.\n\n**Checking it.** The tests compare with trying every stretch for 400 random lists with many repeated values (equal values are in order, so the comparisons are strict), and use big lists whose stretch is known without running anything: sorted and all equal (`[-1]`), reversed (the whole list), two far-apart values swapped (`[100, 99900]`), the smallest value at the end, and one huge value in the middle that has to pass everything after it.\n\n**Complexity.** O(n) time and O(1) extra memory. Mistakes to avoid: `<=` instead of `<` (an equal value is not out of place), looking only at neighbours (`[1, 3, 2, 2, 2]` has only one descent, but the stretch ends at the last place), and returning the stretch between the first and last descent, which can be too short."
+}

@@ -149,5 +149,34 @@ export const PLAY_SORTING = {
     takeB: (s) => `Compare ${s.x} (front of A) with ${s.y} (front of B): ${s.y} is smaller, so it goes next. ${s.x} and every value after it in A is bigger than ${s.y}, because A is sorted: ${s.jump} pair${s.jump === 1 ? '' : 's'} at once.`,
     copy: (s) => `Run ${s.side === 'a' ? 'B' : 'A'} is used up, so ${s.out[s.out.length - 1]} comes across from run ${s.side.toUpperCase()}. A value of A that is left is not bigger than anything in B that is left (nothing is left), so nothing is counted.`,
     done: (pairs, la, lb, cmp) => ` The merge counted ${pairs} pair${pairs === 1 ? '' : 's'} with ${cmp} comparison${cmp === 1 ? '' : 's'}. Looking at every pair of A and B would take ${la * lb} looks: the sorted order is what lets one step count several pairs.`
+  },
+
+  // one partition around a pivot (lecture 44)
+  partition: {
+    presets: [
+      { label: 'Shuffled', values: [5, 2, 8, 1, 9, 3, 7, 4] },
+      { label: 'Already sorted', values: [1, 2, 3, 4, 5, 6, 7, 8] },
+      { label: 'Reversed', values: [8, 7, 6, 5, 4, 3, 2, 1] },
+      { label: 'All equal', values: [4, 4, 4, 4, 4, 4, 4, 4] }
+    ],
+    chooseList: 'The list',
+    chooseRule: 'The pivot is the',
+    rules: { first: 'First item', middle: 'Middle item', last: 'Last item' },
+    unit: 'Step',
+    row: 'The list being partitioned',
+    meters: { cmp: 'comparisons', left: 'left of the pivot', right: 'right of the pivot' },
+    zones: { small: 'smaller than the pivot', rest: 'not smaller', unseen: 'not looked at', pivot: 'the pivot' },
+    start: (n, rule, pivot, at) => `${n} values. The pivot is the ${rule} item, ${pivot} (at place ${at}). Partitioning puts every smaller value before it and every other value after it.`,
+    move: (s) => `Swap the pivot ${s.pivot} with the last item, so that it is out of the way. i is where the next value smaller than the pivot will go.`,
+    look: (s) => (s.smaller
+      ? `Look at ${s.x}: it is smaller than the pivot ${s.pivot}, so swap it to place ${s.i - 1}, the front of the part that is not smaller, and i moves on.`
+      : `Look at ${s.x}: it is not smaller than the pivot ${s.pivot}, so it stays. i stays too.`),
+    place: (s) => `Every value has been looked at. Swap the pivot ${s.pivot} into place ${s.place}: it is where it will be in the sorted list.`,
+    done: (left, right, n) => {
+      if (left === 0 || right === 0) {
+        return ` One side is empty and the other holds ${n - 1} values: quicksort would have to sort ${n - 1} values again, one fewer. A pivot that splits like this every time makes quicksort quadratic.`;
+      }
+      return ` ${left} value${left === 1 ? '' : 's'} on the left and ${right} on the right: each side is a smaller list to sort the same way. The closer the split is to half and half, the fewer levels there are.`;
+    }
   }
 };

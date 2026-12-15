@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 557,
-    "exists": 203
+    "todo": 554,
+    "exists": 206
   },
   "problems": [
     {
@@ -749,8 +749,8 @@
       "companies": [],
       "description": "Pair up the array elements to compute the maximum and minimum possible sum of absolute differences between pairs.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-minimum-magic",
+      "status": "exists"
     },
     {
       "slug": "maximum-absolute-difference",
@@ -801,8 +801,8 @@
       "companies": [],
       "description": "Find the smallest subarray which, when sorted, makes the whole array sorted.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-unsorted-subarray",
+      "status": "exists"
     },
     {
       "slug": "maxmod",
@@ -1103,8 +1103,8 @@
       "companies": [],
       "description": "Sort the array using quicksort (partitioning around a pivot).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "quicksort",
+      "status": "exists"
     },
     {
       "slug": "rain-water-trapped",

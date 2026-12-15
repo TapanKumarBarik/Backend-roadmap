@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAY_SORTING } from '../../../config/play-sorting.js';
-import { sortRun, inversionCount, ruleResult, parseNumbers, flagRun, mergeRun, mergeCountRun, RULES } from './sorting.js';
+import { sortRun, inversionCount, ruleResult, parseNumbers, flagRun, mergeRun, mergeCountRun, partitionRun, PIVOT_RULES, RULES } from './sorting.js';
 
 const SHUFFLED = [5, 2, 8, 1, 9, 3, 7, 4];
 const SORTED = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -184,5 +184,43 @@ test('merging while counting finds exactly the pairs (x in A, y in B) with x > y
     const a = ascending(Array.from({ length: next() % 8 }, () => next() % 10));
     const b = ascending(Array.from({ length: next() % 8 }, () => next() % 10));
     assert.equal(mergeCountRun(a, b).pairs, pairsBetween(a, b), `${a} / ${b}`);
+  }
+});
+
+test('a partition puts the smaller values before the pivot and the rest after it, in n - 1 comparisons, and a bad pivot leaves one side empty', () => {
+  const presets = Object.fromEntries(PLAY_SORTING.partition.presets.map((p) => [p.label, p.values]));
+  const split = (label, rule) => {
+    const run = partitionRun(presets[label], rule);
+    return [run.left, run.right];
+  };
+  assert.deepEqual(split('Shuffled', 'last'), [3, 4], 'the lecture: pivot 4, three smaller values');
+  assert.deepEqual(partitionRun(presets.Shuffled, 'last').values, [2, 1, 3, 4, 9, 8, 7, 5], 'the list the lecture prints');
+  assert.deepEqual(split('Already sorted', 'last'), [7, 0], 'the last item of a sorted list is the biggest');
+  assert.deepEqual(split('Already sorted', 'first'), [0, 7], 'and the first item is the smallest');
+  assert.deepEqual(split('Already sorted', 'middle'), [3, 4], 'the middle item splits a sorted list in half');
+  assert.deepEqual(split('Reversed', 'last'), [0, 7]);
+  assert.deepEqual(split('All equal', 'middle'), [0, 7], 'no item is smaller than an equal pivot, whichever item it is');
+  for (const [label, values] of Object.entries(presets)) {
+    for (const rule of PIVOT_RULES) {
+      const run = partitionRun(values, rule);
+      const n = values.length;
+      assert.equal(run.cmp, n - 1, `${label} / ${rule}: one comparison for every item but the pivot`);
+      assert.deepEqual(run.values.slice().sort((x, y) => x - y), values.slice().sort((x, y) => x - y), 'the same values');
+      assert.equal(run.values[run.place], run.pivot);
+      assert.ok(run.values.slice(0, run.place).every((x) => x < run.pivot), 'before the pivot: smaller');
+      assert.ok(run.values.slice(run.place + 1).every((x) => x >= run.pivot), 'after the pivot: not smaller');
+      assert.equal(run.steps.at(-1).kind, 'place');
+      assert.equal(run.steps.filter((s) => s.kind === 'look').length, n - 1);
+      assert.equal(run.steps.filter((s) => s.kind === 'move').length, rule === 'last' ? 0 : 1, 'a pivot that is not the last item is moved there first');
+    }
+  }
+  let seed = 17;
+  const next = () => (seed = (seed * 48271) % 2147483647);
+  for (let round = 0; round < 80; round++) {
+    const list = Array.from({ length: 2 + (next() % 9) }, () => next() % 7);
+    for (const rule of PIVOT_RULES) {
+      const run = partitionRun(list, rule);
+      assert.ok(run.values.slice(0, run.place).every((x) => x < run.pivot) && run.values.slice(run.place + 1).every((x) => x >= run.pivot), `${list} / ${rule}`);
+    }
   }
 });

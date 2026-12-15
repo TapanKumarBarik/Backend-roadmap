@@ -54,6 +54,7 @@ export const PIECES = {
   'dutch-flag': () => import('./widgets/dutchFlag.js'),
   'merge-runs': () => import('./widgets/mergeRuns.js'),
   'merge-count': () => import('./widgets/mergeCount.js'),
+  'partition-pivot': () => import('./widgets/partitionPivot.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),
   'subset-roles': () => import('./widgets/subsetRoles.js'),

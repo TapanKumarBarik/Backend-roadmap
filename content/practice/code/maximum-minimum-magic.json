@@ -1,0 +1,48 @@
+{
+  "title": "Maximum & Minimum Magic",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/14-sorting-3/README.md",
+  "description": "Pair up the items of an even list so that the total of the differences inside the pairs is as big, or as small, as possible: sort, pair the two ends for the biggest, and the neighbours for the smallest.",
+  "related": [
+    {
+      "slug": "chocolate-distribution",
+      "why": "Another answer that looks at neighbours of the sorted list."
+    },
+    {
+      "slug": "minimum-absolute-difference",
+      "why": "Another minimum that sits between neighbours of the sorted list."
+    },
+    {
+      "slug": "sum-the-difference",
+      "why": "Another total where each sorted item contributes by its place."
+    }
+  ],
+  "statement": "Write `maximum_minimum_magic(nums)`. The list has an **even** number of items. Split it into pairs, every item in exactly one pair, and give each pair the value `|a - b|`, the difference between its two items. The **magic** of a splitting is the total of the values of its pairs. Return `[biggest, smallest]`: the biggest and the smallest magic over all the ways to split the list, **each modulo `10**9 + 7`**.\n\n- `2 <= len(nums) <= 10**5`, the length is even, and each value is between `1` and `10**9`. Values can repeat.\n- Do not change `nums`.\n- The number of ways to split a list of `n` items into pairs is `1 * 3 * 5 * ... * (n - 1)`: 654,729,075 for 20 items.\n\n**Examples**\n\n```python\nmaximum_minimum_magic([3, 5, 1, 4])               # [5, 3]\nmaximum_minimum_magic([1, 2, 3, 4, 5, 6])         # [9, 3]\nmaximum_minimum_magic([5, 5])                     # [0, 0]\nmaximum_minimum_magic([10, 1, 7, 3, 8, 2])        # [19, 7]\n```",
+  "starter": "def maximum_minimum_magic(nums):\n    \"\"\"[biggest, smallest] total of |a - b| over the pairs, each modulo 10**9 + 7.\"\"\"\n    ...\n",
+  "tests": [
+    "assert maximum_minimum_magic([3, 5, 1, 4]) == [5, 3]",
+    "assert maximum_minimum_magic([1, 2, 3, 4, 5, 6]) == [9, 3]",
+    "assert maximum_minimum_magic([5, 5]) == [0, 0]",
+    "assert maximum_minimum_magic([10, 1, 7, 3, 8, 2]) == [19, 7]",
+    "assert maximum_minimum_magic([1, 10]) == [9, 9], \"one pair: the only splitting\"",
+    "assert maximum_minimum_magic([4, 4, 4, 4]) == [0, 0]",
+    "assert maximum_minimum_magic([1, 1, 9, 9]) == [16, 0], \"the biggest pairs a 1 with a 9, the smallest pairs equal values\"",
+    "assert maximum_minimum_magic([9, 1, 9, 1]) == [16, 0], \"the order does not matter\"",
+    "assert maximum_minimum_magic([1, 2, 3, 100]) == [100, 98], \"(1, 100) and (2, 3), or (1, 3) and (2, 100), for the biggest; (1, 2) and (3, 100) for the smallest\"",
+    "assert maximum_minimum_magic([2, 3, 100, 1]) == [100, 98]",
+    "original = [3, 5, 1, 4]\nbefore = list(original)\nmaximum_minimum_magic(original)",
+    "assert original == before, \"nums must not be changed\"",
+    "def by_trying_every_splitting(values):\n    best = []\n    def pair_up(left, total):\n        if not left:\n            best.append(total)\n            return\n        for k in range(1, len(left)):\n            pair_up(left[1:k] + left[k + 1:], total + abs(left[0] - left[k]))\n    pair_up(list(values), 0)\n    return [max(best), min(best)]\nseed = 3\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    values = []\n    for _ in range(2 * (1 + seed % 4)):\n        seed = (seed * 75 + 74) % 65537\n        values.append(1 + seed % 20)\n    assert maximum_minimum_magic(values) == by_trying_every_splitting(values), f\"{values}\"\nn = 100000\nM = 10**9 + 7",
+    "assert maximum_minimum_magic(list(range(1, n + 1))) == [(n // 2) ** 2 % M, n // 2], \"1 .. n: the biggest is (n / 2) squared, the smallest is n / 2 pairs of neighbours\"",
+    "assert maximum_minimum_magic([10**9] * (n // 2) + [1] * (n // 2)) == [(n // 2) * (10**9 - 1) % M, 0], \"the biggest total is above the modulus\"",
+    "assert maximum_minimum_magic([(k * 31) % n + 1 for k in range(n)]) == [(n // 2) ** 2 % M, n // 2], \"a shuffle of 1 .. n\""
+  ],
+  "hints": [
+    "Try all three ways to split `[3, 5, 1, 4]` into two pairs and write the total of each. Which pairs gave the biggest, and which the smallest?",
+    "Sort the list. The total is the sum of the bigger item of every pair minus the sum of the smaller one. Which items should be the \"bigger\" ones to make it as big as possible?",
+    "Biggest: the sum of the top half of the sorted list minus the sum of the bottom half. Smallest: the sum of `ordered[k + 1] - ordered[k]` for `k = 0, 2, 4, ...`. Take both modulo `10**9 + 7`."
+  ],
+  "solution": "def maximum_minimum_magic(nums):\n    ordered = sorted(nums)\n    half = len(ordered) // 2\n    biggest = sum(ordered[half:]) - sum(ordered[:half])\n    smallest = sum(ordered[k + 1] - ordered[k] for k in range(0, len(ordered), 2))\n    return [biggest % (10**9 + 7), smallest % (10**9 + 7)]\n",
+  "explanation": "**The idea.** Write the total as the **sum of the bigger item of each pair minus the sum of the smaller item of each pair**. For the **biggest** total, the bigger items should be as big as possible and the smaller ones as small as possible: no splitting can have a bigger \"bigger\" sum than the top half of the sorted list, or a smaller \"smaller\" sum than the bottom half. Pairing the sorted list's place `i` with place `n - 1 - i` achieves both, so the biggest total is **the sum of the top half minus the sum of the bottom half**. For the **smallest** total, pair **neighbours** of the sorted list: places 0 and 1, 2 and 3, and so on. A pair with an item between its two can be regrouped to make the total smaller, so the best pairs have nothing between them.\n\n**The slow way.** Try every splitting into pairs: `1 * 3 * 5 * ... * (n - 1)` of them, 105 for 8 items, 654,729,075 for 20, and hopeless for 100,000. One sort and one pass cost about `n * log2(n)`.\n\n**Checking it.** The tests compare with trying every splitting for 300 random lists of up to 8 values, use lists with the answers known without running anything (`1 .. n` gives `(n / 2) ** 2` and `n / 2`; half `10**9` and half `1` gives a biggest total above the modulus and a smallest of 0), and check that `nums` is unchanged. The smallest total is a sum of gaps that do not overlap, so it never passes `10**9`; only the biggest one is reduced by the modulus in practice.\n\n**Complexity.** O(n log n) time and O(n) memory. Mistakes to avoid: pairing neighbours for the biggest or the two ends for the smallest, pairing places `1 & 2, 3 & 4` instead of `0 & 1, 2 & 3`, a negative total when the halves are the wrong way round, and forgetting the modulus on a total of 5 × 10¹³."
+}

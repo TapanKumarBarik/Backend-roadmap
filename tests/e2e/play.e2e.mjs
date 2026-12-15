@@ -1346,6 +1346,36 @@ test('lecture 43: merging [2, 5, 8, 11] with [1, 4, 6, 12] counts 4 + 3 + 2 = 9 
   await context.close();
 });
 
+test('lecture 44: partitioning [5, 2, 8, 1, 9, 3, 7, 4] around 4 puts 3 values before it, a sorted list with the last item as pivot leaves one side empty, and the middle item splits it in half', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+  const cells = (figure) => figure.locator('.ar__v').allInnerTexts();
+
+  const part = await piece(page, 'partition-pivot');
+  assert.match(await caption(part), /8 values\. The pivot is the last item, 4 \(at place 7\)\./);
+  assert.deepEqual(await cells(part), ['5', '2', '8', '1', '9', '3', '7', '4']);
+  await next(part);
+  assert.match(await caption(part), /Look at 5: it is not smaller than the pivot 4, so it stays\. i stays too\./);
+  await next(part);
+  assert.match(await caption(part), /Look at 2: it is smaller than the pivot 4, so swap it to place 0, the front of the part that is not smaller, and i moves on\./);
+  assert.deepEqual((await cells(part)).slice(0, 2), ['2', '5'], 'the 2 and the 5 changed places');
+  assert.match(await finish(page, part), /Swap the pivot 4 into place 3: it is where it will be in the sorted list\. 3 values on the left and 4 on the right/);
+  assert.deepEqual(await cells(part), ['2', '1', '3', '4', '9', '8', '7', '5']);
+  assert.deepEqual(await part.locator('.ar__n').allInnerTexts(), ['7', '3', '4']);
+  await part.getByRole('button', { name: 'Already sorted' }).click();
+  assert.match(await finish(page, part), /One side is empty and the other holds 7 values/);
+  assert.deepEqual(await part.locator('.ar__n').allInnerTexts(), ['7', '7', '0'], 'the biggest item as pivot: 7 on the left, none on the right');
+  await part.getByRole('button', { name: 'Middle item' }).click();
+  await next(part);
+  assert.match(await caption(part), /Swap the pivot 4 with the last item, so that it is out of the way\./, 'a pivot that is not the last item is moved there first');
+  assert.match(await finish(page, part), /3 values on the left and 4 on the right/, 'the middle item splits a sorted list in half');
+  await part.getByRole('button', { name: 'All equal' }).click();
+  assert.match(await finish(page, part), /One side is empty and the other holds 7 values/, 'no value is smaller than an equal pivot, whichever one it is');
+  assert.deepEqual(await part.locator('.ar__n').allInnerTexts(), ['7', '0', '7']);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

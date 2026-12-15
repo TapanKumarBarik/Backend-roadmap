@@ -226,3 +226,48 @@ export function mergeCountRun(a, b) {
   }
   return { steps, cmp, pairs, values: out };
 }
+
+/** The pivot rules the partition piece offers (lecture 44): which item is taken as the pivot. */
+/** @type {Array<'first' | 'middle' | 'last'>} */
+export const PIVOT_RULES = ['first', 'middle', 'last'];
+
+/**
+ * One partition of a list around a pivot, the way quicksort does it (lecture 44): the pivot is moved to the end, every item before it is looked at in turn, an item smaller than the
+ * pivot is swapped to the front (`i` is where the next one goes), and in the end the pivot is swapped into place `i`. Every step is a copy of the list after it:
+ *   kind 'start'  the list as it came, `pivot` is the chosen value and `at` its place
+ *   kind 'move'   the pivot was swapped with the last item (not made when it already is the last item)
+ *   kind 'look'   the item at place `j` (`x`) was compared with the pivot; `smaller` says whether it went to the front
+ *   kind 'place'  the pivot was swapped into place `place`: `left` items before it, `right` after it
+ * `i` is where the next smaller item goes, `cmp` the comparisons so far.
+ *
+ * @param {number[]} input
+ * @param {'first' | 'middle' | 'last'} rule
+ */
+export function partitionRun(input, rule) {
+  const a = input.slice();
+  const n = a.length;
+  const at = rule === 'first' ? 0 : rule === 'middle' ? Math.floor((n - 1) / 2) : n - 1;
+  const pivot = a[at];
+  let cmp = 0;
+  let i = 0;
+  const steps = [];
+  const push = (step) => steps.push({ values: a.slice(), cmp, i, ...step });
+  push({ kind: 'start', pivot, at, j: 0 });
+  if (at !== n - 1) {
+    [a[at], a[n - 1]] = [a[n - 1], a[at]];
+    push({ kind: 'move', pivot, at, j: 0 });
+  }
+  for (let j = 0; j < n - 1; j++) {
+    cmp++;
+    const x = a[j];
+    const smaller = x < pivot;
+    if (smaller) {
+      [a[i], a[j]] = [a[j], a[i]];
+      i++;
+    }
+    push({ kind: 'look', pivot, j, x, smaller });
+  }
+  [a[i], a[n - 1]] = [a[n - 1], a[i]];
+  push({ kind: 'place', pivot, place: i, left: i, right: n - 1 - i });
+  return { steps, cmp, pivot, place: i, left: i, right: n - 1 - i, values: a };
+}

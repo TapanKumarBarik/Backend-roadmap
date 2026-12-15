@@ -48,6 +48,7 @@ export const BLURBS = {
   'comparator-lab': 'Order the numbers 3, 30, 34, 5 and 9 by value, by text, by digit count and by the comparator a + b against b + a, and see that only the last one writes the largest number.',
   'dutch-flag': 'Sort a list of 0s, 1s and 2s in one pass with three pointers, lo, mid and hi: a 0 goes to the front, a 2 to the back, and a 1 stays where it is.',
   'merge-runs': 'Merge two sorted runs into one list: look at the front of each, take the smaller, and when one run is used up copy the rest of the other, counting the comparisons.',
+  'partition-pivot': 'Partition a list of eight around a pivot, the first, the middle or the last item, and see how the pivot splits it: a sorted list with the last item as pivot leaves one side empty, and so does a list of equal items.',
   'merge-count': 'Merge two sorted runs and count the pairs where a value of the first is bigger than a value of the second: when the front of B goes first, every value left in A makes a pair with it.',
   'pair-scan': 'Count the pairs of a sorted list whose sum is at most a limit with one pointer at each end: every look adds a whole block of pairs or drops the largest value, so the scan takes at most n - 1 looks.',
   'median-lab': 'Move a target height along the line and see the moves it takes to bring every height to it: the total bottoms out at the median, not at the average.',

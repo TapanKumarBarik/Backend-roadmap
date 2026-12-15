@@ -1,0 +1,50 @@
+{
+  "title": "QuickSort",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/14-sorting-3/README.md",
+  "description": "Sort a list with quicksort, partitioning around a pivot: a random pivot and three parts (smaller, equal, bigger) keep it fast on sorted, reversed and all-equal lists of 100,000 values.",
+  "related": [
+    {
+      "slug": "sort-colors",
+      "why": "The three-part partition (smaller, equal, bigger) that a quicksort with repeats needs, with the pivot 1."
+    },
+    {
+      "slug": "kth-smallest-element",
+      "why": "The same partition, used to find one place of the sorted list without sorting all of it."
+    },
+    {
+      "slug": "merge-sorted-array",
+      "why": "The other fast sort: merge sort, which works by merging instead of partitioning."
+    }
+  ],
+  "statement": "Write `quicksort(nums)`. Return the values of `nums` in **increasing** order, sorted by **quicksort**: pick a pivot, partition the list into the values smaller than the pivot, equal to it and bigger than it, and sort the smaller and the bigger part the same way.\n\n- `1 <= len(nums) <= 10**5` and each value is between `-10**9` and `10**9`. Values can repeat.\n- Do not change `nums`: return a new list.\n- The tests include the lists that break a careless quicksort: 100,000 values **already sorted**, in **reverse** order, **all equal**, and with only **ten different values**. A quicksort that always takes the first (or the last) item as the pivot does about 5 billion comparisons on the sorted ones, and one that splits into two parts only does the same on the equal ones.\n- Python's `sorted` would pass the tests, but this problem is about the partition.\n\n**Examples**\n\n```python\nquicksort([5, 2, 8, 1, 9, 3, 7, 4])    # [1, 2, 3, 4, 5, 7, 8, 9]\nquicksort([3, 3, 3])                   # [3, 3, 3]\nquicksort([2, 1])                      # [1, 2]\nquicksort([7])                         # [7]\n```",
+  "starter": "def quicksort(nums):\n    \"\"\"nums in increasing order, as a new list, sorted by quicksort.\"\"\"\n    ...\n",
+  "tests": [
+    "assert quicksort([5, 2, 8, 1, 9, 3, 7, 4]) == [1, 2, 3, 4, 5, 7, 8, 9]",
+    "assert quicksort([3, 3, 3]) == [3, 3, 3]",
+    "assert quicksort([2, 1]) == [1, 2]",
+    "assert quicksort([7]) == [7]",
+    "assert quicksort([1, 2, 3, 4]) == [1, 2, 3, 4]",
+    "assert quicksort([4, 3, 2, 1]) == [1, 2, 3, 4]",
+    "assert quicksort([2, 3, 1, 3, 2, 1]) == [1, 1, 2, 2, 3, 3], \"repeated values\"",
+    "assert quicksort([-5, 0, 5, -10, 10**9, -10**9]) == [-10**9, -10, -5, 0, 5, 10**9]",
+    "assert quicksort([0, 0, 1, 0, 1, 1, 0]) == [0, 0, 0, 0, 1, 1, 1]",
+    "original = [5, 2, 8, 1, 9, 3, 7, 4]\nbefore = list(original)\nresult = quicksort(original)",
+    "assert original == before, \"nums must not be changed: sort a copy\"",
+    "assert result is not original, \"return a new list\"",
+    "seed = 4\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 40\n    values = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 21 - 8)\n    assert quicksort(values) == sorted(values), f\"{values}\"\nn = 100000",
+    "assert quicksort(list(range(n))) == list(range(n)), \"100,000 values already sorted: a first or last pivot does 5 billion comparisons\"",
+    "assert quicksort(list(range(n, 0, -1))) == list(range(1, n + 1)), \"reversed\"",
+    "assert quicksort([7] * n) == [7] * n, \"all equal: two parts only do 5 billion comparisons\"",
+    "assert quicksort([k % 10 for k in range(n)]) == [v for v in range(10) for _ in range(n // 10)], \"ten different values\"",
+    "assert quicksort([(k * 31) % n for k in range(n)]) == list(range(n)), \"a shuffle of 0 .. n - 1\""
+  ],
+  "hints": [
+    "Partition `[5, 2, 8, 1, 9, 3, 7, 4]` by hand around the pivot 4: which values go before it, and which after? What do you do next with each side?",
+    "Try your idea on a list that is already sorted, and on a list of equal values. How many values are on each side of the pivot, and how many comparisons would 100,000 values take?",
+    "Take the pivot at random, and split into three parts with the pointers `lt`, `i` and `gt`: smaller values go to `lt`, bigger ones to `gt`, equal ones stay. Then sort the smaller part and the bigger part the same way, the smaller one first."
+  ],
+  "solution": "def quicksort(nums):\n    a = list(nums)\n    seed = 12345\n    ranges = [(0, len(a) - 1)]\n    while ranges:\n        lo, hi = ranges.pop()\n        while lo < hi:\n            seed = seed * 48271 % 2147483647\n            pivot = a[lo + seed % (hi - lo + 1)]\n            lt, i, gt = lo, lo, hi\n            while i <= gt:\n                if a[i] < pivot:\n                    a[lt], a[i] = a[i], a[lt]\n                    lt += 1\n                    i += 1\n                elif a[i] > pivot:\n                    a[i], a[gt] = a[gt], a[i]\n                    gt -= 1\n                else:\n                    i += 1\n            if lt - lo < hi - gt:\n                ranges.append((gt + 1, hi))\n                hi = lt - 1\n            else:\n                ranges.append((lo, lt - 1))\n                lo = gt + 1\n    return a\n",
+  "explanation": "**The idea.** **Partition** the list around a pivot: put every value smaller than the pivot before it, every value bigger after it, and the values equal to it in the middle, where they are already in their final places. Then sort the smaller part and the bigger part the same way. There is nothing to merge afterwards and no second list: the partition did the work in place.\n\n**The partition.** Three pointers walk the range (the Dutch national flag of lecture 17, with the pivot in the place of 1): everything before `lt` is smaller than the pivot, from `lt` to `i - 1` is equal to it, from `gt + 1` on is bigger, and `i` is the value being looked at. A smaller value is swapped to `lt`, a bigger one to `gt`, and an equal one stays.\n\n**What can go wrong.** A pivot that is always the first or the last value splits a **sorted** list into nothing and everything else, so the sort does `n * (n - 1) / 2` comparisons, 4,999,950,000 for 100,000 values, and goes `n` levels deep. A partition into only two parts does the same on a list of **equal** values. This solution picks the pivot **at random**, so no list is bad on purpose (about `1.39 * n * log2(n)` comparisons are expected for every list), and uses three parts, so equal values are never looked at again. It also keeps the larger side on a stack of ranges and loops on the smaller one, so the stack never holds more than about `log2(n)` ranges, and there is no recursion to overflow.\n\n**Checking it.** The tests compare with `sorted` for 300 random lists with many repeated values and negative numbers, check that `nums` is unchanged and that a new list is returned, and use the five lists that break a careless quicksort at 100,000 values: sorted, reversed, all equal, ten different values, and a shuffle.\n\n**Complexity.** About `n * log2(n)` comparisons expected, O(n) extra memory for the copy and O(log n) for the stack of ranges. Mistakes to avoid: a fixed first or last pivot, two parts when there are repeated values, recursing on the larger side first (a deep stack), and sorting `nums` in place when a new list is wanted."
+}
