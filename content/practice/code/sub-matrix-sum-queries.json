@@ -1,0 +1,51 @@
+{
+  "title": "Sub-matrix Sum Queries",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+  "description": "Answer many rectangle-sum queries on a matrix with 2D prefix sums: the big block, less the strip above, less the strip to the left, plus the corner taken away twice.",
+  "related": [
+    {
+      "slug": "range-sum-queries",
+      "why": "The same idea on a list: a sum is a difference of two prefix sums."
+    },
+    {
+      "slug": "maximum-sum-square-submatrix",
+      "why": "The best square, with the same four lookups at every position."
+    },
+    {
+      "slug": "sum-of-all-submatrices",
+      "why": "The total over every submatrix, counted per cell."
+    },
+    {
+      "slug": "column-sum",
+      "why": "Sums along one direction of a matrix, the simpler case."
+    }
+  ],
+  "statement": "You are given a matrix `matrix` of whole numbers (`n` rows of `m` numbers) and a list of `queries`. Each query is `[r1, c1, r2, c2]`: the rectangle of rows `r1` to `r2` and columns `c1` to `c2`, **counted from 0, both ends included** (`r1 <= r2`, `c1 <= c2`). Write `submatrix_sums(matrix, queries)`, which returns the list of the sum of each rectangle, in order.\n\n- `1 <= n, m <= 400`, values between `-10**9` and `10**9`, and up to `20000` queries.\n- Do not change `matrix`.\n- The large tests have 20,000 queries on a 400 × 400 matrix: adding up the cells of each rectangle is too slow.\n\n**Example**\n\n```python\nmatrix = [[1, 2, 3, 4],\n          [5, 6, 7, 8],\n          [9, 10, 11, 12],\n          [13, 14, 15, 16]]\nsubmatrix_sums(matrix, [[1, 1, 2, 2], [2, 0, 3, 1], [0, 0, 3, 3]])   # [34, 46, 136]\n```\n\nThe first rectangle is the cells 6, 7, 10 and 11.",
+  "starter": "def submatrix_sums(matrix, queries):\n    \"\"\"The sum of each rectangle [r1, c1, r2, c2] (from 0, both ends included).\"\"\"\n    ...\n",
+  "tests": [
+    "grid = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]",
+    "assert submatrix_sums(grid, [[1, 1, 2, 2], [2, 0, 3, 1], [0, 0, 3, 3]]) == [34, 46, 136]",
+    "assert submatrix_sums([[7]], [[0, 0, 0, 0]]) == [7], \"one cell\"",
+    "assert submatrix_sums(grid, [[0, 0, 0, 0], [3, 3, 3, 3]]) == [1, 16], \"single cells at the corners\"",
+    "assert submatrix_sums(grid, [[0, 0, 0, 3], [3, 0, 3, 3]]) == [10, 58], \"a whole top row and a whole bottom row\"",
+    "assert submatrix_sums(grid, [[0, 0, 3, 0], [0, 3, 3, 3]]) == [28, 40], \"a whole left column and a whole right column\"",
+    "assert submatrix_sums(grid, []) == []",
+    "assert submatrix_sums([[-1, 2], [3, -4]], [[0, 0, 1, 1], [0, 0, 0, 1], [1, 0, 1, 0]]) == [0, 1, 3], \"negative numbers\"",
+    "assert submatrix_sums([[10**9, -10**9], [-10**9, 10**9]], [[0, 0, 1, 1], [0, 1, 1, 1]]) == [0, 0]",
+    "original = [row[:] for row in grid]\nsubmatrix_sums(grid, [[1, 1, 2, 2]])",
+    "assert grid == original, \"the matrix must not change\"",
+    "def slow(m, queries):\n    return [sum(m[i][j] for i in range(r1, r2 + 1) for j in range(c1, c2 + 1)) for r1, c1, r2, c2 in queries]\nseed = 5\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    h, w = 1 + seed % 6, 1 + (seed // 7) % 6\n    m = []\n    for _ in range(h):\n        row = []\n        for _ in range(w):\n            seed = (seed * 75 + 74) % 65537\n            row.append(seed % 21 - 10)\n        m.append(row)\n    queries = []\n    for _ in range(8):\n        seed = (seed * 75 + 74) % 65537\n        r1 = seed % h\n        seed = (seed * 75 + 74) % 65537\n        r2 = r1 + seed % (h - r1)\n        seed = (seed * 75 + 74) % 65537\n        c1 = seed % w\n        seed = (seed * 75 + 74) % 65537\n        c2 = c1 + seed % (w - c1)\n        queries.append([r1, c1, r2, c2])\n    assert submatrix_sums(m, queries) == slow(m, queries), f\"{m} {queries}\"\nn = 400\nones = [[1] * n for _ in range(n)]\nqueries = []\nfor _ in range(20000):\n    seed = (seed * 75 + 74) % 65537\n    r1 = seed % n\n    seed = (seed * 75 + 74) % 65537\n    r2 = r1 + seed % (n - r1)\n    seed = (seed * 75 + 74) % 65537\n    c1 = seed % n\n    seed = (seed * 75 + 74) % 65537\n    c2 = c1 + seed % (n - c1)\n    queries.append([r1, c1, r2, c2])",
+    "assert submatrix_sums(ones, queries) == [(r2 - r1 + 1) * (c2 - c1 + 1) for r1, c1, r2, c2 in queries], \"400 x 400 of ones: the sum is the area\"",
+    "ramp = [[i + j for j in range(n)] for i in range(n)]\ndef formula(r1, c1, r2, c2):\n    rows, cols = r2 - r1 + 1, c2 - c1 + 1\n    return cols * (r1 + r2) * rows // 2 + rows * (c1 + c2) * cols // 2",
+    "assert submatrix_sums(ramp, queries) == [formula(*q) for q in queries], \"the cell (i, j) holds i + j: the sum has a closed form\""
+  ],
+  "hints": [
+    "Work out the rectangle of rows 1 to 2 and columns 1 to 2 of the grid of 1 to 16 by hand. How many cells does a query of the whole grid look at, and how many queries are there?",
+    "For one row, the sum of columns c1 to c2 is a difference of two prefix sums. Can you build a table that does the same for a whole block that starts at the top-left corner?",
+    "Let S[i][j] be the sum of rows before i and columns before j (with a row and a column of zeros). A rectangle is the big block, less the strip above, less the strip to the left, plus the corner that both strips contain."
+  ],
+  "solution": "def submatrix_sums(matrix, queries):\n    n, m = len(matrix), len(matrix[0])\n    s = [[0] * (m + 1) for _ in range(n + 1)]\n    for i in range(n):\n        for j in range(m):\n            s[i + 1][j + 1] = matrix[i][j] + s[i][j + 1] + s[i + 1][j] - s[i][j]\n    return [s[r2 + 1][c2 + 1] - s[r1][c2 + 1] - s[r2 + 1][c1] + s[r1][c1]\n            for r1, c1, r2, c2 in queries]\n",
+  "explanation": "**The idea.** Let `S[i][j]` be the sum of the block of rows `0 .. i - 1` and columns `0 .. j - 1`, the block that starts at the top-left corner. A block is made of three smaller blocks and a cell: the block above, the block to the left, less the corner both of them contain (it was counted twice), plus the cell. So `S` is built in one pass, and it has a row and a column of zeros in front.\n\nA rectangle is the block down to its bottom-right corner, with two strips cut off: the strip above it and the strip to its left. Both strips contain the corner above and to the left of the rectangle, which was therefore taken away twice, so it is put back: `S[r2 + 1][c2 + 1] - S[r1][c2 + 1] - S[r2 + 1][c1] + S[r1][c1]`. Four lookups, however big the rectangle is.\n\n**Checking it.** The tests compare with adding up the cells for 200 random matrices, and run 20,000 queries on a 400 × 400 matrix, whose answers are the area (all ones) or a closed form (the cell `(i, j)` holds `i + j`).\n\n**Complexity.** O(nm) to build, O(1) a query. Mistakes to avoid: a prefix array the size of the matrix (the rectangles at the top and left edges then have nothing to take away), forgetting the corner, and mixing counting from 0 and from 1."
+}

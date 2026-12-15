@@ -1,5 +1,8 @@
 // The words of the pieces about matrices (lectures 13 and 14). Kept apart from the other groups so that the first piece a reader opens loads only the words of its own group.
 
+/** "3 rows by 1 column": the size of a block of the grid, in words. */
+const size = (rows, cols) => `${rows} ${rows === 1 ? 'row' : 'rows'} by ${cols} ${cols === 1 ? 'column' : 'columns'}`;
+
 export const PLAY_MATRIX = {
   // lecture 13: spiral order with four shrinking walls
   spiral: {
@@ -82,5 +85,23 @@ export const PLAY_MATRIX = {
     start: 'Bars of width 1 stand side by side. The water above a bar is held in by the tallest bar on its left and the tallest on its right, so it rises to the shorter of the two.',
     step: (i, height, left, right, water, total) => `Bar ${i}, height ${height}: the tallest on its left is ${left}, on its right ${right}. Water above it: min(${left}, ${right}) − ${height} = ${water}. ${total} in all so far.`,
     done: (total) => ` ${total} units in all, from one pass that carries a maximum from the left and one that carries it from the right.`
+  },
+  rectSums: {
+    matrix: [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]],
+    choose: 'The rectangle',
+    presets: [
+      { label: 'Middle 2 × 2', rect: [1, 1, 2, 2] },
+      { label: 'Bottom-left corner', rect: [2, 0, 3, 1] },
+      { label: 'Two columns', rect: [0, 1, 3, 2] }
+    ],
+    grid: 'The grid: the rectangle is solid, the block being added or taken away is shaded',
+    unit: 'Block',
+    block: 'sum of this block',
+    running: 'running total',
+    start: (rect) => `The rectangle is rows ${rect[0]} to ${rect[2]} and columns ${rect[1]} to ${rect[3]} (counted from 0). Its sum is built from four blocks that all start at the top-left corner, and each block is one lookup in the 2D prefix sums.`,
+    whole: (s) => `Add the whole block from the top-left corner down to the rectangle's bottom-right corner: ${size(s.rows, s.cols)}. It sums to ${s.value}. This holds the rectangle, and too much besides.`,
+    above: (s) => (s.rows === 0 ? 'Take away the block above the rectangle: there is none, because the rectangle starts at the top row. Nothing to take away.' : `Take away the block above the rectangle: ${size(s.rows, s.cols)}, summing to ${s.value}.`),
+    left: (s) => (s.cols === 0 ? 'Take away the block to the left of the rectangle: there is none, because the rectangle starts at the first column. Nothing to take away.' : `Take away the block to the left of the rectangle: ${size(s.rows, s.cols)}, summing to ${s.value}.`),
+    corner: (s, sum) => (s.rows === 0 || s.cols === 0 ? `The two blocks taken away share no corner here, so there is nothing to put back. The sum of the rectangle is ${sum}.` : `The corner above and to the left of the rectangle was taken away twice, once with each block: put it back, ${size(s.rows, s.cols)}, summing to ${s.value}. The sum of the rectangle is ${sum}.`)
   }
 };

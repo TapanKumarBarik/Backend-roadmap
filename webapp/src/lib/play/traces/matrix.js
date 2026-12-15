@@ -68,3 +68,35 @@ export function groupLines(M, kind) {
   }));
   return [...groups.entries()].sort((x, y) => x[0] - y[0]).map(([key, cells]) => ({ key, cells }));
 }
+
+// ── lecture 33: the sum of a rectangle from 2D prefix sums ──
+
+/**
+ * The sum of the rectangle of rows r1..r2 and columns c1..c2 (counted from 0, both ends included) as four blocks that start at the top-left corner (lecture 33): the block down
+ * to the rectangle's bottom-right corner, less the block above it, less the block to its left, plus the corner that both cuts took away. `rows` and `cols` are how far each
+ * block reaches (0 means the block is empty); `value` is the sum of the block (a prefix sum `S[rows][cols]`).
+ *
+ * @param {number[][]} m
+ * @param {number} r1
+ * @param {number} c1
+ * @param {number} r2
+ * @param {number} c2
+ */
+export function rectSumSteps(m, r1, c1, r2, c2) {
+  const block = (rows, cols) => {
+    let sum = 0;
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) sum += m[i][j];
+    return sum;
+  };
+  /** @type {Array<{ kind: 'start' | 'whole' | 'above' | 'left' | 'corner', rows: number, cols: number, sign: number, value: number, running: number }>} */
+  const steps = [{ kind: 'start', rows: 0, cols: 0, sign: 0, value: 0, running: 0 }];
+  /** @type {Array<['whole' | 'above' | 'left' | 'corner', number, number, number]>} */
+  const parts = [['whole', r2 + 1, c2 + 1, 1], ['above', r1, c2 + 1, -1], ['left', r2 + 1, c1, -1], ['corner', r1, c1, 1]];
+  let running = 0;
+  for (const [kind, rows, cols, sign] of parts) {
+    const value = block(rows, cols);
+    running += sign * value;
+    steps.push({ kind, rows, cols, sign, value, running });
+  }
+  return { steps, sum: running };
+}

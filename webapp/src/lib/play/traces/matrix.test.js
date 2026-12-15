@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spiralRun, transposed, rotationStages, rotatedCell, lineCells, lineCount, groupLines } from './matrix.js';
+import { spiralRun, transposed, rotationStages, rotatedCell, lineCells, lineCount, groupLines, rectSumSteps } from './matrix.js';
 
 const grid = (n, m) => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => i * m + j + 1));
 
@@ -56,4 +56,31 @@ test('the lines through a grid: the lecture groups a 3 × 3 by i + j and i − j
   assert.deepEqual(lineCells(3, 4, 'anti-diagonal', 1, 2), [[0, 3], [1, 2], [2, 1]]);
   assert.deepEqual(lineCells(3, 4, 'row', 1, 2), [[1, 0], [1, 1], [1, 2], [1, 3]]);
   assert.deepEqual(lineCells(3, 4, 'column', 1, 2), [[0, 2], [1, 2], [2, 2]]);
+});
+
+test('the rectangle of rows 1..2 and columns 1..2 of the 4 x 4 grid of 1 to 16 is 54 - 6 - 15 + 1 = 34, as the lecture prints', () => {
+  const m = grid(4, 4);
+  const run = rectSumSteps(m, 1, 1, 2, 2);
+  assert.deepEqual(run.steps.map((s) => s.kind), ['start', 'whole', 'above', 'left', 'corner']);
+  assert.deepEqual(run.steps.slice(1).map((s) => [s.rows, s.cols, s.sign, s.value]), [[3, 3, 1, 54], [1, 3, -1, 6], [3, 1, -1, 15], [1, 1, 1, 1]]);
+  assert.deepEqual(run.steps.map((s) => s.running), [0, 54, 48, 33, 34]);
+  assert.equal(run.sum, 34);
+  assert.equal(rectSumSteps(m, 2, 0, 3, 1).sum, 46, 'the lecture prints 46 for rows 2..3 and columns 0..1');
+  assert.equal(rectSumSteps(m, 0, 0, 3, 3).sum, 136, 'and 136 for the whole grid');
+  assert.deepEqual(rectSumSteps(m, 0, 0, 3, 3).steps.slice(2).map((s) => s.value), [0, 0, 0], 'a rectangle at the corner has nothing to cut away');
+});
+
+test('the four blocks give the sum of every rectangle of 300 random grids', () => {
+  let seed = 5;
+  const next = () => { seed = (seed * 75 + 74) % 65537; return seed; };
+  for (let t = 0; t < 300; t++) {
+    const h = 1 + (next() % 6);
+    const w = 1 + (Math.floor(seed / 7) % 6);
+    const m = Array.from({ length: h }, () => Array.from({ length: w }, () => (next() % 21) - 10));
+    for (let r1 = 0; r1 < h; r1++) for (let r2 = r1; r2 < h; r2++) for (let c1 = 0; c1 < w; c1++) for (let c2 = c1; c2 < w; c2++) {
+      let slow = 0;
+      for (let i = r1; i <= r2; i++) for (let j = c1; j <= c2; j++) slow += m[i][j];
+      assert.equal(rectSumSteps(m, r1, c1, r2, c2).sum, slow);
+    }
+  }
 });

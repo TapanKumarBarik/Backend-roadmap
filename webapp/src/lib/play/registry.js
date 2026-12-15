@@ -375,6 +375,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Picking items from both ends'
   },
+  'rect-sums': {
+    kind: 'Step through',
+    title: 'The sum of a rectangle from four prefix sums'
+  },
   'db-btree-vs-lsm': {
     kind: 'Playground',
     title: 'B-Tree vs. LSM-Tree write, read, and space amplification'

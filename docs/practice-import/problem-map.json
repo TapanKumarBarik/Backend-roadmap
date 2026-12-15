@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 599,
-    "exists": 161
+    "todo": 593,
+    "exists": 167
   },
   "problems": [
     {
@@ -697,8 +697,8 @@
       "companies": [],
       "description": "Find the maximum j - i such that A[i] <= A[j].",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "max-distance",
+      "status": "exists"
     },
     {
       "slug": "max-min-2",
@@ -788,8 +788,8 @@
       "companies": [],
       "description": "Find the maximum sum of any B x B sub-matrix.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "maximum-sum-square-submatrix",
+      "status": "exists"
     },
     {
       "slug": "maximum-unsorted-subarray",
@@ -870,8 +870,8 @@
       ],
       "description": "Find the minimum number of swaps to bring all elements less than or equal to B together.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "minimum-swaps",
+      "status": "exists"
     },
     {
       "slug": "minimum-swaps-2",
@@ -883,8 +883,8 @@
       "companies": [],
       "description": "Find the minimum number of swaps needed to sort a permutation of 0..N-1.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "minimum-swaps-2",
+      "status": "exists"
     },
     {
       "slug": "minor-diagonal-sum",
@@ -1367,8 +1367,8 @@
       "companies": [],
       "description": "Answer many queries for the sum of a sub-matrix using a 2D prefix sum.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sub-matrix-sum-queries",
+      "status": "exists"
     },
     {
       "slug": "subarray-with-least-average",
@@ -7654,8 +7654,8 @@
       "companies": [],
       "description": "Return the sum of all sub-matrix sums using each element's contribution count.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sum-of-all-submatrices",
+      "status": "exists"
     },
     {
       "slug": "sumonacci",

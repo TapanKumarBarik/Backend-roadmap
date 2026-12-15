@@ -1022,6 +1022,40 @@ test('lecture 32: taking 3 items from the ends of [5, -2, 3, 1, 2] moves one ite
   await context.close();
 });
 
+test('lecture 33: the rectangle of rows 1 to 2 and columns 1 to 2 is built from four blocks, 54 - 6 - 15 + 1 = 34, and a rectangle at the edge has nothing to take away', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const rect = await piece(page, 'rect-sums');
+  const running = () => rect.locator('.ar__n').nth(1).innerText();
+  assert.match(await caption(rect), /The rectangle is rows 1 to 2 and columns 1 to 2 \(counted from 0\)/);
+  await next(rect);
+  assert.match(await caption(rect), /Add the whole block from the top-left corner down to the rectangle's bottom-right corner: 3 rows by 3 columns\. It sums to 54\./);
+  assert.equal(await running(), '54');
+  assert.equal(await rect.locator('.mx__cell.is-hit').count(), 4, 'the rectangle is solid');
+  assert.equal(await rect.locator('.mx__cell.is-range').count(), 5, 'the rest of the block is shaded');
+  await next(rect);
+  assert.match(await caption(rect), /Take away the block above the rectangle: 1 row by 3 columns, summing to 6\./);
+  assert.equal(await running(), '48');
+  await next(rect);
+  assert.match(await caption(rect), /Take away the block to the left of the rectangle: 3 rows by 1 column, summing to 15\./);
+  assert.equal(await running(), '33');
+  await next(rect);
+  assert.match(await caption(rect), /put it back, 1 row by 1 column, summing to 1\. The sum of the rectangle is 34\./);
+  assert.equal(await running(), '34');
+
+  await rect.getByRole('button', { name: 'Bottom-left corner', exact: true }).click();
+  assert.match(await finish(page, rect), /share no corner here, so there is nothing to put back\. The sum of the rectangle is 46\./);
+  assert.equal(await running(), '46');
+  await rect.getByRole('button', { name: 'Two columns', exact: true }).click();
+  await next(rect);
+  await next(rect);
+  assert.match(await caption(rect), /there is none, because the rectangle starts at the top row\. Nothing to take away\./);
+  assert.match(await finish(page, rect), /The sum of the rectangle is 68\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

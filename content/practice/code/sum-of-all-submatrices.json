@@ -1,0 +1,47 @@
+{
+  "title": "Sum of all Submatrices",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+  "description": "Add up the sum of every submatrix of a matrix, by counting for each cell how many submatrices contain it: (i + 1)(j + 1)(n - i)(m - j) of them.",
+  "related": [
+    {
+      "slug": "sum-of-all-subarrays",
+      "why": "The same counting for the subarrays of a list: (i + 1)(n - i) for each item."
+    },
+    {
+      "slug": "sub-matrix-sum-queries",
+      "why": "The sum of one submatrix, from 2D prefix sums."
+    },
+    {
+      "slug": "all-subarrays",
+      "why": "Listing the subarrays that this problem does not list."
+    }
+  ],
+  "statement": "Write `sum_of_submatrices(matrix)`. A **submatrix** is a block of consecutive rows and consecutive columns (a single cell and the whole matrix both count). Return the sum, over **all** the submatrices of `matrix`, of the sum of that submatrix.\n\n- `1 <= n, m <= 600` (`n` rows of `m` whole numbers), and values between `-10**9` and `10**9`.\n- Python integers do not overflow; if your language's do, use a wide type.\n- The large tests have 600 × 600 matrices, with about 3 × 10¹⁰ submatrices: listing them is impossible.\n\n**Examples**\n\n```python\nsum_of_submatrices([[1, 2], [3, 4]])    # 40\nsum_of_submatrices([[5]])               # 5\nsum_of_submatrices([[1, 1, 1]])         # 10\n```\n\nThe first example has 9 submatrices: the four cells add up to 10, the two rows to 10, the two columns to 10 and the whole matrix is 10.",
+  "starter": "def sum_of_submatrices(matrix):\n    \"\"\"The sum, over every submatrix, of its sum.\"\"\"\n    ...\n",
+  "tests": [
+    "assert sum_of_submatrices([[1, 2], [3, 4]]) == 40",
+    "assert sum_of_submatrices([[5]]) == 5",
+    "assert sum_of_submatrices([[1, 1, 1]]) == 10, \"a row of three: the sums 1, 1, 1, 2, 2 and 3\"",
+    "assert sum_of_submatrices([[1], [1], [1]]) == 10, \"a column of three\"",
+    "assert sum_of_submatrices([[0, 0], [0, 0]]) == 0",
+    "assert sum_of_submatrices([[-1, 2], [3, -4]]) == 0, \"every cell of a 2 x 2 is in 4 submatrices, and the cells add up to 0\"",
+    "assert sum_of_submatrices([[1, 0, 0], [0, 0, 0], [0, 0, 0]]) == 9, \"the corner cell of a 3 x 3 is in 9\"",
+    "assert sum_of_submatrices([[0, 0, 0], [0, 1, 0], [0, 0, 0]]) == 16, \"the middle cell of a 3 x 3 is in 16\"",
+    "assert sum_of_submatrices([[1] * 100 for _ in range(100)]) == (100 * 101 * 102 // 6) ** 2, \"100 x 100 of ones\"",
+    "original = [[1, 2], [3, 4]]\ncopy = [row[:] for row in original]\nsum_of_submatrices(original)",
+    "assert original == copy, \"the matrix must not change\"",
+    "def slow(m):\n    h, w = len(m), len(m[0])\n    total = 0\n    for r1 in range(h):\n        for r2 in range(r1, h):\n            for c1 in range(w):\n                for c2 in range(c1, w):\n                    total += sum(m[i][j] for i in range(r1, r2 + 1) for j in range(c1, c2 + 1))\n    return total\nseed = 14\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    h, w = 1 + seed % 5, 1 + (seed // 7) % 5\n    grid = []\n    for _ in range(h):\n        row = []\n        for _ in range(w):\n            seed = (seed * 75 + 74) % 65537\n            row.append(seed % 21 - 10)\n        grid.append(row)\n    assert sum_of_submatrices(grid) == slow(grid), f\"{grid}\"\nn = 600",
+    "assert sum_of_submatrices([[1] * n for _ in range(n)]) == (n * (n + 1) * (n + 2) // 6) ** 2, \"600 x 600 of ones\"",
+    "assert sum_of_submatrices([[10**9] * 300 for _ in range(300)]) == 10**9 * (300 * 301 * 302 // 6) ** 2, \"300 x 300 of 10**9\"",
+    "assert sum_of_submatrices([[-1] * n for _ in range(n)]) == -((n * (n + 1) * (n + 2) // 6) ** 2)"
+  ],
+  "hints": [
+    "For `[[1, 2], [3, 4]]` list the 9 submatrices and add up their sums. Then count in how many of them the cell `1` is, and the cell `4`.",
+    "Turn it round: instead of adding the submatrices, ask how many submatrices contain each cell. A submatrix is a top-left corner and a bottom-right corner.",
+    "For the cell `(i, j)` the top-left corner can be any cell at or above and to the left, `(i + 1)(j + 1)` choices, and the bottom-right corner any cell at or below and to the right, `(n - i)(m - j)` choices. Multiply, then multiply by the cell's value."
+  ],
+  "solution": "def sum_of_submatrices(matrix):\n    n, m = len(matrix), len(matrix[0])\n    total = 0\n    for i in range(n):\n        for j in range(m):\n            total += matrix[i][j] * (i + 1) * (j + 1) * (n - i) * (m - j)\n    return total\n",
+  "explanation": "**The idea.** Do not add the submatrices: count, for each cell, **how many submatrices contain it**. A submatrix holds the cell `(i, j)` when its top-left corner is at or above and to the left of it, which is `(i + 1) × (j + 1)` choices, and its bottom-right corner is at or below and to the right of it, which is `(n - i) × (m - j)` choices. So the cell's value is added `(i + 1)(j + 1)(n - i)(m - j)` times, and the answer is the sum over the cells of `value × count`. This is the contribution technique of the subarray lectures, in two dimensions.\n\n**Checking it.** The tests compare with listing every submatrix for 200 random matrices, use the counts that the lecture prints (4 for every cell of a 2 × 2, 9 for the corner and 16 for the middle of a 3 × 3), and run matrices of ones, of `10**9` and of `-1` up to 600 × 600 against the closed form `(n(n + 1)(n + 2) / 6)²` of an `n × n` matrix of ones.\n\n**Complexity.** O(nm) time, O(1) memory, against `n²m²` submatrices. Mistakes to avoid: `i × j` instead of `(i + 1)(j + 1)` (a cell at the edge would count 0), and a fixed-size integer type."
+}

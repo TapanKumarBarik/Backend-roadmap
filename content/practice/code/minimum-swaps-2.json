@@ -1,0 +1,49 @@
+{
+  "title": "Minimum Swaps 2",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+  "description": "Find the fewest swaps of any two items that sort a permutation of 0 to n - 1: follow the arrows i to a[i], count the cycles, and the answer is n minus the number of cycles.",
+  "related": [
+    {
+      "slug": "minimum-swaps",
+      "why": "The fewest swaps to gather items, by a window instead of cycles."
+    },
+    {
+      "slug": "first-missing-positive",
+      "why": "Another problem that puts each value at its own index by swaps."
+    },
+    {
+      "slug": "repeat-and-missing-number-array",
+      "why": "Another problem about a list that should hold each number once."
+    }
+  ],
+  "statement": "Write `min_swaps_to_sort(a)`. `a` is a **permutation** of the numbers `0, 1, ..., n - 1` (each appears exactly once). You may swap **any two items** as many times as you like. Return the **fewest swaps** that make `a[i] == i` for every `i`.\n\n- `1 <= len(a) <= 10**5`.\n- Do not change `a`.\n- The large tests have 100,000 items: finding each value with a search along the list is too slow.\n\n**Examples**\n\n```python\nmin_swaps_to_sort([1, 0, 3, 2])        # 2\nmin_swaps_to_sort([4, 3, 2, 1, 0])     # 2\nmin_swaps_to_sort([2, 0, 1, 4, 3])     # 3\nmin_swaps_to_sort([0, 1, 2])           # 0\n```\n\nIn the last but one, one swap of the 2 and the 1, one of the 1 and the 0 put the first three right, and one more the other two.",
+  "starter": "def min_swaps_to_sort(a):\n    \"\"\"The fewest swaps of any two items that sort the permutation a of 0..n-1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert min_swaps_to_sort([1, 0, 3, 2]) == 2",
+    "assert min_swaps_to_sort([4, 3, 2, 1, 0]) == 2",
+    "assert min_swaps_to_sort([2, 0, 1, 4, 3]) == 3",
+    "assert min_swaps_to_sort([0, 1, 2]) == 0, \"already sorted\"",
+    "assert min_swaps_to_sort([0]) == 0",
+    "assert min_swaps_to_sort([1, 0]) == 1",
+    "assert min_swaps_to_sort([1, 2, 3, 4, 0]) == 4, \"one cycle of 5: 4 swaps\"",
+    "assert min_swaps_to_sort([0, 2, 1, 3]) == 1, \"fixed points do not count\"",
+    "assert min_swaps_to_sort([3, 2, 1, 0]) == 2",
+    "assert min_swaps_to_sort([1, 2, 0, 4, 5, 3]) == 4, \"two cycles of 3\"",
+    "nums = [2, 0, 1, 4, 3]\ncopy = list(nums)\nmin_swaps_to_sort(nums)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a):\n    a = list(a)\n    swaps = 0\n    for i in range(len(a)):\n        if a[i] != i:\n            j = a.index(i)\n            a[i], a[j] = a[j], a[i]\n            swaps += 1\n    return swaps\ndef shuffled(n, seed):\n    perm = list(range(n))\n    for i in range(n - 1, 0, -1):\n        seed = (seed * 75 + 74) % 65537\n        j = seed % (i + 1)\n        perm[i], perm[j] = perm[j], perm[i]\n    return perm\nfor seed in range(1, 401):\n    perm = shuffled(1 + seed % 9, seed)\n    assert min_swaps_to_sort(perm) == slow(perm), f\"{perm}\"\ndef by_simulation(a):\n    a = list(a)\n    swaps = 0\n    for i in range(len(a)):\n        while a[i] != i:\n            j = a[i]\n            a[i], a[j] = a[j], a[i]\n            swaps += 1\n    return swaps\nbig = shuffled(100000, 7)",
+    "assert min_swaps_to_sort(big) == by_simulation(big), \"100,000 shuffled items, against a second way\"",
+    "assert min_swaps_to_sort(list(range(1, 100000)) + [0]) == 99999, \"a rotation: one cycle of 100,000\"",
+    "assert min_swaps_to_sort(list(range(99999, -1, -1))) == 50000, \"a reversal: 50,000 cycles of two\"",
+    "assert min_swaps_to_sort(list(range(100000))) == 0"
+  ],
+  "hints": [
+    "Sort `[2, 0, 1, 4, 3]` with swaps by hand and count them. Then follow the arrows `i → a[i]` from 0: where do you end up, and what do the items 3 and 4 do?",
+    "Follow the arrows from every index: each index is on one cycle. How many swaps does a cycle of length 1 need, of length 2, of length 3? What can one swap do to the number of cycles?",
+    "The fewest swaps is `n` minus the number of cycles. Count the cycles with a visited list: for each unseen index, count one and follow the arrows until you return, marking as you go."
+  ],
+  "solution": "def min_swaps_to_sort(a):\n    seen = [False] * len(a)\n    cycles = 0\n    for i in range(len(a)):\n        if not seen[i]:\n            cycles += 1\n            j = i\n            while not seen[j]:\n                seen[j] = True\n                j = a[j]\n    return len(a) - cycles\n",
+  "explanation": "**The idea.** Follow the arrows `i → a[i]`. Because `a` is a permutation, every index is on exactly one **cycle**: from `i` go to `a[i]`, then to `a[a[i]]`, and so on until you are back at `i`. A cycle of length 1 is an item that is already in place.\n\n**A cycle of length L needs L - 1 swaps.** Each swap can put one item in its place, and the last swap of a cycle puts two in place together, so `L - 1` swaps are enough. No fewer will do: a swap can only **split one cycle into two** or **join two cycles into one**, and the sorted list is `n` cycles of length 1, so every swap can raise the number of cycles by at most one. Starting from `c` cycles it takes at least `n - c` swaps. So the answer is **`n` minus the number of cycles**.\n\n**Counting the cycles.** Walk each cycle once with a visited list: for every index not yet seen, count a cycle and follow it round, marking each index.\n\n**Checking it.** The tests compare with swapping each value into its place (with a search for it) for 400 shuffled permutations, with a second linear way (the same swaps, without the search) for 100,000 shuffled items, and use the extremes: a rotation by one place is one cycle (99,999 swaps) and a reversal is 50,000 cycles of two (50,000 swaps).\n\n**Complexity.** O(n) time, O(n) memory. Mistakes to avoid: counting the items that are out of place (a cycle of three has three and needs two swaps), walking a cycle twice, and using it on a list that is not a permutation of 0 to n - 1."
+}

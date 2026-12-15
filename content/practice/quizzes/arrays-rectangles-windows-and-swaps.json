@@ -1,0 +1,441 @@
+{
+  "title": "Arrays: rectangles, windows and swaps",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+  "description": "The 2D prefix sum and the sum of a rectangle as four lookups, with the corner that is taken away twice; the best B x B square and how many there are; the number of submatrices and how many contain a cell; the farthest pair with prefix minima and suffix maxima; the fewest swaps to gather items as the fewest bad items in a window; the fewest swaps to sort a permutation as n minus the cycles; and the staircase search of a matrix sorted along its rows and columns.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is S[2][2] of the 2D prefix sums of [[1, 2], [3, 4]], where S[i][j] is the sum of the rows before i and the columns before j?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "7"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "S[2][2] is the sum of the whole matrix: 1 + 2 + 3 + 4 = 10. (S[1][1] is 1, S[1][2] is 3 and S[2][1] is 4.)"
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does S have n + 1 rows and m + 1 columns, with a row and a column of zeros in front?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To store the size of the matrix"
+        },
+        {
+          "id": "b",
+          "text": "To make S square"
+        },
+        {
+          "id": "c",
+          "text": "To avoid negative numbers"
+        },
+        {
+          "id": "d",
+          "text": "So that a rectangle at the top or left edge has a block of nothing to take away"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The strips above and to the left of a rectangle at the edge are empty blocks, S[0][...] and S[...][0], which are 0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For the grid of 1 to 16 (four rows of four), what is the sum of the rectangle of rows 1 to 3 and columns 1 to 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "136"
+        },
+        {
+          "id": "b",
+          "text": "99"
+        },
+        {
+          "id": "c",
+          "text": "90"
+        },
+        {
+          "id": "d",
+          "text": "108"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "S[4][4] - S[1][4] - S[4][1] + S[1][1] = 136 - 10 - 28 + 1 = 99, which is 6 + 7 + 8 + 10 + 11 + 12 + 14 + 15 + 16."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the rectangle formula, why is S[r1][c1] added back?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the first cell of the rectangle"
+        },
+        {
+          "id": "b",
+          "text": "To make the sum positive"
+        },
+        {
+          "id": "c",
+          "text": "The strip above and the strip to the left both contain that corner, so it was taken away twice"
+        },
+        {
+          "id": "d",
+          "text": "Because the matrix starts at 0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "S[r1][c2 + 1] and S[r2 + 1][c1] each include the block S[r1][c1]. Taking both away removes it twice."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "After the 2D prefix sums are built, how many lookups does one rectangle query take?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "1"
+        },
+        {
+          "id": "c",
+          "text": "The number of rows of the rectangle"
+        },
+        {
+          "id": "d",
+          "text": "The number of cells of the rectangle"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "S[r2 + 1][c2 + 1], S[r1][c2 + 1], S[r2 + 1][c1] and S[r1][c1]: four, whatever the size of the rectangle."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many 2 × 2 squares does a matrix of 5 rows and 4 columns have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "15"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The top-left corner can be in 5 - 2 + 1 = 4 rows and 4 - 2 + 1 = 3 columns: 4 × 3 = 12."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the largest sum of a 2 × 2 square of [[1, -2, 3], [4, 5, -6], [-7, 8, 9]]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "16"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "17"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The four squares sum to 8, 0, 10 and 16. The best is the bottom-right one: 5 - 6 + 8 + 9 = 16."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many submatrices does a matrix of 2 rows and 3 columns have, counting single cells and the whole matrix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "18"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "n(n + 1)/2 choices of rows times m(m + 1)/2 choices of columns: 3 × 6 = 18."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a 3 × 3 matrix, in how many submatrices is the cell in the middle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "16"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "25"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "(i + 1)(j + 1)(n - i)(m - j) with i = j = 1 and n = m = 3: 2 × 2 × 2 × 2 = 16."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the sum of the sums of all the submatrices of [[1, 2], [3, 4]]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "30"
+        },
+        {
+          "id": "c",
+          "text": "36"
+        },
+        {
+          "id": "d",
+          "text": "40"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each of the four cells is in 4 submatrices, so the total is 4 × (1 + 2 + 3 + 4) = 40."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the largest j - i with i <= j and A[i] <= A[j] for [3, 5, 4, 2]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The pair of the 3 at index 0 and the 4 at index 2 has the distance 2. The 5 is too big to start a longer pair, and the 2 at the end is smaller than everything before it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Max Distance, why can the left end be taken from the running minimum of the prefix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An earlier item that is not larger is an equal or better start, further to the left"
+        },
+        {
+          "id": "b",
+          "text": "The minimum is always the first item"
+        },
+        {
+          "id": "c",
+          "text": "The later items are always larger"
+        },
+        {
+          "id": "d",
+          "text": "Only the smallest item can be in a pair"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If a[k] <= a[i] with k < i, every pair that i can make, k can make too, and with a larger distance."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For [2, 1, 5, 6, 3] and B = 3, how many swaps of any two items bring the items that are at most 3 together?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The good items are 2, 1 and 3, so k = 3. The windows [2, 1, 5], [1, 5, 6] and [5, 6, 3] have 1, 2 and 2 bad items: the fewest is 1."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Minimum Swaps, how many places does the window have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "B"
+        },
+        {
+          "id": "b",
+          "text": "As many as there are items at most B"
+        },
+        {
+          "id": "c",
+          "text": "Half the list"
+        },
+        {
+          "id": "d",
+          "text": "The number of items greater than B"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The good items must fill a block of exactly k places, where k is how many items are at most B."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many swaps sort the permutation [2, 0, 1, 4, 3]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The cycles are 0 → 2 → 1 → 0 and 3 → 4 → 3: two cycles. The answer is n - the number of cycles = 5 - 2 = 3."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Searching a matrix sorted along its rows and columns from the top-right corner, the cell is bigger than the target. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Move left: the whole column below the cell is bigger too"
+        },
+        {
+          "id": "b",
+          "text": "Move down: the row is too small"
+        },
+        {
+          "id": "c",
+          "text": "Stop: the target is absent"
+        },
+        {
+          "id": "d",
+          "text": "Move left, but keep the column"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Everything below the cell in its column is at least as big, so the column cannot hold the target. Move left, which throws the column away."
+    }
+  ]
+}

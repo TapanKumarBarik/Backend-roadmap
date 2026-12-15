@@ -1,0 +1,54 @@
+{
+  "title": "Max Distance",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+  "description": "Find the largest j - i over pairs with i <= j and A[i] <= A[j]: only prefix minima can start the best pair and only suffix maxima can end it, so two pointers walk them once.",
+  "related": [
+    {
+      "slug": "best-time-to-buy-and-sell-stock",
+      "why": "The best later value minus an earlier one, with a running minimum."
+    },
+    {
+      "slug": "maximum-absolute-difference",
+      "why": "Another best over all pairs of indexes, found in one pass."
+    },
+    {
+      "slug": "trapping-rain-water",
+      "why": "Another problem that uses the largest to the left and to the right of each index."
+    }
+  ],
+  "statement": "Write `max_distance(a)`. Return the largest value of `j - i` over all pairs of indexes with `i <= j` and `a[i] <= a[j]`. A pair of the same index counts (its distance is 0), so the answer is never negative.\n\n- `1 <= len(a) <= 10**5`, and values between `-10**9` and `10**9`.\n- Equal items are allowed to be a pair: `a[i] <= a[j]`, not `<`.\n- Do not change `a`.\n- The large tests have 100,000 items: trying every pair is 5 × 10⁹ pairs, far too slow.\n\n**Examples**\n\n```python\nmax_distance([3, 5, 4, 2])                        # 2   (3 at index 0 and 4 at index 2)\nmax_distance([34, 8, 10, 3, 2, 80, 30, 33, 1])    # 6   (8 at index 1 and 33 at index 7)\nmax_distance([9, 7, 5, 3])                        # 0\nmax_distance([5, 5, 5])                           # 2\n```",
+  "starter": "def max_distance(a):\n    \"\"\"The largest j - i with i <= j and a[i] <= a[j].\"\"\"\n    ...\n",
+  "tests": [
+    "assert max_distance([3, 5, 4, 2]) == 2",
+    "assert max_distance([34, 8, 10, 3, 2, 80, 30, 33, 1]) == 6",
+    "assert max_distance([9, 7, 5, 3]) == 0, \"falling: only a pair of one index\"",
+    "assert max_distance([5, 5, 5]) == 2, \"equal items form a pair\"",
+    "assert max_distance([1]) == 0",
+    "assert max_distance([1, 2]) == 1",
+    "assert max_distance([2, 1]) == 0",
+    "assert max_distance([5, 3, 4, 2, 6, 1]) == 4, \"the 5 at index 0 and the 6 at index 4\"",
+    "assert max_distance([1, 9, 9, 9, 1]) == 4, \"1 <= 1: the two ends\"",
+    "assert max_distance([4, 3, 2, 1, 5]) == 4, \"the last item is the largest\"",
+    "assert max_distance([5, 1, 2, 3, 4]) == 3, \"the 1 at index 1 and the 4 at index 4\"",
+    "assert max_distance([-3, -5, -4]) == 1, \"negative numbers: only the pair -5, -4 works (-3 <= -4 is false)\"",
+    "assert max_distance([10**9, -10**9, 10**9]) == 2",
+    "nums = [3, 5, 4, 2]\ncopy = list(nums)\nmax_distance(nums)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a):\n    return max(j - i for i in range(len(a)) for j in range(i, len(a)) if a[i] <= a[j])\nseed = 2\nfor _ in range(300):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 15 - 5)\n    assert max_distance(items) == slow(items), f\"{items}\"",
+    "assert max_distance(list(range(100000, 50000, -1)) + list(range(50000))) == 49999, \"100,000 items: a fall and then a rise\"",
+    "assert max_distance(list(range(100000))) == 99999, \"rising: the two ends\"",
+    "assert max_distance(list(range(100000, 0, -1))) == 0, \"falling\"",
+    "assert max_distance([7] * 100000) == 99999, \"all equal\"",
+    "assert max_distance([5] + [1] * 99998 + [5]) == 99999, \"the two ends are equal, and the middle is small\"",
+    "assert max_distance([100] + list(range(1, 100000))) == 99999, \"a start of 100 reaches the far end, 99999\""
+  ],
+  "hints": [
+    "Work out `[3, 5, 4, 2]` by hand: which pairs `i <= j` have `a[i] <= a[j]`, and which is the farthest? Then try `[34, 8, 10, 3, 2, 80, 30, 33, 1]`.",
+    "If an earlier item is not larger than `a[i]`, why is `i` never the best start? Which starts are left, and what do they look like as a list (the running minimum)? Do the same for the end.",
+    "Build `lo` (the smallest so far) and `hi` (the largest from here on). Walk two pointers: if `lo[i] <= hi[j]` record `j - i` and move `j`, otherwise move `i`."
+  ],
+  "solution": "def max_distance(a):\n    n = len(a)\n    lo = [0] * n\n    hi = [0] * n\n    lo[0] = a[0]\n    for i in range(1, n):\n        lo[i] = min(lo[i - 1], a[i])\n    hi[n - 1] = a[n - 1]\n    for j in range(n - 2, -1, -1):\n        hi[j] = max(hi[j + 1], a[j])\n    i = j = best = 0\n    while i < n and j < n:\n        if lo[i] <= hi[j]:\n            best = max(best, j - i)\n            j += 1\n        else:\n            i += 1\n    return best\n",
+  "explanation": "**The idea.** Two observations remove most pairs. For the **left** end: if an earlier item is not larger than `a[i]`, that earlier index starts every pair that `i` can and is further to the left, so `i` is never the best start. Only the running minimum of the prefix matters: `lo[i]` is the smallest of `a[0 .. i]`. For the **right** end: if a later item is not smaller than `a[j]`, it is a better end, so only the running maximum from the right matters: `hi[j]` is the largest of `a[j .. n - 1]`.\n\n`lo` never rises as `i` grows, and `hi` never rises as `j` grows, so two pointers can walk them once. If `lo[i] <= hi[j]` the pair is possible: record `j - i` and move `j` right, to look for a farther one. If not, move `i` right, to a smaller start.\n\n**Equal items.** The condition is `<=`, and a pair of one index counts, so the answer is at least 0, and `[5, 5, 5]` gives 2.\n\n**Checking it.** The tests compare with trying every pair for 300 random lists, and run 100,000 items in five shapes whose answers are worked out by hand: a fall followed by a rise, a rise, a fall, all equal, and two equal ends.\n\n**Complexity.** O(n) time (three passes), O(n) memory. Mistakes to avoid: requiring `<` or `i < j`, moving both pointers, and using only one of the two lists."
+}

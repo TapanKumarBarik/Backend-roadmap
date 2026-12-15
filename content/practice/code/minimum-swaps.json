@@ -1,0 +1,52 @@
+{
+  "title": "Minimum Swaps",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+  "description": "Find the fewest swaps of any two items that bring all the items that are at most B together: the fewest bad items in a window of that many places, slid along the list.",
+  "related": [
+    {
+      "slug": "subarray-with-least-average",
+      "why": "Another fixed-size window slid along the list."
+    },
+    {
+      "slug": "minimum-swaps-2",
+      "why": "The fewest swaps to sort a permutation, by counting cycles."
+    },
+    {
+      "slug": "pick-from-both-sides",
+      "why": "A fixed number of items, with one item let go and one taken at each move."
+    }
+  ],
+  "statement": "Write `min_swaps_to_gather(a, b)`. You may swap **any two items** of `a` (not only neighbours), as many times as you like. Return the **fewest swaps** that make all the items that are **at most `b`** sit side by side in one block.\n\n- `1 <= len(a) <= 10**5`, and values and `b` between `-10**9` and `10**9`.\n- If no item is at most `b`, or all are, the answer is `0`.\n- Do not change `a`.\n- The large tests have 100,000 items: counting the bad items of every window from scratch is too slow.\n\n**Examples**\n\n```python\nmin_swaps_to_gather([2, 1, 5, 6, 3], 3)                  # 1\nmin_swaps_to_gather([1, 12, 10, 3, 14, 10, 5], 8)        # 2\nmin_swaps_to_gather([5, 6, 7], 3)                        # 0   (none is at most 3)\nmin_swaps_to_gather([1, 2, 3], 5)                        # 0   (all are)\n```\n\nIn the first example the items 2, 1 and 3 are at most 3, and one swap (the 5 with the 3) puts them together.",
+  "starter": "def min_swaps_to_gather(a, b):\n    \"\"\"The fewest swaps of any two items that bring all items <= b together.\"\"\"\n    ...\n",
+  "tests": [
+    "assert min_swaps_to_gather([2, 1, 5, 6, 3], 3) == 1",
+    "assert min_swaps_to_gather([1, 12, 10, 3, 14, 10, 5], 8) == 2",
+    "assert min_swaps_to_gather([5, 6, 7], 3) == 0, \"no item is at most b\"",
+    "assert min_swaps_to_gather([1, 2, 3], 5) == 0, \"all are\"",
+    "assert min_swaps_to_gather([1, 2, 3], 3) == 0, \"at most: equal counts\"",
+    "assert min_swaps_to_gather([4], 4) == 0",
+    "assert min_swaps_to_gather([1, 9, 1], 1) == 1, \"two good items with a bad one between\"",
+    "assert min_swaps_to_gather([1, 9, 9, 1], 1) == 1, \"the last 1 swaps with the first 9\"",
+    "assert min_swaps_to_gather([9, 1, 9, 1, 9], 1) == 1",
+    "assert min_swaps_to_gather([1, 1, 9, 9, 1, 1], 1) == 2, \"four good items, the best window holds two of them\"",
+    "assert min_swaps_to_gather([1, 9, 2, 8, 3, 7], 5) == 1",
+    "assert min_swaps_to_gather([-5, 10, -3, 10, -1], 0) == 1, \"negative numbers: the three items below 0\"",
+    "nums = [2, 1, 5, 6, 3]\ncopy = list(nums)\nmin_swaps_to_gather(nums, 3)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a, b):\n    k = sum(1 for x in a if x <= b)\n    if k == 0:\n        return 0\n    return min(sum(1 for x in a[i:i + k] if x > b) for i in range(len(a) - k + 1))\nseed = 15\nfor _ in range(300):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 10)\n    seed = (seed * 75 + 74) % 65537\n    limit = seed % 10\n    assert min_swaps_to_gather(items, limit) == slow(items, limit), f\"{items}, {limit}\"",
+    "assert min_swaps_to_gather([1] * 25000 + [9] * 50000 + [1] * 25000, 5) == 25000, \"100,000 items, 50,000 good\"",
+    "assert min_swaps_to_gather([1] * 100000, 5) == 0",
+    "assert min_swaps_to_gather([9] * 100000, 5) == 0",
+    "assert min_swaps_to_gather([1, 9] * 50000, 5) == 25000, \"alternating: half of the 50,000 good items are in the way\"",
+    "assert min_swaps_to_gather([9] * 40000 + [1] * 20000 + [9] * 40000, 5) == 0, \"already together\""
+  ],
+  "hints": [
+    "Work out `[2, 1, 5, 6, 3]` with `b = 3` by hand. Which items are at most 3, and how many places must they fill? Try each block of that many places: how many items in it are too big?",
+    "Each swap can bring one good item into the block and send one bad item out. So what is the answer in terms of the windows of `k` places?",
+    "Count the bad items of the first window, then slide it: add one if the item that arrives is bad, take one if the item that leaves was bad. Keep the smallest count. Return 0 when `k` is 0."
+  ],
+  "solution": "def min_swaps_to_gather(a, b):\n    k = sum(1 for x in a if x <= b)\n    if k == 0:\n        return 0\n    bad = sum(1 for x in a[:k] if x > b)\n    best = bad\n    for i in range(k, len(a)):\n        bad += (a[i] > b) - (a[i - k] > b)\n        if bad < best:\n            best = bad\n    return best\n",
+  "explanation": "**The idea.** Call the items at most `b` **good** and let there be `k` of them. They must end up in some block of `k` places. In a window of `k` places, each **bad** item (greater than `b`) has to be swapped with a good item from outside the window, and one swap can fix only one bad item: so the answer is the **fewest bad items in any window of `k` places**. The swap of any two items is what makes this exact; with only neighbours it is a different, harder problem.\n\n**Sliding the window.** Counting each window's bad items from scratch costs `k` a window. Moving the window one place to the right drops one item and takes one, so the count changes by at most one: add 1 if the new item is bad, take 1 if the item that left was. That is two checks a move and one pass.\n\n**Edge cases.** No good item (`k = 0`) or all good (`k = n`): the answer is 0. The window count starts with the first `k` items.\n\n**Checking it.** The tests compare with counting each window for 300 random lists, and run 100,000 items in five shapes: half good in the middle of bad items, all good, all bad, alternating, and already together.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: a window of the wrong size (it is `k`, not `b`), forgetting the case of no good items, and recounting each window."
+}

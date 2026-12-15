@@ -1,0 +1,54 @@
+{
+  "title": "Maximum Sum Square SubMatrix",
+  "topic": "arrays-and-hashing",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+  "description": "Find the largest sum of any B x B square of a matrix: the sum of a square is a rectangle sum, four lookups in the 2D prefix sums at every position.",
+  "related": [
+    {
+      "slug": "sub-matrix-sum-queries",
+      "why": "The rectangle sum that this problem uses at every position."
+    },
+    {
+      "slug": "subarray-with-least-average",
+      "why": "The same fixed-size window, in one dimension."
+    },
+    {
+      "slug": "max-sum-contiguous-subarray",
+      "why": "The best stretch of any length, in one dimension."
+    }
+  ],
+  "statement": "Write `max_square_sum(matrix, b)`. `matrix` has `n` rows of `m` whole numbers, and `b` is a size with `1 <= b <= min(n, m)`. Return the **largest sum** of any `b × b` square of `matrix` (a block of `b` consecutive rows and `b` consecutive columns).\n\n- `1 <= n, m <= 400`, and values between `-10**9` and `10**9`.\n- Do not change `matrix`.\n- The large tests have 400 × 400 matrices and `b` up to 200: adding up the `b × b` cells of every position is too slow.\n\n**Example**\n\n```python\nmatrix = [[1, -2, 3],\n          [4, 5, -6],\n          [-7, 8, 9]]\nmax_square_sum(matrix, 2)    # 16   (the square at the bottom-right: 5 - 6 + 8 + 9)\nmax_square_sum(matrix, 1)    # 9\nmax_square_sum(matrix, 3)    # 15   (the whole matrix)\n```",
+  "starter": "def max_square_sum(matrix, b):\n    \"\"\"The largest sum of any b x b square of the matrix.\"\"\"\n    ...\n",
+  "tests": [
+    "m3 = [[1, -2, 3], [4, 5, -6], [-7, 8, 9]]",
+    "assert max_square_sum(m3, 2) == 16",
+    "assert max_square_sum(m3, 1) == 9, \"the largest cell\"",
+    "assert max_square_sum(m3, 3) == 15, \"the whole matrix\"",
+    "m4 = [[1, 2, -3, 4], [5, -6, 7, 8], [-9, 10, 11, 12], [13, 14, -15, 16]]",
+    "assert max_square_sum(m4, 2) == 38",
+    "assert max_square_sum(m4, 3) == 57",
+    "assert max_square_sum(m4, 4) == 70, \"the whole 4 x 4\"",
+    "assert max_square_sum([[5]], 1) == 5",
+    "assert max_square_sum([[-3, -1], [-2, -4]], 1) == -1, \"all negative: the answer is negative\"",
+    "assert max_square_sum([[-3, -1], [-2, -4]], 2) == -10",
+    "assert max_square_sum([[1, 2, 3, 4, 5]], 1) == 5, \"one row\"",
+    "assert max_square_sum([[1], [2], [9], [3]], 1) == 9, \"one column\"",
+    "assert max_square_sum([[0, 0, 0], [0, 7, 7], [0, 7, 7]], 2) == 28, \"the best square is at the bottom-right\"",
+    "original = [row[:] for row in m4]\nmax_square_sum(m4, 2)",
+    "assert m4 == original, \"the matrix must not change\"",
+    "def slow(m, b):\n    return max(sum(m[x][y] for x in range(i, i + b) for y in range(j, j + b))\n               for i in range(len(m) - b + 1) for j in range(len(m[0]) - b + 1))\nseed = 12\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    h, w = 1 + seed % 7, 1 + (seed // 7) % 7\n    grid = []\n    for _ in range(h):\n        row = []\n        for _ in range(w):\n            seed = (seed * 75 + 74) % 65537\n            row.append(seed % 21 - 10)\n        grid.append(row)\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % min(h, w)\n    assert max_square_sum(grid, size) == slow(grid, size), f\"{grid}, {size}\"\nn = 400\nbase = [[1] * n for _ in range(n)]\nfor i in range(150, 350):\n    for j in range(30, 230):\n        base[i][j] = 2",
+    "assert max_square_sum(base, 200) == 2 * 200 * 200, \"a block of 2s of the same size: 400 x 400, b = 200\"",
+    "assert max_square_sum(base, 1) == 2",
+    "assert max_square_sum(base, 400) == 160000 + 200 * 200, \"the whole matrix\"",
+    "neg = [[-1] * n for _ in range(n)]",
+    "assert max_square_sum(neg, 150) == -150 * 150, \"all negative, big square\""
+  ],
+  "hints": [
+    "Work out the four 2 × 2 squares of `[[1, -2, 3], [4, 5, -6], [-7, 8, 9]]` by hand. How many cells does the slow way add up for every position?",
+    "The sum of a b × b square is the sum of a rectangle. What table makes the sum of any rectangle four lookups?",
+    "Build S once (a row and a column of zeros in front), then for the square with top-left corner (i, j) use `S[i + b][j + b] - S[i][j + b] - S[i + b][j] + S[i][j]`. Try the corners from 0 to n - b and 0 to m - b."
+  ],
+  "solution": "def max_square_sum(matrix, b):\n    n, m = len(matrix), len(matrix[0])\n    s = [[0] * (m + 1) for _ in range(n + 1)]\n    for i in range(n):\n        for j in range(m):\n            s[i + 1][j + 1] = matrix[i][j] + s[i][j + 1] + s[i + 1][j] - s[i][j]\n    best = None\n    for i in range(n - b + 1):\n        for j in range(m - b + 1):\n            total = s[i + b][j + b] - s[i][j + b] - s[i + b][j] + s[i][j]\n            if best is None or total > best:\n                best = total\n    return best\n",
+  "explanation": "**The idea.** There are `(n - b + 1)(m - b + 1)` squares, and adding up each one's `b²` cells costs about `n m b²` in all: 62 billion cells for 1,000 × 1,000 and b = 500. But the sum of a square is the sum of a **rectangle**, and with the 2D prefix sums `S` that is four lookups, whatever `b` is: `S[i + b][j + b] - S[i][j + b] - S[i + b][j] + S[i][j]` for the square whose top-left corner is `(i, j)`.\n\n**Positions.** The top-left corner runs over rows `0 .. n - b` and columns `0 .. m - b`; one more would run off the matrix.\n\n**The best.** Start `best` at `None` and not at 0, so that a matrix of negative numbers gives a negative answer.\n\n**Checking it.** The tests compare with adding up each square for 200 random matrices, and run 400 × 400 matrices whose answers are worked out by hand: a block of 2s among 1s, the whole matrix, and all negative.\n\n**Complexity.** O(nm) to build `S` and O(1) a position. Mistakes to avoid: positions that run off the matrix, a best that starts at 0, and building `S` again for each position."
+}
