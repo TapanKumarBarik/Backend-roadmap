@@ -52478,6 +52478,447 @@
     }
    ]
   },
+  "gcd-and-lcm-euclid-lists-and-coprime-parts": {
+   "title": "GCD and LCM: Euclid, lists and coprime parts",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+   "description": "Euclid's algorithm and why gcd(a, b) = gcd(b, a % b); its cost, O(log min(a, b)), and the Fibonacci worst case; the gcd of a list as a fold from 0; the gcd of a range; the gcd after deleting one item from prefix and suffix gcds; the lcm and the numbers divisible by two numbers; the largest divisor of A coprime to B; restoring numbers from the table of their pairwise gcds; and inverses for any modulus with the extended Euclidean algorithm.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is gcd(84, 36)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "12"
+      },
+      {
+       "id": "c",
+       "text": "18"
+      },
+      {
+       "id": "d",
+       "text": "36"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "84 = 2 × 36 + 12, and 36 = 3 × 12 + 0, so the last divisor, 12, is the gcd."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why do the pairs (a, b) and (b, a % b) have the same gcd?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They have exactly the same common divisors, because a % b = a − q × b"
+      },
+      {
+       "id": "b",
+       "text": "Because a % b is always equal to b"
+      },
+      {
+       "id": "c",
+       "text": "Because the gcd is always 1"
+      },
+      {
+       "id": "d",
+       "text": "Because b always divides a"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A number that divides a and b divides a − q × b, and a number that divides b and a − q × b divides a. So no common divisor is lost or gained."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How many divisions does Euclid's algorithm need for gcd(a, b)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "O(min(a, b))"
+      },
+      {
+       "id": "b",
+       "text": "O(a + b)"
+      },
+      {
+       "id": "c",
+       "text": "O(log min(a, b))"
+      },
+      {
+       "id": "d",
+       "text": "O(1)"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The remainder a % b is less than a / 2, so after two divisions both numbers have at least halved. The worst case is two neighbours in the Fibonacci numbers: 43 divisions for 1,134,903,170 and 701,408,733."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How many divisions does Euclid's algorithm make for gcd(100, 75)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "25"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "100 = 1 × 75 + 25, and 75 = 3 × 25 + 0: two divisions, and the gcd is 25."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does a fold of the gcd over a list start from 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because the gcd of a list is always 0 at the start"
+      },
+      {
+       "id": "b",
+       "text": "Because gcd(1, x) = x"
+      },
+      {
+       "id": "c",
+       "text": "To avoid dividing by zero"
+      },
+      {
+       "id": "d",
+       "text": "gcd(0, x) = x, so starting from 0 leaves the first item unchanged"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Every number divides 0, so the common divisors of 0 and x are the divisors of x. Starting from 1 would make every gcd 1."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In Pubg the healths are [12, 20, 28]. What is the smallest health the last player can have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "12"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Every health stays a multiple of the gcd of all of them, and Euclid's subtractions reach it: gcd(12, 20) = 4 and gcd(4, 28) = 4."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why does the range 100 to 200 have the gcd 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because 100 and 200 share no divisor"
+      },
+      {
+       "id": "b",
+       "text": "It holds two neighbours, 100 and 101, and a common divisor of neighbours divides their difference, 1"
+      },
+      {
+       "id": "c",
+       "text": "Because the range holds a prime"
+      },
+      {
+       "id": "d",
+       "text": "Because 200 − 100 = 100"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Any number that divides every number of the range divides 100 and 101, so it divides 101 − 100 = 1."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "After deleting a[i] from a list, the gcd of the rest is:",
+     "options": [
+      {
+       "id": "a",
+       "text": "gcd(prefix[i], suffix[i])"
+      },
+      {
+       "id": "b",
+       "text": "gcd(prefix[i + 1], suffix[i + 1])"
+      },
+      {
+       "id": "c",
+       "text": "prefix[i] + suffix[i + 1]"
+      },
+      {
+       "id": "d",
+       "text": "gcd(prefix[i], suffix[i + 1])"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "prefix[i] covers a[0..i-1] and suffix[i + 1] covers a[i+1..n-1]: together everything except a[i]. With prefix[i + 1] or suffix[i] the item a[i] stays in."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the best gcd after deleting one item of [10, 20, 35, 40]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "20"
+      },
+      {
+       "id": "d",
+       "text": "40"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Deleting 35 leaves 10, 20 and 40, with the gcd 10; deleting any other item leaves 35, and the gcd is then 5."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How many numbers from 1 to 100 are divisible by both 4 and 6?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "8"
+      },
+      {
+       "id": "c",
+       "text": "16"
+      },
+      {
+       "id": "d",
+       "text": "25"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "lcm(4, 6) = 4 / 2 × 6 = 12, and 100 // 12 = 8: 12, 24, ..., 96. (100 // 24 = 4 uses the product, which is not the lcm.)"
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why is the lcm computed as a // gcd(a, b) * b and not a * b // gcd(a, b)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The two give different results"
+      },
+      {
+       "id": "b",
+       "text": "a * b is always odd"
+      },
+      {
+       "id": "c",
+       "text": "Dividing first keeps every number at most the lcm, so the product cannot overflow"
+      },
+      {
+       "id": "d",
+       "text": "The gcd can be bigger than a"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Both are equal in exact arithmetic, but a * b can be as large as 10¹⁸ or more before it is divided down, which overflows a fixed-size integer."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the largest divisor of 50 that is coprime to 15?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "10"
+      },
+      {
+       "id": "c",
+       "text": "25"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "50 = 2 × 5², and 15 shares the 5, so the 5s are taken out: 50 / 5 = 10, 10 / 5 = 2, and gcd(2, 15) = 1."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is A divided by gcd(A, B) again and again, and not once?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because the gcd changes B"
+      },
+      {
+       "id": "b",
+       "text": "Because dividing once gives a fraction"
+      },
+      {
+       "id": "c",
+       "text": "A prime can be in A more times than in B, so one division leaves some of it"
+      },
+      {
+       "id": "d",
+       "text": "To make the answer a prime"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "For A = 96 and B = 2 the gcd is 2 each time, and five divisions are needed to take out the five 2s."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In the table of all pairwise gcds of hidden numbers, why is the biggest value one of the numbers?",
+     "options": [
+      {
+       "id": "a",
+       "text": "gcd(x, x) = x puts every hidden number in the table, and a gcd is never bigger than the numbers it comes from"
+      },
+      {
+       "id": "b",
+       "text": "Because it is the sum of the numbers"
+      },
+      {
+       "id": "c",
+       "text": "Because it is the gcd of all of them"
+      },
+      {
+       "id": "d",
+       "text": "Because it is always the first number"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Every value of the table is at most the biggest hidden number, and that number is in the table as its own gcd with itself."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When does c have an inverse modulo m?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only when m is prime"
+      },
+      {
+       "id": "b",
+       "text": "When c < m"
+      },
+      {
+       "id": "c",
+       "text": "When gcd(c, m) = 1"
+      },
+      {
+       "id": "d",
+       "text": "When c is even"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "c × y ≡ 1 (mod m) means c × y − 1 is a multiple of m, so a common divisor of c and m divides 1. The extended Euclidean algorithm finds y when the gcd is 1."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the inverse of 3 modulo 8?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "3 × 3 = 9 = 1 + 8. (Euclid: 1 = 3 × 3 − 8, so y = 3. And 3^(8 − 2) mod 8 is 1, so Fermat's formula is wrong for a modulus that is not prime.)"
+    }
+   ]
+  },
   "git-branching-merging-and-rebasing": {
    "title": "Git branching, merging and rebasing",
    "topic": "git",
@@ -128811,6 +129252,49 @@
    "solution": "def run_agent(llm, tools, question, max_steps=5):\n    messages = [{\"role\": \"user\", \"content\": question}]\n    steps = 0\n    while steps < max_steps:\n        reply = llm(list(messages))                 # the model gets a copy, so it cannot change our record\n        steps += 1\n        if \"final\" in reply:\n            messages.append({\"role\": \"assistant\", \"content\": reply[\"final\"]})\n            return {\"answer\": reply[\"final\"], \"steps\": steps, \"messages\": messages}\n\n        name, args = reply[\"tool\"], reply.get(\"args\", {})\n        messages.append({\"role\": \"assistant\", \"tool\": name, \"args\": args})\n        if name not in tools:\n            content = f\"error: unknown tool {name}\"\n        else:\n            try:\n                content = str(tools[name](**args))\n            except Exception as error:               # tell the model what went wrong; it may be able to fix its call\n                content = f\"error: {type(error).__name__}: {error}\"\n        messages.append({\"role\": \"tool\", \"name\": name, \"content\": content})\n    return {\"answer\": None, \"steps\": steps, \"messages\": messages}\n",
    "explanation": "**The idea.** The agent is nothing more than a `while` loop around the model: ask, act, observe, repeat. Everything an \"agent framework\" adds (planning, memory, many tools) is built on this loop, so it is worth being able to write it from scratch.\n\n**Two things make it safe to run.** *A step limit*: models sometimes loop forever, calling the same tool over and over, and every step costs tokens and time; the cap guarantees the loop ends and that the caller finds out (`answer` is `None`). *Errors become observations*: a model that asks for a tool that does not exist, or passes bad arguments, should be told so in the conversation, because it can often correct itself on the next step. Raising an exception would crash the whole run instead.\n\n**What a real loop adds.** Validating the model's reply (it may return neither a tool nor an answer); a limit on total tokens or cost, not only steps; detecting repeated identical calls; timeouts on tools; permission checks before a tool with side effects runs; and logging every step, because the trace is how you debug an agent.\n\n**Complexity.** One model call per step: the loop's cost is `max_steps` times the model's.\n\n**Usual mistakes.** Passing the live message list to the model (it can see, and mutate, what the loop appends later); letting a tool exception escape; an off-by-one that allows `max_steps + 1` calls; not appending the assistant's tool request, so the conversation the model sees has results with no request."
   },
+  "all-gcd-pair": {
+   "title": "All GCD Pair",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+   "description": "Given the table of the gcd of every pair of an unknown list of numbers, in any order, find the numbers: the biggest value is one of them, and the gcds it explains are crossed out.",
+   "related": [
+    {
+     "slug": "greatest-common-divisor",
+     "why": "The gcd that fills the table."
+    },
+    {
+     "slug": "pubg",
+     "why": "Another problem about the gcd of a list."
+    },
+    {
+     "slug": "delete-one",
+     "why": "Another problem where gcds of the other items are carried."
+    }
+   ],
+   "statement": "Write `restore_numbers(table)`. `n` positive whole numbers are hidden. `table` is a list of `n * n` values: the gcd of **every** pair `(i, j)` of the hidden numbers, for all `n * n` pairs, **each number with itself included**, in **any order**. The table always comes from some list of numbers.\n\nReturn the hidden numbers as a list, **from smallest to largest** (the same number can be hidden twice).\n\n- `1 <= n <= 400`, so the table has up to 160,000 values, and every hidden number is at most `10**9`.\n- Trying every choice of `n` numbers is out of the question for `n` of 20 or more.\n- `gcd(x, x) = x`, so every hidden number is in the table, and a gcd is never bigger than the numbers it comes from.\n\n**Examples**\n\n```python\nrestore_numbers([3, 3, 1, 3, 6, 2, 1, 2, 4])   # [3, 4, 6]\nrestore_numbers([4, 2, 2, 6])                  # [4, 6]\nrestore_numbers([5])                           # [5]\nrestore_numbers([6, 6, 6, 6, 6, 6, 6, 6, 6])   # [6, 6, 6]\n```",
+   "starter": "def restore_numbers(table):\n    \"\"\"The hidden numbers, smallest first, from the table of all their pairwise gcds.\"\"\"\n    ...\n",
+   "tests": [
+    "from math import gcd",
+    "assert restore_numbers([3, 3, 1, 3, 6, 2, 1, 2, 4]) == [3, 4, 6]",
+    "assert restore_numbers([4, 2, 2, 6]) == [4, 6]",
+    "assert restore_numbers([5]) == [5]",
+    "assert restore_numbers([6] * 9) == [6, 6, 6], \"the same number three times\"",
+    "assert restore_numbers([2, 2, 2, 2, 2, 2, 2, 4, 6]) == [2, 4, 6]",
+    "assert restore_numbers([1, 1, 1, 1]) == [1, 1]",
+    "assert restore_numbers([2, 1, 1, 3]) == [2, 3]",
+    "def table_of(numbers):\n    return [gcd(x, y) for x in numbers for y in numbers]\ndef mix(values, seed):\n    values = list(values)\n    for i in range(len(values) - 1, 0, -1):\n        seed = (seed * 75 + 74) % 65537\n        j = seed % (i + 1)\n        values[i], values[j] = values[j], values[i]\n    return values\nfor numbers in ([2, 12, 18], [12, 18, 2], [6, 10, 3], [1, 1, 8], [8, 8, 4, 2], [30, 42, 70, 105], [9, 6, 4]):\n    assert restore_numbers(mix(table_of(numbers), 3)) == sorted(numbers), f\"{numbers}\"\nseed = 3\nfor t in range(400):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 7\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(1 + seed % 40)\n    assert restore_numbers(mix(table_of(numbers), t + 1)) == sorted(numbers), f\"{numbers}\"\nseed = 11\nfor n in (50, 120, 400):\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(1 + (seed * 15213 * (1 + seed % 29)) % 10**9)\n    assert restore_numbers(mix(table_of(numbers), n)) == sorted(numbers), f\"n = {n}\"\nnumbers = [2**k for k in range(1, 30)] + [3**k for k in range(1, 18)]",
+    "assert restore_numbers(mix(table_of(numbers), 5)) == sorted(numbers), \"powers of 2 and 3\"",
+    "assert restore_numbers([7] * 160000) == [7] * 400, \"400 equal numbers\""
+   ],
+   "hints": [
+    "Take the table `[3, 3, 1, 3, 6, 2, 1, 2, 4]` by hand. Which value must be one of the hidden numbers, and why? (Think about `gcd(x, x)`.)",
+    "After you take the biggest value, which entries of the table does it explain? Its own entry, and its gcd with each number taken before: how many times does each appear?",
+    "Keep a `Counter` of the table. Repeat `n` times: take the biggest value with a count above 0, subtract 1 from its count, and for each number taken before subtract 2 from the count of `gcd(new, earlier)`. Return the numbers sorted."
+   ],
+   "solution": "from collections import Counter\nfrom math import gcd, isqrt\n\ndef restore_numbers(table):\n    n = isqrt(len(table))\n    left = Counter(table)\n    order = sorted(left, reverse=True)\n    found = []\n    at = 0\n    for _ in range(n):\n        while left[order[at]] == 0:\n            at += 1\n        v = order[at]\n        left[v] -= 1\n        for y in found:\n            left[gcd(v, y)] -= 2\n        found.append(v)\n    return sorted(found)\n",
+   "explanation": "**The idea.** The biggest value in the table is one of the hidden numbers: `gcd(x, x) = x` puts every hidden number in the table, and a gcd is never bigger than the numbers it comes from. Take it. Then **cross out what it explains**: its own entry once, and `gcd(new, earlier)` **twice** for each number taken before, because the table holds both `(i, j)` and `(j, i)`.\n\n**Why the next biggest is next.** What is left is the table of the numbers not taken yet, plus the gcds that involve at least one of them. Every value left is a gcd that involves a number not taken, so it is not bigger than that number; and the biggest number not taken is itself in the table. So the biggest value left is the biggest number not taken.\n\n**Fast enough.** The counts of the table are kept in a `Counter`, and the biggest value left only moves down, so one pointer over the sorted different values is enough. The work is `n * (n - 1) / 2` gcds in all, plus sorting the table.\n\n**Checking it.** The tests restore 400 random lists of up to 7 numbers from a shuffled table, the cases where a crossed-out gcd is bigger than the next number (`[2, 12, 18]`), lists with repeats and with one number dividing another, and lists of 50, 120 and 400 numbers near `10**9`, comparing with the numbers we hid.\n\n**Complexity.** O(n² log) time, O(n²) memory for the counts. Mistakes to avoid: crossing out `gcd(new, earlier)` once, forgetting the number's own entry, and taking the biggest value of the whole table every time."
+  },
   "all-subarrays": {
    "title": "All Subarrays",
    "topic": "arrays-and-hashing",
@@ -133332,6 +133816,54 @@
    "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef delete_duplicates(head):\n    node = head\n    while node is not None and node.next is not None:\n        if node.next.val == node.val:\n            node.next = node.next.next\n        else:\n            node = node.next\n    return head\n",
    "explanation": "**The idea.** The list is sorted, so equal values are **next to each other**: a value cannot come back after a different one. So a repeat can be found by comparing a node with the one after it. If they are equal, skip the second by changing `node.next` to `node.next.next`. The first node of every run is kept, and the head, being the first node of its run, never changes.\n\n**Do not step on after a skip.** After `node.next = node.next.next`, the new next node may be equal to `node` too (a run of three or more), so look at it before moving on. Move on only when the next value is different. A version that moves on after every comparison leaves a repeat behind in every run of three.\n\n**Why sorted matters.** For a list that is not sorted, equal values can be far apart and a set of the values seen would be needed. The sorted order is what makes one pass and O(1) memory enough.\n\n**Checking it.** The tests compare the answer with `sorted(set(values))` for 200 random sorted lists, check that the first node of each run is the node that stays, and run 1,200 nodes.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: moving `node` on after a skip, dereferencing `node.next.val` when `node.next` is `None`, and building a new list."
   },
+  "delete-one": {
+   "title": "Delete one",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+   "description": "Delete exactly one item so that the gcd of the items left is as large as possible, with the gcd of every prefix and every suffix.",
+   "related": [
+    {
+     "slug": "equilibrium-index",
+     "why": "Another answer built from what is before and what is after an item."
+    },
+    {
+     "slug": "greatest-common-divisor",
+     "why": "The gcd that the two arrays carry."
+    },
+    {
+     "slug": "range-sum-queries",
+     "why": "Another use of a prefix array."
+    }
+   ],
+   "statement": "Write `best_gcd_after_delete(a)`. `a` is a list of positive whole numbers with **at least two** items. Delete **exactly one** item. Return the largest possible gcd of the items that are left.\n\n- `2 <= len(a) <= 10**5` and `1 <= a[i] <= 10**9`.\n- Trying every deletion and taking the gcd of all the others is about `len(a) ** 2` gcds, 10¹⁰ for the largest input. The gcd of everything except `a[i]` is the gcd of the part **before** `i` and the part **after** `i`.\n- An empty part has the gcd 0, and `gcd(0, x)` is `x`.\n\n**Examples**\n\n```python\nbest_gcd_after_delete([24, 36, 12, 18])   # 12   (delete 18)\nbest_gcd_after_delete([12, 18])           # 18   (delete 12)\nbest_gcd_after_delete([7, 7, 7])          # 7\nbest_gcd_after_delete([6, 10, 15])        # 5    (delete 6)\n```",
+   "starter": "def best_gcd_after_delete(a):\n    \"\"\"The largest gcd of the items left after deleting exactly one item.\"\"\"\n    ...\n",
+   "tests": [
+    "from math import gcd\nfrom functools import reduce",
+    "assert best_gcd_after_delete([24, 36, 12, 18]) == 12",
+    "assert best_gcd_after_delete([12, 18]) == 18, \"one item is left\"",
+    "assert best_gcd_after_delete([7, 7, 7]) == 7",
+    "assert best_gcd_after_delete([6, 10, 15]) == 5",
+    "assert best_gcd_after_delete([100, 3, 200, 300]) == 100, \"the odd one out is the second item\"",
+    "assert best_gcd_after_delete([5, 10]) == 10",
+    "assert best_gcd_after_delete([1, 1]) == 1",
+    "assert best_gcd_after_delete([10, 20, 35, 40]) == 10, \"the odd one out is inside\"",
+    "assert best_gcd_after_delete([35, 10, 20, 40]) == 10, \"the odd one out is first\"",
+    "assert best_gcd_after_delete([10, 20, 40, 35]) == 10, \"the odd one out is last\"",
+    "assert best_gcd_after_delete([2, 3]) == 3",
+    "assert best_gcd_after_delete([18, 30, 45]) == 15",
+    "def slow(a):\n    best = 0\n    for i in range(len(a)):\n        best = max(best, reduce(gcd, a[:i] + a[i + 1:], 0))\n    return best\nseed = 3\nfor _ in range(600):\n    seed = (seed * 75 + 74) % 65537\n    n = 2 + seed % 7\n    items = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        items.append(1 + seed % 60)\n    assert best_gcd_after_delete(items) == slow(items), f\"{items}\"\nn = 100000\nrest = [60 * k for k in range(1, n)]\nfor at in (0, 1, n // 2, n - 2, n - 1):\n    items = rest[:at] + [7] + rest[at:]\n    assert len(items) == n\n    assert best_gcd_after_delete(items) == 60, f\"the odd one out is at {at}\"",
+    "assert best_gcd_after_delete([10**9] * n) == 10**9, \"all equal, large\"",
+    "assert best_gcd_after_delete([6 * k for k in range(1, n + 1)]) == 6, \"no odd one out: every deletion leaves a gcd of 6\""
+   ],
+   "hints": [
+    "Take `[24, 36, 12, 18]` and delete each item in turn: what is the gcd of the others? Which deletion is best? How many gcds does that cost for 100,000 items?",
+    "The gcd of everything except `a[i]` is the gcd of the items before `i` and the items after `i`. Could you know those two numbers for every `i` after one pass from each end?",
+    "`prefix[i + 1] = gcd(prefix[i], a[i])` from the left, `suffix[i] = gcd(suffix[i + 1], a[i])` from the right, both starting from 0. Deleting `a[i]` leaves `gcd(prefix[i], suffix[i + 1])`. Take the largest."
+   ],
+   "solution": "from math import gcd\n\ndef best_gcd_after_delete(a):\n    n = len(a)\n    prefix = [0] * (n + 1)\n    suffix = [0] * (n + 1)\n    for i in range(n):\n        prefix[i + 1] = gcd(prefix[i], a[i])\n    for i in range(n - 1, -1, -1):\n        suffix[i] = gcd(suffix[i + 1], a[i])\n    return max(gcd(prefix[i], suffix[i + 1]) for i in range(n))\n",
+   "explanation": "**The idea.** Deleting `a[i]` leaves the part before it and the part after it, and the gcd of the two parts together is `gcd(gcd of the part before, gcd of the part after)`. Trying every deletion and folding the gcd over all the others costs `n - 1` gcds per deletion, `n * (n - 1)` in all: 10¹⁰ for `n = 100,000`.\n\n**Two arrays.** `prefix[i]` is the gcd of `a[0 .. i - 1]` and `suffix[i]` is the gcd of `a[i .. n - 1]`, each built in one pass with `gcd(0, x) = x`, so an empty part is just 0 and the first and last item need no special case. Deleting `a[i]` leaves `gcd(prefix[i], suffix[i + 1])`: the `+ 1` leaves `a[i]` out. The answer is the largest of these.\n\n**Checking it.** The tests compare with trying every deletion for 600 random lists, check the odd one out at the start, inside and at the end, and use lists of 100,000 items where the best deletion is known: a list of multiples of 60 with one 7 gives 60, and `6, 12, 18, ...` gives 6 (every deletion leaves the 12 and the 18, or the 6).\n\n**Complexity.** O(n log max(a)) time, O(n) memory. Mistakes to avoid: `suffix[i]` instead of `suffix[i + 1]` (that keeps `a[i]` in), starting a gcd from 1, and rebuilding the gcd of the others for every deletion."
+  },
   "department-headcount": {
    "title": "Headcount per Department",
    "topic": "sql-joins-aggregates",
@@ -133812,6 +134344,53 @@
    "solution": "def count_divisible(nums, k):\n    seen = [0] * k                # seen[r]: prefixes with remainder r\n    seen[0] = 1                   # the empty prefix P[0] = 0\n    prefix = count = 0\n    for x in nums:\n        prefix += x\n        r = prefix % k            # in Python, never negative\n        count += seen[r]          # pair with each earlier prefix like it\n        seen[r] += 1\n    return count\n",
    "explanation": "**The idea.** Every subarray `nums[l..r]` is the difference of two prefix sums, `P[r + 1] - P[l]`, and a difference is divisible by k exactly when both prefixes leave the same remainder. So the subarrays are the pairs of prefixes with equal remainders. Walk the list carrying the prefix sum and a count of the remainders seen so far, starting with one prefix of remainder 0 (the empty prefix). Each new prefix pairs with every earlier one that has its remainder.\n\n**Complexity.** O(n) time and O(k) space. There are n(n + 1)/2 subarrays, about 2 × 10¹⁰ here, so even an O(n²) loop with a running sum is far too slow.\n\n**Where it is used.** Splitting a stream into pieces whose totals fit a fixed unit (crates of k bottles, batches of k bytes), cyclic schedules (a run of days whose total shift is a whole number of weeks), and the same pairing idea with a hash map for an exact target sum, which is the next step.\n\n**Mistakes to avoid.** Forgetting the empty prefix (`seen[0] = 1`), which misses every subarray that starts at index 0. Adding to `seen[r]` before counting, which pairs a prefix with itself. Using `abs(prefix) % k`, which gives -1 and 4 different remainders mod 5. In JavaScript, Java and C++, using `p % k` as an index when it can be negative."
   },
+  "divisor-game": {
+   "title": "Divisor game",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+   "description": "Count the numbers from 1 to A that are divisible by both B and C: they are the multiples of the lcm, A // lcm(B, C) of them.",
+   "related": [
+    {
+     "slug": "least-common-multiple",
+     "why": "The lcm that the count is divided by."
+    },
+    {
+     "slug": "greatest-common-divisor",
+     "why": "The gcd that the lcm comes from."
+    },
+    {
+     "slug": "a-b-and-modulo",
+     "why": "Another problem about divisibility of large numbers."
+    }
+   ],
+   "statement": "Write `divisor_game(a, b, c)`. Return how many whole numbers from 1 to `a` (both included) are divisible by **both** `b` and `c`.\n\n- `1 <= a <= 10**18` and `1 <= b, c <= 10**9`.\n- Testing every number takes `a` steps, 10¹⁸ for the largest input. A number is divisible by both `b` and `c` exactly when it is divisible by their **least common multiple**, which is `b // gcd(b, c) * c`.\n\n**Examples**\n\n```python\ndivisor_game(20, 2, 3)      # 3    (6, 12 and 18)\ndivisor_game(100, 4, 6)     # 8    (12, 24, ..., 96)\ndivisor_game(10, 7, 7)      # 1    (just 7)\ndivisor_game(30, 4, 5)      # 1    (just 20)\n```",
+   "starter": "def divisor_game(a, b, c):\n    \"\"\"How many numbers from 1 to a are divisible by both b and c.\"\"\"\n    ...\n",
+   "tests": [
+    "from math import gcd",
+    "assert divisor_game(20, 2, 3) == 3",
+    "assert divisor_game(100, 4, 6) == 8",
+    "assert divisor_game(10, 7, 7) == 1",
+    "assert divisor_game(30, 4, 5) == 1",
+    "assert divisor_game(5, 6, 1) == 0, \"the lcm is 6, which is more than 5\"",
+    "assert divisor_game(1, 1, 1) == 1",
+    "assert divisor_game(10**18, 1, 1) == 10**18",
+    "assert divisor_game(10**18, 10**6 + 3, 10**6) == 999997",
+    "assert divisor_game(10**18, 10**9, 10**9 - 1) == 10**18 // (10**9 * (10**9 - 1)), \"the lcm is the product here\"",
+    "assert divisor_game(10**18, 10**9, 10**9) == 10**9",
+    "assert divisor_game(1000, 6, 10) == 33",
+    "assert divisor_game(100, 4, 100) == 1",
+    "assert divisor_game(10**9, 2**20, 2**10) == 10**9 // 2**20",
+    "def slow(a, b, c):\n    return sum(1 for x in range(1, a + 1) if x % b == 0 and x % c == 0)\nfor a in (1, 2, 12, 60, 97, 360):\n    for b in range(1, 25):\n        for c in range(1, 25):\n            assert divisor_game(a, b, c) == slow(a, b, c), f\"{a}, {b}, {c}\"\nseed = 9\nfor _ in range(2000):\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed * 15213 % 10**9\n    seed = (seed * 75 + 74) % 65537\n    c = 1 + seed * 15217 % 10**9\n    seed = (seed * 75 + 74) % 65537\n    a = seed * 14983 * 10**9 + seed\n    lcm = b * c // gcd(b, c)\n    assert divisor_game(a, b, c) == a // lcm, f\"{a}, {b}, {c}\""
+   ],
+   "hints": [
+    "Count the numbers from 1 to 20 that are divisible by both 2 and 3 by hand. What do they have in common?",
+    "A number divisible by both `b` and `c` is a multiple of their least common multiple. How many multiples of `m` are there from 1 to `a`?",
+    "`lcm = b // gcd(b, c) * c` (divide first), and the answer is `a // lcm`."
+   ],
+   "solution": "from math import gcd\n\ndef divisor_game(a, b, c):\n    lcm = b // gcd(b, c) * c\n    return a // lcm\n",
+   "explanation": "**The idea.** A number is divisible by both `b` and `c` exactly when it is divisible by their **least common multiple**, the smallest positive number that both divide. Write `b = g * p` and `c = g * q`, where `g` is their gcd, so that `p` and `q` are coprime: the lcm is `g * p * q`, which is `b // g * c`, and `gcd * lcm = b * c`. The multiples of the lcm up to `a` are `a // lcm` in count.\n\n**Divide first.** `b * c` for numbers near `10**9` is near `10**18`; in a language with 64-bit integers it fits, and with larger inputs it overflows before the division. `b // gcd(b, c) * c` never makes a number larger than the lcm itself.\n\n**Checking it.** The tests compare with testing every number for `a` in 1, 2, 12, 60, 97 and 360 and every `b` and `c` below 25, use the lcm that is the product (`10**9` and `10**9 - 1`) and the one that is smaller (the same number twice, or a number and its multiple), and check 2,000 random cases at `10**18` against the product divided by the gcd.\n\n**Complexity.** O(log min(b, c)) time. Mistakes to avoid: using `b * c` instead of the lcm (4 and 6 count only 4 numbers up to 100, and miss 12, 36, 60 and 84), multiplying before dividing, and using the count of `a // b + a // c` (that counts numbers divisible by **either**)."
+  },
   "early-stopping-epoch": {
    "title": "Find the Epoch to Stop At",
    "topic": "sql-genai-ml-data",
@@ -134223,6 +134802,52 @@
    ],
    "solution": "SELECT e.name AS employee, m.name AS manager\nFROM employees AS e\nLEFT JOIN employees AS m ON m.id = e.manager_id\nORDER BY e.name;\n",
    "explanation": "**The idea.** The manager is another row of the same table, found through `manager_id`. Join the table to **itself**, under two different aliases (`e` for the employee, `m` for the manager), and match `m.id = e.manager_id`. The join must be a `LEFT JOIN`, or the head of the company, whose `manager_id` is `NULL`, would disappear.\n\n**Why aliases are needed.** Without `AS e` and `AS m` the two copies of `employees` would have the same name and every column reference would be ambiguous.\n\n**Follow-up.** Chains of managers (who is the boss of my boss) need a *recursive* CTE: see the org chart problems."
+  },
+  "enumerating-gcd": {
+   "title": "Enumerating GCD",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+   "description": "Find the largest number that divides every number of the range from A to B: 1 when the range has two or more numbers, since neighbours share nothing.",
+   "related": [
+    {
+     "slug": "greatest-common-divisor",
+     "why": "The gcd of one pair, which a range builds on."
+    },
+    {
+     "slug": "pubg",
+     "why": "The gcd of a whole list."
+    },
+    {
+     "slug": "a-b-and-modulo",
+     "why": "Another answer that comes from a difference."
+    }
+   ],
+   "statement": "Write `range_gcd(a, b)`. Return the **largest whole number that divides every number** from `a` to `b`, both included.\n\n- `1 <= a <= b <= 10**18`.\n- The range can hold 10¹⁸ numbers, so do not visit them.\n- Two neighbours `n` and `n + 1` have no common divisor but 1, because a number that divides both divides their difference.\n\n**Examples**\n\n```python\nrange_gcd(6, 9)      # 1     (6, 7, 8 and 9 have nothing in common)\nrange_gcd(5, 5)      # 5     (one number)\nrange_gcd(100, 101)  # 1\nrange_gcd(12, 18)    # 1\n```",
+   "starter": "def range_gcd(a, b):\n    \"\"\"The largest whole number that divides every number from a to b.\"\"\"\n    ...\n",
+   "tests": [
+    "from math import gcd",
+    "assert range_gcd(6, 9) == 1",
+    "assert range_gcd(5, 5) == 5",
+    "assert range_gcd(100, 101) == 1",
+    "assert range_gcd(12, 18) == 1",
+    "assert range_gcd(1, 1) == 1",
+    "assert range_gcd(1, 10**18) == 1",
+    "assert range_gcd(10**18, 10**18) == 10**18, \"one number: itself\"",
+    "assert range_gcd(10**18 - 1, 10**18) == 1",
+    "assert range_gcd(7, 7) == 7",
+    "assert range_gcd(8, 16) == 1, \"8 divides 16, but not 9 to 15\"",
+    "assert range_gcd(2, 3) == 1",
+    "assert range_gcd(1000000007, 1000000007) == 1000000007",
+    "def slow(a, b):\n    g = 0\n    for x in range(a, b + 1):\n        g = gcd(g, x)\n    return g\nfor a in range(1, 81):\n    for b in range(a, 81):\n        assert range_gcd(a, b) == slow(a, b), f\"{a}, {b}\"\nseed = 5\nfor _ in range(2000):\n    seed = (seed * 75 + 74) % 65537\n    a = 1 + (seed * 15213 * 10**9 + seed * 7) % 10**18\n    seed = (seed * 75 + 74) % 65537\n    b = a + seed % 3\n    assert range_gcd(a, b) == (a if a == b else 1), f\"{a}, {b}\""
+   ],
+   "hints": [
+    "Find the answer for the range 6 to 9 by hand. A number that divides all four numbers must divide 6 and 7. What can it be?",
+    "Two neighbours `n` and `n + 1` share nothing but 1: a common divisor divides their difference, 1. What does that say about any range with two or more numbers?",
+    "If `a == b` the answer is `a`. Otherwise it is 1. No loop is needed."
+   ],
+   "solution": "def range_gcd(a, b):\n    if a == b:\n        return a\n    return 1\n",
+   "explanation": "**The idea.** Folding the gcd over the whole range would visit up to 10¹⁸ numbers. But two neighbours `n` and `n + 1` have no common divisor but 1: a number that divides both divides their difference, which is 1. A range of two or more numbers contains two neighbours, so a number that divides the whole range divides 1, and the answer is **1**. A range of one number is that number.\n\n**No loop.** The whole program is one comparison: `a == b` returns `a`, everything else returns 1.\n\n**Checking it.** The tests compare with folding the gcd over the range for every range inside 1 to 80, and use huge ranges, the single numbers `1`, `7`, `10**9 + 7` and `10**18`, and 2,000 random neighbours and near-neighbours near `10**18`.\n\n**Complexity.** O(1). Mistakes to avoid: looping over the range, answering 1 for a range of one number, and taking `gcd(a, b)` of the two ends (for 6 and 9 that is 3, but 7 is in the range)."
   },
   "equal-heights": {
    "title": "Equal Heights",
@@ -136592,6 +137217,56 @@
    "solution": "def gray_code(n):\n    if n == 0:\n        return [0]\n    smaller = gray_code(n - 1)\n    top = 1 << (n - 1)\n    return smaller + [top + x for x in reversed(smaller)]\n",
    "explanation": "**The idea.** The code for `n` bits is the code for `n - 1` bits, then the same list backwards with the new top bit set. Inside each half neighbours differ by one bit because they do in the smaller code; at the seam the last number of the first half, `x`, meets `x` with the top bit set: one bit. The reflection is what makes the seam work. A plain copy would jump from the last entry to the first one, which can differ in many bits.\n\n**Complexity.** There are 2^n numbers, so O(2^n) time and memory; the recursion is only n deep.\n\n**Another way.** The number at place `i` is `i ^ (i >> 1)`. The tests use that as the reference, and check the structure of the biggest case directly.\n\n**Where it is used.** Position encoders, where only one bit changes between neighbouring positions, and any enumeration in which each step should be a small change.\n\n**Mistakes to avoid.** Copying the list without reversing it. Adding `1 << n` (the wrong top bit) or adding the top bit to the first half. A base case of `[]`, which makes every answer empty. Returning the second half only."
   },
+  "greatest-common-divisor": {
+   "title": "Greatest Common Divisor",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+   "description": "Find the greatest common divisor of two numbers with Euclid's algorithm: replace (a, b) by (b, a % b) until the second number is 0.",
+   "related": [
+    {
+     "slug": "least-common-multiple",
+     "why": "The lcm is the product divided by this gcd."
+    },
+    {
+     "slug": "a-b-and-modulo",
+     "why": "Another problem that asks what the remainders of two numbers say."
+    },
+    {
+     "slug": "prime-modulo-inverse",
+     "why": "A division that needs a gcd of 1 with the modulus."
+    }
+   ],
+   "statement": "Write `greatest_common_divisor(a, b)`. Return the **greatest common divisor** of `a` and `b`: the largest whole number that divides both.\n\n- `0 <= a, b <= 10**18`, and `a` and `b` are not both 0.\n- `gcd(a, 0)` is `a`, because every number divides 0.\n- Trying every number from `min(a, b)` down to 1 can take 10¹⁸ steps. Use Euclid's algorithm: the pair `(a, b)` has the same common divisors as `(b, a % b)`.\n- The tests include the slowest case for Euclid's algorithm (neighbours in the Fibonacci numbers) and thousands of large pairs.\n\n**Examples**\n\n```python\ngreatest_common_divisor(12, 18)     # 6\ngreatest_common_divisor(1071, 462)  # 21\ngreatest_common_divisor(35, 64)     # 1\ngreatest_common_divisor(0, 7)       # 7\n```",
+   "starter": "def greatest_common_divisor(a, b):\n    \"\"\"The largest whole number that divides both a and b.\"\"\"\n    ...\n",
+   "tests": [
+    "import math",
+    "assert greatest_common_divisor(12, 18) == 6",
+    "assert greatest_common_divisor(1071, 462) == 21",
+    "assert greatest_common_divisor(35, 64) == 1",
+    "assert greatest_common_divisor(0, 7) == 7, \"gcd(0, x) is x\"",
+    "assert greatest_common_divisor(7, 0) == 7, \"gcd(x, 0) is x\"",
+    "assert greatest_common_divisor(5, 5) == 5",
+    "assert greatest_common_divisor(1, 10**18) == 1",
+    "assert greatest_common_divisor(10**18, 10**18 - 1) == 1, \"neighbours share nothing\"",
+    "assert greatest_common_divisor(10**18, 10**9) == 10**9, \"one divides the other\"",
+    "assert greatest_common_divisor(2**59, 2**40) == 2**40",
+    "assert greatest_common_divisor(100, 75) == 25",
+    "assert greatest_common_divisor(21, 6) == 3",
+    "assert greatest_common_divisor(6, 21) == 3, \"the order does not matter\"",
+    "assert greatest_common_divisor(1134903170, 701408733) == 1, \"neighbours in the Fibonacci numbers: 43 divisions\"",
+    "assert greatest_common_divisor(10**18, 0) == 10**18",
+    "assert greatest_common_divisor(2 * 3 * 5 * 7 * 11 * 13, 2 * 3 * 17 * 19) == 6",
+    "for a in range(0, 61):\n    for b in range(0, 61):\n        if a or b:\n            assert greatest_common_divisor(a, b) == math.gcd(a, b), f\"{a}, {b}\"\nfa, fb = 1, 2\nfor _ in range(80):\n    assert greatest_common_divisor(fb, fa) == 1, f\"{fb}, {fa}\"\n    assert greatest_common_divisor(fa, fb) == 1, f\"{fa}, {fb}\"\n    fa, fb = fb, fa + fb\nseed = 6\nfor _ in range(3000):\n    seed = (seed * 75 + 74) % 65537\n    g = 1 + seed % 1000\n    seed = (seed * 75 + 74) % 65537\n    x = 1 + seed * 15213 % 10**9\n    seed = (seed * 75 + 74) % 65537\n    y = 1 + seed * 15217 % 10**9\n    assert greatest_common_divisor(g * x, g * y) == g * math.gcd(x, y), f\"{g * x}, {g * y}\""
+   ],
+   "hints": [
+    "Find `gcd(12, 18)` by hand. Which numbers divide both? Now think about `gcd(10**18, 10**18 - 1)`: how many numbers would the search try?",
+    "A number that divides `a` and `b` also divides `a - b`. So the pair `(a, b)` and the pair `(a - b, b)` have the same common divisors. How many subtractions of `b` can you do in a row, and what does that leave?",
+    "Many subtractions of `b` are one division: they leave `a % b`. Replace `(a, b)` by `(b, a % b)` until `b` is 0, and return `a`."
+   ],
+   "solution": "def greatest_common_divisor(a, b):\n    while b:\n        a, b = b, a % b\n    return a\n",
+   "explanation": "**The idea.** A number that divides `a` and `b` also divides `a - b`, and a number that divides `b` and `a - b` also divides `a`. So the pairs `(a, b)` and `(a - b, b)` have **exactly the same common divisors**, and the same gcd. Taking `b` away again and again is one division: it leaves `a % b`. So replace `(a, b)` by `(b, a % b)`, and stop when the second number is 0, because `gcd(a, 0) = a`.\n\n**Why it is fast.** The remainder `a % b` is always less than `a / 2`, so after two divisions both numbers have at least halved: at most about `2 * log2(min(a, b))` divisions, about 120 for numbers near `10**18`. The slowest inputs are neighbours in the Fibonacci numbers, which the tests include; by Lamé's theorem the number of divisions never exceeds five times the number of decimal digits of the smaller number.\n\n**Zero is safe.** `gcd(0, 7)`: the first division swaps the pair into `(7, 0)`, and the loop stops. `gcd(7, 0)` stops at once.\n\n**Checking it.** The tests compare with `math.gcd` for every pair from 0 to 60, check the Fibonacci pairs, and for 3,000 random pairs check `gcd(g*x, g*y) = g * gcd(x, y)`.\n\n**Complexity.** O(log min(a, b)) time, O(1) memory. Mistakes to avoid: returning `b` (it is 0 at the end), stopping when the remainder is 1, and subtracting one step at a time."
+  },
   "group-anagrams": {
    "title": "Group Anagrams",
    "topic": "arrays-and-hashing",
@@ -137765,6 +138440,58 @@
    ],
    "solution": "def longest_zero_sum(nums):\n    first = {0: 0}\n    total = 0\n    best = 0\n    for k, x in enumerate(nums, 1):\n        total += x\n        if total in first:\n            best = max(best, k - first[total])\n        else:\n            first[total] = k\n    return best\n",
    "explanation": "**The idea.** With running totals `P[0] = 0` and `P[k]` the sum of the first `k` values, the values between places `a` and `b` add up to `P[b] - P[a]`. That is 0 when the two totals are equal, and the run then has `b - a` values. So the longest zero-sum run is the largest gap between two places with the same total.\n\n**Why the first place.** For a given total, the longest run goes from its earliest place to the current one. If you overwrote the recorded place with a later one, you would measure to a nearer start and get a shorter run. So a total's place is recorded once, when first seen, and never changed.\n\n**Why start with 0.** The total 0 exists at place 0, before any value. It is what lets a run that begins at the first value count.\n\n**Complexity.** One pass with a dictionary lookup per value: O(n) on average. Adding up every run is O(n²).\n\n**Where it is used.** The longest stretch with zero net change, equal numbers of two kinds of events (map one to +1 and the other to -1), and the longest run with a given sum if you look up `total - target` instead.\n\n**Mistakes to avoid.** Overwriting the first place. Starting with an empty dictionary. An off-by-one in the length: it is `b - a`, not `b - a + 1` or `b - a - 1`, when places count the values taken. Keeping the shortest run, or the first one found, instead of the longest."
+  },
+  "largest-coprime-divisor": {
+   "title": "Largest Coprime Divisor",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+   "description": "Find the largest divisor X of A that is coprime to B, by dividing A by gcd(A, B) until the gcd is 1.",
+   "related": [
+    {
+     "slug": "greatest-common-divisor",
+     "why": "The gcd that each round divides out."
+    },
+    {
+     "slug": "least-common-multiple",
+     "why": "Another problem built on the gcd."
+    },
+    {
+     "slug": "a-b-and-modulo",
+     "why": "Another problem about two numbers and what they share."
+    }
+   ],
+   "statement": "Write `largest_coprime_divisor(a, b)`. Return the **largest divisor `x` of `a`** such that `gcd(x, b) == 1`, that is, such that `x` and `b` share no common divisor but 1.\n\n- `1 <= a, b <= 10**18`.\n- 1 always qualifies, because 1 divides `a` and `gcd(1, b) = 1`.\n- Trying the numbers from `a` down to 1 can take 10¹⁸ steps. A prime that `a` and `b` share must be taken out of `a` completely, and `gcd(a, b)` holds some of it.\n\n**Examples**\n\n```python\nlargest_coprime_divisor(20, 6)      # 5    (20 = 4 * 5, and 6 shares the 2)\nlargest_coprime_divisor(12, 18)     # 1\nlargest_coprime_divisor(30, 7)      # 30\nlargest_coprime_divisor(96, 2)      # 3\n```",
+   "starter": "def largest_coprime_divisor(a, b):\n    \"\"\"The largest divisor of a that shares no common divisor but 1 with b.\"\"\"\n    ...\n",
+   "tests": [
+    "from math import gcd",
+    "assert largest_coprime_divisor(20, 6) == 5",
+    "assert largest_coprime_divisor(12, 18) == 1",
+    "assert largest_coprime_divisor(30, 7) == 30",
+    "assert largest_coprime_divisor(96, 2) == 3, \"five rounds: the 2 comes out one at a time\"",
+    "assert largest_coprime_divisor(100, 10) == 1",
+    "assert largest_coprime_divisor(49, 7) == 1",
+    "assert largest_coprime_divisor(36, 5) == 36",
+    "assert largest_coprime_divisor(360, 14) == 45",
+    "assert largest_coprime_divisor(1, 1) == 1",
+    "assert largest_coprime_divisor(1, 10**18) == 1",
+    "assert largest_coprime_divisor(10**18, 1) == 10**18, \"nothing is shared with 1\"",
+    "assert largest_coprime_divisor(10**18, 10**9 + 7) == 10**18, \"a prime that does not divide a\"",
+    "assert largest_coprime_divisor(10**18, 10) == 1",
+    "assert largest_coprime_divisor(2**59, 2) == 1, \"fifty-nine rounds\"",
+    "assert largest_coprime_divisor(2**59, 3) == 2**59",
+    "assert largest_coprime_divisor(2**30 * 3**10, 6) == 1",
+    "assert largest_coprime_divisor(2**30 * 7**5, 2) == 7**5",
+    "assert largest_coprime_divisor(7 * 11 * 13 * 2**4, 7 * 11) == 13 * 2**4",
+    "def slow(a, b):\n    for x in range(a, 0, -1):\n        if a % x == 0 and gcd(x, b) == 1:\n            return x\nfor a in range(1, 151):\n    for b in range(1, 151):\n        assert largest_coprime_divisor(a, b) == slow(a, b), f\"{a}, {b}\"\nseed = 7\nfor _ in range(2000):\n    seed = (seed * 75 + 74) % 65537\n    c = 1 + seed % 1000\n    seed = (seed * 75 + 74) % 65537\n    a = c * c * (1 + seed * 15213 * 10**7 % 10**12)\n    seed = (seed * 75 + 74) % 65537\n    b = c * (1 + seed * 15217 * 10**7 % 10**12)\n    x = largest_coprime_divisor(a, b)\n    assert a % x == 0 and gcd(x, b) == 1, f\"{a}, {b}: x must divide a and share nothing with b\"\n    assert pow(b, 64, a // x) == 0, f\"{a}, {b}: what is left of a must only have primes that b has\""
+   ],
+   "hints": [
+    "Find the answer for `a = 20` and `b = 6` by hand: write the divisors of 20, and keep the ones that share nothing with 6.",
+    "The answer keeps the primes of `a` that `b` does not have, and loses the primes that `b` has. How does `gcd(a, b)` show the shared primes?",
+    "Divide `a` by `g = gcd(a, b)`, then take the gcd again, and repeat until it is 1 (a prime may need several rounds: `a = 96`, `b = 2`). Return `a`."
+   ],
+   "solution": "from math import gcd\n\ndef largest_coprime_divisor(a, b):\n    g = gcd(a, b)\n    while g != 1:\n        a //= g\n        g = gcd(a, b)\n    return a\n",
+   "explanation": "**The idea.** `x` is a divisor of `a` with **no prime in common with `b`**, and the largest one keeps every prime of `a` that `b` does not have, with its full power, and drops every prime that `b` has. So take out of `a` every prime that `b` has.\n\n**Divide until the gcd is 1.** `g = gcd(a, b)` holds some of the shared primes, so divide `a` by `g`. But a prime that is in `a` more times than in `b` is not gone yet, so take the gcd again, and repeat until `gcd(a, b) = 1`: what is left of `a` is the answer. Each round divides `a` by at least 2, so there are at most about 60 rounds for `a` up to `10**18`, each costing one gcd.\n\n**Checking it.** The tests compare with trying every `x` from `a` down to 1 for every `a` and `b` from 1 to 150, check `a % x == 0` and `gcd(x, b) == 1` for 2,000 random pairs near `10**18`, and use `2**59` with 2 (59 rounds), a prime that does not divide `a`, and numbers with known prime factors.\n\n**Complexity.** O(log² a) time, O(1) memory. Mistakes to avoid: dividing by the gcd once, dividing `b` instead of `a`, and searching from `a` down."
   },
   "largest-number": {
    "title": "Largest Number",
@@ -149657,6 +150384,54 @@
    ],
    "solution": "import re\n\n_PLACEHOLDER = re.compile(r\"\\{\\{\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*\\}\\}\")\n\n\ndef render(template, variables):\n    def fill(match):\n        name = match.group(1)\n        if name not in variables:\n            raise KeyError(name)\n        return str(variables[name])\n\n    # re.sub reads the template once and never looks at what it inserted, so a value cannot add placeholders\n    return _PLACEHOLDER.sub(fill, template)\n",
    "explanation": "**The idea.** One pass over the template with a regular expression and a function that supplies each replacement. `re.sub` never rescans the text it has produced, which is exactly the guarantee wanted here.\n\n**Why not `str.replace` in a loop.** Replacing the variables one after another lets the value of the first one contain `{{second}}`, and the second pass then expands it. When a value comes from a user (a document, a message), that lets them reach other variables: a system prompt, a retrieved secret, another user's data. That is a form of **prompt injection** you create yourself, in the template engine, before any model sees the text. The same reasoning is behind parameterised SQL queries.\n\n**Fail loudly.** A missing variable that silently renders as an empty string sends the model a broken prompt and the bug appears as \"the answers got worse\". Raising at render time catches it in a test.\n\n**Complexity.** O(length of template + values).\n\n**Usual mistakes.** Chained `.replace` calls; treating `{{ name }}` (spaces) and `{{name}}` differently; matching names with `\\w+` that accepts `1abc`; `.format()` with user-controlled text (it can read attributes: `\"{0.__class__}\"`).\n\n**Follow-up.** Escaping is the other half: if the template is HTML or JSON, a value must be escaped for that format, which is a different problem from placeholder expansion."
+  },
+  "pubg": {
+   "title": "Pubg",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+   "description": "Players attack each other and reduce the health of the one hit by the attacker's health; the smallest health the last player can have is the gcd of all the healths.",
+   "related": [
+    {
+     "slug": "greatest-common-divisor",
+     "why": "The gcd that the attacks reach."
+    },
+    {
+     "slug": "delete-one",
+     "why": "Another problem about the gcd of a list."
+    },
+    {
+     "slug": "a-b-and-modulo",
+     "why": "Another problem that comes down to a difference."
+    }
+   ],
+   "statement": "Write `last_health(health)`. `health` is a list of the healths of `n` players, each a whole number above 0.\n\nIn one attack, a player of health `x` attacks another player of health `y`: the health of the attacked player becomes `y - x`, and a player whose health is **0 or below** is out. The attacks come in any order that the players choose, until **one player is left**. Return the **smallest** health that the last player can have.\n\n- `1 <= len(health) <= 10**5` and `1 <= health[i] <= 10**9`.\n- A game with one player has no attacks: the answer is that player's health.\n- Trying every order of attacks is out of the question. Every health is a multiple of the gcd of all of them, and stays one.\n\n**Examples**\n\n```python\nlast_health([6, 10, 15])   # 1\nlast_health([12, 18])      # 6\nlast_health([7])           # 7\nlast_health([5, 5, 5])     # 5\n```",
+   "starter": "def last_health(health):\n    \"\"\"The smallest health the last player can have.\"\"\"\n    ...\n",
+   "tests": [
+    "from math import gcd\nfrom functools import reduce, lru_cache\nfrom itertools import product",
+    "assert last_health([6, 10, 15]) == 1",
+    "assert last_health([12, 18]) == 6",
+    "assert last_health([7]) == 7, \"one player, no attack\"",
+    "assert last_health([5, 5, 5]) == 5",
+    "assert last_health([9, 6, 12]) == 3",
+    "assert last_health([12, 20, 28]) == 4",
+    "assert last_health([10**9, 1, 1]) == 1",
+    "assert last_health([10**9, 10**9]) == 10**9",
+    "assert last_health([2, 3]) == 1",
+    "assert last_health([4, 6]) == 2",
+    "assert last_health([30, 42, 70, 105]) == 1, \"pairs share a factor, all four share none\"",
+    "@lru_cache(None)\ndef play(state):\n    # the least health that the last player can end with, trying every attack\n    if len(state) == 1:\n        return state[0]\n    best = None\n    for i in range(len(state)):\n        for j in range(len(state)):\n            if i != j:\n                left = list(state)\n                hurt = left[j] - left[i]\n                if hurt > 0:\n                    left[j] = hurt\n                else:\n                    del left[j]\n                result = play(tuple(sorted(left)))\n                best = result if best is None else min(best, result)\n    return best\nfor n in (1, 2, 3):\n    for items in product(range(1, 9), repeat=n):\n        assert last_health(list(items)) == play(tuple(sorted(items))), f\"{items}\"\nseed = 3\nfor _ in range(500):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(1 + seed % 7):\n        seed = (seed * 75 + 74) % 65537\n        items.append(1 + seed % 90)\n    assert last_health(items) == reduce(gcd, items), f\"{items}\"\nn = 100000",
+    "assert last_health([17 * k for k in range(1, n + 1)]) == 17, \"100,000 multiples of 17\"",
+    "assert last_health([10**9 - k for k in range(n)]) == 1, \"neighbours in the list\"",
+    "assert last_health([10**9] * n) == 10**9"
+   ],
+   "hints": [
+    "Try `[6, 10, 15]`: let the weakest player hit the strongest again and again. What do the healths become? Could the last player ever end with a number that is not a multiple of the gcd of the starting healths?",
+    "Taking a multiple of `g` away from a multiple of `g` leaves a multiple of `g`. So the last player can never go below the gcd of all the healths, and Euclid's subtractions reach it.",
+    "Fold the gcd over the list, starting from 0: `g = gcd(g, h)` for every `h`. Return `g`."
+   ],
+   "solution": "from math import gcd\n\ndef last_health(health):\n    g = 0\n    for h in health:\n        g = gcd(g, h)\n    return g\n",
+   "explanation": "**The idea.** Let `g` be the gcd of all the healths. Every health starts as a multiple of `g`, and taking a multiple of `g` away from a multiple of `g` leaves a multiple of `g`. So no living player can ever have less than `g`: the last player has at least `g`. And `g` can be reached: let the weakest player hit the strongest again and again, which is **Euclid's subtraction** on the whole list, and the healths end equal to `g`.\n\n**The answer is a fold.** The gcd of a list is `gcd(gcd(a, b), c)` and so on, in any order, starting from 0 because `gcd(0, x) = x`. One pass of `n - 1` gcds, each O(log).\n\n**Checking it.** The tests try **every order of attacks** for every list of up to three players with healths from 1 to 8 (a search over the whole game), and compare it with the gcd; they also compare with `functools.reduce(gcd, ...)` for 500 random lists, and use lists of 100,000 players with known answers.\n\n**Complexity.** O(n log max(health)) time, O(1) memory. Mistakes to avoid: starting the fold from 1 (every gcd is then 1), skipping the first item, and simulating the attacks one subtraction at a time: `[10**9, 1, 1]` would take a billion."
   },
   "python-context-manager-pool": {
    "title": "Context Manager for Bounded Resource Lease",
