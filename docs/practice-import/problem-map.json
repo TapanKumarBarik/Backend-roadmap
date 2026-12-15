@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 608,
-    "exists": 152
+    "todo": 606,
+    "exists": 154
   },
   "problems": [
     {
@@ -5977,8 +5977,8 @@
       "companies": [],
       "description": "Implement an iterator that flattens a nested list of integers.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "flatten-nested-list-iterator",
+      "status": "exists"
     },
     {
       "slug": "flipping-sign",
@@ -6133,8 +6133,8 @@
       "companies": [],
       "description": "Implement a linked list supporting insert, delete and print operations.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "linked-list",
+      "status": "exists"
     },
     {
       "slug": "list-cycle",

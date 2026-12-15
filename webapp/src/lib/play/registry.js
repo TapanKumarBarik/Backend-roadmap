@@ -358,6 +358,10 @@ export const PLAYS = {
   'queens-search': {
     kind: 'Step through',
     title: 'Placing queens one row at a time, and backing up'
+  },
+  'list-pointers': {
+    kind: 'Step through',
+    title: 'Changing the pointers of a linked list'
   }
 };
 

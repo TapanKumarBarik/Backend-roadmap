@@ -1,0 +1,14 @@
+/* The piece of Linked List Basics (lecture 30): a row of nodes, each with the tags that point at it, its value and the node it points at. The meters, buttons and stage are in play-pieces.css. */
+
+#content .lec-play .rs { display: grid; gap: 12px; }
+#content .lec-play .rs__label { margin: 0; font: 700 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lp__row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+#content .lec-play .lp__node { display: grid; justify-items: center; gap: 2px; min-width: 84px; padding: 4px 8px 8px; box-sizing: border-box; background: var(--bg-raised); border: 2px solid var(--border-strong); color: var(--fg); }
+#content .lec-play .lp__node b { font: 800 22px var(--mono); }
+#content .lec-play .lp__node small { font: 600 12px var(--mono); color: var(--fg-muted); white-space: nowrap; }
+#content .lec-play .lp__node em { min-height: 1.2em; font: 600 11px var(--mono); font-style: normal; color: var(--fg-muted); text-align: center; }
+#content .lec-play .lp__tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; min-height: 22px; }
+#content .lec-play .lp__tags i { padding: 1px 6px; background: var(--area); color: var(--area-fg); font: 700 11px var(--mono); font-style: normal; }
+#content .lec-play .lp__node.is-changed { background: var(--area-tint); border-color: var(--area); }
+#content .lec-play .lp__node.is-changed small { color: var(--fg); font-weight: 800; }
+#content .lec-play .lp__node.is-lost { border-style: dashed; opacity: .75; }

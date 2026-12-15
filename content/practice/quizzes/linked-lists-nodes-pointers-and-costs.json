@@ -1,0 +1,441 @@
+{
+  "title": "Linked lists: nodes, pointers and costs",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/14-linked-list-basics/README.md",
+  "description": "Nodes, the head and the empty list; the cost of reaching an index; inserting after a node with the pointer changes in the right order; removing a node, the node before it and the dummy node; the tail that has to be kept true; reversing in place; the slow and fast pointers for the middle and a cycle; arrays against linked lists; and an iterator over a nested list.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many nodes are visited to reach the node at index 4 of a singly linked list, counting the head as index 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The head is visited, and then 4 links are followed, each reaching a new node: 5 nodes in all."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "To insert a new node `new` after a node `p`, which order of the two pointer changes is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`new.next = p.next`, then `p.next = new`"
+        },
+        {
+          "id": "b",
+          "text": "`p.next = new`, then `new.next = p.next`"
+        },
+        {
+          "id": "c",
+          "text": "Either order gives the same list"
+        },
+        {
+          "id": "d",
+          "text": "`new.next = None`, then `p.next = new`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Copy first, then link. If `p.next = new` is done first, the only pointer to the rest of the list is overwritten, and `new.next = p.next` then makes the new node point at itself."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the cost of taking one node off the front of a singly linked list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n)"
+        },
+        {
+          "id": "b",
+          "text": "O(log n)"
+        },
+        {
+          "id": "c",
+          "text": "O(n²)"
+        },
+        {
+          "id": "d",
+          "text": "O(1)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The head becomes `head.next`. Nothing is walked and nothing is moved, however long the list."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does a dummy node in front of the head help when removing nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the list shorter"
+        },
+        {
+          "id": "b",
+          "text": "It sorts the list"
+        },
+        {
+          "id": "c",
+          "text": "It gives the head a node before it, so the head is not a special case"
+        },
+        {
+          "id": "d",
+          "text": "It removes the need for None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "To unlink a node you change the `next` of the node before it. With a dummy in front, every real node has one, and the answer is `dummy.next`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "`slow` takes one step and `fast` two steps at a time, while `fast` and `fast.next` exist. On a list of 9 nodes, which node is `slow` on when the loop ends?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 5th"
+        },
+        {
+          "id": "b",
+          "text": "The 4th"
+        },
+        {
+          "id": "c",
+          "text": "The 6th"
+        },
+        {
+          "id": "d",
+          "text": "The 9th"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`fast` goes from the 1st node to the 3rd, 5th, 7th and 9th: 4 steps, in which `slow` goes from the 1st node to the 5th, the middle."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A linked list keeps a `tail`. The last node is removed. What must be done?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: the tail is found when needed"
+        },
+        {
+          "id": "b",
+          "text": "The head must be set to None"
+        },
+        {
+          "id": "c",
+          "text": "The size must be doubled"
+        },
+        {
+          "id": "d",
+          "text": "The tail must be moved back to the node before it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Otherwise the tail still points at a node that is no longer in the list, and the next add at the end attaches the new node to it, where it cannot be reached."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the head of an empty linked list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A node holding 0"
+        },
+        {
+          "id": "b",
+          "text": "None"
+        },
+        {
+          "id": "c",
+          "text": "A dummy node"
+        },
+        {
+          "id": "d",
+          "text": "An error"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The list is its head, and an empty list is no node at all: the head is `None`. That is why every loop over a list starts with a test for it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A program asks for the item at every index of a linked list of 100 items, 0 to 99, each time walking from the head. How many nodes are visited in all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100"
+        },
+        {
+          "id": "b",
+          "text": "10,000"
+        },
+        {
+          "id": "c",
+          "text": "5,050"
+        },
+        {
+          "id": "d",
+          "text": "4,950"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1 + 2 + … + 100 = 5,050: index i visits i + 1 nodes. One walk along the list visits 100."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How many items move when a new item is inserted at the front of an array of 100 items?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "50"
+        },
+        {
+          "id": "d",
+          "text": "100"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every item shifts one place along to make room. In a linked list the new node would just point at the old head."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a singly linked list that keeps only a head, which operation takes constant time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inserting at the front"
+        },
+        {
+          "id": "b",
+          "text": "Inserting at the end"
+        },
+        {
+          "id": "c",
+          "text": "Reaching the item at index 5 when the list is long"
+        },
+        {
+          "id": "d",
+          "text": "Removing the last node"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Inserting at the front is two lines. The end has to be walked to, an index has to be walked to, and the last node cannot be removed without the node before it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does removing the last node of a singly linked list with only a head take O(n)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The list has to be copied"
+        },
+        {
+          "id": "b",
+          "text": "The last node has to be sorted"
+        },
+        {
+          "id": "c",
+          "text": "You need the node before it, and it can only be found by walking from the head"
+        },
+        {
+          "id": "d",
+          "text": "The memory has to be cleared"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "To unlink a node you change the `next` of the node before it, and there is no reference back from the last node to it. A doubly linked list, or a pointer to the node before, avoids the walk."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The list 1 -> 2 -> 3 is reversed in place. What is the new head, and what does the old head point to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 3, and the 2"
+        },
+        {
+          "id": "b",
+          "text": "The 3, and None"
+        },
+        {
+          "id": "c",
+          "text": "The 1, and the 2"
+        },
+        {
+          "id": "d",
+          "text": "The 2, and the 3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The old last node is the new head. The old head, 1, is now the last node, and a last node points at None."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do `slow` and `fast` always meet when a list has a cycle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`slow` runs faster than `fast` inside a loop"
+        },
+        {
+          "id": "b",
+          "text": "They are the same pointer"
+        },
+        {
+          "id": "c",
+          "text": "`fast` stops when it reaches the loop"
+        },
+        {
+          "id": "d",
+          "text": "Inside the loop `fast` gains one node on `slow` at each step, so the gap shrinks to zero"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Fast moves two nodes and slow one, so the distance between them along the loop shrinks by one each step. It must reach zero, and then they are on the same node."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which node is the middle found by the slow and fast pointers on a list of 6 nodes (the loop runs while `fast` and `fast.next` exist)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 4th"
+        },
+        {
+          "id": "b",
+          "text": "The 3rd"
+        },
+        {
+          "id": "c",
+          "text": "The 5th"
+        },
+        {
+          "id": "d",
+          "text": "The 6th"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`slow` takes 3 steps (and `fast` goes 1, 3, 5, then falls off the end): it is on the 4th node, the second of the middle pair."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the iterator over a nested list, why must `has_next` keep the integer it finds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To sort the integers"
+        },
+        {
+          "id": "b",
+          "text": "It has to find the integer to know there is one, and `next` must hand over the same one"
+        },
+        {
+          "id": "c",
+          "text": "To save memory"
+        },
+        {
+          "id": "d",
+          "text": "So that lists can be skipped"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`has_next` can be called twice in a row, and a version that finds an integer and forgets it loses one each time. The kept integer is given out by `next`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which standard structure does Python's tutorial recommend for a queue, since inserts and pops at the start of a list are slow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`dict`"
+        },
+        {
+          "id": "b",
+          "text": "`set`"
+        },
+        {
+          "id": "c",
+          "text": "`collections.deque`"
+        },
+        {
+          "id": "d",
+          "text": "`tuple`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A list shifts every other element when something is inserted or popped at its start. A deque has fast appends and pops at both ends."
+    }
+  ]
+}

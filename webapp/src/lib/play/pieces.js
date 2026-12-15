@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists'];
 
 export const PIECES = {
   'cache-budget': () => import('./widgets/cacheBudget.js'),
@@ -98,5 +98,6 @@ export const PIECES = {
   'http-cache-revalidation': () => import('./widgets/httpCacheRevalidation.js'),
   'subsequence-search': () => import('./widgets/subsequenceSearch.js'),
   'distinct-subsequences': () => import('./widgets/distinctSubsequences.js'),
-  'queens-search': () => import('./widgets/queensBoard.js')
+  'queens-search': () => import('./widgets/queensBoard.js'),
+  'list-pointers': () => import('./widgets/listPointers.js')
 };

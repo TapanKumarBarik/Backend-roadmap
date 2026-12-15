@@ -1,0 +1,71 @@
+{
+  "title": "Linked-List",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/14-linked-list-basics/README.md",
+  "description": "Build a singly linked list class with insert, delete and print: nodes that point at the next node, a head, a tail so that adding at either end costs one step, and a size.",
+  "related": [
+    {
+      "slug": "reverse-linked-list",
+      "why": "Turning the links of a list round."
+    },
+    {
+      "slug": "middle-of-linked-list",
+      "why": "Two pointers that move at different speeds."
+    },
+    {
+      "slug": "remove-linked-list-elements",
+      "why": "Deleting nodes, with a dummy node in front."
+    }
+  ],
+  "statement": "Write the class `LinkedList`, a **singly linked list**: each node holds a value and points at the next node. The class `Node` is given (`Node(value, next=None)` has the attributes `value` and `next`).\n\nThe list must have these, with `head` the first node (or `None` when the list is empty):\n\n- `add_first(value)` puts a new node at the front.\n- `add_last(value)` puts a new node at the end.\n- `insert(index, value)` puts a new node so that it is at position `index` (`0` is the front, `len(list)` is the end). Any other index raises `IndexError`.\n- `remove_first()` takes off the first node and returns its value. On an empty list it raises `IndexError`.\n- `remove(value)` takes out the **first** node that holds `value` and returns `True`, or returns `False` if there is none.\n- `to_list()` returns the values from the head to the end as a Python list (the \"print\").\n- `len(the_list)` is the number of nodes.\n\nThe nodes must really be linked: the tests follow `head` and then `next` from node to node.\n\n- Adding at the front or at the end, and `len`, must take **one step** each, however long the list is. So keep two more attributes up to date: `tail`, the last node (`None` when the list is empty), and `size`, the number of nodes. The tests check `head` and `tail` after every operation.\n\n**Example**\n\n```python\nitems = LinkedList()\nitems.add_last(10)\nitems.add_last(30)\nitems.insert(1, 20)\nitems.add_first(5)\nitems.to_list()  # [5, 10, 20, 30]\nitems.remove(20)  # True\nitems.to_list()  # [5, 10, 30]\n```\n\n**Observed (for the starting code):** every method does nothing, so every test fails. Start with the nodes: what does each call change, and which of `head`, `tail` and `size` does it have to update?",
+  "starter": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self.tail = None\n        self.size = 0\n\n    def __len__(self):\n        ...\n\n    def add_first(self, value):\n        ...\n\n    def add_last(self, value):\n        ...\n\n    def insert(self, index, value):\n        ...\n\n    def remove_first(self):\n        ...\n\n    def remove(self, value):\n        ...\n\n    def to_list(self):\n        ...\n",
+  "tests": [
+    "items = LinkedList()",
+    "assert items.head is None and len(items) == 0 and items.to_list() == []",
+    "items.add_last(10)\nitems.add_last(30)\nitems.insert(1, 20)\nitems.add_first(5)",
+    "assert items.to_list() == [5, 10, 20, 30] and len(items) == 4",
+    "assert items.head.value == 5 and items.head.next.value == 10",
+    "assert items.remove(20) is True",
+    "assert items.to_list() == [5, 10, 30] and len(items) == 3",
+    "assert items.remove(99) is False and items.to_list() == [5, 10, 30]",
+    "assert items.remove_first() == 5 and items.to_list() == [10, 30]",
+    "assert items.remove(30) is True",
+    "items.add_last(40)",
+    "assert items.to_list() == [10, 40], \"after the last node is removed, adding at the end still works\"",
+    "assert items.remove(10) is True and items.remove(40) is True",
+    "assert items.head is None and len(items) == 0",
+    "items.add_last(1)\nitems.add_first(0)",
+    "assert items.to_list() == [0, 1]",
+    "assert items.remove_first() == 0 and items.remove_first() == 1",
+    "items.add_last(7)",
+    "assert items.to_list() == [7] and items.head.value == 7 and items.head.next is None",
+    "empty = LinkedList()\ntry:\n    empty.remove_first()\n    raise AssertionError(\"an empty list has nothing to remove\")\nexcept IndexError:\n    pass\nfor index in [-1, 1]:\n    try:\n        empty.insert(index, 1)\n        raise AssertionError(\"index out of range\")\n    except IndexError:\n        pass\nempty.insert(0, 8)",
+    "assert empty.to_list() == [8]",
+    "three = LinkedList()\nfor value in [1, 2, 3]:\n    three.add_last(value)\nthree.insert(3, 4)\nthree.insert(0, 0)\nthree.insert(2, 15)",
+    "assert three.to_list() == [0, 1, 15, 2, 3, 4]",
+    "for index in [-1, 7]:\n    try:\n        three.insert(index, 9)\n        raise AssertionError(\"index out of range\")\n    except IndexError:\n        pass",
+    "assert three.to_list() == [0, 1, 15, 2, 3, 4], \"a failed insert changes nothing\"",
+    "dup = LinkedList()\nfor value in [3, 1, 3, 3]:\n    dup.add_last(value)",
+    "assert dup.remove(3) is True and dup.to_list() == [1, 3, 3], \"only the first match goes\"",
+    "fresh = LinkedList()\nfresh.add_first(1)\nfresh.add_last(2)",
+    "assert fresh.to_list() == [1, 2], \"the first node added at the front is also the last\"",
+    "other = LinkedList()\nother.insert(0, 1)\nother.add_last(2)",
+    "assert other.to_list() == [1, 2]",
+    "def last_node(items):\n    node = items.head\n    while node is not None and node.next is not None:\n        node = node.next\n    return node\ndef run(operations):\n    mine = LinkedList()\n    model = []\n    seed = 5\n    for _ in range(operations):\n        seed = (seed * 75 + 74) % 65537\n        choice = seed % 6\n        seed = (seed * 75 + 74) % 65537\n        value = seed % 7\n        if choice == 0:\n            mine.add_first(value)\n            model.insert(0, value)\n        elif choice == 1:\n            mine.add_last(value)\n            model.append(value)\n        elif choice == 2:\n            index = value % (len(model) + 1)\n            mine.insert(index, value)\n            model.insert(index, value)\n        elif choice == 3 and model:\n            assert mine.remove_first() == model.pop(0)\n        elif choice == 4:\n            found = value in model\n            assert mine.remove(value) == found\n            if found:\n                model.remove(value)\n        assert len(mine) == len(model)\n        assert mine.to_list() == model, f\"after {choice}, {value}\"\n        assert mine.tail is last_node(mine), f\"the tail is wrong after {choice}, {value}\"\nrun(600)\nbig = LinkedList()\nfor i in range(1500):\n    big.add_last(i)\nfor i in range(1, 1501):\n    big.add_first(-i)",
+    "assert len(big) == 3000 and big.head.value == -1500 and big.tail.value == 1499",
+    "values = big.to_list()",
+    "assert values[:2] == [-1500, -1499] and values[-2:] == [1498, 1499] and values[1500] == 0",
+    "for _ in range(1500):\n    big.remove_first()",
+    "assert len(big) == 1500 and big.to_list()[0] == 0 and big.tail.value == 1499",
+    "node = big.head\ncount = 0\nwhile node is not None:\n    count += 1\n    node = node.next",
+    "assert count == 1500, \"the nodes are linked all the way\""
+  ],
+  "hints": [
+    "Draw a list of two nodes and the three things the class keeps: `head`, `tail` and `size`. Now draw `add_last(7)`. Which of the three change, and which node's `next` changes?",
+    "Adding at the front needs only the old head: the new node points at it, and becomes the head. Adding at the end needs the last node (`tail`): its `next` points at the new node, which becomes the tail. In both, the first node ever added is both head and tail.",
+    "Removing needs the node **before** the one to remove, so that its `next` can skip it. The head has no node before it, so it is a case of its own. And when the node you remove is the **tail**, the tail must become the node before it, or the next `add_last` will attach to a node that is no longer in the list."
+  ],
+  "solution": "class Node:\n    def __init__(self, value, next=None):\n        self.value = value\n        self.next = next\n\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n        self.tail = None\n        self.size = 0\n\n    def __len__(self):\n        return self.size\n\n    def add_first(self, value):\n        node = Node(value, self.head)\n        self.head = node\n        if self.tail is None:\n            self.tail = node\n        self.size += 1\n\n    def add_last(self, value):\n        node = Node(value)\n        if self.tail is None:\n            self.head = node\n        else:\n            self.tail.next = node\n        self.tail = node\n        self.size += 1\n\n    def insert(self, index, value):\n        if index < 0 or index > self.size:\n            raise IndexError(\"index out of range\")\n        if index == 0:\n            self.add_first(value)\n        elif index == self.size:\n            self.add_last(value)\n        else:\n            before = self.head\n            for _ in range(index - 1):\n                before = before.next\n            before.next = Node(value, before.next)\n            self.size += 1\n\n    def remove_first(self):\n        if self.head is None:\n            raise IndexError(\"the list is empty\")\n        node = self.head\n        self.head = node.next\n        if self.head is None:\n            self.tail = None\n        self.size -= 1\n        return node.value\n\n    def remove(self, value):\n        before = None\n        node = self.head\n        while node is not None:\n            if node.value == value:\n                if before is None:\n                    self.head = node.next\n                else:\n                    before.next = node.next\n                if node is self.tail:\n                    self.tail = before\n                self.size -= 1\n                return True\n            before, node = node, node.next\n        return False\n\n    def to_list(self):\n        out = []\n        node = self.head\n        while node is not None:\n            out.append(node.value)\n            node = node.next\n        return out\n",
+  "explanation": "**The idea.** A node holds a value and a reference to the next node, and the list is the first node, `head`. Every operation is a few pointer changes. Two extra fields make the common ones cost one step: `tail`, the last node, so that `add_last` does not have to walk the whole list, and `size`, so that `len` does not either.\n\n**Adding.** At the front: the new node points at the old head and becomes the head. At the end: the old tail points at the new node, which becomes the tail. In an empty list the first node is both head and tail. In the middle, walk to the node before the place (that is what costs time: `index - 1` steps) and insert after it, copying its `next` into the new node **before** linking: the other order loses the rest of the list.\n\n**Removing.** To unlink a node you need the node before it, so that its `next` can skip over it, and the head is the case with no node before it. When the node removed is the **tail**, the tail has to move back to the node before it. Forgetting that is the classic bug here: the next `add_last` attaches to a node that is no longer in the list, and the new item disappears. The tests remove the last node and then add at the end.\n\n**Checking it.** The tests compare every operation with a Python list used as a model for 600 operations chosen by a generator, check after each one that `tail` really is the last node (and `None` for an empty list), and build a list of 3,000 nodes.\n\n**Complexity.** `add_first`, `add_last`, `remove_first`, `len`: O(1). `insert`, `remove`: O(n) to find the place. Mistakes to avoid: not updating `tail` when the last node goes, not updating `head` when the list becomes empty, forgetting `size` in one branch, and writing the two pointer changes of an insert in the wrong order."
+}

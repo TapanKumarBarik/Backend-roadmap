@@ -1,0 +1,51 @@
+{
+  "title": "Remove Linked List Elements",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "beginner",
+  "module": "sde-program/03-problem-solving-foundations-2/14-linked-list-basics/README.md",
+  "description": "Remove every node that holds a given value from a linked list, in place: put a dummy node in front, so that the head is no special case, and do not step on when a node has just been removed.",
+  "related": [
+    {
+      "slug": "reverse-linked-list",
+      "why": "Another change of the links of a list, in place."
+    },
+    {
+      "slug": "remove-nth-node-from-end",
+      "why": "Another deletion, with a dummy node."
+    },
+    {
+      "slug": "linked-list",
+      "why": "Removing the first node with a value, in a class."
+    }
+  ],
+  "statement": "Write `remove_elements(head, val)`, which removes **every node whose `val` is `val`** from a singly linked list and returns the new head. `ListNode` is given: each node has a `val` and a `next` (`None` at the end).\n\n- Do it in place, by changing the `next` pointers. The nodes that stay must be the **same node objects**, in the same order.\n- The head may be removed, and so may several nodes in a row, or all of them. An empty list (`head` is `None`) gives `None`.\n- The large tests have 2,000 nodes, more than Python's recursion limit, so do not use recursion.\n\n**Example**\n\n```\n1 -> 2 -> 6 -> 3 -> 6      remove 6      1 -> 2 -> 3\n6 -> 6 -> 6                remove 6      (an empty list)\n```\n\n**Observed (for the starting code):** `remove_elements` returns the head unchanged, so every test that has something to remove fails.",
+  "starter": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef remove_elements(head, val):\n    \"\"\"Remove every node with this value; return the new head.\"\"\"\n    return head\n",
+  "tests": [
+    "def build(values):\n    head = None\n    for value in reversed(values):\n        head = ListNode(value, head)\n    return head\ndef nodes_of(head):\n    out = []\n    while head is not None and len(out) < 200000:\n        out.append(head)\n        head = head.next\n    return out\ndef values_of(head):\n    return [n.val for n in nodes_of(head)]",
+    "assert values_of(remove_elements(build([1, 2, 6, 3, 6]), 6)) == [1, 2, 3]",
+    "assert remove_elements(build([6, 6, 6]), 6) is None",
+    "assert remove_elements(None, 6) is None",
+    "assert values_of(remove_elements(build([6, 1, 2]), 6)) == [1, 2], \"the head goes\"",
+    "assert values_of(remove_elements(build([1, 2, 6]), 6)) == [1, 2], \"the last node goes\"",
+    "assert values_of(remove_elements(build([1, 6, 6, 2]), 6)) == [1, 2], \"two in a row\"",
+    "assert values_of(remove_elements(build([6, 6, 1, 6, 6, 2, 6, 6]), 6)) == [1, 2]",
+    "assert values_of(remove_elements(build([1, 2, 3]), 9)) == [1, 2, 3], \"nothing to remove\"",
+    "assert values_of(remove_elements(build([7]), 7)) == []",
+    "assert values_of(remove_elements(build([7]), 8)) == [7]",
+    "assert values_of(remove_elements(build([0, 0, 1]), 0)) == [1]",
+    "original = build([1, 2, 6, 3, 6, 4])\nbefore = nodes_of(original)\nafter = nodes_of(remove_elements(original, 6))",
+    "assert after == [n for n in before if n.val != 6], \"the same nodes stay, in the same order\"",
+    "assert after[-1].next is None",
+    "seed = 5\nfor _ in range(200):\n    values = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        values.append(seed % 4)\n    target = seed % 4\n    assert values_of(remove_elements(build(values), target)) == [v for v in values if v != target], f\"{values}, {target}\"\nbig = build([i % 3 for i in range(2000)])",
+    "assert values_of(remove_elements(big, 1)) == [i % 3 for i in range(2000) if i % 3 != 1]",
+    "all_same = build([4] * 2000)",
+    "assert remove_elements(all_same, 4) is None"
+  ],
+  "hints": [
+    "Work out `6 -> 6 -> 1` removing 6 by hand. The head is removed, and so is the next node. Why is the head awkward for the code that removes a node in the middle?",
+    "To remove a node you set the `next` of the node before it. The head has no node before it. Put a **dummy node** in front of the head, so that every real node has one. At the end the answer is `dummy.next`.",
+    "Walk with `node`, the node before the one you look at. If `node.next` holds the value, set `node.next = node.next.next` and **do not move `node`**: the node that has slid into place has not been looked at yet. Otherwise move `node` on."
+  ],
+  "solution": "class ListNode:\n    def __init__(self, val=0, next=None):\n        self.val = val\n        self.next = next\n\n\ndef remove_elements(head, val):\n    dummy = ListNode(0, head)\n    node = dummy\n    while node.next is not None:\n        if node.next.val == val:\n            node.next = node.next.next\n        else:\n            node = node.next\n    return dummy.next\n",
+  "explanation": "**The idea.** To take a node out of a singly linked list you change the `next` of the node **before** it, so that it skips the one being removed. Every node but the head has a node before it. A **dummy node** put in front of the head gives the head one too, and the code has no special case: the answer is `dummy.next`, which is the head whether or not the old head was removed.\n\n**Do not step on after a removal.** `node` is the node before the one being looked at. After `node.next = node.next.next`, a new node is in the place that `node.next` had, and it has not been looked at. If you moved `node` on, you would skip it, and two removable nodes in a row would leave one behind. So move on only when nothing was removed.\n\n**Checking it.** The tests compare the answer with a list comprehension for 200 random lists, check that the nodes that stay are the same objects in the same order, and run 2,000 nodes (more than a recursion can take in Python).\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: returning `head` and not `dummy.next` (wrong when the head is removed), moving `node` on after a removal, comparing `node.val` and not `node.next.val`, and forgetting that all the nodes can go."
+}

@@ -16,7 +16,8 @@ const SHEETS = {
   approach: () => import('../../styles/play-approach.css'),
   hashing: () => import('../../styles/play-hashing.css'),
   strings: () => import('../../styles/play-strings.css'),
-  recursion: () => import('../../styles/play-recursion.css')
+  recursion: () => import('../../styles/play-recursion.css'),
+  lists: () => import('../../styles/play-lists.css')
 };
 
 /**

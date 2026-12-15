@@ -57,6 +57,7 @@ test('the drawings add up: the bits are 90 and the running totals are running to
   assert.match(motifSvg('recursion'), /aria-label="factorial\(3\) calls factorial\(2\), factorial\(1\) and factorial\(0\), which is 1; the answers 1, 1, 2, 6 come back up"/);
   assert.match(motifSvg('strings'), /aria-label="HELLO is 72, 69, 76, 76, 79 and hello is 104, 101, 108, 108, 111"/);
   assert.match(motifSvg('subsequence'), /aria-label="ace is a subsequence of abcde: the letters a, c and e, at positions 0, 2 and 4, kept in the same order"/);
+  assert.match(motifSvg('linkedlist'), /aria-label="A linked list of four nodes, 10, 20, 30 and 40: the head points at the first, each node points at the next, and the last points at nothing"/);
 });
 
 test('the introduction drawings add up: 182 lectures with one marked, five boxes for a request, three classes with two links', () => {

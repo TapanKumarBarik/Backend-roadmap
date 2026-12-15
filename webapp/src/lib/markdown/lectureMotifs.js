@@ -19,7 +19,8 @@ export const HERO_TOPICS = {
   hashing: { label: 'Hashing', hue: 'prefix' },
   strings: { label: 'Strings', hue: 'maths' },
   recursion: { label: 'Recursion', hue: 'matrices' },
-  subsequence: { label: 'Subsequences', hue: 'complexity' }
+  subsequence: { label: 'Subsequences', hue: 'complexity' },
+  linkedlist: { label: 'Linked lists', hue: 'hld' }
 };
 
 const W = 240;
@@ -277,7 +278,29 @@ function subsequence() {
     'ace is a subsequence of abcde: the letters a, c and e, at positions 0, 2 and 4, kept in the same order');
 }
 
-const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence };
+/** A linked list of four nodes, 10, 20, 30 and 40: each node a value and a small cell for the arrow to the next one, the head marked, and the last arrow ending in nothing. */
+function linkedlist() {
+  const values = [10, 20, 30, 40];
+  const valueW = 28;
+  const cellW = 16;
+  const gap = 18;
+  const nodeW = valueW + cellW;
+  const x0 = (W - (4 * nodeW + 3 * gap)) / 2;
+  const y = 44;
+  const nodes = values.map((v, i) => {
+    const x = x0 + i * (nodeW + gap);
+    const arrow = i < 3
+      ? arrowTo(x + valueW + cellW / 2, y + 15, x + nodeW + gap - 1, y + 15)
+      : `<path d="M${f(x + valueW + 3)} ${y + 24} L${f(x + valueW + cellW - 3)} ${y + 6}" class="m-line" fill="none"/>`;
+    return `<rect x="${f(x)}" y="${y}" width="${valueW}" height="30" class="${i === 0 ? 'm-fill' : 'm-box'}"/><text x="${f(x + valueW / 2)}" y="${y + 20}" text-anchor="middle" class="${i === 0 ? 'm-ink' : 'm-text'} m-mono">${v}</text>`
+      + `<rect x="${f(x + valueW)}" y="${y}" width="${cellW}" height="30" class="m-box"/>${arrow}`;
+  }).join('');
+  return svg(`<text x="${f(x0 + valueW / 2)}" y="30" text-anchor="middle" class="m-ink2 m-mono">head</text>${arrowTo(x0 + valueW / 2, 33, x0 + valueW / 2, y - 1)}${nodes}`
+    + `<text x="${W / 2}" y="108" text-anchor="middle" class="m-soft m-mono">each node: a value and the next node</text>`,
+  'A linked list of four nodes, 10, 20, 30 and 40: the head points at the first, each node points at the next, and the last points at nothing');
+}
+
+const MOTIFS = { bits, complexity, arrays, prefix, matrices, maths, method, program, hld, lld, sorting, hashing, strings, recursion, subsequence, linkedlist };
 
 /** The drawing for a topic of HERO_TOPICS, as an SVG string. */
 export function motifSvg(topic) {

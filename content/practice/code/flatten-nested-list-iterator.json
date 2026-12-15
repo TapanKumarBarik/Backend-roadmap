@@ -1,0 +1,62 @@
+{
+  "title": "Flatten Nested List Iterator",
+  "topic": "linked-lists-and-trees",
+  "difficulty": "intermediate",
+  "module": "sde-program/03-problem-solving-foundations-2/14-linked-list-basics/README.md",
+  "description": "An iterator over a list that has lists inside lists, which gives the integers one at a time without building the flat list: a stack of iterators remembers where each level has got to.",
+  "related": [
+    {
+      "slug": "python-generators-and-iterators",
+      "why": "The iterator protocol this class follows, with `has_next` and `next`."
+    },
+    {
+      "slug": "flatten-json",
+      "why": "Flattening a nested structure, all at once."
+    },
+    {
+      "slug": "lld-tree-iterator",
+      "why": "Another iterator over a nested structure."
+    }
+  ],
+  "statement": "You are given a **nested list**: a list whose items are integers or other nested lists, to any depth (such as `[[1, 1], 2, [1, 1]]`). Write the class `NestedIterator` that gives its integers **one at a time, in order**:\n\n- `NestedIterator(nested)` is made from the nested list.\n- `has_next()` returns `True` if there is another integer, and `False` if not. Calling it twice in a row must not lose an integer.\n- `next()` returns the next integer, and raises `IndexError` if there is none.\n\nDo **not** flatten the whole list in the constructor: an iterator does its work as it goes, and the tests check that a part of the list that has not been reached is not touched. The nesting can be thousands of levels deep, so do not use recursion either.\n\n- The integers can be negative. The lists can be empty, and can contain only empty lists.\n\n**Example**\n\n```python\nit = NestedIterator([[1, 1], 2, [1, 1]])\nvalues = []\nwhile it.has_next():\n    values.append(it.next())\n# values == [1, 1, 2, 1, 1]\n```\n\n**Observed (for the starting code):** every method does nothing, so every test fails. Think about what you need to remember between two calls of `next()`: where you are in each of the lists you are inside.",
+  "starter": "class NestedIterator:\n    def __init__(self, nested):\n        ...\n\n    def has_next(self):\n        ...\n\n    def next(self):\n        ...\n",
+  "tests": [
+    "def flatten(nested):\n    it = NestedIterator(nested)\n    out = []\n    while it.has_next():\n        out.append(it.next())\n    return out",
+    "assert flatten([[1, 1], 2, [1, 1]]) == [1, 1, 2, 1, 1]",
+    "assert flatten([1, [4, [6]]]) == [1, 4, 6]",
+    "assert flatten([]) == []",
+    "assert flatten([[]]) == []",
+    "assert flatten([[], [[]], []]) == []",
+    "assert flatten([5]) == [5]",
+    "assert flatten([[[[7]]]]) == [7]",
+    "assert flatten([-1, [-2, [-3]], 0]) == [-1, -2, -3, 0]",
+    "assert flatten([[], 1, [], [2, []], 3, [[4]]]) == [1, 2, 3, 4]",
+    "it = NestedIterator([[], [7], 8])",
+    "assert it.has_next() is True and it.has_next() is True, \"asking twice loses nothing\"",
+    "assert it.next() == 7",
+    "assert it.has_next() is True",
+    "assert it.next() == 8",
+    "assert it.has_next() is False and it.has_next() is False",
+    "try:\n    it.next()\n    raise AssertionError(\"nothing is left\")\nexcept IndexError:\n    pass\nonce = NestedIterator([1, 2])",
+    "assert once.next() == 1 and once.next() == 2 and once.has_next() is False, \"next() without has_next()\"",
+    "none = NestedIterator([[], []])\ntry:\n    none.next()\n    raise AssertionError(\"nothing is left\")\nexcept IndexError:\n    pass\nclass Untouched(list):\n    def __iter__(self):\n        raise AssertionError(\"a part of the list that was not reached has been looked at\")\nlazy = NestedIterator([1, Untouched([2, 3])])",
+    "assert lazy.has_next() is True and lazy.next() == 1, \"the second part has not been reached yet\"",
+    "deep = [7]\nfor _ in range(5000):\n    deep = [deep]",
+    "assert flatten(deep) == [7]",
+    "deep_late = [1, deep, 2]",
+    "assert flatten(deep_late) == [1, 7, 2]",
+    "def recursive(nested):\n    out = []\n    for x in nested:\n        out.extend(recursive(x) if isinstance(x, list) else [x])\n    return out\ndef make(state, depth):\n    items = []\n    for _ in range(state[0] % 5):\n        state[0] = (state[0] * 75 + 74) % 65537\n        if depth < 4 and state[0] % 3 == 0:\n            items.append(make(state, depth + 1))\n        else:\n            items.append(state[0] % 20 - 10)\n    return items\nstate = [3]\nfor _ in range(300):\n    nested = make(state, 0)\n    state[0] = (state[0] * 75 + 74) % 65537\n    assert flatten(nested) == recursive(nested), f\"{nested}\"\nflat = list(range(100000))",
+    "assert flatten(flat) == flat",
+    "wide = [[i, [i + 1]] for i in range(0, 60000, 2)]",
+    "assert flatten(wide) == list(range(60000))",
+    "original = [[1, [2]], 3]\nflatten(original)",
+    "assert original == [[1, [2]], 3], \"the nested list is left as it was\""
+  ],
+  "hints": [
+    "Try `[[1, 1], 2, [1, 1]]` by hand. After you have given the first 1, where are you? You are in the second item of the outer list, inside the first item. What do you need to remember to carry on?",
+    "Remember where you are in **each** list you are inside: a stack of iterators (`iter(list)` for each level). The top one is the list you are working in. When it runs out, take it off the stack and carry on with the one below.",
+    "`has_next()` does the work: look at the next item of the top iterator. If it is a list, push an iterator for it and look again. If it is an integer, keep it, and stop looking. If the iterator is finished, pop it. `next()` hands over the kept integer. Keep it until `next()` is called, so that `has_next()` can be asked twice."
+  ],
+  "solution": "class NestedIterator:\n    def __init__(self, nested):\n        self.stack = [iter(nested)]\n        self.item = None\n        self.found = False\n\n    def has_next(self):\n        while not self.found and self.stack:\n            try:\n                x = next(self.stack[-1])\n            except StopIteration:\n                self.stack.pop()\n                continue\n            if isinstance(x, list):\n                self.stack.append(iter(x))\n            else:\n                self.item, self.found = x, True\n        return self.found\n\n    def next(self):\n        if not self.has_next():\n            raise IndexError(\"no more integers\")\n        self.found = False\n        return self.item\n",
+  "explanation": "**The idea.** Flattening the whole list at once is easy, and uses memory for every integer and, if it is done with recursion, a stack as deep as the nesting. An **iterator** does the work as it goes. All it needs to remember between two calls is where it is in each list it is inside, and that is a **stack of iterators**: one for each level, the top one for the list being read.\n\n**`has_next` does the work.** It asks the top iterator for its next item. A list: push an iterator for it and look again, which goes one level down. An integer: keep it and stop. The iterator is finished: pop it, which goes one level up. It stops when an integer has been found or the stack is empty. `next` then hands over the kept integer, after calling `has_next` itself, so that it can be used without it.\n\n**Why the kept item.** `has_next()` has to find the next integer to know there is one, so it must keep it until `next()` takes it. A version that returns it and forgets it loses an integer every time `has_next()` is asked twice.\n\n**Why not recursion.** The nesting can be 5,000 levels deep, and a recursive flatten raises a `RecursionError` long before. The stack of iterators is on the heap, and its depth is limited only by memory.\n\n**Laziness.** The tests give a list with a part that raises an error if it is looked at, and make sure the iterator gets to the first integer without touching it. The same trick, remembering a position per level, is how iterators over trees (in-order traversal) are written.\n\n**Complexity.** Each integer costs O(1) amortised, and the memory is O(depth of the nesting), not O(number of integers). Mistakes to avoid: flattening in the constructor, a `has_next` that consumes the integer, and forgetting to pop a finished iterator."
+}

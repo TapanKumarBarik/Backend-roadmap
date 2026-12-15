@@ -916,6 +916,47 @@ test('lecture 28: the queens search on a board of 4 tries a square, places a que
   await context.close();
 });
 
+test('lecture 30: inserting 15 after the 10 copies first and links second, the wrong order loses the 3 and the 4, deleting skips the 30, and reversing ends with the 40 as the head', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+  const values = (figure) => figure.locator('.lp__node b').allInnerTexts();
+
+  const list = await piece(page, 'list-pointers');
+  assert.match(await caption(list), /The list is 5 → 10 → 20 → 30 → None\. We hold the node 10 \(cur\) and want to put 15 after it/);
+  assert.deepEqual(await values(list), ['5', '10', '20', '30']);
+  await next(list);
+  assert.deepEqual(await values(list), ['5', '10', '20', '30', '15'], 'the new node is made, and nothing points at it yet');
+  assert.equal(await list.locator('.lp__node.is-lost').count(), 1);
+  await next(list);
+  assert.match(await caption(list), /new\.next = cur\.next: the new node points at what cur points at, the 20\./);
+  await next(list);
+  assert.match(await caption(list), /cur\.next = new: now the 10 points at the new node 15\./);
+  assert.deepEqual(await values(list), ['5', '10', '15', '20', '30']);
+  assert.equal(await list.locator('.lp__node.is-lost').count(), 0);
+
+  await list.getByRole('button', { name: 'Insert, wrong order', exact: true }).click();
+  for (let i = 0; i < 2; i += 1) await next(list);
+  assert.match(await caption(list), /cur\.next = new, done first: the 2 now points at the 99, and the only pointer to the rest of the list has been overwritten\./);
+  assert.deepEqual(await values(list), ['1', '2', '99', '3', '4']);
+  assert.equal(await list.locator('.lp__node.is-lost').count(), 2, 'the 3 and the 4 are lost');
+  await next(list);
+  assert.match(await caption(list), /the 99 points at itself/);
+  assert.match(await list.locator('.lp__node').nth(2).innerText(), /next: itself/);
+
+  await list.getByRole('button', { name: 'Delete after', exact: true }).click();
+  await next(list);
+  assert.match(await caption(list), /cur\.next = cur\.next\.next: the 20 now points at the 40\. Nothing points at the 30 any more/);
+  assert.deepEqual(await values(list), ['10', '20', '40', '30']);
+  assert.equal(await list.locator('.lp__node.is-lost').count(), 1);
+
+  await list.getByRole('button', { name: 'Reverse', exact: true }).click();
+  assert.match(await finish(page, list), /Current is None, so the loop ends\. The head is the old last node, the 40, and every link has been turned round\./);
+  assert.match(await list.locator('.lp__node', { hasText: 'head' }).innerText(), /40/);
+  assert.deepEqual(await list.locator('.lp__node small').allInnerTexts(), ['next: None', 'next: 10', 'next: 20', 'next: 30']);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');
