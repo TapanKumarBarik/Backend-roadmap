@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 568,
-    "exists": 192
+    "todo": 565,
+    "exists": 195
   },
   "problems": [
     {
@@ -7043,8 +7043,8 @@
       "companies": [],
       "description": "Count the total number of set bits in all numbers from 1 to A.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "count-total-set-bits",
+      "status": "exists"
     },
     {
       "slug": "counting-grids-ii",
@@ -7108,8 +7108,8 @@
       "companies": [],
       "description": "Divide two integers without using multiplication, division or mod operators (bit shifting).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "divide-integers",
+      "status": "exists"
     },
     {
       "slug": "divisibility-by-8",
@@ -7628,8 +7628,8 @@
       "companies": [],
       "description": "Find X (the largest number < A with A + X = A ^ X) and Y (the smallest > A with A + Y = A ^ Y) and return X ^ Y.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "strange-equality",
+      "status": "exists"
     },
     {
       "slug": "subarray-or",

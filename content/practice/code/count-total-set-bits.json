@@ -1,0 +1,45 @@
+{
+  "title": "Count Total Set Bits",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/09-bit-manipulation-2/README.md",
+  "description": "Count the 1 bits in the binary forms of all the numbers from 1 to A, modulo 10^9 + 7: bit b of the numbers repeats a cycle of 2^b zeros and 2^b ones, so each column is counted in O(1).",
+  "related": [
+    {
+      "slug": "number-of-1-bits",
+      "why": "The count of the 1 bits of one number, which the slow way adds up."
+    },
+    {
+      "slug": "different-bits-sum-pairwise",
+      "why": "Another total counted one bit position at a time."
+    },
+    {
+      "slug": "xor-of-all-subarrays",
+      "why": "Another answer found by looking at each bit position."
+    }
+  ],
+  "statement": "Write `count_total_set_bits(a)`. Return the total number of **1 bits** in the binary forms of all the numbers from `1` to `a`, **modulo `10**9 + 7`**.\n\n- `1 <= a <= 10**9`.\n- Counting the bits of each number visits a billion numbers for the largest input, and the total is about 1.5 × 10¹⁰.\n- Look at the **columns** of the binary numbers: bit `b` of `0, 1, 2, ...` is `2**b` zeros, then `2**b` ones, over and over.\n\n**Examples**\n\n```python\ncount_total_set_bits(1)     # 1\ncount_total_set_bits(6)     # 9     (1, 1, 2, 1, 2, 2)\ncount_total_set_bits(13)    # 25\ncount_total_set_bits(100)   # 319\n```",
+  "starter": "def count_total_set_bits(a):\n    \"\"\"The 1 bits of all the numbers from 1 to a, modulo 10**9 + 7.\"\"\"\n    ...\n",
+  "tests": [
+    "P = 10**9 + 7",
+    "assert count_total_set_bits(1) == 1",
+    "assert count_total_set_bits(6) == 9",
+    "assert count_total_set_bits(13) == 25",
+    "assert count_total_set_bits(100) == 319",
+    "assert count_total_set_bits(2) == 2",
+    "assert count_total_set_bits(3) == 4",
+    "assert count_total_set_bits(7) == 12",
+    "assert count_total_set_bits(8) == 13",
+    "assert count_total_set_bits(10**9) == 846928043, \"14846928141 modulo 10**9 + 7\"",
+    "assert count_total_set_bits(2**30 - 1) == 30 * 2**29 % P, \"every one of the 30 columns is half ones\"",
+    "assert count_total_set_bits(2**29) == (29 * 2**28 + 1) % P",
+    "total = 0\nfor a in range(1, 700):\n    total += bin(a).count(\"1\")\n    assert count_total_set_bits(a) == total % P, f\"A = {a}\"\nfor k in range(1, 30):\n    assert count_total_set_bits(2**k - 1) == k * 2**(k - 1) % P, f\"2**{k} - 1\"\n    assert count_total_set_bits(2**k) == (k * 2**(k - 1) + 1) % P, f\"2**{k}\"\nseed = 5\nfor _ in range(60):\n    seed = (seed * 75 + 74) % 65537\n    a = 1 + seed * 15213 % 100000\n    assert count_total_set_bits(a) == sum(bin(x).count(\"1\") for x in range(1, a + 1)) % P, f\"A = {a}\""
+  ],
+  "hints": [
+    "Count the 1 bits of 1 to 6 by hand. Then write the numbers 0 to 15 in binary and read the columns instead of the rows: what does the column of bit 2 look like?",
+    "Bit `b` is `2**b` zeros and then `2**b` ones, repeating. How many ones are there in one full cycle, and how many full cycles fit in `a + 1` numbers?",
+    "For each `b` add `cycles * 2**b + max(0, rest - 2**b)`, where `period = 2**(b + 1)` and `cycles, rest = divmod(a + 1, period)`. Sum the 31 columns and take the remainder."
+  ],
+  "solution": "def count_total_set_bits(a):\n    total = 0\n    for b in range(31):\n        period = 2 << b\n        cycles, rest = divmod(a + 1, period)\n        total += cycles * (period >> 1) + max(0, rest - (period >> 1))\n    return total % (10**9 + 7)\n",
+  "explanation": "**The idea.** Write the numbers `0, 1, 2, ...` in binary and read the **columns**. Bit 0 goes `0 1 0 1 ...`, bit 1 goes `0 0 1 1 0 0 1 1 ...`, bit 2 goes `0 0 0 0 1 1 1 1 ...`. Each column is a **cycle** that repeats: bit `b` is 0 for `2**b` numbers, then 1 for `2**b` numbers, with the period `2**(b + 1)`.\n\n**Count a column.** Among the numbers `0` to `a` (there are `a + 1` of them), a column has `(a + 1) // period` full cycles, each holding `2**b` ones. The last, **partial** cycle has `(a + 1) % period` numbers, and only the ones after the first `2**b` zeros count: `max(0, that - 2**b)`. Zero has no 1 bits, so starting at 0 or at 1 gives the same total. The answer is the sum of the columns, 31 of them for `a` up to 10⁹.\n\n**Checking it.** The tests compare with adding the bit counts of the numbers for every `a` up to 699 and for 60 random values up to 100,000, and use the closed forms for `2**k - 1` (which gives `k * 2**(k - 1)`: half of the `k` columns) and for `2**k` (one more), and the value for `a = 10**9`.\n\n**Complexity.** O(31) time and O(1) memory. Mistakes to avoid: counting `a` numbers instead of `a + 1`, adding the whole partial cycle instead of what is past the zeros, and a 32-bit total (the sum reaches 1.5 × 10¹⁰)."
+}

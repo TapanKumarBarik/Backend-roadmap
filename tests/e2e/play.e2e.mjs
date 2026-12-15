@@ -1209,6 +1209,37 @@ test('lecture 38: 11 + 6 takes four rounds of XOR and carry, and the bits that d
   await context.close();
 });
 
+test('lecture 39: the 1 bits of 0 to 6 are 3, 3, 3, 0 by bit position (9 in all), and 53 divided by 5 sets the answer bits 3 and 1', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const cycles = await piece(page, 'bit-cycles');
+  assert.equal(await cycles.locator('.mx__cell').count(), 28, 'the numbers 0 to 6, four bit positions each');
+  assert.match(await caption(cycles), /Count the 1 bits of all the numbers from 0 to 6/);
+  await next(cycles);
+  assert.match(await caption(cycles), /Bit 0 repeats every 2 numbers: 1 zero, then 1 one\. Among the 7 numbers there are 3 full cycles, 3 ones in all, and 1 number left over, 0 of them past the zeros\. That is 3 ones\. In all so far: 3\./);
+  await next(cycles);
+  assert.match(await caption(cycles), /Bit 1 repeats every 4 numbers: 2 zeros, then 2 ones\. Among the 7 numbers there is 1 full cycle, 2 ones in all, and 3 numbers left over, 1 of them past the zeros\. That is 3 ones\. In all so far: 6\./);
+  assert.match(await finish(page, cycles), /The columns add up to 9 ones in all/);
+  assert.deepEqual(await cycles.locator('.ar__n').allInnerTexts(), ['0', '9']);
+  await cycles.getByRole('button', { name: 'A = 13', exact: true }).click();
+  assert.match(await finish(page, cycles), /add up to 25 ones in all/);
+
+  const division = await piece(page, 'long-division');
+  assert.equal(await division.locator('.mx__cell').count(), 4);
+  assert.match(await caption(division), /Divide 53 by 5 without × or ÷\./);
+  await next(division);
+  assert.match(await caption(division), /k = 3: the piece is 5 × 2\^3 = 40\. It fits in 53: take it away, 13 is left, and bit 3 of the answer is 1\./);
+  await next(division);
+  assert.match(await caption(division), /k = 2: the piece is 5 × 2\^2 = 20\. It is more than 13, so it does not fit: bit 2 of the answer is 0\./);
+  assert.match(await finish(page, division), /the answer is 10, and 3 is left over: 53 = 5 × 10 \+ 3\./);
+  assert.deepEqual(await division.locator('.mx__cell .ar__v').allInnerTexts(), ['1', '0', '1', '0']);
+  await division.getByRole('button', { name: '100 ÷ 7', exact: true }).click();
+  assert.match(await finish(page, division), /the answer is 14, and 2 is left over/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

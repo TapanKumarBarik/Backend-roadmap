@@ -181,5 +181,37 @@ export const PLAY_MATHS = {
     start: (numbers) => `Take ${numbers.length} numbers. Two numbers differ in a bit position when exactly one has a 1 there. So go through the positions one at a time and count, in each, the pairs with a 1 and a 0.`,
     step: (st) => `Bit ${st.bit}: ${st.ones} number${st.ones === 1 ? ' has' : 's have'} a 1 and ${st.zeros} ${st.zeros === 1 ? 'has' : 'have'} a 0. Each 1 pairs with each 0, in both orders: 2 × ${st.ones} × ${st.zeros} = ${st.add}. The total is ${st.total}.`,
     done: (total) => ` All the positions are done: the numbers differ in ${total} places over all ordered pairs, counted without looking at any pair.`
+  },
+
+  // lecture 39: the 1 bits of 0 to A, by the cycle of each bit position
+  bitCycles: {
+    choose: 'Count up to',
+    unit: 'Step',
+    width: 4,
+    presets: [6, 11, 13],
+    grid: 'The numbers 0 to A in binary (the column is the bit position)',
+    ones: 'ones in this column',
+    total: 'ones in all so far',
+    start: (a) => `Count the 1 bits of all the numbers from 0 to ${a}, one bit position at a time. Look at a column: bit b is 0 for 2^b numbers, then 1 for 2^b numbers, over and over, a cycle of 2^(b+1).`,
+    step: (st, a) => {
+      const half = st.period / 2;
+      const extra = Math.max(0, st.rest - half);
+      const s = (n) => (n === 1 ? '' : 's');
+      return `Bit ${st.bit} repeats every ${st.period} numbers: ${half} zero${s(half)}, then ${half} one${s(half)}. Among the ${a + 1} numbers there ${st.cycles === 1 ? 'is' : 'are'} ${st.cycles} full cycle${s(st.cycles)}, ${st.cycles * half} one${s(st.cycles * half)} in all, and ${st.rest} number${s(st.rest)} left over, ${extra} of them past the zeros. That is ${st.ones} one${s(st.ones)}. In all so far: ${st.total}.`;
+    },
+    done: (total) => ` The columns add up to ${total} ones in all, without looking at any number's bits one by one.`
+  },
+
+  // lecture 39: binary long division
+  longDivision: {
+    choose: 'The division',
+    unit: 'Step',
+    presets: [[53, 5], [100, 7], [37, 6]],
+    grid: 'The bits of the answer, from the highest (the column is the bit position)',
+    left: 'left to divide',
+    piece: 'the piece b shifted left by k',
+    start: (a, b) => `Divide ${a} by ${b} without × or ÷. The answer is a sum of pieces ${b} × 2^k. Try the pieces from the biggest to the smallest: if a piece fits in what is left, take it away and the answer has that bit.`,
+    step: (st, b) => `k = ${st.k}: the piece is ${b} × 2^${st.k} = ${st.piece}. ${st.fits ? `It fits in ${st.before}: take it away, ${st.rest} is left, and bit ${st.k} of the answer is 1.` : `It is more than ${st.before}, so it does not fit: bit ${st.k} of the answer is 0.`}`,
+    done: (a, b, run) => ` The bits are set where a piece fitted: the answer is ${run.quotient}, and ${run.remainder} is left over: ${a} = ${b} × ${run.quotient} + ${run.remainder}.`
   }
 };

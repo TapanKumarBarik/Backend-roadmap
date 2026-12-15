@@ -1,0 +1,46 @@
+{
+  "title": "Strange Equality",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/09-bit-manipulation-2/README.md",
+  "description": "Given A, find X, the largest number below A with A + X == A ^ X, and Y, the smallest number above A with A + Y == A ^ Y, and return X ^ Y: the sum equals the XOR exactly when the two numbers share no bit.",
+  "related": [
+    {
+      "slug": "smallest-xor",
+      "why": "Another problem that chooses a number by its bits from the top."
+    },
+    {
+      "slug": "add-binary-strings",
+      "why": "The carries that the sum has and the XOR forgets."
+    },
+    {
+      "slug": "count-total-set-bits",
+      "why": "Another answer that comes from the length of a number in bits."
+    }
+  ],
+  "statement": "Write `strange_equality(a)`. For a positive whole number `a`, let\n\n- `X` be the **largest** number **below** `a` (and at least 0) such that `a + X == a ^ X`, and\n- `Y` be the **smallest** number **above** `a` such that `a + Y == a ^ Y`.\n\nReturn `X ^ Y`.\n\n- `1 <= a <= 10**9`.\n- Searching away from `a` can take about 7 × 10⁷ steps. A sum and an XOR differ by the **carries**, and a carry is made where both numbers have a 1.\n\n**Examples**\n\n```python\nstrange_equality(5)     # 10    (X = 2, Y = 8)\nstrange_equality(1)     # 2     (X = 0, Y = 2)\nstrange_equality(12)    # 19    (X = 3, Y = 16)\nstrange_equality(10)    # 21    (X = 5, Y = 16)\n```",
+  "starter": "def strange_equality(a):\n    \"\"\"X ^ Y, for X below a and Y above a with no bit in common with a.\"\"\"\n    ...\n",
+  "tests": [
+    "assert strange_equality(5) == 10",
+    "assert strange_equality(1) == 2",
+    "assert strange_equality(12) == 19",
+    "assert strange_equality(10) == 21",
+    "assert strange_equality(8) == 23, \"X = 7, Y = 16\"",
+    "assert strange_equality(100) == 155, \"X = 27, Y = 128\"",
+    "assert strange_equality(1023) == 1024, \"all ones: X = 0, Y = 1024\"",
+    "assert strange_equality(1024) == 3071, \"X = 1023, Y = 2048\"",
+    "assert strange_equality(2) == 5, \"X = 1, Y = 4\"",
+    "assert strange_equality(3) == 4, \"X = 0, Y = 4\"",
+    "assert strange_equality(10**9) == 1147483647, \"X = 73741823, Y = 2**30\"",
+    "assert strange_equality(2**29) == 2**30 + 2**29 - 1",
+    "assert strange_equality(2**30 - 1) == 2**30",
+    "def search(a):\n    x = a - 1\n    while a + x != a ^ x:\n        x -= 1\n    y = a + 1\n    while a + y != a ^ y:\n        y += 1\n    return x ^ y\nfor a in range(1, 1500):\n    assert strange_equality(a) == search(a), f\"A = {a}\"\nfor a in (7, 63, 64, 100000, 99999, 123456):\n    assert strange_equality(a) == search(a), f\"A = {a}\""
+  ],
+  "hints": [
+    "Find the numbers X below 16 with `5 + X == 5 ^ X` by trying them. What do they have in common with each other's bits?",
+    "`a ^ x` is `a + x` without the carries. When is there no carry at all? Think of the bit positions where both numbers have a 1.",
+    "No common bit: `a & x == 0`. With `L = a.bit_length()`: the largest `X` below `a` is `(2**L - 1) ^ a`, and the smallest `Y` above `a` is `2**L`. Return `X ^ Y`."
+  ],
+  "solution": "def strange_equality(a):\n    length = a.bit_length()\n    x = (1 << length) - 1 ^ a\n    y = 1 << length\n    return x ^ y\n",
+  "explanation": "**The idea.** `a ^ x` is `a + x` with every **carry** forgotten, and a carry is made in a bit position where **both** numbers have a 1. So `a + x == a ^ x` exactly when there is no carry: when `a` and `x` have **no 1 bit in common**, `a & x == 0`.\n\n**X below A.** Let `L` be the number of bits of `a`: its top 1 bit is bit `L - 1`. A number `x` with no bit in common can have a 1 only where `a` has a 0. The largest `x` below `a` takes **all** of those positions: `x = (2**L - 1) ^ a` (the zeros of `a` under its top bit, turned into ones). It is below `a` because it has a 0 where `a` has its top 1.\n\n**Y above A.** A number above `a` with the same `L` bits would have the top bit of `a`, a common bit. So `y` has more bits, and the smallest such number is `2**L`, a single 1 above everything in `a`. Then `x ^ y` is `x + 2**L`.\n\n**Checking it.** The tests compare with searching away from `a` (the slow way) for every `a` below 1,500 and six larger values, and use the known answers for `a = 5`, 12, 100, all ones (`1023`, where `X = 0`), powers of two and `10**9`.\n\n**Complexity.** O(1). Mistakes to avoid: using `~a` (it flips the bits above the top one too), taking `y = a + 1` or the next number with a 0, and forgetting the all-ones `a`, where `x = 0`."
+}

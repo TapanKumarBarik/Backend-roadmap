@@ -1,0 +1,54 @@
+{
+  "title": "Divide Integers",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/09-bit-manipulation-2/README.md",
+  "description": "Divide two 32-bit signed integers without multiplication, division or the remainder operator, with shifts: try b << k from the highest k down and take it away when it fits.",
+  "related": [
+    {
+      "slug": "reverse-bits",
+      "why": "Another problem about the 32 bits of an integer."
+    },
+    {
+      "slug": "implement-power-function",
+      "why": "Another algorithm that halves a number of steps with shifts."
+    },
+    {
+      "slug": "integer-square-root",
+      "why": "Another search for a number by its bits."
+    }
+  ],
+  "statement": "Write `divide(dividend, divisor)`. Return the quotient of `dividend` divided by `divisor`, as a whole number with the fraction **dropped toward zero** (so `-7 / 2` is `-3`, and `7 / -2` is `-3`).\n\n- Both are 32-bit signed integers (from `-2**31` to `2**31 - 1`), and `divisor` is not 0.\n- If the quotient does not fit in 32 bits (it can only be `2**31`, for `-2**31 / -1`), return `2**31 - 1`.\n- Write it **without** using multiplication, division or the remainder operator (the tests only check the answers, not the operators). Taking the divisor away one time at a time costs the quotient, up to two billion steps.\n\n**Examples**\n\n```python\ndivide(53, 5)         # 10\ndivide(-7, 2)         # -3\ndivide(10, -3)        # -3\ndivide(-2**31, -1)    # 2147483647   (2**31 does not fit)\n```",
+  "starter": "def divide(dividend, divisor):\n    \"\"\"The quotient, dropped toward zero, clamped to 2**31 - 1.\"\"\"\n    ...\n",
+  "tests": [
+    "assert divide(53, 5) == 10",
+    "assert divide(-7, 2) == -3",
+    "assert divide(10, -3) == -3",
+    "assert divide(-2**31, -1) == 2147483647",
+    "assert divide(7, 2) == 3",
+    "assert divide(-9, -3) == 3",
+    "assert divide(1, 5) == 0",
+    "assert divide(0, 5) == 0",
+    "assert divide(-1, 5) == 0, \"a fraction below 1 drops to 0\"",
+    "assert divide(7, 7) == 1",
+    "assert divide(100, 1) == 100",
+    "assert divide(2**31 - 1, 1) == 2**31 - 1",
+    "assert divide(2**31 - 1, -1) == -(2**31 - 1)",
+    "assert divide(-2**31, 1) == -2**31",
+    "assert divide(-2**31, 2) == -2**30",
+    "assert divide(-2**31, -2) == 2**30",
+    "assert divide(-2**31, 3) == -715827882",
+    "assert divide(2**31 - 1, 2) == 2**30 - 1",
+    "assert divide(123456789, 1000) == 123456",
+    "assert divide(-2**31, 2**31 - 1) == -1",
+    "assert divide(2**31 - 1, -2**31) == 0",
+    "def reference(a, b):\n    q = abs(a) // abs(b)\n    return -q if (a < 0) != (b < 0) else min(q, 2**31 - 1)\nfor a in range(-80, 81):\n    for b in range(-15, 16):\n        if b:\n            assert divide(a, b) == reference(a, b), f\"{a} / {b}\"\nseed = 9\nfor _ in range(3000):\n    seed = (seed * 75 + 74) % 65537\n    a = seed * 32771 % 2**32 - 2**31\n    seed = (seed * 75 + 74) % 65537\n    b = (seed * 40009 % 2**32 - 2**31) // (1 + seed % 40000) or 1\n    assert divide(a, b) == reference(a, b), f\"{a} / {b}\""
+  ],
+  "hints": [
+    "Divide 53 by 5 by taking 5 away again and again, and count. How many steps would 2**31 - 1 divided by 1 take?",
+    "The answer is a sum of pieces `b * 2**k`. Could you try the pieces from the biggest to the smallest, taking each away when it fits? What happens if you go from the smallest instead?",
+    "Work with `abs` of both and the sign at the end. For `k` from 31 down to 0: if `a >= b << k`, then `a -= b << k` and `quotient |= 1 << k`. Negate if the signs differ, and clamp to `2**31 - 1`."
+  ],
+  "solution": "def divide(dividend, divisor):\n    negative = (dividend < 0) != (divisor < 0)\n    a, b = abs(dividend), abs(divisor)\n    quotient = 0\n    for k in range(31, -1, -1):\n        if a >= b << k:\n            a -= b << k\n            quotient |= 1 << k\n    if negative:\n        return -quotient\n    return min(quotient, 2**31 - 1)\n",
+  "explanation": "**The idea.** The quotient is a sum of pieces `b * 2**k`. Taking `b` away again and again needs as many steps as the quotient (two billion for `2**31 - 1` divided by 1; Wikipedia calls repeated subtraction the simplest division method and says its steps grow with the quotient). Binary **long division** instead goes over the pieces **once**, from the biggest to the smallest: for `k` from 31 down to 0, if `b << k` still fits in what is left, take it away and set bit `k` of the answer. What is left is always less than the piece just tried, so each bit of the answer is decided exactly once, in 32 steps.\n\n**Why from the top.** The pieces must be tried from the biggest to the smallest: from the smallest, `53 / 5` would take 5, 10 and 20 first, leave 18, and then 40 would not fit: the answer would be 7 instead of 10.\n\n**Signs and sizes.** Work with the absolute values and put the sign on at the end: negative when the signs differ, and the fraction is dropped toward zero (Python's `//` rounds down, so `-7 // 2` is `-4`). `abs(-2**31)` is `2**31`, which needs 33 bits, and `b << 31` can reach `2**62`, so the program needs a type wider than 32 bits (Python's integers are). The only quotient that does not fit is `2**31`, for `-2**31 / -1`, which returns `2**31 - 1`.\n\n**Checking it.** The tests compare with a reference that uses `//` on the absolute values for every pair of a from −80 to 80 and b from −15 to 15, and for 3,000 random 32-bit dividends with random divisors of many sizes, and check the boundary cases: `-2**31` divided by 1, −1, 2, −2 and 3, and `2**31 - 1` by 1 and −1.\n\n**Complexity.** O(32) time and O(1) memory. Mistakes to avoid: trying the pieces from the smallest, rounding down instead of toward zero, taking the absolute value in a 32-bit type, and forgetting the one overflowing quotient."
+}

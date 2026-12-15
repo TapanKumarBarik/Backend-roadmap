@@ -211,3 +211,48 @@ export function bitColumnSteps(numbers, width) {
   }
   return { steps, total };
 }
+
+/**
+ * The 1 bits of the numbers 0 to `a`, one bit position at a time (lecture 39): bit b repeats every 2^(b+1) numbers, 2^b zeros and then 2^b ones, so a column has `cycles` full cycles of 2^b ones each, and the partial cycle of `rest` numbers
+ * adds the part that is past the first 2^b zeros.
+ *
+ * @param {number} a
+ * @param {number} width the number of bit positions to show
+ */
+export function bitCycleSteps(a, width) {
+  let total = 0;
+  /** @type {Array<{ bit: number | null, period: number, cycles: number, rest: number, ones: number, total: number }>} */
+  const steps = [{ bit: null, period: 0, cycles: 0, rest: 0, ones: 0, total }];
+  for (let bit = 0; bit < width; bit++) {
+    const period = 2 ** (bit + 1);
+    const cycles = Math.floor((a + 1) / period);
+    const rest = (a + 1) % period;
+    const ones = cycles * (period / 2) + Math.max(0, rest - period / 2);
+    total += ones;
+    steps.push({ bit, period, cycles, rest, ones, total });
+  }
+  return { steps, total };
+}
+
+/**
+ * Binary long division of two non-negative numbers (lecture 39): for k from width - 1 down to 0, the piece b * 2^k is taken away if it fits in what is left, and bit k of the quotient is set.
+ * `before` is what was left before the piece was tried.
+ *
+ * @param {number} a the dividend
+ * @param {number} b the divisor, above 0
+ * @param {number} width the number of quotient bits to decide
+ */
+export function longDivisionSteps(a, b, width) {
+  let rest = a;
+  let quotient = 0;
+  /** @type {Array<{ k: number | null, piece: number, fits: boolean, before: number, rest: number, quotient: number }>} */
+  const steps = [{ k: null, piece: 0, fits: false, before: a, rest, quotient }];
+  for (let k = width - 1; k >= 0; k--) {
+    const piece = b * 2 ** k;
+    const before = rest;
+    const fits = rest >= piece;
+    if (fits) { rest -= piece; quotient += 2 ** k; }
+    steps.push({ k, piece, fits, before, rest, quotient });
+  }
+  return { steps, quotient, remainder: rest };
+}

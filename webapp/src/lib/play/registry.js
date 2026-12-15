@@ -411,6 +411,14 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The bits that differ over all pairs, one bit position at a time'
   },
+  'bit-cycles': {
+    kind: 'Step through',
+    title: 'The 1 bits of 0 to A, from the cycle of each bit position'
+  },
+  'long-division': {
+    kind: 'Step through',
+    title: 'Dividing with shifts: binary long division'
+  },
   'db-btree-vs-lsm': {
     kind: 'Playground',
     title: 'B-Tree vs. LSM-Tree write, read, and space amplification'

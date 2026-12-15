@@ -119,5 +119,7 @@ export const PIECES = {
   'pascal-row': () => import('./widgets/pascalRow.js'),
   'perm-rank': () => import('./widgets/permRank.js'),
   'carry-add': () => import('./widgets/carryAdd.js'),
-  'bit-columns': () => import('./widgets/bitColumns.js')
+  'bit-columns': () => import('./widgets/bitColumns.js'),
+  'bit-cycles': () => import('./widgets/bitCycles.js'),
+  'long-division': () => import('./widgets/longDivision.js')
 };

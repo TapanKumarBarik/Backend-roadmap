@@ -1,0 +1,441 @@
+{
+  "title": "Bits across a range: splits, cycles and shifts",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/09-bit-manipulation-2/README.md",
+  "description": "Splitting a list at a bit where two single values differ; d & -d for the lowest set bit; the cycle of each bit position and counting the 1 bits of 0 to A by full and partial cycles; when A + X equals A ^ X (no common bit) and the nearest such numbers below and above A; and binary long division with shifts, from the biggest piece down, with the sign, the truncation toward zero and the overflow case.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Single Number III the XOR of the whole list is 12 (1100). Which bit is a safe one to split the list by?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bit 0"
+        },
+        {
+          "id": "b",
+          "text": "Bit 1"
+        },
+        {
+          "id": "c",
+          "text": "Bit 4"
+        },
+        {
+          "id": "d",
+          "text": "Bit 2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A 1 in x ^ y means that exactly one of the two singles has that bit. 12 = 1100 has the bits 2 and 3 set. At the bits where the XOR is 0 the two singles are equal, so they would land in the same group."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do the two copies of a repeated value always land in the same group when the list is split by a bit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the list is sorted first"
+        },
+        {
+          "id": "b",
+          "text": "They are equal, so they have the same value at that bit"
+        },
+        {
+          "id": "c",
+          "text": "Because XOR moves them next to each other"
+        },
+        {
+          "id": "d",
+          "text": "Because only one copy has the bit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The split looks only at the chosen bit of each number, and equal numbers have equal bits. So each group is a list of pairs plus one single."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does d & -d give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "d without its lowest 1 bit"
+        },
+        {
+          "id": "b",
+          "text": "The highest 1 bit of d"
+        },
+        {
+          "id": "c",
+          "text": "The lowest 1 bit of d"
+        },
+        {
+          "id": "d",
+          "text": "The number of 1 bits of d"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In two's complement -d is the flipped bits of d plus 1. The flip turns the trailing zeros into ones, the +1 carries through them and stops at the lowest 1 bit, and every bit above is flipped, so only the lowest 1 bit survives the AND."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How is bit b of the numbers 0, 1, 2, 3, ... arranged?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2^b zeros, then 2^b ones, repeating with the period 2^(b+1)"
+        },
+        {
+          "id": "b",
+          "text": "2^b ones, then 2^b zeros, with the period 2^b"
+        },
+        {
+          "id": "c",
+          "text": "Alternating 0 and 1, whatever b is"
+        },
+        {
+          "id": "d",
+          "text": "Ones in the first half of the numbers and zeros in the second"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Bit 0 goes 0 1 0 1 ..., bit 1 goes 0 0 1 1 0 0 1 1 ..., bit 2 goes 0 0 0 0 1 1 1 1 ..."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many of the numbers 0 to 15 have bit 1 set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "12"
+        },
+        {
+          "id": "d",
+          "text": "16"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Bit 1 has the cycle 0 0 1 1, so half of the 16 numbers have it: 8."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many 1 bits do the numbers from 1 to 5 have in all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1 (1 bit) + 2 (1) + 3 (2) + 4 (1) + 5 (2) = 7."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many of the numbers 0 to 20 have bit 2 set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Bit 2 has the period 8 (4 zeros, 4 ones). There are 21 // 8 = 2 full cycles, 8 ones, and 21 % 8 = 5 left over, of which 5 - 4 = 1 is a one. Total 9."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is the total of the 1 bits of 1 to A counted over A + 1 numbers, 0 to A?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cycle of a bit position starts at 0, and 0 adds no 1 bits"
+        },
+        {
+          "id": "b",
+          "text": "Because A + 1 is always a power of two"
+        },
+        {
+          "id": "c",
+          "text": "Because the numbers are 1-based"
+        },
+        {
+          "id": "d",
+          "text": "Because 0 has all its bits set"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Including 0 keeps the cycles aligned: a column starts with its zeros at 0. Zero itself contributes nothing, so the total is the same."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is A + X equal to A ^ X?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When X is smaller than A"
+        },
+        {
+          "id": "b",
+          "text": "When A and X have no 1 bit in common"
+        },
+        {
+          "id": "c",
+          "text": "When X is a power of two"
+        },
+        {
+          "id": "d",
+          "text": "When A is even"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A ^ X is the sum with every carry forgotten, and a carry is made in a position where both have a 1. No common 1 bit means no carry. (For A = 5 the X below 16 that work are 0, 2, 8 and 10.)"
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the answer of Strange Equality for A = 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "22"
+        },
+        {
+          "id": "b",
+          "text": "15"
+        },
+        {
+          "id": "c",
+          "text": "21"
+        },
+        {
+          "id": "d",
+          "text": "26"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "10 = 1010 has 4 bits. X = 15 ^ 10 = 5 and Y = 16, and 5 ^ 16 = 21."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Strange Equality, why is Y = 2^L (L the number of bits of A) the smallest number above A with no bit in common?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because 2^L is always a multiple of A"
+        },
+        {
+          "id": "b",
+          "text": "A number with the same number of bits would share the top bit of A, so Y needs more bits, and 2^L is the smallest of those"
+        },
+        {
+          "id": "c",
+          "text": "Because Y must be even"
+        },
+        {
+          "id": "d",
+          "text": "Because A + 2^L is a power of two"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Any Y above A with L bits has its top bit at L - 1, which A also has. So Y has at least L + 1 bits, and the smallest number of that size that shares no bit with A is 2^L."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is -9 / 2 with the fraction dropped toward zero?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-4"
+        },
+        {
+          "id": "b",
+          "text": "-5"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "-3"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "-9 / 2 = -4.5, and toward zero is -4. Rounding down (Python's //) would give -5."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the binary long division try the pieces b << k from k = 31 down to 0 and not from 0 up?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bigger pieces are computed faster"
+        },
+        {
+          "id": "b",
+          "text": "Shifts only work from the left"
+        },
+        {
+          "id": "c",
+          "text": "It makes the answer negative"
+        },
+        {
+          "id": "d",
+          "text": "Smaller pieces taken first use up what a bigger piece needed: 53 / 5 would give 7, not 10"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "From k = 0 up, 5, 10 and 20 are taken first, leaving 18, and 40 no longer fits. From the top, 40 and 10 are taken, which gives 10 with 3 left over."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "About how many steps does dividing 2^31 - 1 by 1 take with repeated subtraction, and with binary long division?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32, and about two billion"
+        },
+        {
+          "id": "b",
+          "text": "31, and 31"
+        },
+        {
+          "id": "c",
+          "text": "About two billion, and 32"
+        },
+        {
+          "id": "d",
+          "text": "About a million, and 1,000"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Repeated subtraction takes as many steps as the quotient, 2,147,483,647. Long division decides one bit of the answer per step: 32 steps."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which quotient does not fit in a 32-bit signed integer, and what does Divide Integers return for it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-2^31 / -1 = 2^31, and it returns 2^31 - 1"
+        },
+        {
+          "id": "b",
+          "text": "2^31 - 1 / 1, and it returns -2^31"
+        },
+        {
+          "id": "c",
+          "text": "-2^31 / 1, and it returns 0"
+        },
+        {
+          "id": "d",
+          "text": "1 / 2^31, and it returns 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The largest 32-bit signed integer is 2^31 - 1, so +2^31 does not fit. In two's complement the most negative number has no positive counterpart."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does the division program need a type wider than 32 bits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the divisor is always negative"
+        },
+        {
+          "id": "b",
+          "text": "The absolute value of -2^31 and the pieces b << 31 are bigger than 32 bits hold"
+        },
+        {
+          "id": "c",
+          "text": "Because the quotient has 64 bits"
+        },
+        {
+          "id": "d",
+          "text": "Because shifts only work in 64 bits"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "abs(-2^31) is 2^31, which needs 33 bits, and b << 31 can reach 2^62."
+    }
+  ]
+}

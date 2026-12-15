@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bitColumnSteps, carryAddSteps, deleteOneSteps, pairRemainderSteps, pascalRowSteps, permRankSteps, sieveSteps, smallestPrimeFactors, spfFactorSteps } from './numbers.js';
+import { bitColumnSteps, bitCycleSteps, carryAddSteps, deleteOneSteps, longDivisionSteps, pairRemainderSteps, pascalRowSteps, permRankSteps, sieveSteps, smallestPrimeFactors, spfFactorSteps } from './numbers.js';
 
 const slowPairs = (a, m) => {
   let count = 0;
@@ -172,5 +172,36 @@ test('the pairs that differ, bit by bit, are 0, 4, 4 for [1, 3, 5], 8 in all, an
     let want = 0;
     for (const a of items) for (const b of items) want += popcount(a ^ b);
     assert.equal(bitColumnSteps(items, 6).total, want, JSON.stringify(items));
+  }
+});
+
+test('the 1 bits of 0 to 13 are counted by cycles: 7, 6, 6, 6 for the bit positions 0 to 3, 25 in all, as the lecture prints', () => {
+  const run = bitCycleSteps(13, 4);
+  assert.deepEqual(run.steps.slice(1).map((s) => [s.cycles, s.period, s.rest, s.ones]), [[7, 2, 0, 7], [3, 4, 2, 6], [1, 8, 6, 6], [0, 16, 14, 6]]);
+  assert.deepEqual(run.steps.map((s) => s.total), [0, 7, 13, 19, 25]);
+  assert.equal(run.total, 25);
+});
+
+test('counting by cycles agrees with adding the 1 bits of every number, for every A below 300', () => {
+  const popcount = (x) => { let c = 0; for (; x; x &= x - 1) c++; return c; };
+  let want = 0;
+  for (let a = 0; a < 300; a++) {
+    want += popcount(a);
+    assert.equal(bitCycleSteps(a, 10).total, want, `A = ${a}`);
+  }
+});
+
+test('53 / 5 by binary long division takes 40 and 10 away: the bits 8 and 2 of the quotient, 3 left', () => {
+  const run = longDivisionSteps(53, 5, 4);
+  assert.deepEqual(run.steps.slice(1).map((s) => [s.k, s.piece, s.fits, s.rest, s.quotient]), [[3, 40, true, 13, 8], [2, 20, false, 13, 8], [1, 10, true, 3, 10], [0, 5, false, 3, 10]]);
+  assert.equal(run.quotient, 10);
+  assert.equal(run.remainder, 3);
+});
+
+test('binary long division agrees with whole-number division for every pair of small numbers', () => {
+  for (let a = 0; a < 120; a++) for (let b = 1; b < 20; b++) {
+    const run = longDivisionSteps(a, b, 7);
+    assert.equal(run.quotient, Math.floor(a / b), `${a} / ${b}`);
+    assert.equal(run.remainder, a % b, `${a} % ${b}`);
   }
 });
