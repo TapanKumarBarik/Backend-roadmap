@@ -1,0 +1,211 @@
+{
+  "title": "Rebalancing & Hot Partitions — Consistent Hashing and Key Salting",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/24-rebalancing-hot-partitions/README.md",
+  "description": "Why hash % N fails, fixed hash slots, dynamic splitting, consistent hashing with virtual nodes, and hot-key salting with cached read merges.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is hash(key) % N considered an anti-pattern for durable partitioned storage?",
+      "options": [
+        { "id": "a", "text": "Changing N to N+1 remaps roughly N/(N+1) of all keys, triggering massive cluster-wide data migration" },
+        { "id": "b", "text": "Modulo arithmetic cannot produce evenly distributed buckets" },
+        { "id": "c", "text": "It only works for string keys and fails on integers" },
+        { "id": "d", "text": "It prevents reading from replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding a 5th node to 4 nodes moves ~80% of keys; adding an 11th to 10 moves ~91%, saturating network and disk I/O."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Approximately what fraction of keys change ownership when scaling from 10 nodes to 11 nodes using hash(key) % N?",
+      "options": [
+        { "id": "a", "text": "About 91% (10/11)" },
+        { "id": "b", "text": "About 9% (1/11)" },
+        { "id": "c", "text": "About 50%" },
+        { "id": "d", "text": "0% because existing keys stay pinned" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under hash % N, almost every key's modulo changes when N changes; from 10 to 11 nodes, roughly 10/11 ≈ 91% of keys move."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Redis Cluster place keys so rebalancing moves minimal data?",
+      "options": [
+        { "id": "a", "text": "It maps keys to 16,384 fixed hash slots via CRC16(key) mod 16384 and moves whole slots between nodes" },
+        { "id": "b", "text": "It hashes keys modulo the current number of Redis instances" },
+        { "id": "c", "text": "It stores every key on every node and deletes duplicates lazily" },
+        { "id": "d", "text": "It requires manual range boundaries for every integer key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the 16,384 slot count is fixed, keys never change slot—only the slot-to-node assignment changes when nodes join or leave."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What fraction of keys ideally moves when adding a node to a cluster of N nodes using consistent hashing?",
+      "options": [
+        { "id": "a", "text": "About 1/(N+1) — only the keys belonging to the new node's ring share" },
+        { "id": "b", "text": "About N/(N+1)" },
+        { "id": "c", "text": "100% of keys must be rehashed" },
+        { "id": "d", "text": "50% of keys regardless of N" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent hashing ensures a newly added node only takes over its proportional share (~1/(N+1)) without reshuffling keys between existing nodes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What problem do virtual nodes (vnodes) solve on a consistent hashing ring?",
+      "options": [
+        { "id": "a", "text": "They prevent uneven arc sizes and ensure a new node steals small slices from many peers instead of half of one neighbor" },
+        { "id": "b", "text": "They eliminate the need for a hash function" },
+        { "id": "c", "text": "They split a single hot key across multiple partitions automatically" },
+        { "id": "d", "text": "They allow hash % N to work without key movement" }
+      ],
+      "answer": ["a"],
+      "explanation": "Assigning many vnode tokens per physical server smooths statistical variance on the ring and lets heterogeneous machines hold proportional vnode counts."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Adding more nodes to a consistent hashing cluster will fix a single-key hot spot caused by a celebrity post.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A single hot key still hashes to one partition regardless of how many nodes or vnodes exist in the cluster."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does key salting mitigate a celebrity hot-key overload?",
+      "options": [
+        { "id": "a", "text": "Writes append a random suffix (e.g., #0..9) to spread across S partitions, and reads multi-get and merge all S sub-keys" },
+        { "id": "b", "text": "It encrypts the key so clients cannot request it frequently" },
+        { "id": "c", "text": "It moves the entire partition to a larger disk without changing the key" },
+        { "id": "d", "text": "It drops 90% of writes to protect the primary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Salting turns one logical key into S physical keys across multiple partitions, trading S-way read fan-out (mitigated by caching) for Sx write capacity."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you NOT salt every key in your database by default?",
+      "options": [
+        { "id": "a", "text": "Every read of a salted key becomes an S-way fan-out and merge, multiplying read work and tail latency" },
+        { "id": "b", "text": "Salted keys cannot be stored in Redis or DynamoDB" },
+        { "id": "c", "text": "Salting breaks consistent hashing rings" },
+        { "id": "d", "text": "Salted keys lose all durability guarantees" }
+      ],
+      "answer": ["a"],
+      "explanation": "Salting adds Sx read amplification and tail-latency compounding; only salt keys identified as hot by per-key traffic monitoring."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a fixed-partition cluster starting with 10 nodes, why is it common to provision 1,000 partitions upfront?",
+      "options": [
+        { "id": "a", "text": "It leaves headroom to scale to hundreds of nodes by moving whole partitions without ever re-partitioning keys" },
+        { "id": "b", "text": "Databases require at least 100 partitions per node to boot" },
+        { "id": "c", "text": "It guarantees that no single key can ever become hot" },
+        { "id": "d", "text": "It eliminates network latency between nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Having far more partitions than initial nodes decouples logical partitioning from physical node count while keeping per-partition metadata overhead modest."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in Elasticsearch if an index is created with 5 primary shards and traffic later grows 10x?",
+      "options": [
+        { "id": "a", "text": "Primary shard count is fixed at creation, so that index cannot spread primary writes across more than 5 nodes without reindexing or splitting" },
+        { "id": "b", "text": "Elasticsearch automatically doubles primary shards on every node join" },
+        { "id": "c", "text": "The 5 primary shards automatically convert into a consistent hashing ring" },
+        { "id": "d", "text": "Read replicas automatically accept primary writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Elasticsearch fixes primary shard count per index at creation; scaling beyond 5 primary nodes requires reindexing, rollover indices, or split APIs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which mitigation pairs naturally with 10-way write salting for a viral post's like counter?",
+      "options": [
+        { "id": "a", "text": "Parallel MGET across the 10 sub-keys plus a short-TTL (1–2s) cache of the summed total" },
+        { "id": "b", "text": "Running a full-table scan on every page view" },
+        { "id": "c", "text": "Switching from consistent hashing to hash % N" },
+        { "id": "d", "text": "Removing all read replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching the 10 sub-key reads in one multi-get and caching the merged count for a second or two keeps read latency and DB load low."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Dynamic range splitting (used by HBase, MongoDB chunks, and DynamoDB) splits an oversized or hot range partition into two and moves one half to another node.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Dynamic splitting adapts partition count to data volume automatically, though a single hot key still cannot be split across two halves."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is moving whole partitions during rebalancing superior to remapping individual keys?",
+      "options": [
+        { "id": "a", "text": "Partition IDs and local storage layouts stay intact; only ownership metadata and sequential file transfers are needed" },
+        { "id": "b", "text": "Individual keys cannot be serialized over TCP" },
+        { "id": "c", "text": "Moving whole partitions requires zero disk I/O" },
+        { "id": "d", "text": "Clients no longer need a routing table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Moving whole partitions preserves locality and enables bulk streaming of SSTables/snapshots rather than random per-key reads and deletes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "One shard sits at 100% CPU while 19 peer shards sit at 5% CPU. What is your first diagnostic step?",
+      "options": [
+        { "id": "a", "text": "Check per-key QPS metrics to distinguish a single hot key from an oversized/unbalanced partition" },
+        { "id": "b", "text": "Double the cluster from 20 to 40 nodes immediately" },
+        { "id": "c", "text": "Switch from consistent hashing to hash % 40" },
+        { "id": "d", "text": "Disable vnodes on all nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding nodes won't help if one hot key drives the CPU; per-key telemetry tells you whether to salt/cache a key or split/move a partition."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If you salt a hot counter across 10 buckets, what happens to strong consistency on single-row reads?",
+      "options": [
+        { "id": "a", "text": "The logical counter is now a distributed aggregate, so reading an exact total requires reading all 10 buckets rather than one row" },
+        { "id": "b", "text": "Strong consistency becomes faster because each bucket is smaller" },
+        { "id": "c", "text": "The database automatically merges the 10 buckets inside the storage engine" },
+        { "id": "d", "text": "Writes become read-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Salting splits one logical value across multiple independent rows/partitions, so atomic compare-and-swap or single-row strong reads no longer apply directly."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Rebalancing solves cluster capacity changes when nodes join or leave, whereas key salting solves single-key traffic skew that exceeds one partition's capacity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "They are complementary mechanisms addressing two distinct failure modes: topology change vs. single-key skew."
+    }
+  ]
+}

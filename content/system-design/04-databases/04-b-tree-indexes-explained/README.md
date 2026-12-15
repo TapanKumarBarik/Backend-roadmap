@@ -1,15 +1,31 @@
 # Lesson 04: B-Tree Indexes Explained — Fan-Out, Range Scans, Write Cost & UUIDv4 Keys
 
-> **Prerequisites:** [Lesson 01: Relational Model & SQL Basics](../01-relational-model-sql-basics/README.md) and [Lesson 03: Denormalization](../03-denormalization/README.md).  
-> **Estimated Reading Time:** 30–38 minutes  
-> **Target Audience:** Backend engineers who add indexes to fix slow queries and need to understand why they work, what they cost on every write, and why a random primary key slows a growing table.  
-> **Free PDF Notes:** [Download SD-E-004.pdf](https://backendroadmap.com/notes/system-design/SD-E-004.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 4 of 33** · Prerequisites: [Lesson 01: Relational Model & SQL Basics](../01-relational-model-sql-basics/README.md), [Lesson 03: Denormalization](../03-denormalization/README.md)
 
-> [!NOTE]
-> **In one line:** A B-tree keeps keys sorted in a shallow, balanced tree of pages with huge fan-out, so a lookup in 100 million rows reads 3–4 pages and linked leaves make range scans cheap; every index makes every write slower.
+> [!sixty]
+> 1. **A B-tree turns 100 million rows into 3–4 page reads.** High fan-out (~500 keys per 8 KB/16 KB page) keeps tree depth shallow (`500³ = 125M` keys in 3 levels), and upper levels stay pinned in RAM.
+> 2. **Linked leaf pages make range scans and `ORDER BY` cheap.** Once the tree descends to the start key, it walks sibling pointers sequentially—no in-memory sort needed.
+> 3. **Every index taxes every write.** Five indexes on a table mean six writes per insert/update (heap + 5 trees), plus more page splits, disk footprint, and buffer-pool pressure.
+> 4. **Sequential keys (`BIGINT`, `UUIDv7`) pack leaves; random keys (`UUIDv4`) scatter them.** `UUIDv4` primary keys hit cold leaf pages, trigger ~69% fill-factor page splits, and bloat indexes ~1.8×.
+> 5. **Know when a B-tree is ignored.** `LIKE '%abc'`, `WHERE lower(col) = ...` on a plain index, and low-selectivity predicates fall back to sequential scans.
 
 > [!TIP]
-> **The Golden Rule of B-Tree Indexes:** *Index for the queries you actually run, and keep inserts landing on the same few pages.* Depth is nearly free (fan-out is hundreds), but every index taxes every write, and random keys scatter writes across the whole tree.
+> **Free PDF Notes:** [Download SD-E-004.pdf](/notes/system-design/SD-E-004.pdf)
+
+## Roadmap
+
+Adding an index is the fastest way to fix a slow query—and the fastest way to ruin write throughput if done blindly. Understanding pages, fan-out, and leaf splits lets you predict both read speedups and write costs before running `CREATE INDEX`.
+
+After this lecture you will be able to:
+- Trace how a B-tree locates a key in 3–4 page reads across 100 million rows using internal steering pages and linked leaves.
+- Predict which predicates a B-tree serves (`=`, ranges, `ORDER BY`, `LIKE 'abc%'`) and which force a sequential scan (`LIKE '%abc'`, wrapped functions).
+- Quantify the write amplification, page-split cost, and RAM pressure of adding extra indexes.
+- Explain why `UUIDv4` primary keys degrade insert throughput and why `BIGINT` or `UUIDv7` restores sequential locality.
+- Inspect index health and usage with `EXPLAIN (ANALYZE, BUFFERS)` and `pg_stat_user_indexes`.
+
+> [!key]
+> A B-tree keeps keys sorted in a shallow, balanced tree of disk pages with huge fan-out so lookups read 3–4 pages and linked leaves make range scans cheap, while every added index slows writes and random keys scatter inserts across the tree.
 
 ---
 
@@ -73,6 +89,9 @@ flowchart TD
 ---
 
 ## Core Definition & Taxonomic Comparison
+
+> [!model]
+> **Shallow Fan-Out & Hot Upper Levels:** With ~500 entries per 8 KB page, 3 levels hold 125 million keys, and the top two levels occupy only ~4.5 MB—meaning they stay permanently warm in RAM so most lookups cost just ~1 physical leaf/heap read.
 
 **What it is:** A balanced, multi-way search tree whose nodes are disk pages; all entries sit in leaves in key order, and internal pages only route. **What it isn't:** A binary tree (fan-out is hundreds, not 2), a hash table (it supports ranges and ordering), or free (each one is rewritten on matching writes).
 
@@ -439,6 +458,9 @@ psql -c "SELECT uuidv7();"
 
 ## Common Mistakes
 
+> [!pitfall]
+> **The UUIDv4 Primary Key & Over-Indexing Trap:** Using random `UUIDv4` as a primary key scatters every insert into a cold leaf page, causing frequent page splits (~69% fill factor) and ~1.8× larger indexes that spill out of RAM. Meanwhile, indexing every column "just in case" multiplies write I/O on every `INSERT` and `UPDATE`.
+
 1. **Indexing every column "just in case":** each one taxes every write.
 2. **Random UUIDv4 as the primary key** of a high-insert table (and as the clustered key in InnoDB).
 3. **Expecting an index to help `LIKE '%term'`** or a function on the column, such as `WHERE lower(email) = ...` against a plain `email` index.
@@ -560,34 +582,91 @@ No. An index scan costs random heap fetches per matching row; a seq scan reads p
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does a B-tree lookup in a 100-million-row table only read 3–4 pages?**  
+> Each 8 KB (PostgreSQL) or 16 KB (InnoDB) page holds hundreds of keys and child pointers (fan-out ~500). With a fan-out of 500, 3 levels index `500³ = 125,000,000` keys. Moreover, the root and internal levels are tiny (~4.5 MB total) and stay cached in the buffer pool, so a cold lookup typically does only 1–2 physical disk reads.
+
+> [!interview]
+> **Why do `UUIDv4` primary keys hurt insert throughput on large tables, and what should you use instead?**  
+> `UUIDv4` is uniformly random, so each new row lands in a random leaf page across the entire tree. Once the index exceeds RAM, every insert causes a cold page read, a dirty page write, and frequent page splits (leaving pages ~69% full and indexes ~1.8× larger). Use sequential `BIGINT` or time-ordered `UUIDv7` so inserts append to the hot rightmost leaf page.
+
+> [!interview]
+> **Which query patterns can use a standard B-tree index, and which cannot?**  
+> A B-tree serves equality (`=`), range predicates (`<`, `>=`, `BETWEEN`), prefix matching (`LIKE 'abc%'`), and `ORDER BY` (forward or backward) via linked leaves. It cannot use a standard B-tree for leading-wildcard `LIKE '%abc'`, expressions wrapping the column (`WHERE lower(email) = ...` without an expression index), or low-selectivity predicates where a sequential scan is cheaper.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question B-Tree Indexes Quiz](/practice/quizzes/db-b-tree-indexes-explained/).
+
+<details>
+<summary><strong>1. Approximately how many levels does a B-tree with fan-out 500 need to index 125 million keys?</strong></summary>
+
+3 levels (`500³ = 125,000,000`), meaning a lookup traverses at most 3 index pages plus 1 heap/row page.
+</details>
+
+<details>
+<summary><strong>2. Why can a B-tree serve <code>ORDER BY created_at DESC LIMIT 20</code> without an explicit sort step?</strong></summary>
+
+Leaf pages store keys in sorted order and are doubly linked to their neighbors, so the engine descends to the boundary and walks 20 entries backward along leaf pointers.
+</details>
+
+<details>
+<summary><strong>3. What happens to write cost if a table has 5 B-tree indexes?</strong></summary>
+
+Every `INSERT` must write the table row plus update all 5 B-trees (6 write targets), increasing I/O, WAL volume, and page-split frequency.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>UUIDv7</code> outperform <code>UUIDv4</code> as a primary key for insert-heavy tables?</strong></summary>
+
+`UUIDv7` embeds a millisecond timestamp in its leading bits, so new keys are monotonically increasing and append to the same hot rightmost leaf page instead of scattering across cold pages.
+</details>
+
+<details>
+<summary><strong>5. Why does <code>WHERE lower(email) = 'a@b.com'</code> ignore a plain <code>CREATE INDEX ON users(email)</code>?</strong></summary>
+
+The index stores raw `email` values sorted case-sensitively, not `lower(email)`. You need an expression index `ON users (lower(email))` or `citext`.
+</details>
+
+<details>
+<summary><strong>6. Which PostgreSQL view shows whether an index is actually being scanned in production?</strong></summary>
+
+`pg_stat_user_indexes` (`idx_scan` count), alongside `EXPLAIN (ANALYZE, BUFFERS)` for individual queries.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    B-TREE INDEXES — CHEAT SHEET (SD-E-004)
-====================================================================================================
-STRUCTURE  balanced tree of pages (8 KB PG / 16 KB InnoDB); internal = steer, leaves = sorted keys, linked
-FAN-OUT    ~500 per page -> 500^3 = 125,000,000 keys in 3 levels; 4 levels = 62.5 billion
-LOOKUP     100M rows -> 3 index pages + 1 heap page; upper levels (~4.5 MB) cached -> ~1 disk read
-SERVES     equality · ranges · ORDER BY (either direction, no sort) · LIKE 'abc%'
-NOT        LIKE '%abc' · lower(col) on plain index · low-selectivity filters (seq scan wins)
-
-WRITE TAX  every index = +1 write per insert  (5 indexes -> 6 writes)  · page splits · disk · cache
-UUIDv4 PK  random leaf, cold pages, splits, ~69% fill, index ~1.8x bigger -> use BIGINT / UUIDv7
-
-EXAMPLE    CREATE INDEX ON orders (user_id, created_at);
-           WHERE user_id=? ORDER BY created_at DESC LIMIT 20  -> descent + 20-entry backward walk
-
-TOOLS      EXPLAIN (ANALYZE, BUFFERS) · pg_stat_user_indexes · bt_metap · pgstatindex · REINDEX CONCURRENTLY
-ANTI       index everything · UUIDv4 PK · index bigger than RAM on random access · never drop unused
-====================================================================================================
-```
+> [!cheatsheet] B-Tree Indexes — Master Cheat Sheet
+> ### 1. Structure & Math
+> Balanced tree of fixed-size pages (`8 KB` Postgres / `16 KB` InnoDB). Internal pages steer; linked leaf pages hold sorted keys.
+> - **Fan-out ~500:** `500³ = 125M` keys in 3 levels; `500⁴ = 62.5B` in 4 levels.
+> - **Lookup:** ~3 index pages + 1 heap page (upper ~4.5 MB cached in RAM → ~1 disk read).
+>
+> ### 2. What a B-Tree Serves vs. Skips
+> - **Serves:** `=`, `< / > / BETWEEN`, `ORDER BY` (ASC or DESC), prefix `LIKE 'abc%'`.
+> - **Skips:** `LIKE '%abc'`, `lower(col)` on a plain index, low-selectivity filters (seq scan wins).
+>
+> ### 3. Write Cost & Key Ordering
+> - **Write tax:** Every index = +1 write per insert (`5 indexes` → `6 writes`) + page splits + RAM pressure.
+> - **UUIDv4 PK:** Random leaf → cold I/O, ~69% fill, ~1.8× bloat. Prefer `BIGINT` or `UUIDv7`.
+>
+> ### 4. Indexing Checklist
+> - [ ] Verify query plans with `EXPLAIN (ANALYZE, BUFFERS)` before and after adding an index
+> - [ ] Prefer `BIGINT` or `UUIDv7` over `UUIDv4` for primary keys on growing tables
+> - [ ] Audit `pg_stat_user_indexes` periodically and drop unused indexes (`DROP INDEX CONCURRENTLY`)
+> - [ ] Rebuild bloated indexes online with `REINDEX INDEX CONCURRENTLY`
 
 ---
 
 ## Free PDF notes
 
-[SD-E-004.pdf](https://backendroadmap.com/notes/system-design/SD-E-004.pdf)
+[SD-E-004.pdf](/notes/system-design/SD-E-004.pdf)
 
 ---
 

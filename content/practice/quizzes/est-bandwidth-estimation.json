@@ -1,0 +1,209 @@
+{
+  "title": "Bandwidth Estimation: Ingress, Egress, Gbps & CDN Offload",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/07-bandwidth-estimation/README.md",
+  "description": "Converting RPS and concurrent streams into Gbps, distinguishing ingress vs egress, CDN offload math, and bandwidth reduction.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct formula to convert API RPS and payload size (in bytes) into Gbps?",
+      "options": [
+        { "id": "a", "text": "RPS x bytes x 8 / 10^9" },
+        { "id": "b", "text": "RPS x bytes / 10^9" },
+        { "id": "c", "text": "RPS x bytes / 8 / 10^6" },
+        { "id": "d", "text": "RPS / bytes x 8" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiply bytes/sec by 8 to convert to bits/sec, then divide by 10^9 for Gigabits per second (Gbps)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "10,000 concurrent viewers streaming video at 5 Mbps each require how much total egress bandwidth?",
+      "options": [
+        { "id": "a", "text": "50 Gbps" },
+        { "id": "b", "text": "5 Gbps" },
+        { "id": "c", "text": "500 Gbps" },
+        { "id": "d", "text": "6.25 Gbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000 × 5 Mbps = 50,000 Mbps = 50 Gbps."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If total user egress is 50 Gbps and a CDN achieves 95% offload, how much bandwidth must your origin serve?",
+      "options": [
+        { "id": "a", "text": "2.5 Gbps" },
+        { "id": "b", "text": "47.5 Gbps" },
+        { "id": "c", "text": "5 Gbps" },
+        { "id": "d", "text": "0.5 Gbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Origin = 50 Gbps × (1 - 0.95) = 2.5 Gbps."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An API serves 20,000 peak RPS with an average 5 KB response. What is the peak egress in Gbps?",
+      "options": [
+        { "id": "a", "text": "0.8 Gbps" },
+        { "id": "b", "text": "8.0 Gbps" },
+        { "id": "c", "text": "0.1 Gbps" },
+        { "id": "d", "text": "80 Gbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "20,000 × 5,000 B × 8 / 10^9 = 0.8 Gbps."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Enabling gzip compression on already-compressed MP4 video streams significantly reduces egress bandwidth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Video and JPEG/WebP images are already compressed; gzip wastes CPU for almost zero reduction. Use ABR and better codecs (AV1/HEVC)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Roughly how much monthly data volume does a steady 50 Gbps stream transfer?",
+      "options": [
+        { "id": "a", "text": "~16 PB/month" },
+        { "id": "b", "text": "~16 TB/month" },
+        { "id": "c", "text": "~1.6 PB/month" },
+        { "id": "d", "text": "~160 GB/month" }
+      ],
+      "answer": ["a"],
+      "explanation": "50 Gbps = 6.25 GB/s. Over ~2.59×10^6 seconds/month, that is ~16.2 PB/month."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Two 25 Gbps NICs are sufficient to safely carry 50 Gbps of prime-time peak traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "50 Gbps on two 25G NICs is 100% line rate with zero headroom for bursts, protocol overhead, or a single NIC/server failure."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In most consumer web and media applications, which direction dominates bandwidth and cloud billing?",
+      "options": [
+        { "id": "a", "text": "Egress (outbound data to users)" },
+        { "id": "b", "text": "Ingress (inbound uploads/requests)" },
+        { "id": "c", "text": "DNS UDP packets" },
+        { "id": "d", "text": "TLS handshake certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-heavy consumer apps send far more bytes out than in, and cloud providers typically charge for egress while ingress is free."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does Adaptive Bitrate (ABR) streaming do to reduce bandwidth and buffering?",
+      "options": [
+        { "id": "a", "text": "Dynamically matches video chunk quality/bitrate to each viewer's device and current network speed" },
+        { "id": "b", "text": "Forces every user onto 4K 25 Mbps streams" },
+        { "id": "c", "text": "Compresses video using gzip" },
+        { "id": "d", "text": "Routes all video through the primary SQL database" }
+      ],
+      "answer": ["a"],
+      "explanation": "ABR avoids wasting 4K bitrate on small mobile screens or slow connections, cutting average egress."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which set of techniques best reduces bandwidth for JSON/REST APIs?",
+      "options": [
+        { "id": "a", "text": "gzip/Brotli compression, pagination, and field filtering" },
+        { "id": "b", "text": "Adaptive Bitrate (ABR) and H.265" },
+        { "id": "c", "text": "Disabling HTTP keep-alive" },
+        { "id": "d", "text": "Returning full 10,000-row tables on every GET" }
+      ],
+      "answer": ["a"],
+      "explanation": "Text payloads compress well with gzip/Brotli, and pagination + field filtering avoid sending unused bytes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do cross-AZ (Availability Zone) transfers often create unexpected bandwidth bills?",
+      "options": [
+        { "id": "a", "text": "Database replication, cache sync, and backups across AZs are billed per GB even though traffic stays inside one region" },
+        { "id": "b", "text": "Cross-AZ traffic travels at 150 ms WAN latency" },
+        { "id": "c", "text": "Cross-AZ links use 16-bit bytes" },
+        { "id": "d", "text": "CDNs charge double for same-AZ traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-AZ replication and chatty cross-AZ microservice calls incur per-GB data transfer charges."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "5,000 RPS with 50 KB responses produces what average egress bandwidth?",
+      "options": [
+        { "id": "a", "text": "2 Gbps" },
+        { "id": "b", "text": "0.25 Gbps" },
+        { "id": "c", "text": "20 Gbps" },
+        { "id": "d", "text": "250 Mbps" }
+      ],
+      "answer": ["a"],
+      "explanation": "5,000 × 50,000 B × 8 = 2×10^9 bits/s = 2 Gbps."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Sizing network links for 24-hour average bandwidth is safe for a video streaming platform because video views are evenly distributed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Video streaming has strong prime-time evening peaks; links must be sized for peak concurrency."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If you forget to multiply by 8 when converting MB/s to Mbps, your network link estimate is:",
+      "options": [
+        { "id": "a", "text": "8x too small" },
+        { "id": "b", "text": "8x too large" },
+        { "id": "c", "text": "Off by 14%" },
+        { "id": "d", "text": "Exact" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 MB/s = 8 Mbps, so forgetting ×8 underestimates link demand by 8x."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens to origin egress if CDN cache hit ratio drops from 95% to 80% during a cache-busting deployment?",
+      "options": [
+        { "id": "a", "text": "Origin egress quadruples (4x) from 5% to 20% of total traffic" },
+        { "id": "b", "text": "Origin egress drops by 15%" },
+        { "id": "c", "text": "Origin egress stays unchanged" },
+        { "id": "d", "text": "Origin egress drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Miss rate jumps from 5% to 20%, a 4x surge in origin bandwidth."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A 95% CDN offload on a 50 Gbps workload reduces origin egress to 2.5 Gbps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "50 Gbps × 0.05 = 2.5 Gbps."
+    }
+  ]
+}

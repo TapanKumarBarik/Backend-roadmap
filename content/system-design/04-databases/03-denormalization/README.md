@@ -1,15 +1,31 @@
 # Lesson 03: Denormalization — Counter Caches, Materialized Views & Consistency
 
-> **Prerequisites:** [Lesson 02: Database Normalization](../02-database-normalization/README.md) (and, transitively, [Lesson 01: Relational Model & SQL Basics](../01-relational-model-sql-basics/README.md)).  
-> **Estimated Reading Time:** 30–38 minutes  
-> **Target Audience:** Backend engineers whose feed, dashboard, or listing page is slow because of joins and aggregates, and who must add duplicated data without letting it drift.  
-> **Free PDF Notes:** [Download SD-E-003.pdf](https://backendroadmap.com/notes/system-design/SD-E-003.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 3 of 33** · Prerequisites: [Lesson 02: Database Normalization](../02-database-normalization/README.md)
 
-> [!NOTE]
-> **In one line:** Denormalization stores data more than once, or stores precomputed answers, so hot reads get fast; you pay with extra writes, hot rows, and the permanent job of keeping every copy consistent.
+> [!sixty]
+> 1. **Every denormalized copy is a cache that can lie.** The normalized table remains the sole source of truth—you rebuild counters and copies from it, never the reverse.
+> 2. **Denormalize only for a measured hot read path.** Do not duplicate columns or add counter caches before profiling proves joins or `COUNT(*)` over millions of rows are too slow.
+> 3. **Update same-database copies atomically in one transaction.** Use `UPDATE posts SET like_count = like_count + 1` inside the same `BEGIN ... COMMIT` as `INSERT INTO likes ... ON CONFLICT DO NOTHING`, never read-add-write in app code.
+> 4. **Respect the ~1,000 updates/s hot-row ceiling.** A viral post's single counter row serializes writers on its row lock; buffer increments in Redis (`INCR` + periodic flush) or shard across 16 counter slots.
+> 5. **Always run reconciliation.** Asynchronous events, buffered counters, and materialized views drift over time—schedule a reconciliation job where `COUNT(*)` on the source of truth wins.
 
 > [!TIP]
-> **The Golden Rule of Denormalization:** *The normalized table is the source of truth; every copy is a cache that can lie.* Add a copy only for a measured hot read path, update it atomically with the source, and run a reconciliation job that lets the source win.
+> **Free PDF Notes:** [Download SD-E-003.pdf](/notes/system-design/SD-E-003.pdf)
+
+## Roadmap
+
+Normalization protects write integrity, but feeds and dashboards often hit a wall when they run `COUNT(*)` or multi-table joins on every page load. Denormalization trades write simplicity for read speed—and demands strict consistency discipline.
+
+After this lecture you will be able to:
+- Choose between counter caches, embedded field copies, precomputed aggregates, and materialized views.
+- Maintain same-database copies atomically without read-modify-write race conditions.
+- Break hot-row lock contention on viral counters using Redis buffering or sharded counter slots.
+- Refresh materialized views without blocking readers (`REFRESH MATERIALIZED VIEW CONCURRENTLY`).
+- Design a reconciliation job that detects and repairs drift from the normalized source of truth.
+
+> [!key]
+> Denormalization deliberately duplicates data or stores precomputed answers so hot reads become fast single-row lookups, at the cost of write amplification, hot-row contention, and ongoing consistency and reconciliation work.
 
 ---
 
@@ -77,6 +93,12 @@ flowchart TD
 | **Buffered counter** (Redis/slots) | Hot counters | Shown count lags a few seconds | Lost increments if buffer is lost before flush |
 | **Scheduled refresh** | Materialized views | As fresh as the refresh interval | Stale between refreshes |
 | **Reconciliation** | Always | Bounded drift | Needs a cheap way to scan the truth |
+
+> [!model]
+> **Source of Truth vs. Derived Cache:** Treat every denormalized column (`posts.like_count`, `daily_revenue`) as a materialized cache. If a bug or crash causes drift, you must always be able to recompute it deterministically from the normalized base table (`likes`, `orders`).
+
+> [!pitfall]
+> **Read-Modify-Write Race & Hot-Row Contention:** Reading `like_count = 10` in app code and writing `11` loses concurrent likes; always use atomic `like_count = like_count + 1` in SQL. Even with atomic SQL, a single viral row caps out around ~1,000 updates/sec (1 ms lock hold)—use Redis `INCR` + flush or sharded counter slots for viral targets.
 
 ---
 
@@ -588,39 +610,91 @@ Under MVCC, an `UPDATE` writes a **new row version** and leaves the old one as a
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should you denormalize a relational schema, and what is the first rule once you do?**  
+> Denormalize only after profiling proves a hot read path (e.g., `COUNT(*)` over 2 billion likes on every feed load) cannot meet latency targets with indexes alone. The first rule is that the normalized table stays the **source of truth**—every denormalized copy is a cache that must be updated atomically (same DB) or via events (cross-system) and backed by a reconciliation job.
+
+> [!interview]
+> **A viral post gets 5,000 likes/sec, and `UPDATE posts SET like_count = like_count + 1` is timing out. How do you fix it?**  
+> A single row lock held for ~1 ms caps throughput at ~1,000 updates/sec. Either buffer increments in Redis (`INCR`) and flush batches to PostgreSQL every few seconds (turning 5,000 updates/sec into 1 batch update), or shard the counter across 16–64 slots (`post_like_slots`) and `SUM(count)` on read.
+
+> [!interview]
+> **How do materialized views differ from counter caches, and how do you refresh them safely in production?**  
+> Counter caches update incrementally on every write for real-time feeds; materialized views store the result of a batch query (`GROUP BY`) for dashboards where seconds or minutes of staleness is acceptable. In PostgreSQL, use `REFRESH MATERIALIZED VIEW CONCURRENTLY` (which requires a `UNIQUE` index) so readers are not blocked during refresh.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Denormalization Quiz](/practice/quizzes/db-denormalization/).
+
+<details>
+<summary><strong>1. Why is updating <code>posts.like_count</code> by reading the value in app code and writing <code>current + 1</code> broken?</strong></summary>
+
+Two concurrent requests both read `100` and both write `101`, losing a like. Always use atomic SQL `SET like_count = like_count + 1` inside the same transaction as `INSERT INTO likes ... ON CONFLICT DO NOTHING`.
+</details>
+
+<details>
+<summary><strong>2. What is the approximate throughput ceiling of updating a single hot counter row in PostgreSQL?</strong></summary>
+
+Around ~1,000 updates/sec if each transaction holds the row lock for ~1 ms, because writers serialize on that single row.
+</details>
+
+<details>
+<summary><strong>3. How do sharded counter slots solve hot-row contention inside PostgreSQL?</strong></summary>
+
+Instead of 1 row per post, you maintain $K$ (e.g., 16) slot rows; each like increments a random slot (`5,000 / 16 ≈ 312/s` per row), and reads compute `SUM(count)` across the 16 rows.
+</details>
+
+<details>
+<summary><strong>4. What is required in PostgreSQL to run <code>REFRESH MATERIALIZED VIEW CONCURRENTLY</code>?</strong></summary>
+
+A `UNIQUE` index on the materialized view, so PostgreSQL can diff the old and new rows without taking an `ACCESS EXCLUSIVE` lock that blocks readers.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>order_items.unit_price</code> not considered denormalization?</strong></summary>
+
+Because it captures a distinct point-in-time fact ("price at purchase time") rather than a cached copy of `products.current_price`.
+</details>
+
+<details>
+<summary><strong>6. What is the role of a nightly reconciliation job in a denormalized system?</strong></summary>
+
+It recomputes the authoritative value from the normalized source of truth (`COUNT(*)`) and overwrites any drift caused by bugs, missed events, or lost buffers.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    DENORMALIZATION — CHEAT SHEET (SD-E-003)
-====================================================================================================
-RULE: normalized table = source of truth. Every copy is a cache that can drift.
-WHEN: only for a MEASURED hot, read-heavy path (join/aggregate too slow)
-
-FORMS   counter cache · embedded field copy · precomputed aggregate · materialized view
-        (order_items.unit_price is a different fact, NOT denormalization)
-
-ATOMIC  BEGIN; INSERT likes ... ON CONFLICT DO NOTHING;
-               UPDATE posts SET like_count = like_count + 1;   -- never read-add-write
-        COMMIT;
-
-HOT ROW ceiling ~1,000 updates/s per row (1 ms lock)
-        -> Redis INCR + flush every 5 s  (5,000/s x 5 = 25,000 per UPDATE)
-        -> or 16 slots: 5,000/16 ~ 312/s each; read = SUM(slots)
-
-CONSISTENCY  same DB: transaction / trigger | other systems: events (eventual)
-             reports: REFRESH MATERIALIZED VIEW CONCURRENTLY (needs unique index)
-             always: nightly reconciliation, source wins
-
-ANTI: denormalize early · app-side increment · copy outside txn · no reconcile · matview for like button
-====================================================================================================
-```
+> [!cheatsheet] Denormalization — Master Cheat Sheet
+> ### 1. Golden Rule
+> The normalized table is the **source of truth**; every denormalized copy is a cache that can drift. Add it only for a **measured** hot read path.
+>
+> ### 2. Four Forms
+> - **Counter cache:** `posts.like_count` (saves `COUNT(*)`, costs write amp + hot row).
+> - **Embedded copy:** `author_name` on `posts` (saves join, costs rewrite on rename).
+> - **Precomputed aggregate:** Hand-maintained `daily_revenue` table.
+> - **Materialized view:** DB-managed query snapshot (`REFRESH ... CONCURRENTLY` with `UNIQUE` index).
+>
+> ### 3. Hot-Row Mitigation (~1,000 updates/s per row)
+> - **Redis `INCR` + periodic flush:** 5,000/s × 5 s = 1 batch `UPDATE` of +25,000.
+> - **Sharded slots (e.g., 16 rows):** 5,000 / 16 ≈ 312/s per row; read = `SUM(slots)`.
+>
+> ### 4. Consistency Checklist
+> - [ ] Wrap source write + counter update in one atomic transaction (never read-add-write)
+> - [ ] Guard idempotency with `INSERT ... ON CONFLICT DO NOTHING` before incrementing
+> - [ ] Use `REFRESH MATERIALIZED VIEW CONCURRENTLY` for live dashboards
+> - [ ] Schedule reconciliation where the normalized source of truth always wins
 
 ---
 
 ## Free PDF notes
 
-[SD-E-003.pdf](https://backendroadmap.com/notes/system-design/SD-E-003.pdf)
+[SD-E-003.pdf](/notes/system-design/SD-E-003.pdf)
 
 ---
 

@@ -1,12 +1,30 @@
 # Lesson 30: OLTP vs OLAP — Row vs Column Stores, Warehouses, ETL vs ELT
 
-> **Prerequisites:** [Lesson 01: Relational Model & SQL Basics](../01-relational-model-sql-basics/README.md) (conceptual).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers stopping Monday-morning report queries from killing checkout, and designing the path into a columnar warehouse.  
-> **Free PDF Notes:** [Download SD-E-030.pdf](https://backendroadmap.com/notes/system-design/SD-E-030.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 30 of 33** · Prerequisites: [Lesson 01: Relational Model & SQL Basics](../01-relational-model-sql-basics/README.md)
 
-> [!NOTE]
-> **In one line:** OLTP is many small transactions on a few rows; OLAP is a few huge scans and aggregations. Keep them apart: run the app on a row store, and copy data (ETL or ELT) into a columnar warehouse for analytics.
+> [!sixty]
+> 1. **OLTP and OLAP have opposite access patterns.** OLTP runs thousands of tiny, low-latency row lookups and updates per second; OLAP runs a few massive scans and `GROUP BY` aggregations across millions or billions of rows.
+> 2. **Row stores win OLTP; column stores win OLAP.** Row storage keeps all columns of one record contiguous for fast single-row reads/writes; columnar storage groups one column across rows so `SUM(amount)` reads only 1/20th of the data and compresses 5–10×.
+> 3. **Never run heavy BI queries on the production primary.** Long analytical scans thrash the buffer pool, saturate I/O, and delay autovacuum—causing checkout latency spikes.
+> 4. **Read replicas are a stopgap, not a data warehouse.** A replica isolates primary CPU, but it is still a row store with limited history and can suffer replication lag or query cancellation during long scans.
+> 5. **Move data to a columnar warehouse (BigQuery, Snowflake, Redshift) via ETL or ELT.** Modern pipelines favor **ELT** (load raw via CDC/batch, then transform in-warehouse with dbt into a star schema of `fact` and `dim` tables).
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-030.pdf](/notes/system-design/SD-E-030.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+Understanding why row-oriented transactional databases collapse under analytical reporting—and how to decouple them—is essential for both production stability and system design interviews.
+
+After this lecture you will be able to:
+- Contrast OLTP and OLAP workloads by query shape, latency target, concurrency, and storage layout.
+- Quantify the I/O and compression advantage of columnar storage over row storage for analytical aggregations.
+- Explain why read replicas and OLTP materialized views do not replace a columnar data warehouse.
+- Design an ELT pipeline (CDC/batch → warehouse → dbt star schema) and avoid costly `SELECT *` anti-patterns.
+
+> [!key]
+> Keep OLTP (many small row operations) separate from OLAP (few huge column scans): serve the app from a row store and replicate data via ETL/ELT into a columnar warehouse modeled as a star schema.
 
 > [!TIP]
 > **The Golden Rule of OLTP vs OLAP:** Never run heavy BI on the production primary. Short term: replica / off-peak. Long term: **CDC or batch → columnar warehouse** (BigQuery/Snowflake/Redshift) with a star schema + dbt. Row stores win point lookups; column stores win aggregates.
@@ -38,6 +56,12 @@ Finance runs a 2-year revenue scan on production at 09:00 Monday. Checkout crawl
 
 - **OLTP:** ringing up one cart — grab the whole ticket (row).
 - **OLAP:** counting every item’s price across the warehouse — walk only the **price aisle** (column), not every full pallet.
+
+> [!model]
+> **Disk layout dictates the winner:** Row stores co-locate all attributes of *one entity* (1 seek for `GET /orders/42`). Column stores co-locate *one attribute* across *billions of entities* (1 sequential compressed scan for `SUM(revenue)`).
+
+> [!pitfall]
+> **Running `SELECT *` in a columnar warehouse.** In BigQuery or Snowflake, you pay in both latency and dollars for bytes/columns scanned—`SELECT *` forces the engine to reconstruct every column file, erasing the columnar advantage.
 
 ```mermaid
 flowchart TD
@@ -355,23 +379,85 @@ They can accelerate specific aggregates but still share OLTP resources, rarely m
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do column stores beat row stores by 10–100× on analytical aggregations, and why don't we use them for OLTP?**  
+> On a 20-column, 1-billion-row table, `SUM(amount)` in a column store reads only 1 column (~5% of data) and compresses homogeneous values 5–10× with vectorized CPU execution. Conversely, updating or fetching a single order in a column store must touch 20 separate column files/compressed blocks, making OLTP point writes slow.
+
+> [!interview]
+> **Finance's Monday 9 AM revenue report slows down checkout. How do you fix it short-term and long-term?**  
+> Short-term: route the report to a dedicated read replica or schedule it off-peak with `statement_timeout`. Long-term: stream changes via CDC or batch jobs into a columnar warehouse (BigQuery/Snowflake) transformed via dbt into a star schema (`fact_orders` + `dim_date`, `dim_store`, `dim_product`).
+
+> [!interview]
+> **Why has ELT largely replaced traditional ETL for modern cloud warehouses?**  
+> Cloud warehouses provide elastic, cheap storage and massively parallel SQL compute. Loading raw data first (ELT) lets teams transform it in-place with versioned SQL (dbt) and re-run transformations later without re-extracting from production OLTP databases.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OLTP vs OLAP Quiz](/practice/quizzes/db-oltp-vs-olap/).
+
+<details>
+<summary><strong>1. Why does a heavy BI report on an OLTP primary hurt checkout latency even if it only runs `SELECT`?</strong></summary>
+
+Large table scans evict hot OLTP index pages from the buffer pool, saturate disk I/O and CPU, and hold back autovacuum's ability to clean dead tuples.
+</details>
+
+<details>
+<summary><strong>2. Why do columns compress much better than rows in an OLAP store?</strong></summary>
+
+Values in a single column share the same data type and low-entropy patterns (e.g., repeated country codes or sorted timestamps), enabling run-length, dictionary, and delta encoding (5–10× compression).
+</details>
+
+<details>
+<summary><strong>3. What are the two table types in a dimensional star schema?</strong></summary>
+
+A central **fact table** containing measurable events (`fact_orders`) surrounded by **dimension tables** (`dim_date`, `dim_product`, `dim_store`) used for filtering and grouping.
+</details>
+
+<details>
+<summary><strong>4. When is a Postgres read replica NOT enough for analytics?</strong></summary>
+
+When queries scan billions of rows (still a slow row store), need multi-year history beyond OLTP retention, or join across multiple microservices' databases.
+</details>
+
+<details>
+<summary><strong>5. If analytics dashboards require ≤5-minute data freshness, should you use nightly batch dumps or CDC?</strong></summary>
+
+Change Data Capture (CDC), which streams committed WAL/binlog changes continuously rather than waiting for nightly batch exports.
+</details>
+
+<details>
+<summary><strong>6. Why is `SELECT *` especially expensive in BigQuery or Snowflake?</strong></summary>
+
+Columnar engines read and bill per column scanned; selecting all columns defeats column pruning and multiplies I/O and cost.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ OLTP vs OLAP (SD-E-030) ───────────────────────────────────────┐
-│ OLTP: many tiny row ops · OLAP: few huge aggregates             │
-│ Row store ↔ point lookups · Column store ↔ scans + compression  │
-│ 1B×20 cols: ~200GB row scan vs ~1.6GB compressed col SUM        │
-│ Warehouse + star schema · ELT/dbt · CDC for freshness           │
-│ Never BI on primary · replica ≠ warehouse                       │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] OLTP vs OLAP — Master Cheat Sheet
+> ### 1. Workload & Storage
+> - **OLTP (Row Store):** Many tiny point lookups/updates, low-latency, Postgres/MySQL.
+> - **OLAP (Column Store):** Few huge scans & `GROUP BY`s, 5–10× compression, vectorized execution, BigQuery/Snowflake/Redshift.
+>
+> ### 2. Pipelines & Modeling
+> - **ETL vs ELT:** Modern stacks load raw first, then transform in-warehouse with **dbt** (ELT).
+> - **Star Schema:** `fact_orders` + `dim_date`, `dim_product`, `dim_store`.
+>
+> ### 3. Guardrails
+> - [ ] Never run heavy BI queries on the OLTP primary
+> - [ ] Treat read replicas as a temporary stopgap, not a warehouse
+> - [ ] Select only needed columns (avoid `SELECT *` in columnar stores)
 
 ---
 
 ## Free PDF notes
 
-[SD-E-030.pdf](https://backendroadmap.com/notes/system-design/SD-E-030.pdf)
+[SD-E-030.pdf](/notes/system-design/SD-E-030.pdf)
 
 ## Sources
 

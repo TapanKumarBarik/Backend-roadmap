@@ -1,0 +1,211 @@
+{
+  "title": "Cache Sizing: Working Set, the 80/20 Rule & Redis Nodes",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/08-cache-sizing/README.md",
+  "description": "Sizing Redis/Memcached clusters using the 80/20 working set, per-key overhead, 25% RAM headroom, replicas, and ops/s limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the 80/20 rule imply for cache sizing?",
+      "options": [
+        { "id": "a", "text": "Caching the hottest ~20% of the working set typically captures ~80%+ of read hits" },
+        { "id": "b", "text": "You must cache 80% of all historical database rows" },
+        { "id": "c", "text": "Redis loses 20% of keys every hour" },
+        { "id": "d", "text": "80% of Redis nodes should be idle" }
+      ],
+      "answer": ["a"],
+      "explanation": "Access patterns are skewed; sizing for the hot 20% of daily active keys delivers high hit rates at a fraction of total dataset RAM."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You have 160 GB of hot data (including overhead) and 64 GB Redis nodes with 25% RAM headroom (48 GB usable/node). How many primaries and total nodes (with 1 replica each) do you need?",
+      "options": [
+        { "id": "a", "text": "4 primaries and 8 total nodes" },
+        { "id": "b", "text": "3 primaries and 3 total nodes" },
+        { "id": "c", "text": "2 primaries and 4 total nodes" },
+        { "id": "d", "text": "8 primaries and 16 total nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "ceil(160 / 48) = 4 primaries. With 1 replica per primary for HA, 4 × 2 = 8 total nodes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you add ~50% per-key overhead when sizing Redis for small values?",
+      "options": [
+        { "id": "a", "text": "Hash-table pointers, key metadata, TTLs, and allocator fragmentation can rival small value sizes" },
+        { "id": "b", "text": "Redis stores every value in both JSON and XML" },
+        { "id": "c", "text": "TCP headers are stored inside Redis RAM" },
+        { "id": "d", "text": "Redis duplicates every key on the same node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed per-key data structures and jemalloc fragmentation add substantial overhead to small values."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you leave ~25% RAM headroom on each Redis node instead of filling it to 100%?",
+      "options": [
+        { "id": "a", "text": "To leave room for copy-on-write during background RDB/AOF forks and memory fragmentation" },
+        { "id": "b", "text": "Because Redis refuses to start unless 25% is empty" },
+        { "id": "c", "text": "To store SQL indexes inside Redis" },
+        { "id": "d", "text": "Because 25% of RAM is reserved for DNS caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Background persistence forks and traffic bursts can OOM a node that is filled to 95–100%."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a reasonable ballpark throughput limit for a single Redis primary node?",
+      "options": [
+        { "id": "a", "text": "~100,000 ops/s" },
+        { "id": "b", "text": "~1,000 ops/s" },
+        { "id": "c", "text": "~10,000,000 ops/s" },
+        { "id": "d", "text": "~100 ops/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single Redis node handles roughly 10^5 simple ops/s; always check both RAM and ops/s."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "You must always cache 100% of your working set to achieve a good cache hit rate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Caching the hot fraction (e.g., 20%) captures most hits; lukewarm keys can miss to the DB cheaply."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A cache normally runs at 99% hit rate, but after a cache cluster failover the database melts down. Why?",
+      "options": [
+        { "id": "a", "text": "The cold cache drops hit rate toward 0%, sending 100x normal read traffic to the database (miss storm)" },
+        { "id": "b", "text": "Redis failover deletes database tables" },
+        { "id": "c", "text": "The database switches from SSD to tape" },
+        { "id": "d", "text": "Clients stop sending requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cold caches trigger thundering herds; mitigate with cache pre-warming, request coalescing (singleflight), and DB headroom."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Redis RAM is only 35% full, yet p99 latency spikes to 200 ms. What is a likely cause?",
+      "options": [
+        { "id": "a", "text": "A single hot key saturating one shard's single-threaded event loop, or an O(N) command" },
+        { "id": "b", "text": "Too much free RAM slowing down pointers" },
+        { "id": "c", "text": "80/20 rule violation" },
+        { "id": "d", "text": "Too many read replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Redis command execution is single-threaded per shard, one hot key or expensive O(N) command bottlenecks that shard's CPU."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You have 1 billion redirects/day (~12,000 RPS avg, ~36,000 RPS peak). Can a few Redis nodes handle this throughput?",
+      "options": [
+        { "id": "a", "text": "Yes—36k ops/s is well within a few nodes rated at ~100k ops/s each" },
+        { "id": "b", "text": "No—you need at least 1,000 Redis nodes" },
+        { "id": "c", "text": "No—Redis caps at 500 ops/s" },
+        { "id": "d", "text": "Only if you disable TTLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "36k ops/s easily fits on a small Redis cluster, though you should still check hot-key skew."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the difference between 'total dataset' and 'working set'?",
+      "options": [
+        { "id": "a", "text": "Total dataset is all records ever stored; working set is the subset actively read in a given window (e.g., today)" },
+        { "id": "b", "text": "Working set is always larger than total dataset" },
+        { "id": "c", "text": "Total dataset only includes Redis keys" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Years of historical records stay on disk; only the active working set needs to be considered for caching."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If traffic is even more skewed than 80/20 (e.g., 99% of reads hit 1% of keys), what should you watch out for?",
+      "options": [
+        { "id": "a", "text": "Single-shard CPU saturation on those ultra-hot keys" },
+        { "id": "b", "text": "Running out of disk space on the CDN" },
+        { "id": "c", "text": "Too many cold keys in RAM" },
+        { "id": "d", "text": "Network links switching from bits to bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Extreme skew concentrates all ops/s onto a few keys/shards, requiring key replication or local L1 caching."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Adding 1 replica per Redis primary doubles the total node count but provides high availability if a primary fails.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each shard has 1 primary + 1 replica (2x nodes) so failover doesn't drop shard data or availability."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A working set has 100 M distinct keys/day. Using the 80/20 rule, how many hot keys do you size the cache for?",
+      "options": [
+        { "id": "a", "text": "20 M keys" },
+        { "id": "b", "text": "80 M keys" },
+        { "id": "c", "text": "100 M keys" },
+        { "id": "d", "text": "2 M keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "20% of 100 M = 20 M hot keys."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "20 M hot keys with 1 KB raw value + 50% overhead (1.5 KB/entry) requires roughly how much memory?",
+      "options": [
+        { "id": "a", "text": "30 GB" },
+        { "id": "b", "text": "20 GB" },
+        { "id": "c", "text": "300 GB" },
+        { "id": "d", "text": "3 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "20×10^6 × 1.5×10^3 B = 30×10^9 B = 30 GB."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can you protect a database from a thundering herd when a popular cached key expires?",
+      "options": [
+        { "id": "a", "text": "Use request coalescing (singleflight), jittered TTLs, or probabilistic early refresh" },
+        { "id": "b", "text": "Set all keys to expire at midnight simultaneously" },
+        { "id": "c", "text": "Disable Redis replication" },
+        { "id": "d", "text": "Remove all database connection pools" }
+      ],
+      "answer": ["a"],
+      "explanation": "Singleflight lets only one request recompute the missed key while others wait, and TTL jitter prevents synchronized expiration."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When sizing a Redis cluster, checking memory capacity alone is enough—you never need to check ops/s per node.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Tiny keys can fit in 1 node's RAM while exceeding 100k ops/s, so you must size for whichever limit (RAM or ops/s) is tighter."
+    }
+  ]
+}

@@ -1,15 +1,31 @@
 # Lesson 02: Latency Numbers & Powers of Two Every Engineer Should Know
 
-> **Prerequisites:** [Lesson 01: Back-of-the-Envelope Estimation](../01-back-of-the-envelope-estimation/README.md) (Lesson 2 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers who must convert “1 million requests a day” into RPS and reason about cache vs disk vs WAN in interviews.  
-> **Free PDF Notes:** [Download SD-D-002.pdf](https://backendroadmap.com/notes/system-design/SD-D-002.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 2 of 14** · Prerequisites: [Lesson 01: Back-of-the-Envelope Estimation](../01-back-of-the-envelope-estimation/README.md)
 
-> [!NOTE]
-> **In one line:** Know powers of two (KB→PB), seconds per day ($86{,}400 \approx 10^5$), and the latency ladder from ~1 ns (L1) to ~150 ms (across continents). With them you turn “1 million requests a day” into “about 12 per second” in two seconds.
+> [!sixty]
+> 1. **Memorize powers of two from KB to PB.** $2^{10}\approx 1\text{ KB}$, $2^{20}\approx 1\text{ MB}$, $2^{30}\approx 1\text{ GB}$, $2^{40}\approx 1\text{ TB}$, $2^{50}\approx 1\text{ PB}$ let you size rows, RAM, and disks instantly.
+> 2. **Use $86{,}400 \approx 10^5$ seconds/day.** This turns $1\text{ M/day}$ into $\sim 12\text{ RPS}$, $100\text{ M/day}$ into $\sim 1{,}200\text{ RPS}$, and $1\text{ B/day}$ into $\sim 12{,}000\text{ RPS}$.
+> 3. **Think in log-scale rungs on the latency ladder.** L1 ($\sim 1\text{ ns}$) $\to$ RAM ($\sim 100\text{ ns}$) $\to$ SSD ($\sim 100\text{ }\mu\text{s}$) $\to$ Same-DC RTT ($\sim 0.5\text{ ms}$) $\to$ HDD seek ($\sim 10\text{ ms}$) $\to$ WAN ($\sim 150\text{ ms}$).
+> 4. **Redis over the network is still fast.** Same-DC RTT ($\sim 0.5\text{ ms}$) plus RAM lookup is $\sim 20\times$ faster than a single HDD seek ($\sim 10\text{ ms}$).
+> 5. **Watch your units: bytes vs bits and sequential vs random.** Bandwidth is in bits/s ($8\times$ smaller than bytes/s), and 256 random HDD seeks cost $>2.5\text{ s}$ while a sequential 1 MB read costs $\sim 10\text{ ms}$.
 
 > [!TIP]
-> **The Golden Rule of Latency Numbers:** Count round trips and their *length*—desk drawer (ns), room shelf (RAM), shop across town (SSD), another country (WAN). Design is mostly choosing how many trips of what length a request makes.
+> **Free PDF Notes:** [Download SD-D-002.pdf](/notes/system-design/SD-D-002.pdf)
+
+## Roadmap
+
+Every architecture decision—from adding Redis to colocating services in one region—boils down to counting round trips and knowing which rung of the latency ladder they hit.
+
+After this lecture you will be able to:
+- Convert powers of two ($2^{10}$ through $2^{50}$) into human-readable storage sizes without a calculator.
+- Recall the six key latency rungs from L1 cache ($\sim 1\text{ ns}$) to cross-continent WAN ($\sim 150\text{ ms}$).
+- Explain why a network hop to Redis ($\sim 0.5\text{ ms}$) beats a disk-touching query, while 20 sequential cross-region RPCs blow a 1-second budget.
+- Distinguish MB/s (bytes) from Mb/s (bits) when converting payload sizes into network bandwidth.
+- Choose sequential/batched I/O over random seeks when designing storage engines and logs.
+
+> [!key]
+> Latency numbers and powers of two give you an order-of-magnitude ruler for storage, RAM, disk, and network round trips so you can spot impossible SLAs and pick the right tier immediately.
 
 ---
 
@@ -40,6 +56,12 @@
 | **MB (bytes)** vs **Mb (bits)** | $8\times$ difference. | 10 MB/s ≈ 80 Mbit/s. |
 
 **Business impact.** Wrong rung → wrong design: treating Redis as “slow network” when it beats disk, or promising 50 ms $p_{99}$ for a multi-region sync path.
+
+> [!model]
+> **The House-to-Continent Analogy:** Think of L1 cache ($\sim 1\text{ ns}$) as reaching into your pocket, RAM ($\sim 100\text{ ns}$) as grabbing a book from your desk, SSD ($\sim 100\text{ }\mu\text{s}$) as walking to the corner store, same-DC RTT ($\sim 0.5\text{ ms}$) as biking across town, HDD seek ($\sim 10\text{ ms}$) as driving to another city, and WAN ($\sim 150\text{ ms}$) as flying across an ocean.
+
+> [!pitfall]
+> **Confusing MB/s with Mb/s (8× Error) and Chatty Cross-Region Loops:** Network interfaces are rated in megabits/gigabits per second (`Mb/s`, `Gb/s`), while payloads are measured in megabytes (`MB`). Likewise, 10 sequential calls across an ocean ($10 \times 150\text{ ms} = 1.5\text{ s}$) cannot be fixed by faster CPUs—only by batching, caching, or colocation.
 
 ---
 
@@ -410,25 +432,88 @@ No — sequential disk throughput is high; large scans can beat scattered memory
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is Redis over a network hop still much faster than querying a disk-backed database?**  
+> Same-datacenter network RTT is only $\sim 0.5\text{ ms}$ and Redis reads from RAM ($\sim 100\text{ ns}$). Even a single spinning-disk seek is $\sim 10\text{ ms}$ ($20\times$ slower), and complex SQL queries often incur multiple page reads and lock waits.
+
+> [!interview]
+> **A service in Virginia makes 4 sequential synchronous calls to a database in Frankfurt per request. What happens?**  
+> Each transatlantic RTT is $\sim 80\text{–}100\text{ ms}$, so 4 sequential calls add $320\text{–}400\text{ ms}$ of pure speed-of-light delay before any query work runs. You must colocate compute with data, batch calls, or serve reads from a local replica/cache.
+
+> [!interview]
+> **Why do sequential disk reads outperform random reads by orders of magnitude?**  
+> On HDDs, every random read pays a $\sim 10\text{ ms}$ mechanical seek; 256 random 4 KB reads take $>2.5\text{ s}$, whereas a 1 MB sequential read pays one seek and streams at high throughput. Even on SSDs, sequential/batched I/O amortizes controller and syscall overhead.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Latency Numbers & Powers of Two Quiz](/practice/quizzes/est-latency-numbers-powers-of-two/).
+
+<details>
+<summary><strong>1. Roughly how many bytes are in 2^30 and 2^40?</strong></summary>
+
+`2^30 ≈ 1 billion bytes (1 GB)` and `2^40 ≈ 1 trillion bytes (1 TB)`.
+</details>
+
+<details>
+<summary><strong>2. Put these in order from fastest to slowest: Same-DC RTT, RAM, WAN RTT, SSD random read, HDD seek.</strong></summary>
+
+`RAM (~100 ns)` → `SSD random read (~100 µs)` → `Same-DC RTT (~0.5 ms)` → `HDD seek (~10 ms)` → `WAN RTT (~150 ms)`.
+</details>
+
+<details>
+<summary><strong>3. If an API sends 10 MB/s of payload data, how many megabits per second (Mb/s) of network bandwidth is that?</strong></summary>
+
+`10 MB/s × 8 = 80 Mb/s` (plus minor protocol framing overhead).
+</details>
+
+<details>
+<summary><strong>4. Why does the speed of light set a hard floor on multi-region synchronous consensus?</strong></summary>
+
+A cross-continent or cross-ocean round trip takes ~70–150 ms in fiber; no CPU or code optimization can beat physics, so synchronous cross-region writes always pay that latency floor.
+</details>
+
+<details>
+<summary><strong>5. Using powers of ten, what is 100 million requests per day in average RPS?</strong></summary>
+
+`10^8 / 86,400 ≈ 1,157 RPS` (or `~1,000 RPS` using the `10^5` shortcut).
+</details>
+
+<details>
+<summary><strong>6. Is an SSD random read (~100 µs) faster or slower than a same-datacenter network RTT (~0.5 ms)?</strong></summary>
+
+Faster—`100 µs` is ~5× faster than `500 µs` (0.5 ms), though both are vastly faster than an HDD seek (`10 ms`) or WAN RTT (`150 ms`).
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                 LATENCY NUMBERS & POWERS OF TWO  —  CHEAT SHEET
-====================================================================================================
-POWERS     2^10=KB  2^20=MB  2^30=GB  2^40=TB  2^50=PB
-TIME       day=8.64e4≈1e5 s   month≈2.5e6   year≈3e7
-LADDER     L1 1ns | RAM 100ns | SSD 100µs | DC 0.5ms | HDD 10ms | WAN 150ms
-QUICK      1M/day≈12/s | 100M/day≈1.2k/s | 1B/day≈12k/s
-RULES      Count RTTs · batch/parallel · cache · colocate · don't chat across oceans
-====================================================================================================
-```
+> [!cheatsheet] Latency Numbers & Powers of Two — Master Cheat Sheet
+> ### 1. Powers of Two & Time Constants
+> - `2^10 ≈ 1 KB` · `2^20 ≈ 1 MB` · `2^30 ≈ 1 GB` · `2^40 ≈ 1 TB` · `2^50 ≈ 1 PB`
+> - **Day:** `86,400 ≈ 10^5 s` · **Month:** `~2.5 × 10^6 s` · **Year:** `~3 × 10^7 s`
+> - **RPS Anchors:** `1M/day ≈ 12/s` · `100M/day ≈ 1.2k/s` · `1B/day ≈ 12k/s`
+>
+> ### 2. The Latency Ladder
+> - **L1 Cache:** `~1 ns` | **RAM:** `~100 ns`
+> - **SSD Random:** `~100 µs` | **Same-DC RTT:** `~0.5 ms`
+> - **HDD Seek:** `~10 ms` | **WAN (Cross-Continent):** `~150 ms`
+>
+> ### 3. Design Rules Checklist
+> - [ ] Count round trips and check which rung each hop hits
+> - [ ] Convert `MB/s` to `Mb/s` (`× 8`) before comparing to NIC limits
+> - [ ] Parallelize, batch, or colocate instead of chaining cross-WAN RPCs
+> - [ ] Prefer sequential/append-only I/O over random disk seeks
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-002.pdf](https://backendroadmap.com/notes/system-design/SD-D-002.pdf).
+Download these notes as a printable PDF: [SD-D-002.pdf](/notes/system-design/SD-D-002.pdf).
 
 ---
 
@@ -436,7 +521,7 @@ Download these notes as a printable PDF: [SD-D-002.pdf](https://backendroadmap.c
 
 - Colin Scott — Latency Numbers Every Programmer Should Know.
 - Jeff Dean — Software Engineering Advice from Building Large-Scale Distributed Systems.
-- [SD-D-002.pdf](https://backendroadmap.com/notes/system-design/SD-D-002.pdf).
+- [SD-D-002.pdf](/notes/system-design/SD-D-002.pdf).
 
 ---
 

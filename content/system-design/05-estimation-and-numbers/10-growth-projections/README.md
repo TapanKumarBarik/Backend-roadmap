@@ -1,15 +1,31 @@
 # Lesson 10: Growth Projections: Compound Growth, Runway & When to Shard
 
-> **Prerequisites:** [Lesson 09: How Many Servers](../09-how-many-servers-do-you-need-capacity-60-target-n-2/README.md) (Lesson 10 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Engineers forecasting when to add replicas, caches, or shards before hitting the wall.  
-> **Free PDF Notes:** [Download SD-D-010.pdf](https://backendroadmap.com/notes/system-design/SD-D-010.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 10 of 14** · Prerequisites: [Lesson 09: How Many Servers](../09-how-many-servers-do-you-need-capacity-60-target-n-2/README.md)
 
-> [!NOTE]
-> **In one line:** Project each resource's peak with compound growth, divide into its safe limit to get the runway, and start each big change (replicas, caching, sharding) one lead time before that runway runs out.
+> [!sixty]
+> 1. **Growth compounds—never multiply monthly % by 12.** `10%/month` growth is $1.10^{12} \approx 3.1\times$/year, not $+120\%$ (`2.2×`); additive math underestimates Year 1+ traffic badly.
+> 2. **Compute runway to the safe limit (`60–70%`), not 100%.** `Runway = log(safe / current) / log(1 + g)` tells you how many months remain before latency and risk degrade.
+> 3. **Start migrations one full lead time early.** If sharding takes `6 months` and you hit the `60%` safe trigger at `Month 12`, you must start sharding at `Month 6`.
+> 4. **Project each resource separately and act on the shortest runway.** RPS, write IOPS, storage, and bandwidth grow at different rates; storage even grows when MAU is flat due to retention.
+> 5. **Climb the scale ladder in order.** Replicas → vertical scale-up → caching → functional partitioning → sharding; don't shard in Month 1 when runway is 3 years.
 
 > [!TIP]
-> **The Golden Rule of Growth:** 10%/month is ~3.1×/year, not +120%. Runway = time until the safe trigger (often 60%), and big migrations must start a full lead time earlier.
+> **Free PDF Notes:** [Download SD-D-010.pdf](/notes/system-design/SD-D-010.pdf)
+
+## Roadmap
+
+Capacity planning isn't just sizing for today—it's knowing *when* your current architecture will hit its safe ceiling and starting the next scaling step before an outage forces your hand.
+
+After this lecture you will be able to:
+- Model compound growth with $\mathrm{Load}(t) = \mathrm{Load}_0 (1 + g)^t$ instead of naive linear addition.
+- Calculate exact runway in months/years until a resource hits its `60–70%` safe trigger.
+- Schedule infrastructure migrations (`Start = Trigger_month - Lead_time`) for sharding, caching, or re-platforming.
+- Track independent runways for RPS, writes, storage, and bandwidth, acting on the shortest runway first.
+- Sequence the scaling ladder (replicas → scale up → cache → partition → shard) based on projected timelines.
+
+> [!key]
+> Growth projections use compound math to find the runway to each resource's safe limit (60–70%), then schedule the next scaling step (replicas, cache, or sharding) one full project lead time before that limit is reached.
 
 ---
 
@@ -32,6 +48,12 @@
 | **Naive +10%×12** | Additive mistake. | 2.2× |
 | **Compound 1.1^12** | Correct. | ~3.1× |
 | **Safe limit** | Not 100%. | 60–70% |
+
+> [!model]
+> **The Braking Distance Model:** You don't start braking when your bumper touches the wall (`100%` capacity). You spot the `60%` yellow line ahead (`Trigger`), subtract your braking distance (`Lead Time`, e.g., 6 months to shard), and start the project early enough to finish before hitting the wall.
+
+> [!pitfall]
+> **Additive Growth Math & Ignoring Flat-MAU Storage Accumulation:** Multiplying `10%/month × 12 = +120%` (`2.2×`) misses compounding (`1.1^12 ≈ 3.14×`). Worse, teams often assume flat user growth means flat storage—forgetting that existing users keep generating new rows every day under multi-year retention.
 
 ---
 
@@ -321,25 +343,93 @@ Recompute runway; don't cancel buffers already bought for peaks.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Write load is at 30% of primary capacity, doubling every year, and sharding takes 6 months to build and migrate. When must you start?**  
+> At `100%` YoY growth, `30%` doubles to the `60%` safe trigger at `Month 12`. Subtracting the `6-month` lead time means you must start the sharding project by `Month 6`.
+
+> [!interview]
+> **Why must you project RPS, write IOPS, storage, and bandwidth separately?**  
+> Different bottlenecks hit their safe limits at different times. Even if MAU is completely flat, storage still accumulates daily over the retention window—so you always act on whichever resource has the shortest runway.
+
+> [!interview]
+> **What is the typical scaling ladder as growth pushes you past each runway?**  
+> Read replicas → vertical scale-up (quickest relief) → shared caching (Redis/CDN) → functional partitioning (split tables/services) → horizontal sharding (highest complexity and longest lead time).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Growth Projections Quiz](/practice/quizzes/est-growth-projections/).
+
+<details>
+<summary><strong>1. Why is 10%/month growth equal to ~3.14x per year rather than 2.2x?</strong></summary>
+
+Because growth compounds monthly: `(1 + 0.10)^12 ≈ 3.138x`, whereas `1 + 12 × 0.10 = 2.2x` ignores compounding.
+</details>
+
+<details>
+<summary><strong>2. What is the formula for runway in periods?</strong></summary>
+
+`runway = log(safe_limit / current_load) / log(1 + g)` (using the `60–70%` safe limit, not `100%`).
+</details>
+
+<details>
+<summary><strong>3. If a resource hits its 60% safe trigger in 10 months and the migration takes 4 months, when should you start?</strong></summary>
+
+At `Month 6` (`10 - 4 = 6`), one full lead time before the trigger.
+</details>
+
+<details>
+<summary><strong>4. If traffic doubles every year, what is the approximate monthly compound growth rate `g`?</strong></summary>
+
+`2^(1/12) - 1 ≈ 5.9%` per month.
+</details>
+
+<details>
+<summary><strong>5. Which resource should you prioritize if RPS has 18 months of runway, bandwidth has 24 months, and primary write IOPS has 7 months?</strong></summary>
+
+Primary write IOPS—always act on the resource with the shortest runway first.
+</details>
+
+<details>
+<summary><strong>6. If growth slows down mid-year, should you immediately delete your peak headroom?</strong></summary>
+
+No—recompute the runway to defer long-term migrations like sharding, but keep the headroom buffers already provisioned for diurnal peaks and spikes.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-load(t)=load0×(1+g)^t
-runway=log(safe/cur)/log(1+g)
-start = time_to_trigger − lead_time | 10%/mo ≈ 3.1×/yr
-```
+> [!cheatsheet] Growth Projections — Master Cheat Sheet
+> ### 1. Core Formulas
+> - **Compound Load:** `load(t) = load_0 × (1 + g)^t`
+> - **Runway:** `runway = log(safe_limit / current) / log(1 + g)`
+> - **Project Start:** `start_time = time_to_trigger - lead_time`
+> - **Quick Anchor:** `10%/month ≈ 3.14×/year` · `~5.9%/month ≈ 2×/year`
+>
+> ### 2. The Scaling Ladder
+> 1. Read Replicas → 2. Vertical Scale-Up → 3. Shared Cache / CDN → 4. Functional Partitioning → 5. Horizontal Sharding
+>
+> ### 3. Forecasting Checklist
+> - [ ] Use compound growth, never additive `g × 12`
+> - [ ] Set trigger at `60–70%` safe limit, not `100%`
+> - [ ] Subtract full migration lead time (`start = trigger - lead`)
+> - [ ] Track RPS, writes, storage, and bandwidth separately; act on shortest runway
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-010.pdf](https://backendroadmap.com/notes/system-design/SD-D-010.pdf).
+Download these notes as a printable PDF: [SD-D-010.pdf](/notes/system-design/SD-D-010.pdf).
 
 ---
 
 ## Sources
 
-- [SD-D-010.pdf](https://backendroadmap.com/notes/system-design/SD-D-010.pdf).
+- [SD-D-010.pdf](/notes/system-design/SD-D-010.pdf).
 
 ---
 

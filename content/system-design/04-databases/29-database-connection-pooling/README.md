@@ -1,12 +1,30 @@
 # Lesson 29: Database Connection Pooling — PgBouncer & Sizing Your Pools
 
-> **Prerequisites:** [Lesson 28: Zero-Downtime Database Migrations](../28-zero-downtime-database-migrations/README.md) (same track ops themes).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers sizing SQLAlchemy/pgx pools under Kubernetes autoscaling and protecting Postgres from connection storms with PgBouncer / RDS Proxy.  
-> **Free PDF Notes:** [Download SD-E-029.pdf](https://backendroadmap.com/notes/system-design/SD-E-029.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 29 of 33** · Prerequisites: [Lesson 28: Zero-Downtime Database Migrations](../28-zero-downtime-database-migrations/README.md)
 
-> [!NOTE]
-> **In one line:** database connections are expensive, so apps reuse them in pools; every pod has its own pool, so put an external pooler like PgBouncer in front of the database, keep pools small (about 2 per database core to start) and keep the total below `max_connections`.
+> [!sixty]
+> 1. **Postgres connections are heavy OS processes, not lightweight threads.** Each connection consumes several megabytes of RAM plus TCP/TLS/auth setup cost, and `max_connections` (default 100) is a hard ceiling.
+> 2. **Fleet multiplication causes connection storms.** `pods × workers × (pool_size + max_overflow)` easily hits thousands of connections during autoscaling—200 pods × 20 conns = 4,000 connections crashing a 500-slot DB.
+> 3. **Size pools around ~2 connections per DB CPU core and apply Little's Law ($L = \lambda W$).** At 4,000 QPS and 5 ms query time, only $4{,}000 \times 0.005 = 20$ connections are simultaneously busy; adding more past saturation increases context switching and p99.
+> 4. **Put PgBouncer (or RDS Proxy) in front in transaction mode.** It multiplexes thousands of idle app connections onto a small, bounded server pool while keeping headroom for migrations and replicas.
+> 5. **Transaction mode breaks session-scoped features.** Session-level `SET`, `LISTEN/NOTIFY`, and session advisory locks cannot span transactions on different server connections—route those paths to a session-mode pool or use transaction-scoped alternatives.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-029.pdf](/notes/system-design/SD-E-029.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+Autoscaling application fleets and serverless functions can overwhelm a healthy PostgreSQL server solely through connection count—even when every SQL query is fast.
+
+After this lecture you will be able to:
+- Calculate total fleet connection demand across pods, worker processes, and overflow settings.
+- Size database server pools using core count (~2× DB cores) and Little's Law ($L = \lambda W$).
+- Contrast PgBouncer `session`, `transaction`, and `statement` pooling modes and identify incompatibilities.
+- Protect Postgres from serverless/Lambda spikes using RDS Proxy or PgBouncer plus per-function concurrency caps.
+
+> [!key]
+> Keep database pools small (~2 connections per DB CPU core), account for `pods × workers × pool`, and place an external multiplexer like PgBouncer (transaction mode) in front so thousands of client connections share a bounded server pool below `max_connections`.
 
 > [!TIP]
 > **The Golden Rule of Pool Sizing:** **Pool size is per process/pod** — multiply by max replicas (and workers). Start near **2 connections per DB CPU core**, put **PgBouncer (transaction mode)** in front for fan-in, leave headroom for admins/replicas, and remember more connections past saturation **raise** p99.
@@ -36,6 +54,12 @@
 ### Everyday Picture: A Tiny Kitchen Pass
 
 Postgres is a kitchen with 16 chefs (cores). Handing 4,000 waiters each a permanent frying pan doesn’t cook faster — it causes stampedes. PgBouncer is the pass: many waiters, few pans in flight.
+
+> [!model]
+> **Two-tier pooling:** Keep a small in-app pool (bounds local threads/coroutines and enforces checkout timeouts) feeding into PgBouncer in transaction mode (protects the DB from fleet-wide pod multiplication).
+
+> [!pitfall]
+> **Doubling pool size when p99 latency spikes.** Once Postgres CPU or disk I/O is saturated, adding more active connections increases lock contention and OS context switching, making p99 *worse*—smaller pools with controlled queueing are faster.
 
 ```mermaid
 flowchart LR
@@ -393,23 +417,86 @@ Yes commonly: small app pools limit threads waiting on the network and provide l
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **50 Kubernetes pods each run 4 workers with SQLAlchemy's default pool (5 + 10 overflow) against Postgres (`max_connections = 500`). What happens?**  
+> Peak connection demand is $50 \times 4 \times 15 = 3{,}000$ connections—six times the Postgres limit. Pods will hit `FATAL: sorry, too many clients already`. Put PgBouncer (transaction mode) in front with a bounded server pool (e.g., 50–100) and shrink per-worker app pools.
+
+> [!interview]
+> **Why did doubling a Postgres connection pool from 50 to 100 make p99 latency worse?**  
+> On a 16-core DB, 50 concurrent queries already saturate CPU/disk. Raising concurrency to 100 increases lock contention, CPU context switching, and cache thrashing. Capping active server connections closer to $2 \times \text{cores}$ and letting PgBouncer queue briefly lowers p99.
+
+> [!interview]
+> **What breaks when you switch PgBouncer from session mode to transaction mode?**  
+> Any state tied to a persistent server connection breaks across transactions: session-level `SET` variables, prepared statements (unless configured carefully in modern PgBouncer), `LISTEN/NOTIFY`, temporary tables, and session-scoped advisory locks. Route those workloads to a separate session-mode pool.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Database Connection Pooling Quiz](/practice/quizzes/db-database-connection-pooling/).
+
+<details>
+<summary><strong>1. Using Little's Law ($L = \lambda W$), how many connections are actively busy at 4,000 QPS with 5 ms average query time?</strong></summary>
+
+$L = 4{,}000 \times 0.005 = 20$ simultaneously busy connections.
+</details>
+
+<details>
+<summary><strong>2. Why are idle Postgres connections still harmful even if they run zero queries?</strong></summary>
+
+Each Postgres backend is an OS process consuming several MB of memory and occupying a `max_connections` slot, starving new requests and admin/replica connections.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between PgBouncer session mode and transaction mode?</strong></summary>
+
+Session mode holds a server connection for the client's entire lifetime; transaction mode lends a server connection only for the duration of one transaction and returns it on `COMMIT`/`ROLLBACK`.
+</details>
+
+<details>
+<summary><strong>4. Why doesn't adding a read replica alone solve a connection storm?</strong></summary>
+
+Each replica still has its own `max_connections` cap, writes still hit the primary, and serverless/autoscaling fleets can still exhaust every replica without an external pooler.
+</details>
+
+<details>
+<summary><strong>5. How should AWS Lambda functions connect to Postgres during traffic spikes?</strong></summary>
+
+Route through RDS Proxy or PgBouncer, set per-Lambda pool size to 1–2, and cap reserved function concurrency so cold starts cannot storm the DB.
+</details>
+
+<details>
+<summary><strong>6. Do you still want a small app-level connection pool when using PgBouncer?</strong></summary>
+
+Yes—a small local pool bounds concurrent DB calls per worker and enforces fast local checkout timeouts, while PgBouncer protects the database from fleet multiplication.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ DB Connection Pooling (SD-E-029) ──────────────────────────────┐
-│ total = pods × workers × (pool+overflow) < max_connections      │
-│ Start ~2 conns per DB core · L=λW for busy estimate             │
-│ PgBouncer txn mode · session features need session pool         │
-│ Serverless: proxy + tiny pools + concurrency caps               │
-│ More conns past saturation → worse p99                          │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] Database Connection Pooling — Master Cheat Sheet
+> ### 1. Capacity Math
+> - **Fleet demand:** `pods × workers × (pool_size + max_overflow) < max_connections` (leave admin/replica headroom).
+> - **Rule of thumb:** Start near **2 connections per DB CPU core**.
+> - **Little's Law:** $L = \lambda W$ (4,000 QPS × 5 ms = 20 active connections).
+>
+> ### 2. PgBouncer Modes
+> - **Transaction mode:** Highest multiplexing; avoid session `SET`, `LISTEN`, temp tables, session advisory locks.
+> - **Session mode:** Safe for session state; low fan-in.
+>
+> ### 3. Production Checklist
+> - [ ] Calculated worst-case connection count at max HPA pod scale
+> - [ ] Placed PgBouncer / RDS Proxy in front of Postgres for autoscaling or serverless fleets
+> - [ ] Set `idle_in_transaction_session_timeout` and `statement_timeout`
 
 ---
 
 ## Free PDF notes
 
-[SD-E-029.pdf](https://backendroadmap.com/notes/system-design/SD-E-029.pdf)
+[SD-E-029.pdf](/notes/system-design/SD-E-029.pdf)
 
 ## Sources
 

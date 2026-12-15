@@ -1,12 +1,31 @@
 # Lesson 17: Graph Databases Explained — Friend-of-Friend, Fraud Rings & Cypher
 
-> **Prerequisites:** [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md) and [Track: Databases](../README.md) (Lesson 17 of 33).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend engineers building recommendations, fraud detection, and dependency graphs who need index-free adjacency—and know when `WITH RECURSIVE` in Postgres is enough.  
-> **Free PDF Notes:** [Download SD-E-017.pdf](https://backendroadmap.com/notes/system-design/SD-E-017.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 17 of 33** · Prerequisites: [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md)
 
-> [!NOTE]
-> **In one line:** A graph database stores nodes and relationships and follows edges as pointer hops, so a query costs what it touches—not the size of the database; choose it when key queries traverse relationships many hops deep or to a variable depth.
+> [!sixty]
+> 1. **Index-free adjacency makes multi-hop traversal fast.** Each node stores direct pointers to its edges, so traversal cost scales with the **touched subgraph**, not the total size of the database.
+> 2. **Use a graph DB when relationships are the query.** Friend-of-friend (FoF), fraud rings over shared devices/phones, and blast-radius dependency graphs are natural fits; keep normal CRUD in Postgres.
+> 3. **Always bound variable-length paths.** In a dense graph (average degree 200), 2 hops touch ~40,000 paths and 3 hops touch ~8,000,000—always cap depth (e.g., `*1..4`).
+> 4. **Plan for super-nodes and hard sharding.** High-degree celebrity nodes blow up traversals, and graph databases are hard to shard because traversals cross partition boundaries over the network.
+> 5. **Don't pay graph complexity for shallow trees.** A 20,000-employee org chart is easily handled by PostgreSQL `WITH RECURSIVE` CTEs without operating a second database.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-017.pdf](/notes/system-design/SD-E-017.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend engineers building recommendations, fraud detection, and dependency graphs who need index-free adjacency—and know when `WITH RECURSIVE` in Postgres is enough.
+
+After this lecture you will be able to:
+- Explain index-free adjacency and why multi-hop SQL self-joins degrade on dense graphs.
+- Model entities and relationships using the property graph model (labels, typed directed edges, properties).
+- Write bounded Cypher/GQL traversal patterns for friend-of-friend and fraud-ring detection.
+- Mitigate super-node fan-out explosions and explain why graph databases are difficult to shard.
+- Decide when PostgreSQL `WITH RECURSIVE` is sufficient instead of introducing Neo4j or Neptune.
+
+> [!key]
+> A graph database stores nodes and relationships and follows edges as pointer hops, so a query costs what it touches—not the size of the database; choose it when key queries traverse relationships many hops deep or to a variable depth.
 
 > [!TIP]
 > **The Golden Rule of Graphs:** Use a graph when **relationships are the product** (FoF, fraud rings, blast-radius deps). Cap variable-length paths (`*1..4`), index start nodes, and plan for **super-nodes**. For a 20k-employee org chart, Postgres `WITH RECURSIVE` is usually enough—don’t pay graph complexity for shallow trees.
@@ -70,6 +89,12 @@ flowchart LR
 | Graph DB | Multi-hop / variable depth | Big aggregations, simple KV |
 | SQL recursive CTE | Modest hierarchies | Dense social/fraud at scale |
 | Wide-column | Time-ordered messages | Relationship explosion queries |
+
+> [!model]
+> **Pointer-Hop vs. Index-Join Mental Model:** In SQL, every hop joins the giant `edges` index again ($O(\log N)$ per edge). In a native graph with **index-free adjacency**, each node holds direct memory/disk pointers to its neighbors—so once you find the start node via an index, each hop is a constant-time pointer chase.
+
+> [!pitfall]
+> **Unbounded `*` Traversals and Super-Nodes:** Writing `MATCH (a)-[:FRIENDS_WITH*]->(b)` without a depth cap (`*1..4`) or hitting a celebrity super-node with 10M edges can exhaust heap memory and time out the database. Always cap depth, index start nodes, and precompute or skip super-nodes.
 
 ---
 
@@ -410,34 +435,91 @@ Pattern thinking + bounded traversals + when to use graph vs SQL. Language choic
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is index-free adjacency, and why does it matter for multi-hop queries?**  
+> Index-free adjacency means each node physically stores direct pointers to its connected relationships rather than looking them up in a global edge index. Following an edge is a pointer hop proportional to the node's degree, so traversal cost depends on the touched subgraph rather than total database size.
+
+> [!interview]
+> **Why are graph databases notoriously hard to shard horizontally?**  
+> Unlike key-value or document records, graph traversals follow arbitrary edges across any partition cut. Once a multi-hop query crosses shard boundaries, cheap local pointer hops turn into expensive network RPCs, eroding the core latency advantage of a graph engine.
+
+> [!interview]
+> **A product has a 20,000-employee org chart and needs "everyone reporting under this VP." Should you adopt Neo4j?**  
+> Usually no. A 20k-node tree is small and shallow; PostgreSQL `WITH RECURSIVE` CTEs answer it in milliseconds without adding a second database, sync pipelines, or operational overhead. Reserve graph databases for dense, multi-hop, variable-depth traversals (fraud rings, social FoF).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Graph Databases Quiz](/practice/quizzes/db-graph-databases-explained/).
+
+<details>
+<summary><strong>1. What are the three building blocks of the property graph model?</strong></summary>
+
+**Nodes** (with labels), **relationships** (typed and directed edges), and **properties** (key-value pairs on both nodes and relationships).
+</details>
+
+<details>
+<summary><strong>2. If the average user has 200 friends, roughly how many paths exist at 2 hops and 3 hops?</strong></summary>
+
+2 hops: $200^2 = 40,000$ paths; 3 hops: $200^3 = 8,000,000$ paths—which is why variable-length paths must be bounded.
+</details>
+
+<details>
+<summary><strong>3. Why must you still create an index on start nodes in a graph database?</strong></summary>
+
+Index-free adjacency speeds up *edge traversal* after you arrive at a node, but finding the starting node (e.g., `Person {id: 42}`) still requires a start-node index to avoid a full label scan.
+</details>
+
+<details>
+<summary><strong>4. Why does a Friend-of-Friend query run fast for most users but time out for a few?</strong></summary>
+
+**Super-nodes** (celebrities or bots with millions of edges) cause combinatorial fan-out explosions during traversal. Mitigate by capping fan-out, skipping super-nodes, or precomputing results.
+</details>
+
+<details>
+<summary><strong>5. How do fraud teams use graph databases at signup?</strong></summary>
+
+They write the new account and its `USES_DEVICE`, `HAS_PHONE`, and `HAS_ADDRESS` edges, then run a bounded traversal (`*1..4`) to check if it connects to previously flagged fraud accounts before allowing payments.
+</details>
+
+<details>
+<summary><strong>6. Should you store all user profiles, orders, and billing CRUD inside Neo4j if you use it for recommendations?</strong></summary>
+
+No—keep standard CRUD, orders, and billing in Postgres, and use the graph database (or precomputed results) specifically for relationship traversals.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-        GRAPH DATABASES — FoF, FRAUD RINGS, Cypher (SD-E-017)
-====================================================================================================
-USE WHEN relationships ARE the query (multi-hop / variable depth)
-COST   index-free adjacency → ∝ edges touched, not DB size
-MATH   degree 200 → 2 hops ~40k, 3 hops ~8M
-
-CYPHER FoF: 2-hop, exclude friends/self, count mutual, LIMIT 10
-FRAUD:      bounded *1..4 over shared device/phone/address
-
-ALWAYS
-  index start nodes · cap depth · plan for super-nodes · precompute heavy FoF
-
-NOT FOR
-  simple CRUD/reports · small org charts (use SQL recursive) · unbounded *
-
-SHARDING: hard — traversals cross partitions
-====================================================================================================
-```
+> [!cheatsheet] Graph Databases — Master Cheat Sheet
+> ### 1. When to Use a Graph DB
+> - **Use when:** Relationships *are* the query (multi-hop or variable-depth: FoF, fraud rings, dependency blast radius).
+> - **Skip when:** Simple CRUD/reports or shallow hierarchies like a 20k-person org chart (use Postgres `WITH RECURSIVE`).
+>
+> ### 2. Core Mechanics & Math
+> - **Property graph:** Nodes (labels + props) + typed, directed relationships (props)
+> - **Index-free adjacency:** Direct edge pointers → cost $\propto$ touched subgraph, not DB size
+> - **Fan-out math:** Degree 200 → 2 hops $\approx 40\text{k}$, 3 hops $\approx 8\text{M}$ paths
+>
+> ### 3. Common Patterns
+> - **FoF:** 2-hop traversal, exclude self and existing friends, count mutuals, `LIMIT 10` (precompute heavy users)
+> - **Fraud rings:** Bounded `*1..4` over shared `USES_DEVICE` / `HAS_PHONE` / `HAS_ADDRESS` edges
+>
+> ### 4. Interview Checklist
+> - [ ] Index start nodes so entry lookups never do a full label scan
+> - [ ] Always bound variable-length paths (e.g., `*1..4`, never unbounded `*`)
+> - [ ] Plan for super-nodes (cap fan-out, skip, or precompute)
+> - [ ] Remember graph DBs are hard to shard because traversals cross cuts
 
 ---
 
 ## Free PDF notes
 
-[SD-E-017.pdf](https://backendroadmap.com/notes/system-design/SD-E-017.pdf)
+[SD-E-017.pdf](/notes/system-design/SD-E-017.pdf)
 
 ---
 

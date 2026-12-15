@@ -1,0 +1,213 @@
+{
+  "title": "Graph Databases Explained: FoF, Fraud Rings & Cypher",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/17-graph-databases-explained/README.md",
+  "description": "Property graphs, index-free adjacency, bounded Cypher traversals, super-nodes, sharding limits, and Postgres WITH RECURSIVE.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does 'index-free adjacency' mean in a native graph database?",
+      "options": [
+        { "id": "a", "text": "Each node stores direct pointers to its connected edges, so traversal cost tracks the touched subgraph rather than total DB size" },
+        { "id": "b", "text": "The database forbids all indexes on node properties" },
+        { "id": "c", "text": "Queries run a full table scan on every hop" },
+        { "id": "d", "text": "Edges are stored in a separate relational SQL table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Direct edge pointers turn each hop into a constant-time pointer chase rather than a global index lookup."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three core components of the property graph model?",
+      "options": [
+        { "id": "a", "text": "Nodes (with labels), typed directed relationships, and properties on both" },
+        { "id": "b", "text": "Partition keys, clustering keys, and tombstones" },
+        { "id": "c", "text": "Tables, foreign keys, and B-trees" },
+        { "id": "d", "text": "Buckets, TTLs, and BSON documents" }
+      ],
+      "answer": ["a"],
+      "explanation": "Property graphs (like Neo4j) represent entities as labeled nodes and connections as typed, directed relationships, both carrying key-value properties."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If an average user has 200 friends, roughly how many paths are explored at 3 hops?",
+      "options": [
+        { "id": "a", "text": "~8,000,000 paths (200^3)" },
+        { "id": "b", "text": "~600 paths (200 * 3)" },
+        { "id": "c", "text": "~40,000 paths (200^2)" },
+        { "id": "d", "text": "~200 paths" }
+      ],
+      "answer": ["a"],
+      "explanation": "Traversal fan-out grows exponentially with hop depth: 200^1 = 200, 200^2 = 40,000, 200^3 = 8,000,000."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you always bound variable-length path patterns in Cypher (e.g., `*1..4` instead of `*`)?",
+      "options": [
+        { "id": "a", "text": "Unbounded traversals in dense graphs explode combinatorially and can exhaust memory or time out" },
+        { "id": "b", "text": "Cypher syntax rejects queries without `*1..4`" },
+        { "id": "c", "text": "Unbounded paths delete nodes" },
+        { "id": "d", "text": "Only 1-hop queries can use start-node indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capping depth prevents runaway combinatorial graph exploration."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your company has a 20,000-employee org chart and needs 'everyone reporting under VP X.' What is the best database choice?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL with a `WITH RECURSIVE` CTE" },
+        { "id": "b", "text": "A dedicated multi-node Neo4j cluster" },
+        { "id": "c", "text": "Cassandra with `ALLOW FILTERING`" },
+        { "id": "d", "text": "etcd" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 20k-row tree is shallow and small; Postgres `WITH RECURSIVE` handles it easily without operating a separate graph database."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is a Friend-of-Friend query fast for 99% of users but times out for a few?",
+      "options": [
+        { "id": "a", "text": "Super-nodes: extremely high-degree nodes on the path cause massive fan-out" },
+        { "id": "b", "text": "Graph databases do not support integers" },
+        { "id": "c", "text": "The start node index only works for odd user IDs" },
+        { "id": "d", "text": "Tombstones accumulated on the user's node" }
+      ],
+      "answer": ["a"],
+      "explanation": "A celebrity or bot node with millions of edges blows up the touched subgraph; mitigate by capping fan-out, skipping super-nodes, or precomputing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why are graph databases much harder to shard horizontally than key-value stores?",
+      "options": [
+        { "id": "a", "text": "Traversals cross arbitrary partition cuts, turning fast local pointer hops into slow cross-network RPCs" },
+        { "id": "b", "text": "Graph nodes cannot have unique IDs" },
+        { "id": "c", "text": "Consistent hashing does not work on strings" },
+        { "id": "d", "text": "Graphs cannot be replicated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Social and fraud graphs rarely have clean partition boundaries, so multi-hop traversals bounce across machines."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Even with index-free adjacency, what happens if you forget to index the starting node's lookup property (e.g., `Person(id)`)?",
+      "options": [
+        { "id": "a", "text": "The query performs a full label scan to find the entry node before traversing" },
+        { "id": "b", "text": "Index-free adjacency automatically indexes every property for free" },
+        { "id": "c", "text": "The query returns 0 results" },
+        { "id": "d", "text": "Cypher refuses to parse the query" }
+      ],
+      "answer": ["a"],
+      "explanation": "You still need a start-node index to locate the initial node(s) in O(log N) or O(1) before pointer-hopping begins."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do fraud detection systems typically model and query signup fraud rings in a graph DB?",
+      "options": [
+        { "id": "a", "text": "Link accounts to `Device`, `Phone`, and `Address` nodes and run a bounded `*1..4` traversal to flagged fraud accounts" },
+        { "id": "b", "text": "Store all fraud logs in a single 16 MB JSON document" },
+        { "id": "c", "text": "Run an unbounded `*` traversal across all users on every HTTP GET" },
+        { "id": "d", "text": "Use Redis Sorted Sets without edges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared infrastructure nodes (`Device`, `Phone`, `Address`) expose multi-hop fraud rings within 2-4 hops."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In a polyglot architecture, if you use Neo4j for Friend-of-Friend recommendations, you should also move all billing, orders, and user CRUD into Neo4j.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Keep tabular CRUD, orders, and billing in Postgres; use the graph store specifically for relationship-heavy traversals."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a 500M-user social network, how should you serve Friend-of-Friend recommendations at low latency?",
+      "options": [
+        { "id": "a", "text": "Precompute nightly/periodically and cache results, running live 2-hop traversals mainly for new or cold users" },
+        { "id": "b", "text": "Run a 5-hop live traversal on every homepage refresh" },
+        { "id": "c", "text": "Store all 500M users in etcd" },
+        { "id": "d", "text": "Use 3 SQL self-joins on Postgres without indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Precomputing and caching top-10 FoF recommendations avoids repeating expensive traversals on every page view."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a Cypher Friend-of-Friend query, which two exclusions are essential so you don't recommend invalid candidates?",
+      "options": [
+        { "id": "a", "text": "Exclude the user themselves and people they are already friends with" },
+        { "id": "b", "text": "Exclude users with mutual friends and exclude users with profiles" },
+        { "id": "c", "text": "Exclude all 2-hop neighbors" },
+        { "id": "d", "text": "Exclude start-node indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A FoF recommendation must filter out `me` and anyone already connected by a direct `FRIENDS_WITH` edge."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which workload is a POOR fit for a graph database?",
+      "options": [
+        { "id": "a", "text": "High-volume simple key-value session lookups or large-scale columnar financial aggregations" },
+        { "id": "b", "text": "Service dependency blast-radius analysis" },
+        { "id": "c", "text": "Fraud ring detection over shared devices" },
+        { "id": "d", "text": "2-hop mutual-friend recommendations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simple KV lookups belong in Redis/DynamoDB, and large-scale aggregations belong in a relational DB or OLAP warehouse."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Because Neo4j provides ACID transactions on a single instance, you no longer need to worry about super-nodes or unbounded traversals.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ACID guarantees write integrity, not traversal latency; super-nodes and unbounded paths will still cause timeouts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does an observability dashboard of 'total DB size' hide in a graph database?",
+      "options": [
+        { "id": "a", "text": "The touched subgraph size and whether a super-node sits on a slow traversal path" },
+        { "id": "b", "text": "Whether the server is powered on" },
+        { "id": "c", "text": "The name of the Cypher query language" },
+        { "id": "d", "text": "The total disk capacity" }
+      ],
+      "answer": ["a"],
+      "explanation": "A small-looking graph can still have a few super-nodes that blow up individual query latencies."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In an interview discussing graph databases, what matters more than memorizing exact Gremlin vs Cypher vs GQL syntax?",
+      "options": [
+        { "id": "a", "text": "Clear node/edge modeling, bounded traversals, super-node handling, and knowing when SQL recursive CTEs suffice" },
+        { "id": "b", "text": "Writing 200 lines of custom B-tree balancing code" },
+        { "id": "c", "text": "Putting every table into Cassandra first" },
+        { "id": "d", "text": "Using unbounded `*` paths everywhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interviewers test data modeling, traversal bounds, and architectural trade-offs rather than minor syntax differences."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Time-Series Databases: Downsampling, Retention & Cardinality",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/18-time-series-databases/README.md",
+  "description": "Time-chunk partitioning, columnar compression, downsampling to min/avg/max, chunk-drop retention, and controlling label cardinality.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a Time-Series Database (TSDB) expire old data without triggering Postgres-style vacuum storms?",
+      "options": [
+        { "id": "a", "text": "By dropping entire immutable time-chunk files/partitions in O(1) rather than row-by-row DELETEs" },
+        { "id": "b", "text": "By running `DELETE FROM metrics WHERE ts < ...` every second" },
+        { "id": "c", "text": "By overwriting random B-tree pages in place" },
+        { "id": "d", "text": "By storing all data in Redis without TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time chunking lets a TSDB unlink whole expired files/partitions cleanly without dead-tuple bloat or vacuum overhead."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is 'cardinality' in a time-series database like Prometheus?",
+      "options": [
+        { "id": "a", "text": "The total number of unique metric + label-value combinations (active series)" },
+        { "id": "b", "text": "The number of CPU cores on the database host" },
+        { "id": "c", "text": "The retention period in days" },
+        { "id": "d", "text": "The compression ratio of an SSTable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each unique set of label values defines a separate time series that consumes index and memory resources."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which label is SAFE to attach to an HTTP latency metric in Prometheus?",
+      "options": [
+        { "id": "a", "text": "Normalized route template (e.g., `/users/:id`) and HTTP status code" },
+        { "id": "b", "text": "`user_id`" },
+        { "id": "c", "text": "`request_id` (UUID)" },
+        { "id": "d", "text": "Raw URL with query string parameters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded labels like route templates, status codes, regions, and hosts keep series counts predictable; unique IDs cause cardinality explosions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you NEVER downsample raw 1-minute metrics into hourly `avg()` alone?",
+      "options": [
+        { "id": "a", "text": "Averages erase short, severe spikes (e.g., 5 minutes at 100% CPU becomes ~8% over an hour); always keep `min/avg/max` or histograms" },
+        { "id": "b", "text": "TSDBs cannot compute averages" },
+        { "id": "c", "text": "Hourly averages use more disk space than raw 1-second data" },
+        { "id": "d", "text": "Averaging increases label cardinality" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preserving `min` and `max` alongside `avg` ensures latency or CPU spikes remain visible in historical rollups."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Prometheus memory (RSS) suddenly doubled right after a service deployment. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The deploy introduced an unbounded label (such as `user_id`, `trace_id`, or raw URL), exploding active series count" },
+        { "id": "b", "text": "Chunk retention dropped too many old files" },
+        { "id": "c", "text": "Columnar compression became too efficient" },
+        { "id": "d", "text": "Downsampling ran twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "A cardinality bomb from a new high-cardinality label rapidly inflates Prometheus's in-memory head block and label index."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "10,000 servers emit 20 metrics every 10 seconds. Roughly how many data points per day is that?",
+      "options": [
+        { "id": "a", "text": "~1.73 billion points/day (~2.6 GB/day at 1.5 B/sample compressed)" },
+        { "id": "b", "text": "~14.4 million points/day" },
+        { "id": "c", "text": "~200,000 points/day" },
+        { "id": "d", "text": "~1.7 trillion points/day" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000 * 20 * 6/min * 1,440 min = 1,728,000,000 points/day; at ~1.5 B/sample compressed, that's ~2.6 GB/day."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Your 90-day Grafana dashboard is timing out even though you created hourly continuous aggregates. What is the most likely mistake?",
+      "options": [
+        { "id": "a", "text": "The dashboard query is still scanning the raw 10-second table instead of querying the hourly rollup" },
+        { "id": "b", "text": "You included `max()` in the rollup" },
+        { "id": "c", "text": "You dropped chunks older than 1 year" },
+        { "id": "d", "text": "Column compression disabled time filtering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long-range dashboards must query the precomputed rollup/continuous aggregate rather than scanning billions of raw points."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Roughly how much storage does a modern TSDB need per sample after columnar/delta compression?",
+      "options": [
+        { "id": "a", "text": "~1–2 bytes per sample (>90% compression)" },
+        { "id": "b", "text": "~200 bytes per sample" },
+        { "id": "c", "text": "~4 KB per sample" },
+        { "id": "d", "text": "~1 MB per sample" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delta-of-delta timestamp encoding and Gorilla/XOR float compression typically achieve ~1–2 bytes per sample."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which TSDB is a PostgreSQL extension ideal when you want time-series metrics alongside relational business SQL?",
+      "options": [
+        { "id": "a", "text": "TimescaleDB" },
+        { "id": "b", "text": "Prometheus TSDB" },
+        { "id": "c", "text": "Neo4j" },
+        { "id": "d", "text": "etcd" }
+      ],
+      "answer": ["a"],
+      "explanation": "TimescaleDB turns PostgreSQL tables into time-chunked hypertables with compression and continuous aggregates."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Downsampling 1-minute raw points into hourly summaries reduces historical row counts by roughly 60x.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "60 one-minute points collapse into 1 hourly summary row, a 60x reduction."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you avoid running TSDB queries that omit a time-range filter (`WHERE time >= ...`)?",
+      "options": [
+        { "id": "a", "text": "Without a time filter, the engine cannot prune irrelevant chunks and must scan all historical chunks" },
+        { "id": "b", "text": "It automatically drops the oldest chunk" },
+        { "id": "c", "text": "It doubles label cardinality" },
+        { "id": "d", "text": "PromQL forbids queries shorter than 1 year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-chunk pruning only works when queries constrain the timestamp range."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where should high-cardinality event data containing `user_id`, `request_id`, and `trace_id` live?",
+      "options": [
+        { "id": "a", "text": "In structured logs, distributed traces, or an event store/warehouse (e.g., ClickHouse, OpenSearch)—not as TSDB metric labels" },
+        { "id": "b", "text": "As Prometheus gauge labels" },
+        { "id": "c", "text": "In etcd leases" },
+        { "id": "d", "text": "In a single 16 MB MongoDB document" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metrics stay low-cardinality and aggregated; per-request/per-user debugging details belong in logs and traces."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a 'hypertable' in TimescaleDB?",
+      "options": [
+        { "id": "a", "text": "A logical SQL table that is transparently partitioned into time-based child chunks under the hood" },
+        { "id": "b", "text": "A graph database edge table" },
+        { "id": "c", "text": "An in-memory Redis hash" },
+        { "id": "d", "text": "A table that forbids indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hypertables present a standard SQL table interface while automatically managing time chunks behind the scenes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a multi-tier retention design for infrastructure CPU metrics, what is a standard, practical layout?",
+      "options": [
+        { "id": "a", "text": "Raw 10s–1m points for ~7 days, hourly min/avg/max rollups for ~1 year, and chunk-drop retention" },
+        { "id": "b", "text": "Raw 1-second points forever with no compression" },
+        { "id": "c", "text": "Hourly averages only for 24 hours" },
+        { "id": "d", "text": "Delete rows one by one every minute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping raw data briefly for incident triage and compressed `min/avg/max` rollups for long-term trends balances cost and visibility."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If you have 10,000 hosts and 50 metrics (500,000 series), adding a single label with 1,000 possible values can multiply your series count toward hundreds of millions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cardinality is multiplicative across label dimensions, which is why even one unbounded label can overwhelm memory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary purpose of Prometheus recording rules?",
+      "options": [
+        { "id": "a", "text": "Precomputing frequently used or expensive PromQL expressions and saving them as new time series for fast dashboards and alerts" },
+        { "id": "b", "text": "Encrypting HTTP payloads" },
+        { "id": "c", "text": "Performing SQL foreign-key joins" },
+        { "id": "d", "text": "Deleting chunks older than 1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recording rules precompute aggregates periodically so dashboards and alerts read lightweight pre-aggregated series."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "NoSQL Explained: 4 Families, BASE vs ACID",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/04-databases/13-nosql-explained/README.md",
+  "description": "Choosing among the four NoSQL families (key-value, document, wide-column, graph), ACID vs BASE, tunable consistency, and polyglot persistence.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the first step when designing a schema for a NoSQL database?",
+      "options": [
+        { "id": "a", "text": "List the exact read and write access patterns up front" },
+        { "id": "b", "text": "Normalize all entities into 3rd Normal Form (3NF) tables" },
+        { "id": "c", "text": "Enable foreign-key cascades across partitions" },
+        { "id": "d", "text": "Pick the smallest possible integer primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because NoSQL stores lack general-purpose join planners, tables and partition keys must be shaped around known access patterns."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which NoSQL family is best suited for traversing multi-hop relationships like fraud rings or friend-of-friend recommendations?",
+      "options": [
+        { "id": "a", "text": "Graph databases (e.g., Neo4j, Amazon Neptune)" },
+        { "id": "b", "text": "Key-value stores (e.g., Redis)" },
+        { "id": "c", "text": "Wide-column stores (e.g., Cassandra)" },
+        { "id": "d", "text": "Time-series databases (e.g., InfluxDB)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graph databases use index-free adjacency to traverse edges in O(1) per hop without expensive multi-table joins."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which NoSQL family models data as a partition key plus clustering keys for high-throughput writes like chat messages and event logs?",
+      "options": [
+        { "id": "a", "text": "Wide-column stores (e.g., Cassandra, ScyllaDB)" },
+        { "id": "b", "text": "Document databases (e.g., MongoDB)" },
+        { "id": "c", "text": "Graph databases (e.g., Neo4j)" },
+        { "id": "d", "text": "In-memory key-value caches" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wide-column stores partition by partition key and sort rows within each partition by clustering keys for fast range scans and append-heavy writes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the acronym BASE stand for in distributed databases?",
+      "options": [
+        { "id": "a", "text": "Basically Available, Soft state, Eventually consistent" },
+        { "id": "b", "text": "Balanced, Atomic, Sharded, Elastic" },
+        { "id": "c", "text": "Binary, Asynchronous, Serializable, Encrypted" },
+        { "id": "d", "text": "Bounded, Append-only, Synchronous, Ephemeral" }
+      ],
+      "answer": ["a"],
+      "explanation": "BASE trades immediate global agreement for availability during partitions, allowing state to converge asynchronously."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Every NoSQL database forces you into eventual consistency with no option for strong reads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Modern NoSQL databases support tunable consistency—such as DynamoDB strong reads, Cassandra QUORUM, and MongoDB primary reads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your startup has 200 QPS, relational orders/payments, and frequent new ad hoc reporting requests from Product. What should you choose?",
+      "options": [
+        { "id": "a", "text": "Stay on PostgreSQL (with a replica or warehouse for heavy reporting)" },
+        { "id": "b", "text": "Migrate everything to Cassandra for horizontal scale" },
+        { "id": "c", "text": "Store orders as opaque blobs in Redis" },
+        { "id": "d", "text": "Use Neo4j because every entity has relationships" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 200 QPS with relational invariants and ad hoc queries, PostgreSQL is simpler, safer, and far more flexible."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You already run PostgreSQL for users and orders, but session lookups hit 100,000 QPS with zero joins. What is the cleanest architectural move?",
+      "options": [
+        { "id": "a", "text": "Adopt polyglot persistence: move sessions to Redis or DynamoDB with TTL, and keep users/orders in Postgres" },
+        { "id": "b", "text": "Migrate users, orders, and payments into DynamoDB too" },
+        { "id": "c", "text": "Disable Postgres WAL logging to speed up sessions" },
+        { "id": "d", "text": "Store sessions in a Graph database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Moving only the high-volume KV-shaped session workload to Redis/DynamoDB relieves Postgres without sacrificing ACID for orders."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What do you typically give up when moving from a relational database to a NoSQL store?",
+      "options": [
+        { "id": "a", "text": "Arbitrary joins, rich multi-row ACID transactions, and ad hoc SQL queries" },
+        { "id": "b", "text": "Horizontal partitioning across multiple nodes" },
+        { "id": "c", "text": "Time-to-live (TTL) expiration" },
+        { "id": "d", "text": "Single-key lookup speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "NoSQL trades joins, general multi-row transactions, and ad hoc querying for predictable single-partition performance and scale-out."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the main downside of denormalizing data across multiple NoSQL tables to serve different read queries?",
+      "options": [
+        { "id": "a", "text": "Write amplification and potential dual-write inconsistency across copies" },
+        { "id": "b", "text": "Reads require more joins at query time" },
+        { "id": "c", "text": "Partition keys can no longer be hashed" },
+        { "id": "d", "text": "TTL stops working on denormalized rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Denormalization speeds up reads to one lookup, but writes must keep multiple copies synchronized."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which NoSQL family is the natural fit for a product catalog where shoes have sizes/colors and laptops have CPU/RAM?",
+      "options": [
+        { "id": "a", "text": "Document database (e.g., MongoDB)" },
+        { "id": "b", "text": "Graph database (e.g., Neo4j)" },
+        { "id": "c", "text": "Pure in-memory cache without secondary indexes" },
+        { "id": "d", "text": "Consensus metadata store (e.g., etcd)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Document databases store variable-shape JSON/BSON documents and support secondary indexes on nested attributes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does choosing a low-cardinality partition key (like `country` with 90% of users in `'US'`) hurt a NoSQL cluster?",
+      "options": [
+        { "id": "a", "text": "It creates a hot partition that overloads one shard while other nodes sit idle" },
+        { "id": "b", "text": "It forces every query to use ACID two-phase commit" },
+        { "id": "c", "text": "It converts the database into a graph store" },
+        { "id": "d", "text": "It disables TTL expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skewed partition keys concentrate traffic on a single shard, causing throttling and high tail latency."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In a polyglot marketplace architecture, keeping payments in PostgreSQL while putting product search in OpenSearch and carts in DynamoDB/Redis is an anti-pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Using specialized stores for distinct workloads (polyglot persistence) is standard practice when each workload has genuinely different access patterns and consistency needs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does TTL (Time-To-Live) provide in stores like Redis and DynamoDB?",
+      "options": [
+        { "id": "a", "text": "Automatic expiration and deletion of stale records without a separate cleanup cron job" },
+        { "id": "b", "text": "Guaranteed strong consistency across all regions" },
+        { "id": "c", "text": "Automatic cross-table SQL joins" },
+        { "id": "d", "text": "Zero-downtime schema migrations" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTL automatically ages out ephemeral data like sessions, OTPs, and abandoned carts."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A team chose MongoDB for a financial ledger and now suffers from missing invariants and complex app-side reconciliation. What is the safest migration strategy?",
+      "options": [
+        { "id": "a", "text": "Strangler pattern: dual-write or stream CDC to Postgres for integrity paths, verify invariants, and cut over reads gradually" },
+        { "id": "b", "text": "Take the entire platform offline for a weekend big-bang rewrite without invariant checks" },
+        { "id": "c", "text": "Turn off all indexes in MongoDB" },
+        { "id": "d", "text": "Move the ledger into etcd" }
+      ],
+      "answer": ["a"],
+      "explanation": "An incremental strangler migration with CDC/dual-writes and shadow verification avoids risky big-bang cutovers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do DynamoDB `ConsumedCapacity` metrics sometimes show throttling even when total table capacity looks sufficient?",
+      "options": [
+        { "id": "a", "text": "Table-level totals can hide a single hot partition hitting its per-partition limit" },
+        { "id": "b", "text": "DynamoDB always throttles strong reads by 50%" },
+        { "id": "c", "text": "TTL deletions consume 100% of read capacity" },
+        { "id": "d", "text": "ACID transactions disable partitioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggregate table metrics average across all partitions and can mask a single hot key saturating its partition."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which statement best summarizes when a relational database stops being enough?",
+      "options": [
+        { "id": "a", "text": "When a simple access pattern outgrows a tuned primary + replicas, or write throughput saturates single-node limits" },
+        { "id": "b", "text": "As soon as a table reaches 100,000 rows" },
+        { "id": "c", "text": "Whenever you store JSON attributes" },
+        { "id": "d", "text": "As soon as you have more than two microservices" }
+      ],
+      "answer": ["a"],
+      "explanation": "A tuned Postgres primary + read replicas handles tens of thousands of QPS and terabytes of data; move only when a specific workload saturates it."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Document Databases Explained: Embed vs Reference & MongoDB Limits",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/15-document-databases-explained/README.md",
+  "description": "Document modeling with embed vs reference, MongoDB 16 MB and Cosmos DB 2 MB limits, multikey indexes, $jsonSchema validation, and Postgres JSONB.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three criteria that justify embedding child data inside a parent document?",
+      "options": [
+        { "id": "a", "text": "Read together with the parent, owned by the parent, and bounded in size" },
+        { "id": "b", "text": "Shared across many parents, unbounded growth, and updated independently" },
+        { "id": "c", "text": "Frequently joined with SQL foreign keys" },
+        { "id": "d", "text": "Larger than 16 MB per child record" }
+      ],
+      "answer": ["a"],
+      "explanation": "If all three hold (read together, owned, bounded), embedding avoids extra queries and keeps writes atomic."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is MongoDB's hard maximum BSON document size limit?",
+      "options": [
+        { "id": "a", "text": "16 MB" },
+        { "id": "b", "text": "2 MB" },
+        { "id": "c", "text": "400 KB" },
+        { "id": "d", "text": "1 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "MongoDB enforces a 16 MB BSON document limit (while Cosmos DB enforces 2 MB per item)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A blog post can accumulate 20,000 comments. What is the recommended document model?",
+      "options": [
+        { "id": "a", "text": "Store comments in a separate `comments` collection indexed by `(post_id, created_at)` and optionally embed the latest 3-5 preview comments on the post" },
+        { "id": "b", "text": "Embed all 20,000 comments inside the post's `comments[]` array" },
+        { "id": "c", "text": "Store each word of each comment as a separate collection" },
+        { "id": "d", "text": "Disable all indexes on `comments`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Referencing unbounded comments prevents hitting document size caps while the hybrid preview keeps initial page loads fast."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You embedded `author.display_name` inside 2 million comment documents. Now users can rename their display name. What goes wrong?",
+      "options": [
+        { "id": "a", "text": "A single profile rename triggers up to 2 million document updates (or leaves stale names everywhere)" },
+        { "id": "b", "text": "MongoDB automatically updates all embedded copies via foreign keys" },
+        { "id": "c", "text": "Multikey indexes prevent users from renaming" },
+        { "id": "d", "text": "BSON converts the strings to read-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared, independently changing data should be referenced by ID (or cached/joined) rather than embedded in millions of documents."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when you filter or sort on an unindexed nested field in a 10M-document collection?",
+      "options": [
+        { "id": "a", "text": "A full collection scan, causing latency to spike from milliseconds to seconds" },
+        { "id": "b", "text": "MongoDB automatically creates a permanent B-tree index in 1 ms" },
+        { "id": "c", "text": "The query returns an empty array without reading disk" },
+        { "id": "d", "text": "The database switches to key-value hashing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a secondary index covering the filter/sort path, the engine must scan every document in the collection."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Single-document writes in MongoDB are atomic by default without needing a multi-document transaction.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Document databases guarantee atomicity at the single-document level, which is why good modeling aligns transactional boundaries with one document."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the main cost of creating a multikey index on an embedded array field (like `tags[]`)?",
+      "options": [
+        { "id": "a", "text": "One index entry is maintained per array element, increasing index storage and write amplification" },
+        { "id": "b", "text": "Documents can no longer contain nested objects" },
+        { "id": "c", "text": "The maximum document size drops to 64 KB" },
+        { "id": "d", "text": "Reads become full collection scans" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multikey indexes expand each element into its own index entry, making huge arrays expensive to index and update."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When does PostgreSQL `JSONB` often beat MongoDB?",
+      "options": [
+        { "id": "a", "text": "When you need flexible per-product attributes alongside relational orders, payments, and multi-row ACID joins" },
+        { "id": "b", "text": "When you want to avoid all schemas and SQL forever" },
+        { "id": "c", "text": "When every document exceeds 16 MB" },
+        { "id": "d", "text": "When you need index-free graph traversal" }
+      ],
+      "answer": ["a"],
+      "explanation": "Postgres JSONB gives you flexible JSON attributes with GIN indexes right next to relational tables and ACID transactions."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Because document databases are 'schemaless,' you should never add `$jsonSchema` validation or schema version fields.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "'Schemaless' means schema-in-app; without validation and versioned shapes, different app versions will write incompatible document structures."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which ecommerce catalog scenario is a natural fit for a document database?",
+      "options": [
+        { "id": "a", "text": "Shoes with sizes/colors, laptops with CPU/RAM, and sofas with fabric—all in one `products` collection" },
+        { "id": "b", "text": "Double-entry accounting ledgers with strict cross-account balance constraints" },
+        { "id": "c", "text": "Six-hop social network friend recommendations" },
+        { "id": "d", "text": "Cluster leader election" }
+      ],
+      "answer": ["a"],
+      "explanation": "Heterogeneous product attributes map cleanly to self-describing documents without sparse nullable columns or EAV tables."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If reviews average 1 KB each and you embed them directly inside a product document, roughly how many reviews fit before Azure Cosmos DB's 2 MB cap fails writes?",
+      "options": [
+        { "id": "a", "text": "~2,000 reviews" },
+        { "id": "b", "text": "~200,000 reviews" },
+        { "id": "c", "text": "~16,000 reviews" },
+        { "id": "d", "text": "Unlimited reviews" }
+      ],
+      "answer": ["a"],
+      "explanation": "2 MB / ~1 KB ≈ ~2,000 reviews (and ~16,000 in MongoDB's 16 MB limit) before hard write failures occur."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do updates slow down as an embedded document grows larger, even if the query uses an index?",
+      "options": [
+        { "id": "a", "text": "Updates rewrite larger document payloads and reads transfer more bytes over the network" },
+        { "id": "b", "text": "Indexes stop working once a document reaches 100 KB" },
+        { "id": "c", "text": "BSON automatically converts to CSV" },
+        { "id": "d", "text": "The database switches to single-threaded mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Large documents increase disk I/O, replication traffic, and network payload size on every read/write."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should you model an ecommerce order and its line items (typically 1–50 items, never shared across orders)?",
+      "options": [
+        { "id": "a", "text": "Embed `line_items[]` inside the order document" },
+        { "id": "b", "text": "Store each line item in a separate shard and join with `$lookup` on every read" },
+        { "id": "c", "text": "Embed the entire customer purchase history inside each line item" },
+        { "id": "d", "text": "Use a Graph database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Order line items are read with the order, owned by the order, and bounded—a textbook embed case."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the risk of normalizing every entity in MongoDB and using `$lookup` on every page load?",
+      "options": [
+        { "id": "a", "text": "You lose the single-read performance advantage of documents and incur slow joins (especially across shards)" },
+        { "id": "b", "text": "`$lookup` deletes source documents" },
+        { "id": "c", "text": "MongoDB rejects more than 2 collections per database" },
+        { "id": "d", "text": "It forces documents to exceed 16 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-normalizing in a document store recreates relational joins without a relational optimizer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When are multi-document transactions appropriate in a document database?",
+      "options": [
+        { "id": "a", "text": "For rare cross-entity invariants that cannot be reshaped into a single document, kept short and preferably on the same shard" },
+        { "id": "b", "text": "For every single read and write by default" },
+        { "id": "c", "text": "As a replacement for secondary indexes" },
+        { "id": "d", "text": "To bypass the 16 MB document size limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-document transactions add coordination overhead (especially cross-shard), so they should be the exception."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is BSON in MongoDB?",
+      "options": [
+        { "id": "a", "text": "Binary JSON with richer native types like dates, int64, and ObjectIds" },
+        { "id": "b", "text": "A SQL dialect for document joins" },
+        { "id": "c", "text": "A Raft consensus protocol" },
+        { "id": "d", "text": "A compression algorithm limited to 2 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "BSON (Binary JSON) encodes documents with explicit types such as Date, Decimal128, int64, and ObjectId."
+    }
+  ]
+}

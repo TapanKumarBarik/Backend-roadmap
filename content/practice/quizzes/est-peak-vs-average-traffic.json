@@ -1,0 +1,211 @@
+{
+  "title": "Peak vs Average Traffic: How to Survive a 50x Spike",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/04-peak-vs-average-traffic/README.md",
+  "description": "Sizing for peak plus 30-50% headroom, queueing collapse near 100% utilization, and surviving 10-100x flash crowds.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a typical diurnal (daily busy-hour) peak-to-average ratio for consumer web services?",
+      "options": [
+        { "id": "a", "text": "2x–3x the 24-hour average" },
+        { "id": "b", "text": "1.05x the 24-hour average" },
+        { "id": "c", "text": "500x the 24-hour average" },
+        { "id": "d", "text": "0.5x the 24-hour average" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normal daily curves typically peak at 2x–3x average during busy evening or work hours."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What target utilization should you aim for at expected peak traffic?",
+      "options": [
+        { "id": "a", "text": "~60–70% utilization (leaving 30–50% headroom)" },
+        { "id": "b", "text": "~98–100% utilization for maximum cost efficiency" },
+        { "id": "c", "text": "~5% utilization" },
+        { "id": "d", "text": "120% utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Targeting 60–70% at expected peak leaves 30–50% headroom for micro-bursts, GC pauses, and node failures."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Reactive cloud autoscaling is sufficient on its own to handle a 50x flash crowd that arrives in 10 seconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Autoscaling takes minutes to detect load, boot instances, and warm caches; a 50x flash crowd saturates the system in seconds."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If expected peak is 10,000 RPS and you add 50% headroom (1.5x), how much capacity do you provision?",
+      "options": [
+        { "id": "a", "text": "15,000 RPS" },
+        { "id": "b", "text": "10,500 RPS" },
+        { "id": "c", "text": "5,000 RPS" },
+        { "id": "d", "text": "50,000 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "10,000 × 1.5 = 15,000 RPS provisioned capacity (putting expected peak at ~67% utilization)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does running near 95–100% utilization cause catastrophic latency spikes?",
+      "options": [
+        { "id": "a", "text": "Queue wait time grows nonlinearly as 1/(1-ρ), so small bursts cause huge queues and client timeouts" },
+        { "id": "b", "text": "CPUs automatically halve their clock speed at 95%" },
+        { "id": "c", "text": "DNS TTL expires faster at high CPU" },
+        { "id": "d", "text": "Network packets shrink below 64 bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "At ρ = 0.95, 1/(1-ρ) = 20x queueing wait; any minor spike pushes latency past timeouts and triggers retry storms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do client retries turn a brief overload into a prolonged outage?",
+      "options": [
+        { "id": "a", "text": "Timed-out clients retry immediately, multiplying offered load on an already saturated backend" },
+        { "id": "b", "text": "Retries bypass the load balancer and hit the database directly" },
+        { "id": "c", "text": "Retries delete cached entries in Redis" },
+        { "id": "d", "text": "Retries double the size of each JSON payload" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retry amplification (especially without exponential backoff and jitter) can 3x–5x traffic right when the system is failing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which mechanism admits users at a controlled rate during a predictable flash crowd like a concert ticket sale?",
+      "options": [
+        { "id": "a", "text": "A virtual waiting room (queue/token gate) in front of the checkout flow" },
+        { "id": "b", "text": "Disabling TLS encryption" },
+        { "id": "c", "text": "Increasing database connection timeouts to 10 minutes" },
+        { "id": "d", "text": "Removing all rate limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "A waiting room meters users into the origin at a rate the checkout and inventory DB can sustain."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should an overloaded server return when performing graceful load shedding?",
+      "options": [
+        { "id": "a", "text": "HTTP 503 Service Unavailable with a Retry-After header (or 429 for per-user limits)" },
+        { "id": "b", "text": "HTTP 200 OK with an empty body" },
+        { "id": "c", "text": "Hold the TCP socket open indefinitely until OOM" },
+        { "id": "d", "text": "HTTP 301 Permanent Redirect to localhost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing fast with 503 + Retry-After frees worker threads and tells well-behaved clients when to back off."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is pre-scaling preferred over reactive autoscaling?",
+      "options": [
+        { "id": "a", "text": "For known scheduled events like product launches, ticket drops, or Black Friday" },
+        { "id": "b", "text": "Only when average traffic is 0 RPS" },
+        { "id": "c", "text": "For gradual 5% month-over-month organic growth" },
+        { "id": "d", "text": "Never—autoscaling is always instant" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-scaling warms capacity and caches before a known event hits, avoiding the cold-start lag of reactive autoscaling."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During an unexpected traffic spike, which features should you disable first via feature flags?",
+      "options": [
+        { "id": "a", "text": "Non-essential expensive features (recommendations, reviews, personalization) to protect the core path" },
+        { "id": "b", "text": "Authentication and payment processing" },
+        { "id": "c", "text": "Health check endpoints" },
+        { "id": "d", "text": "CDN caching headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful degradation sheds heavy, non-critical features so core revenue and safety paths stay healthy."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Nine hours at 1,000 RPS and one hour at 10,000 RPS produces a daily average of ~1,900 RPS, which is safe to use as your provisioned capacity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The system will crash during the 10,000 RPS hour if provisioned for the 1,900 RPS mean."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a message queue protect a database during a sudden write burst?",
+      "options": [
+        { "id": "a", "text": "It buffers incoming writes quickly and lets workers drain them at a steady, sustainable DB rate" },
+        { "id": "b", "text": "It compresses SQL rows by 100x" },
+        { "id": "c", "text": "It eliminates disk storage on the database" },
+        { "id": "d", "text": "It turns writes into CDN cache hits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queues smooth bursty ingress into a bounded, predictable write rate for downstream storage."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Average RPS is 2,000, diurnal peak factor is 3x, and you add 40% headroom (1.4x). What is the target provisioned capacity?",
+      "options": [
+        { "id": "a", "text": "8,400 RPS" },
+        { "id": "b", "text": "2,800 RPS" },
+        { "id": "c", "text": "6,000 RPS" },
+        { "id": "d", "text": "20,000 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "2,000 × 3 × 1.4 = 8,400 RPS."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which layer should absorb the largest share of a read-heavy flash crowd before traffic ever reaches your application servers?",
+      "options": [
+        { "id": "a", "text": "Edge CDN" },
+        { "id": "b", "text": "Primary database" },
+        { "id": "c", "text": "Background cron workers" },
+        { "id": "d", "text": "Dead-letter queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "An edge CDN serves cacheable reads globally without consuming origin compute or database connections."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Flash crowds are typically 10x–100x above average and arrive faster than reactive autoscaling can respond.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Flash crowds spike within seconds, requiring pre-scaling, CDNs, waiting rooms, queues, and load shedding."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main risk of holding failing requests open in a long queue instead of shedding them fast?",
+      "options": [
+        { "id": "a", "text": "Threads, sockets, and memory fill up with requests whose clients have already timed out (goodput drops to zero)" },
+        { "id": "b", "text": "It improves p99 latency" },
+        { "id": "c", "text": "It reduces network egress" },
+        { "id": "d", "text": "It automatically scales up the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded queues waste resources on expired requests (work that no client is waiting for), causing total collapse."
+    }
+  ]
+}

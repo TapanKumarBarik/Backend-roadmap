@@ -1,0 +1,211 @@
+{
+  "title": "Postgres Table Partitioning — Pruning, Retention & No Sharding",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/26-postgres-table-partitioning/README.md",
+  "description": "Single-node Postgres declarative partitioning (RANGE, LIST, HASH), partition pruning, primary/unique key rules, DETACH + DROP retention, and pg_partman.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When is Postgres table partitioning preferred over distributed sharding?",
+      "options": [
+        { "id": "a", "text": "When one table is huge (causing slow scans and DELETE bloat) while total dataset and write load still fit on one Postgres server" },
+        { "id": "b", "text": "When a single table's write QPS exceeds what one server's CPU and disk can handle" },
+        { "id": "c", "text": "When queries never filter on any consistent column" },
+        { "id": "d", "text": "When you need multi-region active-active writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Table partitioning splits one table into child tables on one server for pruning, smaller hot indexes, and fast drops—without adding multi-node sharding complexity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is partition pruning in Postgres?",
+      "options": [
+        { "id": "a", "text": "The query planner/executor skips child partitions that cannot match the WHERE predicate on the partition key" },
+        { "id": "b", "text": "Autovacuum automatically deletes partitions older than 30 days" },
+        { "id": "c", "text": "Postgres compresses cold partitions using gzip" },
+        { "id": "d", "text": "The connection pool drops idle connections to child tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "With a filter like WHERE created_at >= now() - interval '7 days', Postgres only scans the 1–2 relevant monthly partitions instead of years of history."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the three declarative partitioning strategies supported in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "RANGE, LIST, and HASH" },
+        { "id": "b", "text": "RANGE, RANDOM, and ROUND_ROBIN" },
+        { "id": "c", "text": "HASH, CONSISTENT_RING, and BLOOM" },
+        { "id": "d", "text": "LIST, GRAPH, and DOCUMENT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Postgres supports RANGE (dates/numbers), LIST (explicit categorical values like region), and HASH (modulo on hash of key)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does Postgres reject CREATE TABLE events (...) PARTITION BY RANGE (created_at) with PRIMARY KEY (id)?",
+      "options": [
+        { "id": "a", "text": "Unique/primary indexes are local to each child partition, so global uniqueness requires including the partition column: PRIMARY KEY (id, created_at)" },
+        { "id": "b", "text": "Partitioned tables cannot have any primary key" },
+        { "id": "c", "text": "id must always be a UUID string" },
+        { "id": "d", "text": "created_at must be the only column in the primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Postgres enforces uniqueness per child table rather than via a global index, the partition key must be part of every PRIMARY KEY or UNIQUE constraint."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you remove 300 million expired rows from a time-partitioned table without table bloat or hours of DELETE I/O?",
+      "options": [
+        { "id": "a", "text": "DETACH PARTITION (and optionally archive it), then DROP TABLE on that child partition" },
+        { "id": "b", "text": "Run DELETE FROM events WHERE created_at < cutoff in one transaction" },
+        { "id": "c", "text": "Run TRUNCATE on the parent table" },
+        { "id": "d", "text": "Disable autovacuum and update rows to NULL" }
+      ],
+      "answer": ["a"],
+      "explanation": "DETACH + DROP removes an entire month of data via metadata changes in milliseconds with zero dead-tuple bloat."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Postgres table partitioning multiplies your write throughput because each child partition runs on its own independent WAL stream and CPU.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "All child partitions live on the same Postgres instance—sharing one CPU pool, one WAL, and one disk subsystem. Only sharding scales across servers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if an insert arrives for 2027-01-01, no partition exists for that month, and there is no DEFAULT partition?",
+      "options": [
+        { "id": "a", "text": "The INSERT fails immediately with an error ('no partition of relation found for row')" },
+        { "id": "b", "text": "Postgres automatically creates the 2027_01 partition on the fly" },
+        { "id": "c", "text": "The row is silently placed into the previous month's partition" },
+        { "id": "d", "text": "The row is buffered in pg_partman until next month" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a pre-created child partition or a DEFAULT partition, out-of-range inserts error out—which is why pg_partman automation is critical."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should growth in a DEFAULT partition be treated as an operational incident?",
+      "options": [
+        { "id": "a", "text": "Rows in DEFAULT lose pruning benefits and can block attaching the proper future partition until moved out" },
+        { "id": "b", "text": "Postgres deletes the DEFAULT partition automatically every night" },
+        { "id": "c", "text": "DEFAULT partitions cannot be backed up with pg_dump" },
+        { "id": "d", "text": "DEFAULT partitions disable WAL logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "A DEFAULT partition prevents immediate insert failures, but it becomes a mixed junk drawer that every query must scan if not emptied and fixed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After partitioning a table by created_at, a dashboard query became slower instead of faster. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The query omits a WHERE filter on created_at, forcing Postgres to scan every child partition" },
+        { "id": "b", "text": "Partitioned tables cannot use B-tree indexes" },
+        { "id": "c", "text": "Partitioning disables the Postgres query planner" },
+        { "id": "d", "text": "Parent tables lock all reads during SELECT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a predicate on the partition key, pruning cannot eliminate child tables, so Postgres inspects every partition."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is creating 3,650 daily partitions for 10 years of retention usually a bad idea in Postgres?",
+      "options": [
+        { "id": "a", "text": "Thousands of partitions inflate query planning time, lock acquisition, and per-backend metadata memory" },
+        { "id": "b", "text": "Postgres has a hard limit of 365 child tables per parent" },
+        { "id": "c", "text": "Daily partitions cannot be dropped with DROP TABLE" },
+        { "id": "d", "text": "pg_partman only supports monthly intervals" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monthly partitions (~120 for 10 years) keep planner overhead low while still keeping active indexes small; use daily only for short retention windows."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Postgres command lets you verify at design time whether partition pruning actually occurs for a query?",
+      "options": [
+        { "id": "a", "text": "EXPLAIN (or EXPLAIN ANALYZE) — checking which child partitions appear in the plan" },
+        { "id": "b", "text": "VACUUM FULL" },
+        { "id": "c", "text": "SHOW work_mem" },
+        { "id": "d", "text": "REINDEX TABLE" }
+      ],
+      "answer": ["a"],
+      "explanation": "EXPLAIN shows only the surviving child partitions (or 'Subplans Removed' during runtime pruning), confirming pruning works."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you safely archive a monthly partition to cold storage before dropping it without blocking parent queries?",
+      "options": [
+        { "id": "a", "text": "DETACH PARTITION (CONCURRENTLY), dump/export the standalone child table with pg_dump or COPY, verify, then DROP TABLE" },
+        { "id": "b", "text": "Copy the raw files from PGDATA while Postgres is writing to them" },
+        { "id": "c", "text": "DROP TABLE first and recover from WAL archives" },
+        { "id": "d", "text": "Run DELETE with RETURNING * into a CSV" }
+      ],
+      "answer": ["a"],
+      "explanation": "Detaching turns the partition into a regular standalone table so you can export and verify it cleanly before dropping."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Using pg_partman (or a scheduled job) to pre-create future partitions prevents midnight outages on the 1st of the month.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pre-creating partitions ahead of time guarantees inserts always have a target partition ready before month boundaries arrive."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is LIST partitioning a better fit than RANGE partitioning?",
+      "options": [
+        { "id": "a", "text": "When data slices cleanly by discrete categories such as region (US, EU, APAC) or tenant tier and queries filter by that category" },
+        { "id": "b", "text": "When data is continuous timestamps with 1-year rolling retention" },
+        { "id": "c", "text": "When you have 10 million distinct user_ids and want even spread" },
+        { "id": "d", "text": "When you want to shard across 20 physical servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "LIST partitioning maps explicit discrete values to dedicated child tables, ideal for regional isolation or tenant tiers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Even though partitioning doesn't add extra CPUs or disks, why can it still improve write latency on a 3-billion-row table?",
+      "options": [
+        { "id": "a", "text": "The active/hot partition's B-tree indexes are much smaller and fit in RAM (shared_buffers), reducing random disk I/O per insert" },
+        { "id": "b", "text": "Postgres skips writing to the WAL for partitioned tables" },
+        { "id": "c", "text": "Partitioned tables bypass MVCC visibility checks" },
+        { "id": "d", "text": "Postgres automatically disables foreign keys on partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping the current month's index working set in memory avoids thrashing disk pages on every index update."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Postgres declarative partitioning, an index created on the parent table automatically creates matching local indexes on all existing and future child partitions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Modern PostgreSQL propagates CREATE INDEX on the parent to all existing and newly attached/created child partitions."
+    }
+  ]
+}

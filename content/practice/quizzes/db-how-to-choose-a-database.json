@@ -1,0 +1,213 @@
+{
+  "title": "How to Choose a Database — Access Patterns & Polyglot Persistence",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/33-how-to-choose-a-database/README.md",
+  "description": "The 5-question database selection framework, defaulting to PostgreSQL, polyglot persistence, Source of Truth vs derived data, and CDC synchronization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a system design interview, what should you lead with when asked 'Which database would you choose?'",
+      "options": [
+        { "id": "a", "text": "Access patterns, consistency requirements, concrete scale (QPS/size), query flexibility, and team ops maturity/cost" },
+        { "id": "b", "text": "Immediately naming MongoDB or Cassandra because 'they scale'" },
+        { "id": "c", "text": "Picking whatever database you used in your last side project" },
+        { "id": "d", "text": "Choosing five different NoSQL databases before defining any queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Access patterns first, product names last: requirements narrow the database family before you pick a specific engine."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is PostgreSQL the strongest default database for most new backend services?",
+      "options": [
+        { "id": "a", "text": "It offers ACID transactions, joins, ad-hoc SQL, JSONB, and handles thousands of writes/s and tens of thousands of reads/s on one primary + replicas" },
+        { "id": "b", "text": "It requires zero backups or monitoring" },
+        { "id": "c", "text": "It is faster than Redis for sub-millisecond in-memory rate limiting" },
+        { "id": "d", "text": "It stores 100 TB of 4K video files cheaper than S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default to relational (Postgres) and introduce specialized stores only when a named access pattern or scale number demands it."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A team proposes MongoDB for a new payments ledger 'because it might need to scale someday' (expected load: 500 writes/sec). What is the best response?",
+      "options": [
+        { "id": "a", "text": "Ledgers need multi-row ACID transactions, strict constraints, and audits, and 500 writes/sec is trivial for Postgres—use relational" },
+        { "id": "b", "text": "Agree immediately because Postgres cannot handle 500 writes/sec" },
+        { "id": "c", "text": "Use Elasticsearch as the payments ledger" },
+        { "id": "d", "text": "Store ledger balances only in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hypothetical future scale is not a reason to give up relational ACID guarantees and foreign-key integrity."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is polyglot persistence, and what is its main hidden cost?",
+      "options": [
+        { "id": "a", "text": "Using multiple specialized stores (each for what it does best), at the cost of extra deployments, monitoring, backups, ops skills, and data-sync pipelines" },
+        { "id": "b", "text": "Writing SQL queries in multiple programming languages" },
+        { "id": "c", "text": "Storing every table twice inside the same Postgres instance" },
+        { "id": "d", "text": "Using a single database for everything" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every additional datastore adds operational surface area and synchronization complexity—only add one when the payoff is clear."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a polyglot e-commerce shop (Postgres + Redis + S3 + Elasticsearch), which store should be the Source of Truth (SoT) for orders and product catalog?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL — while Redis, Elasticsearch, and warehouses are derived, rebuildable copies" },
+        { "id": "b", "text": "Elasticsearch" },
+        { "id": "c", "text": "Redis" },
+        { "id": "d", "text": "All four stores equally via app dual writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep one clear Source of Truth per datum so derived stores can always be wiped and rebuilt without losing authoritative state."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should you keep Elasticsearch product search synchronized with PostgreSQL in a polyglot architecture?",
+      "options": [
+        { "id": "a", "text": "Stream committed changes from Postgres via CDC (Debezium → Kafka) or Transactional Outbox, never app-level dual writes" },
+        { "id": "b", "text": "Write to Postgres and Elasticsearch sequentially in the HTTP handler without an outbox" },
+        { "id": "c", "text": "Run SELECT * FROM products every 5 seconds from Elasticsearch" },
+        { "id": "d", "text": "Make Elasticsearch the primary database and sync to Postgres" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC / Outbox guarantees eventual consistency in commit order without dual-write drift."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Product search using LIKE '%shoe%' is slow on 10M products in Postgres. What is the pragmatic progression?",
+      "options": [
+        { "id": "a", "text": "Try Postgres full-text search + GIN index first; if you need relevance ranking, typo tolerance, and facets, add Elasticsearch as a derived index via CDC" },
+        { "id": "b", "text": "Replace Postgres completely with Elasticsearch for orders and payments" },
+        { "id": "c", "text": "Load all 10M products into browser memory" },
+        { "id": "d", "text": "Switch to Cassandra" }
+      ],
+      "answer": ["a"],
+      "explanation": "Check if Postgres built-in full-text + GIN suffices before introducing Elasticsearch, and keep Postgres as SoT either way."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you architect storage for a high-scale chat application?",
+      "options": [
+        { "id": "a", "text": "Postgres for users, channels, and memberships (relational ACID); Cassandra/ScyllaDB for messages keyed by ((channel_id, time_bucket), ts)" },
+        { "id": "b", "text": "Store all chat messages as 100 MB blobs in S3" },
+        { "id": "c", "text": "Store users, channels, and billions of messages in Redis only with no disk" },
+        { "id": "d", "text": "Store every message in Elasticsearch only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combine relational Postgres for metadata/permissions with a wide-column store (or partitioned Postgres at smaller scale) for append-heavy message history."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should chat messages in Cassandra use ((channel_id, time_bucket), ts) instead of ((channel_id), ts)?",
+      "options": [
+        { "id": "a", "text": "A busy channel can grow to hundreds of millions of messages; time_bucket caps partition size while keeping recent messages a single-partition read" },
+        { "id": "b", "text": "Cassandra cannot sort by ts without time_bucket" },
+        { "id": "c", "text": "time_bucket encrypts messages automatically" },
+        { "id": "d", "text": "It forces every read to scatter-gather across all channels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bucketing by month or week prevents unbounded partition growth on ultra-active channels."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can you tell if Redis is being misused as an accidental Source of Truth rather than a derived cache?",
+      "options": [
+        { "id": "a", "text": "If flushing Redis would permanently lose money, inventory, or irreplaceable user state instead of just causing cache misses" },
+        { "id": "b", "text": "If Redis responds in under 1 millisecond" },
+        { "id": "c", "text": "If Redis stores JSON strings" },
+        { "id": "d", "text": "If Redis is deployed behind a load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "A derived store must always be rebuildable from the authoritative Source of Truth."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where should large user-uploaded images and videos be stored in a web application?",
+      "options": [
+        { "id": "a", "text": "Object storage (e.g., S3) served through a CDN, with only metadata/URLs stored in Postgres" },
+        { "id": "b", "text": "As BYTEA columns inside the OLTP Postgres primary table" },
+        { "id": "c", "text": "Inside Redis hashes" },
+        { "id": "d", "text": "Inside Kafka topics permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing large blobs in OLTP databases bloats backups, buffer pools, and replication; object storage + CDN is far cheaper and faster."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Team operational maturity (what the team knows how to monitor, back up, and recover at 3 a.m.) is an important criterion when choosing a database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "An unfamiliar database with theoretical performance advantages can cause longer outages if the team cannot operate or debug it under pressure."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is Distributed SQL (Spanner/CockroachDB) the right relational choice over standard PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "When you need cross-shard serializable ACID, automatic rebalancing, and full-region outage survival that one Postgres primary cannot provide" },
+        { "id": "b", "text": "Whenever you want faster single-row write latency than local Postgres" },
+        { "id": "c", "text": "For storing unstructured log files" },
+        { "id": "d", "text": "When your entire database is 5 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed SQL trades higher consensus write latency for global ACID and automatic horizontal range scaling."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which store best fits sub-millisecond session lookups, distributed rate-limiting counters, and hot read caching?",
+      "options": [
+        { "id": "a", "text": "Redis (in-memory key-value / data-structure store)" },
+        { "id": "b", "text": "BigQuery" },
+        { "id": "c", "text": "Amazon S3" },
+        { "id": "d", "text": "Neo4j" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis excels at sub-ms in-memory structures (counters, TTL sessions, sorted sets) and hot read caching."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In a polyglot architecture, it is safe to let two different databases both act as independent Sources of Truth for the same order status and sync them via ad-hoc app dual writes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Dual-owning state across two stores without a single Source of Truth and CDC/outbox causes permanent silent divergence."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which database family is purpose-built for multi-hop relationship traversals such as social friend-of-a-friend recommendations or fraud rings?",
+      "options": [
+        { "id": "a", "text": "Graph database (e.g., Neo4j)" },
+        { "id": "b", "text": "Columnar data warehouse (e.g., Redshift)" },
+        { "id": "c", "text": "Object storage (e.g., S3)" },
+        { "id": "d", "text": "Time-series log store" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graph databases optimize index-free adjacency for deep multi-hop traversals that require expensive recursive JOINs in SQL."
+    }
+  ]
+}

@@ -1,12 +1,30 @@
 # Lesson 27: Distributed ID Generation — Snowflake, UUID v7 vs UUID v4, ULID
 
-> **Prerequisites:** [Lesson 04: B-Tree Indexes Explained](../04-b-tree-indexes-explained/README.md) (conceptual), [Lesson 22: Database Sharding Fundamentals](../22-database-sharding-fundamentals/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers minting unique IDs across many service instances without a central auto-increment bottleneck — and keeping B-tree indexes healthy.  
-> **Free PDF Notes:** [Download SD-E-027.pdf](https://backendroadmap.com/notes/system-design/SD-E-027.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 27 of 33** · Prerequisites: [Lesson 04: B-Tree Indexes Explained](../04-b-tree-indexes-explained/README.md), [Lesson 22: Database Sharding Fundamentals](../22-database-sharding-fundamentals/README.md)
 
-> [!NOTE]
-> **In one line:** generate IDs locally with no coordination but keep them time-ordered: a Snowflake-style 64-bit ID (timestamp + worker ID + sequence) or a UUID v7; random UUID v4 keys scatter B-tree inserts, and auto-increment needs one central database.
+> [!sixty]
+> 1. **Centralized auto-increment creates a single-DB bottleneck and leaks business volume.** Every insert must coordinate with one counter, and sequential integers let competitors estimate daily order counts.
+> 2. **Random UUID v4 guarantees uniqueness without coordination but fragments B-tree indexes.** Scattered inserts cause frequent page splits, half-full leaf pages, and poor buffer-pool cache hit rates.
+> 3. **Time-ordered IDs (`Snowflake`, `UUID v7`, `ULID`) append at the right edge of B-trees.** Hot index pages stay in RAM while generators mint IDs locally with zero network round-trips.
+> 4. **Snowflake fits in 64 bits (`BIGINT`) but requires unique worker IDs and clock-rollback guards.** A 41-bit ms timestamp (~69 years), 10-bit worker ID (1,024 workers), and 12-bit sequence (4,096 IDs/ms/worker) must never reuse a worker ID or go backward on NTP steps.
+> 5. **UUID v7 (RFC 9562) and ULID eliminate worker-ID coordination at 128 bits.** They embed a 48-bit ms timestamp plus 74–80 random bits, trading 16-byte storage for zero cluster lease management.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-027.pdf](/notes/system-design/SD-E-027.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+Generating unique primary keys across dozens of stateless app instances requires balancing coordination-free throughput, B-tree index locality, bit width, and public URL privacy.
+
+After this lecture you will be able to:
+- Explain why random UUID v4 degrades B-tree write amplification and buffer-pool locality compared to time-ordered IDs.
+- Break down the 64-bit Snowflake bit layout and calculate worker and sequence capacity.
+- Compare Snowflake, UUID v7 (RFC 9562), ULID, and batched ticket servers across coordination, size, and ordering guarantees.
+- Handle NTP clock rollbacks, worker-ID leases, and opaque public IDs in production.
+
+> [!key]
+> Generate distributed IDs locally without coordination using time-ordered schemes—64-bit Snowflake (timestamp + worker ID + sequence) or 128-bit UUID v7/ULID—so B-tree inserts append sequentially instead of fragmenting.
 
 > [!TIP]
 > **The Golden Rule of Distributed IDs:** Prefer **time-ordered** IDs (`Snowflake` / `UUID v7` / `ULID`) for clustered primary keys. Never share a worker ID across live instances; handle **clock rollback**; expose a separate **opaque public ID** so internal keys don’t leak volume or creation time in URLs.
@@ -40,6 +58,12 @@ Fifty order-service instances need unique IDs **now**, without asking a central 
 - **Auto-increment:** one shared stamp machine at HQ — everyone queues.
 - **UUID v4:** everyone rolls dice — unique, but filing cabinets (B-trees) get random jabs.
 - **Snowflake / UUID v7:** each desk has a printer with a **desk number** and a clock — stubs sort by time, no HQ trip.
+
+> [!model]
+> **Time prefix = append-only index locality; Worker/Random suffix = collision freedom.** By putting milliseconds in the most significant bits, every instance writes near the right edge of the B-tree without talking to peers.
+
+> [!pitfall]
+> **Exposing raw Snowflake or UUID v7 IDs in public URLs leaks timestamps and traffic estimates.** Even if IDs aren't sequential 1, 2, 3, anyone can decode the leading 41–48 bits to read exact creation times and infer worker counts. Use a separate opaque public ID when privacy matters.
 
 ```mermaid
 flowchart TB
@@ -466,23 +490,88 @@ Yes for simplicity (especially batched ranges), but you reintroduce a network de
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does UUID v4 hurt database write performance compared to UUID v7 or Snowflake?**  
+> UUID v4's 122 random bits scatter inserts across random leaf pages of a clustered B-tree, triggering frequent page splits, 50%-full bloated pages, and cold disk reads when the index exceeds RAM. Time-ordered IDs append at the right edge of the B-tree, keeping the active leaf pages hot in memory.
+
+> [!interview]
+> **Walk through the 64-bit Snowflake layout and how you handle NTP clock rollbacks.**  
+> Classic Snowflake uses 1 sign bit (0), 41 bits for milliseconds since a custom epoch (~69 years), 10 bits for worker ID (1,024 workers), and 12 bits for per-ms sequence (4,096 IDs/ms/worker). If NTP steps the clock backward, wait until the clock catches up to `last_ts` for small drifts (a few ms), or refuse/alert on large jumps so duplicate IDs are never issued.
+
+> [!interview]
+> **When would you pick UUID v7 over Snowflake?**  
+> Pick UUID v7 when you want standard 128-bit UUID compatibility without managing worker-ID leases in etcd/ZooKeeper or StatefulSet ordinals. Pick Snowflake when 8-byte `BIGINT` storage matters (large tables with many foreign keys and secondary indexes) and you already have stable worker-ID assignment.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed ID Generation Quiz](/practice/quizzes/db-distributed-id-generation/).
+
+<details>
+<summary><strong>1. How long does a 41-bit millisecond timestamp in Snowflake last before wrapping?</strong></summary>
+
+$2^{41}$ milliseconds $\approx 2.199 \times 10^{12}$ ms $\approx 69.7$ years from the chosen custom epoch.
+</details>
+
+<details>
+<summary><strong>2. What is the maximum burst rate per Snowflake worker in a single millisecond?</strong></summary>
+
+$2^{12} = 4{,}096$ IDs per millisecond per worker; if exhausted, the generator spins/waits until the next millisecond.
+</details>
+
+<details>
+<summary><strong>3. How do you safely assign unique 10-bit worker IDs across auto-scaled pods?</strong></summary>
+
+Use renewable TTL leases in etcd/ZooKeeper/Consul or derive them from a deterministic ordinal like a Kubernetes StatefulSet pod index—never hardcode or reuse across live instances.
+</details>
+
+<details>
+<summary><strong>4. Are Snowflake IDs guaranteed to be strictly ordered across different machines?</strong></summary>
+
+No—only *roughly* time-ordered. Within the same millisecond, different workers' IDs order by worker ID, and small clock skew between machines can reorder IDs by a few milliseconds.
+</details>
+
+<details>
+<summary><strong>5. Why can time-ordered IDs still cause a write hot spot on a range-sharded database?</strong></summary>
+
+All newly minted IDs have the largest timestamps and land on the newest range partition. Hash-partition by ID (or add a hash prefix) if distributing across range shards.
+</details>
+
+<details>
+<summary><strong>6. How do you hide order volume and creation timestamps when using Snowflake or UUID v7 internally?</strong></summary>
+
+Keep the time-ordered ID as the internal primary key/foreign key, and expose a separate random opaque public ID (with a unique index) in external URLs and emails.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ Distributed ID Generation (SD-E-027) ──────────────────────────┐
-│ Snowflake: 1+41+10+12 · 69y · 1024 workers · 4096/ms/worker     │
-│ UUID v7 / ULID: time-ordered 128-bit · no worker ids            │
-│ UUID v4: unique but random → B-tree splits/bloat                │
-│ Guard: unique worker lease · clock rollback wait/refuse         │
-│ Public URLs: opaque random id ≠ internal sortable PK            │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] Distributed ID Generation — Master Cheat Sheet
+> ### 1. Schemes Compared
+> - **Auto-increment:** 64-bit, strict order, central DB bottleneck, leaks volume.
+> - **UUID v4:** 128-bit random, zero coordination, causes B-tree page splits & bloat.
+> - **Snowflake:** 64-bit (`1 + 41ms + 10 worker + 12 seq`), ~69y, 4,096/ms/worker, needs unique worker IDs.
+> - **UUID v7 / ULID:** 128-bit (`48ms + random`), time-ordered, no worker IDs needed.
+>
+> ### 2. Failure Modes & Guards
+> - **Clock Rollback:** Wait out small backward NTP steps; fail/alert on large jumps.
+> - **Worker Collision:** Lease worker IDs via etcd/ZooKeeper or StatefulSet ordinals.
+> - **Range-Shard Hot Spot:** Time-ordered IDs help **B-tree indexes**, not **range-partitioned** write balance (hash-partition by ID).
+>
+> ### 3. Design Checklist
+> - [ ] Use time-ordered IDs for clustered primary keys
+> - [ ] Protect Snowflake against clock rollback and sequence overflow
+> - [ ] Expose an opaque public ID if creation time or volume is sensitive
 
 ---
 
 ## Free PDF notes
 
-[SD-E-027.pdf](https://backendroadmap.com/notes/system-design/SD-E-027.pdf)
+[SD-E-027.pdf](/notes/system-design/SD-E-027.pdf)
 
 ## Sources
 

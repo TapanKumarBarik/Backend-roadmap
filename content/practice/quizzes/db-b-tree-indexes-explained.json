@@ -1,0 +1,213 @@
+{
+  "title": "B-Tree Indexes Explained",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/04-b-tree-indexes-explained/README.md",
+  "description": "B-tree page structure, fan-out, range scans, write amplification, page splits, and UUIDv4 vs UUIDv7/BIGINT primary keys.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does a B-tree with a fan-out of ~500 per page only need 3 levels to index 125 million keys?",
+      "options": [
+        { "id": "a", "text": "Because each level multiplies capacity by ~500 (500^3 = 125,000,000)" },
+        { "id": "b", "text": "Because B-trees store only the most recent 10% of rows" },
+        { "id": "c", "text": "Because B-trees compress all keys into a single root page" },
+        { "id": "d", "text": "Because B-trees are binary trees with fan-out 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "High fan-out keeps the tree shallow: 500^3 = 125M keys in 3 levels, and 500^4 = 62.5B keys in 4 levels."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a B-tree, where do the sorted keys and row pointers for every indexed row actually live?",
+      "options": [
+        { "id": "a", "text": "In the doubly linked leaf pages at the bottom level" },
+        { "id": "b", "text": "Only in the root page" },
+        { "id": "c", "text": "In internal steering pages exclusively" },
+        { "id": "d", "text": "In a separate hash table outside the B-tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "Internal pages only steer the search; all keys and row pointers reside in linked leaf pages."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do linked leaf pages help a query like WHERE user_id = 42 ORDER BY created_at DESC LIMIT 20?",
+      "options": [
+        { "id": "a", "text": "The engine descends once and walks 20 entries backward along leaf sibling links without sorting" },
+        { "id": "b", "text": "It forces a full table scan and an external merge sort" },
+        { "id": "c", "text": "It reads every internal page in the tree for each of the 20 rows" },
+        { "id": "d", "text": "It disables the WHERE clause" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because leaf pages are sorted and doubly linked, an index on (user_id, created_at) can satisfy DESC LIMIT 20 with a single descent and 20-entry backward walk."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which predicate CANNOT use a standard B-tree index on users(email)?",
+      "options": [
+        { "id": "a", "text": "WHERE email LIKE '%@gmail.com'" },
+        { "id": "b", "text": "WHERE email = 'ada@example.com'" },
+        { "id": "c", "text": "WHERE email LIKE 'ada%'" },
+        { "id": "d", "text": "WHERE email >= 'a' AND email < 'b'" }
+      ],
+      "answer": ["a"],
+      "explanation": "A leading wildcard ('%@gmail.com') cannot seek to a sorted prefix in a B-tree, so it falls back to scanning."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when you query WHERE lower(email) = 'ada@example.com' on a table that only has a plain index ON users(email)?",
+      "options": [
+        { "id": "a", "text": "The plain index cannot be used directly because it stores raw email values, not lower(email)" },
+        { "id": "b", "text": "PostgreSQL automatically rewrites the index on disk to lowercase" },
+        { "id": "c", "text": "It performs an index-only scan" },
+        { "id": "d", "text": "It halves the tree depth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wrapping an indexed column in a function prevents using a plain index; create an expression index ON users (lower(email))."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does a table with 5 secondary indexes experience significantly slower inserts than a table with 1 index?",
+      "options": [
+        { "id": "a", "text": "Each INSERT must update the table heap plus all 5 B-trees (6 write targets), causing extra I/O and page splits" },
+        { "id": "b", "text": "SQL forbids more than 3 indexes per table" },
+        { "id": "c", "text": "Reads become 5x slower on every index" },
+        { "id": "d", "text": "Each index locks the entire database for 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every index adds write amplification, WAL logging, and buffer-pool memory pressure on every insert and indexed-column update."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does a UUIDv4 primary key degrade insert throughput once the index outgrows RAM?",
+      "options": [
+        { "id": "a", "text": "Random keys land in cold leaf pages across the tree, triggering disk reads, page splits, and ~69% fill factor" },
+        { "id": "b", "text": "UUIDv4 strings cannot be compared in SQL" },
+        { "id": "c", "text": "PostgreSQL disables B-trees for UUID columns" },
+        { "id": "d", "text": "UUIDv4 always appends to the leftmost page, causing a single-page lock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Random inserts destroy spatial locality: pages must be faulted in from disk and split mid-page, bloating the index ~1.8x."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which primary key type preserves global uniqueness without sacrificing B-tree insert locality?",
+      "options": [
+        { "id": "a", "text": "UUIDv7 (time-ordered prefix + random bits)" },
+        { "id": "b", "text": "UUIDv4 (fully random)" },
+        { "id": "c", "text": "MD5 hash of the row payload" },
+        { "id": "d", "text": "A nullable text column" }
+      ],
+      "answer": ["a"],
+      "explanation": "UUIDv7 (RFC 9562) puts a monotonically increasing millisecond timestamp in the leading bits so new rows append to the rightmost leaf."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A B-tree is always faster than a sequential scan, even if the query matches 70% of the rows in the table.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "For low-selectivity queries matching a large fraction of rows, a sequential scan reads pages contiguously and beats random heap lookups."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the standard page size of a B-tree node in PostgreSQL vs. MySQL InnoDB?",
+      "options": [
+        { "id": "a", "text": "8 KB in PostgreSQL; 16 KB in MySQL InnoDB" },
+        { "id": "b", "text": "512 bytes in both" },
+        { "id": "c", "text": "1 MB in PostgreSQL; 4 KB in MySQL InnoDB" },
+        { "id": "d", "text": "64 bytes in both" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL uses 8 KB pages by default, while MySQL InnoDB uses 16 KB pages as the unit of disk I/O and buffer caching."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when a B-tree leaf page becomes completely full and a new key must be inserted into it?",
+      "options": [
+        { "id": "a", "text": "A page split divides the entries into two half-full pages and updates the parent steering page" },
+        { "id": "b", "text": "The database drops the oldest key in that page" },
+        { "id": "c", "text": "The entire table is locked and rewritten from scratch" },
+        { "id": "d", "text": "The insert fails with a constraint violation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Page splits keep the tree balanced, at the cost of extra I/O and leaving pages partially empty under random inserts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do upper levels of a 100-million-row B-tree rarely cause physical disk reads?",
+      "options": [
+        { "id": "a", "text": "The root and internal levels are only a few megabytes total and stay pinned in the database buffer cache" },
+        { "id": "b", "text": "Internal levels are stored in client browser memory" },
+        { "id": "c", "text": "B-trees skip internal pages during reads" },
+        { "id": "d", "text": "Disk drives cache only internal pages automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "With fan-out ~500, the upper levels of a 125M-row index take ~4.5 MB, fitting easily in RAM."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which PostgreSQL command lets you inspect actual execution time and buffer hits/reads for a query?",
+      "options": [
+        { "id": "a", "text": "EXPLAIN (ANALYZE, BUFFERS)" },
+        { "id": "b", "text": "DESCRIBE TABLE" },
+        { "id": "c", "text": "VACUUM FULL" },
+        { "id": "d", "text": "SHOW INDEXES ONLY" }
+      ],
+      "answer": ["a"],
+      "explanation": "EXPLAIN (ANALYZE, BUFFERS) executes the query and reports actual row counts, timing, and shared buffer hits vs. disk reads."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can you safely drop or rebuild a bloated B-tree index in PostgreSQL without blocking production writes?",
+      "options": [
+        { "id": "a", "text": "Use DROP INDEX CONCURRENTLY or REINDEX INDEX CONCURRENTLY" },
+        { "id": "b", "text": "Use TRUNCATE TABLE" },
+        { "id": "c", "text": "Delete rows from pg_stat_user_indexes" },
+        { "id": "d", "text": "Restart PostgreSQL in single-user mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "CONCURRENTLY variants avoid holding write-blocking locks for the duration of the index rebuild or drop."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A B-tree index supports range queries like WHERE created_at >= '2026-01-01' AND created_at < '2026-02-01', whereas a hash index only supports equality (=).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Hash indexes do not preserve key order; B-trees keep keys sorted in linked leaves so range scans are fast."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which system catalog view helps you spot unused indexes that only add write overhead in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "pg_stat_user_indexes (checking idx_scan)" },
+        { "id": "b", "text": "pg_locks" },
+        { "id": "c", "text": "pg_hba_file_rules" },
+        { "id": "d", "text": "information_schema.views" }
+      ],
+      "answer": ["a"],
+      "explanation": "pg_stat_user_indexes tracks idx_scan per index so you can identify indexes that are never read but still taxed on every write."
+    }
+  ]
+}

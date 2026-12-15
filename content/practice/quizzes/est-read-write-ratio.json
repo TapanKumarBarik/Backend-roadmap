@@ -1,0 +1,211 @@
+{
+  "title": "Read/Write Ratio: How 100:1 Reads Shape Your Architecture",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/05-read-write-ratio/README.md",
+  "description": "Read-heavy vs write-heavy architectures, cache hit-rate math, write amplification, and replication lag.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which set of components best fits a 100:1 read-heavy workload?",
+      "options": [
+        { "id": "a", "text": "Edge CDN, shared Redis cache, read replicas, and denormalized views" },
+        { "id": "b", "text": "Write-only append logs with zero caching" },
+        { "id": "c", "text": "Kafka -> Flink -> cold Glacier archive for every read" },
+        { "id": "d", "text": "Disabling all indexes on the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-heavy systems are built cache-first so caches and CDNs absorb 90–99% of reads before hitting replicas."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A URL shortener serves 120,000 redirects/s with a 99% cache hit rate, plus 1,200 link creates/s. How many requests/s reach the database?",
+      "options": [
+        { "id": "a", "text": "1,200 read misses/s + 1,200 writes/s (2,400 QPS total)" },
+        { "id": "b", "text": "120,000 reads/s + 1,200 writes/s" },
+        { "id": "c", "text": "120 reads/s + 12 writes/s" },
+        { "id": "d", "text": "Zero requests reach the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "DB_reads = 120,000 × (1 - 0.99) = 1,200 reads/s, plus the 1,200 writes/s."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which storage and ingestion pattern best fits a write-heavy metrics or IoT telemetry system?",
+      "options": [
+        { "id": "a", "text": "Async queues, batching, partitioning/sharding, and LSM-tree storage" },
+        { "id": "b", "text": "10 secondary B-tree indexes with synchronous multi-region locking" },
+        { "id": "c", "text": "Serving every write through a CDN edge cache" },
+        { "id": "d", "text": "Single unsharded primary with no buffering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write-heavy systems minimize random disk I/O using sequential LSM appends, batching, queues, and horizontal partitioning."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "An application always has a single global read:write ratio that applies uniformly to every service.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Different features have different ratios: in a chat app, profiles are read-heavy while messages are write-heavy."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is adding a Redis cache often better than immediately adding 10 database read replicas?",
+      "options": [
+        { "id": "a", "text": "A 95–99% cache hit rate removes 20x–100x more DB load at ~1 ms latency for far lower cost" },
+        { "id": "b", "text": "Read replicas cannot execute SELECT queries" },
+        { "id": "c", "text": "Redis provides stronger ACID transactions than PostgreSQL" },
+        { "id": "d", "text": "Read replicas double write throughput" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching hot keys in RAM is vastly cheaper and faster than scaling disk-backed SQL replicas linearly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is caching a URL shortener easier than caching an e-commerce product catalog?",
+      "options": [
+        { "id": "a", "text": "Short links are mostly immutable, whereas product prices and stock change and need TTL/invalidation" },
+        { "id": "b", "text": "URL shorteners never have cache misses" },
+        { "id": "c", "text": "Product catalogs cannot be stored in Redis" },
+        { "id": "d", "text": "URL shorteners have a 1:100 write-heavy ratio" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mutable data like inventory and price requires careful invalidation or short TTLs to avoid serving stale checkout values."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is 'write amplification'?",
+      "options": [
+        { "id": "a", "text": "One logical write triggering multiple physical writes across indexes, WAL, replicas, and compaction" },
+        { "id": "b", "text": "Compressing a 10 KB payload to 1 KB before writing" },
+        { "id": "c", "text": "Batching 100 writes into one network packet" },
+        { "id": "d", "text": "Serving 100 reads from a single cached key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Secondary indexes, RF=3 replication, and B-tree/LSM maintenance multiply each logical write into many physical I/Os."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does replication lag affect read-heavy systems that use async read replicas?",
+      "options": [
+        { "id": "a", "text": "A user who just wrote data may read stale data from a replica unless routed to the primary" },
+        { "id": "b", "text": "Read replicas automatically block all writes until synced" },
+        { "id": "c", "text": "Replication lag makes CDN edge POPs faster" },
+        { "id": "d", "text": "Replication lag only affects write-only pipelines" }
+      ],
+      "answer": ["a"],
+      "explanation": "To guarantee read-your-own-writes, route immediate post-write reads to the primary or update the cache synchronously."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A product catalog sees 200,000 reads/s and 500 writes/s. What is the read:write ratio?",
+      "options": [
+        { "id": "a", "text": "400:1 (heavily read-dominated)" },
+        { "id": "b", "text": "1:400 (write-dominated)" },
+        { "id": "c", "text": "40:1" },
+        { "id": "d", "text": "1:1" }
+      ],
+      "answer": ["a"],
+      "explanation": "200,000 / 500 = 400:1, ideal for CDN + Redis caching + a few read replicas."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What trade-off does denormalization (pre-joining data) make?",
+      "options": [
+        { "id": "a", "text": "Makes reads cheap and fast at the cost of extra work and storage at write time" },
+        { "id": "b", "text": "Eliminates all storage overhead" },
+        { "id": "c", "text": "Makes writes faster and reads slower" },
+        { "id": "d", "text": "Removes the need for replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Denormalization precomputes read views on write so read paths avoid expensive runtime joins."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In a social feed, fan-out-on-write is ideal for a celebrity with 50 million followers because it makes reads fast.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "One celebrity post would trigger 50M timeline writes; hybrid fan-out (fan-out-on-read for celebrities) avoids this write storm."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If a cache has an 80% hit rate on 50,000 reads/s, how many reads/s miss and hit the database?",
+      "options": [
+        { "id": "a", "text": "10,000 reads/s" },
+        { "id": "b", "text": "40,000 reads/s" },
+        { "id": "c", "text": "5,000 reads/s" },
+        { "id": "d", "text": "1,000 reads/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "50,000 × (1 - 0.80) = 10,000 reads/s."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which database engine family is specifically designed for high write throughput via sequential appends?",
+      "options": [
+        { "id": "a", "text": "LSM-tree (Log-Structured Merge-tree)" },
+        { "id": "b", "text": "Unindexed CSV flat files" },
+        { "id": "c", "text": "In-memory Python dicts" },
+        { "id": "d", "text": "Single-threaded SQLite over NFS" }
+      ],
+      "answer": ["a"],
+      "explanation": "LSM-trees (used in Cassandra, RocksDB, ScyllaDB) turn random writes into sequential memtable/SSTable appends."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why can adding too many secondary indexes hurt a write-heavy table?",
+      "options": [
+        { "id": "a", "text": "Every insert or update must also update each secondary index, multiplying write I/O and lock contention" },
+        { "id": "b", "text": "Secondary indexes disable primary key lookups" },
+        { "id": "c", "text": "Secondary indexes prevent read replicas from working" },
+        { "id": "d", "text": "Secondary indexes double network egress to clients" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each secondary index adds write amplification and maintenance overhead on every mutation."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Raising cache hit rate from 90% to 99% reduces downstream database read load by 10x.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Miss rate drops from 10% to 1%, which is a 10x reduction in database read QPS."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For a 1:1 balanced workload like real-time chat (sending vs reading messages), what is the primary scaling strategy?",
+      "options": [
+        { "id": "a", "text": "Partition/shard by conversation or user ID, plus targeted caching for recent messages and profiles" },
+        { "id": "b", "text": "Put the entire chat history in a global CDN" },
+        { "id": "c", "text": "Use a single unsharded primary for all global users" },
+        { "id": "d", "text": "Eliminate all writes by making chat read-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partitioning distributes write load horizontally while caching hot recent messages and profiles."
+    }
+  ]
+}

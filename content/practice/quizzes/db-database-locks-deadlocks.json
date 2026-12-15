@@ -1,0 +1,213 @@
+{
+  "title": "Database Locks & Deadlocks",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/04-databases/11-database-locks-deadlocks/README.md",
+  "description": "Shared vs exclusive locks, table lock modes, deadlock detection and global lock ordering, lock_timeout on migrations, and SKIP LOCKED.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which combination of lock modes on the same resource is compatible (both granted simultaneously)?",
+      "options": [
+        { "id": "a", "text": "Shared (S) + Shared (S)" },
+        { "id": "b", "text": "Shared (S) + Exclusive (X)" },
+        { "id": "c", "text": "Exclusive (X) + Exclusive (X)" },
+        { "id": "d", "text": "ACCESS SHARE + ACCESS EXCLUSIVE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiple transactions can hold Shared locks concurrently; any Exclusive lock conflicts with both S and X."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "In PostgreSQL, a plain SELECT statement acquires a Shared row lock on every row it returns.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Thanks to MVCC, a plain SELECT in PostgreSQL acquires no row locks at all—only an ACCESS SHARE table lock."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What causes a database deadlock?",
+      "options": [
+        { "id": "a", "text": "A cycle of transactions where each holds a lock another transaction is waiting to acquire" },
+        { "id": "b", "text": "A single transaction holding a lock for 50 milliseconds" },
+        { "id": "c", "text": "Two transactions running plain SELECTs on the same table" },
+        { "id": "d", "text": "A missing B-tree index on a read-only replica" }
+      ],
+      "answer": ["a"],
+      "explanation": "Circular waits (e.g., T1 holds A wants B; T2 holds B wants A) cannot resolve on their own without aborting a victim."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent deadlocks when two concurrent transfers move money between the same pair of accounts in opposite directions?",
+      "options": [
+        { "id": "a", "text": "Always acquire row locks in a single global order, such as ascending account ID (ORDER BY id FOR UPDATE)" },
+        { "id": "b", "text": "Lock the source account first and the destination account second" },
+        { "id": "c", "text": "Disable transactions and use autocommit" },
+        { "id": "d", "text": "Increase deadlock_timeout to 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Global lock ordering eliminates circular waits because every transaction locks the lower ID first."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when PostgreSQL detects a deadlock after deadlock_timeout (default 1 s)?",
+      "options": [
+        { "id": "a", "text": "It aborts one victim transaction with ERROR 40P01 (deadlock_detected) so the other can proceed" },
+        { "id": "b", "text": "It restarts the PostgreSQL server automatically" },
+        { "id": "c", "text": "It commits both transactions simultaneously" },
+        { "id": "d", "text": "It drops the contested rows from the table" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL breaks the cycle by rolling back one victim transaction; your application should retry that transaction."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should your application do when it receives SQLSTATE 40P01 (deadlock_detected)?",
+      "options": [
+        { "id": "a", "text": "Roll back and retry the entire transaction from BEGIN (up to ~3 times with jitter)" },
+        { "id": "b", "text": "Log the error and drop the user's request" },
+        { "id": "c", "text": "Retry only the last SQL statement without restarting the transaction" },
+        { "id": "d", "text": "Disable all foreign keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deadlocks are transient concurrency events; retrying the whole transaction cleanly resolves them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why can a 1 ms ALTER TABLE migration cause a total site outage if a 10-minute SELECT is running on the same table?",
+      "options": [
+        { "id": "a", "text": "ALTER TABLE queues for ACCESS EXCLUSIVE behind the SELECT, and all new incoming SELECT/INSERT/UPDATE queries queue behind ALTER TABLE" },
+        { "id": "b", "text": "ALTER TABLE deletes all rows before adding a column" },
+        { "id": "c", "text": "SELECT queries take ACCESS EXCLUSIVE locks in PostgreSQL" },
+        { "id": "d", "text": "Migrations automatically pause the CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "A queued ACCESS EXCLUSIVE lock blocks all subsequent compatible locks behind it, exhausting app connection pools in seconds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which setting prevents an ALTER TABLE migration from queuing behind a long query and blocking all production traffic?",
+      "options": [
+        { "id": "a", "text": "SET lock_timeout = '2s' (combined with a retry loop for the migration)" },
+        { "id": "b", "text": "SET deadlock_timeout = '10min'" },
+        { "id": "c", "text": "SET synchronous_commit = off" },
+        { "id": "d", "text": "SET work_mem = '1GB'" }
+      ],
+      "answer": ["a"],
+      "explanation": "lock_timeout aborts the DDL attempt quickly if it cannot acquire ACCESS EXCLUSIVE, letting normal traffic flow."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does SELECT ... FOR UPDATE SKIP LOCKED improve multi-worker SQL job queues?",
+      "options": [
+        { "id": "a", "text": "Each worker skips rows already locked by other workers and immediately claims the next unlocked job" },
+        { "id": "b", "text": "It disables all row locks so two workers can process the same job twice" },
+        { "id": "c", "text": "It automatically deletes completed jobs without a DELETE statement" },
+        { "id": "d", "text": "It locks the entire jobs table in ACCESS EXCLUSIVE mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "SKIP LOCKED eliminates head-of-line lock contention across workers, scaling queue throughput linearly with worker count."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which PostgreSQL diagnostic function returns the PIDs of sessions currently blocking a given backend PID?",
+      "options": [
+        { "id": "a", "text": "pg_blocking_pids(pid)" },
+        { "id": "b", "text": "pg_stat_user_indexes()" },
+        { "id": "c", "text": "pg_repack()" },
+        { "id": "d", "text": "explain_locks()" }
+      ],
+      "answer": ["a"],
+      "explanation": "pg_blocking_pids() paired with pg_stat_activity and pg_locks pinpoints lock chains immediately."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "PostgreSQL automatically escalates 5,000 row locks into a single table-level lock (lock escalation) to save memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "SQL Server performs lock escalation at ~5,000 locks, but PostgreSQL stores row-lock info in tuple headers and never escalates row locks to table locks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does deadlock rate grow quadratically (~ lambda^2) as traffic increases on hot rows?",
+      "options": [
+        { "id": "a", "text": "Doubling concurrent transactions roughly quadruples the number of overlapping pairs competing for the same hot rows" },
+        { "id": "b", "text": "PostgreSQL doubles deadlock_timeout on every retry" },
+        { "id": "c", "text": "B-tree fan-out shrinks under load" },
+        { "id": "d", "text": "Each transaction locks twice as many tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deadlock probability scales with pairs of concurrent transactions (~ lambda^2 / (h(h-1))) and concentrates on hot rows."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should you never make a remote HTTP call while holding a database row lock?",
+      "options": [
+        { "id": "a", "text": "Slow or hanging network calls stretch lock hold time from milliseconds to seconds, multiplying blocking and deadlock rates" },
+        { "id": "b", "text": "PostgreSQL drops row locks whenever an HTTP socket opens" },
+        { "id": "c", "text": "Row locks consume 1 GB of RAM per millisecond" },
+        { "id": "d", "text": "HTTP calls automatically convert S locks into ACCESS EXCLUSIVE locks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep transactions short and local to the database; perform remote calls before BEGIN or after COMMIT."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which table lock mode do ordinary INSERT, UPDATE, and DELETE statements acquire in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "ROW EXCLUSIVE (compatible with SELECT's ACCESS SHARE and other ROW EXCLUSIVE writes on different rows)" },
+        { "id": "b", "text": "ACCESS EXCLUSIVE (blocks all readers and writers)" },
+        { "id": "c", "text": "SHARE UPDATE EXCLUSIVE" },
+        { "id": "d", "text": "No table lock at all" }
+      ],
+      "answer": ["a"],
+      "explanation": "ROW EXCLUSIVE allows concurrent reads and concurrent writes on disjoint rows while blocking DDL like ALTER TABLE."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does enabling log_lock_waits = on in PostgreSQL do?",
+      "options": [
+        { "id": "a", "text": "Logs a message whenever any session waits longer than deadlock_timeout (e.g., 1 s) to acquire a lock" },
+        { "id": "b", "text": "Automatically kills all waiting queries after 10 ms" },
+        { "id": "c", "text": "Disables row-level locking" },
+        { "id": "d", "text": "Logs every plain SELECT query" }
+      ],
+      "answer": ["a"],
+      "explanation": "log_lock_waits = on gives you visibility into lock contention before it turns into a full outage."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which operation can also acquire Share locks on parent rows in PostgreSQL, sometimes causing unexpected lock waits?",
+      "options": [
+        { "id": "a", "text": "FOREIGN KEY checks when inserting or updating child rows (FOR KEY SHARE)" },
+        { "id": "b", "text": "Plain SELECT * FROM child_table" },
+        { "id": "c", "text": "EXPLAIN without ANALYZE" },
+        { "id": "d", "text": "SET lock_timeout = '2s'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Foreign key checks acquire FOR KEY SHARE on the referenced parent row to ensure it isn't deleted mid-transaction."
+    }
+  ]
+}

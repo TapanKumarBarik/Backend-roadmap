@@ -1,0 +1,213 @@
+{
+  "title": "Composite, Covering & Partial Indexes",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/05-composite-covering-partial-indexes/README.md",
+  "description": "Leftmost prefix rule, composite column ordering, covering indexes with INCLUDE, partial indexes, and expression indexes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Given a composite B-tree index on (a, b, c), which query filter CANNOT use the index for a fast tree seek?",
+      "options": [
+        { "id": "a", "text": "WHERE b = 10" },
+        { "id": "b", "text": "WHERE a = 5" },
+        { "id": "c", "text": "WHERE a = 5 AND b = 10" },
+        { "id": "d", "text": "WHERE a = 5 AND b = 10 AND c > 20" }
+      ],
+      "answer": ["a"],
+      "explanation": "By the leftmost prefix rule, (a, b, c) is sorted by a first; without constraining a, matching b values are scattered across the tree."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For the query WHERE status = 'paid' AND created_at >= '2026-01-01', which composite index column order is better?",
+      "options": [
+        { "id": "a", "text": "(status, created_at) — equality column first, range column last" },
+        { "id": "b", "text": "(created_at, status) — range column first, equality column last" },
+        { "id": "c", "text": "Both perform identically regardless of data distribution" },
+        { "id": "d", "text": "Neither can be used; you must create two separate single-column indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Equality first narrows to one contiguous 'paid' slice, then walks only the matching created_at range."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when you query WHERE a = 5 AND c = 9 against an index on (a, b, c) without constraining b?",
+      "options": [
+        { "id": "a", "text": "The engine seeks on a = 5, then filters c = 9 across all b values within a = 5" },
+        { "id": "b", "text": "It seeks directly to (a = 5, c = 9) in O(1) without scanning any b values" },
+        { "id": "c", "text": "PostgreSQL throws a syntax error" },
+        { "id": "d", "text": "The index cannot be used at all, even for a = 5" }
+      ],
+      "answer": ["a"],
+      "explanation": "a = 5 is a valid leftmost prefix for the seek, while c must be checked as a residual filter over the matching a = 5 entries."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the advantage of CREATE INDEX ON orders (user_id, created_at) INCLUDE (total) over putting total in the key (user_id, created_at, total)?",
+      "options": [
+        { "id": "a", "text": "INCLUDE stores total only in leaf pages, keeping internal steering pages smaller and fan-out higher" },
+        { "id": "b", "text": "INCLUDE allows sorting by total without sorting by user_id" },
+        { "id": "c", "text": "INCLUDE automatically drops duplicate rows from the table" },
+        { "id": "d", "text": "INCLUDE disables MVCC visibility checks in PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Payload columns in INCLUDE are not part of the search key, so internal pages stay narrow while leaves still cover SELECT total."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is an Index Only Scan?",
+      "options": [
+        { "id": "a", "text": "A scan that returns all requested columns directly from the index leaf pages without fetching table heap rows" },
+        { "id": "b", "text": "A scan that ignores the WHERE clause" },
+        { "id": "c", "text": "A full sequential scan of the table heap" },
+        { "id": "d", "text": "A query that only counts the number of indexes on a table" }
+      ],
+      "answer": ["a"],
+      "explanation": "When every column in SELECT and WHERE is in the index (or INCLUDE), the engine can avoid random heap page reads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In PostgreSQL, why can an Index Only Scan still show Heap Fetches > 0 in EXPLAIN (ANALYZE, BUFFERS)?",
+      "options": [
+        { "id": "a", "text": "If VACUUM hasn't marked the heap pages all-visible in the visibility map, Postgres must check the heap for MVCC visibility" },
+        { "id": "b", "text": "PostgreSQL never supports Index Only Scans on B-trees" },
+        { "id": "c", "text": "INCLUDE columns are stored in the heap, not in leaf pages" },
+        { "id": "d", "text": "The query used ORDER BY DESC" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL stores transaction visibility (xmin/xmax) on heap tuples; the visibility map lets Index Only Scans skip heap checks for all-visible pages."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is CREATE INDEX ON jobs (run_at) WHERE status = 'pending' ideal for a 50-million-row job queue with 300 pending jobs?",
+      "options": [
+        { "id": "a", "text": "It indexes only the ~300 pending rows (a few KB in RAM) and incurs zero index-write cost for finished jobs" },
+        { "id": "b", "text": "It deletes completed jobs from the jobs table automatically" },
+        { "id": "c", "text": "It works even when queries filter WHERE status = 'failed'" },
+        { "id": "d", "text": "It converts the B-tree into an LSM tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "A partial index excludes the 49.99M completed rows, keeping the index tiny, RAM-resident, and cheap to maintain."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A partial index created with WHERE status = 'pending' can be used by a query that only says SELECT * FROM jobs ORDER BY run_at LIMIT 10 (without mentioning status).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The query must repeat the partial index's predicate (or a provably stricter one) so the planner knows no matching rows are missing from the index."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You already have a composite index on (user_id, created_at). Is a separate single-column index on (user_id) usually needed?",
+      "options": [
+        { "id": "a", "text": "No — (user_id, created_at) already serves WHERE user_id = ? as a leftmost prefix, so (user_id) is redundant" },
+        { "id": "b", "text": "Yes — composite indexes cannot serve single-column equality predicates" },
+        { "id": "c", "text": "Yes — PostgreSQL requires every column to have its own single-column index" },
+        { "id": "d", "text": "No — because PostgreSQL automatically merges all indexes on disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "A composite index on (a, b) serves lookups on (a) alone; keeping both doubles write overhead on user_id."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you index case-insensitive email lookups like WHERE lower(email) = 'ada@co.io' in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Create an expression index: CREATE INDEX ON users (lower(email))" },
+        { "id": "b", "text": "Create a plain index ON users (email) — it handles lower() automatically" },
+        { "id": "c", "text": "Add INCLUDE (lower(email)) without a key" },
+        { "id": "d", "text": "Use a composite index ON users (id, email)" }
+      ],
+      "answer": ["a"],
+      "explanation": "An expression index precomputes and sorts lower(email), and the planner matches queries using that exact expression."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If a table has a composite index (tenant_id, status, created_at), which query can use it for both filtering and sorting without an extra Sort node?",
+      "options": [
+        { "id": "a", "text": "WHERE tenant_id = 7 AND status = 'open' ORDER BY created_at DESC LIMIT 20" },
+        { "id": "b", "text": "WHERE status = 'open' ORDER BY created_at DESC LIMIT 20" },
+        { "id": "c", "text": "WHERE tenant_id = 7 ORDER BY created_at DESC LIMIT 20" },
+        { "id": "d", "text": "WHERE created_at > '2026-01-01' ORDER BY tenant_id" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both leading columns (tenant_id, status) are constrained by equality, leaving created_at sorted in order within that slice."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In MySQL InnoDB (which lacks PostgreSQL's INCLUDE syntax), how do you create a covering index?",
+      "options": [
+        { "id": "a", "text": "Append the payload columns to the end of the composite key, e.g., (user_id, created_at, total)" },
+        { "id": "b", "text": "Use WITH PAYLOAD (total)" },
+        { "id": "c", "text": "InnoDB cannot do covering index scans" },
+        { "id": "d", "text": "Use a partial index with WHERE total IS NOT NULL" }
+      ],
+      "answer": ["a"],
+      "explanation": "MySQL InnoDB supports covering scans when all needed columns are present in the secondary index key (plus the clustered PK, which is already in secondary leaves)."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Putting every column of a 20-column table into a single covering index is a good default practice because it makes all queries Index Only Scans.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Wide covering indexes bloat disk and RAM, reduce leaf fan-out, and turn every column update into an index write."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which partial index is a classic pattern for tables using soft deletes (deleted_at TIMESTAMPTZ)?",
+      "options": [
+        { "id": "a", "text": "CREATE INDEX ON items (tenant_id, created_at) WHERE deleted_at IS NULL" },
+        { "id": "b", "text": "CREATE INDEX ON items (deleted_at) WHERE tenant_id IS NOT NULL" },
+        { "id": "c", "text": "CREATE INDEX ON items (id) WHERE id > 0" },
+        { "id": "d", "text": "CREATE INDEX ON items (created_at) INCLUDE (deleted_at)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Indexing only WHERE deleted_at IS NULL keeps soft-deleted historical rows out of the active index."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you create a new composite or partial index on a busy production PostgreSQL table without blocking writes?",
+      "options": [
+        { "id": "a", "text": "CREATE INDEX CONCURRENTLY ..." },
+        { "id": "b", "text": "CREATE INDEX FAST ..." },
+        { "id": "c", "text": "ALTER TABLE ... ADD INDEX LOCK=NONE" },
+        { "id": "d", "text": "BEGIN; CREATE INDEX ...; COMMIT;" }
+      ],
+      "answer": ["a"],
+      "explanation": "CREATE INDEX CONCURRENTLY builds the index without holding a write-blocking ShareLock (and cannot run inside a transaction block)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When choosing between two equality columns (tenant_id vs. is_active) at the start of a composite index, which typically goes first?",
+      "options": [
+        { "id": "a", "text": "The more selective column (tenant_id), unless a query only filters on the other" },
+        { "id": "b", "text": "Always the boolean column (is_active) first" },
+        { "id": "c", "text": "Always alphabetical order by column name" },
+        { "id": "d", "text": "Always the widest text column first" }
+      ],
+      "answer": ["a"],
+      "explanation": "Higher selectivity narrows the search space fastest, though leftmost-prefix reuse by other queries also matters."
+    }
+  ]
+}

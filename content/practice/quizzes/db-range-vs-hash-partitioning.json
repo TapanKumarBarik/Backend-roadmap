@@ -1,0 +1,211 @@
+{
+  "title": "Range vs Hash Partitioning — Scans, Hot Spots & Compound Keys",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/23-range-vs-hash-partitioning/README.md",
+  "description": "Range vs hash partitioning, sequential-key write hot spots, scatter-gather tail latency, compound (partition_key, sort_key) designs, and bounded hash prefixes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary advantage of range partitioning over hash partitioning?",
+      "options": [
+        { "id": "a", "text": "Contiguous key ranges stay on one or a few partitions, making range scans and time-window drops cheap" },
+        { "id": "b", "text": "Sequential inserts automatically distribute evenly across all partitions" },
+        { "id": "c", "text": "It eliminates the need for a partition key in queries" },
+        { "id": "d", "text": "It guarantees zero scatter-gather for any arbitrary SQL filter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Range partitioning stores sorted, contiguous key ranges per partition, allowing range queries to prune irrelevant partitions and retention jobs to drop whole partitions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does an auto-incrementing primary key or current timestamp cause a write hot spot under range partitioning?",
+      "options": [
+        { "id": "a", "text": "Every new key is larger than all previous keys, so 100% of inserts land on the highest-range partition" },
+        { "id": "b", "text": "Hash collisions force all sequential keys into bucket zero" },
+        { "id": "c", "text": "Range partitioning requires a secondary index on every insert" },
+        { "id": "d", "text": "The coordinator routes sequential keys to a random replica for consensus" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential keys always fall into the newest/highest range, pinning one node at high CPU/disk while older partitions sit idle on writes."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Hash partitioning makes range queries on the partition key impossible to execute.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Range queries are still possible under hash partitioning, but the coordinator must scatter-gather across all N partitions and merge results, which is expensive."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a cluster has 50 hash partitions and each partition has a 1% probability (p = 0.01) of a slow response on any request, roughly what fraction of scatter-gather queries hit at least one slow partition?",
+      "options": [
+        { "id": "a", "text": "About 40% (1 - 0.99^50)" },
+        { "id": "b", "text": "Exactly 1% because partitions run in parallel" },
+        { "id": "c", "text": "About 5% because the coordinator averages latencies" },
+        { "id": "d", "text": "0.02% because slow nodes are skipped automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scatter-gather waits for the slowest partition: P(at least one slow) = 1 - (1 - 0.01)^50 ≈ 0.395 (about 40%)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a compound key such as Cassandra's PRIMARY KEY ((sensor_id), ts), what role does sensor_id play?",
+      "options": [
+        { "id": "a", "text": "It is hashed as the partition key to pick which partition/node owns the sensor's rows" },
+        { "id": "b", "text": "It sorts rows globally across all nodes in the cluster" },
+        { "id": "c", "text": "It acts as a time-to-live (TTL) expiration field" },
+        { "id": "d", "text": "It forces every read to fan out to all partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "The first component (sensor_id) is hashed as the partition key for even cluster spread, while ts is the clustering/sort key ordering rows inside that partition."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You are designing a chat message store where the dominant query is 'fetch the last 50 messages in conversation X.' Which partitioning key design fits best?",
+      "options": [
+        { "id": "a", "text": "Compound key: partition key = conversation_id, sort key = message timestamp or time-ordered ID" },
+        { "id": "b", "text": "Hash partition by message_id alone" },
+        { "id": "c", "text": "Range partition globally by message timestamp alone" },
+        { "id": "d", "text": "Hash partition by country" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hashing conversation_id distributes conversations evenly, and sorting by timestamp inside the partition serves the last 50 messages from a single partition slice."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A user service almost exclusively performs point lookups by user_id (GET /users/{id}). Which partitioning scheme is the cleanest default?",
+      "options": [
+        { "id": "a", "text": "Hash partitioning by user_id" },
+        { "id": "b", "text": "Range partitioning by signup timestamp" },
+        { "id": "c", "text": "Range partitioning by alphabetical last name" },
+        { "id": "d", "text": "Compound key with country as partition key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Point lookups by user_id need no range scans across users; hashing user_id spreads both reads and writes evenly in a single hop."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does adding a bounded hash prefix like hash(source) % 8 to a time-ranged log table help?",
+      "options": [
+        { "id": "a", "text": "It spreads sequential log writes across 8 buckets while keeping time-range reads bounded to 8 buckets instead of all N shards" },
+        { "id": "b", "text": "It eliminates the need to merge results on read" },
+        { "id": "c", "text": "It converts every time-range query into a single-partition read" },
+        { "id": "d", "text": "It prevents old time partitions from being dropped" }
+      ],
+      "answer": ["a"],
+      "explanation": "A small prefix B=8 trades 8x read fan-out within the time window to achieve 8x write parallelism and avoid a single hot partition."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Hashing a low-cardinality column like country guarantees even load distribution across all partitions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Hashing only spreads distinct partition-key values. If 40% of events have country='US', the partition owning 'US' still receives 40% of all load."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the main operational advantage of time-range partitioning for log and event retention?",
+      "options": [
+        { "id": "a", "text": "Expired data can be removed by dropping whole partitions instantaneously instead of running expensive row-by-row DELETEs" },
+        { "id": "b", "text": "Writes never require disk I/O" },
+        { "id": "c", "text": "Cross-region replication lag drops to zero" },
+        { "id": "d", "text": "All queries automatically use an in-memory hash index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping an entire old daily or hourly partition reclaims space immediately without vacuuming or tombstone overhead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On an IoT platform with compound key ((sensor_id), ts), a product manager asks for 'all sensors above 90°C in the last hour' across the entire fleet. Why should this not hit the hot OLTP table directly?",
+      "options": [
+        { "id": "a", "text": "Because sensor_id is missing, the query must scatter-gather across every partition in the cluster" },
+        { "id": "b", "text": "Because compound keys cannot store numeric temperatures" },
+        { "id": "c", "text": "Because ts is encrypted inside the partition" },
+        { "id": "d", "text": "Because hash-partitioned tables reject WHERE clauses on non-key columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queries that omit the partition key fan out to all partitions; global cross-sensor aggregations belong on a rollup or OLAP path."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which metric best reveals a range-partitioning write cliff before users complain?",
+      "options": [
+        { "id": "a", "text": "Per-partition write QPS and CPU (max vs median across partitions)" },
+        { "id": "b", "text": "Cluster-wide average CPU utilization" },
+        { "id": "c", "text": "Total disk capacity across all nodes combined" },
+        { "id": "d", "text": "Number of tables in the schema" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cluster-wide averages mask hot spots: 1 node at 100% and 9 nodes at 5% averages to 14.5% CPU while writes are failing."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "The choice between range and hash partitioning should be driven primarily by your dominant read and write query patterns rather than aesthetics of the schema.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Partitioning is an access-pattern optimization: point lookups favor hash, contiguous ranges favor range, and per-entity timelines favor compound keys."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does a compound key ((user_id), created_at) still risk a hot partition if a single user is an automated bot generating 100,000 events per second?",
+      "options": [
+        { "id": "a", "text": "All rows for that single user_id hash to the same partition" },
+        { "id": "b", "text": "created_at forces every user onto the newest partition" },
+        { "id": "c", "text": "Compound keys disable hash functions" },
+        { "id": "d", "text": "The database splits every row across all nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every row sharing the same partition key value maps to the same partition; extreme single-entity skew requires bucketing or salting."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When choosing a hash prefix count B (such as hash(source) % B) for a time-ranged table, why keep B relatively small (e.g., 8) instead of 1,000?",
+      "options": [
+        { "id": "a", "text": "Every time-range read must query and merge all B buckets, so large B recreates scatter-gather tail latency" },
+        { "id": "b", "text": "Modulo operations fail for values above 16" },
+        { "id": "c", "text": "Large B disables time-based partition dropping" },
+        { "id": "d", "text": "Large B forces all writes onto bucket 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "B multiplies read fan-out for every range query; keep B just large enough to absorb peak write throughput."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which database pattern is a classic example of range partitioning with dynamic splitting rather than static hashing?",
+      "options": [
+        { "id": "a", "text": "Google Bigtable / Spanner / HBase tablets split by contiguous key ranges" },
+        { "id": "b", "text": "Redis Cluster's 16,384 CRC16 hash slots" },
+        { "id": "c", "text": "Memcached client-side consistent hashing" },
+        { "id": "d", "text": "In-memory Python dict sharded by key % 4" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bigtable, Spanner, and HBase store lexicographically sorted key ranges (tablets/regions) and split hot or oversized ranges dynamically."
+    }
+  ]
+}

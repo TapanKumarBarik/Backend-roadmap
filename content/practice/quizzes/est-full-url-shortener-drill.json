@@ -1,0 +1,211 @@
+{
+  "title": "Back-of-the-Envelope Estimation: Full URL Shortener Drill",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/05-estimation-and-numbers/11-back-of-the-envelope-estimation/README.md",
+  "description": "End-to-end 5-minute URL shortener estimation drill: assumptions, traffic, storage, bandwidth/cache, servers, and design implications.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended 5-step sequence for a back-of-the-envelope estimation drill?",
+      "options": [
+        { "id": "a", "text": "Assume -> Traffic -> Storage -> Bandwidth/Cache -> Servers" },
+        { "id": "b", "text": "Servers -> Draw Kafka -> Storage -> Assume" },
+        { "id": "c", "text": "Bandwidth -> Coding -> Unit Tests -> Traffic" },
+        { "id": "d", "text": "Storage -> Sharding -> Assume -> Traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Following Assume -> Traffic -> Storage -> Bandwidth/Cache -> Servers ensures every step feeds the next cleanly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Assuming 100 M new links/day and a 100:1 read:write ratio, what are the average write and read RPS?",
+      "options": [
+        { "id": "a", "text": "~1,000–1,200 writes/s and ~100,000–120,000 reads/s" },
+        { "id": "b", "text": "~100 writes/s and ~10,000 reads/s" },
+        { "id": "c", "text": "~100,000 writes/s and ~1,000 reads/s" },
+        { "id": "d", "text": "~12,000 writes/s and ~120,000 reads/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "10^8 / 10^5 = 1,000 writes/s (or ~1,157 using 86,400), and 100x reads gives ~100k–120k reads/s."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With 100 M links/day at 500 bytes/link over 5 years (~1,825 days), roughly what is the raw and RF=3 replicated storage?",
+      "options": [
+        { "id": "a", "text": "~90 TB raw and ~270 TB replicated" },
+        { "id": "b", "text": "~9 TB raw and ~27 TB replicated" },
+        { "id": "c", "text": "~50 GB raw and ~150 GB replicated" },
+        { "id": "d", "text": "~9 PB raw and ~27 PB replicated" }
+      ],
+      "answer": ["a"],
+      "explanation": "100M × 500 B = 50 GB/day. Over 1,825 days ≈ 91 TB raw; × 3 replicas ≈ 270 TB."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What architectural decision does ~270 TB of URL storage immediately imply?",
+      "options": [
+        { "id": "a", "text": "A single database node cannot hold it comfortably—plan a partitioned/sharded KV store" },
+        { "id": "b", "text": "Store all links in a single SQLite file on one app server" },
+        { "id": "c", "text": "Keep all 270 TB in Redis RAM" },
+        { "id": "d", "text": "Delete links after 1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "270 TB far exceeds a single SSD node's comfortable capacity, requiring horizontal partitioning."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A 7-character Base62 short code space (62^7 ≈ 3.5 trillion) is large enough for 100 M new links/day over 5 years (~180 billion links).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "3.5 trillion is nearly 20x larger than 180 billion, leaving plenty of headroom."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With ~300,000 peak read RPS and ~20 GB of hot working set, where should the vast majority of redirect reads be served?",
+      "options": [
+        { "id": "a", "text": "From Redis cache (and/or CDN), leaving the DB to handle writes and cache misses" },
+        { "id": "b", "text": "Directly from the primary SQL database with zero caching" },
+        { "id": "c", "text": "From an async Kafka dead-letter queue" },
+        { "id": "d", "text": "From cold Glacier archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "20 GB fits easily in a small Redis cluster, absorbing 90–99% of the 300k peak reads/s."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If the interviewer suddenly multiplies links/day by 10x during the drill, what happens to your estimates?",
+      "options": [
+        { "id": "a", "text": "Every derived number (RPS, storage, bandwidth, cache, servers) scales 10x, strengthening the case for sharding and caching" },
+        { "id": "b", "text": "You must throw away the 5-step order and start coding" },
+        { "id": "c", "text": "Storage stays the same because of Base62" },
+        { "id": "d", "text": "Server count drops by 10x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linear scaling of round numbers makes it trivial to update every tier in seconds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you present '~1k writes/s' instead of '1,157.41 writes/s'?",
+      "options": [
+        { "id": "a", "text": "Inputs are rough guesses; order-of-magnitude rounding keeps math fast and honest" },
+        { "id": "b", "text": "86,400 is only used for bandwidth" },
+        { "id": "c", "text": "1,157 is not divisible by 3" },
+        { "id": "d", "text": "Interviewers deduct points for numbers above 1,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "False precision distracts from architectural reasoning."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If peak factor is 10x instead of 3x, how do server and bandwidth estimates change?",
+      "options": [
+        { "id": "a", "text": "They scale by 10/3 (~3.3x), and you may add CDN offload or waiting rooms for launch spikes" },
+        { "id": "b", "text": "They remain unchanged" },
+        { "id": "c", "text": "Storage increases by 10/3" },
+        { "id": "d", "text": "Read:write ratio flips to 1:100" }
+      ],
+      "answer": ["a"],
+      "explanation": "Peak factor scales traffic, bandwidth, and compute servers—not multi-year storage."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With 300,000 peak RPS and each app server handling ~3,000 usable RPS (at 60% utilization), roughly how many base app servers are needed?",
+      "options": [
+        { "id": "a", "text": "~100 servers (plus N+2 / multi-AZ spares)" },
+        { "id": "b", "text": "~10 servers" },
+        { "id": "c", "text": "~1,000 servers" },
+        { "id": "d", "text": "~3 servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "300,000 / 3,000 = 100 base app servers."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In the URL shortener drill, ~100k reads/s with ~500 B responses produces roughly ~1.2 Gbps of peak egress at 3x peak.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "300,000 peak RPS × 500 B × 8 bits = 1.2 × 10^9 bits/s = 1.2 Gbps."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you sanity-check your final server count at the end of a drill?",
+      "options": [
+        { "id": "a", "text": "Compare against known per-instance capacity μ from similar services; if absurd, re-check units and assumptions" },
+        { "id": "b", "text": "Always multiply by 100 just in case" },
+        { "id": "c", "text": "Ask the interviewer to guess" },
+        { "id": "d", "text": "Skip the server step completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sanity-checking catches unit slips (like KB vs MB or bits vs bytes) before you start drawing boxes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is an assumptions table on the whiteboard valuable at Step 1?",
+      "options": [
+        { "id": "a", "text": "It creates shared ground truth so the interviewer can steer or confirm inputs before you compute" },
+        { "id": "b", "text": "It replaces the need for an architecture diagram" },
+        { "id": "c", "text": "It proves you memorized exact company financials" },
+        { "id": "d", "text": "It eliminates the need for a cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Written assumptions keep both you and the interviewer aligned."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If you estimate ~20 GB of hot cache data for the URL shortener, how many 64 GB Redis primaries (at 75% usable RAM) do you need for memory?",
+      "options": [
+        { "id": "a", "text": "1 primary (48 GB usable > 20 GB), plus 1 replica (or 2–3 shards for ops/s headroom)" },
+        { "id": "b", "text": "20 primaries" },
+        { "id": "c", "text": "100 primaries" },
+        { "id": "d", "text": "Zero—20 GB cannot fit in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memory fits on 1 node (48 GB usable), though you may add shards/replicas for 300k peak ops/s and HA."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A 3x peak factor increases your 5-year total disk storage estimate by 3x.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Storage depends on total daily objects × days × RF, not instantaneous peak RPS."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should every line of your estimation drill end with?",
+      "options": [
+        { "id": "a", "text": "Its concrete design implication (e.g., 'so we cache reads / shard writes / deploy multi-AZ')" },
+        { "id": "b", "text": "A 4-decimal-place percentage" },
+        { "id": "c", "text": "A list of Kubernetes YAML flags" },
+        { "id": "d", "text": "Nothing—just move to the next formula" }
+      ],
+      "answer": ["a"],
+      "explanation": "Connecting numbers to architectural choices is what turns math into system design."
+    }
+  ]
+}

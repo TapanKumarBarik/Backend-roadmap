@@ -1,15 +1,31 @@
 # Lesson 02: Database Normalization — 1NF, 2NF, 3NF, Anomalies & Junction Tables
 
-> **Prerequisites:** [Lesson 01: Relational Model & SQL Basics](../01-relational-model-sql-basics/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers designing schemas that stay consistent under updates and model many-to-many relationships correctly.  
-> **Free PDF Notes:** [Download SD-E-002.pdf](https://backendroadmap.com/notes/system-design/SD-E-002.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 2 of 33** · Prerequisites: [Lesson 01: Relational Model & SQL Basics](../01-relational-model-sql-basics/README.md)
 
-> [!NOTE]
-> **In one line:** Normalization stores each fact in exactly one place, which removes update, insert, and delete anomalies; aim for third normal form and model many-to-many with a junction table.
+> [!sixty]
+> 1. **Store every non-key fact in exactly one place.** Normalization eliminates update, insert, and delete anomalies—renaming a role or department becomes a single-row update instead of a multi-table drift bug.
+> 2. **Follow the three-part rule: "the key, the whole key, and nothing but the key."** 1NF forbids comma-separated lists, 2NF forbids partial dependencies on a composite key, and 3NF forbids transitive dependencies on non-key columns.
+> 3. **Model many-to-many relationships with a junction table.** Replace `roles = 'admin,editor'` with `user_roles (user_id, role_id)` protected by a composite primary key or `UNIQUE (user_id, role_id)`.
+> 4. **Point-in-time snapshots are not denormalization.** Storing `order_items.unit_price` at checkout records a historical fact ("what the customer paid then"), not a duplicate of `products.current_price`.
+> 5. **Aim for 3NF by default, then measure before denormalizing.** Modern B-tree indexes make normalized joins fast; only duplicate data when a measured hot read path proves joins are too expensive.
 
 > [!TIP]
-> **The Golden Rule of Normalization:** *The key, the whole key, and nothing but the key*—atomic columns (1NF), full composite-key dependence (2NF), no transitive dependence on non-keys (3NF). Copying `manager_email` into 500 rows guarantees drift.
+> **Free PDF Notes:** [Download SD-E-002.pdf](/notes/system-design/SD-E-002.pdf)
+
+## Roadmap
+
+Bad schemas do not fail on day one—they fail six months later when a role is renamed, a manager changes email, or a CSV string breaks authorization checks. Normalization gives you a systematic rulebook to prevent silent data drift.
+
+After this lecture you will be able to:
+- Identify and eliminate update, insert, and delete anomalies in relational schemas.
+- Apply First (1NF), Second (2NF), and Third Normal Form (3NF) to any table design.
+- Replace comma-separated lists and repeated columns with properly constrained M:N junction tables.
+- Distinguish true 3NF violations from valid point-in-time snapshots like `order_items.unit_price`.
+- Explain when 3NF/BCNF is sufficient and when measured read bottlenecks justify controlled denormalization.
+
+> [!key]
+> Normalization stores each fact in exactly one place—"the key, the whole key, and nothing but the key" (1NF, 2NF, 3NF)—eliminating update, insert, and delete anomalies while modeling many-to-many relationships through junction tables.
 
 ---
 
@@ -67,6 +83,12 @@ erDiagram
 | **3NF** | Non-key attrs depend only on the key | Move `department_name` off `users` |
 | **BCNF** | Every determinant is a candidate key | Tighten rare 3NF edge cases |
 | **Junction** | M:N link table with composite uniqueness | `PRIMARY KEY (user_id, role_id)` |
+
+> [!model]
+> **Point-in-Time Snapshots Are Different Facts:** Copying `products.price` into `order_items.unit_price` at checkout does *not* violate 3NF. `products.price` means "the price today," whereas `order_items.unit_price` means "the price agreed when this order was placed." Never join live catalog prices for historical invoices.
+
+> [!pitfall]
+> **Junction Tables Without Uniqueness:** Creating `user_roles (id, user_id, role_id)` without `UNIQUE (user_id, role_id)` (or a composite `PRIMARY KEY (user_id, role_id)`) lets concurrent requests grant the same role twice, causing duplicate rows and subtle authorization bugs.
 
 ---
 
@@ -408,34 +430,92 @@ As a storage trick it can be OK for opaque payloads, but if you filter/join/cons
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Explain 1NF, 2NF, and 3NF in plain engineering terms.**  
+> **1NF:** Every column holds a single atomic value—no comma-separated lists like `'admin,editor'`. **2NF:** In a table with a composite primary key `(A, B)`, every non-key column must depend on the *whole* key `(A, B)`, not just `A` alone. **3NF:** Non-key columns must depend *only* on the primary key, not transitively on another non-key column (e.g., `users.department_name` depends on `department_id`, so move it to `departments`).
+
+> [!interview]
+> **Why does storing `order_items.unit_price` not violate 3NF?**  
+> Because `order_items.unit_price` is a point-in-time historical fact ("what the customer paid at checkout"), not a redundant copy of `products.current_price`. If the product price changes tomorrow, past orders must retain their original price.
+
+> [!interview]
+> **How do you model a many-to-many relationship like users and roles, and where do relationship attributes go?**  
+> Use a junction table `user_roles (user_id, role_id)` with foreign keys to both `users` and `roles`, plus a composite `PRIMARY KEY (user_id, role_id)` (or `UNIQUE (user_id, role_id)`). Relationship-specific attributes such as `granted_at` or `granted_by` belong on the junction table itself.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Database Normalization Quiz](/practice/quizzes/db-database-normalization/).
+
+<details>
+<summary><strong>1. What are the three anomalies that normalization eliminates?</strong></summary>
+
+**Update** anomalies (updating one copy of a repeated fact leaves others stale), **Insert** anomalies (unable to record a fact like a new role without attaching it to an unrelated entity), and **Delete** anomalies (deleting the last user with a role accidentally erases the role itself).
+</details>
+
+<details>
+<summary><strong>2. Which normal form is violated by storing <code>roles = 'admin,editor'</code> in a single column?</strong></summary>
+
+First Normal Form (1NF), because the column contains a repeating group / non-atomic list rather than single atomic values.
+</details>
+
+<details>
+<summary><strong>3. In <code>order_items (order_id, product_id, product_name, quantity)</code>, why does <code>product_name</code> violate 2NF?</strong></summary>
+
+The composite key is `(order_id, product_id)`, but `product_name` depends only on `product_id` (part of the key), not on the whole key. It belongs in `products`.
+</details>
+
+<details>
+<summary><strong>4. In <code>users (id, department_id, department_name)</code>, which normal form is violated and why?</strong></summary>
+
+Third Normal Form (3NF), because `department_name` depends transitively on `department_id` (a non-key column) rather than directly on `users.id`.
+</details>
+
+<details>
+<summary><strong>5. Where should <code>granted_at</code> live when a user is assigned a role?</strong></summary>
+
+On the `user_roles` junction table, because `granted_at` is an attribute of the user-role assignment itself, not of `users` or `roles` independently.
+</details>
+
+<details>
+<summary><strong>6. When should you deliberately depart from 3NF and denormalize?</strong></summary>
+
+Only after measuring a hot, read-heavy query path where joins or aggregates are a proven bottleneck—never as a premature default.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    DATABASE NORMALIZATION — CHEAT SHEET (SD-E-002)
-====================================================================================================
-GOAL: each fact once  →  no update / insert / delete anomalies
-
-1NF  atomic columns; no CSV/lists you query
-2NF  non-key depends on WHOLE composite key
-3NF  non-key depends only on key (not on other non-keys)
-     "the key, the whole key, and nothing but the key"
-
-M:N  → junction table + UNIQUE/PK (a,b) + relationship attrs on junction
-1:N  → FK on the many side
-
-COST: more joins (usually fine with indexes)
-NEXT: denormalize only after measuring a hot read path
-
-ANTI: CSV roles · copied manager_email · junction without unique pair · early denorm
-====================================================================================================
-```
+> [!cheatsheet] Database Normalization — Master Cheat Sheet
+> ### 1. Core Goal
+> Store each fact in exactly one place to eliminate **update**, **insert**, and **delete** anomalies.
+>
+> ### 2. Normal Forms ("The Key, the Whole Key, and Nothing But the Key")
+> - **1NF:** Atomic columns; no CSV strings or repeating groups you query.
+> - **2NF:** Every non-key column depends on the **whole** composite key (not just part of it).
+> - **3NF:** Non-key columns depend **only** on the key (no transitive dependency on another non-key).
+> - **BCNF:** Every determinant is a candidate key (tightens rare 3NF edge cases).
+>
+> ### 3. Relationships & Exceptions
+> - **1:N:** Foreign key on the "many" side.
+> - **M:N:** Junction table with `PRIMARY KEY (a_id, b_id)` + relationship attributes (`granted_at`).
+> - **Snapshots:** `order_items.unit_price` is a point-in-time fact, *not* denormalization.
+>
+> ### 4. Schema Design Checklist
+> - [ ] Split multi-value strings (`'admin,editor'`) into a junction table
+> - [ ] Put `UNIQUE (a_id, b_id)` or composite PK on every junction table
+> - [ ] Move transitive attributes (`department_name`, `manager_email`) to their own tables
+> - [ ] Reach 3NF first; denormalize only after profiling a measured read bottleneck
 
 ---
 
 ## Free PDF notes
 
-[SD-E-002.pdf](https://backendroadmap.com/notes/system-design/SD-E-002.pdf)
+[SD-E-002.pdf](/notes/system-design/SD-E-002.pdf)
 
 ---
 

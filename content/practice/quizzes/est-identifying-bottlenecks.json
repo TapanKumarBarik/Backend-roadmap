@@ -1,0 +1,211 @@
+{
+  "title": "Identifying Bottlenecks: Find What Breaks First (50k Writes/s)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/05-estimation-and-numbers/13-identifying-bottlenecks/README.md",
+  "description": "Finding the narrowest pipe on the critical path using load/capacity ratios, the USE method, hot partitions, fan-out, and Amdahl's Law.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do you identify the primary bottleneck in a system architecture?",
+      "options": [
+        { "id": "a", "text": "Compute peak_load / capacity for every component and pool on the critical path; the highest ratio breaks first" },
+        { "id": "b", "text": "Always blame the programming language" },
+        { "id": "c", "text": "Pick the component with the largest box on the diagram" },
+        { "id": "d", "text": "Double the app tier first without measuring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Water flows only as fast as the narrowest pipe—the highest load/capacity ratio (especially >70% or >100%) limits the whole system."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a system where App CPU is at 56%, Cache RAM is at 90%, DB Disk is at 20%, and DB Connections are at 1,800 / 500 (360%), what breaks first?",
+      "options": [
+        { "id": "a", "text": "DB Connections (360%)" },
+        { "id": "b", "text": "App CPU (56%)" },
+        { "id": "c", "text": "DB Disk (20%)" },
+        { "id": "d", "text": "Nothing—the average across all four is ~131%" }
+      ],
+      "answer": ["a"],
+      "explanation": "DB connections are 3.6x over capacity, causing immediate pool exhaustion and timeouts even while disk and app CPU look fine."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the USE method stand for in performance analysis?",
+      "options": [
+        { "id": "a", "text": "Utilization, Saturation, Errors" },
+        { "id": "b", "text": "Users, Storage, Egress" },
+        { "id": "c", "text": "Uptime, Sharding, Encryption" },
+        { "id": "d", "text": "Unit tests, Staging, Environment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Brendan Gregg's USE method checks Utilization, Saturation (queueing/waiting), and Errors for every resource."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "By Amdahl's Law, if 5% of a request's work is strictly serial (e.g., a global lock), what is the maximum theoretical speedup from adding servers?",
+      "options": [
+        { "id": "a", "text": "20x (1 / 0.05)" },
+        { "id": "b", "text": "500x" },
+        { "id": "c", "text": "Unlimited" },
+        { "id": "d", "text": "5x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Amdahl's Law caps speedup at 1 / s = 1 / 0.05 = 20x regardless of how many parallel nodes you add."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "If app server CPU is only 30% while p99 latency is spiking, the bottleneck cannot be in your backend.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Low app CPU with high latency is classic I/O-bound waiting: DB connection pools, locks, thread pools, or slow downstream services."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A 10-shard database shows 25% average CPU across the cluster, yet one tenant's requests time out. What is the likely cause?",
+      "options": [
+        { "id": "a", "text": "A hot partition / hot key saturating one shard while the other 9 sit mostly idle" },
+        { "id": "b", "text": "Too much free RAM on the other 9 shards" },
+        { "id": "c", "text": "Average CPU is below 60% so there is no bottleneck" },
+        { "id": "d", "text": "DNS round-robin is too fast" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cluster averages hide severe per-key/per-shard skew; mitigate with caching, key salting, or dedicated capacity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A feed endpoint serves 20,000 RPS, and each feed render fetches 50 posts from the post store. Without caching or batching, what load hits the post store?",
+      "options": [
+        { "id": "a", "text": "1,000,000 item reads/s" },
+        { "id": "b", "text": "20,000 reads/s" },
+        { "id": "c", "text": "400 reads/s" },
+        { "id": "d", "text": "50,000 reads/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "20,000 × 50 = 1,000,000 item reads/s—fan-out exposes the downstream store as the real bottleneck."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You shard a slow database and immediately see Kafka consumer lag start growing. Why?",
+      "options": [
+        { "id": "a", "text": "Fixing one bottleneck reveals the next-narrowest pipe in the pipeline (consumer/partition throughput)" },
+        { "id": "b", "text": "Sharding a database slows down Kafka producers" },
+        { "id": "c", "text": "Kafka requires an unsharded database" },
+        { "id": "d", "text": "Amdahl's Law reversed the queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bottleneck elimination is iterative: widen one pipe, remeasure, and address the new tightest constraint."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If CPU utilization is 95% and current latency still meets SLO, you have plenty of headroom and no bottleneck risk.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At 95% CPU there is almost zero headroom; run-queue saturation will spike latency on the smallest burst."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which techniques mitigate a hot-key or hot-partition bottleneck?",
+      "options": [
+        { "id": "a", "text": "Front-end/local caching for reads, key salting/splitting for writes, or isolating heavy keys" },
+        { "id": "b", "text": "Removing all indexes from every shard" },
+        { "id": "c", "text": "Merging all 10 shards back into 1 node" },
+        { "id": "d", "text": "Disabling connection pooling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching absorbs hot reads while salting (e.g., appending 0..9 to counter keys) spreads hot writes across shards."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does 'Saturation' measure in the USE method?",
+      "options": [
+        { "id": "a", "text": "Extra work that the resource cannot service immediately and must queue (run-queue length, pool wait, backlog)" },
+        { "id": "b", "text": "Total disk capacity in TB" },
+        { "id": "c", "text": "Number of HTTP 200 responses" },
+        { "id": "d", "text": "Color contrast of dashboard charts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Saturation tracks queueing/waiting before errors even start appearing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does widening an app tier that is at 40% CPU fail to speed up a request whose DB query is bottlenecked?",
+      "options": [
+        { "id": "a", "text": "The app tier is not the narrowest pipe—adding app capacity just queues more requests at the DB" },
+        { "id": "b", "text": "App servers cannot run faster than 40% CPU" },
+        { "id": "c", "text": "Load balancers ignore servers below 50% CPU" },
+        { "id": "d", "text": "TCP slows down when more servers are added" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only widening the actual limiting resource improves end-to-end throughput."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a 50k writes/s pipeline, which resource can saturate long before raw NVMe disk IOPS?",
+      "options": [
+        { "id": "a", "text": "Database connection pool slots, lock contention, or single-leader WAL fsync" },
+        { "id": "b", "text": "Static CSS file serving" },
+        { "id": "c", "text": "TLS certificate expiration" },
+        { "id": "d", "text": "DNS A-record length" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logical limits like connection pools and locks often saturate at <20% physical disk utilization."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Batching 100 writes into one network/DB round trip can relieve a per-request connection or RPC bottleneck.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Batching amortizes per-request RTT, syscall, and fsync overhead."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the correct workflow after applying a fix to your #1 bottleneck?",
+      "options": [
+        { "id": "a", "text": "Remeasure load/capacity across all tiers to find the new limiting resource" },
+        { "id": "b", "text": "Stop monitoring because the system is now infinitely scalable" },
+        { "id": "c", "text": "Delete all load tests" },
+        { "id": "d", "text": "Remove rate limiting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every bottleneck fix shifts the limiting constraint elsewhere in the pipeline."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a global distributed lock serializes 10% of every checkout request, what is the Amdahl's Law speedup cap?",
+      "options": [
+        { "id": "a", "text": "10x" },
+        { "id": "b", "text": "100x" },
+        { "id": "c", "text": "2x" },
+        { "id": "d", "text": "50x" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 / 0.10 = 10x maximum possible speedup."
+    }
+  ]
+}

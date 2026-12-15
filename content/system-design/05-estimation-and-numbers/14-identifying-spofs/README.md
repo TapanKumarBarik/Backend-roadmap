@@ -1,15 +1,31 @@
 # Lesson 14: Identifying SPOFs: Ask 'What If This Dies?' for Every Box
 
-> **Prerequisites:** [Lesson 13: Identifying Bottlenecks](../13-identifying-bottlenecks/README.md) (Lesson 14 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Engineers auditing designs for single points of failure across boxes, arrows, and hidden dependencies.  
-> **Free PDF Notes:** [Download SD-D-014.pdf](https://backendroadmap.com/notes/system-design/SD-D-014.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 14 of 14** · Prerequisites: [Lesson 13: Identifying Bottlenecks](../13-identifying-bottlenecks/README.md)
 
-> [!NOTE]
-> **In one line:** Walk every box, arrow, and external dependency and ask “what if this dies?”; anything whose loss stops the system is a SPOF, removed with redundancy across zones, automatic failover, graceful degradation, timeouts, and circuit breakers.
+> [!sixty]
+> 1. **Ask "what if this dies?" on every box, arrow, and off-diagram dependency.** Any single point whose failure stops a critical function is a Single Point of Failure (SPOF).
+> 2. **Audit all three SPOF classes.** Look for Box SPOFs (single primary DB), Arrow SPOFs (single LB or NAT gateway), and Hidden SPOFs (DNS, TLS certs, IdP, secrets, CI/CD).
+> 3. **Two copies in the same failure domain are not redundant.** Avoid correlated failures (same rack, same AZ, same power/DNS provider) and ensure automatic failover works.
+> 4. **Redundancy you have never failed over is just a hope.** Test failover drills regularly and verify cold-cache survival so a failover doesn't trigger a DB stampede.
+> 5. **Degrade gracefully and name any accepted SPOFs.** Use timeouts, circuit breakers, and fallbacks so non-critical failures (like recommendations) never take down the core path.
 
 > [!TIP]
-> **The Golden Rule of SPOFs:** Redundancy you have never failed over is a hope. Separate failure domains, automate detection, test the path, and name SPOFs you consciously accept.
+> **Free PDF Notes:** [Download SD-D-014.pdf](/notes/system-design/SD-D-014.pdf)
+
+## Roadmap
+
+Before finishing any system design, you must walk the diagram and eliminate silent single points of failure across compute, networking, data, and external dependencies.
+
+After this lecture you will be able to:
+- Systematically audit boxes, network arrows, and off-diagram dependencies for SPOFs.
+- Distinguish true independent redundancy ($A_2 = 1 - (1 - a)^2$) from correlated failures sharing fate in one AZ or rack.
+- Protect against cascading failures using timeouts, circuit breakers, and graceful degradation.
+- Spot hidden SPOFs like DNS, TLS certificates, identity providers (IdP), secrets managers, and single-region monitoring.
+- Decide when to consciously accept a low-risk SPOF and document its blast radius and recovery plan.
+
+> [!key]
+> Identifying SPOFs requires asking "what if this dies?" for every box, arrow, and hidden dependency, then eliminating critical single points with cross-zone redundancy, automated tested failover, timeouts, and graceful degradation.
 
 ---
 
@@ -51,6 +67,12 @@ flowchart TD
 | **Arrow SPOF** | One link/NAT/LB | Single LB |
 | **Hidden SPOF** | Off-diagram | DNS, certs, IdP, secrets |
 | **Accepted SPOF** | Conscious risk | Internal tool single region |
+
+> [!model]
+> **The "What If This Dies?" Walk:** Trace a request from the user's device to disk and back, tapping every box (DB, cache, app), every arrow (DNS, LB, NAT), and every off-diagram helper (certs, IdP, monitoring). If tapping one item stops the core business flow—or blinds you during an outage—you found a SPOF.
+
+> [!pitfall]
+> **Correlated "Redundancy" & Untested Failover:** Putting two database replicas in the same rack/AZ, placing monitoring inside the same region it monitors, or leaving a synchronous recommendation call without a timeout turns redundancy into an illusion. Always separate failure domains, add timeouts + circuit breakers, and run game-day failover tests.
 
 ---
 
@@ -313,25 +335,94 @@ DNS, certs, IdP, secrets, CI/CD, third parties, people.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **You have 3 app servers, 1 load balancer, and 1 primary DB. What are the SPOFs?**  
+> The load balancer (Arrow SPOF), the single primary DB (Box SPOF), and any shared hidden dependencies (DNS, TLS certs, IdP, config store). The 3 app servers themselves are not a SPOF if spread across AZs.
+
+> [!interview]
+> **A recommendations microservice hangs, and the entire e-commerce homepage goes down. Why?**  
+> Missing timeouts, bulkheads, and circuit breakers on a non-critical dependency. Fix by enforcing strict short timeouts, tripping a circuit breaker on failures, and degrading gracefully (returning cached or empty recommendations).
+
+> [!interview]
+> **What hidden SPOFs rarely appear on an architecture diagram?**  
+> DNS providers, TLS certificate renewal, Identity Providers (IdP/SSO), secrets managers, CI/CD pipelines, third-party payment/SMS webhooks, and monitoring hosted in the same region as production.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Identifying SPOFs Quiz](/practice/quizzes/est-identifying-spofs/).
+
+<details>
+<summary><strong>1. What are the three categories of SPOFs to check in every design?</strong></summary>
+
+1. **Box SPOFs** (single primary DB, single queue broker), 2. **Arrow SPOFs** (single LB, NAT gateway, VPC link), and 3. **Hidden SPOFs** (DNS, TLS certs, IdP, secrets, CI/CD).
+</details>
+
+<details>
+<summary><strong>2. Why are two database replicas in the same rack or Availability Zone NOT true redundancy?</strong></summary>
+
+They suffer **correlated failure**—a single power, cooling, or top-of-rack switch outage kills both copies simultaneously.
+</details>
+
+<details>
+<summary><strong>3. When does the parallel availability formula `A2 = 1 - (1 - a)^2` actually hold?</strong></summary>
+
+Only when the two components fail **independently** (separate failure domains) and **automatic failover** actually works under load.
+</details>
+
+<details>
+<summary><strong>4. What happens if your monitoring and alerting stack runs in the exact same region as your production app?</strong></summary>
+
+A regional outage blinds you—alerting goes down with the app. Always probe and alert from an external/independent region.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a cache failover from causing a database stampede?</strong></summary>
+
+Size the DB for a cold-cache miss storm, pre-warm the replacement cache before cutover, or use request coalescing (`singleflight`) and rate-limited refill.
+</details>
+
+<details>
+<summary><strong>6. Is it ever acceptable to leave a SPOF in a system design?</strong></summary>
+
+Yes—when the cost of eliminating it outweighs the risk (e.g., an internal admin tool in one region). State it explicitly, estimate the blast radius, and document the recovery plan.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-Ask what-if on every box/arrow/hidden dep
-Multi-AZ · auto failover · timeouts · degrade · test it
-A2=1-(1-a)^2 only with independent failures + working failover
-```
+> [!cheatsheet] Identifying SPOFs — Master Cheat Sheet
+> ### 1. The 3 SPOF Surfaces
+> - **Boxes:** Single primary DB, single coordinator, single queue node
+> - **Arrows:** Single Load Balancer, NAT gateway, cross-AZ link
+> - **Hidden:** DNS, TLS certs, IdP/auth, secrets manager, CI/CD, same-region monitoring
+>
+> ### 2. Resilience Formula & Controls
+> - **Independent Parallel Availability:** `A_2 = 1 - (1 - a)^2` (requires separate failure domains + working failover)
+> - **Cascade Prevention:** Timeouts + Circuit Breakers + Bulkheads + Graceful Degradation
+>
+> ### 3. SPOF Audit Checklist
+> - [ ] Walk every box, arrow, and off-diagram dependency asking *"What if this dies?"*
+> - [ ] Separate failure domains (multi-AZ / multi-region)
+> - [ ] Test automatic failover and cold-cache recovery regularly
+> - [ ] Host monitoring/probing outside the failure domain it watches
+> - [ ] Explicitly name any accepted SPOFs and their recovery plan
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-014.pdf](https://backendroadmap.com/notes/system-design/SD-D-014.pdf).
+Download these notes as a printable PDF: [SD-D-014.pdf](/notes/system-design/SD-D-014.pdf).
 
 ---
 
 ## Sources
 
-- [SD-D-014.pdf](https://backendroadmap.com/notes/system-design/SD-D-014.pdf).
+- [SD-D-014.pdf](/notes/system-design/SD-D-014.pdf).
 - Google SRE — managing overload & reliability.
 
 ---

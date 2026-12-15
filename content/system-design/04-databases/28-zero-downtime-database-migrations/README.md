@@ -1,12 +1,30 @@
 # Lesson 28: Zero-Downtime Database Migrations — Expand-Contract & Backfills
 
-> **Prerequisites:** [Lesson 08: ACID Explained](../08-acid-explained/README.md) (conceptual).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers shipping schema changes under rolling deploys without locking out checkout or racing migrations across 50 pods.  
-> **Free PDF Notes:** [Download SD-E-028.pdf](https://backendroadmap.com/notes/system-design/SD-E-028.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 28 of 33** · Prerequisites: [Lesson 08: ACID Explained](../08-acid-explained/README.md)
 
-> [!NOTE]
-> **In one line:** version every schema change with a migration tool, avoid long locks (`lock_timeout`, `CREATE INDEX CONCURRENTLY`), and split breaking changes into expand → dual write → backfill → switch reads → contract, so old and new code always work together.
+> [!sixty]
+> 1. **Schema and code change on different clocks.** During a rolling deploy, old and new application pods run simultaneously, so every migration step must stay backward-compatible with both versions.
+> 2. **Split breaking changes into Expand → Dual Write → Backfill → Switch Reads → Contract.** Never rename a column or change a type in place while old pods still query the old schema.
+> 3. **Fail locks fast with `lock_timeout`.** Even a millisecond `ALTER TABLE` can freeze the entire app if it queues behind a long-running report query and blocks all subsequent traffic behind it.
+> 4. **Build indexes with `CONCURRENTLY` and tighten constraints with `NOT VALID` + `VALIDATE`.** This avoids blocking live writes on huge tables and keeps every step resumable.
+> 5. **Backfill in small, idempotent batches and never run migrations on app startup.** Batch ~10k rows with pauses to avoid WAL/replication lag, and run migrations once as a dedicated deploy job.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-028.pdf](/notes/system-design/SD-E-028.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+Shipping schema changes to a live production database without dropping requests requires coordinating lock behavior, rolling application deployments, and batched data backfills.
+
+After this lecture you will be able to:
+- Execute the 5-step Expand-Contract pattern for column renames, type changes, and schema splits.
+- Prevent lock-queue outages in Postgres using `SET lock_timeout`, `CREATE INDEX CONCURRENTLY`, and `NOT VALID` constraints.
+- Design resumable, throttled backfill jobs that protect replication lag and autovacuum.
+- Roll back safely mid-migration without losing newly written data.
+
+> [!key]
+> Zero-downtime migrations keep old and new app versions compatible at every step using versioned migrations, short `lock_timeout`s, concurrent index builds, batched backfills, and the Expand-Contract workflow.
 
 > [!TIP]
 > **The Golden Rule of Zero-Downtime Migrations:** Schema and code change on **different clocks** (instant DDL vs rolling pods). Every step must be **backward compatible** with both app versions. Fail locks fast, build indexes concurrently, backfill in **resumable batches**, never run migrations on app startup.
@@ -38,6 +56,12 @@
 ### Everyday Picture: Renaming a Street Mid-Delivery
 
 Half the couriers still have the old map. You don’t rename the street in one night — you add a second sign (expand), update GPS (dual write / switch), then remove the old sign (contract).
+
+> [!model]
+> **Lock-queue domino effect:** An `ALTER TABLE` needing `ACCESS EXCLUSIVE` doesn't just wait behind a slow `SELECT`; every *new* `SELECT` and `UPDATE` arriving afterward queues *behind the waiting `ALTER`*, stalling the entire service in seconds.
+
+> [!pitfall]
+> **Running a single-statement `UPDATE table SET new_col = old_col` backfill.** On a 200M-row table, one giant transaction holds row locks, bloats dead tuples, spikes WAL generation, and causes severe replica lag—and if it fails at 90%, it rolls back everything.
 
 ```mermaid
 sequenceDiagram
@@ -419,23 +443,89 @@ Time-box the window with metrics (null residual count → 0), then stop old writ
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why did an `ALTER TABLE ADD COLUMN` freeze the entire application for 2 minutes when the DDL itself only takes 5 ms?**  
+> `ALTER TABLE` requests an `ACCESS EXCLUSIVE` lock. If a long-running analytics query holds a `SHARE`/`ACCESS SHARE` lock, the `ALTER` waits—and all subsequent normal `SELECT`/`INSERT` queries queue behind the waiting `ALTER`. Always set `SET lock_timeout = '2s'` so the migration aborts cleanly and retries instead of piling up production traffic.
+
+> [!interview]
+> **Walk through renaming a column on a live 100M-row table with zero downtime.**  
+> 1) **Expand:** add the new nullable column. 2) **Dual write:** deploy app code writing both old and new columns (still reading old). 3) **Backfill:** copy historical rows in ~10k-row batches with pauses. 4) **Switch reads:** deploy code reading the new column (keep dual-writing for safe rollback). 5) **Contract:** stop writing the old column, verify zero usage, then drop the old column.
+
+> [!interview]
+> **How do you add a `NOT NULL` constraint to a 200M-row Postgres table without blocking writes?**  
+> Add the column nullable, dual-write + batch-backfill, add `CHECK (col IS NOT NULL) NOT VALID` (fast metadata lock), then run `ALTER TABLE ... VALIDATE CONSTRAINT ...` (takes a `SHARE UPDATE EXCLUSIVE` lock that allows concurrent reads and writes).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Zero-Downtime Database Migrations Quiz](/practice/quizzes/db-zero-downtime-database-migrations/).
+
+<details>
+<summary><strong>1. Why does renaming a column in one migration + deploy break a rolling deployment?</strong></summary>
+
+Old pods and new pods run concurrently during the rolling deploy; the moment the column is renamed, old pods querying the old name fail with 500s.
+</details>
+
+<details>
+<summary><strong>2. What two caveats apply to `CREATE INDEX CONCURRENTLY` in Postgres?</strong></summary>
+
+It cannot run inside an explicit transaction block (e.g., disable Flyway/Alembic transaction wrapping for that step), and if it fails mid-build it leaves behind an `INVALID` index that must be dropped and retried.
+</details>
+
+<details>
+<summary><strong>3. Why should migrations run as a dedicated CI/CD job rather than at application startup?</strong></summary>
+
+When 50 pods boot together, 50 processes race to apply the same migration, slowing startup and risking lock contention or partial-init failures.
+</details>
+
+<details>
+<summary><strong>4. Why do you keep dual-writing immediately after switching reads to the new column?</strong></summary>
+
+So that if a bug forces you to roll back the read-switch deploy, the old column still has every write made while the new deploy was live.
+</details>
+
+<details>
+<summary><strong>5. How do you make a 200M-row backfill safe for replica lag and crash recovery?</strong></summary>
+
+Process ~5k–10k primary-key ranges per transaction, filter `WHERE new_col IS NULL` so it is resumable, and sleep briefly between batches while monitoring replica lag.
+</details>
+
+<details>
+<summary><strong>6. What is the advantage of `CHECK (...) NOT VALID` followed by `VALIDATE CONSTRAINT`?</strong></summary>
+
+`NOT VALID` takes a brief lock without scanning existing rows (enforcing only for new/updated rows), and `VALIDATE` scans existing rows without blocking concurrent reads or writes.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ Zero-Downtime Migrations (SD-E-028) ───────────────────────────┐
-│ Versioned migrations · never on app startup                     │
-│ Expand → dual write → backfill → switch reads → contract        │
-│ lock_timeout · CREATE INDEX CONCURRENTLY · NOT VALID→VALIDATE   │
-│ Backfill ~10k rows, pause, resumable IS NULL                    │
-│ Each step backward compatible + independently rollbackable      │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] Zero-Downtime Database Migrations — Master Cheat Sheet
+> ### 1. The Expand-Contract Pattern
+> 1. **Expand:** Add new nullable column/table (backward compatible).
+> 2. **Dual Write:** App writes both old & new; still reads old.
+> 3. **Backfill:** Batched (~10k rows), `IS NULL` filter, paused for replica lag.
+> 4. **Switch Reads:** App reads new (keep dual-write for rollback safety).
+> 5. **Contract:** Stop old writes, then drop old column/table.
+>
+> ### 2. Postgres Lock-Safe DDL
+> - **`SET lock_timeout = '2s'`:** Fail fast instead of queuing production traffic behind `ALTER`.
+> - **`CREATE INDEX CONCURRENTLY`:** Non-blocking writes; run outside transaction; watch for `INVALID` indexes.
+> - **`NOT VALID` → `VALIDATE CONSTRAINT`:** Enforce `NOT NULL` on huge tables without table-wide write locks.
+>
+> ### 3. Pre-Deploy Checklist
+> - [ ] Migration runs in a single pipeline job, never on pod startup
+> - [ ] `lock_timeout` and `statement_timeout` configured
+> - [ ] Every step is backward-compatible with `N-1` app pods
 
 ---
 
 ## Free PDF notes
 
-[SD-E-028.pdf](https://backendroadmap.com/notes/system-design/SD-E-028.pdf)
+[SD-E-028.pdf](/notes/system-design/SD-E-028.pdf)
 
 ## Sources
 

@@ -1,12 +1,30 @@
 # Lesson 31: Change Data Capture (CDC) — Debezium, Kafka & the Dual-Write Problem
 
-> **Prerequisites:** [Lesson 30: OLTP vs OLAP](../30-oltp-vs-olap/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers syncing search, cache, and warehouses from Postgres/MySQL without dual-write drift.  
-> **Free PDF Notes:** [Download SD-E-031.pdf](https://backendroadmap.com/notes/system-design/SD-E-031.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 31 of 33** · Prerequisites: [Lesson 30: OLTP vs OLAP](../30-oltp-vs-olap/README.md)
 
-> [!NOTE]
-> **In one line:** writing to two systems from the app (dual write) can silently leave them out of sync; with CDC the app writes only to the database, and a tool like Debezium streams every committed change from the database log, in commit order, to Kafka and on to search, caches and warehouses.
+> [!sixty]
+> 1. **App-level dual writes silently drift out of sync.** Writing to Postgres and then Elasticsearch/Kafka without a shared transaction fails on partial crashes or concurrent update reorderings, leaving stale search or cache data permanently.
+> 2. **CDC makes the database commit log the single source of truth.** Tools like Debezium read the Postgres WAL or MySQL binlog and stream committed changes in exact commit order to Kafka and downstream sinks.
+> 3. **Key Kafka topics by entity ID and make consumers idempotent.** Partitioning Kafka by `product_id` preserves per-entity order, while at-least-once delivery requires idempotent upserts (checking version/LSN).
+> 4. **Monitor replication slot lag or risk filling Postgres disk.** A stalled Debezium connector holds open a logical replication slot that prevents Postgres from recycling `pg_wal` segments.
+> 5. **Use the Transactional Outbox pattern for business domain events.** When downstream services need clean `OrderPlaced` events rather than raw table row diffs, insert the event into an `outbox` table in the same DB transaction and stream it via CDC.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-031.pdf](/notes/system-design/SD-E-031.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+Syncing derived stores—search indexes, Redis caches, and analytics warehouses—from a primary OLTP database without dual-write drift is one of the highest-leverage patterns in distributed systems.
+
+After this lecture you will be able to:
+- Diagnose why app-level dual writes and naive retries cause silent data inconsistency.
+- Explain how log-based CDC (Debezium + WAL/binlog + Kafka) guarantees ordered, durable propagation.
+- Design idempotent sink consumers and calculate Kafka backlog catch-up time after downstream outages.
+- Prevent `pg_wal` disk exhaustion on Postgres replication slots and apply the Transactional Outbox pattern for domain events.
+
+> [!key]
+> Replace error-prone app dual writes with log-based Change Data Capture (CDC): write once to the primary database, stream committed WAL/binlog events in order to Kafka, and update derived stores idempotently.
 
 > [!TIP]
 > **The Golden Rule of CDC:** One **source of truth** (the DB). Derive search/cache/warehouse from the **WAL/binlog**. Key Kafka by entity ID for per-key order, make consumers **idempotent** (at-least-once), monitor **replication slot lag**, and use an **outbox** when you need business events — not raw rows.
@@ -38,6 +56,12 @@ App updates Postgres price, then indexes Elasticsearch. ES call times out after 
 ### Everyday Picture: Notarized Ledger vs Two Sticky Notes
 
 Dual write = two sticky notes — either can fail. CDC = photocopy every notarized ledger line (commit) to subscribers in order.
+
+> [!model]
+> **Single write path, fan-out from the commit log:** The app never coordinates two databases. It commits once to Postgres/MySQL; Debezium turns the WAL/binlog into an ordered Kafka stream that every derived store consumes at its own pace.
+
+> [!pitfall]
+> **Forgotten replication slots fill primary disks.** If a staging or paused Debezium connector leaves a Postgres logical replication slot active without consuming it, `pg_wal` grows unboundedly until the primary database crashes with `No space left on device`.
 
 ```mermaid
 sequenceDiagram
@@ -387,23 +411,86 @@ They flow to every consumer. Use a schema registry, expand-contract on payloads,
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why don't simple app-level retries solve the dual-write problem between Postgres and Elasticsearch?**  
+> Even with retries, the app process can crash after committing to Postgres but before calling Elasticsearch—leaving search permanently stale. Worse, two concurrent updates to the same product can commit in order A→B in Postgres but arrive at Elasticsearch in order B→A, silently overwriting the newer price.
+
+> [!interview]
+> **Your Postgres primary's `pg_wal` directory is growing rapidly and threatens to fill the disk. What CDC issue do you check first?**  
+> Check `pg_replication_slots` for an inactive or lagging logical replication slot (e.g., a stalled or deleted Debezium connector). Postgres retains WAL segments until the slot acknowledges them; fix the consumer or drop the unused slot.
+
+> [!interview]
+> **When should you use the Transactional Outbox pattern instead of streaming raw table rows with Debezium?**  
+> When downstream consumers need clean, versioned business events (e.g., `OrderPlaced` spanning multiple tables) rather than internal schema details. Insert the event into an `outbox` table inside the same DB transaction as the business write, and let Debezium stream the outbox table.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Change Data Capture Quiz](/practice/quizzes/db-change-data-capture/).
+
+<details>
+<summary><strong>1. Why should CDC Kafka messages be keyed by the entity ID (e.g., `product_id`)?</strong></summary>
+
+Kafka only guarantees ordering within a single partition; keying by entity ID routes all changes for that entity to the same partition in commit order.
+</details>
+
+<details>
+<summary><strong>2. If Elasticsearch is down for 1 hour at 200 writes/sec, what happens in a CDC pipeline?</strong></summary>
+
+Events buffer durably in Kafka (~720,000 events). When Elasticsearch recovers, the sink connector resumes from its last committed offset and catches up.
+</details>
+
+<details>
+<summary><strong>3. Because CDC + Kafka provides at-least-once delivery, how do sink consumers stay correct on replays?</strong></summary>
+
+Consumers perform idempotent upserts keyed by entity ID and check the event's version or LSN so older replayed events are ignored.
+</details>
+
+<details>
+<summary><strong>4. How does Debezium bootstrap an existing 50M-row table before streaming live WAL changes?</strong></summary>
+
+It takes an initial consistent **snapshot** of existing rows, records the WAL position/LSN, and then seamlessly switches to streaming incremental changes from that position.
+</details>
+
+<details>
+<summary><strong>5. How do schema migrations on the source table affect CDC consumers?</strong></summary>
+
+Column additions/renames flow into CDC payloads and can break downstream sinks unless managed with a Schema Registry and backward-compatible Expand-Contract rollouts.
+</details>
+
+<details>
+<summary><strong>6. Is polling an `outbox` table in the same database still considered a dual write?</strong></summary>
+
+No—because the outbox row is inserted atomically inside the same ACID database transaction as the business state, guaranteeing the event exists if and only if the transaction committed.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ Change Data Capture (SD-E-031) ────────────────────────────────┐
-│ Dual write → silent drift · CDC = WAL/binlog → Kafka            │
-│ Debezium: snapshot + stream · key by entity id                  │
-│ At-least-once → idempotent sinks · monitor slot lag             │
-│ Outbox for domain events in same txn                            │
-│ 200/s × 1h = 720k · catch-up ≈ backlog/sink_rate                │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] Change Data Capture (CDC) — Master Cheat Sheet
+> ### 1. Core Architecture
+> - **Problem:** App dual writes fail on partial crashes and concurrent reordering.
+> - **Solution:** App writes DB only → Debezium reads WAL/binlog (snapshot + stream) → Kafka (keyed by entity ID) → idempotent sinks (ES, Redis, Warehouse).
+>
+> ### 2. Patterns & Math
+> - **Transactional Outbox:** Insert domain event into `outbox` in the same DB transaction for clean business events.
+> - **Catch-up time:** $\text{backlog} / (\text{sink\_rate} - \text{ingest\_rate})$.
+>
+> ### 3. Operations Checklist
+> - [ ] Monitor Postgres `pg_replication_slots` lag and `pg_wal` disk usage
+> - [ ] Key Kafka topics by entity ID for per-key commit ordering
+> - [ ] Enforce idempotent upserts (version/LSN guard) on all sink consumers
+> - [ ] Coordinate schema changes via Schema Registry + Expand-Contract
 
 ---
 
 ## Free PDF notes
 
-[SD-E-031.pdf](https://backendroadmap.com/notes/system-design/SD-E-031.pdf)
+[SD-E-031.pdf](/notes/system-design/SD-E-031.pdf)
 
 ## Sources
 

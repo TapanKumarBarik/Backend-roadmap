@@ -1,0 +1,213 @@
+{
+  "title": "Database Normalization",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/04-databases/02-database-normalization/README.md",
+  "description": "1NF, 2NF, 3NF, BCNF, update/insert/delete anomalies, many-to-many junction tables, and point-in-time snapshots.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of database normalization?",
+      "options": [
+        { "id": "a", "text": "To store each fact in exactly one place so update, insert, and delete anomalies cannot occur" },
+        { "id": "b", "text": "To eliminate all joins from SQL queries" },
+        { "id": "c", "text": "To replace B-tree indexes with full table scans" },
+        { "id": "d", "text": "To store all application entities in a single wide table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalization removes redundant copies of the same fact so updates happen in one row and data cannot drift."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A users table stores roles = 'admin,editor' in a single text column. Which normal form does this violate?",
+      "options": [
+        { "id": "a", "text": "First Normal Form (1NF)" },
+        { "id": "b", "text": "Second Normal Form (2NF)" },
+        { "id": "c", "text": "Third Normal Form (3NF)" },
+        { "id": "d", "text": "Boyce-Codd Normal Form (BCNF) only" }
+      ],
+      "answer": ["a"],
+      "explanation": "1NF requires atomic column values with no repeating groups or comma-separated lists."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You update a manager's email in 39 of 40 user rows that copy manager_email, missing 1 row. What is this called?",
+      "options": [
+        { "id": "a", "text": "An update anomaly" },
+        { "id": "b", "text": "An insert anomaly" },
+        { "id": "c", "text": "A delete anomaly" },
+        { "id": "d", "text": "A phantom read" }
+      ],
+      "answer": ["a"],
+      "explanation": "When one fact is duplicated across many rows, partial updates leave inconsistent copies—an update anomaly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You cannot create a new role 'auditor' in the database because roles are only stored inside user rows and no user has 'auditor' yet. What anomaly is this?",
+      "options": [
+        { "id": "a", "text": "An insert anomaly" },
+        { "id": "b", "text": "An update anomaly" },
+        { "id": "c", "text": "A delete anomaly" },
+        { "id": "d", "text": "A write skew anomaly" }
+      ],
+      "answer": ["a"],
+      "explanation": "An insert anomaly occurs when you cannot record an independent fact (a role) without attaching it to another entity (a user)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Deleting the only user who holds the 'billing' role also erases all record that the 'billing' role existed. What anomaly is this?",
+      "options": [
+        { "id": "a", "text": "A delete anomaly" },
+        { "id": "b", "text": "An insert anomaly" },
+        { "id": "c", "text": "An update anomaly" },
+        { "id": "d", "text": "A dirty read" }
+      ],
+      "answer": ["a"],
+      "explanation": "A delete anomaly happens when removing one entity unintentionally destroys unrelated facts stored in the same row."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In order_items (order_id, product_id, product_name, quantity) with PK (order_id, product_id), why does product_name violate 2NF?",
+      "options": [
+        { "id": "a", "text": "product_name depends only on product_id, which is only part of the composite primary key" },
+        { "id": "b", "text": "product_name is a string instead of an integer" },
+        { "id": "c", "text": "quantity should be part of the primary key" },
+        { "id": "d", "text": "order_items cannot have a composite primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "2NF requires every non-key attribute to depend on the whole composite key, not a proper subset of it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In users (id, department_id, department_name), why does department_name violate 3NF?",
+      "options": [
+        { "id": "a", "text": "department_name depends transitively on department_id (a non-key column) rather than directly on users.id" },
+        { "id": "b", "text": "users.id is not a composite key" },
+        { "id": "c", "text": "department_id is a foreign key" },
+        { "id": "d", "text": "3NF forbids foreign keys in user tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "3NF requires that non-key columns depend only on the key ('nothing but the key'), eliminating transitive dependencies."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you model a many-to-many relationship between users and roles in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Create a junction table user_roles (user_id, role_id) with FKs to both tables and PRIMARY KEY (user_id, role_id)" },
+        { "id": "b", "text": "Add role_1, role_2, role_3 columns to the users table" },
+        { "id": "c", "text": "Store a comma-separated string of role IDs in users.roles" },
+        { "id": "d", "text": "Add user_id directly as a single column on the roles table" }
+      ],
+      "answer": ["a"],
+      "explanation": "A junction table with foreign keys and composite uniqueness cleanly models M:N relationships in 3NF."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Storing unit_price on order_items at checkout is a normalization violation that should be removed in 3NF.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "order_items.unit_price is a point-in-time historical fact (price paid at checkout), which is distinct from products.current_price."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where should the timestamp granted_at be stored when a user is assigned a role?",
+      "options": [
+        { "id": "a", "text": "On the user_roles junction table" },
+        { "id": "b", "text": "On the users table" },
+        { "id": "c", "text": "On the roles table" },
+        { "id": "d", "text": "In a comma-separated string on users" }
+      ],
+      "answer": ["a"],
+      "explanation": "granted_at describes the relationship between a specific user and a specific role, so it belongs on the junction table."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should a junction table user_roles enforce UNIQUE (user_id, role_id) or PRIMARY KEY (user_id, role_id)?",
+      "options": [
+        { "id": "a", "text": "To prevent the same role from being granted twice to the same user under concurrent writes" },
+        { "id": "b", "text": "To allow a user to hold the same role multiple times" },
+        { "id": "c", "text": "To bypass foreign key checks on delete" },
+        { "id": "d", "text": "To avoid needing indexes on users or roles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composite uniqueness on the pair guarantees idempotent role assignment and prevents duplicate membership rows."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a 1:N (one-to-many) relationship such as one department having many users, where does the foreign key go?",
+      "options": [
+        { "id": "a", "text": "On the 'many' side (users.department_id -> departments.id)" },
+        { "id": "b", "text": "On the 'one' side (departments.user_id -> users.id)" },
+        { "id": "c", "text": "In a separate mandatory junction table" },
+        { "id": "d", "text": "As a JSON array inside departments" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 1:N relationship places the foreign key on the child ('many') table referencing the parent ('one') table."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the main cost of normalizing a schema to 3NF?",
+      "options": [
+        { "id": "a", "text": "Queries that assemble combined views require more JOINs" },
+        { "id": "b", "text": "Writes become slower because every fact is duplicated" },
+        { "id": "c", "text": "Foreign keys stop working" },
+        { "id": "d", "text": "Databases cannot use B-tree indexes on normalized tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalizing splits entities into separate tables, requiring JOINs on read—though indexed JOINs are fast for most workloads."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In practice, Third Normal Form (3NF) is the standard target for most OLTP schemas, with BCNF tightening rare multi-candidate-key edge cases.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Most 3NF tables are already in BCNF; 3NF is the practical engineering sweet spot before considering measured denormalization."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which phrase summarizes 1NF, 2NF, and 3NF?",
+      "options": [
+        { "id": "a", "text": "The key, the whole key, and nothing but the key" },
+        { "id": "b", "text": "Duplicate early, reconcile never" },
+        { "id": "c", "text": "One table per microservice, no foreign keys" },
+        { "id": "d", "text": "Index every column, skip constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic values (1NF), full composite-key dependence (2NF), and no transitive dependence on non-keys (3NF)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is it appropriate to denormalize a 3NF schema?",
+      "options": [
+        { "id": "a", "text": "Only after profiling proves a hot read path cannot meet latency targets with normalized joins and indexes" },
+        { "id": "b", "text": "Before writing the first migration, to avoid ever writing a JOIN" },
+        { "id": "c", "text": "Whenever a table exceeds 1,000 rows" },
+        { "id": "d", "text": "Whenever you want to stop using transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Measure first; denormalization trades write complexity and drift risk for read speed on proven bottlenecks."
+    }
+  ]
+}

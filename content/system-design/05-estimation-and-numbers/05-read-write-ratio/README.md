@@ -1,15 +1,31 @@
 # Lesson 05: Read/Write Ratio: How 100:1 Reads Shape Your Architecture
 
-> **Prerequisites:** [Lesson 04: Peak vs Average Traffic](../04-peak-vs-average-traffic/README.md) (Lesson 5 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Architects choosing cache-first vs write-optimized designs from the read:write ratio.  
-> **Free PDF Notes:** [Download SD-D-005.pdf](https://backendroadmap.com/notes/system-design/SD-D-005.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 5 of 14** · Prerequisites: [Lesson 04: Peak vs Average Traffic](../04-peak-vs-average-traffic/README.md)
 
-> [!NOTE]
-> **In one line:** Find the read-to-write ratio early; read-heavy systems (100:1) are built cache-first with replicas, CDNs, and precomputed data; write-heavy systems use LSM stores, queues, batching, and partitioned writes.
+> [!sixty]
+> 1. **Determine the read:write ratio in the first five minutes.** A `100:1` read-heavy system (URL shortener, catalog) looks completely different from a write-heavy ingest system (metrics, IoT, logs).
+> 2. **Read-heavy systems are built cache-first.** Combine CDN, Redis, read replicas, and denormalization so `DB_reads = reads × (1 - hit_rate)` drops by 90–99%.
+> 3. **Write-heavy systems optimize the ingest path.** Use append-only LSM-tree stores, async queues, batching, and partitioning/sharding to absorb write bursts.
+> 4. **Estimate per feature, not one app-wide ratio.** In a chat app, user profiles are read-heavy (cacheable) while messages are write-heavy (partitioned).
+> 5. **Watch write amplification and replication lag.** Every secondary index and `RF=3` replica multiplies physical writes, while read replicas introduce stale-read windows.
 
 > [!TIP]
-> **The Golden Rule of R/W Ratio:** A library with 100 readers per author needs more reading rooms (copies/caches), not a bigger writing desk—unless you're ingesting metrics, then flip the design.
+> **Free PDF Notes:** [Download SD-D-005.pdf](/notes/system-design/SD-D-005.pdf)
+
+## Roadmap
+
+The read/write ratio is the single fastest predictor of which storage engines, caching layers, and replication topologies belong in your design.
+
+After this lecture you will be able to:
+- Classify workloads into read-heavy (`≥10:1` to `100:1`), balanced (`~1:1`), or write-dominated (ingest).
+- Compute remaining database read load from cache hit rate using $\mathrm{DB}_{\mathrm{reads}} = \mathrm{Reads} \times (1 - h)$.
+- Break a single application into per-feature read/write ratios rather than using one misleading global number.
+- Account for write amplification across indexes, `RF=3` replicas, and LSM compaction.
+- Decide when to put Redis in front of a database versus adding read replicas first, and handle replication lag.
+
+> [!key]
+> Determining the read-to-write ratio per feature tells you whether to optimize for read offload (CDNs, caches, read replicas, denormalization) or write throughput (queues, batching, LSM stores, partitioning).
 
 ---
 
@@ -34,6 +50,12 @@
 | **~1:1** | Balanced paths. | Chat send vs history. |
 | **Write-dominated** | Ingest optimized. | Metrics, IoT, logs. |
 | **Per-feature ratio** | Not one app-wide number. | Profiles read-heavy; messages write-heavy. |
+
+> [!model]
+> **Reading Rooms vs. Writing Desks:** If 100 people read every book written, you add reading rooms (CDN, Redis, read replicas). If 100 sensors write telemetry for every 1 dashboard view, you add conveyor belts and append-only bins (queues, batching, LSM-trees, partitions).
+
+> [!pitfall]
+> **Adding Read Replicas Before a Cache & Ignoring Write Amplification:** Adding 5 read replicas when a 99% Redis cache hit rate would cut `200k reads/s` down to `2k reads/s` wastes money and still suffers replication lag. On the write side, 1 logical row with 4 secondary indexes and `RF=3` generates $15\times$ physical writes.
 
 ---
 
@@ -354,29 +376,93 @@ Replicas are slightly stale; read-your-writes needs primary routing shortly afte
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A URL shortener has 120,000 redirects/s and 1,200 creates/s. With a 99% cache hit rate, what hits the database?**  
+> Only 1% of reads miss the cache ($1{,}200$ reads/s) plus $1{,}200$ writes/s—a single primary with 1–2 replicas handles that easily, whereas uncached $120\text{k}$ reads/s would crush it.
+
+> [!interview]
+> **When are read replicas the wrong first step for scaling reads?**  
+> When data is hot and cacheable: a Redis cache at 95–99% hit rate removes $20\times$–$100\times$ more DB load at ~1 ms latency for far lower cost than N database replicas—and avoids read-replica lag for cached keys.
+
+> [!interview]
+> **How does replication lag interact with read-heavy architectures?**  
+> Asynchronous read replicas lag behind the primary (milliseconds to seconds). For read-your-own-writes consistency (e.g., user just edited their profile), route that user's immediate reads to the primary or update the cache on write.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Read/Write Ratio Quiz](/practice/quizzes/est-read-write-ratio/).
+
+<details>
+<summary><strong>1. Which architecture pattern fits a 100:1 read-heavy workload like a URL shortener or product catalog?</strong></summary>
+
+Cache-first: Edge CDN, shared Redis cache, read replicas, and denormalized read views.
+</details>
+
+<details>
+<summary><strong>2. If you have 200,000 reads/s and a 95% cache hit rate, how many reads/s reach the database?</strong></summary>
+
+`200,000 × (1 - 0.95) = 10,000 reads/s`.
+</details>
+
+<details>
+<summary><strong>3. Which storage engine and ingestion patterns fit a write-heavy metrics or IoT pipeline?</strong></summary>
+
+Queues + batching + partitioning/sharding + append-only LSM-tree storage engines (avoiding heavy secondary indexes).
+</details>
+
+<details>
+<summary><strong>4. Why is caching a URL shortener simpler than caching an e-commerce product catalog?</strong></summary>
+
+Short links are mostly immutable (minimal staleness risk), whereas product prices and inventory change frequently and require short TTLs or event-driven cache invalidation.
+</details>
+
+<details>
+<summary><strong>5. In a chat application, why shouldn't you use a single app-wide read:write ratio?</strong></summary>
+
+Different features have opposite profiles: user profiles and avatars are read-heavy (cacheable), while message sends are write-heavy (partitioned by conversation).
+</details>
+
+<details>
+<summary><strong>6. What causes write amplification in a relational database?</strong></summary>
+
+Each logical insert/update also updates secondary indexes, writes to the WAL, replicates to `RF=3` nodes, and triggers B-tree page splits or LSM compaction.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         READ/WRITE RATIO  —  CHEAT SHEET
-====================================================================================================
-READ-HEAVY (≥10:1..100:1)  cache · CDN · replicas · denorm
-WRITE-HEAVY                queue · batch · LSM · partition
-DB_reads = reads × (1 − hit)     watch write amplification & fan-out
-====================================================================================================
-```
+> [!cheatsheet] Read/Write Ratio — Master Cheat Sheet
+> ### 1. Workload Archetypes
+> - **Read-Heavy (`≥10:1` to `100:1`):** CDN · Redis · read replicas · denormalization
+> - **Balanced (`~1:1`):** Partitioned primary + targeted caching (e.g., chat)
+> - **Write-Heavy (Ingest):** Queues · batching · LSM-trees · sharded writes
+>
+> ### 2. Key Formulas
+> - `DB_reads = Total_reads × (1 - cache_hit_rate)`
+> - `Physical_writes ≈ Logical_writes × (1 + indexes) × RF`
+>
+> ### 3. Architecture Checklist
+> - [ ] Estimate R/W ratio per feature, not one blended number
+> - [ ] Put a cache in front of hot reads before adding N read replicas
+> - [ ] Route read-your-own-writes to primary to avoid replication lag bugs
+> - [ ] Use hybrid fan-out when celebrity accounts skew write amplification
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-005.pdf](https://backendroadmap.com/notes/system-design/SD-D-005.pdf).
+Download these notes as a printable PDF: [SD-D-005.pdf](/notes/system-design/SD-D-005.pdf).
 
 ---
 
 ## Sources
 
-- [SD-D-005.pdf](https://backendroadmap.com/notes/system-design/SD-D-005.pdf).
+- [SD-D-005.pdf](/notes/system-design/SD-D-005.pdf).
 - Designing Data-Intensive Applications — replication & LSM chapters.
 
 ---

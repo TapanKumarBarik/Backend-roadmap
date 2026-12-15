@@ -1,0 +1,211 @@
+{
+  "title": "How Many Servers Do You Need? Capacity, 60% Target & N+2",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/09-how-many-servers-do-you-need-capacity-60-target-n-2/README.md",
+  "description": "Converting peak RPS into server counts with 60-70% utilization targets, N+2 spares, 3-AZ zone tolerance, and downstream limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the standard formula for base server count N given peak RPS, per-instance capacity μ, and a 60% utilization target?",
+      "options": [
+        { "id": "a", "text": "N = ceil(peak_RPS / (μ x 0.60))" },
+        { "id": "b", "text": "N = ceil(avg_RPS / μ)" },
+        { "id": "c", "text": "N = peak_RPS x μ x 0.60" },
+        { "id": "d", "text": "N = ceil(peak_RPS / (μ x 1.00))" }
+      ],
+      "answer": ["a"],
+      "explanation": "Targeting 60% utilization at peak leaves 40% headroom for micro-bursts and keeps queueing latency low."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Peak load is 50,000 RPS, each server handles μ = 500 RPS at SLO, and target utilization is 60% (300 usable RPS/server). How many servers do you need with N+2?",
+      "options": [
+        { "id": "a", "text": "169 servers (167 + 2)" },
+        { "id": "b", "text": "100 servers" },
+        { "id": "c", "text": "102 servers" },
+        { "id": "d", "text": "300 servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "ceil(50,000 / (500 × 0.6)) = ceil(166.67) = 167 base servers, plus 2 spares = 169."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is N+2 preferred over N+1 for production fleets?",
+      "options": [
+        { "id": "a", "text": "It tolerates one node being down for a rolling deploy/maintenance while another fails unexpectedly" },
+        { "id": "b", "text": "It doubles per-server CPU speed" },
+        { "id": "c", "text": "It eliminates the need for load balancers" },
+        { "id": "d", "text": "It halves cloud egress costs" }
+      ],
+      "answer": ["a"],
+      "explanation": "During a rolling deploy one slot is already offline; N+1 would drop below N if a second node crashes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You need N = 34 servers to carry peak load. How many total servers should you provision across 3 Availability Zones to survive a full AZ outage?",
+      "options": [
+        { "id": "a", "text": "51 servers (17 per AZ, ~1.5x N)" },
+        { "id": "b", "text": "36 servers (12 per AZ)" },
+        { "id": "c", "text": "102 servers (34 per AZ)" },
+        { "id": "d", "text": "34 servers (11-12 per AZ)" }
+      ],
+      "answer": ["a"],
+      "explanation": "If 1 of 3 AZs fails, the remaining 2 AZs must carry 34 servers, requiring 34 / 2 = 17 per AZ, or 51 total."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Planning servers to run at 90–95% utilization during daily peak is a good cost-optimization practice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At 90%+ utilization, queueing delay 1/(1-ρ) explodes on minor bursts, causing p99 violations and timeouts."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You double the number of app servers, yet p99 latency stays flat. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The bottleneck is downstream (database, cache, connection pool, or external API), not app server CPU" },
+        { "id": "b", "text": "More app servers always slow down TCP" },
+        { "id": "c", "text": "The 60% target was too low" },
+        { "id": "d", "text": "You need N+4 instead of N+2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling an I/O-bound app tier cannot fix a saturated database or exhausted connection pool."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If your primary database caps out at 5,000 RPS, what happens if you scale the stateless app tier to handle 50,000 RPS without caching?",
+      "options": [
+        { "id": "a", "text": "The extra app servers overwhelm the database and exhaust connection pools, causing timeouts" },
+        { "id": "b", "text": "The app tier automatically caches all SQL queries in RAM" },
+        { "id": "c", "text": "The database scales to 50,000 RPS automatically" },
+        { "id": "d", "text": "p99 latency drops by 10x" }
+      ],
+      "answer": ["a"],
+      "explanation": "App tier capacity cannot exceed what downstream dependencies can sustain; add caching or scale the DB first."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you determine per-instance capacity μ for capacity planning?",
+      "options": [
+        { "id": "a", "text": "Run a load test on one instance under realistic payload/dependency conditions and find the max RPS at your p99 SLO" },
+        { "id": "b", "text": "Multiply CPU core count by 1,000 RPS" },
+        { "id": "c", "text": "Use the vendor's marketing sheet for static 'Hello World'" },
+        { "id": "d", "text": "Assume μ = 10,000 RPS for every language" }
+      ],
+      "answer": ["a"],
+      "explanation": "Real μ depends on serialization, GC, locking, and I/O waits, so only a realistic load test gives a trustworthy number."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does surviving 1 AZ failure in a z-zone cluster require n / (z - 1) capacity per zone?",
+      "options": [
+        { "id": "a", "text": "The remaining (z - 1) healthy zones must together carry 100% of N" },
+        { "id": "b", "text": "Each zone loses half its CPU when another zone fails" },
+        { "id": "c", "text": "Load balancers only route to 1 zone at a time" },
+        { "id": "d", "text": "DNS TTL doubles during zone outages" }
+      ],
+      "answer": ["a"],
+      "explanation": "With z zones and 1 zone down, (z - 1) zones remain to serve all N required capacity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For a service that spends 90% of its time waiting on database I/O, which optimization helps most?",
+      "options": [
+        { "id": "a", "text": "Fixing DB/connection pools, caching, batching, or using async/non-blocking I/O" },
+        { "id": "b", "text": "Doubling app server CPU clock speed" },
+        { "id": "c", "text": "Switching from 3 AZs to 1 AZ" },
+        { "id": "d", "text": "Removing health checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "I/O-bound services are limited by waiting, not CPU instructions."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Besides CPU/RPS, you must also check memory, open file descriptors, and database connection pool limits when sizing instances.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Any exhausted resource (RAM, sockets, DB connections) caps instance throughput before CPU hits 60%."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If an instance's max capacity at SLO is 1,000 RPS, what is its usable capacity at a 60% target?",
+      "options": [
+        { "id": "a", "text": "600 RPS" },
+        { "id": "b", "text": "1,000 RPS" },
+        { "id": "c", "text": "400 RPS" },
+        { "id": "d", "text": "1,600 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "1,000 × 0.60 = 600 usable RPS per server."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Peak load is 6,000 RPS and usable capacity per server is 600 RPS. What is the N+2 fleet size (single-AZ)?",
+      "options": [
+        { "id": "a", "text": "12 servers (10 + 2)" },
+        { "id": "b", "text": "10 servers" },
+        { "id": "c", "text": "8 servers" },
+        { "id": "d", "text": "15 servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "6,000 / 600 = 10 base servers, plus 2 spares = 12 servers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a 4-AZ deployment, roughly how much total capacity is needed to survive losing 1 full AZ?",
+      "options": [
+        { "id": "a", "text": "~1.33x N (4/3 of N)" },
+        { "id": "b", "text": "2.0x N" },
+        { "id": "c", "text": "1.0x N" },
+        { "id": "d", "text": "4.0x N" }
+      ],
+      "answer": ["a"],
+      "explanation": "Remaining 3 AZs carry N (N/3 per AZ), so 4 AZs hold 4/3 × N ≈ 1.33× N."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A 60% utilization target means 40% of your fleet is wasted and serves no purpose.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "That 40% headroom absorbs sudden bursts, GC/compaction pauses, and traffic shifts without breaching p99 SLOs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the correct order of steps when sizing an application tier?",
+      "options": [
+        { "id": "a", "text": "Determine peak RPS -> divide by (μ x 0.60) -> add N+2 spares -> spread across AZs -> verify DB/pool limits" },
+        { "id": "b", "text": "Pick 2 servers -> run at 100% -> hope autoscaling catches up" },
+        { "id": "c", "text": "Use average RPS -> divide by μ -> put all servers in 1 AZ" },
+        { "id": "d", "text": "Size app tier without checking database limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "This sequence ensures headroom, deploy/crash spares, zone tolerance, and end-to-end dependency alignment."
+    }
+  ]
+}

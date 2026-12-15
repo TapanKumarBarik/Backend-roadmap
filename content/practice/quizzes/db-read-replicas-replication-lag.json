@@ -1,0 +1,211 @@
+{
+  "title": "Read Replicas & Replication Lag",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/20-read-replicas-replication-lag/README.md",
+  "description": "Scaling reads with replicas, read-your-writes, monotonic reads, consistent prefix, LSN/GTID tracking, and sticky replica routing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "Adding more read replicas increases the database cluster's maximum write throughput.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every replica must replay every write from the primary's WAL, so replicas only scale read QPS—not writes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A user updates their display name (`Priya -> Priya K.`), refreshes the page, and still sees `Priya` because the `SELECT` hit a lagging replica. Which anomaly is this?",
+      "options": [
+        { "id": "a", "text": "Read-your-writes violation" },
+        { "id": "b", "text": "Consistent prefix violation" },
+        { "id": "c", "text": "Split brain" },
+        { "id": "d", "text": "Deadlock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-your-writes guarantees a user immediately sees their own committed updates on subsequent reads."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A user loads a feed and sees a new comment, refreshes, and the comment disappears because the second read hit a slower replica. Which anomaly is this?",
+      "options": [
+        { "id": "a", "text": "Monotonic reads violation (time going backward)" },
+        { "id": "b", "text": "Read-your-writes violation" },
+        { "id": "c", "text": "Lost update" },
+        { "id": "d", "text": "Phantom read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic reads ensure a user never observes an older state after having already seen a newer state."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you fix monotonic read anomalies when serving reads from multiple async replicas?",
+      "options": [
+        { "id": "a", "text": "Pin each user to a sticky replica (e.g., `hash(user_id) % N`), guarding failovers with last-seen LSN" },
+        { "id": "b", "text": "Use blind round-robin across all replicas on every request" },
+        { "id": "c", "text": "Disable WAL streaming" },
+        { "id": "d", "text": "Run `VACUUM FULL` every minute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sticky replica affinity keeps a user reading from one monotonically advancing timeline."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the most accurate way to guarantee read-your-writes while still offloading reads to replicas?",
+      "options": [
+        { "id": "a", "text": "Return the write's LSN/GTID to the session and read from a replica only if its replayed LSN >= session LSN (else primary)" },
+        { "id": "b", "text": "Sleep for 100 ms in the browser after every POST" },
+        { "id": "c", "text": "Route 100% of all read traffic to the primary forever" },
+        { "id": "d", "text": "Size a fixed window using average replication lag" }
+      ],
+      "answer": ["a"],
+      "explanation": "LSN/GTID tracking gives exact causal freshness without over-routing traffic to the primary or guessing lag windows."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a 'consistent prefix' anomaly?",
+      "options": [
+        { "id": "a", "text": "Observing causally related events out of order (e.g., seeing an answer before the question)" },
+        { "id": "b", "text": "A primary key prefix collision" },
+        { "id": "c", "text": "A replica running out of connections" },
+        { "id": "d", "text": "A cache returning 404" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent prefix violations occur when causally ordered writes land on different partitions with different replication lag."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A system has 20,000 reads/s and 2,000 writes/s. Each replica can serve ~6,000 reads/s. How many replicas should you provision?",
+      "options": [
+        { "id": "a", "text": "5 replicas (ceil(20k/6k) = 4 plus 1 spare), verifying each can apply 2,000 writes/s" },
+        { "id": "b", "text": "2 replicas" },
+        { "id": "c", "text": "20 replicas" },
+        { "id": "d", "text": "1 replica" }
+      ],
+      "answer": ["a"],
+      "explanation": "4 replicas handle the 20k read QPS; adding at least 1 spare covers maintenance or replica failure."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A nightly batch job pushes replication lag to 30 seconds, breaking your 5-second 'read from primary after write' window. What should you do?",
+      "options": [
+        { "id": "a", "text": "Use LSN/GTID tracking, throttle the batch job, and remove over-lagged replicas from the read pool" },
+        { "id": "b", "text": "Shrink the window to 1 second" },
+        { "id": "c", "text": "Disable read replicas during the day" },
+        { "id": "d", "text": "Switch to round-robin DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed time windows fail whenever lag spikes beyond the window; LSN gating and lag-based health checks adapt automatically."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Your sticky user was pinned to Replica B (LSN 424). Replica B crashes and the router moves the user to Replica A (LSN 415). What prevents time from going backward?",
+      "options": [
+        { "id": "a", "text": "Store the user's last-seen LSN (424) and route to primary until Replica A replays >= 424" },
+        { "id": "b", "text": "Reset the user's session cookie" },
+        { "id": "c", "text": "Delete Replica A's WAL" },
+        { "id": "d", "text": "Always pick the replica with the lowest LSN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracking `last_seen_lsn` ensures a failover remap never serves an older log position."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why isn't a cloud 'Reader Endpoint' (single DNS name round-robining across replicas) enough on its own for good UX?",
+      "options": [
+        { "id": "a", "text": "It is unaware of session write LSNs and sticky user affinity, so it cannot enforce read-your-writes or monotonic reads" },
+        { "id": "b", "text": "Reader endpoints only route write queries" },
+        { "id": "c", "text": "Reader endpoints disable TLS" },
+        { "id": "d", "text": "Reader endpoints force synchronous replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "DNS/TCP-level reader endpoints balance load blindly; app or proxy-layer policy is needed for LSN/sticky routing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a social app with a public feed and a user profile editor, what is the cleanest read-routing split?",
+      "options": [
+        { "id": "a", "text": "Profile self-reads after edit -> primary/LSN-gated; public feed -> sticky read replicas" },
+        { "id": "b", "text": "Everything -> primary" },
+        { "id": "c", "text": "Profile edits -> lagging replica; public feed -> primary" },
+        { "id": "d", "text": "Both -> blind round-robin across replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserve primary/LSN-gated reads for the ~10% of reads that require immediate own-write freshness."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "When using a time-window fallback ('route user reads to primary for T seconds after a write'), T should be sized from p99 replication lag rather than average lag.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sizing from average lag fails whenever tail lag spikes; T must exceed p99 lag (or be replaced by LSN tracking)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A primary confirms a write at LSN 420. Replica 1 is at LSN 415 and Replica 2 is at LSN 424. Where should the user's immediate profile read go?",
+      "options": [
+        { "id": "a", "text": "Replica 2 (at 424 >= 420) or the primary" },
+        { "id": "b", "text": "Replica 1 (at 415) because it has lower CPU" },
+        { "id": "c", "text": "Either replica via random choice" },
+        { "id": "d", "text": "Neither; return HTTP 404" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replica 2 has already replayed LSN 420, so it is guaranteed to contain the user's write."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is sending 100% of reads to the primary a poor long-term solution to replication lag?",
+      "options": [
+        { "id": "a", "text": "It leaves read replicas idle as failover-only standbys and puts all read load back on the primary" },
+        { "id": "b", "text": "Primaries cannot execute SELECT queries" },
+        { "id": "c", "text": "It increases replication lag to infinity" },
+        { "id": "d", "text": "It causes monotonic read violations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Selective routing keeps ~90%+ of reads on replicas while protecting only freshness-critical reads."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you prevent consistent-prefix anomalies (seeing a reply before the parent message) in a partitioned system?",
+      "options": [
+        { "id": "a", "text": "Co-locate causally related writes on the same partition/shard so they replicate in order" },
+        { "id": "b", "text": "Use random UUIDs as shard keys for every message" },
+        { "id": "c", "text": "Increase replica count to 10" },
+        { "id": "d", "text": "Disable LSN tracking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating causally related writes ensures they share a single ordered replication stream."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A user's 'Just Placed Order' missing from 'My Orders' for 1 second after checkout is a classic read-your-writes lag issue.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Checkout wrote to the primary, and the immediate redirect to 'My Orders' queried a lagging replica."
+    }
+  ]
+}

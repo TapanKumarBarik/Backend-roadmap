@@ -1,12 +1,31 @@
 # Lesson 16: Wide-Column Stores — Cassandra Table Design for a Chat App
 
-> **Prerequisites:** [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md), [Lesson 06: LSM Trees & SSTables](../06-lsm-trees-sstables/README.md), and [Track: Databases](../README.md) (Lesson 16 of 33).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers designing chat, feeds, and event logs on Cassandra/Scylla who must keep partitions under ~100 MB and avoid tombstone death.  
-> **Free PDF Notes:** [Download SD-E-016.pdf](https://backendroadmap.com/notes/system-design/SD-E-016.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 16 of 33** · Prerequisites: [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md), [Lesson 06: LSM Trees & SSTables](../06-lsm-trees-sstables/README.md)
 
-> [!NOTE]
-> **In one line:** A wide-column store keeps rows in partitions chosen by a partition key and sorted by a clustering key—design one table per query so each read hits one partition, and bucket the partition key so no partition grows without limit.
+> [!sixty]
+> 1. **Partition key places data; clustering key orders it on disk.** Every efficient CQL query must supply the partition key so the coordinator routes straight to the owning replicas.
+> 2. **Design one table per query.** Denormalize writes across query-shaped tables (e.g., `messages_by_channel` and `messages_by_author`) because LSM writes are cheap and cross-table joins do not exist.
+> 3. **Bucket busy partitions to stay well under 100 MB.** A viral Discord channel will create an unbounded wide row unless you include a time bucket in the partition key: `((channel_id, bucket), message_id)`.
+> 4. **Use time-sortable IDs (Snowflake) for clustering.** Random UUIDv4 scatters inserts and breaks chronological "latest 50" slices; Snowflake IDs cluster messages in sequential order.
+> 5. **Never use Cassandra as a work queue.** Deletes write **tombstones** retained for `gc_grace_seconds` (~10 days); scanning past thousands of tombstones triggers warnings (1k) and hard query failures (100k).
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-016.pdf](/notes/system-design/SD-E-016.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend engineers designing chat, feeds, and event logs on Cassandra/Scylla who must keep partitions under ~100 MB and avoid tombstone death.
+
+After this lecture you will be able to:
+- Design Cassandra primary keys `((partition_key), clustering_key)` directly from read queries.
+- Denormalize writes across multiple query tables (`messages_by_channel`, `messages_by_author`) without using `ALLOW FILTERING`.
+- Size time buckets (`(channel_id, bucket)`) to keep wide partitions well below the ~100 MB operational ceiling.
+- Choose time-sortable Snowflake IDs over random UUIDv4 for chronological clustering slices.
+- Explain why LSM tombstones make Cassandra unsuitable for delete-heavy work queues.
+
+> [!key]
+> A wide-column store keeps rows in partitions chosen by a partition key and sorted by a clustering key—design one table per query so each read hits one partition, and bucket the partition key so no partition grows without limit.
 
 > [!TIP]
 > **The Golden Rule of Wide-Column Design:** **Queries first, tables second.** Every efficient read must supply the partition key. Duplicate writes across query tables (writes are cheap on LSM). **Bucket** busy keys (e.g. 10-day windows) to keep partitions **≪ 100 MB**. Never use Cassandra as a work queue—**tombstones** will kill you.
@@ -66,6 +85,12 @@ flowchart LR
 | Columnar OLAP | Column compression/scans | Warehouse aggregates |
 | Partition key | Placement | `(channel_id, bucket)` |
 | Clustering key | On-disk order | `message_id DESC` |
+
+> [!model]
+> **Partition + Clustering Mental Model:** Think of a Cassandra table as a two-level map: `Map<PartitionKey, SortedMap<ClusteringKey, Row>>`. The outer hash map picks which replica nodes own the data; the inner sorted map lets you slice the latest 50 messages sequentially in one disk read.
+
+> [!pitfall]
+> **`ALLOW FILTERING` and Tombstone Death:** Adding `ALLOW FILTERING` in production forces a cluster-wide scatter-gather scan across every partition. Similarly, using Cassandra as a FIFO job queue piles up delete tombstones for `gc_grace_seconds` (default 10 days) until head reads scan 100,000+ tombstones and abort.
 
 ---
 
@@ -406,37 +431,90 @@ Shrink bucket window for that workload class, or add another bucket dimension (s
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you design a Cassandra table for a high-volume chat app?**  
+> Start from the query ("latest 50 messages in channel $C$"). Use `PRIMARY KEY ((channel_id, bucket), message_id)` with `CLUSTERING ORDER BY (message_id DESC)` and time-sortable Snowflake IDs. Bucketing (e.g., 10-day windows) caps partition size well below 100 MB; if a quiet bucket has fewer than 50 messages, fall back to the previous bucket.
+
+> [!interview]
+> **Why must you avoid `ALLOW FILTERING` and unbounded wide rows?**  
+> Queries without the partition key must scatter-gather across all nodes (`ALLOW FILTERING`), destroying tail latency. Unbounded partitions concentrate all data for a hot channel on one replica set, causing slow reads, OOMs, and painful compactions/repairs.
+
+> [!interview]
+> **Why do deletes in Cassandra create tombstones instead of removing data immediately?**  
+> SSTables are immutable. If a node simply dropped a row locally while a peer replica was temporarily down, anti-entropy repair would resurrect the deleted row from the peer. Tombstones act as a replicated delete marker until `gc_grace_seconds` expires and compaction purges them.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Wide-Column Stores Quiz](/practice/quizzes/db-wide-column-stores/).
+
+<details>
+<summary><strong>1. What is the difference between a partition key and a clustering key in Cassandra?</strong></summary>
+
+The **partition key** is hashed to determine which replica nodes store the partition; the **clustering key** determines the physical sort order of rows inside that partition for fast range slices.
+</details>
+
+<details>
+<summary><strong>2. Why are Snowflake IDs preferred over random UUIDv4 as a chat `message_id` clustering key?</strong></summary>
+
+Snowflake IDs are monotonically time-sortable, so `CLUSTERING ORDER BY (message_id DESC)` stores newest messages sequentially on disk for fast `LIMIT 50` slices. Random UUIDv4 scatters inserts and breaks chronological ordering.
+</details>
+
+<details>
+<summary><strong>3. A busy channel gets 200k messages/day at 300 bytes each (~60 MB/day). How should you bucket it?</strong></summary>
+
+Use **1-day buckets** (`(channel_id, yyyymmdd)`) so each partition stays around ~60 MB (well below the ~100 MB guideline). Quiet channels simply read back across prior buckets until 50 messages are collected.
+</details>
+
+<details>
+<summary><strong>4. Product also wants "all recent messages sent by user 7." How do you support this in Cassandra?</strong></summary>
+
+Create a second denormalized table `messages_by_author` with `PRIMARY KEY ((author_id, bucket), message_id) DESC` and write to both tables—never filter `messages_by_channel` by `author_id`.
+</details>
+
+<details>
+<summary><strong>5. Why does using Cassandra as a work queue cause reads to slow down and fail?</strong></summary>
+
+Each dequeued/deleted job leaves a **tombstone** for `gc_grace_seconds` (~10 days). Scanning from the head of the queue skips over thousands of tombstones until hitting Cassandra's 1k warn / 100k fail thresholds.
+</details>
+
+<details>
+<summary><strong>6. How is a wide-column OLTP store (Cassandra) different from a columnar OLAP warehouse (BigQuery/Redshift)?</strong></summary>
+
+Wide-column OLTP stores rows grouped in partitions for fast key lookups and high write throughput; columnar OLAP stores each column contiguously for scanning and aggregating billions of rows.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-           WIDE-COLUMN STORES — Cassandra chat design (SD-E-016)
-====================================================================================================
-DESIGN
-  queries first → one table per query · denormalize writes (LSM writes are cheap)
-  PRIMARY KEY ((partition...), clustering...) · clustering gives sorted slices
-
-CHAT
-  ((channel_id, bucket), message_id DESC) · Snowflake IDs · LIMIT 50 · prev bucket fallback
-
-SIZE
-  keep partitions << 100 MB · bucket from busiest channel math
-  20k msg/day * 300B * 10d ≈ 60 MB
-
-TOMBSTONES
-  deletes are markers · gc_grace ~10d · warn 1k / fail 100k · NOT a queue
-
-ANTI-PATTERNS
-  x entity tables + ALLOW FILTERING   x unbucketed hot channels
-  x UUID clustering                   x Cassandra as work queue
-====================================================================================================
-```
+> [!cheatsheet] Wide-Column Stores — Master Cheat Sheet
+> ### 1. Core Data Model
+> `Map<PartitionKey, SortedMap<ClusteringKey, Row>>` — one table per query, denormalized writes (LSM writes are cheap).
+>
+> ### 2. Chat Table Pattern
+> - **Primary key:** `PRIMARY KEY ((channel_id, bucket), message_id)`
+> - **Clustering:** `CLUSTERING ORDER BY (message_id DESC)` with time-sortable Snowflake IDs
+> - **Fallback:** If newest bucket returns `< 50` rows, query `bucket - 1`
+>
+> ### 3. Sizing & Tombstones
+> - **Partition cap:** Keep partitions `<< 100 MB` (e.g., `20k msg/day × 300 B × 10d ≈ 60 MB`)
+> - **Tombstones:** Immutable SSTables require delete markers (`gc_grace_seconds` ~10d; warn 1k / fail 100k)
+>
+> ### 4. Interview Checklist
+> - [ ] Every query supplies the full partition key (never ship `ALLOW FILTERING`)
+> - [ ] Bucket time-series/chat partition keys to prevent unbounded wide rows
+> - [ ] Use Snowflake/time-UUID IDs instead of UUIDv4 for chronological clustering
+> - [ ] Never use Cassandra as a delete-heavy work queue (use Kafka, SQS, or Redis)
 
 ---
 
 ## Free PDF notes
 
-[SD-E-016.pdf](https://backendroadmap.com/notes/system-design/SD-E-016.pdf)
+[SD-E-016.pdf](/notes/system-design/SD-E-016.pdf)
 
 ---
 

@@ -1,12 +1,31 @@
 # Lesson 12: Optimistic vs Pessimistic Locking — Version Checks, FOR UPDATE & Atomic Updates
 
-> **Prerequisites:** [Lesson 11: Database Locks & Deadlocks](../11-database-locks-deadlocks/README.md), [Lesson 10: MVCC Explained](../10-mvcc-explained/README.md), and [Track: Databases](../README.md) (Lesson 12 of 33).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend engineers designing flash-sale inventory, concurrent document editors, and ticket workflows who must stop lost updates without turning every hot row into a queueing cliff.  
-> **Free PDF Notes:** [Download SD-E-012.pdf](https://backendroadmap.com/notes/system-design/SD-E-012.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 12 of 33** · Prerequisites: [Lesson 11: Database Locks & Deadlocks](../11-database-locks-deadlocks/README.md), [Lesson 10: MVCC Explained](../10-mvcc-explained/README.md)
 
-> [!NOTE]
-> **In one line:** Read-modify-write in application code loses updates under concurrency; pessimistic locking locks the row first (`SELECT … FOR UPDATE`), optimistic locking checks a version on write and retries, and for simple counters one atomic conditional `UPDATE` beats both.
+> [!sixty]
+> 1. **App-side read-modify-write loses updates.** Reading `stock`, subtracting in memory, and writing back without a lock, version check, or predicate lets concurrent requests overwrite each other and oversell.
+> 2. **Pick your concurrency control by contention.** Low-conflict workflows (profiles, tickets, docs) fit optimistic version/`ETag` checks; multi-row invariants fit short `SELECT … FOR UPDATE` transactions ordered by ID.
+> 3. **One atomic conditional `UPDATE` beats both for counters.** `UPDATE products SET stock = stock - 1 WHERE id = ? AND stock > 0` avoids application round-trips inside a lock and requires checking `rows_affected = 1`.
+> 4. **Optimistic locking collapses into a retry storm under high contention.** On a flash-sale hot row, 99% of CAS writes fail and retry—wasting CPU and DB connections; move ultra-hot counters to Redis `DECR`, sharded buckets, or a queue.
+> 5. **Never hold `FOR UPDATE` across external I/O.** Calling Stripe, email, or S3 while holding a row lock turns a 5 ms critical section into a 500 ms queueing cliff that starves the connection pool.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-012.pdf](/notes/system-design/SD-E-012.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend engineers building flash-sale inventory, concurrent document editors, and ticket workflows who must stop lost updates without turning every hot row into a queueing cliff.
+
+After this lecture you will be able to:
+- Identify lost-update bugs in read-modify-write application code even under `READ COMMITTED` or MVCC.
+- Choose between pessimistic locking (`SELECT … FOR UPDATE`), optimistic locking (version/`ETag` CAS), and atomic conditional updates based on contention.
+- Implement HTTP optimistic concurrency with `ETag`, `If-Match`, and `412 Precondition Failed`.
+- Prevent deadlocks and connection-pool exhaustion when using `FOR UPDATE` (ID ordering and keeping external I/O outside transactions).
+- Offload extreme hot-row contention from a single database row using Redis `DECR`, sharded inventory buckets, or purchase queues.
+
+> [!key]
+> Read-modify-write in application code loses updates under concurrency; pessimistic locking locks the row first (`SELECT … FOR UPDATE`), optimistic locking checks a version on write and retries, and for simple counters one atomic conditional `UPDATE` beats both—while ultra-hot rows belong off-row in Redis or sharded buckets.
 
 > [!TIP]
 > **The Golden Rule of Concurrency Control on a Row:** Pick by **contention**. Rare conflicts → optimistic version/`ETag`. Short critical sections that must serialize → `FOR UPDATE` (lock ordered by ID). Pure counters/stock → **one atomic conditional update** (`SET n = n − 1 WHERE n > 0`). Extremely hot items → **leave the row** (Redis `DECR`, inventory buckets, or a queue)—optimistic under heavy contention becomes a **retry storm**.
@@ -426,6 +445,16 @@ python3 -c "print('0 rows updated means someone else won the CAS — retry with 
 
 ## Common Mistakes to Avoid
 
+> [!pitfall]
+> **Holding `FOR UPDATE` Across External Calls:** If a checkout handler acquires `SELECT … FOR UPDATE`, calls a payment gateway (300–1,000 ms), and then commits, row throughput collapses to 1–3 req/s and unrelated buyers queue until timeouts cascade. Reserve stock in a short local transaction, release the lock, call the payment gateway, and then confirm or compensate.
+
+> [!model]
+> **Contention Spectrum:** Think of row concurrency as a 4-rung ladder:
+> 1. **Rare conflict** → Optimistic (`version` / `ETag`)
+> 2. **Single-row counter** → Atomic conditional `UPDATE`
+> 3. **Multi-row invariant** → Short `FOR UPDATE` (ordered by ID)
+> 4. **Extreme hot row** → Off-row (Redis `DECR`, sharded buckets, or queue)
+
 - Reading, mutating in app memory, writing back with no lock/version/CAS.
 - Optimistic locking on one ultra-hot row → retry storm.
 - Ignoring `rows_affected` / treating conflict as success.
@@ -557,41 +586,91 @@ Do not put 50k CAS attempts on one Postgres row. Shard inventory into $N$ bucket
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When do you choose optimistic locking over pessimistic locking (`SELECT … FOR UPDATE`)?**  
+> Choose optimistic locking (`version` column or HTTP `ETag`/`If-Match`) when conflicts are rare—such as user profiles, support tickets, or document edits—because reads take no locks. Under high contention on a hot row, optimistic locking triggers a retry storm; switch to atomic conditional updates, short `FOR UPDATE` transactions, or off-row counters.
+
+> [!interview]
+> **Why is `UPDATE products SET stock = stock - 1 WHERE id = ? AND stock > 0` better than `SELECT … FOR UPDATE` for flash-sale stock?**  
+> Both acquire a row lock on the database side, but the atomic conditional `UPDATE` combines the predicate check and decrement into a single SQL round-trip with no application pause between read and write. You simply check `rows_affected == 1` to confirm the reservation.
+
+> [!interview]
+> **How do you handle a hero SKU receiving 50,000 purchase attempts per second?**  
+> A single Postgres row serializes writes at ~200–1,000/s depending on commit latency, so neither `FOR UPDATE` nor optimistic CAS will survive 50k/s. Split stock into $N$ bucket rows (e.g., `sku_id#0..#63`) or move the hot counter to Redis `DECR` with idempotency keys, then asynchronously reconcile settled orders back to Postgres.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Optimistic vs Pessimistic Locking Quiz](/practice/quizzes/db-optimistic-vs-pessimistic-locking/).
+
+<details>
+<summary><strong>1. Why does read-modify-write in application code fail even under Postgres READ COMMITTED?</strong></summary>
+
+`READ COMMITTED` prevents dirty reads, not concurrent writers reading the same committed value (`stock = 1`), computing `0` in app memory, and overwriting each other's writes (lost update).
+</details>
+
+<details>
+<summary><strong>2. What does `rows_affected = 0` mean on `UPDATE docs SET body = ?, version = version + 1 WHERE id = ? AND version = ?`?</strong></summary>
+
+Another writer modified the row (and bumped `version`) after you read it, or the row does not exist. You must re-read the latest state and retry with a bounded cap—never treat `0` rows as success.
+</details>
+
+<details>
+<summary><strong>3. Which HTTP headers and status code implement optimistic concurrency for REST APIs?</strong></summary>
+
+The server returns an `ETag` on `GET`, the client sends `If-Match: "<etag>"` on `PUT`/`PATCH`, and the server returns `412 Precondition Failed` if the version no longer matches.
+</details>
+
+<details>
+<summary><strong>4. If a pessimistic transaction takes 5 ms to hold a row lock on a single SKU, what is its theoretical maximum throughput?</strong></summary>
+
+$\lambda_{\max} \approx 1 / 0.005\text{ s} = 200\text{ updates/sec}$ on that single row, regardless of how many app servers you add.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent deadlocks when locking multiple account rows with `SELECT … FOR UPDATE`?</strong></summary>
+
+Always acquire row locks in a consistent deterministic order—for example, `WHERE id IN (?, ?) ORDER BY id FOR UPDATE`—so two concurrent transfers never lock A→B and B→A in opposite orders.
+</details>
+
+<details>
+<summary><strong>6. What happens if you use optimistic locking on a single hot row during a 5,000 RPS flash sale?</strong></summary>
+
+Most transactions read the same version, fail the `WHERE version = ?` check, and retry—multiplying database load into a **retry storm** and collapsing tail latency.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-     OPTIMISTIC vs PESSIMISTIC LOCKING — VERSION CHECKS, FOR UPDATE, ATOMIC UPDATES (SD-E-012)
-====================================================================================================
-PROBLEM
-  App read → modify → write  =>  lost updates (two buyers, one sneaker)
-
-CHOOSE BY CONTENTION
-  Rare conflicts ........ optimistic version / ETag + If-Match → 412 + retry
-  Multi-row integrity ... SELECT … FOR UPDATE (ORDER BY id), short txn
-  Counters / stock ...... UPDATE SET n=n-1 WHERE n>0; check rows_affected
-  Extreme hot row ....... Redis DECR | inventory buckets | purchase queue
-
-MATH
-  Pessimistic λ_max ≈ 1/T_hold          T=5ms → ~200/s on that row
-  Optimistic under load → retry storm   lock utilization 95% → ~20× latency
-  Never hold FOR UPDATE across payment / HTTP
-
-HTTP
-  GET returns ETag:"v7" · PUT If-Match:"v7" · mismatch → 412 Precondition Failed
-
-ANTI-PATTERNS
-  x ORM save() RMW with no version     x ignore rows_affected
-  x optimistic on flash-sale SKU       x FOR UPDATE during Stripe call
-  x unbounded retries                  x trusting averages over p99 conflict rate
-====================================================================================================
-```
+> [!cheatsheet] Optimistic vs Pessimistic Locking — Master Cheat Sheet
+> ### 1. The Core Problem
+> App read → modify → write loses updates under concurrency (two buyers read `stock = 1`, both write `0`, overselling inventory).
+>
+> ### 2. Choose by Contention
+> - **Rare conflicts:** Optimistic `version` column or HTTP `ETag` + `If-Match` → `412 Precondition Failed` + bounded retry
+> - **Multi-row integrity:** `SELECT … FOR UPDATE` (`ORDER BY id`) in a short transaction with zero external I/O
+> - **Counters / stock:** `UPDATE … SET n = n - 1 WHERE id = ? AND n > 0` and verify `rows_affected == 1`
+> - **Extreme hot row:** Leave the row—use Redis `DECR`, sharded inventory buckets, or a purchase queue
+>
+> ### 3. Key Math & HTTP
+> - **Serial throughput ceiling:** $\lambda_{\max} \approx 1 / T_{\text{hold}}$ (5 ms hold ≈ 200 writes/s per row)
+> - **HTTP CAS:** `GET` returns `ETag: "v7"` → `PUT` sends `If-Match: "v7"` → mismatch returns `412`
+>
+> ### 4. Interview Checklist
+> - [ ] Never trust ORM `save()` read-modify-write without a version check or lock
+> - [ ] Always check `rows_affected` on conditional `UPDATE`s
+> - [ ] Never hold `FOR UPDATE` across payment, email, or HTTP calls
+> - [ ] Cap retries with jittered backoff and monitor $p_{99}$ lock-wait / conflict rates
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF, with the flash-sale diagrams, CAS patterns, and interview answers: [SD-E-012.pdf](https://backendroadmap.com/notes/system-design/SD-E-012.pdf).
+Download these notes as a printable PDF, with the flash-sale diagrams, CAS patterns, and interview answers: [SD-E-012.pdf](/notes/system-design/SD-E-012.pdf).
 
 ---
 

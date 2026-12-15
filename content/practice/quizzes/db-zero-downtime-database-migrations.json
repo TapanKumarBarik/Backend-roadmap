@@ -1,0 +1,211 @@
+{
+  "title": "Zero-Downtime Database Migrations — Expand-Contract & Backfills",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/28-zero-downtime-database-migrations/README.md",
+  "description": "Expand-contract migrations, rolling deploy compatibility, Postgres lock_timeout, CREATE INDEX CONCURRENTLY, NOT VALID constraints, and resumable batched backfills.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does running ALTER TABLE users RENAME COLUMN name TO full_name in a single deploy cause 500 errors in production?",
+      "options": [
+        { "id": "a", "text": "During a rolling deploy, old pods still run SELECT name and fail the instant the column is renamed" },
+        { "id": "b", "text": "Postgres deletes all rows when a column is renamed" },
+        { "id": "c", "text": "RENAME COLUMN requires rebuilding every table in the database" },
+        { "id": "d", "text": "Alembic and Flyway reject RENAME statements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Schema changes are instant while pod rollouts take minutes; old and new code must both work with the database at every step."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the correct sequence of phases in the Expand-Contract pattern?",
+      "options": [
+        { "id": "a", "text": "Expand (add new) → Dual write → Batch backfill → Switch reads → Contract (stop old writes & drop old)" },
+        { "id": "b", "text": "Drop old → Rename → Backfill → Deploy new code" },
+        { "id": "c", "text": "Switch reads → Expand → Contract → Dual write" },
+        { "id": "d", "text": "Backfill → Drop old → Expand → Dual write" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expanding first keeps old code happy; dual-writing and backfilling populate the new column; switching reads and contracting later keeps every transition rollback-safe."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An ALTER TABLE that takes 5 ms on an idle DB froze production traffic for 2 minutes. Why?",
+      "options": [
+        { "id": "a", "text": "The ALTER waited for an ACCESS EXCLUSIVE lock behind a long-running query, and all new SELECT/UPDATE queries queued behind the waiting ALTER" },
+        { "id": "b", "text": "Postgres automatically ran VACUUM FULL during the ALTER" },
+        { "id": "c", "text": "Adding a nullable column rewrites every row on disk" },
+        { "id": "d", "text": "The connection pool closed all connections during DDL" }
+      ],
+      "answer": ["a"],
+      "explanation": "A waiting ACCESS EXCLUSIVE lock blocks subsequent compatible queries from jumping the queue, causing a service-wide pileup."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent an ALTER TABLE from stalling production traffic behind a long-running report query?",
+      "options": [
+        { "id": "a", "text": "Set a short lock_timeout (e.g., SET lock_timeout = '2s') so the migration fails fast and retries instead of blocking the lock queue" },
+        { "id": "b", "text": "Increase statement_timeout to 1 hour" },
+        { "id": "c", "text": "Run the ALTER inside a 50-pod startup hook" },
+        { "id": "d", "text": "Disable all read replicas before running DDL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing fast with lock_timeout turns a potential outage into a harmless retryable error."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does CREATE INDEX CONCURRENTLY do in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Builds the index without blocking concurrent INSERT, UPDATE, or DELETE operations on the table" },
+        { "id": "b", "text": "Builds the index inside a single atomic transaction block" },
+        { "id": "c", "text": "Uses 10x less disk space than a normal index" },
+        { "id": "d", "text": "Automatically retries if a uniqueness violation occurs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normal CREATE INDEX takes a SHARE lock that blocks all writes; CONCURRENTLY avoids blocking writes at the cost of taking longer and running outside a transaction."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If CREATE INDEX CONCURRENTLY fails partway through (e.g., due to a duplicate key), what must you do?",
+      "options": [
+        { "id": "a", "text": "Drop the leftover INVALID index (DROP INDEX CONCURRENTLY ...) before retrying" },
+        { "id": "b", "text": "Nothing—Postgres automatically cleans up failed concurrent indexes" },
+        { "id": "c", "text": "Use the INVALID index for reads anyway" },
+        { "id": "d", "text": "Restart the Postgres server to repair it" }
+      ],
+      "answer": ["a"],
+      "explanation": "A failed concurrent index build leaves an INVALID index in pg_index that wastes write overhead and cannot serve queries until dropped and rebuilt."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In PostgreSQL, CREATE INDEX CONCURRENTLY can be executed inside a BEGIN ... COMMIT transaction block (such as Flyway's default transactional migration wrapper).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CREATE INDEX CONCURRENTLY cannot run inside a transaction block; configure Flyway/Alembic to execute that step non-transactionally."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you safely add a NOT NULL constraint to an existing 200-million-row Postgres table without blocking writes?",
+      "options": [
+        { "id": "a", "text": "Add CHECK (col IS NOT NULL) NOT VALID, then run ALTER TABLE ... VALIDATE CONSTRAINT ... separately" },
+        { "id": "b", "text": "Run ALTER TABLE ... ALTER COLUMN col SET NOT NULL directly" },
+        { "id": "c", "text": "Run UPDATE on all 200M rows and SET NOT NULL in one transaction" },
+        { "id": "d", "text": "Drop and recreate the table" }
+      ],
+      "answer": ["a"],
+      "explanation": "NOT VALID acquires only a brief metadata lock (enforcing for new writes), while VALIDATE CONSTRAINT scans existing rows under SHARE UPDATE EXCLUSIVE without blocking reads or writes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should database migrations NOT be executed automatically by application pods on startup?",
+      "options": [
+        { "id": "a", "text": "Multiple pods booting simultaneously race to apply migrations, slowing startup and risking lock contention or partial failures" },
+        { "id": "b", "text": "Application pods cannot connect to PostgreSQL" },
+        { "id": "c", "text": "Alembic and Flyway only run on Windows" },
+        { "id": "d", "text": "Pods will drop the database on every restart" }
+      ],
+      "answer": ["a"],
+      "explanation": "Run migrations once as an explicit CI/CD pipeline step or pre-deploy job before rolling out new application pods."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What goes wrong when you backfill 200M rows with a single UPDATE orders SET full_name = name?",
+      "options": [
+        { "id": "a", "text": "It holds locks for minutes/hours, bloats dead tuples, spikes WAL/replica lag, and rolls back completely if interrupted" },
+        { "id": "b", "text": "Postgres refuses UPDATE statements larger than 10,000 rows" },
+        { "id": "c", "text": "It automatically drops all indexes on the table" },
+        { "id": "d", "text": "It converts the table into a view" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backfill in small primary-key batches (~5k–10k rows), commit, sleep briefly to let replicas catch up, and filter WHERE new_col IS NULL so it is resumable."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "During Expand-Contract, you switch reads to the new column and discover a bug in the new read path. Why is rollback safe?",
+      "options": [
+        { "id": "a", "text": "Dual-writing is still active and the old column has not been dropped, so rolling back the read-switch deploy loses zero data" },
+        { "id": "b", "text": "Postgres automatically rewinds the WAL on app rollback" },
+        { "id": "c", "text": "The old column was backed up to S3" },
+        { "id": "d", "text": "Read queries do not depend on column names" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping dual-write on until after the read switch stabilizes ensures both columns stay in sync for instant rollback."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "The Expand-Contract pattern is only useful for renaming columns and does not apply to column type changes or table splits.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Expand-Contract applies to any breaking schema change—type changes (int to bigint/string), splitting/merging columns, or moving data to a new table."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you avoid paying the 'dual-write tax' forever after a migration finishes?",
+      "options": [
+        { "id": "a", "text": "Monitor residual NULLs until backfill hits 0, deploy code that stops writing the old column, and then drop the old column in the Contract phase" },
+        { "id": "b", "text": "Keep dual-writing permanently in case you ever want to roll back years later" },
+        { "id": "c", "text": "Drop the old column while old pods are still reading it" },
+        { "id": "d", "text": "Disable indexes on both columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-box dual-writing with observability, stop writing the old column in a dedicated deploy, and clean up the old schema once no queries touch it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the role of migration tools like Alembic or Flyway?",
+      "options": [
+        { "id": "a", "text": "They version schema changes as numbered files and track applied migrations in a database table so every environment stays consistent" },
+        { "id": "b", "text": "They automatically shard tables across multiple servers" },
+        { "id": "c", "text": "They replace the need for connection pooling" },
+        { "id": "d", "text": "They bypass Postgres lock checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Versioned migration history prevents manual ad-hoc drift between dev, staging, and production."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Before dropping an old column in the Contract phase, what verification should you perform?",
+      "options": [
+        { "id": "a", "text": "Confirm zero active pods read or write the column (via query logs/metrics) and set lock_timeout on the DROP" },
+        { "id": "b", "text": "Run VACUUM FULL during peak checkout traffic" },
+        { "id": "c", "text": "Disable all foreign keys across the schema" },
+        { "id": "d", "text": "Clear the Redis cache manually" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verify no stale worker, cron job, or analytics view still references the old column before dropping it."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Adding a nullable column with no default (or a constant default in modern PostgreSQL 11+) is a fast metadata-only operation, though it still briefly needs an ACCESS EXCLUSIVE lock.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Even metadata-only DDL briefly needs ACCESS EXCLUSIVE, which is why lock_timeout is still essential in case a long query is running."
+    }
+  ]
+}

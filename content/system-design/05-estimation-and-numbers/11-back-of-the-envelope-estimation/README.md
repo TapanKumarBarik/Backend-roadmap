@@ -1,15 +1,31 @@
 # Lesson 11: Back-of-the-Envelope Estimation: Full URL Shortener Drill
 
-> **Prerequisites:** [Lesson 10: Growth Projections](../10-growth-projections/README.md) (Lesson 11 of 14). Lessons 01–10 tools combined.  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Candidates who must run a complete 5-minute estimation drill tying every number to a design decision.  
-> **Free PDF Notes:** [Download SD-D-011.pdf](https://backendroadmap.com/notes/system-design/SD-D-011.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 11 of 14** · Prerequisites: [Lesson 10: Growth Projections](../10-growth-projections/README.md) (Lessons 01–10 combined)
 
-> [!NOTE]
-> **In one line:** State assumptions, then derive traffic, storage, bandwidth, cache, and servers in order, rounding hard and tying each number to a design decision: for a URL shortener that is ~1k writes/s, ~100k reads/s, ~90 TB, ~20 GB of cache, and ~100 servers.
+> [!sixty]
+> 1. **Run the drill in a fixed 5-step order.** `Assume → Traffic → Storage → Bandwidth/Cache → Servers` keeps you fast and structured under 5-minute interview pressure.
+> 2. **Write the assumptions table on the board.** State `100 M links/day`, `100:1` read:write, `500 B` record, `5-year` retention, and `3×` peak so the interviewer can adjust any input.
+> 3. **Derive the URL shortener numbers cleanly.** `~1k writes/s` (`~100k reads/s` avg; `~3k / 300k` peak), `~90 TB` raw (`~270 TB` at `RF=3`), `~1.2 Gbps` egress, `~20 GB` hot Redis cache, and `~100` servers.
+> 4. **Round hard at every step.** Report `~1k writes/s`, never `1,157.41 writes/s`—if an input changes by `10×`, every derived number scales `10×` cleanly.
+> 5. **Tie every number to a box on your diagram.** `~270 TB` implies a partitioned KV store; `~300k peak reads/s` and `~20 GB` hot set imply a small Redis cluster in front of the DB.
 
 > [!TIP]
-> **The Golden Rule of the Drill:** Fixed order—Assume → Traffic → Storage → Bandwidth/Cache → Servers—and end every line with what it means for the boxes you will draw.
+> **Free PDF Notes:** [Download SD-D-011.pdf](/notes/system-design/SD-D-011.pdf)
+
+## Roadmap
+
+This capstone estimation drill combines every formula from Lessons 01–10 into a single, repeatable 5-minute whiteboard walkthrough for a classic URL shortener.
+
+After this lecture you will be able to:
+- Execute the 5-step `Assume → Traffic → Storage → Bandwidth/Cache → Servers` drill in under five minutes.
+- Derive read/write RPS, 5-year replicated storage, egress Gbps, hot cache size, and server count for a URL shortener.
+- Sanity-check server and storage numbers against realistic hardware limits before drawing your architecture.
+- Scale derived numbers smoothly on the fly if the interviewer changes DAU, peak factor, or retention.
+- Translate each numerical output directly into concrete architectural choices (partitioned KV, Redis, multi-AZ fleet).
+
+> [!key]
+> A complete back-of-the-envelope drill follows a fixed 5-step sequence—Assume, Traffic, Storage, Bandwidth/Cache, Servers—rounding hard and translating every number into a concrete architectural decision.
 
 ---
 
@@ -49,6 +65,12 @@ flowchart TD
 | Storage | ~90 TB → ~270 TB @3× | Partitioned KV |
 | BW/Cache | ~1.2 Gbps; ~20 GB Redis | Few cache nodes |
 | Servers | ~100 @ 3k rps usable | Multi-AZ fleet |
+
+> [!model]
+> **The 5-Line Whiteboard Script:** Treat the drill like a 5-line recipe where each line feeds the next: (1) Assumptions, (2) R/W RPS, (3) 5y Storage × RF, (4) Egress Gbps & Hot Cache GB, (5) Servers at 60% target. Each line ends with `"which means we need..."`.
+
+> [!pitfall]
+> **Over-Precision & Detached Math:** Spending 10 minutes computing `1,157.4 writes/s` and `91.25 TB` without ever saying *"so we need a partitioned KV store and a 20 GB Redis cache"* wastes time and misses the point of estimation. Round hard and connect numbers to boxes immediately.
 
 ---
 
@@ -332,25 +354,95 @@ Compare to known μ from similar services; if absurd, revisit assumptions.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Walk through a 5-minute capacity estimate for a URL shortener handling 100 M new links/day at a 100:1 read:write ratio.**  
+> `Traffic:` `~1k writes/s` and `~100k reads/s` average (`~3k` / `~300k` at `3×` peak). `Storage:` `100 M × 500 B = 50 GB/day` → `~90 TB` over 5 years (`~270 TB` at `RF=3`). `Cache:` `~20 GB` hot working set in Redis. `Bandwidth:` `~1.2 Gbps` peak egress. `Servers:` `~100` app servers at `3k` usable RPS each.
+
+> [!interview]
+> **Midway through your drill, the interviewer changes volume to `10×` links/day. How do you respond?**  
+> Scale every derived number by `10×` (`~10k` avg writes/s, `~1M` avg reads/s, `~2.7 PB` replicated storage, `~200 GB` cache) and note that sharding, edge CDN caching, and larger Redis clusters become mandatory.
+
+> [!interview]
+> **Can a single database node comfortably hold the 5-year 270 TB URL shortener dataset?**  
+> No—270 TB far exceeds a single-node hot SSD budget. The estimate immediately tells you to use a horizontally partitioned key-value or sharded database from the start (or shard by short code).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Full URL Shortener Estimation Drill Quiz](/practice/quizzes/est-full-url-shortener-drill/).
+
+<details>
+<summary><strong>1. What is the fixed 5-step order for a whiteboard estimation drill?</strong></summary>
+
+`1. Assume → 2. Traffic (R/W RPS) → 3. Storage → 4. Bandwidth & Cache → 5. Servers`.
+</details>
+
+<details>
+<summary><strong>2. With 100 M new links/day and a 100:1 read:write ratio, what are the average write and read RPS?</strong></summary>
+
+`~1k writes/s` (`10^8 / 10^5`) and `~100k reads/s` (`1k × 100`).
+</details>
+
+<details>
+<summary><strong>3. With 500 B per link record, 5-year retention, and RF=3, what is the total replicated storage?</strong></summary>
+
+`50 GB/day × 1,825 days ≈ 90 TB` raw, or `~270 TB` at `RF=3`.
+</details>
+
+<details>
+<summary><strong>4. Is a 7-character Base62 short code namespace large enough for 100 M links/day over 5 years?</strong></summary>
+
+Yes—`62^7 ≈ 3.5 trillion` combinations, far exceeding `~180 billion` links created over 5 years.
+</details>
+
+<details>
+<summary><strong>5. Where do most of the 300k peak redirect reads/s go in the resulting architecture?</strong></summary>
+
+To the CDN/Redis cache (~20 GB hot working set); the partitioned database only handles `~3k` peak writes/s plus cache misses.
+</details>
+
+<details>
+<summary><strong>6. How do you sanity-check your final server count?</strong></summary>
+
+Compare against known per-instance throughput `μ` from similar services; if the result implies absurd hardware (e.g., 1 server for 1M RPS or 100,000 servers for 1k RPS), re-check your units and assumptions.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-ASSUME → TRAFFIC → STORAGE → BW/CACHE → SERVERS
-Shortener: ~1k W | ~100k R | ~90TB | ~20GB Redis | ~100 servers
-Round hard · imply design each step
-```
+> [!cheatsheet] Full URL Shortener Estimation Drill — Master Cheat Sheet
+> ### 1. The 5-Step Whiteboard Sequence
+> 1. **Assume:** `100 M links/day` · `100:1 R:W` · `500 B/link` · `5y` · `3× peak`
+> 2. **Traffic:** `~1k W/s`, `~100k R/s` avg → `~3k W/s`, `~300k R/s` peak
+> 3. **Storage:** `50 GB/day` → `~90 TB` raw (5y) → `~270 TB` (`RF=3`)
+> 4. **BW & Cache:** `~1.2 Gbps` peak egress · `~20 GB` hot Redis set
+> 5. **Servers:** `~100` app servers at `~3k` usable RPS each (multi-AZ)
+>
+> ### 2. Design Implications
+> - **270 TB:** Partitioned KV / sharded DB (too big for 1 node)
+> - **300k peak reads/s:** Cache-first (Redis + CDN)
+> - **7-char Base62:** `62^7 ≈ 3.5T` IDs (plenty for `~180B` 5y links)
+>
+> ### 3. Drill Checklist
+> - [ ] Write assumptions on the board first
+> - [ ] Round hard (`1k`, not `1,157.4`)
+> - [ ] Tie every derived number to a concrete architectural box
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-011.pdf](https://backendroadmap.com/notes/system-design/SD-D-011.pdf).
+Download these notes as a printable PDF: [SD-D-011.pdf](/notes/system-design/SD-D-011.pdf).
 
 ---
 
 ## Sources
 
-- [SD-D-011.pdf](https://backendroadmap.com/notes/system-design/SD-D-011.pdf).
+- [SD-D-011.pdf](/notes/system-design/SD-D-011.pdf).
 
 ---
 

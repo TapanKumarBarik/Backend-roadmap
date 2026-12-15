@@ -1,0 +1,213 @@
+{
+  "title": "SQL Query Optimization",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/07-sql-query-optimization/README.md",
+  "description": "EXPLAIN (ANALYZE, BUFFERS), scan types, Nested Loop vs Hash vs Merge joins, planner statistics, and eliminating ORM N+1 queries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When using pg_stat_statements to find the biggest database load offender, which metric should you rank by first?",
+      "options": [
+        { "id": "a", "text": "total_exec_time (calls x mean_time), because fast queries called 50,000 times/min often dominate CPU" },
+        { "id": "b", "text": "max_exec_time only, ignoring how often queries run" },
+        { "id": "c", "text": "Alphabetical order of the SQL string" },
+        { "id": "d", "text": "Number of columns in the SELECT list" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 2 ms query executed 50,000 times/min consumes 100 seconds of DB time per minute (~1.7 CPU cores)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key difference between EXPLAIN and EXPLAIN ANALYZE?",
+      "options": [
+        { "id": "a", "text": "EXPLAIN only shows the planner's estimated plan; EXPLAIN ANALYZE actually executes the query and reports real timing and row counts" },
+        { "id": "b", "text": "EXPLAIN ANALYZE never touches the database and only checks SQL syntax" },
+        { "id": "c", "text": "EXPLAIN automatically creates missing indexes" },
+        { "id": "d", "text": "EXPLAIN ANALYZE rolls back only if you omit SELECT" }
+      ],
+      "answer": ["a"],
+      "explanation": "EXPLAIN ANALYZE runs the query (wrap DML in BEGIN; ... ROLLBACK; if testing writes) so you can compare estimated vs. actual rows."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In EXPLAIN ANALYZE output, a Nested Loop's inner Index Scan shows actual rows=5 loops=2000. How many rows did that node actually emit in total?",
+      "options": [
+        { "id": "a", "text": "10,000 rows (5 x 2,000)" },
+        { "id": "b", "text": "5 rows total" },
+        { "id": "c", "text": "2,005 rows" },
+        { "id": "d", "text": "400 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "actual rows is a per-loop average; multiply actual rows by loops to get total rows and time for that node."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You see estimated rows=10 vs. actual rows=150,000 on a filter after a bulk data import. What is the first thing you should check or run?",
+      "options": [
+        { "id": "a", "text": "Run ANALYZE on the table so the planner updates its statistics" },
+        { "id": "b", "text": "Drop all indexes on the table" },
+        { "id": "c", "text": "Disable the query optimizer" },
+        { "id": "d", "text": "Increase the ORM connection pool size to 1,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bulk loads can leave pg_stats stale; running ANALYZE refreshes row counts and value histograms."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When two columns (e.g., country and city) are strongly correlated and the planner wildly underestimates their combined selectivity, what PostgreSQL feature fixes the estimate?",
+      "options": [
+        { "id": "a", "text": "CREATE STATISTICS (extended multivariate statistics) + ANALYZE" },
+        { "id": "b", "text": "EXPLAIN (COSTS OFF)" },
+        { "id": "c", "text": "TRUNCATE TABLE" },
+        { "id": "d", "text": "LIMIT 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default, planners assume columns are independent; CREATE STATISTICS captures multi-column correlation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which table scan collects matching row pointers from an index, sorts them by physical page order, and then reads each heap page once?",
+      "options": [
+        { "id": "a", "text": "Bitmap Index Scan + Bitmap Heap Scan" },
+        { "id": "b", "text": "Sequential Scan" },
+        { "id": "c", "text": "Index Only Scan" },
+        { "id": "d", "text": "Cross Join Scan" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bitmap scans bridge Index Scan and Seq Scan for medium selectivity, turning random heap reads into sequential page order."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is a Nested Loop Join typically the best join algorithm?",
+      "options": [
+        { "id": "a", "text": "When the outer input is small (few rows) and the inner table has an index on the join key" },
+        { "id": "b", "text": "When joining two unindexed 50-million-row tables" },
+        { "id": "c", "text": "Only when both tables have zero rows" },
+        { "id": "d", "text": "When the join condition has no equality or index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nested Loop probes the indexed inner table once per outer row (N_outer x probe), which is very fast when N_outer is small."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens to a Hash Join when the hash table of the smaller input exceeds work_mem?",
+      "options": [
+        { "id": "a", "text": "It spills temporary hash batches to disk, sharply increasing latency" },
+        { "id": "b", "text": "PostgreSQL aborts the query with an out-of-disk error immediately" },
+        { "id": "c", "text": "It silently drops unmatched rows" },
+        { "id": "d", "text": "It converts the join into an Index Only Scan" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Hash Join is O(N_a + N_b) in RAM, but exceeding work_mem forces multi-batch disk spills."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When does a Merge Join shine without needing an expensive Sort step?",
+      "options": [
+        { "id": "a", "text": "When both inputs are already sorted on the join key (e.g., via B-tree indexes)" },
+        { "id": "b", "text": "When joining on a LIKE '%suffix%' expression" },
+        { "id": "c", "text": "When one table has 1 row and the other has 100 million unsorted rows" },
+        { "id": "d", "text": "When work_mem is set to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Merge Join walks two pre-sorted streams in lockstep in a single sequential pass."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the N+1 query problem?",
+      "options": [
+        { "id": "a", "text": "Running 1 query to fetch N parent records, then 1 extra query per parent inside a loop to lazy-load a relation" },
+        { "id": "b", "text": "Creating N+1 indexes on a single table" },
+        { "id": "c", "text": "Using N+1 read replicas for a write-heavy workload" },
+        { "id": "d", "text": "Joining N+1 tables in a single SQL statement" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lazy loading inside a loop turns 500 items into 501 network round trips, multiplying network RTT latency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which eager-loading strategy in SQLAlchemy is usually best for one-to-many collections (avoiding duplicated parent columns across joined rows)?",
+      "options": [
+        { "id": "a", "text": "selectinload (1 query for parents + 1 WHERE parent_id IN (...) query for children)" },
+        { "id": "b", "text": "Lazy loading on attribute access" },
+        { "id": "c", "text": "CROSS JOIN without a WHERE clause" },
+        { "id": "d", "text": "Disabling foreign keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "selectinload fetches all child collections in a single second round trip without multiplying parent row width."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can you catch accidental lazy-loading N+1 queries during local development and CI tests?",
+      "options": [
+        { "id": "a", "text": "Configure raiseload('*') on relationships and assert query-count budgets in tests" },
+        { "id": "b", "text": "Run VACUUM FULL before every unit test" },
+        { "id": "c", "text": "Use SELECT * on every query" },
+        { "id": "d", "text": "Disable connection pooling" }
+      ],
+      "answer": ["a"],
+      "explanation": "raiseload('*') turns any un-eager-loaded relationship access into an immediate exception in dev/CI."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If an EXPLAIN ANALYZE plan shows Buffers: shared hit=50000 read=0, the query is still touching physical disk for every page.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "shared hit means pages were served from PostgreSQL's shared buffers in RAM; read=0 means zero OS/disk reads."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is deep OFFSET pagination (e.g., OFFSET 100000 LIMIT 20) slow in SQL?",
+      "options": [
+        { "id": "a", "text": "The database must still scan, sort, and discard the first 100,000 rows before returning 20" },
+        { "id": "b", "text": "OFFSET forces a Hash Join on every query" },
+        { "id": "c", "text": "PostgreSQL limits OFFSET to 1,000 rows" },
+        { "id": "d", "text": "OFFSET disables all B-tree indexes permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keyset (cursor) pagination using WHERE (created_at, id) < (?, ?) seeks directly to the page boundary in O(log N)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If a query selects 85% of the rows in a table, a Sequential Scan is usually faster than an Index Scan.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Reading 85% of rows via an index incurs random heap page lookups and index overhead, whereas Seq Scan streams pages sequentially."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In EXPLAIN ANALYZE, what does the BUFFERS option add to the output?",
+      "options": [
+        { "id": "a", "text": "Shared buffer hits, physical disk reads, dirtied pages, and temp I/O per plan node" },
+        { "id": "b", "text": "The raw SQL source code of all views" },
+        { "id": "c", "text": "Network latency between client and server" },
+        { "id": "d", "text": "A list of all active database users" }
+      ],
+      "answer": ["a"],
+      "explanation": "BUFFERS reveals how many 8 KB pages were read from RAM (hit) vs. OS/disk (read) or spilled to temp files."
+    }
+  ]
+}

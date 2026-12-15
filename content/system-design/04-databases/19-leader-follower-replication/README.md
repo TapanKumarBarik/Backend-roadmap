@@ -1,12 +1,31 @@
 # Lesson 19: Leader-Follower Replication — Sync vs Async, Lag & Failover
 
-> **Prerequisites:** [Lesson 08: ACID Explained](../08-acid-explained/README.md) and [Track: Databases](../README.md) (Lesson 19 of 33).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend and platform engineers running Postgres/MySQL primaries with replicas who must choose sync/async/semi-sync and survive failover without silent order loss.  
-> **Free PDF Notes:** [Download SD-E-019.pdf](https://backendroadmap.com/notes/system-design/SD-E-019.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 19 of 33** · Prerequisites: [Lesson 08: ACID Explained](../08-acid-explained/README.md)
 
-> [!NOTE]
-> **In one line:** One leader takes every write and streams its WAL to followers—whether a commit waits for a follower (sync), for nobody (async), or for any one of several (semi-sync) decides how much data a failover can lose.
+> [!sixty]
+> 1. **One leader owns all writes; followers replay its WAL.** Streaming the write-ahead log in exact order gives every replica a consistent copy of the database.
+> 2. **Commit timing determines your data-loss window.** **Async** returns immediately (fast, but loses `λ × lag` writes on leader crash); **sync to one named replica** guarantees zero loss but stalls writes if that replica goes down.
+> 3. **Semi-sync (`ANY 1 of N`) is the sweet spot for orders and payments.** The leader waits for at least one replica in a standby pool (~1 ms in-region), surviving a single replica outage with zero loss of acknowledged writes.
+> 4. **Always promote the highest-LSN replica and fence the old leader.** Promoting a lagging replica maximizes data loss; failing to fence (STONITH/revoked access) a returning old leader causes **split brain**.
+> 5. **Measure `replay_lag` continuously.** Your RPO under async replication is literally `write_rate × lag`—monitor `pg_stat_replication.replay_lag` and alert in seconds.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-019.pdf](/notes/system-design/SD-E-019.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend and platform engineers running Postgres/MySQL primaries with replicas who must choose sync/async/semi-sync and survive failover without silent order loss.
+
+After this lecture you will be able to:
+- Compare async, synchronous (1-of-1), and semi-synchronous (`ANY 1 of N`) replication on latency, durability, and availability.
+- Quantify data-loss exposure ($\text{RPO} \approx \lambda \times \text{lag}$) using `pg_stat_replication.replay_lag`.
+- Execute a safe failover sequence: detect, promote the highest-LSN replica, redirect clients, and fence the old primary.
+- Prevent split-brain writes and sequence-ID collisions after failover.
+- Tune failover heartbeat timeouts (10–30 s) to avoid false-positive failovers during brief GC pauses or network blips.
+
+> [!key]
+> One leader takes every write and streams its WAL to followers—whether a commit waits for a follower (sync), for nobody (async), or for any one of several (semi-sync) decides how much data a failover can lose.
 
 > [!TIP]
 > **The Golden Rule of Leader-Follower Replication:** **Async is fast but can lose the lag window on failover.** For payments/orders use **semi-sync** (`ANY 1 of N` standbys)—zero loss of *acknowledged* writes without stalling when a single replica dies. Always **fence** the old leader to prevent split brain, and **monitor `replay_lag`** so you know your loss budget.
@@ -88,6 +107,12 @@ sequenceDiagram
 | Promote | Highest LSN | Wrong candidate |
 | Redirect | Proxy/VIP/DNS | Clients stick to old |
 | Fence | STONITH / revoke | Split brain |
+
+> [!model]
+> **Commit-Return Boundary:** The only structural difference between async, sync, and semi-sync is **when the leader sends `COMMIT OK` to the client**. Everything committed before the WAL reaches a standby is at risk if the leader's disk dies.
+
+> [!pitfall]
+> **Synchronous 1-of-1 Availability Trap & Split Brain:** Configuring synchronous replication to a single named replica (`synchronous_standby_names = 'r1'`) turns any reboot of `r1` into a full write outage on the primary. Conversely, failing to fence an isolated old primary lets both primaries accept conflicting writes (**split brain**).
 
 ### The Observability Gap
 
@@ -394,32 +419,90 @@ Often no for sole truth—failover can lose increments. Use durable store/semi-s
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the trade-off between async, sync, and semi-sync (`ANY 1 of N`) replication?**  
+> **Async** gives the lowest write latency but loses any acknowledged writes still in the lag window if the primary dies. **Sync (to 1 named replica)** guarantees zero loss of committed writes, but halts all writes if that replica fails. **Semi-sync (`ANY 1 of N`)** waits for any one standby in a pool—giving zero loss of acknowledged writes with ~1 ms in-region latency and surviving a single standby failure.
+
+> [!interview]
+> **What happens if you don't fence an old leader during failover?**  
+> If the old leader was only partitioned (not dead) and comes back accepting writes while a new leader has been promoted, the cluster enters **split brain** with two divergent WAL histories. You must fence the old leader (STONITH, revoke network/VIP, or stale-term rejection) and rewind its divergent WAL (`pg_rewind`) before rejoining it as a follower.
+
+> [!interview]
+> **Why should failover promote the replica with the highest LSN rather than "any healthy replica"?**  
+> Under async replication, replicas can lag by different amounts. Promoting a lagging replica instead of the highest-LSN replica discards WAL records that another healthy replica already received, unnecessarily increasing data loss.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Leader-Follower Replication Quiz](/practice/quizzes/db-leader-follower-replication/).
+
+<details>
+<summary><strong>1. A primary processes 2,000 writes/sec with 800 ms of p99 async replication lag. Roughly how many writes can be lost on a sudden primary crash?</strong></summary>
+
+$\text{RPO} \approx 2,000\text{ writes/s} \times 0.8\text{ s} = 1,600\text{ acknowledged writes}$.
+</details>
+
+<details>
+<summary><strong>2. Why does a 3-second failover heartbeat timeout often cause unnecessary failovers in production?</strong></summary>
+
+Brief network blips, OS scheduling pauses, or JVM/storage stalls easily exceed 3 seconds. Production clusters typically use 10–30 s timeouts, require multiple missed heartbeats, and use consensus (e.g., Patroni + etcd).
+</details>
+
+<details>
+<summary><strong>3. Which PostgreSQL views/functions let you monitor replication lag?</strong></summary>
+
+On the primary: `pg_stat_replication` (`replay_lag`, `flush_lag`, `write_lag`). On the replica: `now() - pg_last_xact_replay_timestamp()`.
+</details>
+
+<details>
+<summary><strong>4. After an async failover, why might cached `order_id`s suddenly point to the wrong customers?</strong></summary>
+
+The old primary issued auto-increment IDs (e.g., `10051`) that never replicated before crashing. The newly promoted primary's sequence starts at `10051` again for a *different* customer—causing cache collisions unless you use UUID/Snowflake IDs, advance sequences, or invalidate caches.
+</details>
+
+<details>
+<summary><strong>5. Does synchronous replication to a single standby guarantee zero downtime?</strong></summary>
+
+No—it guarantees zero data loss (RPO = 0), but reduces availability because a single standby crash or network blip blocks all primary commits. Use `ANY 1 of (r1, r2)` instead.
+</details>
+
+<details>
+<summary><strong>6. What must happen when a fenced old primary comes back online?</strong></summary>
+
+Keep it fenced from client writes, rewind any divergent local WAL (`pg_rewind` in Postgres) to match the new primary's timeline, and rejoin it as a follower.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-       LEADER-FOLLOWER REPLICATION — SYNC/ASYNC/SEMI-SYNC (SD-E-019)
-====================================================================================================
-MODEL: 1 writer streams WAL → followers replay in order
-
-COMMIT MODES
-  async ........ fast · lose ≈ λ × lag on failover
-  sync ......... no loss · +RTT · stalls if that replica down
-  semi-sync .... ANY 1 of N · common sweet spot for orders/payments
-
-FAILOVER: detect → promote max LSN → redirect → FENCE old leader
-MONITOR: pg_stat_replication.replay_lag · alert on seconds
-MATH: 500 orders/s × 200ms lag ≈ 100 lost orders (async)
-
-ANTI: async for money · sync to single replica · no fencing · ignore lag
-====================================================================================================
-```
+> [!cheatsheet] Leader-Follower Replication — Master Cheat Sheet
+> ### 1. Commit Modes
+> - **Async:** Fast (no replica RTT), loses $\approx \lambda \times \text{lag}$ on primary crash
+> - **Sync (1 named):** Zero loss, +1 RTT, **stalls all writes** if that replica dies
+> - **Semi-sync (`ANY 1 of N`):** Zero loss of acked writes, ~1 ms in-region, survives 1 standby outage (sweet spot for orders/payments)
+>
+> ### 2. Safe Failover Sequence
+> `Detect (10–30s consensus)` → `Promote highest LSN` → `Redirect proxy/DNS` → `FENCE old leader` → `pg_rewind & rejoin`
+>
+> ### 3. Key Math & Monitoring
+> - **Async loss budget:** $500\text{ orders/s} \times 200\text{ ms lag} \approx 100\text{ lost orders}$
+> - **Postgres lag:** `pg_stat_replication.replay_lag` (primary) and `now() - pg_last_xact_replay_timestamp()` (replica)
+>
+> ### 4. Interview Checklist
+> - [ ] Use semi-sync (`ANY 1 of N`) for money/order durability without single-replica write stalls
+> - [ ] Always fence the old primary (STONITH / revoke / stale term) to prevent split brain
+> - [ ] Promote the highest-LSN replica, not an arbitrary healthy replica
+> - [ ] Guard against sequence-ID reuse after async failover (UUID/Snowflake or cache invalidation)
 
 ---
 
 ## Free PDF notes
 
-[SD-E-019.pdf](https://backendroadmap.com/notes/system-design/SD-E-019.pdf)
+[SD-E-019.pdf](/notes/system-design/SD-E-019.pdf)
 
 ---
 

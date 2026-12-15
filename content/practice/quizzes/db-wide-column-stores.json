@@ -1,0 +1,213 @@
+{
+  "title": "Wide-Column Stores: Cassandra Table Design",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/16-wide-column-stores/README.md",
+  "description": "Cassandra and ScyllaDB data modeling, partition vs clustering keys, time bucketing, Snowflake IDs, and LSM tombstone pitfalls.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Cassandra's `PRIMARY KEY ((channel_id, bucket), message_id)`, what is the role of `(channel_id, bucket)`?",
+      "options": [
+        { "id": "a", "text": "The partition key, which hashes to determine which replica nodes store the partition" },
+        { "id": "b", "text": "The clustering key, which only sorts rows inside a single node" },
+        { "id": "c", "text": "A foreign key referencing the channels table" },
+        { "id": "d", "text": "A secondary index used only for ALLOW FILTERING" }
+      ],
+      "answer": ["a"],
+      "explanation": "The first parenthesized component of a Cassandra PRIMARY KEY is the partition key, controlling replica placement across the ring."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the role of the clustering key (`message_id DESC`) inside a Cassandra partition?",
+      "options": [
+        { "id": "a", "text": "It determines the physical sort order of rows within the partition for fast sequential range slices" },
+        { "id": "b", "text": "It hashes the row to a different datacenter" },
+        { "id": "c", "text": "It enforces uniqueness across all partitions globally" },
+        { "id": "d", "text": "It converts the table into a columnar OLAP warehouse" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clustering keys sort rows on disk inside each partition, making `LIMIT 50` newest-message reads a single sequential slice."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you keep Cassandra partitions well below ~100 MB using time bucketing?",
+      "options": [
+        { "id": "a", "text": "Huge partitions create hot spots on one replica set, slow down reads, and cause compaction/repair pain" },
+        { "id": "b", "text": "Cassandra refuses to store more than 100 MB across the entire cluster" },
+        { "id": "c", "text": "Buckets enable SQL JOINs between partitions" },
+        { "id": "d", "text": "Bucketing eliminates the need for a partition key" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single partition lives on one replica set; unbounded growth overloads that set during reads, compactions, and repairs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why are Snowflake IDs preferred over random UUIDv4 for a chat `message_id` clustering key?",
+      "options": [
+        { "id": "a", "text": "Snowflake IDs are time-sortable, preserving chronological order on disk for 'latest N' slices" },
+        { "id": "b", "text": "Snowflake IDs are shorter than 8 bits" },
+        { "id": "c", "text": "UUIDv4 cannot be stored in Cassandra" },
+        { "id": "d", "text": "Snowflake IDs automatically delete tombstones" }
+      ],
+      "answer": ["a"],
+      "explanation": "Random UUIDv4 scatters rows in arbitrary order, destroying chronological range reads."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You have `messages_by_channel`, and Product now asks for 'the latest 50 messages sent by user 7.' What is the right Cassandra approach?",
+      "options": [
+        { "id": "a", "text": "Create a second denormalized table `messages_by_author` keyed by `((author_id, bucket), message_id)` and write to both" },
+        { "id": "b", "text": "Query `messages_by_channel WHERE author_id = 7 ALLOW FILTERING`" },
+        { "id": "c", "text": "Add a relational foreign key join" },
+        { "id": "d", "text": "Scan all partitions from the client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cassandra follows 'one table per query': denormalize writes across query-shaped tables because LSM writes are cheap."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A busy channel receives 200,000 messages/day at 300 bytes each (~60 MB/day). What bucket size keeps partitions safely under 100 MB?",
+      "options": [
+        { "id": "a", "text": "1-day buckets (~60 MB per partition)" },
+        { "id": "b", "text": "1-year buckets (~21.9 GB per partition)" },
+        { "id": "c", "text": "100-day buckets (~6 GB per partition)" },
+        { "id": "d", "text": "No bucket at all" }
+      ],
+      "answer": ["a"],
+      "explanation": "200k * 300 B = 60 MB/day, so a 1-day bucket stays safely under the ~100 MB ceiling."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is using Cassandra as a FIFO work queue (insert job, pop/delete job) a notorious anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Deletes create tombstones retained for `gc_grace_seconds` (~10 days), causing head scans to hit tombstone warn/fail limits" },
+        { "id": "b", "text": "Cassandra does not support DELETE statements" },
+        { "id": "c", "text": "Queue writes are blocked by B-tree page splits" },
+        { "id": "d", "text": "Cassandra only allows 100 writes per second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scanning past thousands of accumulated delete tombstones degrades reads and eventually triggers Cassandra's 100k tombstone hard failure."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can't an LSM-tree database like Cassandra immediately erase a deleted row from disk without writing a tombstone?",
+      "options": [
+        { "id": "a", "text": "SSTables are immutable, and a replica that missed the delete would resurrect the row during repair if no delete marker existed" },
+        { "id": "b", "text": "Tombstones are required for SQL foreign keys" },
+        { "id": "c", "text": "Tombstones encrypt deleted rows for GDPR" },
+        { "id": "d", "text": "Memtables cannot store deletes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tombstones propagate deletes across replicas and prevent zombie data resurrection until `gc_grace_seconds` elapses."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Using `ALLOW FILTERING` in a production CQL query is usually a sign that your table model is missing a partition-keyed query table.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`ALLOW FILTERING` triggers a cluster-wide scan across partitions rather than a single-partition lookup."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does a wide-column OLTP store (Cassandra/ScyllaDB) differ from a columnar OLAP warehouse (BigQuery/Redshift)?",
+      "options": [
+        { "id": "a", "text": "Wide-column OLTP stores rows in partitions for key lookups and fast writes; columnar OLAP stores columns contiguously for analytical scans" },
+        { "id": "b", "text": "Wide-column OLTP cannot store more than 10 columns" },
+        { "id": "c", "text": "Columnar OLAP uses tombstones for every SELECT" },
+        { "id": "d", "text": "They are identical storage engines" }
+      ],
+      "answer": ["a"],
+      "explanation": "Despite similar names, Cassandra is row-oriented within partitions for OLTP key access, whereas BigQuery/Redshift are column-oriented for OLAP scans."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a bucketed chat table, a quiet channel only has 8 messages in the current month's bucket, but the UI needs the latest 50. What should the app do?",
+      "options": [
+        { "id": "a", "text": "Query the current bucket, then step backward to the previous bucket(s) until 50 messages are collected" },
+        { "id": "b", "text": "Run `ALLOW FILTERING` across all channels" },
+        { "id": "c", "text": "Duplicate every old message into every new bucket" },
+        { "id": "d", "text": "Pad the bucket with 42 dummy messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reading backward across prior bucket keys is a cheap, bounded operation for quiet channels."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the main risk when the application dual-writes a message to both `messages_by_channel` and `messages_by_author`?",
+      "options": [
+        { "id": "a", "text": "One write can succeed while the other fails, causing table drift unless mitigated with retries, idempotent upserts, or CDC" },
+        { "id": "b", "text": "Cassandra forbids writing to two tables in the same second" },
+        { "id": "c", "text": "It doubles the number of tombstones on every insert" },
+        { "id": "d", "text": "It disables Snowflake ID sorting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Denormalized tables can diverge on partial failures; idempotent writes, logged batches/retries, or CDC keep them consistent."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if a single Discord channel suddenly becomes 100x busier than normal?",
+      "options": [
+        { "id": "a", "text": "Shrink the bucket window for that workload class or add a shard salt dimension to split one channel across multiple partitions" },
+        { "id": "b", "text": "Remove the clustering key" },
+        { "id": "c", "text": "Increase `gc_grace_seconds` to 100 days" },
+        { "id": "d", "text": "Switch the channel ID to UUIDv4" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tighter time buckets or adding a partition shard salt spreads the hot channel across multiple partitions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "At what tombstone count per read does Cassandra's default configuration start logging warnings and eventually aborting queries?",
+      "options": [
+        { "id": "a", "text": "Warn at ~1,000 tombstones; fail at ~100,000 tombstones" },
+        { "id": "b", "text": "Warn at 10; fail at 50" },
+        { "id": "c", "text": "Warn at 10 million; fail at 1 billion" },
+        { "id": "d", "text": "Cassandra has no tombstone threshold" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default `tombstone_warn_threshold` is 1,000 and `tombstone_failure_threshold` is 100,000."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Because Cassandra uses an LSM-tree storage engine (memtable + commitlog + SSTables), sequential writes are very fast, making write-time denormalization practical.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "LSM appends avoid random in-place B-tree page writes, so writing to 2-3 query tables is cheap compared to read-time scatter-gather."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which system is a better fit than Cassandra for a job queue with frequent pops and deletes?",
+      "options": [
+        { "id": "a", "text": "Kafka, Amazon SQS, or Redis Streams/Lists" },
+        { "id": "b", "text": "ScyllaDB with 1-year buckets" },
+        { "id": "c", "text": "A wide-column table with UUIDv4 clustering" },
+        { "id": "d", "text": "An unindexed MongoDB collection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Purpose-built queues and logs (Kafka, SQS, Redis) handle FIFO consumption without LSM tombstone accumulation."
+    }
+  ]
+}

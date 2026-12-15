@@ -1,12 +1,31 @@
 # Lesson 21: Multi-Leader & Leaderless Replication — Conflicts, CRDTs & Quorums
 
-> **Prerequisites:** [Lesson 19: Leader-Follower Replication](../19-leader-follower-replication/README.md), [Lesson 20: Read Replicas & Replication Lag](../20-read-replicas-replication-lag/README.md), and [Track: Databases](../README.md) (Lesson 21 of 33).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers designing multi-region writes (collab notes, global sessions) who must reason about conflicts, CRDTs, and $W+R>N$ quorums without hand-waving.  
-> **Free PDF Notes:** [Download SD-E-021.pdf](https://backendroadmap.com/notes/system-design/SD-E-021.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 21 of 33** · Prerequisites: [Lesson 19: Leader-Follower Replication](../19-leader-follower-replication/README.md), [Lesson 20: Read Replicas & Replication Lag](../20-read-replicas-replication-lag/README.md)
 
-> [!NOTE]
-> **In one line:** Multi-leader lets several regions accept writes at the price of write conflicts; leaderless (Dynamo-style) sends each write to $N$ replicas and needs $W+R>N$ to read a latest value, with read repair and hinted handoff cleaning up replicas that missed it.
+> [!sixty]
+> 1. **Multi-leader lowers multi-region write latency at the cost of conflicts.** Letting EU and US primaries both accept writes avoids 90 ms cross-ocean RTTs, but concurrent edits to the same record require conflict resolution.
+> 2. **Last-Write-Wins (LWW) silently drops data and trusts skewed clocks.** Never use wall-clock LWW for counters, carts, or money; prefer home-region routing, merge/ask UX, or convergent **CRDTs**.
+> 3. **Leaderless stores (Dynamo/Cassandra) use $W + R > N$ quorums.** Writing to $W$ of $N$ replicas and reading from $R$ guarantees overlap (classic $N=3, W=2, R=2$) so at least one replica in $R$ holds the latest write.
+> 4. **Read repair, Merkle anti-entropy, and hinted handoff heal stale replicas.** Read repair fixes stale replicas on read; background Merkle trees catch rarely read keys; hinted handoff keeps writes available during outages.
+> 5. **Strict quorum overlap $\ne$ linearizability.** Sloppy quorums (hinted handoff), concurrent writes, and clock-based LWW can still return stale values—understand your exact consistency envelope.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-021.pdf](/notes/system-design/SD-E-021.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend engineers designing multi-region writes (collab notes, global sessions) who must reason about conflicts, CRDTs, and $W+R>N$ quorums without hand-waving.
+
+After this lecture you will be able to:
+- Decide when multi-leader replication is justified versus keeping a single leader with regional read replicas.
+- Compare conflict resolution strategies: Last-Write-Wins (LWW), application merge/prompt, version vectors, and CRDTs.
+- Calculate quorum fault tolerance and freshness using $W + R > N$ (e.g., $N=3, W=2, R=2$ vs $W=1, R=3$).
+- Explain how read repair, Merkle-tree anti-entropy, and hinted handoff work in leaderless stores.
+- Recognize why sloppy quorums and wall-clock timestamps break naive linearizability assumptions.
+
+> [!key]
+> Multi-leader lets several regions accept writes at the price of write conflicts; leaderless (Dynamo-style) sends each write to $N$ replicas and needs $W+R>N$ to read a latest value, with read repair and hinted handoff cleaning up replicas that missed it.
 
 > [!TIP]
 > **The Golden Rule of Multi-Writer Replication:** If two regions can write the same item, you **must** have a conflict policy—**LWW silently drops data**, merge/ask preserves intent, **CRDTs converge**. For leaderless stores, pick $W,R$ with $W+R>N$ (classic $N=3,W=2,R=2$), and never treat a **sloppy quorum** as linearizability.
@@ -79,6 +98,12 @@ sequenceDiagram
 | LWW | Drop older timestamp—lossy |
 | Merge/ask | Preserve both / user chooses |
 | CRDT | Automatic convergent merge |
+
+> [!model]
+> **The Quorum Overlap Box:** With $N=3$ replicas, if every write lands on $W=2$ replicas and every read queries $R=2$ replicas, the pigeonhole principle ($2 + 2 > 3$) guarantees the read set and write set intersect on at least one up-to-date replica.
+
+> [!pitfall]
+> **Wall-Clock LWW and Sloppy Quorums:** Using wall-clock timestamps for Last-Write-Wins lets a server with a 200 ms fast clock silently overwrite newer writes from other regions. Similarly, **hinted handoff** (sloppy quorum) accepts writes on non-home nodes during an outage—so $W+R>N$ no longer guarantees reading the latest write until hints drain back.
 
 ---
 
@@ -390,29 +415,89 @@ When conflict handling cost > latency pain; or strong invariants (ledger). Use r
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What are the hidden dangers of multi-leader replication?**  
+> Two leaders can accept conflicting concurrent updates to the same row, auto-increment IDs and `UNIQUE` constraints break across regions, and naive Last-Write-Wins (LWW) silently drops updates due to clock skew. Keep a single home region per entity whenever conflict cost outweighs cross-region latency.
+
+> [!interview]
+> **Why does $W + R > N$ help leaderless reads stay fresh, and when does it still fail?**  
+> By the pigeonhole principle, if $W$ replicas confirm a write and $R$ replicas answer a read out of $N$ total, $W+R>N$ forces at least one overlapping replica to hold the latest version. However, it still falls short of linearizability under **sloppy quorums** (hinted handoff), concurrent writes, or clock-skewed LWW.
+
+> [!interview]
+> **Two regions increment a post's like count concurrently under LWW—what breaks and how do you fix it?**  
+> Under LWW, one increment overwrites the other instead of summing them (`+1` + `+1` = `+1` instead of `+2`). Fix it by using a **CRDT counter** (PN-Counter) that sums per-region increments, or routing increments to a single home region.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Leader & Leaderless Replication Quiz](/practice/quizzes/db-multi-leader-leaderless-replication/).
+
+<details>
+<summary><strong>1. With $N=3, W=2, R=2$, can the cluster still serve both reads and writes if 1 replica goes down?</strong></summary>
+
+Yes—2 healthy replicas remain, satisfying both $W=2$ and $R=2$. If 2 replicas go down, strict quorum fails (unless sloppy quorum / hinted handoff is enabled).
+</details>
+
+<details>
+<summary><strong>2. How does read repair heal stale replicas in a leaderless store?</strong></summary>
+
+When a coordinator reads from $R$ replicas and sees both `v2` and stale `v1`, it returns `v2` to the client and asynchronously writes `v2` back to the stale replica(s).
+</details>
+
+<details>
+<summary><strong>3. What is a CRDT, and when should you use one?</strong></summary>
+
+A Conflict-free Replicated Data Type (e.g., G-Counter, OR-Set, Yjs/Automerge text) is a structure whose concurrent updates mathematically converge to the same state on all replicas without coordination—ideal for live collaborative editing and distributed counters.
+</details>
+
+<details>
+<summary><strong>4. Why are wall-clock timestamps unreliable for resolving conflicts across regions?</strong></summary>
+
+NTP clock skew means a node with a slightly fast clock can win every LWW race even when its write happened earlier in real time, silently discarding newer updates. Use version vectors or CRDTs instead.
+</details>
+
+<details>
+<summary><strong>5. How does a leaderless store heal stale replicas for keys that are rarely read?</strong></summary>
+
+Background **anti-entropy** processes compare **Merkle trees** (hash trees of key ranges) between replicas to detect and sync missing writes without scanning entire datasets.
+</details>
+
+<details>
+<summary><strong>6. When is single-leader replication still better than multi-leader for a global app?</strong></summary>
+
+When strict invariants (ledgers, inventory, unique usernames) matter more than 90 ms cross-region write latency—use a single primary with regional read replicas or home-region sticky writes.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-   MULTI-LEADER & LEADERLESS — CONFLICTS, CRDTs, QUORUMS (SD-E-021)
-====================================================================================================
-MULTI-LEADER: local writes · async sync · CONFLICTS
-  resolve: LWW (lossy) | merge/ask | CRDT (converge)
-  tip: home-region per doc; CRDT only where true concurrency
-
-LEADERLESS: write N, need W acks; read R
-  freshness: W+R > N · classic 3/2/2
-  repair: read repair · Merkle anti-entropy · hinted handoff (sloppy)
-
-ANTI: LWW for money · W+R≤N expecting fresh · trust wall clocks · ignore unique-id breakage
-====================================================================================================
-```
+> [!cheatsheet] Multi-Leader & Leaderless Replication — Master Cheat Sheet
+> ### 1. Multi-Leader Replication
+> - **Benefit:** Local low-latency writes across regions (EU + US)
+> - **Cost:** Write conflicts, broken `UNIQUE` / auto-increment constraints
+> - **Conflict policies:** LWW (lossy, clock-skew risk) · Merge/ask · **CRDTs** (convergent counters/sets/text)
+> - **Best practice:** Route each document/user to a **home region**; use CRDTs only where true concurrent editing exists
+>
+> ### 2. Leaderless Replication (Dynamo / Cassandra)
+> - **Quorum rule:** $W + R > N$ (classic $N=3, W=2, R=2$ tolerates 1 node down)
+> - **Write-available tuning:** $W=1, R=3$ (fast writes, expensive reads)
+> - **Healing mechanisms:** **Read repair** (on read) · **Merkle-tree anti-entropy** (background) · **Hinted handoff** (sloppy quorum)
+>
+> ### 3. Interview Checklist
+> - [ ] Never use wall-clock LWW for money, inventory, or counters
+> - [ ] Remember $W+R>N$ is not linearizability (sloppy quorums & concurrent writes can still serve stale data)
+> - [ ] Explain read repair + Merkle anti-entropy for healing cold keys
+> - [ ] Prefer single-leader + regional read replicas when strict invariants trump write RTT
 
 ---
 
 ## Free PDF notes
 
-[SD-E-021.pdf](https://backendroadmap.com/notes/system-design/SD-E-021.pdf)
+[SD-E-021.pdf](/notes/system-design/SD-E-021.pdf)
 
 ---
 

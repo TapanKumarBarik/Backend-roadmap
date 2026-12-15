@@ -1,15 +1,33 @@
 # Lesson 06: LSM Trees & SSTables — Memtable, Compaction, Bloom Filters vs B-Trees
 
-> **Prerequisites:** [Lesson 04: B-Tree Indexes Explained](../04-b-tree-indexes-explained/README.md).  
-> **Estimated Reading Time:** 32–40 minutes  
-> **Target Audience:** Backend engineers choosing or operating write-heavy stores (Cassandra, ScyllaDB, RocksDB, LevelDB) who need to explain why writes are fast, why reads and deletes get tricky, and when a B-tree is still the better engine.  
-> **Free PDF Notes:** [Download SD-E-006.pdf](https://backendroadmap.com/notes/system-design/SD-E-006.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 6 of 33** · Prerequisites: [Lesson 04: B-Tree Indexes Explained](../04-b-tree-indexes-explained/README.md)
 
-> [!NOTE]
-> **In one line:** An LSM tree turns every write into a log append plus a memory insert, flushes sorted immutable SSTables, and merges them in the background; writes are very fast, and bloom filters keep reads from checking every file.
+> [!sixty]
+> 1. **Never update in place: append, flush, and merge later.** An LSM tree logs writes sequentially to a commit log (WAL) and an in-memory sorted Memtable, then flushes immutable SSTables in one sequential pass.
+> 2. **Deletes are writes (tombstones).** `DELETE` appends a tombstone marker; disk space is only reclaimed later when background compaction merges away older SSTables.
+> 3. **Bloom filters keep point reads fast.** Each SSTable carries a compact ~10 bits/key Bloom filter (~1% false positive rate) in RAM so `GET` skips almost every non-matching file—though Bloom filters do not help range scans.
+> 4. **Compaction trades write amplification against space and read amplification.** Size-tiered compaction favors write throughput (~2× temporary space); leveled compaction bounds space and reads (~10× per-level write amp); time-window (TWCS) drops expired TTL SSTables whole.
+> 5. **Pick LSM for write-heavy append/time-series workloads, B-trees for read/update-heavy OLTP.** Mass deletes and compaction I/O spikes are the main operational hazards of LSM engines.
 
 > [!TIP]
-> **The Golden Rule of LSM Trees:** *Never update in place: append, flush, and merge later.* You buy sequential-write speed and pay with read amplification, space amplification, tombstone handling, and background compaction I/O that must be sized and monitored.
+> **Free PDF Notes:** [Download SD-E-006.pdf](/notes/system-design/SD-E-006.pdf)
+
+## Roadmap
+
+When 100,000 IoT sensors write every second, updating random B-tree pages on disk hits an I/O wall. Storage engines like RocksDB, Cassandra, and ScyllaDB solve this by turning every mutation into sequential I/O—at the cost of background compaction and read/space trade-offs you must size for.
+
+After this lecture you will be able to:
+- Trace the LSM write path (WAL + Memtable → immutable SSTable flush) and read path (Memtable → newest-to-oldest SSTables + Bloom filters).
+- Explain why deletes write tombstones and how tombstones degrade range scans until compaction.
+- Size Bloom filters (~10 bits/key for ~1% false positives) and distinguish point lookups from range scans.
+- Choose between Size-Tiered (STCS), Leveled (LCS), and Time-Window (TWCS) compaction strategies.
+- Compare LSM trees vs. B-trees across read, write, and space amplification.
+
+> [!key]
+> An LSM tree converts random writes into sequential commit-log appends and sorted Memtable flushes into immutable SSTables, using Bloom filters to accelerate point reads and background compaction to merge runs and reclaim tombstones.
+
+<!-- play: db-btree-vs-lsm -->
 
 ---
 
@@ -60,6 +78,9 @@ flowchart TD
 ---
 
 ## Core Definition & Taxonomic Comparison
+
+> [!model]
+> **The RUM Conjecture in Practice:** Every storage engine trades **R**ead amplification, **W**rite/update amplification, and **M**emory/space amplification. B-trees optimize predictable reads (in-place pages); LSM trees optimize sequential writes by deferring merges to background compaction.
 
 **What it is:** A write-optimized storage structure that batches writes in memory, persists them as immutable sorted runs, and reconciles runs by background merging. **What it isn't:** A cache, a database by itself, or "B-tree but faster": it moves cost from write time to read time and to background work.
 
@@ -552,6 +573,9 @@ cqlsh -e "TRACING ON; SELECT * FROM telemetry.readings WHERE sensor_id=... AND d
 
 ## Common Mistakes
 
+> [!pitfall]
+> **The Tombstone & Disk-Headroom Trap:** Mass `DELETE`s in an LSM store write millions of tombstones that range scans must still read and skip until compaction purges them—causing read timeouts. Worse, Size-Tiered compaction can temporarily need up to 50% free disk space to merge the largest SSTables; running near 80%+ disk full stalls compaction and crashes writes.
+
 1. **Picking an LSM store for a read-heavy, update-heavy workload** and fighting read amplification.
 2. **Heavy deletes without thinking about tombstones:** reads scan thousands of them until compaction runs.
 3. **Time-window compaction on data later updated or deleted out of order:** old windows can never be dropped.
@@ -673,34 +697,93 @@ Read-heavy, update-in-place OLTP with range scans and strong transactional needs
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why are writes faster in an LSM tree than in a B-tree under heavy random-key insert load?**  
+> A B-tree must locate and modify random 8 KB/16 KB leaf pages in place, causing random disk reads/writes and page splits once the index exceeds RAM. An LSM tree appends sequentially to the WAL/commit log and inserts into an in-memory sorted Memtable, flushing whole ~64 MB SSTables sequentially when full.
+
+> [!interview]
+> **How do Bloom filters help LSM reads, and what is their limitation?**  
+> Each SSTable has a compact in-memory Bloom filter (~10 bits/key for ~1% false positives) that answers "definitely not in this SSTable" or "maybe here" with zero false negatives. This lets point `GET` lookups skip almost all non-matching files. However, Bloom filters only check exact keys—they cannot skip SSTables for range scans (`WHERE ts >= ...`).
+
+> [!interview]
+> **Why can a bulk `DELETE` in Cassandra or RocksDB make subsequent reads time out?**  
+> Because SSTables are immutable, a `DELETE` writes a **tombstone** marker rather than erasing data on disk. Range scans and queries must read and filter out potentially millions of tombstones across SSTables until compaction merges the files and drops the tombstones (after `gc_grace_seconds` in Cassandra).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question LSM Trees & SSTables Quiz](/practice/quizzes/db-lsm-trees-sstables/).
+
+<details>
+<summary><strong>1. What two structures receive every write immediately in an LSM-tree engine?</strong></summary>
+
+1. The on-disk append-only **commit log / WAL** (for crash durability).
+2. The in-memory sorted **Memtable** (for fast recent reads and batched flushing).
+</details>
+
+<details>
+<summary><strong>2. Why does a Bloom filter never cause missed data on a point lookup?</strong></summary>
+
+Bloom filters have **zero false negatives**: if the filter says "definitely not," the key is guaranteed absent from that SSTable. A ~1% false positive rate only causes an occasional unnecessary SSTable check.
+</details>
+
+<details>
+<summary><strong>3. Can a Bloom filter tell you whether an SSTable contains keys in a range like <code>sensor_81</code> from <code>10:00</code> to <code>11:00</code>?</strong></summary>
+
+No. Bloom filters test membership of exact hashed keys, not key ranges (for ranges, engines use min/max key metadata and sparse block indexes).
+</details>
+
+<details>
+<summary><strong>4. When can compaction safely discard a tombstone marker?</strong></summary>
+
+Only when the compaction includes the **oldest** level/files that could possibly hold an older value for that key (and in Cassandra, after `gc_grace_seconds` has elapsed).
+</details>
+
+<details>
+<summary><strong>5. Which compaction strategy is best for time-series data with a fixed 90-day TTL?</strong></summary>
+
+**Time-Window Compaction Strategy (TWCS)**, which groups SSTables by time window so expired 90-day files can be dropped whole without rewriting newer data.
+</details>
+
+<details>
+<summary><strong>6. Why should you leave ~30–50% free disk headroom on an LSM cluster using Size-Tiered Compaction?</strong></summary>
+
+Size-Tiered Compaction must hold both the old SSTables and the newly merged SSTable on disk simultaneously before deleting the old ones, requiring up to ~2× space during a major merge.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    LSM TREES & SSTABLES — CHEAT SHEET (SD-E-006)
-====================================================================================================
-WRITE   commit log (sequential append, durable) + memtable (sorted, memory)  ->  flush at ~64 MB
-        SSTable = immutable sorted file + small index · update = newer entry · delete = TOMBSTONE
-READ    memtable -> SSTables newest-first · bloom filter per file: "definitely not" / "maybe"
-        ~10 bits/key => ~1% false positives · helps POINT lookups only, not range scans
-COMPACT merge-sort files: keep newest per key, drop dead data (tombstone only after no older copy)
-        size-tiered (cheap writes, ~2x space) · leveled (reads+space, write amp ~T x levels) · time-window (TTL)
-
-IoT     1M sensors / 10 s = 100,000 w/s · RF 3, 10 nodes -> 30,000 w/s per node, all sequential
-        partition (sensor_id, day) = 8,640 rows · 90-day TTL + TWCS drops whole SSTables
-
-VS B-TREE  LSM: fast sequential writes, read/space amplification, compaction spikes
-           B-tree: in-place pages, predictable reads, random writes + splits
-
-ANTI    LSM for read/update-heavy · mass deletes (tombstones) · TWCS on updated data · no disk headroom
-====================================================================================================
-```
+> [!cheatsheet] LSM Trees & SSTables — Master Cheat Sheet
+> ### 1. Write & Read Paths
+> - **Write:** Sequential **WAL / commit log** (durable) + sorted **Memtable** (RAM) → flush at ~64 MB into immutable **SSTable**.
+> - **Update / Delete:** Append newer entry or **tombstone**; space is freed only during **compaction**.
+> - **Read:** Memtable → SSTables newest-first; **Bloom filter** (~10 bits/key ≈ 1% FP) skips non-matching files on point lookups (not range scans).
+>
+> ### 2. Compaction Strategies
+> - **Size-Tiered (STCS):** Cheap writes, ~2× temporary space headroom needed.
+> - **Leveled (LCS):** Tight space & predictable reads, higher write amplification (`~T × levels`).
+> - **Time-Window (TWCS):** Ideal for append-only TTL data (drops expired SSTables whole).
+>
+> ### 3. LSM vs. B-Tree
+> - **LSM:** Fast sequential writes; pays with read/space amplification and compaction I/O spikes.
+> - **B-Tree:** In-place pages; predictable reads; pays with random write I/O and page splits.
+>
+> ### 4. Operations Checklist
+> - [ ] Keep 30–50% disk headroom for compaction merges (especially STCS)
+> - [ ] Avoid mass `DELETE`s on LSM stores; use TTL + TWCS for expiring time-series data
+> - [ ] Never use TWCS on workloads that overwrite or delete old partitions
+> - [ ] Monitor pending compactions, tombstone-scanned-per-read, and p99 read latency
 
 ---
 
 ## Free PDF notes
 
-[SD-E-006.pdf](https://backendroadmap.com/notes/system-design/SD-E-006.pdf)
+[SD-E-006.pdf](/notes/system-design/SD-E-006.pdf)
 
 ---
 

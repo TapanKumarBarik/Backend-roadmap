@@ -1,0 +1,211 @@
+{
+  "title": "Optimistic vs Pessimistic Locking",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/12-optimistic-vs-pessimistic-locking/README.md",
+  "description": "Preventing lost updates with optimistic version/ETag checks, pessimistic SELECT FOR UPDATE, atomic conditional updates, and off-row hot-key patterns.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Two concurrent checkout requests read `stock = 1`, subtract 1 in application memory, and both execute `UPDATE products SET stock = 0`. What concurrency anomaly occurred?",
+      "options": [
+        { "id": "a", "text": "Lost update" },
+        { "id": "b", "text": "Phantom read" },
+        { "id": "c", "text": "Dirty read" },
+        { "id": "d", "text": "Index corruption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both transactions read the same committed value and the second write silently overwrote the first without detecting the concurrent change."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Running under Postgres READ COMMITTED isolation automatically prevents lost updates when your application performs a separate SELECT followed by an UPDATE in app code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "READ COMMITTED only prevents dirty reads; separate SELECT + UPDATE statements in application code still suffer lost updates unless you use FOR UPDATE, version CAS, or an atomic conditional UPDATE."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is optimistic locking (version column or ETag) the best fit?",
+      "options": [
+        { "id": "a", "text": "When write conflicts on the same row are rare, such as profile or document edits" },
+        { "id": "b", "text": "On a single flash-sale SKU receiving 5,000 buy attempts per second" },
+        { "id": "c", "text": "Whenever you want to avoid checking rows_affected on writes" },
+        { "id": "d", "text": "When you need to hold a lock while calling an external payment API" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimistic locking avoids taking read locks and works best when contention is low; under high contention it causes a retry storm."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which SQL pattern is simplest and fastest for decrementing inventory on a moderately contended product row without app-side read-modify-write?",
+      "options": [
+        { "id": "a", "text": "UPDATE products SET stock = stock - 1 WHERE id = ? AND stock > 0, checking rows_affected = 1" },
+        { "id": "b", "text": "SELECT stock FROM products WHERE id = ?, decrement in Python, then UPDATE" },
+        { "id": "c", "text": "LOCK TABLE products IN ACCESS EXCLUSIVE MODE before every order" },
+        { "id": "d", "text": "Cache stock in a per-container Python dict and flush every 10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "An atomic conditional UPDATE combines the guard and mutation in one statement with minimal lock hold time."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your code runs `UPDATE tickets SET assignee = ?, version = version + 1 WHERE id = ? AND version = ?` and the database returns `rows_affected = 0`. What should your application do?",
+      "options": [
+        { "id": "a", "text": "Treat it as a conflict: re-read the row and retry with a bounded cap, or return a conflict error" },
+        { "id": "b", "text": "Return HTTP 200 OK because the row must already be up to date" },
+        { "id": "c", "text": "Retry in an infinite tight loop without backoff" },
+        { "id": "d", "text": "Drop the WHERE version = ? clause and force the overwrite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zero rows updated means another writer won the compare-and-set race; you must re-read, re-validate, and retry with a small cap or surface a conflict."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which HTTP header pair and status code implement optimistic concurrency control in REST APIs?",
+      "options": [
+        { "id": "a", "text": "ETag on GET, If-Match on PUT/PATCH, and 412 Precondition Failed on mismatch" },
+        { "id": "b", "text": "Cache-Control on GET, Vary on PUT, and 304 Not Modified on mismatch" },
+        { "id": "c", "text": "Authorization on GET, X-Lock on PUT, and 403 Forbidden on mismatch" },
+        { "id": "d", "text": "Last-Modified on GET, Accept on PATCH, and 429 Too Many Requests on mismatch" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 9110 defines ETag + If-Match conditional requests, returning 412 Precondition Failed when the resource version changed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A transaction holds `SELECT … FOR UPDATE` on a product row for 5 ms on average. What is the maximum theoretical update throughput on that single row?",
+      "options": [
+        { "id": "a", "text": "~200 updates/sec (1 / 0.005 s)" },
+        { "id": "b", "text": "~2,000 updates/sec" },
+        { "id": "c", "text": "~20,000 updates/sec" },
+        { "id": "d", "text": "Unlimited if you add more stateless app servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exclusive row locks serialize updates on that row: lambda_max = 1 / T_hold = 1 / 0.005 s = 200/s."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A checkout endpoint executes `SELECT … FOR UPDATE` on an inventory row, calls Stripe over HTTPS (400 ms), and then commits. What is the primary failure mode?",
+      "options": [
+        { "id": "a", "text": "Row locks are held for ~400 ms, collapsing hot-SKU throughput and exhausting DB connections" },
+        { "id": "b", "text": "Stripe rejects requests that originate inside a SQL transaction" },
+        { "id": "c", "text": "PostgreSQL automatically converts FOR UPDATE into optimistic locking" },
+        { "id": "d", "text": "MVCC snapshots are deleted while Stripe responds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Holding row locks across external network I/O creates a queueing cliff and starves the database connection pool."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you prevent deadlocks when a pessimistic transaction must lock two bank account rows (`from_id` and `to_id`)?",
+      "options": [
+        { "id": "a", "text": "Lock both rows in deterministic ID order using `ORDER BY id FOR UPDATE`" },
+        { "id": "b", "text": "Always lock `from_id` first and `to_id` second regardless of IDs" },
+        { "id": "c", "text": "Switch to READ UNCOMMITTED isolation" },
+        { "id": "d", "text": "Use two separate autocommit transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Locking rows in a global deterministic order (such as ascending primary key) breaks the circular-wait condition required for deadlocks."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Optimistic locking is always faster than pessimistic locking because it never acquires any database locks at all.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The UPDATE statement itself still acquires a brief row lock, and under high contention most optimistic attempts fail and retry, making it slower than locking or off-row counters."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when you apply optimistic locking to a single hero SKU during a 5,000 RPS flash sale?",
+      "options": [
+        { "id": "a", "text": "A retry storm: most writers fail the version check and repeatedly re-read and retry" },
+        { "id": "b", "text": "Throughput scales linearly to 5,000 writes/sec on that single row" },
+        { "id": "c", "text": "PostgreSQL merges all 5,000 updates into one batch automatically" },
+        { "id": "d", "text": "Zero CPU is spent on failed writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "High contention on one row causes massive CAS failure rates and wasted retries."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you scale a hero SKU receiving 50,000 purchase attempts per second without overselling?",
+      "options": [
+        { "id": "a", "text": "Move the hot counter off the single DB row to Redis DECR, sharded inventory buckets, or a purchase queue, and reconcile asynchronously" },
+        { "id": "b", "text": "Increase the Postgres connection pool to 50,000 connections" },
+        { "id": "c", "text": "Use SERIALIZABLE isolation with unlimited retries" },
+        { "id": "d", "text": "Remove the WHERE stock > 0 predicate to reduce lock time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding inventory into buckets or using Redis/queues eliminates single-row serialization while preserving exact allocation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Does an atomic conditional `UPDATE` (`SET stock = stock - 1 WHERE stock > 0`) acquire a row lock?",
+      "options": [
+        { "id": "a", "text": "Yes, for the duration of the statement/transaction, but with no app think-time inside the lock" },
+        { "id": "b", "text": "No, atomic UPDATEs are completely lock-free in PostgreSQL" },
+        { "id": "c", "text": "Yes, it locks the entire table for 10 seconds" },
+        { "id": "d", "text": "Only if an explicit BEGIN ... COMMIT block is omitted" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL still takes a row-level lock during the UPDATE, but eliminating the separate SELECT and app round-trip keeps the lock hold minimal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Two support agents open the same ticket in a web UI. Agent A saves changes; Agent B saves 30 seconds later. How should the API prevent Agent B from silently overwriting Agent A?",
+      "options": [
+        { "id": "a", "text": "Require If-Match with the ETag from GET and return 412 Precondition Failed to Agent B" },
+        { "id": "b", "text": "Hold a Postgres SELECT FOR UPDATE transaction open while Agent A types for 30 seconds" },
+        { "id": "c", "text": "Use last-write-wins without a version column" },
+        { "id": "d", "text": "Disable browser caching with Cache-Control: no-store" }
+      ],
+      "answer": ["a"],
+      "explanation": "Human think-time makes pessimistic DB locks impractical; ETag + If-Match detects the conflict cleanly and returns 412."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using a two-step reserve-then-confirm pattern lets you keep `FOR UPDATE` transactions short while still calling an external payment gateway safely.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Reserving stock in a short local transaction, releasing the lock, calling Stripe, and then confirming or releasing the reservation avoids holding DB locks over network I/O."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric best warns you that optimistic locking is degrading into a retry storm?",
+      "options": [
+        { "id": "a", "text": "p99 conflict/retry rate and lock-wait latency" },
+        { "id": "b", "text": "Mean CPU utilization across idle read replicas" },
+        { "id": "c", "text": "Total disk size of the products table" },
+        { "id": "d", "text": "Average HTTP 200 response body size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Averages hide hot-key contention; tracking p99 conflict/retry counts and lock-wait times reveals when a hot row is thrashing."
+    }
+  ]
+}

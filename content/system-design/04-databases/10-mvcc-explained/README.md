@@ -1,15 +1,31 @@
 # Lesson 10: MVCC Explained — Row Versions, Snapshots, xmin/xmax & VACUUM
 
-> **Prerequisites:** [Lesson 08: ACID Explained](../08-acid-explained/README.md), [Lesson 09: Isolation Levels & Write Skew](../09-isolation-levels-write-skew/README.md), and [Track: Databases](../README.md) overview.  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend engineers and SREs operating Postgres (or MySQL/Oracle) who need to understand why readers don't block writers, why tables bloat, and how one forgotten `BEGIN` can degrade an entire database.  
-> **Free PDF Notes:** [Download SD-E-010.pdf](https://backendroadmap.com/notes/system-design/SD-E-010.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 10 of 33** · Prerequisites: [Lesson 08: ACID Explained](../08-acid-explained/README.md), [Lesson 09: Isolation Levels & Write Skew](../09-isolation-levels-write-skew/README.md)
 
-> [!NOTE]
-> **In one line:** With multi-version concurrency control every write creates a new row version instead of overwriting, and every reader sees a consistent snapshot—readers never block writers and writers never block readers; the price is dead versions that `VACUUM` must clean up.
+> [!sixty]
+> 1. **Readers never block writers, and writers never block readers.** MVCC keeps multiple physical versions of a row so every reader sees a consistent snapshot while writers append new versions—only two writers updating the *same row* wait.
+> 2. **In PostgreSQL, `UPDATE` = `DELETE` + `INSERT` via `xmin`/`xmax`.** Every row carries hidden `xmin` (creator txn) and `xmax` (deleter/replacer txn); `UPDATE` sets the old tuple's `xmax` and writes a new tuple.
+> 3. **Old versions become garbage only when no open snapshot can see them.** The oldest active transaction (the *horizon*) blocks `VACUUM` cleanup across the **entire database**—one 6-hour `idle in transaction` session can turn a 128 MB table into 1.5 GB of bloat.
+> 4. **Other engines use undo logs instead of in-table tuples.** MySQL InnoDB and Oracle update rows in place and store old versions in undo logs/segments; PostgreSQL keeps versions in the heap and relies on `autovacuum` + HOT updates.
+> 5. **Operate MVCC proactively.** Set `idle_in_transaction_session_timeout`, tune per-table `autovacuum_vacuum_scale_factor` (e.g., `0.01` on hot tables), avoid no-op `UPDATE`s, and run long analytics on replicas.
 
 > [!TIP]
-> **The Golden Rule of MVCC:** **Old versions are garbage only when no snapshot can still see them.** The oldest open transaction (the *horizon*) decides what `VACUUM` may remove—for the *whole database*. Keep transactions short, set `idle_in_transaction_session_timeout`, and watch dead tuples and `backend_xmin` age, or one forgotten `BEGIN` becomes a 40 GB table.
+> **Free PDF Notes:** [Download SD-E-010.pdf](/notes/system-design/SD-E-010.pdf)
+
+## Roadmap
+
+Understanding MVCC explains two things that baffle most teams in production: how a 20-minute analytics query runs without blocking checkouts, and why a forgotten `BEGIN` or stale replication slot can quietly bloat a database to disk exhaustion.
+
+After this lecture you will be able to:
+- Trace how `xmin`, `xmax`, `ctid`, and transaction snapshots determine tuple visibility in PostgreSQL.
+- Contrast PostgreSQL's append-tuple MVCC with MySQL/Oracle undo-log MVCC.
+- Explain how the oldest open snapshot (*horizon*) pins dead tuples and causes table and index bloat.
+- Diagnose bloat and vacuum starvation using `n_dead_tup`, `backend_xmin`, `last_autovacuum`, and replication slots.
+- Prevent bloat with `idle_in_transaction_session_timeout`, `fillfactor` (HOT updates), skipping no-op writes, and `pg_repack`.
+
+> [!key]
+> Multi-Version Concurrency Control (MVCC) lets readers and writers run concurrently without blocking by storing multiple row versions and serving each reader a consistent snapshot, at the cost of dead-tuple bloat that `VACUUM` can only reclaim past the oldest active snapshot.
 
 ---
 
@@ -67,6 +83,9 @@ sequenceDiagram
 ---
 
 ## Core Definition & Taxonomic Comparison
+
+> [!model]
+> **The Horizon Rule:** Think of `VACUUM` as a janitor who can only sweep up versions older than the oldest open camera shutter (`backend_xmin`). Even if a forgotten `BEGIN` only touched a tiny `users` row 6 hours ago, its open snapshot pins dead tuples across *every* hot table in the database.
 
 **What it is:** MVCC is a concurrency-control technique in which the database stores multiple versions of each row and serves each transaction the version consistent with its snapshot, so reads need no locks. **What it isn't:** "no locking at all" (two writers on the same row still wait), "free" (old versions cost space, I/O, and vacuum work), or "unbounded history" (versions are removed once no snapshot needs them).
 
@@ -533,6 +552,9 @@ print(f'wraparound at 5000 wtx/s: {2**31/5000/86400:.1f} days; freeze_max_age: {
 
 ## Common Mistakes to Avoid
 
+> [!pitfall]
+> **Four MVCC Production Killers:** (1) Leaving `idle in transaction` sessions open without `idle_in_transaction_session_timeout`; (2) updating `last_seen = now()` on every authenticated request (turning every read into a dead tuple); (3) running `VACUUM FULL` on a live table (takes an `ACCESS EXCLUSIVE` lock—use `pg_repack` instead); and (4) ignoring abandoned replication slots that pin the horizon.
+
 1. **Leaving a transaction open** in a console or a connection pool ("idle in transaction") for hours.
 2. **Disabling or starving autovacuum** on busy tables, then wondering why the table is 10× its real size.
 3. **Thinking MVCC removes all locking:** two writers on the same row still wait.
@@ -668,46 +690,89 @@ Postgres XIDs are 32-bit and compared circularly, so a row created more than ~2 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does MVCC allow a 20-minute analytics query to run alongside thousands of live `UPDATE`s without blocking?**  
+> Under MVCC, writes never overwrite a row version in place—PostgreSQL appends a new tuple with a new `xmin` and marks the old tuple's `xmax`. Each reader sees a snapshot of committed transaction IDs, so the 20-minute report reads the older tuple versions while live traffic reads and writes newer versions with zero read-write lock contention.
+
+> [!interview]
+> **How can a single forgotten `BEGIN` (an `idle in transaction` session) degrade an entire PostgreSQL database?**  
+> An open transaction holding a snapshot (or `backend_xmin`) sets the database's vacuum **horizon**. `VACUUM` cannot remove *any* dead tuple created after that horizon because that open transaction might still read it. On a busy table (e.g., 500 updates/sec), 6 hours of blocked cleanup creates ~10.8 million dead tuples (~1.38 GB of bloat), slowing sequential and index scans across the whole database.
+
+> [!interview]
+> **How does PostgreSQL's MVCC differ from MySQL InnoDB's MVCC?**  
+> PostgreSQL stores old and new tuple versions directly in the main table heap (`xmin`/`xmax`) and relies on `VACUUM` to reclaim dead tuples. MySQL InnoDB updates the clustered index row in place and moves older versions out to a separate **undo log**, which background purge threads clean up—avoiding heap bloat at the cost of undo-chain traversal for older snapshots.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question MVCC Explained Quiz](/practice/quizzes/db-mvcc-explained/).
+
+<details>
+<summary><strong>1. In PostgreSQL, what do the hidden <code>xmin</code> and <code>xmax</code> columns on a row tuple represent?</strong></summary>
+
+`xmin` is the transaction ID that created this tuple version; `xmax` is the transaction ID that deleted or replaced it (`0` if the tuple is still live).
+</details>
+
+<details>
+<summary><strong>2. Does MVCC eliminate all locking between concurrent transactions?</strong></summary>
+
+No. Readers never block writers and writers never block readers, but two writers attempting to `UPDATE` or `DELETE` the **same row** still serialize on a row-level exclusive lock.
+</details>
+
+<details>
+<summary><strong>3. What happens during an <code>UPDATE</code> in PostgreSQL if no indexed column changes and there is free space on the same 8 KB page?</strong></summary>
+
+PostgreSQL performs a **HOT (Heap-Only Tuple)** update, avoiding new index entries by linking the old and new tuples on the same heap page (encouraged by setting `fillfactor < 100`).
+</details>
+
+<details>
+<summary><strong>4. Why does <code>VACUUM</code> sometimes report "dead row versions cannot be removed yet"?</strong></summary>
+
+An older open transaction (`idle in transaction`), a long-running report, a prepared transaction, or a replication slot with `hot_standby_feedback` is holding the `xmin` horizon back.
+</details>
+
+<details>
+<summary><strong>5. Why should you use <code>pg_repack</code> instead of <code>VACUUM FULL</code> to shrink a bloated production table?</strong></summary>
+
+`VACUUM FULL` rewrites the entire table while holding an `ACCESS EXCLUSIVE` lock, blocking all reads and writes for minutes or hours. `pg_repack` rebuilds the table online with minimal locking.
+</details>
+
+<details>
+<summary><strong>6. What PostgreSQL configuration parameter automatically kills forgotten <code>BEGIN</code> sessions?</strong></summary>
+
+`idle_in_transaction_session_timeout` (e.g., `'5min'`), which terminates sessions that sit idle inside an open transaction before they can cause massive vacuum bloat.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-          MVCC EXPLAINED — ROW VERSIONS, SNAPSHOTS, xmin/xmax & VACUUM — CHEAT SHEET (SD-E-010)
-====================================================================================================
-IDEA     writes create NEW versions · readers see a consistent SNAPSHOT
-         readers never block writers · writers never block readers · same-row writers still wait
-
-POSTGRES ROW VERSION
-  xmin = creator txn · xmax = deleter/replacer txn (0 = live) · ctid = physical position
-  UPDATE = set old xmax + insert new tuple (new xmin)   ·   DELETE = set xmax only
-
-VISIBLE = xmin committed before snapshot  AND  xmax empty / aborted / not in snapshot
-  read committed: snapshot per STATEMENT   ·   repeatable read: ONE snapshot per transaction
-
-COST
-  dead versions -> bloat (tables + indexes) -> VACUUM removes ONLY what no snapshot can see
-  oldest open snapshot = HORIZON: one 6-hour idle txn blocks cleanup for the WHOLE database
-  6 h x 500 updates/s x 128 B = 10.8M dead tuples = 1.38 GB  (~12x a 128 MB table)
-
-OPERATE
-  short transactions · idle_in_transaction_session_timeout='5min' · alert on txn age
-  watch n_dead_tup, last_autovacuum, backend_xmin, replication slots, "dead but not yet removable"
-  per-table autovacuum scale_factor 0.01 for big hot tables · analytics on replicas
-  skip no-op updates · HOT via fillfactor · pg_repack (not VACUUM FULL online)
-
-OTHER ENGINES   MySQL/Oracle: undo logs (in-place update)   ·   SQL Server: tempdb version store
-
-ANTI-PATTERNS
-  x idle in transaction     x disabled autovacuum     x 'last seen' on every request
-  x VACUUM FULL online      x ignoring slots/prepared xacts     x report on the primary
-====================================================================================================
-```
+> [!cheatsheet] MVCC Explained — Master Cheat Sheet
+> ### 1. Core Mechanism
+> Writes create **new versions**; readers read from a **snapshot**. Readers never block writers; writers never block readers; same-row writers still wait.
+> - **Postgres tuple:** `xmin` (creator) · `xmax` (deleter/replacer, `0` = live) · `ctid` (physical slot).
+> - **`UPDATE`:** Sets old `xmax` + inserts new tuple (`new xmin`). **`DELETE`:** Sets `xmax` only.
+> - **Visibility:** `xmin` committed before snapshot AND `xmax` is empty / aborted / after snapshot.
+>
+> ### 2. Bloat & The Vacuum Horizon
+> - `VACUUM` removes only dead tuples invisible to **all** active snapshots (the **horizon**).
+> - One 6-hour idle txn at 500 updates/s = `10.8M` dead tuples = `1.38 GB` bloat (~12× a 128 MB table).
+> - **Other engines:** MySQL/Oracle use **undo logs** (in-place update); SQL Server uses `tempdb` version store.
+>
+> ### 3. Operations Checklist
+> - [ ] Set `idle_in_transaction_session_timeout = '5min'` and alert on long transaction age
+> - [ ] Monitor `n_dead_tup`, `last_autovacuum`, `backend_xmin`, and stale replication slots
+> - [ ] Lower `autovacuum_vacuum_scale_factor` (e.g., `0.01`) on large, update-heavy tables
+> - [ ] Skip no-op updates (`WHERE col IS DISTINCT FROM new_val`), tune `fillfactor` for HOT, and use `pg_repack` (never `VACUUM FULL`) online
 
 ---
 
 ## Free PDF notes
 
-[SD-E-010.pdf](https://backendroadmap.com/notes/system-design/SD-E-010.pdf)
+[SD-E-010.pdf](/notes/system-design/SD-E-010.pdf)
 
 ---
 

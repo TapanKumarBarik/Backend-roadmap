@@ -1,12 +1,30 @@
 # Lesson 33: How to Choose a Database — Access Patterns & Polyglot Persistence
 
-> **Prerequisites:** [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md) (conceptual), [Lesson 31: Change Data Capture](../31-change-data-capture/README.md), [Lesson 32: Distributed SQL Explained](../32-distributed-sql-explained/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Engineers answering “which database?” in system design interviews by leading with access patterns — and designing polyglot shops without dual-write chaos.  
-> **Free PDF Notes:** [Download SD-E-033.pdf](https://backendroadmap.com/notes/system-design/SD-E-033.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 33 of 33** · Prerequisites: [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md), [Lesson 31: Change Data Capture](../31-change-data-capture/README.md), [Lesson 32: Distributed SQL Explained](../32-distributed-sql-explained/README.md)
 
-> [!NOTE]
-> **In one line:** choose a database by asking about access patterns, consistency, scale, query flexibility, and the team’s ops skills and cost. Default to a relational database, and add a specialised store only for a clear need (polyglot persistence).
+> [!sixty]
+> 1. **Lead with access patterns, not database brand names.** Ask five questions first: access patterns (point, range, join, search), consistency, scale, query flexibility, and team ops maturity/cost.
+> 2. **Default to PostgreSQL.** A single Postgres primary with read replicas handles thousands of writes/sec, tens of thousands of reads/sec, ACID transactions, joins, and JSON—never leave it just because "it might scale someday."
+> 3. **Add specialized stores only for a named bottleneck or pattern.** Use Redis for sub-ms cache/sessions, S3+CDN for blobs, Elasticsearch for relevance/fuzzy search, and wide-column/Cassandra for massive append-heavy streams.
+> 4. **Keep one Source of Truth (SoT) per datum in polyglot architectures.** Every cache, search index, and warehouse must be derived and rebuildable from the SoT.
+> 5. **Sync derived stores via CDC or Transactional Outbox, never app dual writes.** Every extra database adds operational toil, backups, monitoring, and failure modes at 3 a.m.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-033.pdf](/notes/system-design/SD-E-033.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+"Which database should we use?" is one of the most common system design interview questions—and the fastest way to signal senior engineering judgment is to anchor every choice in concrete access patterns and operational simplicity.
+
+After this lecture you will be able to:
+- Evaluate database candidates using the 5-question framework (access patterns, consistency, scale, flexibility, ops/cost).
+- Justify PostgreSQL as the default system of record and calculate whether a workload actually outgrows it.
+- Design clean polyglot persistence architectures (e.g., e-commerce, chat) with one Source of Truth and CDC sync.
+- Distinguish derived stores (cache, search) from systems of record and avoid dual-write chaos.
+
+> [!key]
+> Choose databases from concrete access patterns, consistency, scale, query flexibility, and ops maturity: default to PostgreSQL, specialize only with a named bottleneck, and sync derived polyglot stores via CDC rather than dual writes.
 
 > [!TIP]
 > **The Golden Rule of Database Selection:** **Access patterns first, product names last.** Default to **Postgres**. Add Redis/S3/Elasticsearch/Cassandra only with a named pattern or number. Keep **one source of truth** per datum; sync derived stores with **CDC/outbox**, never dual writes. “It might need to scale someday” is not a reason.
@@ -43,6 +61,12 @@
 ### Everyday Picture: Toolbox, Not a Magic Hammer
 
 You don’t buy a chainsaw for every screw. Default screwdriver (Postgres); add specialized tools when the job is clearly different — and remember each tool needs oiling at 3 a.m.
+
+> [!model]
+> **System of Record vs. Derived Data:** If you can wipe a store and rebuild it completely from another database without losing money, orders, or user state, it is *derived* (Redis cache, Elasticsearch index, OLAP warehouse). Never let a derived store become an accidental Source of Truth.
+
+> [!pitfall]
+> **Picking NoSQL "for scale" on a transactional ledger.** Putting payments or inventory (500 writes/sec, strict multi-row ACID) on MongoDB or Cassandra trades away joins, foreign keys, and straightforward transactions for horizontal write scale you don't even need.
 
 ```mermaid
 flowchart TB
@@ -414,23 +438,91 @@ If you can flush Redis and rebuild from Postgres without lasting incorrect money
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **An engineer proposes MongoDB for a new payments ledger "because we might need to scale." How do you respond?**  
+> Lead with access patterns and consistency: a payments ledger requires multi-row ACID transactions, strict constraints, and auditability, and 500–2,000 writes/sec fits easily on a single PostgreSQL primary. Do not trade away relational guarantees for hypothetical scale without concrete numbers.
+
+> [!interview]
+> **Design the storage layer (polyglot persistence) for a modern e-commerce store.**  
+> Use **PostgreSQL** as the Source of Truth for users, orders, inventory, and payments; **Redis** for sessions and hot product caches; **S3 + CDN** for product images; **Elasticsearch** as a derived search index (fuzzy matching, facets) synced via **CDC (Debezium → Kafka)**; and a columnar warehouse for BI analytics.
+
+> [!interview]
+> **How do you design storage for a high-scale chat application?**  
+> Keep users, channels, and memberships in **PostgreSQL** (relational joins and low-volume ACID), and store chat messages in a wide-column store like **Cassandra/ScyllaDB** keyed by `((channel_id, time_bucket), message_id)` so recent messages read from one bounded partition without unbounded partition growth.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question How to Choose a Database Quiz](/practice/quizzes/db-how-to-choose-a-database/).
+
+<details>
+<summary><strong>1. What are the five questions you should ask before naming a database in an interview?</strong></summary>
+
+1) Access patterns, 2) Consistency requirements, 3) Scale (data size & QPS), 4) Query flexibility (ad-hoc vs fixed), and 5) Team ops maturity & cost.
+</details>
+
+<details>
+<summary><strong>2. Why is PostgreSQL the strongest default choice for most backend services?</strong></summary>
+
+It provides ACID transactions, joins, flexible ad-hoc SQL, JSONB, and full-text GIN indexes, while handling thousands of writes/s and tens of thousands of reads/s on one primary + replicas.
+</details>
+
+<details>
+<summary><strong>3. What is the operational cost of polyglot persistence?</strong></summary>
+
+Every added datastore brings its own deployments, backups, monitoring, security patching, on-call expertise, and data-synchronization pipelines (CDC/outbox).
+</details>
+
+<details>
+<summary><strong>4. Why should chat messages in Cassandra use `((channel_id, time_bucket), ts)` instead of `((channel_id), ts)`?</strong></summary>
+
+A busy channel can accumulate hundreds of millions of messages over years; adding a `time_bucket` (e.g., month/week) caps partition size while keeping recent history a single-partition read.
+</details>
+
+<details>
+<summary><strong>5. How do you test whether Redis is truly a derived cache rather than an accidental Source of Truth?</strong></summary>
+
+Ask: "If we flush Redis right now, can we rebuild all state from Postgres without losing money, inventory, or permanent user data?" If not, state ownership is mis-assigned.
+</details>
+
+<details>
+<summary><strong>6. When should you reach for Distributed SQL (Spanner/CockroachDB) over standard Postgres?</strong></summary>
+
+Only when you genuinely need cross-shard serializable ACID transactions, automatic rebalancing, and survival across full cloud-region outages—not when one Postgres primary fits.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ How to Choose a Database (SD-E-033) ───────────────────────────┐
-│ Ask: patterns → consistency → scale → flexibility → ops/cost    │
-│ Default: Postgres · specialize with a named reason              │
-│ Polyglot OK · SoT + CDC · no dual writes                        │
-│ Chat: PG meta + (at scale) wide-column messages w/ time buckets │
-│ Search: ES derived · Files: S3 · Sessions: Redis                │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] How to Choose a Database — Master Cheat Sheet
+> ### 1. The 5-Question Decision Framework
+> 1. **Access Patterns:** Point lookups, ranges, joins, full-text, streams, blobs?
+> 2. **Consistency:** Multi-row ACID vs eventual?
+> 3. **Scale:** Concrete QPS, GB/TB, growth rate?
+> 4. **Query Flexibility:** Ad-hoc SQL vs fixed key access?
+> 5. **Ops & Cost:** Managed service and team familiarity?
+>
+> ### 2. Canonical Polyglot Mapping
+> - **Default SoT (orders, users, ledgers):** PostgreSQL (+ replicas).
+> - **Sub-ms cache / sessions / rate limits:** Redis.
+> - **Relevance / fuzzy / faceted search:** Elasticsearch (derived via CDC).
+> - **High-volume time/chat streams:** Cassandra / ScyllaDB (`((entity, bucket), ts)`).
+> - **Media / large blobs:** S3 + CDN.
+>
+> ### 3. Architecture Checklist
+> - [ ] One clear Source of Truth per piece of data
+> - [ ] Derived stores synced via CDC / Outbox (never app dual writes)
+> - [ ] Every specialized store justified by a concrete number or access pattern
 
 ---
 
 ## Free PDF notes
 
-[SD-E-033.pdf](https://backendroadmap.com/notes/system-design/SD-E-033.pdf)
+[SD-E-033.pdf](/notes/system-design/SD-E-033.pdf)
 
 ## Sources
 

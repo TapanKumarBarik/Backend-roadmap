@@ -1,0 +1,213 @@
+{
+  "title": "Key-Value Stores Explained: Redis vs DynamoDB vs etcd",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/14-key-value-stores-explained/README.md",
+  "description": "Comparing Redis, DynamoDB, and etcd, consistent hashing, hot-key mitigation, conditional writes, and TTL behavior.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three operations form the core API of a key-value store?",
+      "options": [
+        { "id": "a", "text": "PUT, GET, and DELETE by primary key" },
+        { "id": "b", "text": "JOIN, GROUP BY, and HAVING" },
+        { "id": "c", "text": "MATCH, RETURN, and TRAVERSE" },
+        { "id": "d", "text": "ROLLUP, DOWNSAMPLE, and WINDOW" }
+      ],
+      "answer": ["a"],
+      "explanation": "Key-value stores act as distributed dictionaries offering O(1) PUT, GET, and DELETE by key."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which store is specifically designed for small, strongly consistent metadata such as cluster configuration, service discovery, and leader election?",
+      "options": [
+        { "id": "a", "text": "etcd" },
+        { "id": "b", "text": "Redis without persistence" },
+        { "id": "c", "text": "DynamoDB with eventual reads" },
+        { "id": "d", "text": "Elasticsearch" }
+      ],
+      "answer": ["a"],
+      "explanation": "etcd uses Raft consensus to provide linearizable reads/writes, leases, and watches for small control-plane metadata."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is consistent hashing (or fixed virtual partitions) preferred over `hash(key) mod N` when scaling a KV cluster?",
+      "options": [
+        { "id": "a", "text": "Adding or removing a node moves only ~1/N of keys instead of remapping almost everything" },
+        { "id": "b", "text": "It eliminates hot keys completely" },
+        { "id": "c", "text": "It enables multi-table SQL joins" },
+        { "id": "d", "text": "It makes every write strongly consistent without replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changing N in mod N changes the bucket of nearly all keys; consistent hashing localizes key movement."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A celebrity's post receives 100,000 like increments per second on a single key `likes:999`. Why doesn't adding 10 more DynamoDB/Redis nodes solve the bottleneck?",
+      "options": [
+        { "id": "a", "text": "A single key still hashes to a single partition/node" },
+        { "id": "b", "text": "Consistent hashing disables writes above 10 nodes" },
+        { "id": "c", "text": "Key-value stores cannot increment integers" },
+        { "id": "d", "text": "Adding nodes forces all keys to use Raft consensus" }
+      ],
+      "answer": ["a"],
+      "explanation": "All requests for `likes:999` route to the one partition owning that key; you must shard the key (`likes:999#0..#k`) or buffer in Redis."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent two devices from overwriting each other's updates to `cart:42` in DynamoDB?",
+      "options": [
+        { "id": "a", "text": "Use a conditional update checking `version = :expected` (or store per-SKU line items)" },
+        { "id": "b", "text": "Switch to eventually consistent reads" },
+        { "id": "c", "text": "Increase the item's TTL to 90 days" },
+        { "id": "d", "text": "Use `hash(key) mod N`" }
+      ],
+      "answer": ["a"],
+      "explanation": "DynamoDB ConditionExpressions enforce atomic compare-and-set on a version attribute so stale writes fail cleanly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Redis data structure is ideal for a real-time 10M-player gaming leaderboard?",
+      "options": [
+        { "id": "a", "text": "Sorted Set (ZSET) with ZINCRBY and ZREVRANGE" },
+        { "id": "b", "text": "Plain String keys with SCAN" },
+        { "id": "c", "text": "Pub/Sub channels" },
+        { "id": "d", "text": "HyperLogLog" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Sorted Sets maintain elements ordered by score in O(log N) time, making top-K queries and rank updates fast."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Product asks for a new feature: 'List all active shopping carts containing SKU-42.' Your carts are stored in a KV store keyed by `cart_id`. What is required?",
+      "options": [
+        { "id": "a", "text": "A Global Secondary Index (GSI), a side lookup table (`sku_id -> carts`), or streaming to a queryable store" },
+        { "id": "b", "text": "Running a full-table scan on every user request" },
+        { "id": "c", "text": "Moving the carts into etcd" },
+        { "id": "d", "text": "Enabling AOF persistence in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "KV stores cannot query inside opaque values efficiently without an auxiliary index or side table."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In DynamoDB, an item with an expired TTL is guaranteed to be deleted at the exact second its TTL timestamp passes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DynamoDB TTL sweeps expired items lazily in the background; applications that care about exact expiry must filter `expires_at > now` on read."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is Redis WITHOUT persistence dangerous as your primary database?",
+      "options": [
+        { "id": "a", "text": "For money-critical or irreplaceable state, because a node restart or failover loses unpersisted in-memory writes" },
+        { "id": "b", "text": "For ephemeral caches that can be rebuilt from Postgres" },
+        { "id": "c", "text": "For short-lived rate-limit counters" },
+        { "id": "d", "text": "For pub/sub fan-out notifications" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even with RDB/AOF and async replicas, Redis can lose recent writes on crash; never make it the sole copy of financial state."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is an 'opaque value' in a key-value store?",
+      "options": [
+        { "id": "a", "text": "A payload (JSON, protobuf, bytes) that the store stores and returns without interpreting or indexing its fields" },
+        { "id": "b", "text": "An encrypted primary key" },
+        { "id": "c", "text": "A null value caused by TTL expiration" },
+        { "id": "d", "text": "A value larger than 1 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Classic KV stores treat the value as an opaque blob; the application owns serialization and schema."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you avoid storing large user payloads or high-volume event logs in etcd?",
+      "options": [
+        { "id": "a", "text": "etcd replicates every write through Raft consensus and keeps data in a compact keyspace, so large/high-write data stalls the cluster" },
+        { "id": "b", "text": "etcd does not support TLS" },
+        { "id": "c", "text": "etcd only supports integer values" },
+        { "id": "d", "text": "etcd has no watch or lease API" }
+      ],
+      "answer": ["a"],
+      "explanation": "etcd is built for small, high-integrity control-plane metadata, not bulk application data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you estimate storage for 5M DynamoDB cart items averaging 2 KB each?",
+      "options": [
+        { "id": "a", "text": "~10 GB total, with each item well below DynamoDB's 400 KB item size limit" },
+        { "id": "b", "text": "~10 TB total, requiring 1,000 shards" },
+        { "id": "c", "text": "~10 MB total" },
+        { "id": "d", "text": "Impossible in DynamoDB because items are capped at 1 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "5,000,000 * 2 KB = 10 GB, and 2 KB is far under DynamoDB's 400 KB maximum item size."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What technique lets you scale a single viral counter (`like:999`) across multiple KV partitions?",
+      "options": [
+        { "id": "a", "text": "Write sharding: spread increments randomly across `like:999#0..#k` and sum them on read" },
+        { "id": "b", "text": "Store the counter in a relational foreign key" },
+        { "id": "c", "text": "Disable consistent hashing" },
+        { "id": "d", "text": "Switch from PUT to DELETE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Key salting distributes writes across K partitions, trading a slightly more expensive read (summing K keys) for K-times write throughput."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Key-value stores are easy to scale horizontally because each single-key operation routes directly to one partition without cross-node coordination.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Single-key routing avoids distributed joins and cross-partition coordination on the hot path."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does Redis `INFO` typically hide during a hot-key incident?",
+      "options": [
+        { "id": "a", "text": "Which specific key is receiving the spike of traffic" },
+        { "id": "b", "text": "Total memory used by Redis" },
+        { "id": "c", "text": "Total commands processed per second" },
+        { "id": "d", "text": "Number of connected clients" }
+      ],
+      "answer": ["a"],
+      "explanation": "INFO reports aggregate ops/s and memory; finding the exact hot key requires `--hotkeys`, `MONITOR` (carefully), or client-side key telemetry."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which workload is the BEST match for DynamoDB over Redis?",
+      "options": [
+        { "id": "a", "text": "Durable, multi-TB shopping carts and user profiles requiring managed scaling and single-digit-ms latency" },
+        { "id": "b", "text": "Sub-millisecond rate-limiting counters in RAM" },
+        { "id": "c", "text": "Kubernetes cluster leader election" },
+        { "id": "d", "text": "Complex ad hoc SQL analytics with 8-table joins" }
+      ],
+      "answer": ["a"],
+      "explanation": "DynamoDB excels at durable, large-scale key-value/item workloads with predictable managed performance."
+    }
+  ]
+}

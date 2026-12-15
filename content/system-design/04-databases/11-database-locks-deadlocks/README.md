@@ -1,15 +1,31 @@
 # Lesson 11: Database Locks & Deadlocks — Shared vs Exclusive, Lock Ordering
 
-> **Prerequisites:** [Lesson 09: Isolation Levels & Write Skew](../09-isolation-levels-write-skew/README.md), [Lesson 10: MVCC Explained](../10-mvcc-explained/README.md), and [Track: Databases](../README.md) overview.  
-> **Estimated Reading Time:** 35–40 minutes  
-> **Target Audience:** Backend engineers writing multi-row transactions (transfers, inventory, job queues), running schema migrations on live tables, and debugging `deadlock detected` and mysterious blocking in production.  
-> **Free PDF Notes:** [Download SD-E-011.pdf](https://backendroadmap.com/notes/system-design/SD-E-011.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 11 of 33** · Prerequisites: [Lesson 09: Isolation Levels & Write Skew](../09-isolation-levels-write-skew/README.md), [Lesson 10: MVCC Explained](../10-mvcc-explained/README.md)
 
-> [!NOTE]
-> **In one line:** Databases protect concurrent writes with shared and exclusive locks; a deadlock is a cycle of transactions each waiting for a lock the other holds—the database breaks it by aborting one, and you prevent it by always locking in the same order.
+> [!sixty]
+> 1. **Shared (S) locks allow concurrent readers; Exclusive (X) locks serialize writers.** `S + S` is compatible, while `S + X` and `X + X` wait; in PostgreSQL, plain `SELECT` takes no row lock at all (MVCC), while `UPDATE`/`DELETE`/`FOR UPDATE` take an exclusive row lock until `COMMIT`.
+> 2. **Deadlocks are circular waits—prevent them with one global lock order.** If Transfer 1 locks `A` then `B` and Transfer 2 locks `B` then `A`, they deadlock; locking in ascending ID order (`ORDER BY id FOR UPDATE`) makes cycles impossible.
+> 3. **Treat `deadlock detected` (`40P01`) as an expected, retryable event.** PostgreSQL waits `deadlock_timeout` (1 s) before checking for cycles and aborts one victim—your app must retry the **entire** transaction (up to ~3 times with jitter).
+> 4. **Always set `lock_timeout` on schema migrations.** An `ALTER TABLE` waiting for `ACCESS EXCLUSIVE` behind one long `SELECT` queues *every* subsequent `SELECT` and `INSERT` behind it—exhausting your connection pool in seconds.
+> 5. **Use `SKIP LOCKED` for multi-worker job queues.** Replacing naive `FOR UPDATE` with `FOR UPDATE SKIP LOCKED` lets 10 workers dequeue 200 jobs/s instead of serializing at 20 jobs/s.
 
 > [!TIP]
-> **The Golden Rule of Locks:** **Acquire locks in one global order, hold them for as short a time as possible, and never wait on anything slow while holding one.** Treat `deadlock detected` as an *expected, retryable* event (retry the whole transaction), and put a `lock_timeout` on every migration so a queued `ALTER TABLE` can never take the site down.
+> **Free PDF Notes:** [Download SD-E-011.pdf](/notes/system-design/SD-E-011.pdf)
+
+## Roadmap
+
+MVCC keeps readers and writers out of each other's way, but concurrent writers still collide—and a single unguarded `ALTER TABLE` can queue every query in production behind a 10-minute report. Mastering lock modes, lock ordering, and `lock_timeout` keeps both your data and your uptime intact.
+
+After this lecture you will be able to:
+- Contrast Shared (`S`) vs. Exclusive (`X`) row locks and PostgreSQL table-level lock modes (`ACCESS SHARE`, `ROW EXCLUSIVE`, `ACCESS EXCLUSIVE`).
+- Prevent deadlocks by acquiring locks in a deterministic global order (`ORDER BY id FOR UPDATE`).
+- Implement retry loops for `40P01` (`deadlock_detected`) and size quadratic deadlock growth on hot rows.
+- Protect production deployments from queued `ALTER TABLE` outages using `SET lock_timeout = '2s'` and `CREATE INDEX CONCURRENTLY`.
+- Scale database-backed job queues using `SELECT ... FOR UPDATE SKIP LOCKED` and debug live lock chains with `pg_blocking_pids()`.
+
+> [!key]
+> Databases serialize conflicting writes with shared and exclusive locks; deadlocks occur when transactions wait on each other in a cycle, and you prevent outages by enforcing global lock ordering, retrying `40P01` victims, keeping transactions short, and setting `lock_timeout` on every migration.
 
 ---
 
@@ -69,6 +85,9 @@ sequenceDiagram
 **What it is:** A lock is a database-managed permission that serializes conflicting access to a row, page, or table; a deadlock is a circular wait among transactions that no amount of waiting can resolve. **What it isn't:** a bug (deadlocks are normal under concurrency), nor something MVCC removes (writers still wait for writers; plain reads don't lock rows).
 
 ### Lock Compatibility (Shared vs Exclusive)
+
+> [!model]
+> **The Migration Queue Pile-Up:** Even a 1 ms `ALTER TABLE` needs `ACCESS EXCLUSIVE`. If a 10-minute BI `SELECT` (`ACCESS SHARE`) is already running, `ALTER TABLE` waits in the lock queue—and *every new `SELECT` and `INSERT`* queues behind `ALTER TABLE`, exhausting a 50-connection pool in `50 / 300 = 0.17 s`! Always set `lock_timeout = '2s'` before DDL.
 
 | Lock requested → / held ↓ | Shared (S) | Exclusive (X) |
 | :--- | :--- | :--- |
@@ -615,6 +634,9 @@ print('queue: naive', 1/0.05, 'jobs/s vs SKIP LOCKED', 10/0.05, 'jobs/s')
 
 ## Common Mistakes to Avoid
 
+> [!pitfall]
+> **Locking in Request Order & Logging-and-Dropping Deadlocks:** Locking accounts in `(from_id, to_id)` order instead of `(min(from_id, to_id), max(from_id, to_id))` guarantees deadlocks on opposite-direction transfers. Equally bad: catching `40P01` and returning HTTP 500 instead of retrying the transaction from `BEGIN`.
+
 1. **Locking rows in whatever order the request names them** (`from`, `to`) instead of a global order (`ORDER BY id`).
 2. **Treating `deadlock detected` as a bug to log and drop.** It is expected under load: retry the whole transaction.
 3. **Calling a payment API (or sending email) inside an open transaction** that holds row locks.
@@ -749,48 +771,92 @@ Some databases (SQL Server, Db2) convert thousands of fine-grained row locks int
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do deadlocks happen in a database, and how do you prevent them in multi-row transactions?**  
+> A deadlock is a circular wait—Transaction 1 holds Row A and wants Row B, while Transaction 2 holds Row B and wants Row A. The database breaks the cycle after `deadlock_timeout` (1 s in Postgres) by aborting one victim (`40P01`). You prevent cycles by acquiring all locks in a single deterministic global order—for example, `SELECT ... WHERE id IN (a, b) ORDER BY id FOR UPDATE`.
+
+> [!interview]
+> **How can a 1-millisecond `ALTER TABLE` migration take down an entire production site for 10 minutes?**  
+> `ALTER TABLE` requires an `ACCESS EXCLUSIVE` table lock. If a long-running `SELECT` (`ACCESS SHARE`) is already executing, the `ALTER TABLE` waits for it to finish—and meanwhile **every new incoming `SELECT`, `INSERT`, and `UPDATE` queues behind the waiting `ALTER TABLE`**, exhausting the application's connection pool in fractions of a second. Always run migrations with `SET lock_timeout = '2s'` in a retry loop, and keep BI queries off the primary.
+
+> [!interview]
+> **Why does `SELECT ... FOR UPDATE SKIP LOCKED` dramatically improve throughput for a multi-worker SQL job queue?**  
+> With plain `FOR UPDATE`, 10 workers all try to lock the same oldest pending row, serializing behind one another (e.g., 20 jobs/s regardless of worker count). `SKIP LOCKED` tells each worker to skip rows already locked by another worker and grab the next available job, scaling linearly (e.g., 10 workers → 200 jobs/s).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Database Locks & Deadlocks Quiz](/practice/quizzes/db-database-locks-deadlocks/).
+
+<details>
+<summary><strong>1. In PostgreSQL, does a plain <code>SELECT</code> acquire a row-level Shared (S) lock?</strong></summary>
+
+No. Under MVCC, a plain `SELECT` acquires no row lock at all (only a table-level `ACCESS SHARE` lock, which only conflicts with `ACCESS EXCLUSIVE` DDL).
+</details>
+
+<details>
+<summary><strong>2. Why does a deadlock in PostgreSQL usually add at least 1 second of latency before the error is returned?</strong></summary>
+
+Because PostgreSQL waits `deadlock_timeout` (default `1s`) before running the expensive wait-graph cycle detector, avoiding overhead on normal short lock waits.
+</details>
+
+<details>
+<summary><strong>3. What should your backend code do when PostgreSQL raises <code>40P01</code> (<code>deadlock_detected</code>)?</strong></summary>
+
+Roll back and retry the **entire** transaction from `BEGIN` (e.g., up to 3–5 attempts with jittered backoff)—never log-and-drop it as a 500 error.
+</details>
+
+<details>
+<summary><strong>4. How do you lock two accounts in a transfer so opposite-direction transfers cannot deadlock?</strong></summary>
+
+Lock them in ascending primary-key order: `SELECT id, balance FROM accounts WHERE id IN ($1, $2) ORDER BY id FOR UPDATE;`.
+</details>
+
+<details>
+<summary><strong>5. Which PostgreSQL function tells you immediately which backend PIDs are blocking a stuck query?</strong></summary>
+
+`pg_blocking_pids(pid)`, combined with `pg_stat_activity` (`wait_event_type = 'Lock'`) and `pg_locks (granted = false)`.
+</details>
+
+<details>
+<summary><strong>6. What is 'lock escalation', and does PostgreSQL do it?</strong></summary>
+
+Lock escalation is when a database converts thousands of row locks into a single table lock to save memory (e.g., SQL Server at ~5,000 locks). PostgreSQL **never** escalates row locks to table locks.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-          DATABASE LOCKS & DEADLOCKS — SHARED VS EXCLUSIVE, LOCK ORDERING — CHEAT SHEET (SD-E-011)
-====================================================================================================
-LOCKS          S + S = ok · S + X = wait · X + X = wait
-  Postgres: plain SELECT = no row lock (MVCC) · UPDATE/DELETE/FOR UPDATE = exclusive row lock until COMMIT
-  Table modes: SELECT = ACCESS SHARE · writes = ROW EXCLUSIVE · ALTER/DROP/TRUNCATE = ACCESS EXCLUSIVE
-
-DEADLOCK       cycle of waits: T1 holds A wants B · T2 holds B wants A
-  detect: Postgres checks after deadlock_timeout=1 s -> ERROR 40P01 deadlock detected -> victim aborted
-  your job: RETRY THE WHOLE TRANSACTION (<=3, jittered)
-
-PREVENT
-  1. global lock order (lowest ID first): SELECT ... WHERE id IN (a,b) ORDER BY id FOR UPDATE
-  2. lock everything up front   3. short transactions, no API calls inside   4. lock_timeout
-  5. SKIP LOCKED for queues     6. atomic updates (n = n + 1)
-
-SCHEMA CHANGES
-  ALTER TABLE waits for ACCESS EXCLUSIVE behind a long SELECT -> ALL new queries queue behind it
-  SET lock_timeout='2s' + retry · BI on replica with statement_timeout · CREATE INDEX CONCURRENTLY
-
-NUMBERS
-  deadlocks/s ~ g*lambda^2 / (h(h-1))  -> quadratic in load, concentrated on hot rows
-  300 q/s, pool 50 -> pool exhausted in 0.17 s; 60 s queue = 18,000 queries
-  queue: naive 20 jobs/s regardless of workers vs SKIP LOCKED 10 workers = 200 jobs/s
-
-DEBUG   pg_stat_activity (wait_event_type='Lock') · pg_blocking_pids() · pg_locks (granted=false)
-        log_lock_waits=on · deadlock log entries show the queries involved
-
-ANTI-PATTERNS
-  x lock in request order    x log-and-drop deadlocks    x remote call while holding locks
-  x ALTER without lock_timeout    x long BI query on primary    x VACUUM FULL / non-concurrent index online
-====================================================================================================
-```
+> [!cheatsheet] Database Locks & Deadlocks — Master Cheat Sheet
+> ### 1. Lock Modes & Compatibility
+> - `S + S` = granted · `S + X` = wait · `X + X` = wait.
+> - **Postgres rows:** Plain `SELECT` = no row lock (MVCC); `UPDATE` / `DELETE` / `FOR UPDATE` = `X` row lock until `COMMIT`.
+> - **Postgres tables:** `SELECT` = `ACCESS SHARE` · writes = `ROW EXCLUSIVE` · `ALTER`/`DROP`/`TRUNCATE` = `ACCESS EXCLUSIVE`.
+>
+> ### 2. Deadlocks & Prevention
+> - **Cycle:** T1 holds A wants B; T2 holds B wants A → detected after `deadlock_timeout = 1s` → victim aborted (`40P01`).
+> - **Your job:** Retry the **whole** transaction (≤ 3–5 tries, jittered).
+> - **Prevent:** Global lock order (`ORDER BY id FOR UPDATE`), lock up front, short txns, `SKIP LOCKED` for queues, atomic updates (`n = n + 1`).
+>
+> ### 3. Safe Migrations & Diagnostics
+> - `ALTER TABLE` behind a long `SELECT` queues all new queries → use `SET lock_timeout = '2s'` + retry; `CREATE INDEX CONCURRENTLY`.
+> - **Debug:** `pg_stat_activity` (`wait_event_type = 'Lock'`), `pg_blocking_pids()`, `pg_locks`, `log_lock_waits = on`.
+>
+> ### 4. Locking Checklist
+> - [ ] Lock multi-row targets in deterministic ascending ID order (`ORDER BY id FOR UPDATE`)
+> - [ ] Retry `40P01` deadlocks from `BEGIN` with jittered backoff
+> - [ ] Prefix every production DDL migration with `SET lock_timeout = '2s'`
+> - [ ] Use `FOR UPDATE SKIP LOCKED` for multi-worker SQL job queues
 
 ---
 
 ## Free PDF notes
 
-[SD-E-011.pdf](https://backendroadmap.com/notes/system-design/SD-E-011.pdf)
+[SD-E-011.pdf](/notes/system-design/SD-E-011.pdf)
 
 ---
 

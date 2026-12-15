@@ -1,0 +1,211 @@
+{
+  "title": "OLTP vs OLAP — Row vs Column Stores, Warehouses, ETL vs ELT",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/30-oltp-vs-olap/README.md",
+  "description": "OLTP vs OLAP workloads, row vs column storage I/O and compression math, star schemas, ETL vs ELT, and why read replicas don't replace warehouses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do OLTP and OLAP workloads fundamentally differ?",
+      "options": [
+        { "id": "a", "text": "OLTP runs many small, low-latency row transactions; OLAP runs a few massive scans and aggregations over large datasets" },
+        { "id": "b", "text": "OLTP only supports read queries; OLAP only supports single-row writes" },
+        { "id": "c", "text": "OLTP stores data in CSVs; OLAP stores data in Redis" },
+        { "id": "d", "text": "OLTP and OLAP have identical I/O patterns" }
+      ],
+      "answer": ["a"],
+      "explanation": "OLTP powers live user requests (get user, place order); OLAP powers business intelligence and analytics (revenue by country and month)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a row store (like Postgres or MySQL) ideal for OLTP point lookups and updates?",
+      "options": [
+        { "id": "a", "text": "All columns of a single row are stored contiguously on disk/page, so fetching or updating one order takes minimal I/O" },
+        { "id": "b", "text": "Row stores compress single columns 100x better than column stores" },
+        { "id": "c", "text": "Row stores never use indexes" },
+        { "id": "d", "text": "Row stores automatically distribute queries across BigQuery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating all fields of one record means one B-tree lookup retrieves the entire row in a single page read."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does a column store dramatically outperform a row store on SELECT SUM(amount) FROM orders over 1 billion rows with 20 columns?",
+      "options": [
+        { "id": "a", "text": "It reads only the amount column (~1/20 of columns), compresses homogeneous column values 5–10x, and uses vectorized CPU execution" },
+        { "id": "b", "text": "It skips reading the amount column by estimating from row count" },
+        { "id": "c", "text": "It stores every row in browser localStorage" },
+        { "id": "d", "text": "It disables ACID transactions permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Column pruning + high per-column compression + SIMD/vectorized batching turns ~200 GB of row scans into ~1.6 GB of compressed column reads."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens when Finance runs a 2-year revenue aggregation on the production OLTP primary every Monday at 9 AM?",
+      "options": [
+        { "id": "a", "text": "Large scans thrash the buffer pool, saturate disk I/O and CPU, delay autovacuum, and degrade checkout latency for users" },
+        { "id": "b", "text": "Postgres automatically moves the query to Snowflake" },
+        { "id": "c", "text": "Checkout becomes faster because the cache warms up" },
+        { "id": "d", "text": "Nothing—SELECT queries never affect concurrent writes or reads" }
+      ],
+      "answer": ["a"],
+      "explanation": "OLAP scans evict hot OLTP index pages from RAM and compete for I/O and CPU with live customer transactions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the key difference between ETL and ELT?",
+      "options": [
+        { "id": "a", "text": "ETL transforms data before loading into the target; ELT loads raw data first and transforms it inside the elastic warehouse (e.g., with dbt)" },
+        { "id": "b", "text": "ETL is only for NoSQL; ELT is only for Postgres" },
+        { "id": "c", "text": "ELT deletes raw data immediately after extraction" },
+        { "id": "d", "text": "ETL runs inside the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modern cloud warehouses make in-warehouse SQL transformation (ELT + dbt) cheap, elastic, and re-runnable on raw history."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In dimensional modeling, what is a star schema?",
+      "options": [
+        { "id": "a", "text": "A central fact table of measurable events (fact_orders) surrounded by descriptive dimension tables (dim_date, dim_product, dim_store)" },
+        { "id": "b", "text": "A graph database with 5-hop recursive joins" },
+        { "id": "c", "text": "A normalized 5NF schema with 200 tiny lookup tables" },
+        { "id": "d", "text": "A key-value store with no secondary attributes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Star schemas optimize analytical joins and GROUP BYs across clean fact measures and rich dimension attributes."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A PostgreSQL read replica is a complete long-term substitute for a columnar data warehouse.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A read replica isolates primary CPU, but it is still a row store with slow multi-billion-row scans, limited history, and potential replication lag/query cancellation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why are column stores poorly suited as the primary OLTP database for a checkout service?",
+      "options": [
+        { "id": "a", "text": "Fetching or updating a single order must touch many separate column files and large compressed blocks, making point writes slow" },
+        { "id": "b", "text": "Column stores cannot compute SUM or COUNT" },
+        { "id": "c", "text": "Column stores do not support SQL" },
+        { "id": "d", "text": "Column stores only run on Windows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Columnar compression and block layouts optimize bulk sequential reads, not high-concurrency single-row updates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Your product dashboard needs analytics data to be fresh within ≤5 minutes of an order being placed. Which ingestion path fits best?",
+      "options": [
+        { "id": "a", "text": "Change Data Capture (CDC) streaming committed changes continuously into the warehouse" },
+        { "id": "b", "text": "A nightly cron pg_dump at 2 AM" },
+        { "id": "c", "text": "Manual CSV uploads every Monday" },
+        { "id": "d", "text": "Pointing BI directly at the OLTP primary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch dumps have hours of staleness; CDC streams committed changes in near real time without heavy primary scans."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is SELECT * FROM fact_orders an expensive anti-pattern in BigQuery or Snowflake?",
+      "options": [
+        { "id": "a", "text": "Columnar warehouses read and bill by columns/bytes scanned, so SELECT * pulls every unused column and multiplies I/O and cost" },
+        { "id": "b", "text": "BigQuery rejects SELECT * with a syntax error" },
+        { "id": "c", "text": "SELECT * locks the entire warehouse for writes" },
+        { "id": "d", "text": "SELECT * disables SQL JOINs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Selecting only the 2–3 columns you actually need preserves column pruning and dramatically cuts bytes scanned."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When IS a Postgres read replica a reasonable first step for reporting?",
+      "options": [
+        { "id": "a", "text": "For light reporting queries that tolerate row-store scan cost and limited OLTP history before investing in a full warehouse" },
+        { "id": "b", "text": "For joining 5 years of clickstream petabytes across 12 microservices" },
+        { "id": "c", "text": "When you need 10x columnar compression" },
+        { "id": "d", "text": "When you need to scale OLTP primary writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A read replica is a practical short-term stopgap for light queries while building out the proper warehouse pipeline."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What role does dbt play in a modern ELT stack?",
+      "options": [
+        { "id": "a", "text": "It versions, tests, and runs SQL transformations inside the data warehouse to turn raw tables into clean star-schema models" },
+        { "id": "b", "text": "It replaces Kafka as a message broker" },
+        { "id": "c", "text": "It acts as a Postgres connection pooler" },
+        { "id": "d", "text": "It compresses OLTP B-tree indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "dbt brings software engineering practices (version control, tests, lineage) to the 'T' (Transform) step of ELT."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Materialized views on the OLTP database can completely replace a dedicated columnar data warehouse at company scale.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "OLTP materialized views still consume primary CPU/I/O/storage to refresh and cannot unify multi-service historical data like a warehouse."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which storage technique allows a column store to encode 10 million consecutive 'US' country values in just a few bytes?",
+      "options": [
+        { "id": "a", "text": "Run-length encoding / dictionary compression on homogeneous column blocks" },
+        { "id": "b", "text": "Storing each row as a JSON string" },
+        { "id": "c", "text": "Random UUID v4 padding" },
+        { "id": "d", "text": "Disable-compression WAL mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grouping identical-type values in one column enables dictionary and run-length encoding that row stores cannot achieve across mixed-type columns."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If an interviewer asks for a schema to report 'revenue by month, country, and product category,' what should you propose?",
+      "options": [
+        { "id": "a", "text": "A star schema in a columnar warehouse: fact_orders joined to dim_date, dim_store (country), and dim_product (category)" },
+        { "id": "b", "text": "A Redis hash map keyed by UUID v4" },
+        { "id": "c", "text": "Running GROUP BY directly on the checkout primary database" },
+        { "id": "d", "text": "Storing all orders in a single unindexed text file" }
+      ],
+      "answer": ["a"],
+      "explanation": "A star schema in a columnar warehouse is the canonical, interview-ready answer for multi-dimensional revenue reporting."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Vectorized execution speeds up OLAP engines by processing batches of column values in tight CPU loops rather than one row tuple at a time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Processing arrays of values per CPU cache line eliminates per-row interpretation overhead and leverages SIMD instructions."
+    }
+  ]
+}

@@ -99,4 +99,6 @@ npm run dev
   - `19-stateless-vs-stateful` (`stateless-vs-stateful-services.json`)
 - [x] **Track 02: `02-networking-from-zero` (30 / 30 modules complete)** — `tcp-handshake` (`09`), `cidr-subnet` (`13`), and `tls-handshake` (`21`) interactive widgets, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 29 new 16-question quiz JSONs (`20` linked to `secrets-hashing-and-encryption-basics.json`).
 - [x] **Track 03: `03-api-design` (23 / 23 modules complete)** — `pagination-cursor` (`07`), `token-bucket` (`12`), and `backoff-jitter` (`18`) interactive widgets, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 23 new 16-question quiz JSONs.
-- [ ] **Track 04: `04-databases` (0 / 33 modules)** — Next up.
+- [x] **Track 04: `04-databases` (33 / 33 modules complete)** — `db-btree-vs-lsm` (`06`) and `db-isolation-anomalies` (`09`) interactive widgets, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 33 new 16-question `db-*.json` quiz sets.
+- [x] **Track 05: `05-estimation-and-numbers` (14 / 14 modules complete)** — `boe-capacity-calculator` (`01`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 14 new 16-question `est-*.json` quiz sets.
+- [ ] **Track 06: `06-load-balancing` (0 / 14 modules)** — Next up.

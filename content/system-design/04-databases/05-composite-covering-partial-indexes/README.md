@@ -1,15 +1,31 @@
 # Lesson 05: Composite, Covering & Partial Indexes — Column Order and Leftmost Prefix
 
-> **Prerequisites:** [Lesson 04: B-Tree Indexes Explained](../04-b-tree-indexes-explained/README.md).  
-> **Estimated Reading Time:** 30–38 minutes  
-> **Target Audience:** Backend engineers who can add a single-column index and now need to design indexes that fit real query shapes: multi-column filters, index-only reads, and tiny indexes over hot subsets.  
-> **Free PDF Notes:** [Download SD-E-005.pdf](https://backendroadmap.com/notes/system-design/SD-E-005.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 5 of 33** · Prerequisites: [Lesson 04: B-Tree Indexes Explained](../04-b-tree-indexes-explained/README.md)
 
-> [!NOTE]
-> **In one line:** A composite index is sorted column by column, so only a leftmost prefix can drive it (equality columns first, range or sort last); a covering index answers from the index alone; a partial index holds only the rows you query.
+> [!sixty]
+> 1. **A composite index is a phone book sorted left to right.** `(a, b, c)` serves `a`, `(a, b)`, and `(a, b, c)` via leftmost prefixes, but cannot seek on `b` or `c` alone.
+> 2. **Put equality columns first, and the range or sort column last.** `(status, created_at)` beats `(created_at, status)` because equality narrows to one contiguous slice before scanning the range.
+> 3. **Covering indexes (`INCLUDE`) eliminate heap lookups.** Storing payload columns in leaf pages enables an `Index Only Scan`—as long as `VACUUM` keeps the PostgreSQL visibility map marked all-visible.
+> 4. **Partial indexes (`WHERE status = 'pending'`) shrink 50M-row tables to kilobytes.** The index stays pinned in RAM and skips write overhead for completed rows, provided queries repeat the matching predicate.
+> 5. **Drop redundant prefix indexes.** If you already have `(a, b)`, a standalone index on `(a)` wastes disk and slows every write for almost no benefit.
 
 > [!TIP]
-> **The Golden Rule of Index Design:** *Equality columns first, then the range or sort column; add `INCLUDE` for payload; add a `WHERE` when you only ever query a small slice.* Design from your slowest, most frequent queries, not from the table schema.
+> **Free PDF Notes:** [Download SD-E-005.pdf](/notes/system-design/SD-E-005.pdf)
+
+## Roadmap
+
+Single-column indexes only get you so far. Real queries filter by multiple attributes, sort by timestamps, or poll a tiny active slice of a massive table. Designing composite, covering, partial, and expression indexes from your actual query shapes cuts latency by orders of magnitude while keeping write overhead minimal.
+
+After this lecture you will be able to:
+- Apply the Leftmost Prefix Rule to order columns in a composite index (`equality` first, `range/sort` last).
+- Eliminate redundant single-column indexes that are already covered by a composite prefix.
+- Design covering indexes with `INCLUDE` (PostgreSQL) or key-appending (MySQL) to achieve `Index Only Scan`s.
+- Build tiny, RAM-resident partial indexes for job queues, soft-deleted tables, and rare statuses.
+- Use expression indexes (`lower(email)`, `date_trunc(...)`) when queries transform a column in `WHERE`.
+
+> [!key]
+> A composite index is sorted column by column so only leftmost prefixes drive seeks (equality columns first, range/sort last); a covering index (`INCLUDE`) answers from leaf pages alone; and a partial index indexes only the hot `WHERE` subset.
 
 ---
 
@@ -61,6 +77,9 @@ An index on `(last_name, first_name)` is sorted by last name, then first name wi
 ---
 
 ## Core Definition & Taxonomic Comparison
+
+> [!model]
+> **The Phone-Book Mental Model:** An index on `(last_name, first_name)` is sorted by `last_name`, then `first_name` within each `last_name`. You can seek `"Brown"` or `"Brown, John"` in one contiguous run, but finding every `"John"` requires scanning the whole book.
 
 **What it is:** Three ways to shape a B-tree so one structure serves several predicates, returns values without touching the table, or indexes only the rows that matter. **What it isn't:** "One index per query" (redundant prefixes waste writes) or "put every column in the key" (it widens every level).
 
@@ -444,6 +463,9 @@ psql -c "SELECT indrelid::regclass AS tbl, indexrelid::regclass AS idx, indkey
 
 ## Common Mistakes
 
+> [!pitfall]
+> **Range-First Column Order & Missing Partial Predicates:** Putting a range column before an equality column—like `(created_at, status)` for `WHERE status = 'paid' AND created_at >= ...`—forces the B-tree to scan the entire date range and filter `status` row by row. Likewise, a partial index `WHERE status = 'pending'` is ignored unless the query repeats that exact (or provably narrower) `WHERE` condition.
+
 1. **Putting the range column first:** `(created_at, status)` for an equality-plus-range query.
 2. **One index per query,** including redundant prefixes like `(a)` next to `(a, b)`.
 3. **A partial index whose condition the query does not repeat:** the planner cannot prove it applies, so it is ignored (including when the value is a bind parameter).
@@ -565,36 +587,89 @@ No. After a range on `b`, entries are ordered by `c` only within each single `b`
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you choose column order in a composite index `(a, b)`?**  
+> Put equality (`=`) columns first—ordered from most selective to least selective if both are equality—and put the range (`>`, `<`, `BETWEEN`) or `ORDER BY` column last. Once a range condition appears, subsequent columns in the index are no longer contiguous for seeking.
+
+> [!interview]
+> **What is a covering index (`INCLUDE`), and when does PostgreSQL still hit the table heap during an Index Only Scan?**  
+> A covering index stores extra non-key payload columns in the B-tree leaf pages (`CREATE INDEX ... ON orders (user_id, created_at) INCLUDE (total)`) so queries do not need to fetch the table row. In PostgreSQL, MVCC visibility lives on the heap, so if `VACUUM` has not marked a page all-visible in the visibility map, PostgreSQL still checks the heap (`Heap Fetches > 0` in `EXPLAIN ANALYZE`).
+
+> [!interview]
+> **When does a partial index beat a full-table index?**  
+> When queries consistently target a small subset of rows—such as `WHERE status = 'pending'` on a 50-million-row job queue where only ~300 rows are pending, or `WHERE deleted_at IS NULL` for active records. The partial index shrinks from gigabytes to kilobytes, stays pinned in RAM, and incurs zero index-write cost for rows outside the `WHERE` predicate.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Composite, Covering & Partial Indexes Quiz](/practice/quizzes/db-composite-covering-partial-indexes/).
+
+<details>
+<summary><strong>1. Given an index on <code>(a, b, c)</code>, which query filters can seek directly using the index order?</strong></summary>
+
+Queries filtering on `a`, `(a, b)`, or `(a, b, c)` (leftmost prefixes). Filtering on `b` alone or `c` alone cannot seek in the tree.
+</details>
+
+<details>
+<summary><strong>2. Why does <code>(status, created_at)</code> outperform <code>(created_at, status)</code> for <code>WHERE status = 'paid' AND created_at &gt;= '2026-01-01'</code>?</strong></summary>
+
+`status` is an equality filter, so putting it first jumps directly to the contiguous `'paid'` slice and then scans only the matching `created_at` range. Putting `created_at` first scans all statuses across the date range.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between putting a column in <code>INCLUDE (total)</code> versus putting it in the index key <code>(user_id, created_at, total)</code>?</strong></summary>
+
+`INCLUDE` stores `total` only in leaf pages as payload, keeping internal steering pages narrow and preserving higher fan-out; it cannot be used for seeking or sorting on `total`.
+</details>
+
+<details>
+<summary><strong>4. Why might an <code>Index Only Scan</code> in PostgreSQL still report <code>Heap Fetches: 1200</code>?</strong></summary>
+
+PostgreSQL checks row visibility in the visibility map; if `VACUUM` hasn't marked those pages as all-visible after recent writes, it must visit the heap to verify MVCC visibility.
+</details>
+
+<details>
+<summary><strong>5. What must a query do to use a partial index defined with <code>WHERE status = 'pending'</code>?</strong></summary>
+
+The query's `WHERE` clause must include `status = 'pending'` (or a condition the planner can prove implies it).
+</details>
+
+<details>
+<summary><strong>6. If you already have <code>INDEX (user_id, created_at)</code>, what should you do with a standalone <code>INDEX (user_id)</code>?</strong></summary>
+
+Drop the standalone `INDEX (user_id)` with `DROP INDEX CONCURRENTLY`, because `(user_id, created_at)` already serves every `WHERE user_id = ?` query as a leftmost prefix.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    COMPOSITE / COVERING / PARTIAL INDEXES — CHEAT SHEET (SD-E-005)
-====================================================================================================
-COMPOSITE (a,b,c): sorted by a, then b within a, then c within b  (phone book)
-  LEFTMOST PREFIX   a ✔ · a,b ✔ · a,b,c ✔ · a+c ⚠ (seek a, check c) · b alone ✘ · c alone ✘
-  ORDER             equality columns FIRST, range or sort column LAST
-                    (status, created_at) beats (created_at, status); win = range size / matching rows
-  REDUNDANT         (a) next to (a,b) is waste: drop it
-
-COVERING  INCLUDE (payload) -> leaves only, not sorted -> Index Only Scan, 0 heap reads
-          Postgres: needs all-visible pages (VACUUM). MySQL: no INCLUDE, append to key.
-
-PARTIAL   CREATE INDEX ON jobs (run_at) WHERE status='pending';   (query repeats literal predicate)
-          50M entries -> ~300 entries, a few KB, always cached
-
-EXPRESSION  CREATE INDEX ON users (lower(email));  query must use the same expression
-
-TOOLS     EXPLAIN (ANALYZE, BUFFERS) · pg_stat_user_indexes · relallvisible · CREATE INDEX CONCURRENTLY
-ANTI      range first · index per query · partial predicate not repeated · lower(email) on plain index
-====================================================================================================
-```
+> [!cheatsheet] Composite, Covering & Partial Indexes — Master Cheat Sheet
+> ### 1. Composite Indexes & Leftmost Prefix
+> Sorted by `col1`, then `col2` within `col1`, then `col3` within `col2`.
+> - **Leftmost prefix:** `(a, b, c)` serves `a`, `(a, b)`, `(a, b, c)` — **not** `b` or `c` alone.
+> - **Column order:** Equality columns first, range or `ORDER BY` column last (`(status, created_at)` beats `(created_at, status)`).
+> - **Redundancy:** Drop `(a)` if `(a, b)` already exists.
+>
+> ### 2. Covering, Partial & Expression Indexes
+> - **Covering (`INCLUDE`):** Payload columns in leaves only → `Index Only Scan` (needs `VACUUM` visibility map in Postgres; append to key in MySQL).
+> - **Partial (`WHERE`):** Indexes only hot subset (`WHERE status = 'pending'`) — 50M rows → ~300 entries, KB in RAM.
+> - **Expression:** `CREATE INDEX ON users (lower(email))` — query must repeat the exact expression.
+>
+> ### 3. Index Design Checklist
+> - [ ] Order composite keys: equality columns first, range/sort column last
+> - [ ] Use `INCLUDE` for hot list queries to eliminate heap fetches
+> - [ ] Use partial indexes for queues (`status = 'pending'`) and soft-delete filters (`deleted_at IS NULL`)
+> - [ ] Verify `Index Only Scan` and `Heap Fetches` with `EXPLAIN (ANALYZE, BUFFERS)`
 
 ---
 
 ## Free PDF notes
 
-[SD-E-005.pdf](https://backendroadmap.com/notes/system-design/SD-E-005.pdf)
+[SD-E-005.pdf](/notes/system-design/SD-E-005.pdf)
 
 ---
 

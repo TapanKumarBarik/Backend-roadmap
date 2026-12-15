@@ -1,12 +1,30 @@
 # Lesson 26: Postgres Table Partitioning — Pruning, Retention & No Sharding
 
-> **Prerequisites:** [Lesson 23: Range vs Hash Partitioning](../23-range-vs-hash-partitioning/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers with huge single-node tables (audit logs, events) who need pruning and cheap retention without introducing a sharded cluster.  
-> **Free PDF Notes:** [Download SD-E-026.pdf](https://backendroadmap.com/notes/system-design/SD-E-026.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 26 of 33** · Prerequisites: [Lesson 23: Range vs Hash Partitioning](../23-range-vs-hash-partitioning/README.md)
 
-> [!NOTE]
-> **In one line:** when one table is huge but the whole database still fits on one server, split that table into partitions inside Postgres: queries that filter on the partition key skip the rest (pruning), indexes stay small, and old data is removed by dropping a partition instead of a giant `DELETE`.
+> [!sixty]
+> 1. **Table partitioning splits one huge table into child tables on a single Postgres server.** You get faster queries and instant retention without the operational complexity of distributed sharding.
+> 2. **Partition pruning skips irrelevant child tables at plan/execution time.** When queries include a `WHERE` filter on the partition key (usually `created_at`), Postgres scans only the matching month or day partitions.
+> 3. **Retention becomes `DETACH + DROP` instead of `DELETE`.** Dropping a 300M-row monthly partition takes milliseconds with zero table bloat or autovacuum pressure.
+> 4. **Primary and unique keys must include the partition column.** Because Postgres enforces uniqueness locally per child table, `PRIMARY KEY (id)` is rejected on a time-partitioned table—use `(id, created_at)`.
+> 5. **Automate future partitions and keep partition counts sane.** Use `pg_partman` so inserts never fall into `DEFAULT` (or fail), and aim for ~10–150 active partitions rather than thousands of daily tables.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-026.pdf](/notes/system-design/SD-E-026.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+When a single Postgres table hits billions of rows while the server itself still has CPU and disk headroom, declarative partitioning solves query speed and retention without sharding.
+
+After this lecture you will be able to:
+- Distinguish single-node Postgres table partitioning from multi-server horizontal sharding.
+- Choose between `RANGE`, `LIST`, and `HASH` partitioning and verify partition pruning with `EXPLAIN`.
+- Design primary/unique constraints and per-partition indexes that respect Postgres's local-index rules.
+- Implement zero-bloat archival and retention with `DETACH PARTITION` + `DROP TABLE` and automated `pg_partman` scheduling.
+
+> [!key]
+> Postgres table partitioning splits one oversized table into child tables on one server so queries prune irrelevant slices, hot indexes stay in RAM, and old data drops via `DETACH + DROP` instead of `DELETE`.
 
 > [!TIP]
 > **The Golden Rule of Postgres Partitioning:** Partition only when most queries **filter on the partition key** (usually time). Automate future partitions (`pg_partman`), include the partition key in primary/unique keys, prefer **DETACH + DROP** for retention, and never confuse this with **sharding** — it is still one server, one WAL, one disk.
@@ -38,6 +56,12 @@
 ### Everyday Picture: Filing Cabinets by Month
 
 The office still has **one address** (one Postgres). Instead of one endless drawer, you have a cabinet per month. Looking up “this week” opens one or two drawers. Throwing away 2024 means **wheeling out a cabinet**, not shredding 300M pages one by one.
+
+> [!model]
+> **Partitioning is a single-node B-tree and vacuum optimization, not horizontal scale.** It shrinks the working-set index size and turns `DELETE` into metadata-only `DROP`, while still sharing one CPU pool, one WAL, and one disk.
+
+> [!pitfall]
+> **Queries without the partition key get slower, not faster.** If a dashboard omits `WHERE created_at >= ...`, the planner must open and scan every child partition—and having 3,650 daily partitions turns every unpruned query into a planning-time bottleneck.
 
 ```mermaid
 flowchart TB
@@ -416,23 +440,87 @@ When slices are categorical (region, tenant tier) and queries almost always filt
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Postgres table partitioning differ from sharding?**  
+> Table partitioning splits one logical table into child tables on the *same* Postgres instance (same CPU, WAL, and disk) to improve index locality, enable partition pruning, and allow instant `DROP` retention. Sharding distributes data across *multiple* independent servers to scale write throughput and total capacity.
+
+> [!interview]
+> **Why does Postgres reject `PRIMARY KEY (id)` on a table partitioned by `created_at`?**  
+> Indexes in declarative partitioning are local to each child partition. Because Postgres cannot enforce global uniqueness across separate child B-trees without scanning all of them, any primary or unique key must include the partition column: `PRIMARY KEY (id, created_at)`.
+
+> [!interview]
+> **How do you expire 300M old rows per month in Postgres without causing autovacuum storms or table bloat?**  
+> Range-partition by month, run `ALTER TABLE audit_log DETACH PARTITION audit_log_2025_01` (optionally `CONCURRENTLY`), archive with `pg_dump` if needed, and `DROP TABLE audit_log_2025_01`. Metadata removal finishes in milliseconds with zero dead tuples.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Postgres Table Partitioning Quiz](/practice/quizzes/db-postgres-table-partitioning/).
+
+<details>
+<summary><strong>1. When is Postgres table partitioning a better fit than distributed sharding?</strong></summary>
+
+When a single table is huge (causing index bloat and slow `DELETE`s) but the total dataset and write rate still fit comfortably on one Postgres server, and queries filter on the partition key.
+</details>
+
+<details>
+<summary><strong>2. What must be true for Postgres partition pruning to kick in?</strong></summary>
+
+The query must include a `WHERE` (or join) predicate on the partition key column that allows the planner or executor to eliminate irrelevant child partitions.
+</details>
+
+<details>
+<summary><strong>3. Why is a growing `DEFAULT` partition treated as an operational incident?</strong></summary>
+
+It means future partitions were not created in time, so new rows are piling into one catch-all table that loses pruning benefits and blocks attaching the proper monthly partition cleanly.
+</details>
+
+<details>
+<summary><strong>4. Why should you avoid creating 3,650 daily partitions for 10 years of retention?</strong></summary>
+
+Excessive partition counts inflate query planning time and memory per backend connection; monthly partitions (~120) keep planning fast while still keeping hot indexes small.
+</details>
+
+<details>
+<summary><strong>5. Does declarative partitioning multiply your Postgres write throughput?</strong></summary>
+
+No—writes still hit one server, one WAL stream, and one disk subsystem, though smaller hot indexes reduce random I/O during index updates.
+</details>
+
+<details>
+<summary><strong>6. When is `LIST` partitioning preferred over `RANGE` partitioning?</strong></summary>
+
+When data naturally slices by discrete categories such as `region` (`EU`, `US`, `APAC`) or `tenant_tier` and queries almost always filter on that category.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ Postgres Table Partitioning (SD-E-026) ────────────────────────┐
-│ One server · RANGE/LIST/HASH · parent + children                │
-│ Pruning iff WHERE on partition key · EXPLAIN to verify          │
-│ PK must include partition column · automate future partitions   │
-│ Retention: DETACH + DROP (not DELETE) · watch DEFAULT size      │
-│ ≠ sharding — won't multiply CPU/disk                            │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] Postgres Table Partitioning — Master Cheat Sheet
+> ### 1. Core Concepts
+> - **Parent + Child Tables:** One server, one WAL, one disk (`!=` sharding).
+> - **Strategies:** `RANGE` (dates/IDs), `LIST` (regions/tiers), `HASH` (even split by key).
+> - **Pruning:** Planner skips partitions excluded by `WHERE` on the partition key (verify via `EXPLAIN`).
+>
+> ### 2. Constraints & Retention
+> - **Unique / PK Rule:** Must include the partition key (`PRIMARY KEY (id, created_at)`).
+> - **Retention:** `ALTER TABLE ... DETACH PARTITION` → archive → `DROP TABLE` (zero `DELETE` bloat).
+>
+> ### 3. Operations Checklist
+> - [ ] Automate future partition creation with `pg_partman`
+> - [ ] Alert on rows landing in the `DEFAULT` partition
+> - [ ] Keep partition count reasonable (~10–150, e.g., monthly for multi-year retention)
+> - [ ] Verify pruning in `EXPLAIN ANALYZE` for top dashboard queries
 
 ---
 
 ## Free PDF notes
 
-[SD-E-026.pdf](https://backendroadmap.com/notes/system-design/SD-E-026.pdf)
+[SD-E-026.pdf](/notes/system-design/SD-E-026.pdf)
 
 ## Sources
 

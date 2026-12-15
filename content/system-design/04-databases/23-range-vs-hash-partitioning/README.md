@@ -1,12 +1,30 @@
 # Lesson 23: Range vs Hash Partitioning — Scans, Hot Spots & Compound Keys
 
-> **Prerequisites:** [Lesson 22: Database Sharding Fundamentals](../22-database-sharding-fundamentals/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers designing shard keys for logs, user stores, IoT readings, and chat — and explaining the range-vs-hash trade-off in interviews.  
-> **Free PDF Notes:** [Download SD-E-023.pdf](https://backendroadmap.com/notes/system-design/SD-E-023.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 23 of 33** · Prerequisites: [Lesson 22: Database Sharding Fundamentals](../22-database-sharding-fundamentals/README.md)
 
-> [!NOTE]
-> **In one line:** range partitioning keeps keys sorted in contiguous chunks, so range scans are cheap but sequential keys create write hot spots; hash partitioning spreads keys evenly but makes range queries fan out; compound keys hash one part and sort by the other to get some of both.
+> [!sixty]
+> 1. **Range partitioning keeps keys sorted in contiguous chunks.** Range scans and time-window drops hit one or a few partitions, but monotonically increasing keys (timestamps, auto-increment IDs) send 100% of writes to the newest partition.
+> 2. **Hash partitioning spreads writes evenly across all nodes.** `hash(key)` breaks sequential patterns so every shard shares insert load, at the cost of turning range queries into full-cluster scatter-gather.
+> 3. **Scatter-gather tail latency compounds with shard count.** If each of $N$ partitions has a 1% chance of being slow, the probability that at least one child slows the query is $1 - (1 - p)^N$ (nearly 40% at $N = 50$).
+> 4. **Compound keys combine hash spread with local sort order.** Hashing a high-cardinality partition key (like `conversation_id` or `sensor_id`) and sorting by a clustering key (`ts`) gives even cluster spread plus fast per-entity range scans.
+> 5. **Add a small hash prefix to tame sequential range hot spots.** Bucketing timestamps with `hash(source) % B` spreads writes across $B$ partitions while keeping range queries bounded to $B$ buckets instead of all $N$ shards.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-023.pdf](/notes/system-design/SD-E-023.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+Choosing a partitioning scheme determines whether your cluster scales linearly or melts a single shard on Monday morning.
+
+After this lecture you will be able to:
+- Contrast range, hash, and compound `(partition_key, sort_key)` partitioning across point lookups, range scans, and write distribution.
+- Diagnose sequential-key write hot spots under range partitioning and mitigate them with bounded hash prefixes.
+- Quantify scatter-gather tail latency amplification as partition count $N$ grows.
+- Design shard keys for logs, user stores, chat histories, and IoT telemetry based on dominant query patterns.
+
+> [!key]
+> Range partitioning keeps keys sorted for cheap range scans but creates write cliffs on sequential keys; hash partitioning balances writes but forces scatter-gather on ranges; compound keys hash the entity and sort within it to serve per-entity timelines in one hop.
 
 > [!TIP]
 > **The Golden Rule of Partitioning:** Choose the scheme from the **queries you actually run**, not from the shape of the data. Point lookups → hash. Time/ID range scans → range (plus a small hash prefix if writes are sequential). “Last N messages in this conversation” → compound `(partition_key, sort_key)`.
@@ -43,6 +61,12 @@ Both need partitions. Using the **same** scheme for both is a classic interview 
 ### An Everyday Picture First: A Dictionary vs. a Lottery Machine
 
 - **Range** is a **dictionary**: A–F on one shelf, G–M on the next. Looking up every word from “Gar…” to “Hal…” walks **one shelf**. But if every new word starts with “Z” today, that last shelf melts.
+
+> [!model]
+> **Partition key = routing address; sort key = shelf order.** Hashing the partition key picks which machine owns the row, while the sort key orders rows physically inside that partition so per-entity ranges never cross the network.
+
+> [!pitfall]
+> **Low-cardinality partition keys still hot-spot under hashing.** Hashing spreads *distinct* key values, not rows inside a single value. If `country='US'` accounts for 45% of your traffic, hashing on `country` still pins 45% of cluster load on one partition.
 - **Hash** is a **lottery hopper**: sequential tickets 1001, 1002, 1003 land in random bins. Point lookup is still one bin; “tickets 1001–1004” means opening **every** bin and merging.
 
 ### Anatomy: Range, Hash, and Compound
@@ -557,29 +581,87 @@ When the dominant query is a contiguous key/time scan and retention is by droppi
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When does range partitioning beat hash partitioning, and how do you fix its write hot spot?**  
+> Range partitioning wins when the dominant workload is contiguous key or time-window scans and time-based retention (dropping old partitions cheaply). To prevent all sequential inserts from hitting the newest partition, prepend a small bounded prefix such as `hash(source) % 8` so writes spread across 8 buckets while reads only merge 8 streams.
+
+> [!interview]
+> **Why do compound keys (`(partition_key, sort_key)`) fit chat and IoT workloads so well?**  
+> Hashing `conversation_id` or `sensor_id` distributes entities evenly across the cluster, while sorting by `ts` inside each partition keeps "last 50 messages" or "last 24h for sensor X" as a single-partition sequential slice with zero scatter-gather.
+
+> [!interview]
+> **How does scatter-gather affect p99 latency as you add more hash partitions?**  
+> A range query without the partition key must fan out to all $N$ partitions and wait for the slowest responder. If each partition has a 1% slow-request probability, $1 - 0.99^{50} \approx 40\%$ of range queries experience a slow tail.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Range vs Hash Partitioning Quiz](/practice/quizzes/db-range-vs-hash-partitioning/).
+
+<details>
+<summary><strong>1. Why does an auto-increment primary key create a write cliff under range partitioning?</strong></summary>
+
+Every new row has a higher ID than all previous rows, so 100% of inserts route to the highest-range partition while all older partitions sit idle on writes.
+</details>
+
+<details>
+<summary><strong>2. What happens when you run a `WHERE created_at BETWEEN t1 AND t2` query on a table hash-partitioned by `user_id`?</strong></summary>
+
+The coordinator cannot prune any partition, so it must scatter-gather across all $N$ partitions and merge-sort the results, making latency track the slowest partition.
+</details>
+
+<details>
+<summary><strong>3. In Cassandra's `PRIMARY KEY ((sensor_id), ts)`, which column decides the node and which orders rows on disk?</strong></summary>
+
+`sensor_id` is hashed to choose the partition/node, and `ts` is the clustering/sort key that orders rows physically inside that partition.
+</details>
+
+<details>
+<summary><strong>4. If you add a `hash(source) % 8` prefix to a time-ranged log table, what is the read-side trade-off?</strong></summary>
+
+Writes spread across 8 partitions instead of 1, but every time-range query must read and merge 8 buckets per time window.
+</details>
+
+<details>
+<summary><strong>5. Why does `PRIMARY KEY ((country), created_at)` still cause hot spots even though `country` is hashed?</strong></summary>
+
+Hashing only distributes distinct partition-key values; if one country (`US`) generates 40% of all events, that single partition still absorbs 40% of cluster traffic.
+</details>
+
+<details>
+<summary><strong>6. With 50 partitions and a per-partition slow probability of $p = 0.01$, roughly what fraction of scatter-gather queries hit at least one slow partition?</strong></summary>
+
+$1 - (1 - 0.01)^{50} \approx 39.5\%$ of queries will wait on at least one slow partition.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ Range vs Hash Partitioning (SD-E-023) ─────────────────────────┐
-│ Range: sorted chunks → cheap scans; sequential keys → hot last  │
-│ Hash:  even writes; range query = scatter-gather to all N       │
-│ Compound: hash(PK) + sort(SK) → chat/sensors default            │
-│                                                                 │
-│ Math: P(slow) = 1-(1-p)^N   |  prefix B: writes/B, reads×B      │
-│ Logs: time range + hash(source)%8                               │
-│ Users: hash(user_id)                                            │
-│ Chat:  ((conversation_id), ts)                                  │
-│                                                                 │
-│ Anti-patterns: ranged autoincrement; hash for time dashboards;  │
-│                coarse PK (country); ignore per-partition metrics│
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] Range vs Hash Partitioning — Master Cheat Sheet
+> ### 1. Core Schemes
+> - **Range Partitioning:** Contiguous sorted chunks (`A–F`, `2026-04-01`). Cheap range scans and partition drops; sequential keys hot-spot the newest partition.
+> - **Hash Partitioning:** `hash(key)` placement. Even write spread for point lookups; range queries trigger full-cluster scatter-gather.
+> - **Compound Key `(PK, SK)`:** Hash `PK` for cluster balance, sort by `SK` inside the partition. Default for chat (`conversation_id, ts`) and IoT (`sensor_id, ts`).
+>
+> ### 2. Key Math & Mitigations
+> - **Scatter-gather tail risk:** $P(\ge 1\text{ slow}) = 1 - (1 - p)^N$ — latency follows the slowest shard.
+> - **Bounded hash prefix:** `hash(source) % B` spreads sequential writes $B\times$ while bounding range reads to $B$ buckets.
+>
+> ### 3. Design & Review Checklist
+> - [ ] Picked the partition key from the **dominant read/write queries**, not data aesthetics
+> - [ ] Verified high cardinality on `PK` (no coarse `country` or boolean keys)
+> - [ ] Bounded scatter-gather or routed global time-range analytics to OLAP
+> - [ ] Monitored **per-partition** CPU/QPS rather than cluster-wide averages
 
 ---
 
 ## Free PDF notes
 
-[SD-E-023.pdf](https://backendroadmap.com/notes/system-design/SD-E-023.pdf) · [Phase 2 notes](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+[SD-E-023.pdf](/notes/system-design/SD-E-023.pdf) · [Phase 2 notes](/notes/system-design/Phase2_Notes.pdf)
 
 ## Sources
 

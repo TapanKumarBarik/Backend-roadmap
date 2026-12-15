@@ -1,12 +1,30 @@
 # Lesson 24: Rebalancing & Hot Partitions — Consistent Hashing and Key Salting
 
-> **Prerequisites:** [Lesson 23: Range vs Hash Partitioning](../23-range-vs-hash-partitioning/README.md).  
-> **Estimated Reading Time:** 28–35 minutes  
-> **Target Audience:** Backend engineers growing clusters without reshuffling everything, and fixing celebrity / hot-key overload that “add nodes” cannot cure.  
-> **Free PDF Notes:** [Download SD-E-024.pdf](https://backendroadmap.com/notes/system-design/SD-E-024.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 24 of 33** · Prerequisites: [Lesson 23: Range vs Hash Partitioning](../23-range-vs-hash-partitioning/README.md)
 
-> [!NOTE]
-> **In one line:** rebalance with many fixed partitions, dynamic splitting, or consistent hashing so only a small fraction of keys move (never `hash mod N`); a single hot key is a different problem, fixed by salting it across sub-keys and merging on read.
+> [!sixty]
+> 1. **Never use `hash(key) % N` for durable storage.** Changing node count $N$ to $N+1$ remaps roughly $N/(N+1)$ of all keys (over 90% at $N=10$), triggering a catastrophic cluster-wide data storm.
+> 2. **Rebalancing moves whole partitions, not individual keys.** Fixed hash slots (Redis Cluster's 16,384 slots), dynamic range splits (HBase/Mongo/DynamoDB), or consistent hashing with virtual nodes keep movement near $1/N$.
+> 3. **Virtual nodes (vnodes) smooth ring skew.** Assigning dozens or hundreds of ring tokens per physical server ensures a joining node steals small, even slices from all peers rather than half of one neighbor.
+> 4. **Rebalancing cannot fix a single hot key.** All traffic for one celebrity `post_id` still hashes to one partition regardless of how many nodes you add.
+> 5. **Salt only detected hot keys and cache the merged read.** Appending a random suffix (`key#0..S-1`) fans writes across $S$ partitions; reads issue a parallel multi-get, sum the buckets, and cache the result briefly.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-024.pdf](/notes/system-design/SD-E-024.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+Scaling a stateful cluster requires adding capacity without reshuffling the entire dataset—and knowing what to do when one key overwhelms a single shard.
+
+After this lecture you will be able to:
+- Explain why `hash(key) % N` fails during cluster scaling and compute its key-movement fraction.
+- Compare fixed partitions/hash slots, dynamic splitting, and consistent hashing with virtual nodes.
+- Separate cluster-wide rebalancing problems from single-key hot spots.
+- Design a targeted key-salting and cached read-merge strategy for celebrity traffic spikes.
+
+> [!key]
+> Rebalance clusters with fixed slots, dynamic splitting, or consistent hashing plus vnodes so only ~1/N of data moves; fix single hot keys separately by salting writes across sub-keys and caching merged reads.
 
 > [!TIP]
 > **The Golden Rule of Rebalancing vs Hot Keys:** **Rebalancing** moves *partitions between nodes* as the cluster changes. A **hot key** always maps to one partition — adding nodes never helps. Detect per-key traffic, salt only known hot keys, and cache merged reads.
@@ -43,6 +61,12 @@ Two separate problems:
 
 - **Rebalancing** is redistributing **apartments** (partitions) across **buildings** (nodes) when you open a new building — move whole apartments, don’t renumber every resident.
 - **Hot key** is one doorbell that every visitor rings. Building a new tower next door does nothing; you need **ten doorbells** (salts) and a receptionist who sums the counts.
+
+> [!model]
+> **Separate placement stability from skew mitigation.** Hash slots and vnodes keep *partition-to-node* movement minimal (~$1/N$) when hardware changes; salting changes the *logical key* itself so one entity can span multiple partitions.
+
+> [!pitfall]
+> **Salting every key by default multiplies read cost.** If you salt normal keys 10 ways, every read becomes a 10-way fan-out with tail-latency compounding. Only salt keys flagged by per-key traffic detection.
 
 ### Why `hash % N` Fails
 
@@ -513,23 +537,88 @@ The logical counter becomes a **distributed aggregate**. Strong consistency requ
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is `hash(key) % N` dangerous for a stateful cluster, and what replaces it?**  
+> Going from $N$ to $N+1$ nodes remaps roughly $N/(N+1)$ of keys (e.g., 91% at 10→11 nodes), saturating network and disk I/O. Replace it with many fixed hash slots (Redis Cluster's 16,384 slots), dynamic range splits, or consistent hashing with virtual nodes so only ~$1/N$ of data moves.
+
+> [!interview]
+> **A single shard is at 100% CPU while 19 others are idle. Why won't adding more nodes fix it?**  
+> If a single hot key (like a celebrity post) drives the load, it still hashes to one partition regardless of cluster size. You must detect the hot key, salt writes across $S$ sub-keys (`post_id#0..9`), and merge + cache reads.
+
+> [!interview]
+> **What problem do virtual nodes (vnodes) solve on a consistent hashing ring?**  
+> With one token per physical machine, a new node steals a large contiguous arc from a single neighbor and data distribution is uneven. Multiple vnodes per machine spread small slices across all peers and make heterogeneous hardware weighting straightforward.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rebalancing & Hot Partitions Quiz](/practice/quizzes/db-rebalancing-hot-partitions/).
+
+<details>
+<summary><strong>1. Roughly what percentage of keys move when scaling from 10 to 11 nodes under `hash(key) % N`?</strong></summary>
+
+About $10/11 \approx 91\%$ of keys change their modulo result and must be migrated.
+</details>
+
+<details>
+<summary><strong>2. How does Redis Cluster avoid remapping keys when nodes are added or removed?</strong></summary>
+
+Keys always map to `CRC16(key) mod 16,384` fixed hash slots; rebalancing only transfers whole slots between nodes.
+</details>
+
+<details>
+<summary><strong>3. Why should you provision far more fixed partitions than your initial node count?</strong></summary>
+
+So you can grow the cluster to many more nodes later by moving whole partitions without ever needing to re-partition the keyspace.
+</details>
+
+<details>
+<summary><strong>4. Why does consistent hashing alone fail to solve a celebrity hot key?</strong></summary>
+
+Consistent hashing minimizes key movement during topology changes, but one key still maps to a single owner on the ring.
+</details>
+
+<details>
+<summary><strong>5. What is the read-path cost of salting a hot counter across 10 sub-keys?</strong></summary>
+
+Every read must fetch all 10 sub-keys (e.g., via `MGET`) and sum them, which is why you should cache the merged total briefly and only salt known hot keys.
+</details>
+
+<details>
+<summary><strong>6. What happens in Elasticsearch if you create an index with 5 primary shards and later scale to 20 nodes?</strong></summary>
+
+Primary shard count is fixed at index creation, so that index cannot spread primary writes across more than 5 nodes without reindexing or splitting.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ Rebalancing & Hot Partitions (SD-E-024) ───────────────────────┐
-│ Avoid hash%N: move ≈ N/(N+1) keys                               │
-│ Fixed slots / dynamic split / CH + vnodes → ~1/N moves          │
-│ Redis: 16384 slots · ES: fixed primaries · Cassandra: vnodes    │
-│ Hot key ≠ rebalance problem → salt S ways, MGET+sum, cache      │
-│ Provision partitions ≫ nodes · alert on top-key QPS             │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] Rebalancing & Hot Partitions — Master Cheat Sheet
+> ### 1. Rebalancing Strategies
+> - **Never `hash % N`:** Scaling $N \to N+1$ moves $\approx N/(N+1)$ keys.
+> - **Fixed Hash Slots:** Provision partitions $\gg$ nodes (Redis: 16,384 slots); move whole slots.
+> - **Dynamic Splitting:** Split oversized range partitions and move one half (HBase, Mongo, DynamoDB).
+> - **Consistent Hashing + Vnodes:** ~$1/N$ movement; vnodes smooth ring skew across peers.
+>
+> ### 2. Hot-Key Mitigation
+> - **Detection:** Monitor top-key QPS, not just node CPU averages.
+> - **Salting:** Append random suffix `0..S-1` on writes for detected hot keys only.
+> - **Read Path:** Parallel `MGET` + sum + short-TTL read cache.
+>
+> ### 3. Operations Checklist
+> - [ ] Partition count is decoupled from current node count
+> - [ ] Per-key traffic alerts exist to catch celebrity skew early
+> - [ ] Salting is conditional (not applied to cold keys)
 
 ---
 
 ## Free PDF notes
 
-[SD-E-024.pdf](https://backendroadmap.com/notes/system-design/SD-E-024.pdf)
+[SD-E-024.pdf](/notes/system-design/SD-E-024.pdf)
 
 ## Sources
 

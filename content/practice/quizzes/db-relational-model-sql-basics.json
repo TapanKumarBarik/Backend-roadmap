@@ -1,0 +1,211 @@
+{
+  "title": "Relational Model & SQL Basics",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/04-databases/01-relational-model-sql-basics/README.md",
+  "description": "Typed tables, primary and foreign keys, database constraints, INNER/LEFT/anti-joins, ACID transactions, and choosing SQL vs NoSQL.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should invariants like CHECK (quantity > 0) be enforced in the database schema rather than only in application code?",
+      "options": [
+        { "id": "a", "text": "Database constraints run on every writer, including migrations, admin SQL, scripts, and other services" },
+        { "id": "b", "text": "Application code cannot validate integer ranges in modern backend languages" },
+        { "id": "c", "text": "CHECK constraints automatically create a B-tree index on the column" },
+        { "id": "d", "text": "Database constraints eliminate the need for unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application validation only protects traffic going through that code path; database constraints are the last line of defense for every writer."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary role of a FOREIGN KEY constraint such as order_items.order_id -> orders.id?",
+      "options": [
+        { "id": "a", "text": "To ensure every order item references an existing row in orders and prevent orphan records" },
+        { "id": "b", "text": "To automatically replicate the orders table across read replicas" },
+        { "id": "c", "text": "To guarantee that order_id is globally unique across all tables" },
+        { "id": "d", "text": "To compress repeated order_id values on disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "A foreign key enforces referential integrity by requiring the referenced key to exist in the parent table."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You run SELECT c.id, o.id FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.status = 'paid'. Why are customers with no orders missing from the result?",
+      "options": [
+        { "id": "a", "text": "The WHERE clause filters out rows where o.status is NULL, turning the LEFT JOIN into an INNER JOIN" },
+        { "id": "b", "text": "LEFT JOIN only returns rows that have at least one matching row in the right table" },
+        { "id": "c", "text": "SQL optimizers automatically rewrite all LEFT JOINs to INNER JOINs" },
+        { "id": "d", "text": "NULL equals 'paid' in SQL three-valued logic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering the right-hand table in WHERE discards the NULL-padded unmatched rows. Move o.status = 'paid' into the ON clause."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can WHERE c.id NOT IN (SELECT o.customer_id FROM orders o) return zero rows unexpectedly?",
+      "options": [
+        { "id": "a", "text": "If any o.customer_id in the subquery is NULL, NOT IN evaluates to UNKNOWN for every row" },
+        { "id": "b", "text": "NOT IN is only valid for string columns, not integers" },
+        { "id": "c", "text": "Subqueries inside NOT IN are capped at 1,000 rows by SQL:2016" },
+        { "id": "d", "text": "NOT IN performs a Cartesian product that overflows memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "In SQL three-valued logic, x NOT IN (1, NULL) means x != 1 AND x != NULL, which is UNKNOWN and never satisfies WHERE."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which SQL pattern is safest and clearest for writing an anti-join (rows in A with no matching row in B)?",
+      "options": [
+        { "id": "a", "text": "WHERE NOT EXISTS (SELECT 1 FROM B WHERE B.a_id = A.id)" },
+        { "id": "b", "text": "WHERE A.id NOT IN (SELECT B.a_id FROM B)" },
+        { "id": "c", "text": "INNER JOIN B ON B.a_id != A.id" },
+        { "id": "d", "text": "CROSS JOIN B WHERE B.a_id IS NULL" }
+      ],
+      "answer": ["a"],
+      "explanation": "NOT EXISTS avoids three-valued NULL traps and can short-circuit as soon as a single matching row is found."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A single PostgreSQL node routinely handles hundreds of gigabytes of structured business data and thousands of transactions per second.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Most business workloads (e.g., 1M orders/month is ~0.4 orders/sec average) fit comfortably on a single relational database node."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An order placement handler inserts into orders, inserts into order_items, and then crashes before decrementing inventory. What prevents this partial state?",
+      "options": [
+        { "id": "a", "text": "Wrapping all three writes in a single ACID transaction (BEGIN ... COMMIT)" },
+        { "id": "b", "text": "Adding a UNIQUE constraint on orders.id" },
+        { "id": "c", "text": "Using a LEFT JOIN when reading orders" },
+        { "id": "d", "text": "Switching from PostgreSQL to a key-value store" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomicity guarantees that either all writes in the transaction commit together or all of them roll back on crash."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which workload is a genuinely strong reason to choose a wide-column store like Cassandra over a relational database?",
+      "options": [
+        { "id": "a", "text": "Massive write-heavy IoT time-series ingestion with predictable partition + clustering key access" },
+        { "id": "b", "text": "An e-commerce backend that needs ad hoc financial reporting joins" },
+        { "id": "c", "text": "A billing system requiring multi-row ACID transactions and foreign keys" },
+        { "id": "d", "text": "A team using microservices with 500,000 rows of customer data" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wide-column stores excel at massive distributed write throughput when queries follow fixed partition and clustering keys."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a query optimizer do when you submit a declarative SQL SELECT ... JOIN ... query?",
+      "options": [
+        { "id": "a", "text": "Chooses the execution plan (join order, scan types, and indexes) based on table statistics" },
+        { "id": "b", "text": "Automatically adds missing foreign keys to the schema" },
+        { "id": "c", "text": "Rewrites the SQL into a NoSQL document schema" },
+        { "id": "d", "text": "Executes joins strictly in the exact order written in the FROM clause without statistics" }
+      ],
+      "answer": ["a"],
+      "explanation": "SQL is declarative: you specify what result you want, and the cost-based optimizer picks the physical execution plan."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Using a microservices architecture automatically means you should replace relational joins with a document database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Service boundaries govern ownership and deployment; each service with structured, transactional data still benefits from a relational database."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which SQL constraint ensures that two users cannot register with the exact same email address, even under concurrent requests?",
+      "options": [
+        { "id": "a", "text": "UNIQUE (email)" },
+        { "id": "b", "text": "CHECK (email IS NOT NULL)" },
+        { "id": "c", "text": "FOREIGN KEY (email)" },
+        { "id": "d", "text": "LEFT JOIN (email)" }
+      ],
+      "answer": ["a"],
+      "explanation": "A UNIQUE constraint enforces uniqueness atomically at the database level, preventing race-condition duplicates."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does a Key-Value store (like Redis) trade away compared to a relational database in exchange for O(1) get/set speed?",
+      "options": [
+        { "id": "a", "text": "Typed multi-column schemas, foreign-key constraints, and ad hoc relational joins" },
+        { "id": "b", "text": "The ability to store values by key" },
+        { "id": "c", "text": "Network connectivity over TCP" },
+        { "id": "d", "text": "Support for storing session tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Key-value stores treat values as opaque blobs accessed by key, sacrificing relational joins and schema-level constraints."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is it reasonable to omit a FOREIGN KEY constraint in a relational schema?",
+      "options": [
+        { "id": "a", "text": "When referencing an entity owned by a separate database/service where cross-DB foreign keys cannot exist" },
+        { "id": "b", "text": "Whenever you want to save time writing CREATE TABLE statements" },
+        { "id": "c", "text": "Whenever a table has more than 10,000 rows" },
+        { "id": "d", "text": "Whenever you use INNER JOIN instead of LEFT JOIN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Foreign keys cannot span separate databases or services; within the same database, they should be the default for business entities."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which join type returns only rows where the join condition matches in both the left and right tables?",
+      "options": [
+        { "id": "a", "text": "INNER JOIN" },
+        { "id": "b", "text": "LEFT OUTER JOIN" },
+        { "id": "c", "text": "FULL OUTER JOIN" },
+        { "id": "d", "text": "CROSS JOIN" }
+      ],
+      "answer": ["a"],
+      "explanation": "INNER JOIN discards unmatched rows from both sides and returns only matching pairs."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A PRIMARY KEY column in SQL can contain duplicate values as long as they are not NULL.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A PRIMARY KEY enforces both uniqueness and NOT NULL for every row in the table."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do relational databases excel when product or finance teams ask new, unplanned questions six months after launch?",
+      "options": [
+        { "id": "a", "text": "Normalized tables and declarative joins let you combine entities in new ways without rewriting stored data" },
+        { "id": "b", "text": "Relational databases automatically guess and precompute every possible future report" },
+        { "id": "c", "text": "SQL tables do not have fixed column types" },
+        { "id": "d", "text": "Relational databases forbid indexes so all queries scan equally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating entities into normalized tables with keys allows ad hoc SQL queries to join them in ways not anticipated at design time."
+    }
+  ]
+}

@@ -1,12 +1,31 @@
 # Lesson 15: Document Databases Explained — Embed vs Reference & MongoDB Limits
 
-> **Prerequisites:** [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md), [Lesson 14: Key-Value Stores](../14-key-value-stores-explained/README.md), and [Track: Databases](../README.md) (Lesson 15 of 33).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend engineers modeling catalogs, blogs, and profiles in MongoDB/Cosmos DB who must choose embed vs reference before hitting 16 MB / 2 MB ceilings.  
-> **Free PDF Notes:** [Download SD-E-015.pdf](https://backendroadmap.com/notes/system-design/SD-E-015.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 15 of 33** · Prerequisites: [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md), [Lesson 14: Key-Value Stores](../14-key-value-stores-explained/README.md)
 
-> [!NOTE]
-> **In one line:** A document database stores each entity as one JSON-like document with its own shape—embed data that is read together, owned, and bounded; reference data that is shared, large, unbounded, or changes independently; keep documents well under the size limit.
+> [!sixty]
+> 1. **Documents model variable-shape entities naturally.** Each record is self-describing JSON/BSON, avoiding 100-column sparse tables or EAV anti-patterns for heterogeneous catalogs.
+> 2. **Apply the 3-question Embed vs. Reference test.** Embed only if the child data is **read together**, **owned by the parent**, and **bounded in size**; otherwise reference by ID.
+> 3. **Respect hard document size ceilings.** MongoDB caps documents at **16 MB** and Cosmos DB at **2 MB**—unbounded embedded arrays (comments, logs, followers) will eventually crash writes.
+> 4. **Unindexed queries cause full collection scans.** Index filter and sort fields (including nested paths), and watch multikey index write amplification on large arrays.
+> 5. **"Schemaless" means schema-in-app.** Enforce `$jsonSchema` validation and versioned document shapes—or use PostgreSQL `JSONB` when you need flexible attributes alongside relational joins and ACID orders.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-015.pdf](/notes/system-design/SD-E-015.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend engineers modeling catalogs, blogs, and profiles in MongoDB/Cosmos DB who must choose embed vs reference before hitting 16 MB / 2 MB ceilings.
+
+After this lecture you will be able to:
+- Decide when to embed, reference, or use the hybrid preview pattern (embed latest $N$, reference full history).
+- Spot unbounded array growth before it hits MongoDB's 16 MB or Cosmos DB's 2 MB document limit.
+- Design secondary and multikey indexes on nested document fields without triggering collection scans.
+- Compare MongoDB against PostgreSQL `JSONB` for mixed relational + flexible-attribute workloads.
+- Enforce schema validation (`$jsonSchema`) and keep writes within single-document atomic boundaries.
+
+> [!key]
+> A document database stores each entity as one JSON-like document with its own shape—embed data that is read together, owned, and bounded; reference data that is shared, large, unbounded, or changes independently; keep documents well under the size limit.
 
 > [!TIP]
 > **The Golden Rule of Document Modeling:** Ask three questions—**read together? owned by parent? bounded size?** Yes to all three → **embed**. Any no → **reference by ID**. Prefer single-document atomic writes; treat multi-document transactions as exceptions. Remember MongoDB **16 MB** / Cosmos DB **2 MB** hard caps.
@@ -73,6 +92,12 @@ flowchart TD
 | Reference | Shared / unbounded / independent | Reviews, customer master |
 | Hybrid | Preview + full set | Embed latest 5 reviews + count; rest referenced |
 | Postgres JSONB | Need joins + flexible attrs | Catalog attrs + orders/payments |
+
+> [!model]
+> **The Hybrid Preview Pattern:** When a page needs a parent plus its most recent children (e.g., a blog post + its latest 5 comments + `comment_count`), embed only the bounded preview on the parent and store the full unbounded set in a separate `comments` collection indexed by `(post_id, created_at)`.
+
+> [!pitfall]
+> **Embedding Shared or Unbounded Data:** Embedding a user's `display_name` inside 2 million comments turns a simple profile rename into 2 million document rewrites; embedding unbounded arrays bloats document size, slows every update, and triggers write amplification on multikey indexes.
 
 ---
 
@@ -399,36 +424,92 @@ Rare cross-entity invariants you can’t reshape into one document—accept late
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you decide between embedding and referencing in a document database?**  
+> Embed when child data is **read together** with the parent, **owned** by the parent, and **bounded** in count/size (e.g., order line items or product variants). Reference by ID when data is **shared** across parents, **unbounded** (e.g., 20,000 comments/reviews), or **updated independently** (e.g., user display names).
+
+> [!interview]
+> **Why do updates slow down as embedded arrays grow, even when your queries are indexed?**  
+> Growing documents require rewriting larger BSON payloads on disk and shipping more bytes over the network. If the array has a **multikey index**, every element adds an index entry—causing heavy index write amplification on updates before you even hit the 16 MB / 2 MB ceiling.
+
+> [!interview]
+> **When should you pick PostgreSQL `JSONB` over MongoDB?**  
+> Pick PostgreSQL `JSONB` when flexible per-item attributes (like product specs) live alongside strictly relational entities (orders, payments, inventory) that need joins and multi-row ACID transactions. Pick MongoDB when document workloads dominate, horizontal sharding is needed, and cross-collection joins are rare.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Document Databases Quiz](/practice/quizzes/db-document-databases-explained/).
+
+<details>
+<summary><strong>1. What are the hard document size limits in MongoDB and Azure Cosmos DB?</strong></summary>
+
+**16 MB** per BSON document in MongoDB and **2 MB** per item in Cosmos DB.
+</details>
+
+<details>
+<summary><strong>2. A blog post can receive 20,000+ comments. Should you embed all comments inside the post document?</strong></summary>
+
+No—comments are unbounded. Store comments in a separate `comments` collection indexed by `(post_id, created_at)`, and optionally embed just the latest 3–5 comments + total count on the post.
+</details>
+
+<details>
+<summary><strong>3. What happens when you query a nested document field that has no secondary index?</strong></summary>
+
+The database performs a full collection scan, reading every document—turning millisecond queries into multi-second scans at 10M+ documents.
+</details>
+
+<details>
+<summary><strong>4. Why are single-document writes preferred over multi-document transactions in MongoDB?</strong></summary>
+
+Single-document writes are always atomic without distributed coordination, whereas multi-document transactions add lock/coordination latency (especially across shards).
+</details>
+
+<details>
+<summary><strong>5. What is the hidden cost of a multikey index on an embedded array?</strong></summary>
+
+The database creates one index entry per element in the array, increasing index storage size and slowing down writes whenever the document is updated.
+</details>
+
+<details>
+<summary><strong>6. Does "schemaless" mean you don't need schema validation in a document database?</strong></summary>
+
+No—it means the schema is enforced in the application rather than fixed columns. Without `$jsonSchema` validation and versioned shapes, stale writers cause silent field drift.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-         DOCUMENT DATABASES — EMBED vs REFERENCE, MongoDB LIMITS (SD-E-015)
-====================================================================================================
-MODEL
-  Embed if: read together + owned + bounded
-  Reference if: shared OR unbounded OR independently updated
-  Prefer single-document atomic writes
-
-LIMITS
-  MongoDB 16 MB/doc · Cosmos 2 MB/item
-  ~1KB reviews → ~2k Cosmos / ~16k Mongo before hard fail
-
-INDEXES
-  Index filters/sorts (nested OK) · else collection scan
-  Multikey: one entry per array element
-
-ANTI-PATTERNS
-  x unbounded embedded arrays     x unindexed queries
-  x normalize then join every page x "schemaless" = no validation
-====================================================================================================
-```
+> [!cheatsheet] Document Databases — Master Cheat Sheet
+> ### 1. Embed vs. Reference Rule
+> - **Embed** if **read together + owned by parent + bounded** (e.g., order line items, product variants)
+> - **Reference** if **shared OR unbounded OR independently updated** (e.g., reviews, users, comments)
+> - **Hybrid:** Embed latest $N$ preview + count; reference full history
+>
+> ### 2. Hard Limits & Indexes
+> - **Size caps:** MongoDB **16 MB**/doc · Cosmos DB **2 MB**/item
+> - **Indexes:** Index filter and sort fields (including nested paths) or suffer full collection scans
+> - **Multikey indexes:** One index entry per array element (watch write amplification)
+>
+> ### 3. MongoDB vs. Postgres `JSONB`
+> - Use **Postgres `JSONB`** when flexible attributes sit next to relational orders, payments, and ACID joins.
+> - Prefer **single-document atomic writes**; treat multi-document transactions as rare exceptions.
+>
+> ### 4. Interview Checklist
+> - [ ] Never embed unbounded arrays (comments, logs, followers)
+> - [ ] Avoid embedding frequently updated shared fields (e.g., `user.display_name` in 2M comments)
+> - [ ] Enforce `$jsonSchema` validation and document schema versions
+> - [ ] Verify secondary indexes cover nested filter/sort paths
 
 ---
 
 ## Free PDF notes
 
-[SD-E-015.pdf](https://backendroadmap.com/notes/system-design/SD-E-015.pdf)
+[SD-E-015.pdf](/notes/system-design/SD-E-015.pdf)
 
 ---
 

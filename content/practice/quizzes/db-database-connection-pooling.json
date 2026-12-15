@@ -1,0 +1,211 @@
+{
+  "title": "Database Connection Pooling — PgBouncer & Sizing Your Pools",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/29-database-connection-pooling/README.md",
+  "description": "Postgres connection cost, fleet multiplication math, Little's Law sizing, PgBouncer session vs transaction mode, and serverless RDS Proxy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why are PostgreSQL connections expensive to open and maintain in large numbers?",
+      "options": [
+        { "id": "a", "text": "Each connection incurs TCP/TLS/auth handshake latency and spawns an OS backend process consuming several MB of RAM" },
+        { "id": "b", "text": "Postgres stores every connection's history on SSD permanently" },
+        { "id": "c", "text": "Each connection forces a full-table lock on startup" },
+        { "id": "d", "text": "Postgres allows at most 10 connections per server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hundreds or thousands of Postgres backend processes consume gigabytes of RAM and cause OS scheduler and lock contention."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You run 50 Kubernetes pods, each with 4 worker processes, using SQLAlchemy's default pool (size=5, max_overflow=10) against Postgres with max_connections=500. What is the peak connection demand?",
+      "options": [
+        { "id": "a", "text": "3,000 connections (50 × 4 × 15), exceeding max_connections by 6x" },
+        { "id": "b", "text": "15 connections total across the cluster" },
+        { "id": "c", "text": "200 connections total" },
+        { "id": "d", "text": "500 connections total" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pool size is per process! 50 pods × 4 workers × (5 + 10) = 3,000 connections, causing 'sorry, too many clients already' failures."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a healthy starting rule of thumb for sizing active server-side database connections?",
+      "options": [
+        { "id": "a", "text": "Around 2 connections per database CPU core (e.g., ~32 for a 16-core DB), then measure and tune" },
+        { "id": "b", "text": "100 connections per application pod regardless of DB cores" },
+        { "id": "c", "text": "Equal to max_connections minus 1" },
+        { "id": "d", "text": "1 connection total for the entire fleet" }
+      ],
+      "answer": ["a"],
+      "explanation": "A small multiple of DB CPU cores keeps cores busy during brief I/O waits without thrashing context switches or locks."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Using Little's Law (L = λW), how many database connections are simultaneously busy at 4,000 QPS with an average query duration of 5 ms?",
+      "options": [
+        { "id": "a", "text": "20 busy connections (4,000 × 0.005)" },
+        { "id": "b", "text": "200 busy connections" },
+        { "id": "c", "text": "800 busy connections" },
+        { "id": "d", "text": "4,000 busy connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = λ × W = 4,000 queries/sec × 0.005 sec = 20 active connections on average."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does PgBouncer in transaction pooling mode protect Postgres from connection storms?",
+      "options": [
+        { "id": "a", "text": "It multiplexes thousands of client connections onto a small, bounded pool of server connections, lending one only for the duration of a single transaction" },
+        { "id": "b", "text": "It caches every SQL query result in Redis" },
+        { "id": "c", "text": "It automatically increases Postgres max_connections dynamically" },
+        { "id": "d", "text": "It converts PostgreSQL into a single-threaded embedded database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Between transactions, idle client connections hold zero Postgres backend processes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After switching PgBouncer to transaction mode, session-level advisory locks and LISTEN/NOTIFY stop working reliably. Why?",
+      "options": [
+        { "id": "a", "text": "A client's next transaction may be assigned to a different server connection, losing session-scoped state" },
+        { "id": "b", "text": "PgBouncer encrypts advisory locks" },
+        { "id": "c", "text": "Postgres disables advisory locks whenever PgBouncer is installed" },
+        { "id": "d", "text": "Transaction mode drops all COMMIT statements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Session-level SET variables, temp tables, LISTEN/NOTIFY, and session advisory locks require session mode (or transaction-scoped equivalents like pg_advisory_xact_lock)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You doubled a saturated Postgres server pool from 50 to 100 connections, and p99 latency got WORSE. Why?",
+      "options": [
+        { "id": "a", "text": "The DB was already CPU/I/O saturated; more concurrent connections added lock contention, context switching, and cache thrashing" },
+        { "id": "b", "text": "PgBouncer charges a latency penalty above 50 connections" },
+        { "id": "c", "text": "Postgres switches from B-tree to sequential scans above 50 connections" },
+        { "id": "d", "text": "Network bandwidth halves above 50 connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Past saturation, queueing briefly in PgBouncer is faster than letting 100 backends fight over the same CPU cores and row locks."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Adding a single read replica automatically solves an autoscaling connection storm.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each replica still has its own max_connections limit and writes still hit the primary; only bounding connections with a pooler solves fleet multiplication."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can 400 idle connections in session mode still cause a production outage?",
+      "options": [
+        { "id": "a", "text": "Idle Postgres backends still consume RAM and occupy max_connections slots, blocking new clients, replicas, and admin emergency logins" },
+        { "id": "b", "text": "Idle connections continuously rewrite the WAL" },
+        { "id": "c", "text": "Idle connections delete rows via autovacuum" },
+        { "id": "d", "text": "Idle connections double network packet loss" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every open Postgres backend counts toward max_connections and holds memory even while sleeping."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should serverless functions (e.g., AWS Lambda) connect to PostgreSQL during sudden traffic bursts?",
+      "options": [
+        { "id": "a", "text": "Route through RDS Proxy or PgBouncer, set per-function pool size to 1–2, and cap reserved function concurrency" },
+        { "id": "b", "text": "Open a 20-connection pool inside every Lambda container" },
+        { "id": "c", "text": "Open and close a new TCP/TLS connection on every single SQL query directly to Postgres" },
+        { "id": "d", "text": "Set max_connections = 100,000 on Postgres" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serverless bursts can spawn hundreds of containers in seconds; an external proxy plus tiny per-container pools and concurrency caps protect the DB."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "When using PgBouncer in front of Postgres, you should still keep a small application-level connection pool (with timeouts) inside each service.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A small app pool avoids TCP/TLS handshake overhead to PgBouncer, bounds local worker concurrency, and enforces fast local checkout timeouts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must you leave headroom below Postgres max_connections when sizing PgBouncer's server pool?",
+      "options": [
+        { "id": "a", "text": "So superuser/admin debugging sessions, migrations, monitoring agents, and replication connections can always connect" },
+        { "id": "b", "text": "Because PgBouncer requires 50% of slots to remain unused by law" },
+        { "id": "c", "text": "Because Postgres crashes if utilization reaches 50%" },
+        { "id": "d", "text": "To reserve slots for UDP traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "If PgBouncer uses 100% of max_connections, operators cannot even log into psql to diagnose an incident."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which PgBouncer pooling mode offers the highest multiplexing efficiency but restricts multi-statement transactions?",
+      "options": [
+        { "id": "a", "text": "Statement mode" },
+        { "id": "b", "text": "Session mode" },
+        { "id": "c", "text": "Transaction mode" },
+        { "id": "d", "text": "Cluster mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Statement mode returns the server connection after every single SQL statement, making multi-statement BEGIN/COMMIT transactions impossible; transaction mode is the practical sweet spot."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Postgres timeout prevents a crashed or buggy app holding a transaction open indefinitely in transaction mode?",
+      "options": [
+        { "id": "a", "text": "idle_in_transaction_session_timeout" },
+        { "id": "b", "text": "shared_buffers" },
+        { "id": "c", "text": "work_mem" },
+        { "id": "d", "text": "autovacuum_naptime" }
+      ],
+      "answer": ["a"],
+      "explanation": "idle_in_transaction_session_timeout terminates sessions left idle inside an open transaction, freeing both locks and pinned PgBouncer server connections."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In SQLAlchemy, what does pool_size=5, max_overflow=10 mean for a single worker process?",
+      "options": [
+        { "id": "a", "text": "Up to 5 persistent connections are kept warm, and up to 10 extra temporary connections (15 total) can open during bursts" },
+        { "id": "b", "text": "5 connections across the whole Kubernetes cluster and 10 total overflow" },
+        { "id": "c", "text": "10 persistent connections and 5 overflow" },
+        { "id": "d", "text": "5 read connections and 10 write connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each worker process can burst up to pool_size + max_overflow (15) connections simultaneously."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Raising Postgres max_connections from 100 to 5,000 without a pooler is a safe, zero-cost way to handle Kubernetes autoscaling.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Thousands of active Postgres backends exhaust RAM, inflate process-scheduling overhead, and degrade p99 latency under contention."
+    }
+  ]
+}

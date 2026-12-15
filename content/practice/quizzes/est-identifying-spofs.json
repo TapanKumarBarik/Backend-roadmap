@@ -1,0 +1,211 @@
+{
+  "title": "Identifying SPOFs: Ask 'What If This Dies?' for Every Box",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/05-estimation-and-numbers/14-identifying-spofs/README.md",
+  "description": "Auditing boxes, network arrows, and hidden dependencies for Single Points of Failure, correlated failures, failover testing, and graceful degradation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core question to ask for every box, arrow, and external dependency during a SPOF audit?",
+      "options": [
+        { "id": "a", "text": "'What if this dies?'—and does its loss stop a critical user function?" },
+        { "id": "b", "text": "'What programming language is this written in?'" },
+        { "id": "c", "text": "'How many lines of code does this box have?'" },
+        { "id": "d", "text": "'Can we remove all timeouts?'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Walking every component and dependency with 'What if this dies?' exposes Box, Arrow, and Hidden SPOFs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A design has 3 stateless app servers, 1 load balancer, and 1 primary database. Which components are SPOFs?",
+      "options": [
+        { "id": "a", "text": "The single load balancer, the single primary DB, and shared hidden deps (DNS/certs/IdP)—not the 3 app servers" },
+        { "id": "b", "text": "Only the 3 app servers" },
+        { "id": "c", "text": "None—having 3 app servers eliminates all SPOFs" },
+        { "id": "d", "text": "Only the database; a single load balancer can never fail" }
+      ],
+      "answer": ["a"],
+      "explanation": "Losing the single LB or single primary DB halts all traffic, whereas losing 1 of 3 app servers leaves 2 running."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which of the following is a 'Hidden SPOF' that rarely appears on an architecture diagram?",
+      "options": [
+        { "id": "a", "text": "DNS provider, TLS certificate renewal, Identity Provider (IdP), secrets manager, and CI/CD" },
+        { "id": "b", "text": "The primary PostgreSQL instance" },
+        { "id": "c", "text": "The stateless API fleet" },
+        { "id": "d", "text": "The edge CDN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Off-diagram infrastructure like DNS, certs, IdP, and secrets can take down an entire multi-AZ deployment if they fail."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Running two database replicas in the same server rack or Availability Zone eliminates the database SPOF.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Two copies in the same failure domain share fate (correlated failure) if power, cooling, or top-of-rack networking fails."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Under what conditions does the parallel availability formula A_2 = 1 - (1 - a)^2 hold?",
+      "options": [
+        { "id": "a", "text": "Only when failures are independent (separate failure domains) and automatic failover actually works" },
+        { "id": "b", "text": "Always, even if both servers share one power supply" },
+        { "id": "c", "text": "Only when failover requires 2 hours of manual SSH intervention" },
+        { "id": "d", "text": "Only for serial dependencies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlated failures or broken failover mechanisms invalidate the independence assumption."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A non-critical recommendations service hangs, causing the entire e-commerce homepage to time out. What is missing?",
+      "options": [
+        { "id": "a", "text": "Strict timeouts, circuit breakers, bulkheads, and graceful degradation (fallback to cached/empty recs)" },
+        { "id": "b", "text": "More database secondary indexes" },
+        { "id": "c", "text": "Longer HTTP client timeouts (e.g., 5 minutes)" },
+        { "id": "d", "text": "A larger TLS certificate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-critical dependencies must fail fast and degrade gracefully so they never exhaust threads on the core path."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is wrong with hosting your monitoring and alerting stack in the exact same cloud region as your production app?",
+      "options": [
+        { "id": "a", "text": "A regional outage blinds you—your alerts and dashboards go down alongside production" },
+        { "id": "b", "text": "Same-region monitoring increases database write amplification" },
+        { "id": "c", "text": "Prometheus cannot scrape metrics inside the same region" },
+        { "id": "d", "text": "It doubles CDN egress" }
+      ],
+      "answer": ["a"],
+      "explanation": "External probing and alerting must live outside the failure domain they monitor."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is 'Redundancy you have never failed over is a hope' a critical operational rule?",
+      "options": [
+        { "id": "a", "text": "Untested failover paths often fail during real incidents due to stale configs, DNS TTLs, permissions, or cold-cache stampedes" },
+        { "id": "b", "text": "Failover drills automatically delete production backups" },
+        { "id": "c", "text": "Replicas expire after 24 hours unless restarted" },
+        { "id": "d", "text": "Load balancers refuse to route to replicas until tested once" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regular game-day failover testing uncovers hidden broken assumptions before an outage."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "It is never acceptable to leave a SPOF in any system design, even for a low-criticality internal tool.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You can consciously accept a SPOF when the cost of eliminating it exceeds the business risk—just name it explicitly, estimate blast radius, and have a recovery plan."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if your primary Redis cluster fails over to an empty node while your DB is only sized for 1% cache misses?",
+      "options": [
+        { "id": "a", "text": "A cold-cache stampede sends 100x normal read traffic to the database, causing a cascading outage" },
+        { "id": "b", "text": "The database automatically serves cached HTML from disk" },
+        { "id": "c", "text": "Clients stop sending read requests" },
+        { "id": "d", "text": "Latency drops to 0.1 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mitigate by pre-warming caches, using request coalescing, or sizing DB/rate-limits for cold-cache refill."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which of the following is an 'Arrow SPOF'?",
+      "options": [
+        { "id": "a", "text": "A single NAT gateway or single Load Balancer carrying all traffic between tiers" },
+        { "id": "b", "text": "A 3-node multi-AZ Kafka cluster" },
+        { "id": "c", "text": "An Anycast global CDN" },
+        { "id": "d", "text": "A local CPU L1 cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if compute and storage are redundant, a single network choke point (LB, NAT, VPN) is an Arrow SPOF."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does 'blast radius' mean in SPOF analysis?",
+      "options": [
+        { "id": "a", "text": "The scope of users, regions, or features impacted when a single component fails" },
+        { "id": "b", "text": "The physical distance between two data centers" },
+        { "id": "c", "text": "The number of bits in an IPv6 address" },
+        { "id": "d", "text": "The size of a Redis key in bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cell-based architectures and regional isolation shrink blast radius when a failure occurs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If each of two independent multi-AZ database nodes has 99% (0.99) availability with working auto-failover, what is the combined availability?",
+      "options": [
+        { "id": "a", "text": "99.99% (1 - 0.01^2)" },
+        { "id": "b", "text": "98.01% (0.99^2)" },
+        { "id": "c", "text": "99%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel independent redundancy: 1 - (1 - 0.99)^2 = 1 - 0.0001 = 0.9999 (99.99%)."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Multi-AZ deployment with Anycast or dual-AZ load balancers eliminates the single-load-balancer Arrow SPOF.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Managed multi-AZ load balancers and Anycast routing remove single-instance network bottlenecks."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 'graceful degradation'?",
+      "options": [
+        { "id": "a", "text": "Keeping core critical paths working when non-essential dependencies or features fail" },
+        { "id": "b", "text": "Slowly reducing CPU clock speed until the server shuts down" },
+        { "id": "c", "text": "Returning HTTP 500 for every endpoint during minor errors" },
+        { "id": "d", "text": "Deleting old database tables to free RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serving core checkout/read flows with fallback or cached data keeps the business running during partial outages."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How can you reduce the risk of a third-party Identity Provider (IdP) outage locking out all active users?",
+      "options": [
+        { "id": "a", "text": "Cache public signing keys (JWKS) locally with safe fallback/grace periods for existing valid sessions" },
+        { "id": "b", "text": "Disable authentication for all users permanently" },
+        { "id": "c", "text": "Call the IdP synchronously on every static image request" },
+        { "id": "d", "text": "Store passwords in plaintext in URLs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local JWKS caching lets services verify existing JWTs even if the IdP is temporarily unreachable."
+    }
+  ]
+}

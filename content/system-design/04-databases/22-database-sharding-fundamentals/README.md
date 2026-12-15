@@ -1,12 +1,31 @@
 # Lesson 22: Database Sharding Fundamentals — Choosing a Shard Key & Pitfalls
 
-> **Prerequisites:** [Lesson 19: Leader-Follower Replication](../19-leader-follower-replication/README.md), [Lesson 20: Read Replicas & Replication Lag](../20-read-replicas-replication-lag/README.md), and [Track: Databases](../README.md) (Lesson 22 of 33).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend engineers whose primary is write-bound at multi-TB scale and who must pick a shard key without creating hotspots, scatter-gather, or auto-increment collisions.  
-> **Free PDF Notes:** [Download SD-E-022.pdf](https://backendroadmap.com/notes/system-design/SD-E-022.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 22 of 33** · Prerequisites: [Lesson 19: Leader-Follower Replication](../19-leader-follower-replication/README.md), [Lesson 20: Read Replicas & Replication Lag](../20-read-replicas-replication-lag/README.md)
 
-> [!NOTE]
-> **In one line:** Sharding splits rows across many databases so writes and storage scale—not just reads; everything depends on the shard key (high cardinality, even spread, present in most queries), and it brings real costs, so **shard last, not first**.
+> [!sixty]
+> 1. **Shard last, not first.** Exhaust indexes, query tuning, caching, read replicas, vertical scaling, in-DB table partitioning, and archival before splitting a database across machines.
+> 2. **Sharding scales writes and storage; replicas only scale reads.** Splitting a table across 4 shards cuts per-shard write load and storage to ~1/4.
+> 3. **Your shard key is your destiny.** Pick a key with **high cardinality**, **even load spread** (not `country` or monotonic `created_at`), and **presence in your hottest queries**, co-locating related tables (like `orders` + `order_items`) on the same key.
+> 4. **Avoid scatter-gather and naive `mod N` rebalancing.** Queries missing the shard key fan out to all shards (fix with a lookup table like `email -> user_id`), and `hash(key) mod N` remaps ~80% of data when growing from 4 to 5 shards (use virtual shards or consistent hashing).
+> 5. **Replace auto-increment IDs with globally unique IDs.** Per-shard sequences collide (`1001` on Shard 0 and Shard 1); use UUIDs, Snowflake IDs, or disjoint sequence ranges.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-022.pdf](/notes/system-design/SD-E-022.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend engineers whose primary is write-bound at multi-TB scale and who must pick a shard key without creating hotspots, scatter-gather, or auto-increment collisions.
+
+After this lecture you will be able to:
+- Decide when sharding is actually justified after exhausting single-node and replica optimizations.
+- Evaluate candidate shard keys (`user_id`, `tenant_id`, `order_id`, `country`, `created_at`) for cardinality, skew, and co-location.
+- Eliminate scatter-gather queries using secondary lookup tables (`email -> user_id`).
+- Prevent massive rebalancing moves (`hash(key) mod N`) using virtual shards or consistent hashing.
+- Generate collision-free primary keys (Snowflake/UUID) and handle cross-shard invariants (co-location, sagas/outbox, 2PC).
+
+> [!key]
+> Sharding splits rows across many databases so writes and storage scale—not just reads; everything depends on the shard key (high cardinality, even spread, present in most queries), and it brings real costs, so **shard last, not first**.
 
 > [!TIP]
 > **The Golden Rule of Sharding:** Exhaust indexes, caching, read replicas, vertical scale, in-DB partitioning, and archival **before** sharding. When you must, choose a key with **high cardinality**, **even load**, and **presence in primary queries**; co-locate related rows; plan **virtual shards / consistent hashing** so `mod N` rebalances don’t move ~80% of data.
@@ -84,6 +103,12 @@ flowchart TB
 | Co-location | Same key on related tables | Cross-shard joins |
 | IDs | UUID/Snowflake | Auto-inc collisions |
 | Rebalance | Move ranges/vnodes | Long migrations |
+
+> [!model]
+> **Co-Location & Virtual-Shard Model:** Think of sharding as assigning each `user_id` to one of 1,024 fixed logical **virtual shards** mapped onto 4 physical DB hosts. All of a user's tables (`users`, `orders`, `settings`) live in the same virtual shard—keeping joins/transactions local—and scaling to 5 hosts only moves ~20% of virtual shards without rehashing keys.
+
+> [!pitfall]
+> **Sharding Too Early & Monotonic Shard Keys:** Sharding a 2 TB database before tuning indexes, batching writes, or archiving cold rows trades a solvable single-node bottleneck for distributed transactions, scatter-gather queries, and painful migrations. Worse, picking `created_at` as a shard key sends 100% of new inserts to the newest shard (**write hotspot**).
 
 ### The Observability Gap
 
@@ -377,34 +402,91 @@ Spanner/Cockroach still shard underneath; they automate placement/rebalance and 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What makes a good shard key, and why are `country` and `created_at` usually bad?**  
+> A good shard key has **high cardinality**, **even distribution**, **non-monotonic writes**, and **appears in your hottest queries** so most requests hit a single shard (e.g., `user_id` in user-centric apps). `country` has low cardinality and severe skew (e.g., 46% US), while monotonic `created_at` routes 100% of current inserts to the newest shard.
+
+> [!interview]
+> **Your `orders` table is sharded by `user_id`, but users also log in by `email`. How do you avoid scatter-gather?**  
+> Maintain a lightweight lookup table (`email -> user_id`, sharded by `email` or stored in Redis/KV). Login does two fast single-shard lookups (`email -> user_id`, then `user_id -> user row`) instead of fanning out across every shard.
+
+> [!interview]
+> **What happens if you shard with `hash(user_id) % 4` and later need 5 shards?**  
+> Nearly $1 - \frac{1}{5} = 80\%$ of keys change their modulo bucket and must be migrated across shards. Always place **virtual shards** (e.g., 1,024 logical buckets) or **consistent hashing** in front of physical shards so adding a 5th shard moves only ~20% of data.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Database Sharding Fundamentals Quiz](/practice/quizzes/db-database-sharding-fundamentals/).
+
+<details>
+<summary><strong>1. Why should you exhaust indexes, caching, replicas, and vertical scaling before sharding?</strong></summary>
+
+Sharding introduces cross-shard joins, distributed transactions (2PC/sagas), global ID generation, scatter-gather queries, and operational rebalancing complexity.
+</details>
+
+<details>
+<summary><strong>2. For an e-commerce `orders` table where "My Orders" is the dominant query, should you shard by `order_id`, `user_id`, or `created_at`?</strong></summary>
+
+**`user_id`**—it keeps all of a user's orders co-located on one shard for single-shard "My Orders" reads and local transactions. `created_at` hotspots writes; `order_id` scatters per-user order history across all shards.
+</details>
+
+<details>
+<summary><strong>3. What is scatter-gather, and why does it hurt tail latency?</strong></summary>
+
+When a query lacks the shard key, the router must fan out to all $N$ shards and merge results—multiplying cluster load by $N$ and making query latency equal to the *slowest* shard.
+</details>
+
+<details>
+<summary><strong>4. Why do per-table auto-increment primary keys break after sharding?</strong></summary>
+
+Each shard's local sequence counter advances independently, so Shard 0 and Shard 1 both mint ID `1001`. Replace them with UUIDs, Snowflake IDs, or disjoint per-shard ID ranges.
+</details>
+
+<details>
+<summary><strong>5. A 2 TB Postgres database is nearing its disk write limit. Should you immediately shard it?</strong></summary>
+
+Usually not yet—first check query/index bloat, batch writes, upgrade to faster NVMe/larger instance, or partition/archive cold history. Shard only after single-node levers are exhausted.
+</details>
+
+<details>
+<summary><strong>6. Do distributed SQL databases (CockroachDB, Google Spanner) eliminate the need to care about shard keys and hotspots?</strong></summary>
+
+No—they automate range placement, rebalancing, and distributed SQL transactions, but monotonic keys (like sequential timestamps) still create write hotspots on the trailing range.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-        DATABASE SHARDING FUNDAMENTALS — KEYS & PITFALLS (SD-E-022)
-====================================================================================================
-SHARD LAST: indexes → cache → replicas → vertical → partition/archive → then shard
-
-GOOD KEY: high cardinality · even spread · not monotonic · in most queries
-  user_id classic · co-locate orders/settings on same key
-
-BAD KEY: country (skew) · created_at (hot newest shard)
-
-COSTS: scatter-gather · cross-shard txns/joins · global IDs · rebalance complexity
-FIX secondary access: lookup email→user_id
-
-REBALANCE: hash mod N remaps ~1-N_old/N_new (4→5 ≈80%) · use vnodes / consistent hashing
-IDS: UUID / Snowflake — not naive auto-increment
-
-ANTI: shard early · skew keys · split related tables · ignore hot shard metrics
-====================================================================================================
-```
+> [!cheatsheet] Database Sharding Fundamentals — Master Cheat Sheet
+> ### 1. Shard Last Ladder
+> `Indexes & SQL tuning` → `Caching` → `Read replicas` → `Vertical scale` → `In-DB partitioning & archival` → **Then shard**
+>
+> ### 2. Shard Key Rules
+> - **Good key:** High cardinality · even load · non-monotonic · present in primary queries (e.g., `user_id`)
+> - **Co-locate:** Put `users`, `orders`, and `settings` on the same shard key to keep joins/txns local
+> - **Bad keys:** `country` (skew) · `created_at` (write hotspot on newest shard)
+>
+> ### 3. Solving Sharding Pain Points
+> - **Secondary lookups:** `email -> user_id` lookup table avoids scatter-gather
+> - **Rebalancing:** Use **virtual shards** (e.g., 1,024 vnodes) or **consistent hashing** (never raw `mod N` which remaps ~80% on 4→5)
+> - **Global IDs:** **UUID** or **Snowflake** (time + machine + seq), never naive auto-increment
+>
+> ### 4. Interview Checklist
+> - [ ] Confirm writes or storage truly outgrew one tuned primary + replicas
+> - [ ] Pick a high-cardinality, non-monotonic shard key present in the main read/write path
+> - [ ] Add a lookup table for secondary unique keys (e.g., `email -> user_id`)
+> - [ ] Plan virtual shards/consistent hashing and Snowflake/UUID primary keys up front
 
 ---
 
 ## Free PDF notes
 
-[SD-E-022.pdf](https://backendroadmap.com/notes/system-design/SD-E-022.pdf)
+[SD-E-022.pdf](/notes/system-design/SD-E-022.pdf)
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Distributed SQL Explained — Spanner, CockroachDB, Raft & TrueTime",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/32-distributed-sql-explained/README.md",
+  "description": "Distributed SQL (NewSQL), sorted ranges, Raft majority consensus, TrueTime commit-wait vs CockroachDB HLC, regional-by-row locality, and follower reads.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What core capabilities do Distributed SQL (NewSQL) systems like Google Spanner, CockroachDB, and YugabyteDB provide?",
+      "options": [
+        { "id": "a", "text": "Relational SQL and serializable ACID transactions scaled horizontally across nodes and regions with automatic rebalancing" },
+        { "id": "b", "text": "Eventual-consistency-only key-value storage with no SQL support" },
+        { "id": "c", "text": "Zero-latency synchronous cross-continent writes" },
+        { "id": "d", "text": "In-memory-only storage without disk durability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed SQL combines relational SQL and strong ACID transactions with horizontal range splitting and Raft consensus."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Spanner and CockroachDB, what is a 'range'?",
+      "options": [
+        { "id": "a", "text": "A contiguous chunk of the sorted primary-key space that acts as the unit of replication, splitting, and movement" },
+        { "id": "b", "text": "A SQL WHERE BETWEEN clause" },
+        { "id": "c", "text": "A network subnet mask for database nodes" },
+        { "id": "d", "text": "A client-side connection pool size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tables are lexicographically ordered by primary key and split into ranges (e.g., ~64 MB each), each replicated by its own Raft group."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a 3-replica Raft consensus group survive the failure of one node without losing committed writes?",
+      "options": [
+        { "id": "a", "text": "Every write commits only after a majority quorum (2 of 3 replicas) persists it, so any surviving majority still holds every committed write" },
+        { "id": "b", "text": "It buffers all writes in client memory until the dead node reboots" },
+        { "id": "c", "text": "It only commits when all 3 replicas are online" },
+        { "id": "d", "text": "It falls back to asynchronous eventual consistency automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Majority quorums overlap by at least one node, guaranteeing that any newly elected Raft leader has all previously committed entries."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can't distributed SQL rely on standard NTP wall clocks to order global transactions?",
+      "options": [
+        { "id": "a", "text": "NTP can drift by tens of milliseconds with no guaranteed upper bound, allowing a causally later transaction to get an earlier timestamp" },
+        { "id": "b", "text": "NTP only works on Windows servers" },
+        { "id": "c", "text": "NTP timestamps cannot be stored in 64-bit integers" },
+        { "id": "d", "text": "NTP disables Raft heartbeats" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded clock skew breaks external consistency and serializable timestamp ordering across independent nodes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Google Spanner's TrueTime guarantee external consistency (real-time transaction order)?",
+      "options": [
+        { "id": "a", "text": "Using GPS and atomic clocks, TrueTime returns an uncertainty interval [earliest, latest] and Spanner waits out the uncertainty (commit-wait) before making writes visible" },
+        { "id": "b", "text": "It routes every read and write through a single master clock server in Virginia" },
+        { "id": "c", "text": "It ignores timestamps and uses random UUIDs for ordering" },
+        { "id": "d", "text": "It freezes all regions for 1 second between transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting out the bounded uncertainty ε (~1–7 ms) guarantees that any transaction starting after commit sees a strictly later timestamp."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Since commodity cloud VMs lack atomic clocks, how does CockroachDB handle clock uncertainty with Hybrid Logical Clocks (HLC)?",
+      "options": [
+        { "id": "a", "text": "It tracks a physical + logical counter and restarts a read transaction if it encounters a value timestamped inside its uncertainty window" },
+        { "id": "b", "text": "It disables serializable isolation" },
+        { "id": "c", "text": "It requires every customer to install GPS antennas" },
+        { "id": "d", "text": "It pauses all writes for 500 ms on every commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "CockroachDB avoids Spanner's per-commit wait by using read-restart checks when encountering timestamps within [read_ts, read_ts + max_offset]."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Users in Asia experience 150 ms write latency on a CockroachDB cluster whose range leaders are all located in the US. How do you fix this?",
+      "options": [
+        { "id": "a", "text": "Configure REGIONAL BY ROW (geo-partitioning) so each user's rows and their Raft leaders live in the user's home region" },
+        { "id": "b", "text": "Switch from Raft to hash % N" },
+        { "id": "c", "text": "Move all replicas into a single US availability zone" },
+        { "id": "d", "text": "Increase connection pool size to 5,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Homing each row's Raft leader and majority quorum in its local region brings local writes down to a few milliseconds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How many regions must hold replicas to survive the complete outage of an entire cloud region while continuing to commit writes?",
+      "options": [
+        { "id": "a", "text": "At least 3 regions (e.g., 3 replicas across 3 regions, or 5 replicas in a 2+2+1 layout) so a majority quorum remains reachable" },
+        { "id": "b", "text": "2 regions with 1 replica each" },
+        { "id": "c", "text": "1 region with 3 replicas" },
+        { "id": "d", "text": "4 replicas in 2 regions (2+2)" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 2 regions (or 2+2), losing one region leaves at most 50% of replicas, which cannot form a strict Raft majority (>50%)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is a 'follower read' (e.g., AS OF SYSTEM TIME -5s) useful in Distributed SQL?",
+      "options": [
+        { "id": "a", "text": "When global users need fast local reads from the nearest replica and can tolerate a few seconds of staleness" },
+        { "id": "b", "text": "When performing a double-spend check on a bank transfer" },
+        { "id": "c", "text": "When inserting new rows without a Raft leader" },
+        { "id": "d", "text": "When you want to bypass SQL parsing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reading slightly in the past lets the nearest follower serve a consistent historical snapshot locally without contacting a distant leader."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Distributed SQL always delivers faster single-row write latency than a single-node PostgreSQL primary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every write in Distributed SQL must complete a Raft consensus round-trip to a majority of replicas (plus any commit-wait), making single-row writes slower than local Postgres."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why do sequential auto-increment primary keys hurt write throughput in Spanner or CockroachDB?",
+      "options": [
+        { "id": "a", "text": "Because ranges are sorted by primary key, every sequential insert hits the single rightmost range leader, creating a hot spot" },
+        { "id": "b", "text": "Distributed SQL databases cannot store 64-bit integers" },
+        { "id": "c", "text": "Sequential keys disable Raft replication" },
+        { "id": "d", "text": "Auto-increment keys force follower reads on every write" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use UUIDs or hash-prefixed keys so inserts distribute evenly across many range leaders."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Comparing a Paris→Paris transfer vs a Paris→New York cross-region transfer in a geo-partitioned Distributed SQL database, why is Paris→NY much slower?",
+      "options": [
+        { "id": "a", "text": "A cross-region transaction must coordinate Raft consensus and 2PC/locks across range leaders separated by transatlantic RTT (~100 ms+)" },
+        { "id": "b", "text": "SQL queries are translated into XML for cross-region transfers" },
+        { "id": "c", "text": "Paris→NY transfers must scan every table in the cluster" },
+        { "id": "d", "text": "TrueTime stops working over transatlantic cables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Speed-of-light RTT across continents sets a physical floor on multi-range, cross-region consensus transactions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When should you choose Distributed SQL over a single PostgreSQL primary?",
+      "options": [
+        { "id": "a", "text": "When you genuinely need cross-shard serializable ACID, automatic rebalancing, and multi-region survival that one Postgres cannot provide" },
+        { "id": "b", "text": "For every small startup CRUD app with 50 GB of data and 200 writes/sec" },
+        { "id": "c", "text": "When you want to avoid writing SQL schemas" },
+        { "id": "d", "text": "When you need sub-millisecond in-memory caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "If one Postgres primary (+ replicas) meets your capacity and availability targets, it is simpler, faster per write, and cheaper to operate."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In Distributed SQL, if an oversized range grows too hot or too large, the system automatically splits it into two ranges and moves one to another node.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Automatic range splitting and Raft-based rebalancing are core features of Distributed SQL."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Spanner's commit-wait trade-off vs CockroachDB's uncertainty restarts, which statement is accurate?",
+      "options": [
+        { "id": "a", "text": "Spanner pays a small predictable wait (~ε) on every commit; CockroachDB commits without waiting on clocks but may restart reads that hit an uncertain timestamp" },
+        { "id": "b", "text": "Spanner never waits on clocks; CockroachDB uses atomic clocks" },
+        { "id": "c", "text": "Both systems drop transactions when clocks differ by 1 ms" },
+        { "id": "d", "text": "Neither system supports serializable isolation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both achieve serializable real-time ordering without trusting unbounded clocks, trading predictable commit-wait (Spanner) vs occasional read-restart variance (CockroachDB)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A 5-replica Raft group distributed 2+2+1 across 3 regions can survive the complete loss of any single region.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Losing a 2-replica region still leaves 3 of 5 replicas online, which is a strict Raft majority."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Distributed ID Generation — Snowflake, UUID v7 vs UUID v4, ULID",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/27-distributed-id-generation/README.md",
+  "description": "Auto-increment bottlenecks, UUID v4 B-tree fragmentation, 64-bit Snowflake bit layout, UUID v7 (RFC 9562), ULID, clock rollback handling, and opaque public IDs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a random UUID v4 primary key problematic for write-heavy B-tree indexes in PostgreSQL or MySQL InnoDB?",
+      "options": [
+        { "id": "a", "text": "Random 122-bit values scatter inserts across random B-tree leaf pages, causing frequent page splits, bloat, and cache misses" },
+        { "id": "b", "text": "UUID v4 frequently produces duplicate keys across 50 servers" },
+        { "id": "c", "text": "Databases cannot index 128-bit values" },
+        { "id": "d", "text": "UUID v4 requires a central coordination server on every insert" }
+      ],
+      "answer": ["a"],
+      "explanation": "Random inserts touch cold leaf pages across the entire index instead of appending at the right edge, hurting write amplification and buffer-pool hit rate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do Snowflake, UUID v7, and ULID avoid B-tree page-split thrashing?",
+      "options": [
+        { "id": "a", "text": "They place a millisecond timestamp in the most significant bits so new IDs are time-ordered and append near the right edge of the B-tree" },
+        { "id": "b", "text": "They store IDs in an unsorted heap without any index" },
+        { "id": "c", "text": "They ask a single central Postgres sequence for every ID" },
+        { "id": "d", "text": "They hash the timestamp to scatter writes uniformly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Time-ordered prefixes keep newly inserted keys clustered at the rightmost leaf pages, which stay hot in RAM."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the classic 64-bit Snowflake layout (1 sign + 41 timestamp + 10 worker + 12 sequence), how many workers and IDs/ms per worker are supported?",
+      "options": [
+        { "id": "a", "text": "Up to 1,024 workers and 4,096 IDs per millisecond per worker" },
+        { "id": "b", "text": "Up to 4,096 workers and 1,024 IDs per millisecond per worker" },
+        { "id": "c", "text": "Up to 64 workers and 65,536 IDs per second" },
+        { "id": "d", "text": "Unlimited workers with 1 ID per millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "2^10 = 1,024 worker IDs and 2^12 = 4,096 sequence numbers per millisecond per worker."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Approximately how many years does Snowflake's 41-bit millisecond timestamp cover from its custom epoch?",
+      "options": [
+        { "id": "a", "text": "About 69 years (2^41 ms)" },
+        { "id": "b", "text": "About 7 years" },
+        { "id": "c", "text": "About 500 years" },
+        { "id": "d", "text": "About 136 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "2^41 milliseconds is roughly 2.199 × 10^12 ms, or ~69.7 years from the chosen epoch."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens in a Snowflake generator if a single worker mints more than 4,096 IDs within the same millisecond?",
+      "options": [
+        { "id": "a", "text": "The generator blocks/spins until the clock advances to the next millisecond and resets sequence to 0" },
+        { "id": "b", "text": "It borrows bits from the timestamp field" },
+        { "id": "c", "text": "It wraps sequence to 0 in the same millisecond, risking duplicates" },
+        { "id": "d", "text": "It automatically switches to UUID v4" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting for the next millisecond prevents sequence wrap-around collisions while maintaining monotonicity."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should a Snowflake generator respond when NTP steps the system clock backward by 200 ms?",
+      "options": [
+        { "id": "a", "text": "Wait until the wall clock catches up to last_ts (or refuse/alert if the jump is large) — never reissue with an older timestamp" },
+        { "id": "b", "text": "Immediately mint IDs using the older timestamp and reset the sequence" },
+        { "id": "c", "text": "Negate the sign bit to mark rollback IDs" },
+        { "id": "d", "text": "Restart the database cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reusing an earlier timestamp risks colliding with IDs already generated during that millisecond; waiting or failing safe preserves uniqueness."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can 50 auto-scaled service instances safely obtain unique Snowflake worker IDs?",
+      "options": [
+        { "id": "a", "text": "Acquire a renewable TTL lease from etcd/ZooKeeper or use a stable ordinal like a Kubernetes StatefulSet pod index" },
+        { "id": "b", "text": "Pick a random number from 0 to 1,023 on startup without checking peers" },
+        { "id": "c", "text": "Use the current second modulo 1,024" },
+        { "id": "d", "text": "Share one worker ID across all pods in the same availability zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two live instances sharing the same worker ID in the same millisecond can emit identical Snowflake IDs; leases or unique ordinals prevent collisions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the key operational advantage of UUID v7 (RFC 9562) over Snowflake?",
+      "options": [
+        { "id": "a", "text": "UUID v7 requires no worker-ID assignment or coordination lease while still remaining time-ordered" },
+        { "id": "b", "text": "UUID v7 is smaller than Snowflake (32 bits vs 64 bits)" },
+        { "id": "c", "text": "UUID v7 guarantees strict global total ordering across all servers" },
+        { "id": "d", "text": "UUID v7 cannot be decoded to read the creation timestamp" }
+      ],
+      "answer": ["a"],
+      "explanation": "UUID v7 uses 48 bits of millisecond timestamp plus 74 random bits in a standard 128-bit UUID, avoiding worker-ID management at the cost of 16 bytes instead of 8."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When does Snowflake's 64-bit size still beat 128-bit UUID v7?",
+      "options": [
+        { "id": "a", "text": "In huge tables with many secondary indexes and foreign keys, where 8-byte BIGINT keys halve key/index footprint compared to 16-byte UUIDs" },
+        { "id": "b", "text": "When you cannot manage worker IDs at all" },
+        { "id": "c", "text": "When you need 122 bits of pure randomness" },
+        { "id": "d", "text": "When your database does not support 64-bit integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every secondary index in InnoDB/Postgres stores or references the primary key; 8 bytes vs 16 bytes saves significant RAM and disk at billions of rows."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does ULID differ from UUID v7?",
+      "options": [
+        { "id": "a", "text": "ULID encodes a 48-bit timestamp + 80 random bits as a 26-character Crockford base32 string, whereas UUID v7 is an RFC 9562 128-bit UUID" },
+        { "id": "b", "text": "ULID is 64 bits and requires ZooKeeper" },
+        { "id": "c", "text": "ULID is completely random with no timestamp" },
+        { "id": "d", "text": "ULID can only be generated inside PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both embed a 48-bit ms timestamp for time-ordering; ULID uses a compact, URL-friendly 26-char base32 representation, while UUID v7 fits native SQL UUID columns."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Snowflake IDs are guaranteed to be strictly totally ordered by creation time across all independent workers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Snowflake IDs are only roughly time-ordered: within the same ms, different workers order by worker ID, and NTP clock skew between hosts can reorder IDs by a few milliseconds."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Using time-ordered IDs (Snowflake or UUID v7) automatically prevents write hot spots on a range-sharded database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Time-ordered IDs help single-node B-tree indexes, but on a range-sharded cluster all new IDs land on the highest range partition. Use hash partitioning on the ID to spread writes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should you avoid exposing raw Snowflake or auto-increment IDs in public customer URLs like /orders/{id}?",
+      "options": [
+        { "id": "a", "text": "Competitors and attackers can decode exact creation timestamps, estimate order volume, or enumerate adjacent IDs" },
+        { "id": "b", "text": "Browsers cannot parse 64-bit integers in URLs" },
+        { "id": "c", "text": "Exposing Snowflake IDs corrupts the database B-tree" },
+        { "id": "d", "text": "HTTP/2 rejects numeric path segments" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep the time-ordered key internal and expose a separate random opaque public ID (with a unique index) in external URLs and APIs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does a Flickr-style 'ticket server' avoid hitting the database on every single ID generation?",
+      "options": [
+        { "id": "a", "text": "App servers lease batches of IDs (e.g., 1,000 IDs at a time) from the ticket DB and increment locally in memory" },
+        { "id": "b", "text": "It uses UUID v4 instead of integers" },
+        { "id": "c", "text": "It disables persistence on the ticket DB" },
+        { "id": "d", "text": "It generates IDs from client browser clocks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching ranges amortizes the network hop over thousands of IDs, though unused IDs in a crashed pod's batch create gaps."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At 200,000 orders/second spread evenly across 50 Snowflake workers, roughly how many IDs/ms does each worker generate?",
+      "options": [
+        { "id": "a", "text": "4 IDs/ms per worker (well within the 4,096/ms 12-bit limit)" },
+        { "id": "b", "text": "4,000 IDs/ms per worker" },
+        { "id": "c", "text": "200,000 IDs/ms per worker" },
+        { "id": "d", "text": "0.04 IDs/ms per worker" }
+      ],
+      "answer": ["a"],
+      "explanation": "200,000 / 50 = 4,000 IDs/sec/worker = 4 IDs/ms/worker, leaving ~1,000x headroom below 4,096/ms."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which drawback applies to centralized DB auto-increment in a multi-region or sharded architecture?",
+      "options": [
+        { "id": "a", "text": "Cross-shard inserts must coordinate with a single central counter, creating a latency bottleneck and availability SPOF" },
+        { "id": "b", "text": "Auto-increment integers fragment B-trees worse than UUID v4" },
+        { "id": "c", "text": "Auto-increment IDs take 256 bits of storage" },
+        { "id": "d", "text": "Auto-increment cannot be used as a primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralized auto-increment couples every insert across shards/services to a single counter service."
+    }
+  ]
+}

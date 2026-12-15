@@ -1,15 +1,33 @@
 # Lesson 01: Back-of-the-Envelope Estimation: Which Numbers to Ask First
 
-> **Prerequisites:** [Databases Overview](../../04-databases/README.md) and [Estimation Track Overview](../README.md) (Lesson 1 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers and candidates who must size traffic, storage, and capacity in system-design interviews before drawing boxes.  
-> **Free PDF Notes:** [Download SD-D-001.pdf](https://backendroadmap.com/notes/system-design/SD-D-001.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 1 of 14** · Prerequisites: [Databases Overview](../../04-databases/README.md) and [Estimation Track Overview](../README.md)
 
-> [!NOTE]
-> **In one line:** Before you estimate, ask for daily and monthly users, actions per user (reads and writes), object size, retention, peak vs average traffic, and where users are. If a number is missing, state a round assumption out loud.
+> [!sixty]
+> 1. **Ask four question groups before drawing boxes.** Gather Users (DAU/MAU), Actions (reads vs writes), Size & Retention, and Shape & Geography before proposing Kafka or sharding.
+> 2. **Round hard to keep math fast.** Use $86{,}400 \approx 10^5$ seconds/day so $100\,\mathrm{M}$ actions/day becomes $\sim 1{,}000$–$1{,}200$ RPS in your head.
+> 3. **State assumptions out loud on the board.** If an interviewer withholds a number, pick a round default ("assume 10 M DAU") so they can steer you if needed.
+> 4. **Never size for daily average.** Multiply average RPS by a peak factor ($2\times$–$10\times$) and add headroom; systems melt during the busy hour, not the 24-hour mean.
+> 5. **End every number with a design implication.** A calculation only earns credit when you translate it into architecture ("~70k writes/s -> partition; ~90 TB -> shard").
 
 > [!TIP]
-> **The Golden Rule of Estimation:** Order of magnitude beats false precision—write assumptions on the board, round hard ($86{,}400 \approx 10^5$), multiply by a peak factor, then say what the number implies for the design.
+> **Free PDF Notes:** [Download SD-D-001.pdf](/notes/system-design/SD-D-001.pdf)
+
+## Roadmap
+
+Every system design round starts with turning an ambiguous product prompt into concrete traffic, storage, and latency bounds before picking components.
+
+After this lecture you will be able to:
+- Ask the four essential scoping question groups (users, actions, size/retention, shape/geography) in the first two minutes.
+- Convert daily active users and actions per day into average and peak RPS using $86{,}400 \approx 10^5$.
+- Separate read RPS from write RPS and account for internal service fan-out.
+- Compute multi-year storage budgets including replication factors.
+- Translate every back-of-the-envelope number into a concrete architectural decision.
+
+> [!key]
+> Back-of-the-envelope estimation uses round numbers, explicit assumptions, and order-of-magnitude math to choose the right system architecture before drawing a single box.
+
+<!-- play: boe-capacity-calculator -->
 
 ---
 
@@ -40,6 +58,9 @@
 | **Stated** vs **silent** assumption | Stated numbers are shared ground truth. | "Assume 100 M links/day" written on the board. |
 
 **Business impact.** Wrong order of magnitude means either overbuilding (cost) or underbuilding (SEV-1 on launch). Interviewers grade the *method*: ask → assume → compute → conclude.
+
+> [!model]
+> **The Ask -> Assume -> Compute -> Conclude Loop:** Never jump straight to components. First ask for DAU, actions, size, retention, and peak; state round defaults for anything missing; compute order-of-magnitude RPS and TB; and immediately state what that implies (single DB vs cache vs sharding).
 
 ---
 
@@ -125,6 +146,9 @@ $$\mathrm{RPS}_{\mathrm{peak}} = \mathrm{RPS}_{\mathrm{avg}} \times f_{\mathrm{p
 | $p_{99.9}$ | Celebrity / Black Friday | Need queues, waiting rooms, shed |
 
 **Averages lie.** Nine hours at $1{,}000$ RPS and one hour at $10{,}000$ RPS → daily mean $\approx 1{,}900$, but the system dies in that one hour if sized for the mean.
+
+> [!pitfall]
+> **False Precision & Average-Only Sizing:** Reporting "1,157.4 writes/s" implies exactness you do not have when inputs are rough guesses, and sizing servers for the 24-hour mean guarantees timeouts during the daily peak. Round to $\sim 1{,}200$/s and multiply by a $2\times$–$5\times$ peak factor.
 
 ---
 
@@ -463,34 +487,90 @@ No. Systems fail at peak—multiply by a peak factor (often 2×–5×) and note 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What are the four groups of numbers you ask for before estimating a system?**  
+> Users (DAU/MAU), Actions (reads and writes per user per day), Size & Retention (bytes per object and how long it is kept), and Shape & Geography (peak-to-average ratio and where users are located).
+
+> [!interview]
+> **An interviewer gives you a prompt like "Design a chat app" without any numbers. How do you proceed?**  
+> State round assumptions out loud ("Assume 50 M DAU, 40 messages/day, 200 bytes/message, 3x peak"), write them on the board so the interviewer can adjust them, and compute order-of-magnitude RPS and storage.
+
+> [!interview]
+> **Why do we round 86,400 seconds/day to $10^5$ in interviews?**  
+> It keeps mental math fast and error-free. The ~15% difference is negligible compared to the uncertainty in product assumptions, and you only need the right order of magnitude to pick the architecture.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Back-of-the-Envelope Estimation Quiz](/practice/quizzes/est-back-of-the-envelope-estimation/).
+
+<details>
+<summary><strong>1. Which user metric drives daily request volume (RPS), and which drives account storage?</strong></summary>
+
+DAU (Daily Active Users) drives daily traffic/RPS; MAU (Monthly Active Users) or total registered users drives stored account records.
+</details>
+
+<details>
+<summary><strong>2. Using the 10^5 seconds/day shortcut, what is the average RPS of 100 million requests per day?</strong></summary>
+
+`100,000,000 / 100,000 = 1,000 RPS` (exact `86,400` gives ~1,157 RPS; ~1,000–1,200 RPS is the right anchor).
+</details>
+
+<details>
+<summary><strong>3. If a service receives 10,000 external RPS and each request triggers 4 internal service calls, what is the internal RPS?</strong></summary>
+
+`10,000 × 4 = 40,000 RPS` due to fan-out amplification.
+</details>
+
+<details>
+<summary><strong>4. Why is reporting "1,157.41 writes/s" a bad practice in a system design interview?</strong></summary>
+
+It conveys false precision when the underlying inputs (DAU, actions/day) are rough guesses; round to `~1,200 writes/s` and focus on what that implies for the database.
+</details>
+
+<details>
+<summary><strong>5. A system generates 50 GB/day of data with 5-year retention and 3 replicas. Roughly how much total storage is needed?</strong></summary>
+
+`50 GB/day × 1,825 days ≈ 91 TB` raw, or `~270 TB` across 3 replicas.
+</details>
+
+<details>
+<summary><strong>6. Why must you ask where users are geographically located during estimation?</strong></summary>
+
+Cross-continent RTT is ~150 ms+ due to the speed of light; global users require CDNs for static/cacheable content and multi-region read replicas to meet low-latency SLOs.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-              BACK-OF-THE-ENVELOPE — WHICH NUMBERS TO ASK FIRST  —  CHEAT SHEET
-====================================================================================================
-ASK FIRST     DAU/MAU → actions (R/W) → size + retention → peak factor + geography
-
-FORMULAS
-  RPS_avg   = DAU × actions / 86_400   (≈ / 10^5 for speed)
-  RPS_peak  = RPS_avg × f_peak         (f ≈ 2–10; events higher)
-  Storage   = size × objects/day × days × replicas
-
-ANCHORS      1M/day ≈ 12/s | 100M/day ≈ 1.2k/s | 1B/day ≈ 12k/s
-
-GOLDEN RULE  State assumptions · round hard · size for peak · end with "so the design needs…"
-
-ANTI-PATTERNS
-  X Draw boxes before magnitude   X Exact 1,157.4 in interviews
-  X Forget retention              X Size for average only   X Silent assumptions
-====================================================================================================
-```
+> [!cheatsheet] Back-of-the-Envelope Estimation — Master Cheat Sheet
+> ### 1. Ask First (4 Groups)
+> - **Users:** DAU, MAU, engagement (`DAU / MAU`)
+> - **Actions:** Reads/user/day, writes/user/day, read:write ratio, fan-out
+> - **Size & Retention:** Bytes/object, retention window (30d, 5y, forever), replicas
+> - **Shape & Geography:** Peak factor ($2\times$–$10\times$), regional vs global users
+>
+> ### 2. Core Formulas & Anchors
+> - `RPS_avg = DAU × actions / 86,400` ($\approx / 10^5$)
+> - `RPS_peak = RPS_avg × f_peak`
+> - `Storage = size × objects/day × days × replicas`
+> - **Anchors:** `1M/day ≈ 12/s` · `100M/day ≈ 1.2k/s` · `1B/day ≈ 12k/s`
+>
+> ### 3. Interview Checklist
+> - [ ] State round assumptions out loud on the board
+> - [ ] Split reads and writes; multiply by fan-out and peak factor
+> - [ ] Never size for daily average or report false precision (`1,157.4/s`)
+> - [ ] End every calculation with `"so the design needs..."`
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-001.pdf](https://backendroadmap.com/notes/system-design/SD-D-001.pdf).
+Download these notes as a printable PDF: [SD-D-001.pdf](/notes/system-design/SD-D-001.pdf).
 
 ---
 
@@ -498,7 +578,7 @@ Download these notes as a printable PDF: [SD-D-001.pdf](https://backendroadmap.c
 
 - Alex Xu, *System Design Interview* — Back-of-the-envelope estimation.
 - Jeff Dean, *Numbers Everyone Should Know*.
-- [SD-D-001.pdf](https://backendroadmap.com/notes/system-design/SD-D-001.pdf).
+- [SD-D-001.pdf](/notes/system-design/SD-D-001.pdf).
 
 ---
 

@@ -1,12 +1,30 @@
 # Lesson 25: Secondary Indexes in Partitioned Data — Local vs Global (GSI)
 
-> **Prerequisites:** [Lesson 23: Range vs Hash Partitioning](../23-range-vs-hash-partitioning/README.md), [Lesson 24: Rebalancing & Hot Partitions](../24-rebalancing-hot-partitions/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers querying non-partition-key attributes on sharded stores (DynamoDB LSI/GSI, Cassandra, Mongo) without melting p99.  
-> **Free PDF Notes:** [Download SD-E-025.pdf](https://backendroadmap.com/notes/system-design/SD-E-025.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 25 of 33** · Prerequisites: [Lesson 23: Range vs Hash Partitioning](../23-range-vs-hash-partitioning/README.md), [Lesson 24: Rebalancing & Hot Partitions](../24-rebalancing-hot-partitions/README.md)
 
-> [!NOTE]
-> **In one line:** a local index lives on each partition, so writes stay local but queries scatter to every partition and gather; a global index is partitioned by the indexed value, so queries hit one partition but writes touch several and are usually applied asynchronously (eventually consistent).
+> [!sixty]
+> 1. **Local (document-partitioned) indexes keep writes single-partition and strongly consistent.** Each shard indexes only its own rows, so writes are fast and atomic, but queries without the partition key must scatter-gather across all $N$ shards.
+> 2. **Global (term-partitioned) indexes enable targeted single-partition reads.** The index itself is partitioned by the indexed attribute (`status`, `email`), so queries hit one index partition—at the cost of multi-partition, usually asynchronous writes.
+> 3. **Global indexes (GSIs) are eventually consistent.** Never rely on a GSI for read-your-writes immediately after an update or for enforcing global uniqueness without a separate transactional item.
+> 4. **Low-cardinality GSI keys create hot index partitions.** Indexing booleans or status enums (`shipped`) concentrates traffic onto a handful of shards; mitigate with bucket suffixes (`shipped#0..9`) or sparse indexes.
+> 5. **In DynamoDB, LSIs share table capacity and require the same partition key.** GSIs can use any partition key and have independent throughput, but cannot support strongly consistent reads.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-025.pdf](/notes/system-design/SD-E-025.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+Secondary indexes let you query a sharded database by attributes other than its primary partition key—but every design trades write locality against read fan-out.
+
+After this lecture you will be able to:
+- Contrast local (document-partitioned) and global (term-partitioned) secondary indexes on write amplification, read fan-out, and consistency.
+- Choose between DynamoDB LSI and GSI based on query key, consistency needs, and capacity isolation.
+- Prevent hot index partitions on low-cardinality attributes using bucket suffixes and sparse indexes.
+- Enforce uniqueness or read-your-writes safely without relying on an eventually consistent GSI.
+
+> [!key]
+> Local indexes keep writes local and consistent while forcing scatter-gather on global reads; global indexes target reads to one partition while paying async multi-partition write overhead and eventual consistency.
 
 > [!TIP]
 > **The Golden Rule of Secondary Indexes on Shards:** If the query **already includes the partition key**, prefer a **local** index. If you need “all rows with `status=shipped`” across the cluster, use a **global** index (GSI) — accept eventual consistency, watch low-cardinality hot partitions, and **never** expect read-your-writes on the GSI path.
@@ -38,6 +56,12 @@ Orders are partitioned by `order_id` across 50 partitions. Lookup by ID is one h
 
 - **Local index:** each floor has a catalog of **its own shelves only**. Updating a book is easy (same floor). Finding every “shipped” book means visiting **every floor**.
 - **Global index:** one catalog wing organized by **status**. Finding “shipped” is one wing — but when a book’s status changes, you must update a **different wing** (often a bit later).
+
+> [!model]
+> **Local = partitioned by base key; Global = partitioned by indexed term.** You never get both single-shard writes and single-shard arbitrary reads for free—choose which path pays the cross-network cost.
+
+> [!pitfall]
+> **Using a GSI for immediate read-your-writes or unique constraints.** Because GSI replication is asynchronous, a user who updates their email and immediately logs in via the email GSI can hit stale data, and concurrent signups can both pass a non-transactional GSI check.
 
 ```mermaid
 flowchart TB
@@ -417,23 +441,85 @@ Minimize GSI count; project only needed attributes; use sparse indexes; bucket h
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When do you choose a local secondary index over a global secondary index?**  
+> Choose a local index when your queries already include the table's partition key (e.g., "this customer's orders sorted by date") or when you need strongly consistent reads on the alternate sort order. Use a GSI when querying across all partitions by a non-PK attribute like `status` or `email`.
+
+> [!interview]
+> **Why are global secondary indexes (GSIs) usually updated asynchronously?**  
+> The base row and the index entry live on different partitions (often different nodes). Updating them synchronously would require a distributed transaction on every write, inflating write latency and coupling table availability to every index shard.
+
+> [!interview]
+> **How do you prevent a GSI on a low-cardinality field like `status=shipped` from becoming a hot partition?**  
+> Append a bounded bucket suffix (`shipped#0..9`) derived from `hash(order_id) % 10` on writes and fan out across those 10 buckets on reads, or use a sparse index that only indexes rare states like `pending`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Secondary Indexes in Partitioned Data Quiz](/practice/quizzes/db-secondary-indexes-in-partitioned-data/).
+
+<details>
+<summary><strong>1. What is the main read-path downside of a local secondary index when querying without the partition key?</strong></summary>
+
+The coordinator must scatter-gather across all $N$ partitions and merge results, so p99 latency tracks the slowest partition.
+</details>
+
+<details>
+<summary><strong>2. Why can't DynamoDB GSIs guarantee strongly consistent reads?</strong></summary>
+
+Writes to the base table propagate asynchronously to GSI partitions, creating a replication lag window.
+</details>
+
+<details>
+<summary><strong>3. How does a sparse secondary index reduce storage and write amplification?</strong></summary>
+
+Only items that contain the indexed attribute appear in the index; once the attribute is removed (e.g., `pending_since` cleared on shipment), the item drops out of the index automatically.
+</details>
+
+<details>
+<summary><strong>4. Why is indexing `is_active` (a boolean) in a GSI dangerous at high write rates?</strong></summary>
+
+Only two distinct index keys exist, so up to 90%+ of all index writes and reads can funnel into a single index partition.
+</details>
+
+<details>
+<summary><strong>5. How should you enforce unique emails in a DynamoDB table partitioned by `user_id`?</strong></summary>
+
+Write a separate `PK=EMAIL#<addr>` item in a `TransactWriteItems` transaction with a condition check (`attribute_not_exists(PK)`), rather than checking an eventually consistent GSI.
+</details>
+
+<details>
+<summary><strong>6. Does adding more base-table partitions speed up a global query using a local secondary index?</strong></summary>
+
+No—more partitions mean more scatter-gather children, which increases tail-latency compounding ($1 - (1-p)^N$).
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ Secondary Indexes on Partitions (SD-E-025) ────────────────────┐
-│ Local: write local/consistent · read = scatter-gather all N     │
-│ Global: read 1 partition · write multi + usually async (eventual)│
-│ Dynamo: LSI vs GSI (table above)                                │
-│ P(slow)=1-(1-p)^N · bucket low-cardinality · sparse pending     │
-│ Read-your-writes → primary key, not GSI                         │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] Secondary Indexes in Partitioned Data — Master Cheat Sheet
+> ### 1. Local vs. Global (Term-Partitioned)
+> - **Local Index:** Lives on each data partition. Writes are local & consistent; cross-partition queries scatter-gather ($P(\text{slow}) = 1 - (1-p)^N$).
+> - **Global Index (GSI):** Partitioned by indexed attribute. Reads hit 1 partition; writes are multi-partition & async (eventual consistency).
+>
+> ### 2. DynamoDB LSI vs. GSI
+> - **LSI:** Same PK, different SK, created with table, supports strong consistency, shares table capacity.
+> - **GSI:** Any PK, added anytime, eventual consistency only, isolated capacity.
+>
+> ### 3. Production Guardrails
+> - [ ] Use **bucket suffixes** (`status#0..9`) for low-cardinality GSI keys
+> - [ ] Use **sparse indexes** for rare states (`pending_since`)
+> - [ ] Never use GSIs for read-your-writes or atomic uniqueness (use `TransactWriteItems` + dedicated lock item)
 
 ---
 
 ## Free PDF notes
 
-[SD-E-025.pdf](https://backendroadmap.com/notes/system-design/SD-E-025.pdf)
+[SD-E-025.pdf](/notes/system-design/SD-E-025.pdf)
 
 ## Sources
 

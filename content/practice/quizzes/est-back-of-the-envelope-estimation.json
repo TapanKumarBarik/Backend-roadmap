@@ -1,0 +1,211 @@
+{
+  "title": "Back-of-the-Envelope Estimation: Which Numbers to Ask First",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/01-back-of-the-envelope-estimation/README.md",
+  "description": "Scoping users, actions, size/retention, and peak/geography before drawing boxes; rounding shortcuts and order-of-magnitude sizing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which four question groups should you ask before drawing architecture boxes in a system design interview?",
+      "options": [
+        { "id": "a", "text": "Users (DAU/MAU), Actions (reads/writes), Size & Retention, and Shape & Geography" },
+        { "id": "b", "text": "Programming language, Kubernetes version, CI/CD tool, and IDE" },
+        { "id": "c", "text": "CSS framework, CDN vendor, DNS registrar, and TLS cipher suite" },
+        { "id": "d", "text": "Unit test coverage, linter rules, branch naming, and sprint length" }
+      ],
+      "answer": ["a"],
+      "explanation": "Those four groups feed directly into RPS, read/write split, storage capacity, peak headroom, and regional/CDN topology."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which user metric primarily drives daily request rate (RPS)?",
+      "options": [
+        { "id": "a", "text": "DAU (Daily Active Users)" },
+        { "id": "b", "text": "MAU (Monthly Active Users)" },
+        { "id": "c", "text": "Total registered accounts since launch" },
+        { "id": "d", "text": "Yearly churn rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "DAU measures how many users generate actions on a given day, whereas MAU or total accounts drives account storage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using the mental-math shortcut 86,400 ≈ 10^5 seconds/day, what is the approximate average RPS for 100 million actions per day?",
+      "options": [
+        { "id": "a", "text": "~1,000–1,200 RPS" },
+        { "id": "b", "text": "~100 RPS" },
+        { "id": "c", "text": "~12,000 RPS" },
+        { "id": "d", "text": "~100,000 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "100,000,000 / 100,000 = 1,000 RPS (exact 86,400 gives ~1,157 RPS)."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If an interviewer refuses to give you a DAU number, you should pause estimation until they provide an exact figure.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "State a reasonable round assumption out loud (e.g., 'Assume 10 M DAU'), write it on the board so the interviewer can adjust it, and continue."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is reporting '1,157.41 writes/s' discouraged in a back-of-the-envelope estimate?",
+      "options": [
+        { "id": "a", "text": "It implies false precision when the input assumptions are rough guesses" },
+        { "id": "b", "text": "Databases cannot measure fractional RPS" },
+        { "id": "c", "text": "Load balancers only accept integer RPS configs" },
+        { "id": "d", "text": "86,400 is not divisible by 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "Estimation is for order-of-magnitude architectural decisions; rounding to ~1,200 writes/s is clearer and honest about uncertainty."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A service receives 50 million DAU, each sending 40 chat messages/day. Roughly what is the average write RPS?",
+      "options": [
+        { "id": "a", "text": "~23,000 writes/s" },
+        { "id": "b", "text": "~2,300 writes/s" },
+        { "id": "c", "text": "~230,000 writes/s" },
+        { "id": "d", "text": "~500 writes/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "50M × 40 = 2 billion messages/day. Dividing 2×10^9 by 86,400 gives ~23,148/s (~23,000/s)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the same chat example (23,000 writes/s average), with a 3x peak factor, what peak write RPS must the system handle?",
+      "options": [
+        { "id": "a", "text": "~70,000 writes/s" },
+        { "id": "b", "text": "~23,000 writes/s" },
+        { "id": "c", "text": "~7,500 writes/s" },
+        { "id": "d", "text": "~230,000 writes/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "23,000 × 3 ≈ 69,000–70,000 writes/s, which immediately implies partitioning/sharding by conversation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens to M/M/1 queueing wait time factor 1/(1-ρ) when server utilization ρ reaches 90%?",
+      "options": [
+        { "id": "a", "text": "Queue wait explodes to 10x baseline, leaving almost no headroom for spikes" },
+        { "id": "b", "text": "Queue wait stays linear at 1.1x baseline" },
+        { "id": "c", "text": "Throughput doubles automatically" },
+        { "id": "d", "text": "Tail latency drops to p50" }
+      ],
+      "answer": ["a"],
+      "explanation": "At ρ = 0.90, 1/(1-0.90) = 10x; at ρ = 0.95 it jumps to 20x, causing cascading timeouts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A URL shortener stores 100 M new links/day at 500 bytes/link for 5 years (~1,825 days). Roughly how much raw storage is that before replication?",
+      "options": [
+        { "id": "a", "text": "~91 TB" },
+        { "id": "b", "text": "~91 GB" },
+        { "id": "c", "text": "~9.1 TB" },
+        { "id": "d", "text": "~910 PB" }
+      ],
+      "answer": ["a"],
+      "explanation": "100M × 500 B = 50 GB/day. 50 GB × 1,825 days ≈ 91,250 GB ≈ 91 TB."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Sizing a system for its 24-hour average RPS is safe as long as the average is below 70% of cluster capacity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Traffic is bursty: 9 hours at 1,000 RPS and 1 hour at 10,000 RPS has a daily mean of ~1,900 RPS, yet the system will crash during that peak hour if sized for the mean."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does internal fan-out matter when estimating backend capacity?",
+      "options": [
+        { "id": "a", "text": "One external user action often triggers N downstream service or DB calls, multiplying internal RPS by N" },
+        { "id": "b", "text": "Fan-out reduces external CDN bandwidth" },
+        { "id": "c", "text": "Fan-out eliminates the need for a peak factor" },
+        { "id": "d", "text": "Fan-out only affects static image assets" }
+      ],
+      "answer": ["a"],
+      "explanation": "λ_internal = λ_external × N_calls/action. Ignoring fan-out underestimates internal service and database load by 4x–20x."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If a single user request makes 10 sequential downstream calls and each call has 99% availability, what is the combined success probability?",
+      "options": [
+        { "id": "a", "text": "~90% (0.99^10)" },
+        { "id": "b", "text": "99%" },
+        { "id": "c", "text": "99.9%" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent serial dependencies multiply: 0.99^10 ≈ 0.904 (90.4%)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is user geography an essential input during initial estimation?",
+      "options": [
+        { "id": "a", "text": "Cross-continent RTT (~150 ms+) is bounded by physics and determines whether you need CDNs and multi-region reads" },
+        { "id": "b", "text": "Users in different countries use different byte sizes for integers" },
+        { "id": "c", "text": "Seconds per day changes by timezone" },
+        { "id": "d", "text": "It determines whether to use SQL or NoSQL syntax" }
+      ],
+      "answer": ["a"],
+      "explanation": "Speed-of-light RTT across oceans (~150 ms) cannot be tuned away in code; global users with <100 ms SLOs require edge CDNs and regional read replicas."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which anchor correctly maps daily volume to approximate average RPS?",
+      "options": [
+        { "id": "a", "text": "1 billion/day ≈ 12,000/s" },
+        { "id": "b", "text": "1 million/day ≈ 1,200/s" },
+        { "id": "c", "text": "100 million/day ≈ 120/s" },
+        { "id": "d", "text": "1 billion/day ≈ 120,000/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "1M/day ≈ 12/s, 100M/day ≈ 1,200/s, and 1B/day ≈ 12,000/s."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "An estimation step is complete once you write down the final RPS and TB numbers on the whiteboard.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Always conclude with the design implication: what the numbers force you to build (e.g., single DB vs read replicas vs sharding, cache, CDN)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a 200 ms page latency budget, what happens if one downstream call crosses an ocean at 150 ms RTT?",
+      "options": [
+        { "id": "a", "text": "It consumes 75% of the entire budget before database, cache, or service logic even run" },
+        { "id": "b", "text": "HTTP/2 multiplexing eliminates the 150 ms RTT" },
+        { "id": "c", "text": "The gateway absorbs the 150 ms without affecting p99" },
+        { "id": "d", "text": "Increasing server CPU cores reduces the ocean RTT to 5 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Physical network RTT is additive on the critical path; colocation or edge caching is required to stay within a 200 ms budget."
+    }
+  ]
+}

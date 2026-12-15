@@ -1,15 +1,31 @@
 # Lesson 04: Peak vs Average Traffic: How to Survive a 50× Spike
 
-> **Prerequisites:** [Lesson 03: How to Estimate RPS](../03-how-to-estimate-rps/README.md) (Lesson 4 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Engineers sizing for diurnal peaks and flash crowds (ticket sales, launches, celebrity posts).  
-> **Free PDF Notes:** [Download SD-D-004.pdf](https://backendroadmap.com/notes/system-design/SD-D-004.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 4 of 14** · Prerequisites: [Lesson 03: How to Estimate RPS](../03-how-to-estimate-rps/README.md)
 
-> [!NOTE]
-> **In one line:** Users feel the peak, not the average. Size for the expected peak plus 30–50% headroom, and absorb spikes with a CDN, waiting room, queues, pre-scaling, rate limiting, and graceful load shedding.
+> [!sixty]
+> 1. **Users experience the peak, not the daily average.** A 24-hour mean hides evening busy hours ($2\times$–$3\times$ average) and flash crowds ($10\times$–$100\times$ in seconds).
+> 2. **Provision for peak plus 30–50% headroom.** Target $\sim 60$–$70\%$ utilization at expected peak so queueing delay ($1/(1-\rho)$) stays bounded.
+> 3. **Never rely on reactive autoscaling for flash crowds.** Spinning up VMs/pods takes minutes while a ticket drop or celebrity post spikes traffic in seconds—pre-scale for known events.
+> 4. **Absorb spikes at the edge and in queues.** Combine CDN edge offload, waiting rooms, rate limiting (`429`), and async queues to protect the database.
+> 5. **Shed load gracefully before cascading.** Return `503` with `Retry-After` and disable non-essential features (recommendations, reviews) rather than letting retries melt the cluster.
 
 > [!TIP]
-> **The Golden Rule of Peak Traffic:** At 100% utilization there is no room for a burst—queues explode, clients retry, and you cascade. Aim ~60–70% busy at expected peak.
+> **Free PDF Notes:** [Download SD-D-004.pdf](/notes/system-design/SD-D-004.pdf)
+
+## Roadmap
+
+Capacity plans fail when engineers size for the 24-hour mean or assume autoscaling can catch a 50× spike in two seconds.
+
+After this lecture you will be able to:
+- Distinguish predictable diurnal peaks ($2\times$–$3\times$ average) from sudden flash crowds ($10\times$–$100\times$).
+- Calculate provisioned capacity using $\mathrm{Capacity} = \mathrm{RPS}_{\mathrm{avg}} \times f_{\mathrm{peak}} \times 1.3\text{–}1.5$ to stay at $60\text{–}70\%$ peak utilization.
+- Explain why utilization near $95\text{–}100\%$ triggers queueing collapse and retry storms.
+- Choose between pre-scaling, waiting rooms, queues, and CDN offload to absorb spikes.
+- Design graceful degradation and load shedding (`503 + Retry-After`) to protect core checkout/write paths.
+
+> [!key]
+> Always size systems for expected peak plus 30–50% headroom ($\sim 60$–$70\%$ peak utilization), and absorb sudden 10–100× flash crowds with CDNs, waiting rooms, queues, pre-scaling, and graceful load shedding.
 
 ---
 
@@ -36,6 +52,12 @@
 | **Busy-hour peak** | ~2–3× average. | Diurnal. |
 | **Flash crowd** | 10–100× in seconds. | 2k → 100k RPS. |
 | **Headroom** | Capacity / expected peak. | 1.3–1.5×. |
+
+> [!model]
+> **The Highway Lane Analogy:** At 65% occupancy, traffic flows smoothly and absorbs sudden lane merges. At 98% occupancy, a single brake tap creates a multi-mile gridlock—and impatient drivers taking detours (client retries) make the jam worse.
+
+> [!pitfall]
+> **Trusting Reactive Autoscaling for Flash Crowds:** Cloud autoscalers take 2–10 minutes to detect CPU/RPS spikes, boot instances, warm caches, and pass health checks. A 50× ticket sale spike saturates connection pools in 10 seconds—always pre-scale known events and put a waiting room or queue in front.
 
 ---
 
@@ -354,30 +376,93 @@ Non-essential: recommendations, reviews, expensive personalization—keep checko
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why does running a cluster at 95% utilization at expected peak cause catastrophic outages?**  
+> By M/M/1 queueing intuition, wait time scales as $1/(1-\rho)$—at 95% utilization, queue wait is $20\times$ baseline. Any tiny burst pushes latency past client timeouts, triggering retry storms that multiply load on an already saturated system.
+
+> [!interview]
+> **How do you handle a known 50× flash crowd like a concert ticket drop when autoscaling is too slow?**  
+> Pre-scale the fleet ahead of the scheduled drop, offload static/catalog reads to a CDN, place a virtual waiting room / token gate in front of checkout, buffer non-blocking work in queues, and shed excess load with `503 + Retry-After`.
+
+> [!interview]
+> **Which features should you shed first during an unexpected traffic spike?**  
+> Disable non-essential, expensive features (personalized recommendations, analytics, review sorting) via feature flags while preserving the core revenue/safety path (login, add-to-cart, checkout).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Peak vs Average Traffic Quiz](/practice/quizzes/est-peak-vs-average-traffic/).
+
+<details>
+<summary><strong>1. What is the difference between a diurnal peak and a flash crowd?</strong></summary>
+
+A diurnal peak is a predictable daily busy-hour curve (typically 2×–3× average); a flash crowd is a sudden 10×–100× spike in seconds from a ticket drop, launch, or viral post.
+</details>
+
+<details>
+<summary><strong>2. If expected peak is 10,000 RPS and you target ~67% utilization (1.5x headroom), what capacity should you provision?</strong></summary>
+
+`10,000 × 1.5 = 15,000 RPS` provisioned capacity.
+</details>
+
+<details>
+<summary><strong>3. Why do client retries make an overload spike worse?</strong></summary>
+
+When saturated servers time out, clients immediately retry, multiplying the offered load (e.g., 3 retries = 4× traffic) unless bounded by exponential backoff, jitter, and circuit breakers.
+</details>
+
+<details>
+<summary><strong>4. What HTTP status code and header should you return when shedding load gracefully?</strong></summary>
+
+`503 Service Unavailable` with a `Retry-After` header (or `429 Too Many Requests` for per-user rate limiting)—never hang connections until OOM.
+</details>
+
+<details>
+<summary><strong>5. When should you pre-scale vs rely on autoscaling?</strong></summary>
+
+Pre-scale for known scheduled events (launches, ticket sales, Black Friday); rely on autoscaling for gradual organic growth and moderate diurnal curves.
+</details>
+
+<details>
+<summary><strong>6. How does a message queue help survive a write spike?</strong></summary>
+
+It decouples ingestion from processing—the API accepts and enqueues requests quickly while backend workers drain the queue at a steady, sustainable DB rate.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                      PEAK VS AVERAGE TRAFFIC  —  CHEAT SHEET
-====================================================================================================
-SIZE     capacity = avg × peak_factor × 1.3..1.5
-TARGET   ~60-70% util at expected peak
-ABSORB   CDN · waiting room · queue · pre-scale · rate limit · shed
-====================================================================================================
-```
+> [!cheatsheet] Peak vs Average Traffic — Master Cheat Sheet
+> ### 1. Core Sizing Formula
+> - `Capacity = RPS_avg × peak_factor × headroom (1.3–1.5×)`
+> - **Target Peak Utilization:** `60–70%` (queue wait factor $1/(1-\rho) \approx 2.5\text{–}3.3\times$)
+>
+> ### 2. Diurnal Peak vs Flash Crowd
+> - **Diurnal:** `2×–3×` average, predictable daily curve → autoscale + headroom
+> - **Flash Crowd:** `10×–100×` in seconds → faster than autoscaling!
+>
+> ### 3. Spike Survival Toolkit Checklist
+> - [ ] Pre-scale before known launches and marketing pushes
+> - [ ] Offload reads to CDN and gate bursts with a waiting room
+> - [ ] Buffer writes in queues; enforce `429` / `503 + Retry-After` load shedding
+> - [ ] Shed non-essential features (recommendations) to protect the core path
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-004.pdf](https://backendroadmap.com/notes/system-design/SD-D-004.pdf).
+Download these notes as a printable PDF: [SD-D-004.pdf](/notes/system-design/SD-D-004.pdf).
 
 ---
 
 ## Sources
 
 - Google SRE — load shedding / overload.
-- [SD-D-004.pdf](https://backendroadmap.com/notes/system-design/SD-D-004.pdf).
+- [SD-D-004.pdf](/notes/system-design/SD-D-004.pdf).
 
 ---
 

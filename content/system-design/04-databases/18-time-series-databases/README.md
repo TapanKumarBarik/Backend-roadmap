@@ -1,12 +1,31 @@
 # Lesson 18: Time-Series Databases — Downsampling, Retention & Cardinality
 
-> **Prerequisites:** [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md) and [Track: Databases](../README.md) (Lesson 18 of 33).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend and SRE engineers storing metrics, sensors, and events who must control cardinality before Prometheus memory doubles overnight.  
-> **Free PDF Notes:** [Download SD-E-018.pdf](https://backendroadmap.com/notes/system-design/SD-E-018.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 18 of 33** · Prerequisites: [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md)
 
-> [!NOTE]
-> **In one line:** A time-series database is built for append-heavy, timestamped data—it splits data into time chunks, compresses columns hard, rolls old points into summaries, and deletes old data by dropping whole chunks; the one thing that breaks it is high-cardinality labels.
+> [!sixty]
+> 1. **TSDBs optimize append-heavy timestamped streams.** Data is partitioned into time **chunks**, compressed column-wise (~1–2 bytes/sample, >90% savings), and queried over time windows.
+> 2. **Expire old data by dropping chunks, not `DELETE`.** Dropping a time-chunk file is an instant metadata/filesystem op; `DELETE`ing billions of rows in Postgres causes table bloat and vacuum storms.
+> 3. **Downsample raw data to `min/avg/max`, never `avg` alone.** Keep raw points for ~7 days and roll up into hourly summaries (~60× fewer rows) for 1 year—keeping `min` and `max` so 5-minute CPU spikes don't disappear into an 8% hourly average.
+> 4. **Unbounded label cardinality is the #1 memory killer.** Every unique label combination creates a distinct active series in memory; never put `user_id`, `request_id`, or raw URLs in metric labels.
+> 5. **Pick the engine to match your stack.** Use Prometheus TSDB for pull-based infra monitoring, TimescaleDB when metrics live beside business SQL, and InfluxDB for high-ingest IoT streams.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-018.pdf](/notes/system-design/SD-E-018.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend and SRE engineers storing metrics, sensors, and events who must control cardinality before Prometheus memory doubles overnight.
+
+After this lecture you will be able to:
+- Explain how time-chunk partitioning and columnar compression achieve ~1–2 bytes per sample.
+- Design retention policies that drop whole chunks instead of running expensive row-level `DELETE`s.
+- Build multi-tier downsampling pipelines (`min/avg/max` continuous aggregates or recording rules) without hiding spikes.
+- Calculate active time-series cardinality and prevent OOM crashes from unbounded labels.
+- Choose between Prometheus TSDB, TimescaleDB, and InfluxDB—and know when high-cardinality IDs belong in logs/traces instead.
+
+> [!key]
+> A time-series database is built for append-heavy, timestamped data—it splits data into time chunks, compresses columns hard, rolls old points into summaries, and deletes old data by dropping whole chunks; the one thing that breaks it is high-cardinality labels.
 
 > [!TIP]
 > **The Golden Rule of TSDBs:** Keep labels **bounded** (host, region, status, endpoint)—never `user_id` / `request_id` / raw URLs as metric labels. Keep **raw** briefly, **downsample** (min/avg/max, not avg-only), and expire by **dropping chunks**, not `DELETE`ing billions of rows.
@@ -64,6 +83,12 @@ flowchart TD
 | TimescaleDB | Postgres extension | Metrics beside business SQL |
 | InfluxDB | Purpose-built TSDB | IoT / high ingest events |
 | Prometheus TSDB | Local pull store + PromQL | Infra monitoring (~15d default) |
+
+> [!model]
+> **Hot Chunk → Compressed Chunk → Dropped Chunk:** Think of a TSDB as a conveyor belt of time buckets. Only the current open chunk accepts writes in RAM/disk; older chunks are sealed and compressed by 90%+; expired chunks are unlinked as whole files in $O(1)$ without touching individual rows.
+
+> [!pitfall]
+> **The Cardinality Bomb & Average-Only Rollups:** Adding a `user_id` or raw `/users/12345` URL label multiplies active series by millions, doubling Prometheus RSS overnight until OOMKill. Meanwhile, downsampling raw metrics to hourly `avg()` only hides a 5-minute 100% CPU incident inside an ~8% hourly average—always store `min`, `avg`, `max` (or histograms).
 
 ---
 
@@ -392,32 +417,91 @@ Usually no if each event has unique IDs as labels/tags—that’s cardinality de
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why use a Time-Series Database instead of plain PostgreSQL for infrastructure metrics?**  
+> TSDBs partition data into time chunks, apply columnar/delta compression (~1–2 B/sample), maintain automatic downsampling rollups, and expire old data by dropping whole chunk files. Plain Postgres suffers index bloat and vacuum storms when deleting billions of old metric rows (TimescaleDB adds these TSDB primitives on top of Postgres).
+
+> [!interview]
+> **What is high cardinality in a TSDB, and why does it crash Prometheus?**  
+> Cardinality is the number of unique metric + label-value combinations (`series`). Each active series consumes index and head-block memory. Putting unbounded values like `user_id`, `request_id`, or unnormalized URLs into labels multiplies series from thousands to millions, causing OOM crashes.
+
+> [!interview]
+> **Why is downsampling to hourly averages (`avg` only) dangerous for alerting and capacity planning?**  
+> A 5-minute 100% CPU spike inside an otherwise idle hour averages out to ~8%—making outages invisible in historical dashboards. Downsample to `min`, `avg`, and `max` (or quantile histograms) so peaks are preserved while cutting row count ~60×.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Time-Series Databases Quiz](/practice/quizzes/db-time-series-databases/).
+
+<details>
+<summary><strong>1. Why is deleting expired metrics cheap in a TSDB compared to `DELETE FROM metrics WHERE ts < ...` in plain Postgres?</strong></summary>
+
+TSDBs expire data by dropping entire immutable time-chunk files/partitions (`O(1)` file unlink), avoiding row-by-row tombstones, dead tuples, and vacuum storms.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between a TimescaleDB continuous aggregate and a Prometheus recording rule?</strong></summary>
+
+Both precompute coarser downsampled rollups (e.g., 1-minute raw points into hourly summaries) so long-range 90-day dashboards query fast rollups instead of scanning billions of raw points.
+</details>
+
+<details>
+<summary><strong>3. Prometheus RSS memory doubled right after a deploy. What should you inspect first?</strong></summary>
+
+Check active series count and which metric/label exploded—almost always a newly deployed unbounded label (like `user_id`, `trace_id`, or raw path). Drop/relabel it and move high-cardinality IDs to logs or traces.
+</details>
+
+<details>
+<summary><strong>4. 10,000 servers emit 20 metrics every 10 seconds. Roughly how many points/day is that, and how much compressed storage does it take?</strong></summary>
+
+$10,000 \times 20 \times 6/\text{min} \times 1,440\text{ min/day} \approx 1.73\text{ billion points/day}$. At ~1.5 B/sample compressed, that is ~2.6 GB/day.
+</details>
+
+<details>
+<summary><strong>5. Why do 90-day dashboards time out even after you configured hourly downsampling?</strong></summary>
+
+The dashboard query is still hitting the raw 10-second table/series instead of routing long time ranges to the hourly continuous aggregate or recording rule.
+</details>
+
+<details>
+<summary><strong>6. Should you use a TSDB to store every individual user action with `user_id` and `request_id` as labels?</strong></summary>
+
+No—unique IDs in metric labels cause cardinality explosion. Store individual user events in an event log/stream (Kafka, ClickHouse, or log store) and keep TSDB labels bounded.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-         TIME-SERIES DBs — DOWNSAMPLE, RETENTION, CARDINALITY (SD-E-018)
-====================================================================================================
-SHAPE: append-heavy · timestamp + bounded labels + value · range aggregates
-
-STORAGE: time chunks · column compression (~1-2B/sample, >90%) · DROP chunks for retention
-ROLLUPS: raw 7d → hourly min/avg/max 1y (~60×) · never avg-only
-
-CARDINALITY
-  series = unique label sets · memory killer
-  OK: host, region, code, route template
-  BAD: user_id, request_id, raw URL
-
-MATH: 10k hosts * 1440 = 14.4M points/day/metric
-ANTI: DELETE billions in Postgres · unbounded labels · long-range raw queries
-====================================================================================================
-```
+> [!cheatsheet] Time-Series Databases — Master Cheat Sheet
+> ### 1. Core Storage & Lifecycle
+> - **Shape:** Append-heavy `(timestamp, bounded labels, value)` + time-range aggregates
+> - **Storage:** Time chunks + columnar compression (~1–2 B/sample, >90% reduction)
+> - **Retention:** `DROP` whole expired time chunks (never row-by-row `DELETE` over billions of rows)
+>
+> ### 2. Downsampling & Retention Ladder
+> - **Raw (10s–1m):** Keep ~7 days for incident debugging
+> - **Hourly rollup (`min/avg/max`):** Keep ~1 year (~60× fewer rows; `min/max` preserve spikes!)
+>
+> ### 3. Cardinality Control
+> - **Safe labels:** `host`, `region`, `status_code`, normalized `route` template
+> - **Fatal labels:** `user_id`, `request_id`, `email`, raw URLs (put these in logs/traces)
+>
+> ### 4. Interview Checklist
+> - [ ] Keep metric labels strictly bounded and alert on active series count
+> - [ ] Downsample with `min`, `avg`, `max` (never `avg`-only)
+> - [ ] Route 30–90d dashboard queries to continuous aggregates / recording rules
+> - [ ] Expire old data via chunk drops, not row `DELETE`s
 
 ---
 
 ## Free PDF notes
 
-[SD-E-018.pdf](https://backendroadmap.com/notes/system-design/SD-E-018.pdf)
+[SD-E-018.pdf](/notes/system-design/SD-E-018.pdf)
 
 ---
 

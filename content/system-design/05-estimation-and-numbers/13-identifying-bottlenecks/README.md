@@ -1,15 +1,31 @@
 # Lesson 13: Identifying Bottlenecks: Find What Breaks First (50k Writes/s)
 
-> **Prerequisites:** [Lesson 12: Architecture Diagrams](../12-architecture-diagrams/README.md) (Lesson 13 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Engineers who must find the limiting resource on a critical path before production does.  
-> **Free PDF Notes:** [Download SD-D-013.pdf](https://backendroadmap.com/notes/system-design/SD-D-013.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 13 of 14** · Prerequisites: [Lesson 12: Architecture Diagrams](../12-architecture-diagrams/README.md)
 
-> [!NOTE]
-> **In one line:** The bottleneck is the resource that limits throughput for the whole system; find it by writing peak load and capacity next to every component on the critical path—the highest load/capacity ratio (especially >~70%) is what breaks first.
+> [!sixty]
+> 1. **Rank every component on the critical path by `load / capacity`.** The highest utilization ratio (especially `>70%` or `>100%`) is what breaks first—widening anything else changes nothing.
+> 2. **Look beyond CPU and disk to pools, locks, and hot keys.** An app tier at `56%` CPU still melts if the DB connection pool is at `360%` (`1,800 / 500`) or one celebrity shard takes all writes.
+> 3. **Use the USE method (Utilization, Saturation, Errors).** Saturation (queue depth, run-queue length, connection wait) often exposes a bottleneck before raw CPU hits `100%`.
+> 4. **Fixing one bottleneck immediately reveals the next.** After you shard the DB, consumer lag or downstream fan-out becomes the new narrowest pipe—always remeasure after each fix.
+> 5. **Respect Amdahl's Law for serial work.** If `5%` of a request is strictly serial (global lock, single coordinator), max speedup is capped at `20×` no matter how many servers you add.
 
 > [!TIP]
-> **The Golden Rule of Bottlenecks:** Water flows only as fast as the narrowest pipe. Widening a wide section changes nothing—compute load÷capacity for every resource, including connections and hot keys.
+> **Free PDF Notes:** [Download SD-D-013.pdf](/notes/system-design/SD-D-013.pdf)
+
+## Roadmap
+
+Finding bottlenecks before production does is a systematic exercise in comparing peak demand against real capacity at every hop on the critical path.
+
+After this lecture you will be able to:
+- Annotate every box on an architecture diagram with `peak_load / capacity` to rank what breaks first.
+- Apply Brendan Gregg's USE method (Utilization, Saturation, Errors) to pinpoint hidden queues and pool exhaustion.
+- Spot hot-partition / hot-key skew even when cluster-wide averages look healthy.
+- Trace fan-out amplification (`20k feeds × 50 posts = 1M item reads/s`) to the true overloaded tier.
+- Use Amdahl's Law ($1 / s$) to recognize when serial contention caps horizontal scaling.
+
+> [!key]
+> Identifying bottlenecks means computing `peak_load / capacity` for every resource on the critical path—including connection pools, locks, fan-out, and hot keys—fixing the tightest constraint first, and remeasuring as the bottleneck shifts.
 
 ---
 
@@ -46,6 +62,12 @@ flowchart TD
 | **App CPU 56%** | Not limiting | 20k/36k |
 | **DB conns 360%** | Bottleneck | 1800/500 |
 | **Hot key** | Local bottleneck | Celebrity shard |
+
+> [!model]
+> **The Narrowest Pipe & Moving Target Model:** Throughput is capped by the single narrowest pipe (`max(load / capacity)`). Widening a 56%-busy app tier while DB connections are at 360% does nothing—and the moment you widen the DB pool, the next-narrowest pipe (cache, consumer lag, or network) becomes the new bottleneck.
+
+> [!pitfall]
+> **Trusting Cluster Averages & Ignoring Serial Locks:** A 10-shard cluster at `30%` average CPU can still be melting down on Shard 4 due to a single celebrity hot key. Similarly, by Amdahl's Law, even `5%` serial work (a global sequence lock) caps total speedup at `20×` regardless of server count.
 
 ---
 
@@ -318,24 +340,93 @@ Next-narrowest becomes the min.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **App tier CPU is at 30%, yet p99 latency is spiking badly. Where do you look first?**  
+> Look for downstream and hidden saturation: exhausted DB connection pools, row/table locks, thread-pool queueing, a single hot cache/DB shard, or slow external APIs.
+
+> [!interview]
+> **You shard a database to fix write throughput, and immediately Kafka consumer lag starts climbing. Why?**  
+> Bottlenecks shift when you widen the narrowest pipe: once the DB stops blocking, upstream traffic flows faster into the next constraint (consumer count, partition count, or unbatched writes). Always remeasure after every fix.
+
+> [!interview]
+> **If 5% of a request's execution is strictly serial (e.g., a global lock), what is the theoretical maximum speedup from adding servers?**  
+> By Amdahl's Law (`1 / 0.05 = 20×`), you can never exceed `20×` speedup no matter how many thousands of cores or servers you add.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Identifying Bottlenecks Quiz](/practice/quizzes/est-identifying-bottlenecks/).
+
+<details>
+<summary><strong>1. How do you systematically find the primary bottleneck on an architecture diagram?</strong></summary>
+
+Write `peak_load` and `capacity` next to every component on the critical path (including pools and links) and rank `load / capacity`—the highest ratio breaks first.
+</details>
+
+<details>
+<summary><strong>2. What does the USE method stand for?</strong></summary>
+
+**U**tilization, **S**aturation (queued work waiting for the resource), and **E**rrors—applied to every hardware and software resource.
+</details>
+
+<details>
+<summary><strong>3. Why can a database cluster at 25% average CPU still drop requests?</strong></summary>
+
+A **hot partition / hot key** (e.g., a celebrity account or viral item) can saturate 100% of one shard while the other shards sit nearly idle.
+</details>
+
+<details>
+<summary><strong>4. A feed service handles 20,000 RPS, and each feed fetches 50 posts. What is the downstream post-store load without batching/caching?</strong></summary>
+
+`20,000 × 50 = 1,000,000 item reads/s`—fan-out hides the true bottleneck tier.
+</details>
+
+<details>
+<summary><strong>5. CPU is at 95% but p99 latency looks fine right now. Is it safe to ignore?</strong></summary>
+
+No—you have almost zero headroom; watch CPU run-queue saturation, because any small burst will trigger steep queueing latency.
+</details>
+
+<details>
+<summary><strong>6. How do you mitigate a hot partition bottleneck?</strong></summary>
+
+Add a cache in front of hot reads, salt/split hot keys across multiple shards for writes/counters, or isolate heavy tenants onto dedicated capacity.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-Bottleneck = max(load/capacity) | USE | hot keys | Amdahl serial cap
-Fix → remeasure → next | fan-out multiplies downstream load
-```
+> [!cheatsheet] Identifying Bottlenecks — Master Cheat Sheet
+> ### 1. Core Method
+> - **Rank Critical Path:** `Bottleneck = max(peak_load / capacity)`
+> - **USE Method:** Check **U**tilization, **S**aturation (queues), **E**rrors
+> - **Amdahl's Law:** `Max_speedup = 1 / serial_fraction` (`5%` serial → `20×` cap)
+>
+> ### 2. Hidden Bottleneck Checklist
+> - **Connection Pools:** `1,800 needed / 500 max = 360%` (breaks before disk)
+> - **Hot Keys/Shards:** Averages hide 100%-busy single shards
+> - **Fan-Out:** `20k RPS × 50 items = 1M reads/s` downstream
+>
+> ### 3. Iteration Loop
+> - [ ] Annotate `load / capacity` on every box and pool
+> - [ ] Fix the tightest constraint first (don't widen wide pipes)
+> - [ ] Remeasure immediately—fixing one bottleneck reveals the next
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-013.pdf](https://backendroadmap.com/notes/system-design/SD-D-013.pdf).
+Download these notes as a printable PDF: [SD-D-013.pdf](/notes/system-design/SD-D-013.pdf).
 
 ---
 
 ## Sources
 
-- [SD-D-013.pdf](https://backendroadmap.com/notes/system-design/SD-D-013.pdf).
+- [SD-D-013.pdf](/notes/system-design/SD-D-013.pdf).
 - Brendan Gregg — USE method.
 
 ---

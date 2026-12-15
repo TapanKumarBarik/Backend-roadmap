@@ -1,0 +1,211 @@
+{
+  "title": "Secondary Indexes in Partitioned Data — Local vs Global (GSI)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/25-secondary-indexes-in-partitioned-data/README.md",
+  "description": "Local (document-partitioned) vs global (term-partitioned) secondary indexes, DynamoDB LSI vs GSI, scatter-gather latency, low-cardinality bucketing, and sparse indexes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a local (document-partitioned) secondary index organize its index entries?",
+      "options": [
+        { "id": "a", "text": "Each data partition maintains its own index covering only the rows stored on that partition" },
+        { "id": "b", "text": "All index entries for a given value live on a single dedicated index partition" },
+        { "id": "c", "text": "Index entries are stored only in client-side memory" },
+        { "id": "d", "text": "Index entries are replicated synchronously to every node in the cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "A local index lives alongside each base partition and indexes only that partition's documents, keeping writes single-partition."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the main read-path drawback of a local secondary index when querying without the partition key?",
+      "options": [
+        { "id": "a", "text": "The query must scatter-gather across all N partitions and merge results, so p99 tracks the slowest shard" },
+        { "id": "b", "text": "Local indexes are always eventually consistent" },
+        { "id": "c", "text": "Local indexes cannot index string attributes" },
+        { "id": "d", "text": "Every read must acquire a cluster-wide write lock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because matching rows could live on any partition, a global filter without the PK must fan out to all N partitions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a global (term-partitioned) secondary index avoid scatter-gather on reads?",
+      "options": [
+        { "id": "a", "text": "The index itself is partitioned by the indexed attribute, so a query for status='shipped' hits one index partition" },
+        { "id": "b", "text": "It caches the entire database on the coordinator" },
+        { "id": "c", "text": "It forces every write to stay on one partition" },
+        { "id": "d", "text": "It disables horizontal sharding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Term-partitioning groups all index entries for a given attribute value onto the partition determined by hashing/ranging that attribute."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why are global secondary indexes (GSIs) typically updated asynchronously?",
+      "options": [
+        { "id": "a", "text": "The base row and index entry live on different partitions, so synchronous updates would require a distributed transaction on every write" },
+        { "id": "b", "text": "Asynchronous writes use less disk space on SSDs" },
+        { "id": "c", "text": "Network switches drop synchronous index packets" },
+        { "id": "d", "text": "B-trees cannot be updated synchronously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synchronous cross-partition updates add 2PC/consensus latency and reduce write availability if any index partition is unreachable."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "DynamoDB Global Secondary Indexes (GSIs) support strongly consistent reads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DynamoDB GSIs are updated asynchronously and only support eventually consistent reads; LSIs support strongly consistent reads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which statement accurately contrasts DynamoDB LSI and GSI?",
+      "options": [
+        { "id": "a", "text": "LSI shares the base table's partition key and capacity and supports strong consistency; GSI can use any partition key, has its own capacity, and is eventually consistent" },
+        { "id": "b", "text": "LSI can be added after table creation; GSI must be defined at creation time" },
+        { "id": "c", "text": "GSI supports strongly consistent reads while LSI does not" },
+        { "id": "d", "text": "LSI scatters reads across all partitions while GSI reads only from leader RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "LSIs are co-located with the base partition (same PK, defined at creation, shared capacity, strong reads possible); GSIs are separate partitioned tables."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A user updates their email address and immediately tries to log in via an email GSI, but login fails with 'not found.' Why?",
+      "options": [
+        { "id": "a", "text": "The GSI updates asynchronously, so the read hit the index before replication caught up" },
+        { "id": "b", "text": "GSIs do not index string columns" },
+        { "id": "c", "text": "The base table rolled back the write silently" },
+        { "id": "d", "text": "GSIs only refresh once per hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never expect read-your-writes on an async GSI path; use the primary key or a transactional lookup item when immediate consistency is required."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you enforce unique email addresses in a DynamoDB table partitioned by user_id?",
+      "options": [
+        { "id": "a", "text": "Write a dedicated PK=EMAIL#<addr> item in a transaction (TransactWriteItems) with attribute_not_exists(PK)" },
+        { "id": "b", "text": "Query a GSI on email before inserting the user item" },
+        { "id": "c", "text": "Create an LSI on email" },
+        { "id": "d", "text": "Enable strong consistency on the email GSI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking an eventually consistent GSI has a race condition; a conditional transactional write on a dedicated PK=EMAIL# item enforces atomic uniqueness."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is creating a GSI with partition key is_active (boolean) a bad idea on a high-write table?",
+      "options": [
+        { "id": "a", "text": "Only two distinct keys exist, so one index partition can receive 90%+ of all index writes and reads" },
+        { "id": "b", "text": "Booleans cannot be hashed" },
+        { "id": "c", "text": "It forces every base-table read to scatter-gather" },
+        { "id": "d", "text": "It doubles the primary key size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-cardinality GSI partition keys concentrate traffic onto a tiny number of partitions, creating severe hot-partition throttling."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you mitigate a hot partition on a GSI keyed by status='shipped'?",
+      "options": [
+        { "id": "a", "text": "Append a bounded bucket suffix like shipped#0..9 on write and query/merge those 10 buckets on read" },
+        { "id": "b", "text": "Switch the GSI to strongly consistent reads" },
+        { "id": "c", "text": "Remove the sort key from the GSI" },
+        { "id": "d", "text": "Add more base-table partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bucketing spreads the 'shipped' key across 10 index partitions while keeping dashboard queries bounded to 10 parallel reads."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a sparse secondary index?",
+      "options": [
+        { "id": "a", "text": "An index that only includes items possessing the indexed attribute, automatically dropping items when the attribute is removed" },
+        { "id": "b", "text": "An index that samples 10% of rows randomly" },
+        { "id": "c", "text": "An index stored on spinning HDDs instead of SSDs" },
+        { "id": "d", "text": "An index without a partition key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sparse indexes (e.g., indexing pending_since only on pending orders) keep index size and write amplification small."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Adding more partitions to a table will speed up a global query that uses a local secondary index.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "More partitions increase the scatter-gather fan-out for global queries on a local index, worsening tail latency compounding."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is a local secondary index the best choice?",
+      "options": [
+        { "id": "a", "text": "When the query already specifies the partition key (e.g., 'all orders for customer X sorted by total')" },
+        { "id": "b", "text": "When querying across all customers for status='shipped'" },
+        { "id": "c", "text": "When you need to add an index to an existing table years after creation" },
+        { "id": "d", "text": "When you want separate provisioned throughput for the index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Including the partition key targets a single partition, avoiding scatter-gather while retaining strong consistency and local writes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which practice helps bound GSI write cost and throttling on a write-heavy table?",
+      "options": [
+        { "id": "a", "text": "Project only needed attributes (KEYS_ONLY or INCLUDE) instead of ALL, and use sparse attributes" },
+        { "id": "b", "text": "Project ALL attributes on every GSI and index every column" },
+        { "id": "c", "text": "Convert all GSIs to local scatter-gather scans" },
+        { "id": "d", "text": "Use boolean attributes as GSI partition keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Narrow projections and sparse indexing reduce storage, replication traffic, and write capacity consumed on the GSI."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if a GSI in DynamoDB becomes throttled due to under-provisioned write capacity?",
+      "options": [
+        { "id": "a", "text": "Backpressure can eventually throttle writes on the base table as well" },
+        { "id": "b", "text": "The GSI is automatically deleted" },
+        { "id": "c", "text": "The base table converts the GSI into an LSI" },
+        { "id": "d", "text": "Excess index writes are permanently discarded with no impact" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because DynamoDB buffers async GSI updates in a finite replication queue, sustained GSI throttling exerts backpressure that throttles base-table writes."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In a distributed database, you can get both zero-fan-out global attribute reads AND zero-cross-partition synchronous writes simultaneously without trade-offs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Local indexes give local consistent writes at the cost of scatter-gather global reads; global indexes give targeted reads at the cost of cross-partition async writes."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "MVCC Explained",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/04-databases/10-mvcc-explained/README.md",
+  "description": "Multi-Version Concurrency Control, PostgreSQL xmin/xmax tuples, snapshots, vacuum horizon, bloat, HOT updates, and undo logs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core concurrency benefit of Multi-Version Concurrency Control (MVCC)?",
+      "options": [
+        { "id": "a", "text": "Readers never block writers and writers never block readers, because reads use consistent row-version snapshots" },
+        { "id": "b", "text": "Two transactions updating the exact same row never wait for each other" },
+        { "id": "c", "text": "It eliminates the need for a Write-Ahead Log" },
+        { "id": "d", "text": "It automatically prevents write skew under Snapshot Isolation" }
+      ],
+      "answer": ["a"],
+      "explanation": "MVCC serves readers an appropriate historical tuple version from their snapshot without acquiring read locks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In PostgreSQL, what happens physically to a row during an UPDATE?",
+      "options": [
+        { "id": "a", "text": "The old tuple's xmax is set to the updating transaction ID, and a new tuple version is inserted with the new xmin" },
+        { "id": "b", "text": "The old tuple is overwritten in place and old values go to an undo log" },
+        { "id": "c", "text": "The entire table is copied to a new file" },
+        { "id": "d", "text": "Only the B-tree index is updated; the heap is untouched" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL implements MVCC by appending new tuple versions in the heap and marking old versions with xmax."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When is a tuple version visible to a PostgreSQL transaction's snapshot?",
+      "options": [
+        { "id": "a", "text": "When xmin is committed before the snapshot, and xmax is 0 (empty), aborted, or not yet committed in the snapshot" },
+        { "id": "b", "text": "Whenever xmin is greater than xmax" },
+        { "id": "c", "text": "Only when the transaction runs VACUUM first" },
+        { "id": "d", "text": "Whenever the tuple has been written to at least two replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Visibility checks ensure you see tuples created by committed transactions visible to your snapshot that weren't deleted before your snapshot."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does snapshot timing differ between READ COMMITTED and REPEATABLE READ in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "READ COMMITTED takes a fresh snapshot per statement; REPEATABLE READ keeps one snapshot for the entire transaction" },
+        { "id": "b", "text": "READ COMMITTED keeps one snapshot per transaction; REPEATABLE READ takes one per row" },
+        { "id": "c", "text": "Neither isolation level uses snapshots in PostgreSQL" },
+        { "id": "d", "text": "REPEATABLE READ takes a fresh snapshot on every SELECT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-statement snapshots explain why READ COMMITTED sees newly committed rows mid-transaction while REPEATABLE READ sees a frozen point in time."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can a single forgotten BEGIN (idle in transaction) session cause massive table bloat across unrelated hot tables?",
+      "options": [
+        { "id": "a", "text": "Its open snapshot pins the database-wide vacuum horizon, preventing VACUUM from reclaiming any newer dead tuples" },
+        { "id": "b", "text": "It locks every table in ACCESS EXCLUSIVE mode" },
+        { "id": "c", "text": "It disables the Write-Ahead Log" },
+        { "id": "d", "text": "It forces every SELECT to insert duplicate rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "VACUUM can only remove dead tuples invisible to the oldest active snapshot (backend_xmin) across the whole database."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Under MVCC, two concurrent transactions updating the exact same row still serialize on a row-level lock.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "MVCC removes read-write blocking, not write-write locking on the same row."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do MySQL InnoDB and Oracle store old row versions for MVCC compared to PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "They update rows in place and store previous versions in separate undo logs/segments" },
+        { "id": "b", "text": "They keep all versions in the client application's RAM" },
+        { "id": "c", "text": "They do not support MVCC" },
+        { "id": "d", "text": "They store old versions in CSV files" }
+      ],
+      "answer": ["a"],
+      "explanation": "InnoDB and Oracle modify the main row in place and reconstruct older snapshot versions from the undo log."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which PostgreSQL setting automatically terminates forgotten open transactions before they cause severe bloat?",
+      "options": [
+        { "id": "a", "text": "idle_in_transaction_session_timeout" },
+        { "id": "b", "text": "synchronous_commit" },
+        { "id": "c", "text": "work_mem" },
+        { "id": "d", "text": "random_page_cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting idle_in_transaction_session_timeout (e.g., '5min') aborts idle open transactions and releases the vacuum horizon."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is updating a user's last_seen = now() column on every single API request an MVCC anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Every read request becomes a physical write creating a dead tuple version and index churn" },
+        { "id": "b", "text": "PostgreSQL forbids TIMESTAMPTZ updates" },
+        { "id": "c", "text": "It locks the entire users table for all readers" },
+        { "id": "d", "text": "It bypasses the WAL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Turning reads into frequent row updates generates massive dead-tuple churn; batch or debounce last_seen in Redis instead."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a HOT (Heap-Only Tuple) update in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "An update that modifies no indexed columns and fits on the same 8 KB heap page, avoiding any new index entries" },
+        { "id": "b", "text": "An update that bypasses MVCC and overwrites the row in place" },
+        { "id": "c", "text": "An update performed only on hot standby replicas" },
+        { "id": "d", "text": "An update that automatically triggers VACUUM FULL" }
+      ],
+      "answer": ["a"],
+      "explanation": "HOT updates dramatically reduce index bloat; setting fillfactor (e.g., 80–90) leaves room on pages for HOT updates."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you avoid running VACUUM FULL on a live production table?",
+      "options": [
+        { "id": "a", "text": "It takes an ACCESS EXCLUSIVE lock that blocks all reads and writes for the entire table rewrite; use pg_repack instead" },
+        { "id": "b", "text": "It deletes all live rows along with dead rows" },
+        { "id": "c", "text": "It disables MVCC permanently" },
+        { "id": "d", "text": "It does not reclaim any disk space" }
+      ],
+      "answer": ["a"],
+      "explanation": "VACUUM FULL locks out all traffic while rewriting the table; pg_repack reclaims bloat online with minimal locking."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should a 20-minute analytics report run on a read replica rather than the primary database?",
+      "options": [
+        { "id": "a", "text": "Long-running queries on the primary hold back the vacuum horizon and compete for buffer/CPU resources" },
+        { "id": "b", "text": "Read replicas do not use MVCC" },
+        { "id": "c", "text": "Primary databases cannot execute GROUP BY" },
+        { "id": "d", "text": "Replicas automatically convert SQL into NoSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offloading long reports to a replica (without hot_standby_feedback pinning the primary) protects primary vacuuming and latency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "On a 100-million-row table with default autovacuum_vacuum_scale_factor = 0.2, how many dead tuples must accumulate before autovacuum triggers?",
+      "options": [
+        { "id": "a", "text": "~20 million dead tuples (20% of the table), which is far too late—lower per-table scale_factor to ~0.01" },
+        { "id": "b", "text": "50 dead tuples" },
+        { "id": "c", "text": "100 million dead tuples" },
+        { "id": "d", "text": "Autovacuum runs after every single UPDATE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default 20% scale_factor waits for tens of millions of dead tuples on large tables; tune per-table scale_factor down to 0.01."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Ordinary VACUUM (without FULL) reclaims dead tuple space for reuse by future inserts/updates without blocking concurrent reads and writes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Standard VACUUM runs concurrently with normal traffic, marking dead tuple space reusable in the Free Space Map."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Aside from idle transactions, what else can pin the PostgreSQL vacuum horizon and cause unexpected bloat?",
+      "options": [
+        { "id": "a", "text": "An abandoned replication slot or an uncommitted two-phase (prepared) transaction" },
+        { "id": "b", "text": "A completed SELECT query" },
+        { "id": "c", "text": "Adding a CHECK constraint" },
+        { "id": "d", "text": "Running ANALYZE" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replication slots with hot_standby_feedback and orphaned prepared transactions also hold back xmin."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does 'skip no-op updates' (e.g., WHERE col IS DISTINCT FROM new_val) prevent?",
+      "options": [
+        { "id": "a", "text": "Writing unnecessary dead tuple versions and WAL records when the new value equals the existing value" },
+        { "id": "b", "text": "Using B-tree indexes on the table" },
+        { "id": "c", "text": "Running autovacuum" },
+        { "id": "d", "text": "Taking snapshots during SELECT" }
+      ],
+      "answer": ["a"],
+      "explanation": "In PostgreSQL, even UPDATE t SET x = x creates a new tuple version unless filtered out."
+    }
+  ]
+}

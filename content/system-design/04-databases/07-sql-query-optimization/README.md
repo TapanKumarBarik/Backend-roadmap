@@ -1,15 +1,31 @@
 # Lesson 07: SQL Query Optimization — EXPLAIN ANALYZE, Join Algorithms & N+1 Problem
 
-> **Prerequisites:** [Lesson 04: B-Tree Indexes Explained](../04-b-tree-indexes-explained/README.md), [Lesson 05: Composite, Covering & Partial Indexes](../05-composite-covering-partial-indexes/README.md), and [Track: Databases](../README.md) overview.  
-> **Estimated Reading Time:** 35–40 minutes  
-> **Target Audience:** Backend engineers who own a slow endpoint, read query plans, tune Postgres/MySQL statistics, and keep ORMs from silently turning one page load into hundreds of database round trips.  
-> **Free PDF Notes:** [Download SD-E-007.pdf](https://backendroadmap.com/notes/system-design/SD-E-007.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 7 of 33** · Prerequisites: [Lesson 04: B-Tree Indexes Explained](../04-b-tree-indexes-explained/README.md), [Lesson 05: Composite, Covering & Partial Indexes](../05-composite-covering-partial-indexes/README.md)
 
-> [!NOTE]
-> **In one line:** Find the slow query, read its plan with `EXPLAIN ANALYZE`, compare estimated rows to actual rows, fix the scan, join, or statistics, and measure again—then kill N+1 with eager loading.
+> [!sixty]
+> 1. **Never tune from a guess—rank by total DB time.** Use `pg_stat_statements` ordered by `total_exec_time` (`calls × mean_time`), because a 2 ms query called 50,000 times/min burns ~1.7 CPU cores.
+> 2. **Read `EXPLAIN (ANALYZE, BUFFERS)` from innermost node outward.** Look for the first step where `estimated rows` diverges from `actual rows` by ≥10×—stale statistics or correlated columns are the usual culprit.
+> 3. **Match scan and join algorithms to data shape.** `Seq Scan` wins above ~0.5–5% selectivity; Nested Loop joins fit small outer + indexed inner, Hash Join fits large unsorted equality joins (within `work_mem`), and Merge Join fits pre-sorted inputs.
+> 4. **Keep statistics fresh after bulk loads.** Run `ANALYZE`, raise `SET STATISTICS` on skewed columns, or use `CREATE STATISTICS` for correlated column pairs.
+> 5. **Kill ORM N+1 queries with eager loading.** Lazy loading turns 500 orders into `(1 + 500)` round trips (~750 ms); `selectinload` / `joinedload` collapses it to 1–2 queries (~12 ms) and `raiseload('*')` catches regressions in dev/CI.
 
 > [!TIP]
-> **The Golden Rule of Query Optimization:** **Never tune from a guess.** Rank queries by *total* time (`pg_stat_statements`), read the plan with `EXPLAIN (ANALYZE, BUFFERS)`, and look for the first step where **estimated rows ≠ actual rows**. A plan is only as good as the statistics behind it, and the worst offender is often a *fast* query called 50,000 times a minute.
+> **Free PDF Notes:** [Download SD-E-007.pdf](/notes/system-design/SD-E-007.pdf)
+
+## Roadmap
+
+When an endpoint slows down with zero code changes, the cause is almost always in the query plan or the number of round trips. Reading `EXPLAIN (ANALYZE, BUFFERS)` turns query tuning from guesswork into a repeatable engineering loop.
+
+After this lecture you will be able to:
+- Rank database bottlenecks by total execution time using `pg_stat_statements`.
+- Read `EXPLAIN (ANALYZE, BUFFERS)` plans bottom-up and spot 10×+ row-estimate mismatches.
+- Explain when the planner chooses `Seq Scan`, `Index Scan`, `Bitmap Heap Scan`, Nested Loop, Hash Join, or Merge Join.
+- Fix bad plans caused by stale statistics, column skew, correlated columns, and `work_mem` disk spills.
+- Eliminate ORM N+1 queries using `selectinload`, `joinedload`, and `raiseload('*')` in CI.
+
+> [!key]
+> Effective SQL optimization is a measurement loop: rank queries by total time (`pg_stat_statements`), read `EXPLAIN (ANALYZE, BUFFERS)` to find where estimated rows diverge from actual rows, fix the scan, join, statistics, or N+1 round trips, and re-measure.
 
 ---
 
@@ -57,6 +73,9 @@ flowchart TD
 ---
 
 ## Core Definition & Taxonomic Comparison
+
+> [!model]
+> **The Planner's Worldview:** The cost-based optimizer never sees your actual data at query time—it builds the plan from `pg_stats` histograms and row-count estimates. When `estimated rows` is off by 10×+, the planner can pick a Nested Loop over a million rows or a Seq Scan where an Index Scan was needed.
 
 **What it is:** SQL query optimization is the loop of locating expensive queries, reading the optimizer's plan, and changing indexes, SQL, statistics, or application access patterns until the real cost drops—verified by measurement. **What it isn't:** "add an index to every column" (indexes slow writes and the planner may ignore them), nor "the ORM handles it" (ORMs are the usual source of N+1).
 
@@ -577,6 +596,9 @@ print(f'db time/min = {calls*mean_ms/1000:.0f} s  (~{calls*mean_ms/60000:.1f} co
 
 ## Common Mistakes to Avoid
 
+> [!pitfall]
+> **Testing on 10 Rows & Ranking by Mean Time:** On a 10-row dev table, `Seq Scan` is faster than an index and N+1 takes 5 ms—both explode in production. Similarly, tuning by `mean_exec_time` misses a 2 ms query executed 50,000 times/min that quietly saturates your primary CPU. Always test at production-like cardinality and rank by `total_exec_time`.
+
 1. **Optimizing from `EXPLAIN` estimates alone.** Use `EXPLAIN ANALYZE`; for writes, run it inside `BEGIN … ROLLBACK` (or on a replica) because it really executes.
 2. **Forgetting `ANALYZE` after a bulk load or backfill,** then blaming the index.
 3. **Hunting only the single slowest query** and missing the fast one called 50,000 times a minute—rank by total time.
@@ -711,44 +733,89 @@ No. Every index must be updated on each insert/update/delete (and prevents some 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Walk through your process when a database-backed endpoint suddenly slows down.**  
+> First, query `pg_stat_statements` ordered by `total_exec_time` (`calls × mean_time`) to find the biggest total resource consumer—not just the slowest single query. Next, run `EXPLAIN (ANALYZE, BUFFERS)` on it, reading from the innermost node outward and comparing `estimated rows` vs. `actual rows` (and multiplying by `loops`). Fix the root cause (missing composite/covering index, stale `ANALYZE` stats, `work_mem` spill, or N+1 loop), then re-run `EXPLAIN (ANALYZE, BUFFERS)` to verify.
+
+> [!interview]
+> **When does the PostgreSQL planner choose Nested Loop vs. Hash Join vs. Merge Join?**  
+> **Nested Loop** shines when the outer side is small and the inner side has an index (`N_outer × probe`). **Hash Join** excels for large unsorted inputs with equality predicates, building an in-memory hash table on the smaller input (`O(N_a + N_b)`, spills to disk if `work_mem` is exceeded). **Merge Join** wins when both inputs are already sorted on the join key (e.g., from B-tree indexes), streaming both sides in one pass.
+
+> [!interview]
+> **What is the N+1 query problem, and how do you prevent it permanently in a backend codebase?**  
+> Fetching a list of $N$ parent rows (`1` query) and then lazily loading a relationship inside a loop (`N` queries) turns 500 items into 501 network round trips (`(1 + N)(R + q)`). Fix it with eager loading (`selectinload` for collections, `joinedload` for many-to-one) and prevent regressions by enabling `raiseload('*')` in dev/test and asserting query-count budgets in CI.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SQL Query Optimization Quiz](/practice/quizzes/db-sql-query-optimization/).
+
+<details>
+<summary><strong>1. Why should you rank queries in <code>pg_stat_statements</code> by <code>total_exec_time</code> instead of only <code>mean_exec_time</code>?</strong></summary>
+
+A 2 ms query called 50,000 times/min consumes `100 s/min` (~1.7 CPU cores), often dominating database load far more than a 500 ms query called once an hour.
+</details>
+
+<details>
+<summary><strong>2. In <code>EXPLAIN ANALYZE</code>, why must you multiply <code>actual rows</code> by <code>loops</code>?</strong></summary>
+
+`actual rows` is the average number of rows returned **per execution** of that node. In the inner child of a Nested Loop with `loops=1000`, total rows processed is `actual rows × 1000`.
+</details>
+
+<details>
+<summary><strong>3. What does a 10×+ gap between <code>rows=</code> (estimated) and <code>actual rows=</code> usually indicate?</strong></summary>
+
+Stale table statistics (run `ANALYZE`), skewed value distributions (increase `SET STATISTICS`), or correlated multi-column filters (add `CREATE STATISTICS`).
+</details>
+
+<details>
+<summary><strong>4. When does a <code>Hash Join</code> become much slower than expected?</strong></summary>
+
+When the hash table exceeds `work_mem` and spills temporary batches to disk (`Batches: 16` in `EXPLAIN ANALYZE`).
+</details>
+
+<details>
+<summary><strong>5. Why does <code>Bitmap Heap Scan</code> sit between <code>Index Scan</code> and <code>Seq Scan</code>?</strong></summary>
+
+For medium selectivity, it collects all matching row locations from the index first, sorts them by physical heap page order to turn random I/O into sequential page reads, and then fetches each page once.
+</details>
+
+<details>
+<summary><strong>6. How do <code>selectinload</code> and <code>joinedload</code> differ when fixing N+1 in SQLAlchemy?</strong></summary>
+
+`joinedload` uses a single `LEFT OUTER JOIN` query (great for many-to-one, avoids duplicating parent rows for collections), while `selectinload` runs 1 query for parents + 1 `WHERE parent_id IN (...)` query for children (ideal for one-to-many collections).
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-          SQL QUERY OPTIMIZATION — EXPLAIN ANALYZE, JOINS & N+1 — CHEAT SHEET (SD-E-007)
-====================================================================================================
-LOOP
-  find (slow log, pg_stat_statements by TOTAL time) -> EXPLAIN ANALYZE -> compare est vs actual rows
-  -> fix scan / join / statistics -> MEASURE AGAIN
-
-READ A PLAN
-  innermost step outwards · cost = estimate units · rows= vs actual rows= · multiply by loops
-  Estimate off by 10x+ => stale stats / skew / correlated columns => ANALYZE, SET STATISTICS, CREATE STATISTICS
-
-SCANS                          JOINS
-  Seq    : most rows match       Nested loop : tiny outer + indexed inner   (N_outer x probe)
-  Index  : few rows match        Hash join   : big inputs, equality, work_mem  (N_a + N_b)
-  Bitmap : in between            Merge join  : both sides sorted on the key
-
-NUMBERS
-  seq vs index break-even ~0.5% selectivity on uncorrelated data (random_page_cost 4.0)
-  lazy N+1:  (1+N)(R+q)   500 orders, R=1ms, q=0.5ms -> ~750 ms   vs selectinload ~12 ms (60x)
-  DB time = calls x mean:  2 ms x 50,000/min = 100 s/min (~1.7 cores)
-
-N+1 FIXES
-  selectinload (collections) · joinedload (many-to-one) · raiseload('*') in dev · query-count test in CI
-
-ANTI-PATTERNS
-  x tune from estimates only        x skip ANALYZE after bulk load     x rank by mean time
-  x test with 10 rows               x function on indexed column       x deep OFFSET pagination
-====================================================================================================
-```
+> [!cheatsheet] SQL Query Optimization — Master Cheat Sheet
+> ### 1. The Tuning Loop
+> Find (`pg_stat_statements` by **total** time) → `EXPLAIN (ANALYZE, BUFFERS)` → compare `rows=` vs `actual rows=` (× `loops`) → fix scan / join / stats / N+1 → **measure again**.
+>
+> ### 2. Scans & Join Algorithms
+> - **Scans:** `Seq Scan` (most rows) · `Bitmap Scan` (medium selectivity) · `Index Scan` (few rows) · `Index Only Scan` (covering + fresh visibility map).
+> - **Joins:** `Nested Loop` (small outer + indexed inner) · `Hash Join` (large equality, fits `work_mem`) · `Merge Join` (both inputs pre-sorted).
+>
+> ### 3. N+1 & Statistics
+> - **N+1 math:** `(1 + N)(R + q)` — 500 rows ≈ 750 ms lazy vs ~12 ms with `selectinload` (60× faster).
+> - **10× estimate mismatch:** Run `ANALYZE`, raise `SET STATISTICS`, or `CREATE STATISTICS`.
+>
+> ### 4. Optimization Checklist
+> - [ ] Rank slow queries by `total_exec_time = calls × mean_time` in `pg_stat_statements`
+> - [ ] Inspect `EXPLAIN (ANALYZE, BUFFERS)` from innermost node outward; watch `loops` & `Buffers: read`
+> - [ ] Eager-load ORM relationships (`selectinload` / `joinedload`) and enforce `raiseload('*')` in CI
+> - [ ] Replace deep `OFFSET` pagination with keyset (`WHERE id < last_id`) pagination
 
 ---
 
 ## Free PDF notes
 
-[SD-E-007.pdf](https://backendroadmap.com/notes/system-design/SD-E-007.pdf)
+[SD-E-007.pdf](/notes/system-design/SD-E-007.pdf)
 
 ---
 

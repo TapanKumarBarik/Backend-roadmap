@@ -1,0 +1,211 @@
+{
+  "title": "Architecture Diagrams: Sync vs Async, Read/Write Paths, C4",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/12-architecture-diagrams/README.md",
+  "description": "Whiteboarding clear HLD diagrams using C4 Context/Container levels, sync vs async arrows, explicit queues, and split read/write paths.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which two levels of the C4 model are most appropriate for a High-Level Design (HLD) interview diagram?",
+      "options": [
+        { "id": "a", "text": "Level 1 (Context) and Level 2 (Containers)" },
+        { "id": "b", "text": "Level 3 (Components) and Level 4 (Code)" },
+        { "id": "c", "text": "Level 4 (Code) only" },
+        { "id": "d", "text": "UML class inheritance diagrams only" }
+      ],
+      "answer": ["a"],
+      "explanation": "HLD focuses on system context and deployable/data containers (services, DBs, caches, queues), whereas L3/L4 belong to LLD."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the C4 model, what does a 'Container' represent?",
+      "options": [
+        { "id": "a", "text": "An independently deployable or data-storing unit (API service, database, Redis, Kafka, SPA)—not necessarily Docker" },
+        { "id": "b", "text": "Strictly a Kubernetes pod or Docker image" },
+        { "id": "c", "text": "A single Java or Python class" },
+        { "id": "d", "text": "A physical server rack" }
+      ],
+      "answer": ["a"],
+      "explanation": "C4 Containers predated Docker's popularity and mean any runtime or storage boundary."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How should you visually distinguish synchronous calls from asynchronous messages in an architecture diagram?",
+      "options": [
+        { "id": "a", "text": "Solid arrows for sync calls; dashed arrows passing through a visible Queue box for async messages" },
+        { "id": "b", "text": "Dashed arrows for sync; unlabeled lines for async" },
+        { "id": "c", "text": "Use the exact same arrow style for both" },
+        { "id": "d", "text": "Omit async flows completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distinguishing solid sync vs dashed+queue async immediately shows where callers block and where bursts are buffered."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should an asynchronous queue (e.g., Kafka, SQS) always be drawn as its own box rather than just an arrow?",
+      "options": [
+        { "id": "a", "text": "It has its own backlog, consumer scaling, retention, DLQ, and failure modes" },
+        { "id": "b", "text": "Mermaid cannot render dashed arrows without a box" },
+        { "id": "c", "text": "Queues use synchronous HTTP blocking" },
+        { "id": "d", "text": "It doubles the C4 level" }
+      ],
+      "answer": ["a"],
+      "explanation": "An explicit queue box forces you to address consumer lag, partitioning, and dead-letter handling."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Unlabeled arrows between boxes are acceptable in an interview diagram as long as the box names are clear.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unlabeled arrows are decoration; labels should specify protocol, sync/async, and estimated RPS/volume."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you separate the Read Path and Write Path in your diagram even when both use the same database?",
+      "options": [
+        { "id": "a", "text": "Reads and writes scale differently: caches/replicas attach to reads while queues/primaries handle writes" },
+        { "id": "b", "text": "SQL databases cannot accept reads and writes on the same port" },
+        { "id": "c", "text": "It doubles the number of servers needed" },
+        { "id": "d", "text": "C4 forbids reads and writes from touching the same box" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting paths clarifies how read-heavy traffic is offloaded without cluttering the write flow."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is it most valuable to add a sequence diagram alongside your container diagram?",
+      "options": [
+        { "id": "a", "text": "For critical multi-hop flows where time ordering, timeouts, retries, or locks matter (e.g., checkout)" },
+        { "id": "b", "text": "To show every static HTML file in S3" },
+        { "id": "c", "text": "To list all 50 columns of a SQL table" },
+        { "id": "d", "text": "Instead of doing any RPS estimation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequence diagrams show time flowing downward, making race conditions, timeouts, and retry amplification obvious."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is putting RPS and bandwidth numbers directly on diagram arrows so effective?",
+      "options": [
+        { "id": "a", "text": "It turns a generic sketch into a quantitative plan that reviewers can verify and challenge" },
+        { "id": "b", "text": "It eliminates the need for load testing" },
+        { "id": "c", "text": "It automatically configures your load balancer" },
+        { "id": "d", "text": "It hides bottlenecks from the interviewer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Volumes on arrows immediately reveal where 100k RPS hits a cache vs where 10k RPS hits a primary DB."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the recommended layout direction for an HLD whiteboard diagram?",
+      "options": [
+        { "id": "a", "text": "Left-to-right in clear layers (Client -> Edge/LB -> Services -> Cache/DB/Queue)" },
+        { "id": "b", "text": "Randomly scattered boxes with crossing diagonal lines" },
+        { "id": "c", "text": "Database in the center with 30 unlabeled spokes" },
+        { "id": "d", "text": "Bottom-to-top with no labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Left-to-right layering reads naturally and minimizes crossing arrows."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Mixing admin flows, analytics pipelines, read paths, and write paths into one giant diagram is a best practice because it saves whiteboard space.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The 'One Giant Diagram' anti-pattern creates unreadable spaghetti; keep the main diagram focused and split secondary flows."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "You have 5 minutes to start drawing on a whiteboard. What should you draw first?",
+      "options": [
+        { "id": "a", "text": "Context + core Container boxes left-to-right, then label arrows with protocols and estimated volumes" },
+        { "id": "b", "text": "Detailed class inheritance hierarchies inside the payment service" },
+        { "id": "c", "text": "Kubernetes YAML manifests" },
+        { "id": "d", "text": "CI/CD pipeline stages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Establish the macro topology and traffic volumes first before zooming into any single component."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the difference between C4 Level 2 (Containers) and Level 3 (Components)?",
+      "options": [
+        { "id": "a", "text": "Containers are separately deployable units/stores; Components are internal modules/classes inside one container" },
+        { "id": "b", "text": "Components are AWS regions; Containers are Dockerfiles" },
+        { "id": "c", "text": "Containers are only databases; Components are only load balancers" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "L2 shows services and datastores across network boundaries; L3 zooms inside a single service."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the 'subway map vs street map' analogy, what does a good HLD diagram omit?",
+      "options": [
+        { "id": "a", "text": "Street-level clutter like helper classes, exact IP addresses, and trivial internal DTOs" },
+        { "id": "b", "text": "Caches and databases" },
+        { "id": "c", "text": "Arrow labels and traffic numbers" },
+        { "id": "d", "text": "Message queues" }
+      ],
+      "answer": ["a"],
+      "explanation": "A subway map highlights stations, connections, and transfer points so the overall system is immediately clear."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Showing a 90% cache hit arrow and a 10% cache miss arrow from API to Redis/DB helps interviewers verify your downstream database load.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Explicitly labeling hit/miss splits on arrows connects your cache sizing directly to database capacity."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which arrow label is most useful in an HLD diagram?",
+      "options": [
+        { "id": "a", "text": "'Sync gRPC · 12k peak RPS'" },
+        { "id": "b", "text": "'data'" },
+        { "id": "c", "text": "'calls'" },
+        { "id": "d", "text": "No label at all" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protocol + sync/async + volume gives maximum signal in minimal words."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an interviewer asks how a distributed checkout handles a payment gateway timeout, which diagram type should you draw next?",
+      "options": [
+        { "id": "a", "text": "A focused sequence diagram showing timeouts, retries, and idempotency keys" },
+        { "id": "b", "text": "A global BGP routing map" },
+        { "id": "c", "text": "An ER diagram of the user preferences table" },
+        { "id": "d", "text": "A pie chart of cloud costs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequence diagrams excel at illustrating exact call ordering, timeout windows, and retry behavior."
+    }
+  ]
+}

@@ -1,15 +1,31 @@
 # Lesson 09: How Many Servers Do You Need? Capacity, 60% Target & N+2
 
-> **Prerequisites:** [Lesson 08: Cache Sizing](../08-cache-sizing/README.md) (Lesson 9 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Engineers converting peak RPS into instance counts with utilization targets and zone redundancy.  
-> **Free PDF Notes:** [Download SD-D-009.pdf](https://backendroadmap.com/notes/system-design/SD-D-009.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 9 of 14** · Prerequisites: [Lesson 08: Cache Sizing](../08-cache-sizing/README.md)
 
-> [!NOTE]
-> **In one line:** Servers = peak RPS ÷ (measured per-instance capacity × a 60–70% utilization target), then add redundancy (N+1 or N+2) and spread across availability zones; also check memory, connections, and downstream limits.
+> [!sixty]
+> 1. **Never plan to run servers at 100% capacity.** Compute `N = ceil(peak_RPS / (μ × 0.60))`, using a `60–70%` utilization target so bursts and GC pauses don't blow p99 latency.
+> 2. **Measure per-instance capacity `μ` with a load test.** Guess `μ` only as a starting assumption; real capacity depends on CPU, RAM, GC, and downstream I/O waits.
+> 3. **Add `N+2` spares for failures and rolling deploys.** One node can be down for maintenance/deploy while a second crashes unexpectedly—`N+1` leaves zero margin during a deploy.
+> 4. **Spread across Availability Zones (`1.5×` for 3 AZs).** If one of 3 AZs goes dark, the remaining 2 AZs must carry 100% of peak load (`N / (z - 1)` per zone).
+> 5. **Check downstream bottlenecks before adding app pods.** If an I/O-bound service is waiting on a DB capped at `5,000 RPS` or an exhausted connection pool, more app servers won't cut latency.
 
 > [!TIP]
-> **The Golden Rule of Capacity:** Never plan to run at 100%. Target ~60% busy, add N+2 spares, and provision so two zones can carry the peak if one AZ dies.
+> **Free PDF Notes:** [Download SD-D-009.pdf](/notes/system-design/SD-D-009.pdf)
+
+## Roadmap
+
+Converting peak RPS into a real server count requires balancing utilization headroom, rolling-deploy spares (`N+2`), Availability Zone failover, and downstream I/O limits.
+
+After this lecture you will be able to:
+- Calculate base server count from peak RPS, measured per-instance capacity `μ`, and a `60–70%` utilization target.
+- Explain why `N+2` redundancy protects against simultaneous rolling deploys and unexpected node crashes.
+- Size multi-AZ deployments (`N / (z - 1)` per zone, or `1.5×` across 3 AZs) to survive an entire zone outage.
+- Distinguish CPU-bound from I/O-bound services so you don't add app pods when the DB or connection pool is the bottleneck.
+- Avoid the `90%+` utilization cliff where queueing delay explodes.
+
+> [!key]
+> Server sizing divides peak RPS by usable per-instance capacity (`60–70%` of measured max), adds `N+2` spares for failures and deploys, distributes `1.5×` across 3 AZs for zone tolerance, and verifies downstream DB/pool limits.
 
 ---
 
@@ -33,6 +49,12 @@
 | **Usable** | ×0.6. | 600 rps |
 | **N+2** | +2. | 34 → 36 |
 | **Zone tolerant** | n/(z−1) per zone. | 34 → 51 across 3 AZ |
+
+> [!model]
+> **The 3-Bridge Crossing Model:** If peak traffic needs 34 lanes across 3 bridges (AZs) and one bridge collapses, the remaining 2 bridges must each carry 17 lanes (`34 / 2`). That means provisioning 17 lanes per bridge (`51` total, or `1.5×` base) instead of `34 / 3`.
+
+> [!pitfall]
+> **Adding App Pods to Fix an I/O-Bound DB Bottleneck:** If your API servers spend 90% of request time waiting on a database capped at `5,000 RPS`, doubling app servers from 20 to 40 leaves latency flat—and can even crash the DB faster by opening twice as many connections. Fix the pool, cache, or DB first.
 
 ---
 
@@ -330,24 +352,95 @@ Irrelevant beyond what DB can take; scale/cache DB path first.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **You have 50,000 peak RPS, each server handles `μ = 500` RPS at SLO, and you target 60% utilization. How many servers do you need with `N+2`?**  
+> Usable capacity per server is `500 × 0.60 = 300 RPS`. `ceil(50,000 / 300) = 167` servers, plus `2` spares = `169` servers (and `~250` across 3 AZs for full zone-loss tolerance).
+
+> [!interview]
+> **Why does 3-AZ zone tolerance require ~50% more instances than single-zone `N`?**  
+> If 1 of 3 zones fails, you lose 1/3 of your fleet. To ensure the remaining 2 zones still provide `N` capacity, each zone must hold `N / 2` instances, totaling `3 × (N / 2) = 1.5 × N`.
+
+> [!interview]
+> **You doubled the application server fleet, yet p99 latency barely moved. What is the most likely reason?**  
+> The service is I/O-bound and bottlenecked downstream (database CPU/locks, exhausted connection pool, cache hot key, or external API rate limit), not on app server CPU.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Server Capacity & N+2 Quiz](/practice/quizzes/est-how-many-servers-capacity-n-2/).
+
+<details>
+<summary><strong>1. Why target 60–70% utilization at peak instead of 90–95%?</strong></summary>
+
+Because queueing wait scales as `1/(1-ρ)`: at 90%+, tiny traffic bursts or GC pauses trigger steep p99 latency spikes and cascading timeouts.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between N+1 and N+2 redundancy?</strong></summary>
+
+`N+1` survives 1 failure; `N+2` survives 1 node down for a rolling deploy/maintenance *plus* 1 unexpected crash at the same time.
+</details>
+
+<details>
+<summary><strong>3. If N = 34 servers are needed for peak load, how many total servers do you provision across 3 AZs to survive a full AZ outage?</strong></summary>
+
+Each surviving pair of AZs needs 34 servers (`17` per AZ), so `17 × 3 = 51` servers total (`1.5×`).
+</details>
+
+<details>
+<summary><strong>4. If a database caps at 5,000 RPS, how does that affect your app-tier server count?</strong></summary>
+
+Adding app servers beyond what can drive 5,000 DB RPS is pointless (and risks connection-pool exhaustion); you must cache, optimize queries, or scale the DB first.
+</details>
+
+<details>
+<summary><strong>5. How do you determine `μ` (per-instance capacity at SLO)?</strong></summary>
+
+By running a realistic load test against one instance (with production-like DB/cache latencies) and measuring the max RPS before p99 latency breaches the SLO.
+</details>
+
+<details>
+<summary><strong>6. How should you scale an I/O-bound service that spends 90% of its time waiting on downstream calls?</strong></summary>
+
+Fix downstream bottlenecks (connection pools, caching, DB replicas), use async/non-blocking I/O, and batch calls rather than blindly adding CPU-heavy pods.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-N = ceil(peak / (μ × 0.6)) + N+2 | multi-AZ ≈ 1.5× for 3 zones
-Load-test μ | check pools/DB | don't run at 90%+
-```
+> [!cheatsheet] Server Capacity, 60% Target & N+2 — Master Cheat Sheet
+> ### 1. Core Formulas
+> - **Usable Capacity:** `μ_usable = μ_max × 0.60` (60–70% target)
+> - **Base Fleet:** `N = ceil(Peak_RPS / μ_usable)`
+> - **With Spares:** `N + 2` (survives rolling deploy + crash)
+> - **3-AZ Zone Tolerant:** `3 × ceil(N / 2) ≈ 1.5 × N`
+>
+> ### 2. Bottleneck Rules
+> - **CPU-Bound:** Adding app servers scales RPS linearly
+> - **I/O-Bound:** Check DB QPS, connection pools, and downstream limits first
+> - **90%+ Utilization:** Danger zone—queueing delay explodes
+>
+> ### 3. Sizing Checklist
+> - [ ] Load-test `μ` at target p99 SLO
+> - [ ] Apply 60–70% utilization target and `N+2` spares
+> - [ ] Provision `N/(z-1)` per zone across `z` AZs
+> - [ ] Verify memory, file descriptors, and DB connection pool limits
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-009.pdf](https://backendroadmap.com/notes/system-design/SD-D-009.pdf).
+Download these notes as a printable PDF: [SD-D-009.pdf](/notes/system-design/SD-D-009.pdf).
 
 ---
 
 ## Sources
 
-- [SD-D-009.pdf](https://backendroadmap.com/notes/system-design/SD-D-009.pdf).
+- [SD-D-009.pdf](/notes/system-design/SD-D-009.pdf).
 - Google SRE capacity planning.
 
 ---

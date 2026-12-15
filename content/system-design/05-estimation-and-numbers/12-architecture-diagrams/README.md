@@ -1,15 +1,31 @@
 # Lesson 12: Architecture Diagrams: Sync vs Async, Read/Write Paths, C4
 
-> **Prerequisites:** [Lesson 11: URL Shortener Drill](../11-back-of-the-envelope-estimation/README.md) (Lesson 12 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Engineers who must whiteboard clear, labeled diagrams interviewers can follow.  
-> **Free PDF Notes:** [Download SD-D-012.pdf](https://backendroadmap.com/notes/system-design/SD-D-012.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 12 of 14** · Prerequisites: [Lesson 11: URL Shortener Drill](../11-back-of-the-envelope-estimation/README.md)
 
-> [!NOTE]
-> **In one line:** Lay boxes left to right in layers, label every box and arrow, draw sync calls solid and async messages dashed through a visible queue, split read and write paths, and keep interview diagrams at C4 context/container levels.
+> [!sixty]
+> 1. **Draw like a subway map, not a street map.** Lay boxes left-to-right in clear layers (Client → Edge/LB → Services → Cache/DB/Queue) so an interviewer can scan the flow in 5 seconds.
+> 2. **Label every box and every arrow.** Unlabeled arrows are decoration—state protocol, sync vs async, and estimated RPS/volume on each edge.
+> 3. **Distinguish sync from async visually.** Draw synchronous calls (caller waits) as solid arrows and asynchronous handoffs as dashed arrows through a visible Queue box (`Kafka`/`SQS`).
+> 4. **Separate read paths from write paths.** Even when they share a database, reads attach to CDNs, caches, and replicas while writes hit primaries and queues.
+> 5. **Stay at C4 Context and Container levels.** Show deployable units (API, DB, Redis, Kafka) in HLD; save internal modules and sequence diagrams for critical multi-hop flows (like checkout).
 
 > [!TIP]
-> **The Golden Rule of Diagrams:** A subway map, not a street map—show what talks to what, direction, and volume. Unlabeled arrows are decoration.
+> **Free PDF Notes:** [Download SD-D-012.pdf](/notes/system-design/SD-D-012.pdf)
+
+## Roadmap
+
+A clean, well-labeled architecture diagram lets an interviewer verify your data flow, bottlenecks, and failure boundaries at a glance.
+
+After this lecture you will be able to:
+- Structure system diagrams left-to-right across clear architectural layers at C4 Context and Container levels.
+- Visually separate synchronous calls (solid arrows) from asynchronous queue-backed handoffs (dashed arrows + explicit Queue box).
+- Split read paths and write paths so caches, replicas, primaries, and queues appear in the right places.
+- Annotate arrows with protocols and estimated RPS/bandwidth from your back-of-the-envelope math.
+- Know when to add a focused sequence diagram for time-ordered multi-hop flows (timeouts, retries, idempotency).
+
+> [!key]
+> Effective architecture diagrams use left-to-right C4 Container layers, label every box and arrow with protocol and volume, draw sync solid and async dashed through a visible queue, and separate read and write paths.
 
 ---
 
@@ -49,6 +65,12 @@ flowchart TD
 | **C4 Container** | Deployable/data unit | API, DB, Kafka—not necessarily Docker |
 | **Sequence diagram** | Time downward | Checkout timeouts/retries |
 | **One giant diagram** | Anti-pattern | Mixes admin+reads+writes |
+
+> [!model]
+> **The Subway Map vs. Street Map Model:** A subway map omits street-level clutter and highlights only stations (containers), lines (sync vs async), and transfer hubs (queues/caches). Your HLD diagram should do the same—show deployable boundaries and traffic volumes, not internal helper classes.
+
+> [!pitfall]
+> **Invisible Queues & The "One Giant Diagram" Trap:** Drawing a dashed arrow straight from `API` to `Worker` without a Queue box hides backlog, consumer lag, and dead-letter handling. Similarly, cramming admin dashboards, analytics, reads, and writes into one spaghetti diagram makes it unreadable—split read and write paths cleanly.
 
 ---
 
@@ -309,23 +331,94 @@ Unlabeled arrows and queues drawn as anonymous lines.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should you draw an explicit Queue box between a service and an async worker instead of just a dashed arrow?**  
+> A queue is a stateful infrastructure component with its own backlog depth, retention, consumer group scaling, dead-letter queue (DLQ), and failure modes—hiding it behind an anonymous arrow obscures where bursts are buffered.
+
+> [!interview]
+> **Why separate the Read Path and Write Path on a whiteboard even if both touch the same logical database?**  
+> Reads and writes scale differently and hit different infrastructure: reads flow through CDN, Redis, and read replicas, whereas writes flow through rate limiters, queues, and the primary DB.
+
+> [!interview]
+> **When should you add a sequence diagram alongside your C4 Container diagram?**  
+> Whenever order of operations, timeouts, retries, or distributed locks matter—such as payment checkout, saga orchestration, or cache-invalidation race conditions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Architecture Diagrams Quiz](/practice/quizzes/est-architecture-diagrams/).
+
+<details>
+<summary><strong>1. What are the four levels of the C4 model, and which two belong in a High-Level Design interview?</strong></summary>
+
+`Context`, `Containers`, `Components`, and `Code`. HLD interviews stay at `Context` (L1) and `Containers` (L2: deployable apps, DBs, caches, queues).
+</details>
+
+<details>
+<summary><strong>2. In a C4 diagram, what does a "Container" mean?</strong></summary>
+
+Any independently deployable or data-storing unit (e.g., API service, PostgreSQL, Redis, Kafka, SPA)—not specifically a Docker container.
+</details>
+
+<details>
+<summary><strong>3. How should synchronous vs asynchronous communication be drawn?</strong></summary>
+
+Synchronous calls (caller blocks/waits) as **solid arrows**; asynchronous handoffs as **dashed arrows** passing through a **visible Queue/Broker box**.
+</details>
+
+<details>
+<summary><strong>4. Why should you write RPS and bandwidth numbers directly on diagram arrows?</strong></summary>
+
+It turns a generic sketch into a testable engineering plan where reviewers can immediately spot bottlenecks and over/under-sized links.
+</details>
+
+<details>
+<summary><strong>5. What is the "One Giant Diagram" anti-pattern?</strong></summary>
+
+Mixing read paths, write paths, admin flows, and analytics into one tangled box-and-arrow web instead of separating flows or zooming into a sequence diagram.
+</details>
+
+<details>
+<summary><strong>6. You have 5 minutes on a whiteboard. What do you draw first?</strong></summary>
+
+A clean left-to-right C4 Context + Container diagram of the core path, with labeled boxes, sync/async arrows, and estimated RPS volumes on the arrows.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-L→R layers | label all | solid sync | dashed+queue async | split R/W | C4 L1–L2
-```
+> [!cheatsheet] Architecture Diagrams — Master Cheat Sheet
+> ### 1. Core Diagram Conventions
+> - **Layout:** Left-to-right layers (`Client → Edge/LB → Services → Cache/DB/Queue`)
+> - **Sync Calls:** Solid arrow (`-->`), caller waits
+> - **Async Calls:** Dashed arrow (`-.->`) through an **explicit Queue box**
+> - **Paths:** Separate Read Path (CDN/Cache/Replicas) from Write Path (Primary/Queue)
+>
+> ### 2. C4 Zoom Levels
+> - **L1 Context & L2 Containers (HLD):** Users, external systems, services, DBs, caches, queues
+> - **L3 Components & L4 Code (LLD):** Internal modules, interfaces, classes
+> - **Sequence Diagram:** Use for time-ordered flows (checkout, retries, locks)
+>
+> ### 3. Whiteboard Checklist
+> - [ ] Label every box and every arrow (protocol + RPS/volume)
+> - [ ] Draw queues as their own boxes, never anonymous lines
+> - [ ] Split read and write paths when they scale differently
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-012.pdf](https://backendroadmap.com/notes/system-design/SD-D-012.pdf).
+Download these notes as a printable PDF: [SD-D-012.pdf](/notes/system-design/SD-D-012.pdf).
 
 ---
 
 ## Sources
 
-- [SD-D-012.pdf](https://backendroadmap.com/notes/system-design/SD-D-012.pdf).
+- [SD-D-012.pdf](/notes/system-design/SD-D-012.pdf).
 - Simon Brown — C4 model.
 
 ---

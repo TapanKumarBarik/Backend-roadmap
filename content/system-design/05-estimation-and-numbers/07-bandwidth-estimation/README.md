@@ -1,15 +1,31 @@
 # Lesson 07: Bandwidth Estimation: Ingress, Egress, Gbps & CDN Offload
 
-> **Prerequisites:** [Lesson 06: Storage Estimation](../06-storage-estimation/README.md) (Lesson 7 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Engineers sizing NIC/link capacity and CDN offload for APIs and video.  
-> **Free PDF Notes:** [Download SD-D-007.pdf](https://backendroadmap.com/notes/system-design/SD-D-007.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 7 of 14** · Prerequisites: [Lesson 06: Storage Estimation](../06-storage-estimation/README.md)
 
-> [!NOTE]
-> **In one line:** Bandwidth = requests per second (or concurrent streams) × payload size, converted from bytes to bits, then sized for the peak and reduced by CDN offload; 10,000 streams at 5 Mbps is 50 Gbps of egress.
+> [!sixty]
+> 1. **Always multiply bytes by 8 to get bits.** Payloads are measured in KB/MB, while NICs and network links are rated in Mbps/Gbps (`Gbps = RPS × bytes × 8 / 10^9`).
+> 2. **Egress almost always dwarfs ingress.** Consumer APIs and media platforms send far more bytes out than in, and cloud providers bill egress heavily.
+> 3. **Size streaming by concurrent viewers × bitrate.** $10{,}000$ concurrent streams at $5\text{ Mbps}$ equals $50\text{ Gbps}$ of egress (`N × Mbps / 1,000`).
+> 4. **Use a CDN to slash origin bandwidth.** A `95%` CDN offload turns $50\text{ Gbps}$ total egress into just $2.5\text{ Gbps}$ at your origin servers.
+> 5. **Watch prime-time peaks and cross-AZ traffic.** Size links for peak concurrency with headroom, and remember cross-AZ replication and backups are billed too.
 
 > [!TIP]
-> **The Golden Rule of Bandwidth:** Storage/payloads are bytes; links are bits—forget ×8 and you are 8× too small. Egress dominates consumer cost; CDNs exist to move those bits to the edge.
+> **Free PDF Notes:** [Download SD-D-007.pdf](/notes/system-design/SD-D-007.pdf)
+
+## Roadmap
+
+Bandwidth math determines how many network interfaces, load balancers, and CDN edge capacity you need—and whether network egress will dominate your cloud bill.
+
+After this lecture you will be able to:
+- Convert request-based traffic (`RPS × bytes × 8`) and streaming traffic (`viewers × bitrate`) into Gbps.
+- Distinguish ingress from egress and explain why egress dominates cost and NIC sizing.
+- Calculate origin bandwidth savings from CDN offload (`origin = total × (1 - offload)`).
+- Size 10G/25G NICs for prime-time peaks with utilization headroom.
+- Apply practical bandwidth-reduction levers: ABR, modern codecs, compression (for text/JSON), pagination, and field filtering.
+
+> [!key]
+> Bandwidth estimation converts peak RPS or concurrent streams into bits per second (`× 8`), separates ingress from egress, and uses CDN offload, compression, and ABR to keep origin links and cloud bills bounded.
 
 ---
 
@@ -32,6 +48,12 @@
 | **Request bandwidth** | RPS × bytes × 8. | 5k × 50 KB → 2 Gbps. |
 | **Streaming bandwidth** | viewers × bitrate. | 10k × 5 Mbps → 50 Gbps. |
 | **Origin** vs **CDN** | Miss path vs edge. | 50 → 2.5 Gbps at 95% offload. |
+
+> [!model]
+> **Pipe Diameter vs. Water Volume:** Payloads and storage are measured in buckets (bytes), while network pipes are rated in flow rate (bits/sec). Multiplying by 8 converts buckets into pipe flow, and a CDN puts local water towers near users so only 5% of flow leaves your central plant.
+
+> [!pitfall]
+> **Forgetting ×8, Compressing Video, and Cross-AZ Surprises:** Forgetting `× 8` underestimates link saturation by $8\times$. Running `gzip` on already-compressed video/JPEG wastes CPU for ~0% gain (use ABR and AV1/H.265 instead). Finally, cross-AZ database replication and backups generate internal egress charges that often surprise teams.
 
 ---
 
@@ -320,25 +342,93 @@ Replication/backups billed; multi-region multiplies.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **An API serves 20,000 peak RPS with an average 5 KB JSON response. How many Gbps of egress is that?**  
+> $20{,}000 \times 5{,}000\text{ B} \times 8 = 8 \times 10^8\text{ bits/s} = 0.8\text{ Gbps}$—modest compared to video, and easily cut further with gzip/Brotli and pagination.
+
+> [!interview]
+> **Why does 10,000 concurrent 5 Mbps video streams require more than two 25G NICs?**  
+> $10{,}000 \times 5\text{ Mbps} = 50\text{ Gbps}$ hits $100\%$ line rate on two 25G NICs with zero headroom for bursts, TCP overhead, or node failure. You need several servers (or a CDN offloading 95% to $2.5\text{ Gbps}$ at origin).
+
+> [!interview]
+> **Besides adding a CDN, what are the most effective ways to cut API and media bandwidth?**  
+> For JSON/HTML APIs: gzip/Brotli compression, cursor pagination, and field filtering (GraphQL/sparse fieldsets). For media: modern codecs (AV1/HEVC/WebP) and Adaptive Bitrate (ABR) streaming.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Bandwidth Estimation Quiz](/practice/quizzes/est-bandwidth-estimation/).
+
+<details>
+<summary><strong>1. Why must you multiply payload bytes per second by 8 when sizing network links?</strong></summary>
+
+Payloads and storage are measured in bytes, whereas network interfaces and links (Mbps, Gbps) are measured in bits per second (`1 byte = 8 bits`).
+</details>
+
+<details>
+<summary><strong>2. 5,000 RPS returning 50 KB responses equals how many Gbps of egress?</strong></summary>
+
+`5,000 × 50,000 B × 8 / 10^9 = 2.0 Gbps`.
+</details>
+
+<details>
+<summary><strong>3. With 50 Gbps total user egress and 95% CDN offload, how much bandwidth leaves your origin?</strong></summary>
+
+`50 Gbps × (1 - 0.95) = 2.5 Gbps`.
+</details>
+
+<details>
+<summary><strong>4. Roughly how much monthly data transfer does a steady 50 Gbps stream produce?</strong></summary>
+
+`50 Gbps ÷ 8 = 6.25 GB/s` → `× ~2.5×10^6 s/month ≈ 15.6–16 PB/month`.
+</details>
+
+<details>
+<summary><strong>5. Does enabling gzip compression on MP4 video or JPEG streams significantly reduce bandwidth?</strong></summary>
+
+No—video and images are already compressed; gzip burns CPU for negligible savings. Use modern codecs (AV1/WebP) and Adaptive Bitrate (ABR) instead.
+</details>
+
+<details>
+<summary><strong>6. What hidden internal bandwidth cost often surprises cloud teams?</strong></summary>
+
+Cross-Availability-Zone (cross-AZ) database replication, cache sync, and backup transfers, which cloud providers bill per GB.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-Gbps = RPS × bytes × 8 / 1e9
-Streams: N × Mbps / 1e3
-CDN: origin = total × (1 − offload) | never forget ×8 | size peak
-```
+> [!cheatsheet] Bandwidth Estimation — Master Cheat Sheet
+> ### 1. Core Formulas
+> - **Request Egress:** `Gbps = RPS × bytes × 8 / 10^9`
+> - **Streaming Egress:** `Gbps = concurrent_viewers × Mbps / 1,000`
+> - **Origin After CDN:** `Origin_Gbps = Total_Gbps × (1 - CDN_offload)`
+>
+> ### 2. Bandwidth Reduction Levers
+> - **Edge:** CDN offload (`90–98%` for static/media)
+> - **Text/JSON:** gzip/Brotli, pagination, sparse fieldsets
+> - **Media:** Adaptive Bitrate (ABR), AV1/HEVC/WebP
+>
+> ### 3. Sizing Checklist
+> - [ ] Never forget `× 8` (bytes → bits)
+> - [ ] Size for prime-time peak concurrency with NIC headroom
+> - [ ] Account for cross-AZ replication and backup egress
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-007.pdf](https://backendroadmap.com/notes/system-design/SD-D-007.pdf).
+Download these notes as a printable PDF: [SD-D-007.pdf](/notes/system-design/SD-D-007.pdf).
 
 ---
 
 ## Sources
 
-- [SD-D-007.pdf](https://backendroadmap.com/notes/system-design/SD-D-007.pdf).
+- [SD-D-007.pdf](/notes/system-design/SD-D-007.pdf).
 
 ---
 

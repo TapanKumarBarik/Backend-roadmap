@@ -1,0 +1,211 @@
+{
+  "title": "Storage Estimation: Size x Count x Retention x Replicas",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/06-storage-estimation/README.md",
+  "description": "Multi-year storage sizing with replication, index/media overhead, compound growth, erasure coding, and hot/cold tiering.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four core factors multiplied together in a storage estimate?",
+      "options": [
+        { "id": "a", "text": "Object size x objects/day x days retained x replication factor" },
+        { "id": "b", "text": "Object size x peak RPS x CPU cores x 86,400" },
+        { "id": "c", "text": "DAU x MAU x network RTT x 3" },
+        { "id": "d", "text": "Object size x objects/day only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forgetting retention days or replication factor underestimates storage by 10x–1,000x."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If a service writes 50 GB/day of raw data, retains it for 5 years (~1,825 days), and uses RF=3, roughly how much replicated storage is needed?",
+      "options": [
+        { "id": "a", "text": "~274 TB" },
+        { "id": "b", "text": "~91 TB" },
+        { "id": "c", "text": "~150 GB" },
+        { "id": "d", "text": "~2.7 PB" }
+      ],
+      "answer": ["a"],
+      "explanation": "50 GB/day × 1,825 days ≈ 91.25 TB raw. Multiplying by RF=3 gives ~274 TB."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If annual new data doubles every year (100% YoY growth), what is the 5-year cumulative storage relative to Year 1?",
+      "options": [
+        { "id": "a", "text": "31x Year 1 (1 + 2 + 4 + 8 + 16)" },
+        { "id": "b", "text": "5x Year 1" },
+        { "id": "c", "text": "10x Year 1" },
+        { "id": "d", "text": "16x Year 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Geometric growth 2^5 - 1 = 31x Year 1—more than 6x larger than naive linear Year 1 × 5."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the typical storage overhead of erasure coding compared to 3x replication?",
+      "options": [
+        { "id": "a", "text": "~1.4x–1.5x vs 3x" },
+        { "id": "b", "text": "~6x vs 3x" },
+        { "id": "c", "text": "~0.5x (smaller than raw data)" },
+        { "id": "d", "text": "~3x (identical to replication)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Erasure coding (e.g., 10 data + 4 parity chunks) achieves high durability at ~1.4x–1.5x overhead."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Small relational database rows (e.g., 100 bytes) with several secondary indexes can incur 50–100% or more extra storage overhead.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each secondary B-tree index duplicates key columns and pointers with page overhead, often rivaling or exceeding raw row bytes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you estimate media attachments separately from text/metadata rows?",
+      "options": [
+        { "id": "a", "text": "Attachments live in object storage, dwarf text by orders of magnitude, and generate thumbnails/transcodes" },
+        { "id": "b", "text": "Media attachments do not require retention policies" },
+        { "id": "c", "text": "Text rows are always larger than video files" },
+        { "id": "d", "text": "Object storage has zero cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Text goes in a structured DB while media goes in object storage (S3/GCS) with +20–50% derived-copy overhead."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When does erasure coding become worth the extra CPU and network reconstruction cost?",
+      "options": [
+        { "id": "a", "text": "In multi-petabyte / exabyte warm and cold object stores where 3x replication is too expensive" },
+        { "id": "b", "text": "For a 10 GB Redis cache" },
+        { "id": "c", "text": "For high-frequency OLTP primary key updates" },
+        { "id": "d", "text": "For a single-server SQLite file" }
+      ],
+      "answer": ["a"],
+      "explanation": "At massive scale, cutting storage overhead from 3x to 1.4x saves millions in hardware, justifying the reconstruction CPU."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If you use Amazon S3, you can ignore replication and derived copies in your capacity and cost estimate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You still pay for S3 storage, cross-region replication (CRR) if enabled, and any derived thumbnails/transcodes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a 'keep forever' retention policy change your system architecture?",
+      "options": [
+        { "id": "a", "text": "It guarantees unbounded growth, requiring hot/cold storage tiering and a sharding roadmap" },
+        { "id": "b", "text": "It eliminates the need for backups" },
+        { "id": "c", "text": "It keeps total storage constant after Year 1" },
+        { "id": "d", "text": "It removes the need for indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without TTL/expiration, storage grows forever; tiering old data off hot SSDs to cold archive controls cost."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the purpose of hot vs cold storage tiering?",
+      "options": [
+        { "id": "a", "text": "Keep recent, frequently accessed data on fast SSDs and move aging data to cheaper object/archive storage" },
+        { "id": "b", "text": "Store backups in CPU L1 cache" },
+        { "id": "c", "text": "Delete all data older than 24 hours" },
+        { "id": "d", "text": "Run all SQL queries directly against tape" }
+      ],
+      "answer": ["a"],
+      "explanation": "Most access targets recent data (e.g., last 90 days); tiering older data saves 5x–10x on storage cost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A photo app receives 10 M uploads/day at 2 MB each, plus +50% for thumbnails. What is the daily raw+derived storage?",
+      "options": [
+        { "id": "a", "text": "30 TB/day" },
+        { "id": "b", "text": "20 GB/day" },
+        { "id": "c", "text": "3 TB/day" },
+        { "id": "d", "text": "300 TB/day" }
+      ],
+      "answer": ["a"],
+      "explanation": "10M × 2 MB = 20 TB/day raw; +50% thumbnails = 30 TB/day."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the storage comparison table, 1.8 EB of raw data with RF=3 requires how much usable physical capacity?",
+      "options": [
+        { "id": "a", "text": "~5.4–5.5 EB" },
+        { "id": "b", "text": "~0.6 EB" },
+        { "id": "c", "text": "~1.8 EB" },
+        { "id": "d", "text": "~18 EB" }
+      ],
+      "answer": ["a"],
+      "explanation": "1.8 EB × 3 = 5.4 EB (often rounded to ~5.5 EB with metadata)."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a doubling-growth scenario, the final year (Year 5) alone contributes more data than Years 1 through 4 combined.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Year 5 = 16 units, while Years 1–4 = 1 + 2 + 4 + 8 = 15 units."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which overhead factor is typical for media assets (images/videos) due to thumbnails, previews, and multiple resolutions?",
+      "options": [
+        { "id": "a", "text": "+20–50%" },
+        { "id": "b", "text": "+0.1%" },
+        { "id": "c", "text": "+1,000%" },
+        { "id": "d", "text": "0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Media pipelines typically add +20–50% overhead for thumbnails and transcoded bitrates."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a single PostgreSQL node comfortably holds 2 TB of hot data and your 5-year estimate is 40 TB, what does that imply?",
+      "options": [
+        { "id": "a", "text": "You will need partitioning/sharding (or archiving older data) well before Year 5" },
+        { "id": "b", "text": "A single 2 TB node will last all 5 years without changes" },
+        { "id": "c", "text": "You should remove replication to save space" },
+        { "id": "d", "text": "You should store the database in browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "40 TB exceeds a 2 TB single-node budget by 20x, immediately signaling sharding or aggressive cold tiering."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the best way to present a storage calculation in a system design interview?",
+      "options": [
+        { "id": "a", "text": "Write each factor clearly, round at each step out loud, and state the architectural implication (shards/tiers)" },
+        { "id": "b", "text": "Calculate silently in your head and write a single unrounded number" },
+        { "id": "c", "text": "Skip storage completely because cloud disks are infinite" },
+        { "id": "d", "text": "Quote 1-day storage and multiply by 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Showing each factor lets the interviewer follow and adjust assumptions if needed, and links numbers to architecture."
+    }
+  ]
+}

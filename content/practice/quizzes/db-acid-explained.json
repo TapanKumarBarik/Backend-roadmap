@@ -1,0 +1,213 @@
+{
+  "title": "ACID Explained & the WAL",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/08-acid-explained/README.md",
+  "description": "Atomicity, Consistency, Isolation, Durability, Write-Ahead Log (WAL), fsync, checkpoints, group commit, and synchronous_commit.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which ACID property guarantees that a crash halfway through a debit-and-credit transfer leaves neither account modified?",
+      "options": [
+        { "id": "a", "text": "Atomicity" },
+        { "id": "b", "text": "Durability" },
+        { "id": "c", "text": "Isolation" },
+        { "id": "d", "text": "Consistency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomicity ensures all statements in a transaction succeed together or roll back completely on error or crash."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In ACID, who is responsible for enforcing business invariants like 'total money across all accounts is unchanged by a transfer'?",
+      "options": [
+        { "id": "a", "text": "Your application code (the database only enforces declared constraints like CHECK, UNIQUE, and FK)" },
+        { "id": "b", "text": "The database automatically infers all business invariants from column names" },
+        { "id": "c", "text": "The Write-Ahead Log" },
+        { "id": "d", "text": "The OS filesystem" }
+      ],
+      "answer": ["a"],
+      "explanation": "The database enforces schema-level declared rules (CHECK, UNIQUE, FK); application logic owns multi-row business invariants."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does the Write-Ahead Log (WAL) provide Durability without flushing random 8 KB data pages on every COMMIT?",
+      "options": [
+        { "id": "a", "text": "It appends change records sequentially to the WAL and calls fsync before acknowledging COMMIT; dirty pages flush later at checkpoints" },
+        { "id": "b", "text": "It skips disk writes entirely until shutdown" },
+        { "id": "c", "text": "It stores all committed rows in client browser cookies" },
+        { "id": "d", "text": "It rewrites the entire table file sequentially on every COMMIT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential WAL appends + fsync are orders of magnitude faster than random heap/index page flushes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the purpose of a database checkpoint?",
+      "options": [
+        { "id": "a", "text": "To flush dirty buffer-pool pages to disk so crash recovery only needs to replay WAL records since the last checkpoint" },
+        { "id": "b", "text": "To delete all committed rows from the database" },
+        { "id": "c", "text": "To disable Isolation for concurrent transactions" },
+        { "id": "d", "text": "To bypass fsync on COMMIT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checkpoints bound crash-recovery time by limiting how far back in the WAL the database must replay."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If a single disk fsync takes 1 ms, how does group commit enable 20,000 TPS instead of 1,000 TPS?",
+      "options": [
+        { "id": "a", "text": "It batches B concurrent commits (e.g., B=20) into a single sequential WAL fsync" },
+        { "id": "b", "text": "It turns off fsync permanently" },
+        { "id": "c", "text": "It runs 20 separate databases on one disk" },
+        { "id": "d", "text": "It skips writing to the WAL for reads and writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Group commit amortizes one fsync across B concurrent transactions: TPS_max ≈ B / t_fsync."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if an OS crash or power loss occurs when PostgreSQL is configured with synchronous_commit = off?",
+      "options": [
+        { "id": "a", "text": "The database stays uncorrupted, but up to ~600 ms of acknowledged commits may be lost" },
+        { "id": "b", "text": "All tables in the database are permanently corrupted" },
+        { "id": "c", "text": "Zero acknowledged commits can ever be lost" },
+        { "id": "d", "text": "Transactions automatically become distributed across regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asynchronous commit returns before WAL fsync, trading a small window of acknowledged-commit loss on crash for lower latency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does ACID Consistency differ from CAP Consistency?",
+      "options": [
+        { "id": "a", "text": "ACID C means declared constraints/invariants hold in one DB; CAP C means every read across distributed replicas sees the latest write" },
+        { "id": "b", "text": "They are identical terms for the exact same property" },
+        { "id": "c", "text": "ACID C only applies to NoSQL databases; CAP C only applies to SQL" },
+        { "id": "d", "text": "CAP C means foreign keys are enforced" }
+      ],
+      "answer": ["a"],
+      "explanation": "ACID Consistency is about single-DB state validity; CAP Consistency is linearizability across distributed nodes."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Single-node WAL durability (synchronous_commit = on) protects committed data even if the primary server's disk is physically destroyed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Surviving physical host or disk destruction requires replication (e.g., synchronous replica) to another machine."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the latency cost of enabling synchronous replication to an in-region standby for durability against host loss?",
+      "options": [
+        { "id": "a", "text": "+1 network round-trip time (typically 1–2 ms in-region) added to every COMMIT" },
+        { "id": "b", "text": "Zero extra latency" },
+        { "id": "c", "text": "10 seconds per transaction" },
+        { "id": "d", "text": "It halves the number of columns you can store" }
+      ],
+      "answer": ["a"],
+      "explanation": "The primary must wait for the synchronous replica to flush the WAL and acknowledge before returning COMMIT OK."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is calling an external payment API (e.g., Stripe) inside BEGIN ... COMMIT an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It holds DB locks and connections open across slow network I/O, and external side effects cannot roll back if COMMIT fails" },
+        { "id": "b", "text": "SQL forbids HTTP clients from running on the same server as PostgreSQL" },
+        { "id": "c", "text": "It makes the WAL file grow exponentially" },
+        { "id": "d", "text": "It automatically switches isolation to Serializable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep transactions short and local to the database; use an outbox or saga for external service calls."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must you never publish a 'PaymentConfirmed' event to Kafka before the database COMMIT succeeds?",
+      "options": [
+        { "id": "a", "text": "If COMMIT fails or rolls back afterward, downstream consumers act on a payment that never existed" },
+        { "id": "b", "text": "Kafka rejects messages sent from inside a transaction" },
+        { "id": "c", "text": "PostgreSQL deletes the WAL if Kafka is reachable" },
+        { "id": "d", "text": "It doubles the size of CHECK constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "External side effects must happen only after a durable commit (typically via a transactional outbox table)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens during WAL crash recovery when the database restarts after a sudden power cut?",
+      "options": [
+        { "id": "a", "text": "It replays the WAL from the last checkpoint, redoing committed transactions and discarding uncommitted ones" },
+        { "id": "b", "text": "It deletes the WAL and starts with empty tables" },
+        { "id": "c", "text": "It commits all half-finished transactions automatically" },
+        { "id": "d", "text": "It only recovers SELECT queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARIES-style recovery uses the WAL to guarantee both Durability (redo committed) and Atomicity (undo/discard uncommitted)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the approximate fsync latency on a local NVMe SSD vs. a cloud network-attached SSD (e.g., EBS)?",
+      "options": [
+        { "id": "a", "text": "NVMe: 0.1–0.5 ms; cloud SSD: 1–2 ms" },
+        { "id": "b", "text": "NVMe: 50 ms; cloud SSD: 0.01 ms" },
+        { "id": "c", "text": "Both take ~100 ms" },
+        { "id": "d", "text": "Both take 0 ms (instant)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local NVMe fsyncs in sub-millisecond time, whereas cloud block storage includes a network hop (1–2 ms)."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A single-database ACID transaction can atomically coordinate writes across PostgreSQL, Redis, and a third-party REST API without 2PC or sagas.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ACID transactions are scoped to a single database; cross-service/cross-store workflows require transactional outbox, sagas, or 2PC."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In MySQL InnoDB, which setting is equivalent to PostgreSQL's synchronous_commit = on for full single-node durability?",
+      "options": [
+        { "id": "a", "text": "innodb_flush_log_at_trx_commit = 1" },
+        { "id": "b", "text": "innodb_flush_log_at_trx_commit = 0" },
+        { "id": "c", "text": "autocommit = 0" },
+        { "id": "d", "text": "skip_wal = true" }
+      ],
+      "answer": ["a"],
+      "explanation": "innodb_flush_log_at_trx_commit = 1 flushes and fsyncs the InnoDB redo log on every transaction commit."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does BASE stand for in NoSQL systems that trade strict ACID guarantees for availability and scale?",
+      "options": [
+        { "id": "a", "text": "Basically Available, Soft state, Eventually consistent" },
+        { "id": "b", "text": "Binary Atomic Storage Engine" },
+        { "id": "c", "text": "Balanced ACID Schema Enforcement" },
+        { "id": "d", "text": "Buffered Append Sequential Engine" }
+      ],
+      "answer": ["a"],
+      "explanation": "BASE describes systems that prioritize availability and eventual consistency over immediate strong consistency."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "LSM Trees & SSTables",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/06-lsm-trees-sstables/README.md",
+  "description": "WAL and Memtable writes, immutable SSTables, Bloom filters, tombstones, compaction strategies (STCS, LCS, TWCS), and LSM vs B-trees.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens immediately when a write arrives at an LSM-tree storage engine like RocksDB or Cassandra?",
+      "options": [
+        { "id": "a", "text": "It is appended sequentially to the WAL/commit log and inserted into the sorted in-memory Memtable" },
+        { "id": "b", "text": "It locates and overwrites an 8 KB page in place on disk" },
+        { "id": "c", "text": "It merges all existing SSTables synchronously before acknowledging" },
+        { "id": "d", "text": "It updates only the Bloom filter and skips disk durability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential WAL append provides durability, while the in-memory Memtable keeps recent writes sorted for fast flushing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is an SSTable (Sorted String Table)?",
+      "options": [
+        { "id": "a", "text": "An immutable on-disk file of key-value pairs sorted by key, paired with a sparse block index" },
+        { "id": "b", "text": "A mutable B-tree page updated in place on every write" },
+        { "id": "c", "text": "An in-memory hash map lost on process restart" },
+        { "id": "d", "text": "A SQL view refreshed every midnight" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once a Memtable reaches its size threshold (~64 MB), it is flushed sequentially as an immutable SSTable."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does an LSM tree handle a DELETE operation?",
+      "options": [
+        { "id": "a", "text": "It writes a tombstone marker; the old value is only removed later during compaction" },
+        { "id": "b", "text": "It immediately truncates the SSTable containing the key" },
+        { "id": "c", "text": "It overwrites the key with zeroes in place on disk" },
+        { "id": "d", "text": "It deletes the entire Memtable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because SSTables are immutable, deletes cannot erase old entries in place—they append a timestamped tombstone."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the role of a Bloom filter attached to each SSTable?",
+      "options": [
+        { "id": "a", "text": "To tell point lookups 'definitely not in this file' (skipping disk I/O) or 'maybe here'" },
+        { "id": "b", "text": "To sort keys inside the Memtable" },
+        { "id": "c", "text": "To speed up full-table range scans" },
+        { "id": "d", "text": "To replace the commit log for crash recovery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bloom filters have zero false negatives (~10 bits/key gives ~1% false positives), letting point GETs skip almost all irrelevant SSTables."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Bloom filters accelerate range scans (e.g., WHERE created_at BETWEEN t1 AND t2) in an LSM tree.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Bloom filters hash exact keys and cannot test whether any key falls within a continuous range."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In what order does an LSM read check SSTables when a key is not in the Memtable?",
+      "options": [
+        { "id": "a", "text": "From newest SSTable to oldest SSTable, returning as soon as the newest version (or tombstone) is found" },
+        { "id": "b", "text": "From oldest SSTable to newest SSTable" },
+        { "id": "c", "text": "In random order" },
+        { "id": "d", "text": "Smallest file size first" }
+      ],
+      "answer": ["a"],
+      "explanation": "Newer SSTables supersede older ones; checking newest-first ensures the latest write or tombstone wins."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why can a bulk DELETE in Cassandra or RocksDB cause subsequent range queries to slow down or time out?",
+      "options": [
+        { "id": "a", "text": "Reads must scan through large numbers of tombstones across SSTables until compaction purges them" },
+        { "id": "b", "text": "Deletes automatically disable all Bloom filters permanently" },
+        { "id": "c", "text": "Deleting rows converts the storage engine into a B-tree" },
+        { "id": "d", "text": "The commit log stops accepting new writes during deletes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tombstones accumulate until compaction merges them away, forcing range scans to read and discard many dead markers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which compaction strategy minimizes write amplification for write-heavy workloads, at the cost of ~2x temporary disk space?",
+      "options": [
+        { "id": "a", "text": "Size-Tiered Compaction Strategy (STCS)" },
+        { "id": "b", "text": "Leveled Compaction Strategy (LCS)" },
+        { "id": "c", "text": "In-place B-tree page splitting" },
+        { "id": "d", "text": "Vacuum Freeze" }
+      ],
+      "answer": ["a"],
+      "explanation": "STCS merges similarly sized SSTables infrequently, keeping writes cheap while needing up to 50% free disk headroom."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does Leveled Compaction (LCS) optimize compared to Size-Tiered Compaction?",
+      "options": [
+        { "id": "a", "text": "Tighter space amplification and bounded read amplification, at the cost of higher background write amplification" },
+        { "id": "b", "text": "Zero background I/O" },
+        { "id": "c", "text": "Eliminating the need for a Memtable" },
+        { "id": "d", "text": "Allowing in-place updates inside SSTables" }
+      ],
+      "answer": ["a"],
+      "explanation": "LCS maintains non-overlapping key ranges per level (except L0), bounding reads and space while rewriting data more often (~T x levels)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which compaction strategy is purpose-built for append-only IoT time-series data with a 90-day TTL?",
+      "options": [
+        { "id": "a", "text": "Time-Window Compaction Strategy (TWCS)" },
+        { "id": "b", "text": "Leveled Compaction Strategy (LCS)" },
+        { "id": "c", "text": "Random Page Compaction" },
+        { "id": "d", "text": "Hash-Bucket Compaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "TWCS isolates data into time-window SSTables so expired 90-day files can be deleted whole without compacting newer data."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is Time-Window Compaction (TWCS) dangerous if your application updates or deletes older records?",
+      "options": [
+        { "id": "a", "text": "Updates/tombstones land in newer time windows while old values remain in older windows, preventing expiration and bloating reads" },
+        { "id": "b", "text": "TWCS forbids primary keys" },
+        { "id": "c", "text": "TWCS automatically deletes the newest window on every update" },
+        { "id": "d", "text": "TWCS disables the WAL" }
+      ],
+      "answer": ["a"],
+      "explanation": "TWCS assumes immutable append-only time-series writes; out-of-window updates break its clean window separation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Approximately how many bits per key does a Bloom filter need to achieve a ~1% false positive rate?",
+      "options": [
+        { "id": "a", "text": "~10 bits per key" },
+        { "id": "b", "text": "~1,000 bits per key" },
+        { "id": "c", "text": "1 bit per 1,000 keys" },
+        { "id": "d", "text": "64 bytes per key" }
+      ],
+      "answer": ["a"],
+      "explanation": "At ~10 bits per key, a Bloom filter achieves ~1% false positives, keeping it small enough to reside in RAM."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does a sparse index inside an SSTable work?",
+      "options": [
+        { "id": "a", "text": "It stores one key offset per data block (e.g., every 4–64 KB), so reads seek to the block and scan within it" },
+        { "id": "b", "text": "It stores every single key in a separate B-tree" },
+        { "id": "c", "text": "It only indexes deleted keys" },
+        { "id": "d", "text": "It hashes keys into random disk sectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because SSTable keys are sorted, a small in-memory sparse index per block suffices to locate the right block in 1 disk read."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "After a Memtable is flushed to an SSTable on disk, the corresponding WAL/commit log segment can be discarded.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Once the Memtable's writes are safely persisted in an immutable SSTable, that WAL segment is no longer needed for crash recovery."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is a B-tree (like PostgreSQL or InnoDB) usually a better choice than an LSM-tree store?",
+      "options": [
+        { "id": "a", "text": "Read-heavy and update-in-place OLTP workloads requiring predictable point/range latency and ACID transactions" },
+        { "id": "b", "text": "100,000 writes/sec of append-only IoT sensor readings with a 90-day TTL" },
+        { "id": "c", "text": "Write-only event ingestion where reads are rare" },
+        { "id": "d", "text": "Log aggregation pipelines with sequential appends" }
+      ],
+      "answer": ["a"],
+      "explanation": "B-trees avoid compaction I/O spikes and read amplification across multiple SSTable levels, giving predictable OLTP read latency."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When can background compaction safely drop a tombstone completely?",
+      "options": [
+        { "id": "a", "text": "Only when compacting down to the oldest SSTables where no older version of that key can exist" },
+        { "id": "b", "text": "Immediately upon flushing the Memtable" },
+        { "id": "c", "text": "On every read request" },
+        { "id": "d", "text": "Never; tombstones stay forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping a tombstone prematurely would resurrect an older value still sitting in an uncompacted older SSTable."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Latency Numbers & Powers of Two Every Engineer Should Know",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/02-latency-numbers-powers-of-two-every-engineer-should-know/README.md",
+  "description": "Powers of two (KB to PB), seconds per day shortcuts, the latency ladder from L1 cache to WAN, and bytes vs bits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Approximately how many bytes is 2^30?",
+      "options": [
+        { "id": "a", "text": "1 billion bytes (1 GB)" },
+        { "id": "b", "text": "1 million bytes (1 MB)" },
+        { "id": "c", "text": "1 trillion bytes (1 TB)" },
+        { "id": "d", "text": "1 thousand bytes (1 KB)" }
+      ],
+      "answer": ["a"],
+      "explanation": "2^10 ≈ 1 KB, 2^20 ≈ 1 MB, 2^30 ≈ 1 GB, 2^40 ≈ 1 TB, and 2^50 ≈ 1 PB."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the approximate latency of a main memory (RAM) reference?",
+      "options": [
+        { "id": "a", "text": "~100 nanoseconds" },
+        { "id": "b", "text": "~100 microseconds" },
+        { "id": "c", "text": "~10 milliseconds" },
+        { "id": "d", "text": "~150 milliseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "L1 cache is ~1 ns, RAM is ~100 ns, SSD random read is ~100 µs, and HDD seek is ~10 ms."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Roughly how much faster is RAM (~100 ns) than an SSD random read (~100 µs)?",
+      "options": [
+        { "id": "a", "text": "~1,000x faster" },
+        { "id": "b", "text": "~10x faster" },
+        { "id": "c", "text": "~100,000x faster" },
+        { "id": "d", "text": "They are roughly the same speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "100 microseconds is 100,000 nanoseconds, which is 1,000x slower than 100 nanoseconds."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A same-datacenter network round trip (~0.5 ms) is faster than a local SSD random read (~100 µs).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "100 µs (0.1 ms) is ~5x faster than a 0.5 ms same-DC network RTT, though both are far faster than a 10 ms HDD seek."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is querying Redis over the network still much faster than a spinning-disk database query?",
+      "options": [
+        { "id": "a", "text": "Same-DC RTT (~0.5 ms) plus RAM lookup is ~20x faster than a single HDD seek (~10 ms)" },
+        { "id": "b", "text": "Redis bypasses the TCP/IP stack completely" },
+        { "id": "c", "text": "Spinning disks run at WAN latency (~150 ms)" },
+        { "id": "d", "text": "Redis compresses network packets below the speed of light" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.5 ms network RTT + ~100 ns RAM access beats a 10 ms mechanical disk seek by an order of magnitude."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A service in Virginia makes 4 sequential synchronous calls to a database in Frankfurt (~90 ms RTT each). What is the minimum network latency added per request?",
+      "options": [
+        { "id": "a", "text": "~360 ms" },
+        { "id": "b", "text": "~2 ms" },
+        { "id": "c", "text": "~40 ms" },
+        { "id": "d", "text": "~4 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "4 sequential round trips × ~90 ms = ~360 ms of pure speed-of-light travel before any query execution."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A service handles 100 M requests/day with an average 10 KB response. Roughly what is the average outbound bandwidth in megabits per second (Mb/s)?",
+      "options": [
+        { "id": "a", "text": "~80–95 Mb/s" },
+        { "id": "b", "text": "~10 Mb/s" },
+        { "id": "c", "text": "~800 Mb/s" },
+        { "id": "d", "text": "~1 Mb/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "~1,000–1,200 RPS × 10 KB ≈ 10–12 MB/s. Multiplying by 8 bits/byte gives ~80–96 Mb/s."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the approximate number of seconds in a month and in a year?",
+      "options": [
+        { "id": "a", "text": "~2.5 million/month and ~30–31.5 million/year" },
+        { "id": "b", "text": "~250,000/month and ~3 million/year" },
+        { "id": "c", "text": "~86,400/month and ~2.5 million/year" },
+        { "id": "d", "text": "~25 million/month and ~300 million/year" }
+      ],
+      "answer": ["a"],
+      "explanation": "86,400 × 30 ≈ 2.59M (~2.5×10^6) per month, and 86,400 × 365 ≈ 31.5M (~3×10^7) per year."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On a spinning HDD, reading 256 random 4 KB blocks (1 MB total) takes roughly how long compared to a single 1 MB sequential read?",
+      "options": [
+        { "id": "a", "text": ">2.5 seconds vs ~10–20 ms (over 100x slower)" },
+        { "id": "b", "text": "About the same time (~10 ms)" },
+        { "id": "c", "text": "Twice as fast because blocks are smaller" },
+        { "id": "d", "text": "~100 microseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each random read pays a ~10 ms mechanical seek (256 × 10 ms ≈ 2.56 s), while a sequential read pays one seek and streams."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Sequential disk access can sometimes outperform scattered random RAM access if the memory-miss pattern causes frequent cache misses and TLB stalls.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Access pattern matters: high-throughput sequential streaming with prefetching can beat pathological pointer-chasing in RAM."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which power of two corresponds to approximately 1 Petabyte (PB)?",
+      "options": [
+        { "id": "a", "text": "2^50" },
+        { "id": "b", "text": "2^40" },
+        { "id": "c", "text": "2^60" },
+        { "id": "d", "text": "2^32" }
+      ],
+      "answer": ["a"],
+      "explanation": "2^40 is ~1 TB and 2^50 is ~1 PB (1,024 TB)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does the speed of light in fiber matter for distributed database design?",
+      "options": [
+        { "id": "a", "text": "It imposes an irreducible ~70–150 ms RTT floor for synchronous cross-continent/cross-ocean replication" },
+        { "id": "b", "text": "It limits L1 CPU cache size to 64 KB" },
+        { "id": "c", "text": "It prevents HTTP/2 from multiplexing streams" },
+        { "id": "d", "text": "It slows down same-rack NICs to 10 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "No software optimization can beat the speed of light in glass (~200,000 km/s), making synchronous cross-region writes inherently high-latency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A web page makes 20 sequential cross-region RPCs and takes 3 seconds to load. What is the primary fix?",
+      "options": [
+        { "id": "a", "text": "Parallelize/batch the calls, cache locally, or colocate data with compute" },
+        { "id": "b", "text": "Upgrade the web server CPU from 8 to 64 cores" },
+        { "id": "c", "text": "Switch from JSON to XML" },
+        { "id": "d", "text": "Increase the database connection pool size" }
+      ],
+      "answer": ["a"],
+      "explanation": "20 × 150 ms WAN RTT = 3 seconds of waiting on the network. Reducing round trips or moving data closer fixes the root cause."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many bits are in 1 byte, and why does this matter in capacity estimation?",
+      "options": [
+        { "id": "a", "text": "8 bits/byte; forgetting to multiply MB/s by 8 underestimates network link utilization (Mb/s) by 8x" },
+        { "id": "b", "text": "10 bits/byte; it changes 86,400 to 100,000" },
+        { "id": "c", "text": "4 bits/byte; it halves disk storage estimates" },
+        { "id": "d", "text": "16 bits/byte; it only applies to UTF-16 strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storage and payloads use bytes (MB), while network links are rated in bits (Mb/s, Gb/s)—an 8x conversion factor."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which latency rung is typical for a cross-continent (e.g., US West to Europe) packet round trip?",
+      "options": [
+        { "id": "a", "text": "~150 ms" },
+        { "id": "b", "text": "~0.5 ms" },
+        { "id": "c", "text": "~100 µs" },
+        { "id": "d", "text": "~100 ns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-continent WAN RTTs are typically ~80–150 ms depending on distance and routing."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "1 billion requests per day translates to roughly 12,000 requests per second on average.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "10^9 / 86,400 ≈ 11,574 RPS, or ~12,000/s."
+    }
+  ]
+}

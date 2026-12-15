@@ -1,0 +1,215 @@
+{
+  "title": "Database Sharding Fundamentals: Choosing a Shard Key & Pitfalls",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/22-database-sharding-fundamentals/README.md",
+  "description": "Horizontal sharding vs read replicas, shard key selection, scatter-gather mitigation, virtual shards, Snowflake IDs, and cross-shard trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does horizontal sharding scale write throughput and storage when read replicas cannot?",
+      "options": [
+        { "id": "a", "text": "Each shard holds only a subset of rows and handles only writes for its subset (e.g., 4 shards = ~1/4 writes each), whereas replicas apply every write" },
+        { "id": "b", "text": "Sharding disables WAL logging" },
+        { "id": "c", "text": "Shards share a single physical NVMe disk" },
+        { "id": "d", "text": "Read replicas cannot store indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding partitions data across independent primaries, dividing both storage and write load."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which four properties define a strong shard key?",
+      "options": [
+        { "id": "a", "text": "High cardinality, even load spread, non-monotonic, and present in most primary queries" },
+        { "id": "b", "text": "Low cardinality, monotonic timestamp, absent from queries, nullable" },
+        { "id": "c", "text": "Boolean flag with 2 values" },
+        { "id": "d", "text": "Auto-increment integer per shard" }
+      ],
+      "answer": ["a"],
+      "explanation": "High cardinality and even spread prevent hotspots, while presence in primary queries avoids scatter-gather."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `created_at` a poor shard key for an append-heavy `orders` table?",
+      "options": [
+        { "id": "a", "text": "All new inserts share the current timestamp and hammer the newest shard, creating a write hotspot" },
+        { "id": "b", "text": "Timestamps cannot be indexed in SQL" },
+        { "id": "c", "text": "It causes scatter-gather on range queries by date" },
+        { "id": "d", "text": "It forces every row to exceed 16 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonically increasing keys concentrate 100% of live write traffic onto a single shard."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `country` a risky shard key for a global consumer app?",
+      "options": [
+        { "id": "a", "text": "Low cardinality and extreme population skew (e.g., 46% US, 30% IN) overload a few shards" },
+        { "id": "b", "text": "Country codes are longer than 64 bytes" },
+        { "id": "c", "text": "Users cannot change countries" },
+        { "id": "d", "text": "Country keys require CRDTs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skewed low-cardinality keys leave small-country shards idle while large-country shards melt."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your `orders` table is mainly queried by 'My Orders' (for a user). Should you shard by `user_id`, `order_id`, or `created_at`?",
+      "options": [
+        { "id": "a", "text": "`user_id`, so all of a user's orders sit on one shard (co-located with the user)" },
+        { "id": "b", "text": "`created_at`, so all today's orders share one shard" },
+        { "id": "c", "text": "`order_id`, even though 'My Orders' must scatter-gather every shard" },
+        { "id": "d", "text": "`country`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding by `user_id` serves 'My Orders' from a single shard and supports local user-order transactions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your `users` table is sharded by `user_id`, but users log in with `email`. How do you avoid a scatter-gather query on login?",
+      "options": [
+        { "id": "a", "text": "Maintain a lookup table (`email -> user_id`, sharded by email or in KV), then fetch the user from their single shard" },
+        { "id": "b", "text": "Query all N shards in parallel on every login" },
+        { "id": "c", "text": "Re-shard the entire database by `email` and `user_id` simultaneously" },
+        { "id": "d", "text": "Store passwords in the URL" }
+      ],
+      "answer": ["a"],
+      "explanation": "A secondary lookup table converts an unknown-shard query into two fast single-shard lookups."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You shard using `hash(user_id) mod 4`. Later you add a 5th shard (`mod 5`). Roughly what percentage of keys must move?",
+      "options": [
+        { "id": "a", "text": "~80% of all keys" },
+        { "id": "b", "text": "~20% of all keys" },
+        { "id": "c", "text": "~1% of all keys" },
+        { "id": "d", "text": "0% of keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changing N in `hash(k) mod N` remaps roughly 1 - N_old/N_new = ~80% of keys."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent ~80% data movement when adding a physical shard?",
+      "options": [
+        { "id": "a", "text": "Use virtual shards (e.g., 1,024 fixed logical buckets) or consistent hashing" },
+        { "id": "b", "text": "Use `hash(key) mod N` where N is the physical host count" },
+        { "id": "c", "text": "Shard by `created_at`" },
+        { "id": "d", "text": "Switch to auto-increment primary keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 1,024 virtual shards, adding a 5th physical host only reassigns ~1/5 (~20%) of the virtual shards."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do standard per-table auto-increment primary keys break after sharding?",
+      "options": [
+        { "id": "a", "text": "Each shard independently mints the same IDs (e.g., 1001 on Shard 0 and Shard 1), causing collisions" },
+        { "id": "b", "text": "SQL forbids integer columns on sharded tables" },
+        { "id": "c", "text": "Auto-increment keys always hash to Shard 0" },
+        { "id": "d", "text": "Snowflake IDs overwrite auto-increment columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use globally unique UUIDs, Snowflake IDs (timestamp + machine + sequence), or disjoint per-shard ID ranges."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'scatter-gather' in a sharded database?",
+      "options": [
+        { "id": "a", "text": "A query without the shard key that fans out to every shard, multiplying load by N and waiting for the slowest shard" },
+        { "id": "b", "text": "A technique for compressing SSTables" },
+        { "id": "c", "text": "Co-locating `orders` and `order_items` on `user_id`" },
+        { "id": "d", "text": "Moving cold rows to S3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scatter-gather turns an O(1)-shard lookup into an O(N)-shard fan-out bound by tail latency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Your Postgres database is 2 TB and approaching its disk write limit. What should you try BEFORE sharding?",
+      "options": [
+        { "id": "a", "text": "Tune indexes/queries, batch writes, upgrade disks/instance vertically, and partition/archive cold history" },
+        { "id": "b", "text": "Immediately split into 32 shards" },
+        { "id": "c", "text": "Add 10 read replicas to scale writes" },
+        { "id": "d", "text": "Drop the primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "2 TB often fits comfortably on one tuned machine; exhaust single-node options before taking on sharding complexity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does 'co-location' mean in sharded schema design?",
+      "options": [
+        { "id": "a", "text": "Sharding related tables (like `users`, `orders`, and `settings`) by the same key (`user_id`) so joins and transactions stay on one shard" },
+        { "id": "b", "text": "Placing all shards in the same Docker container" },
+        { "id": "c", "text": "Storing the lookup table on the client browser" },
+        { "id": "d", "text": "Running two-phase commit on every SELECT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-location keeps related records together, avoiding slow cross-shard joins and distributed transactions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a multi-tenant B2B SaaS sharded by `tenant_id`, what happens if one enterprise 'whale' tenant generates 40% of all traffic?",
+      "options": [
+        { "id": "a", "text": "That whale's shard becomes a hotspot; isolate whale tenants onto dedicated shards via a tenant->shard directory" },
+        { "id": "b", "text": "The tenant->shard directory automatically splits the whale by `country`" },
+        { "id": "c", "text": "Scatter-gather fixes the hotspot" },
+        { "id": "d", "text": "Auto-increment IDs balance the load" }
+      ],
+      "answer": ["a"],
+      "explanation": "A directory mapping allows isolating huge tenants onto dedicated shards while packing smaller tenants together."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When a transaction MUST span two different shards, what are the standard strategies?",
+      "options": [
+        { "id": "a", "text": "First try to avoid it via co-location; otherwise use sagas/outbox for async workflows or 2PC when strict atomicity is required" },
+        { "id": "b", "text": "Use `SELECT ... FOR UPDATE` on a read replica" },
+        { "id": "c", "text": "Switch to `hash(key) mod N`" },
+        { "id": "d", "text": "Disable durability on both shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sagas + transactional outbox handle most cross-shard business flows without 2PC's blocking latency."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Using a distributed SQL database like CockroachDB or Google Spanner means you never have to worry about monotonic key hotspots.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Distributed SQL automates range splitting and rebalancing, but monotonic keys still funnel live writes onto a single trailing range."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What components make up a Snowflake ID?",
+      "options": [
+        { "id": "a", "text": "Timestamp + machine/worker ID + per-millisecond sequence number" },
+        { "id": "b", "text": "MD5 hash of the user's email" },
+        { "id": "c", "text": "Country code + random float" },
+        { "id": "d", "text": "Shard count N + LSN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Snowflake 64-bit IDs combine time, worker ID, and sequence bits for decentralized, globally unique, time-sortable keys."
+    }
+  ]
+}

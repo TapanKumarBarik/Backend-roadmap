@@ -1,12 +1,31 @@
 # Lesson 13: NoSQL Explained — 4 Families, BASE vs ACID & When Not to Use It
 
-> **Prerequisites:** [Lesson 12: Optimistic vs Pessimistic Locking](../12-optimistic-vs-pessimistic-locking/README.md), [Lesson 08: ACID Explained](../08-acid-explained/README.md), and [Track: Databases](../README.md) (Lesson 13 of 33).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend engineers choosing stores for sessions, catalogs, chat, and fraud graphs who must know what NoSQL actually trades away—and when Postgres is still enough.  
-> **Free PDF Notes:** [Download SD-E-013.pdf](https://backendroadmap.com/notes/system-design/SD-E-013.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 13 of 33** · Prerequisites: [Lesson 12: Optimistic vs Pessimistic Locking](../12-optimistic-vs-pessimistic-locking/README.md), [Lesson 08: ACID Explained](../08-acid-explained/README.md)
 
-> [!NOTE]
-> **In one line:** NoSQL databases trade joins, rich multi-row transactions, and ad hoc queries for scale-out and very fast known access patterns—pick one when you have one simple access pattern at huge volume, and stay relational when data is relational or the scale fits one Postgres primary.
+> [!sixty]
+> 1. **NoSQL is four distinct families, not one database.** Key-value (Redis/DynamoDB), document (MongoDB), wide-column (Cassandra/Scylla), and graph (Neo4j/Neptune) each optimize a different access shape.
+> 2. **Design from access patterns first.** Without SQL joins and ad hoc planners, the partition key *is* your query API—list every query up front before designing tables or keys.
+> 3. **Know what you trade away.** Scale-out and predictable single-key latency cost you joins (you must denormalize), multi-row ACID transactions, and ad hoc reporting queries.
+> 4. **BASE does not mean “always eventually consistent.”** Modern NoSQL stores offer tunable consistency—DynamoDB strong reads, Cassandra `QUORUM`, and MongoDB primary reads.
+> 5. **Postgres is still the default for relational workloads.** Stay relational when data needs multi-row invariants or joins, and move only the high-volume simple workload (like 100k/s sessions) to NoSQL (polyglot persistence).
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-013.pdf](/notes/system-design/SD-E-013.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend engineers choosing stores for sessions, catalogs, chat, and fraud graphs who must know what NoSQL actually trades away—and when Postgres is still enough.
+
+After this lecture you will be able to:
+- Match workloads to the four NoSQL families (key-value, document, wide-column, graph) or keep them in Postgres.
+- Contrast ACID (correctness-first) and BASE (availability-first) and explain tunable consistency.
+- Drive NoSQL schema and partition-key design from known access patterns rather than normalized ERDs.
+- Spot workloads where NoSQL is a mistake (payments ledgers, ad hoc BI reporting, small-scale apps).
+- Design a polyglot persistence architecture that pairs Postgres with specialized stores cleanly.
+
+> [!key]
+> NoSQL databases trade joins, rich multi-row transactions, and ad hoc queries for scale-out and very fast known access patterns—pick one when you have one simple access pattern at huge volume, and stay relational when data is relational or the scale fits one Postgres primary.
 
 > [!TIP]
 > **The Golden Rule of NoSQL:** List the **access patterns first**, then pick a family and design keys around those queries. NoSQL is not “flexible SQL without schemas”—it is **denormalize + partition for known reads**. If you need many-to-many joins, ad hoc reporting, or multi-row ACID, keep (or return to) a relational primary and copy heavy analytics to a warehouse.
@@ -70,6 +89,12 @@ flowchart TD
 | **ACID** | Correctness-first transactions. | Payments ledger in Postgres. |
 
 **Business implication:** Wrong store choice becomes “rebuilding joins in the app” or “outgrowing a cool database we didn’t need.”
+
+> [!model]
+> **The Access-Pattern-First Inversion:** Relational modeling asks *"What are my entities and relationships?"* and invents queries later. NoSQL modeling asks *"What are my exact read/write queries?"* and shapes denormalized tables and partition keys to answer each query in one network hop.
+
+> [!pitfall]
+> **Choosing NoSQL "For Flexibility" on Core Transactional Data:** Putting a payments ledger or order-management system into a NoSQL store just to skip schema migrations forces you to re-implement multi-row invariants, foreign-key integrity, and ad hoc reporting in application code.
 
 ---
 
@@ -422,39 +447,92 @@ Strangler: dual-write or CDC to Postgres for integrity paths; move reads gradual
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is BASE, and how does it differ from ACID?**  
+> **ACID** (Atomicity, Consistency, Isolation, Durability) prioritizes correctness and serializability/isolation even if it must reject or block requests during failures. **BASE** (Basically Available, Soft state, Eventually consistent) prioritizes availability and partition tolerance, allowing replicas to lag temporarily and converge once writes stop.
+
+> [!interview]
+> **When should you stay on PostgreSQL instead of adopting a NoSQL database?**  
+> Stay on PostgreSQL when your data is relational (many-to-many joins), requires multi-row ACID invariants (payments, ledgers, inventory), needs ad hoc reporting queries, or fits comfortably on one tuned primary plus read replicas. Move only the specific high-volume, simple-access-pattern workload (e.g., 100k/s sessions) to NoSQL.
+
+> [!interview]
+> **Why does NoSQL modeling start with access patterns instead of an ER diagram?**  
+> Without a general-purpose join engine, the partition key and sort key dictate what can be queried cheaply. Designing tables without knowing the queries leads to full-table scans, scatter-gather reads across all shards, or hot partitions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question NoSQL Explained Quiz](/practice/quizzes/db-nosql-explained/).
+
+<details>
+<summary><strong>1. What are the four main NoSQL database families?</strong></summary>
+
+Key-value (Redis, DynamoDB), Document (MongoDB), Wide-column (Cassandra, ScyllaDB), and Graph (Neo4j, Amazon Neptune).
+</details>
+
+<details>
+<summary><strong>2. Why is "NoSQL means eventually consistent" a myth?</strong></summary>
+
+Most NoSQL databases offer tunable consistency per request—such as DynamoDB strongly consistent reads, Cassandra `QUORUM` reads/writes, and MongoDB primary reads.
+</details>
+
+<details>
+<summary><strong>3. A product manager keeps asking new ad hoc analytical questions across orders and users. Should you move to NoSQL?</strong></summary>
+
+No. Ad hoc queries across entities fit SQL and an analytics warehouse (OLAP/ELT), whereas NoSQL requires pre-designed tables and indexes for known access patterns.
+</details>
+
+<details>
+<summary><strong>4. What is polyglot persistence in a marketplace architecture?</strong></summary>
+
+Using each database where it excels—for example, Postgres for users/orders/payments, Redis or DynamoDB for sessions and carts, OpenSearch for product search, and a warehouse for analytics.
+</details>
+
+<details>
+<summary><strong>5. What happens in a partitioned NoSQL store if one partition key receives 80% of all traffic?</strong></summary>
+
+A hot partition forms: that single node or shard saturates its CPU/IOPS and throttles requests even though the rest of the cluster is mostly idle.
+</details>
+
+<details>
+<summary><strong>6. What is the main cost of denormalizing data into query-shaped tables?</strong></summary>
+
+Reads become single-hop and fast, but writes must update multiple copies (or use CDC/async fan-out), introducing write amplification and potential dual-write inconsistency.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    NoSQL EXPLAINED — 4 FAMILIES, BASE vs ACID (SD-E-013)
-====================================================================================================
-PICK NoSQL WHEN
-  one simple access pattern · huge volume · scale-out needed · known keys
-
-STAY RELATIONAL WHEN
-  joins / multi-row ACID / ad hoc reports / scale still fits one Postgres primary
-
-FAMILIES
-  KV ........ Redis, DynamoDB ...... sessions, carts, flags
-  Document .. MongoDB .............. catalogs, CMS
-  Wide-col .. Cassandra/Scylla ..... chat, events, IoT
-  Graph ..... Neo4j/Neptune ........ FoF, fraud rings
-
-TRADE-OFFS
-  give up joins, rich txns, ad hoc SQL; denormalize; design keys from queries
-  BASE ≠ always eventual — tunable/strong options exist
-
-ANTI-PATTERNS
-  x NoSQL for "flexibility" on ledgers     x tables before access patterns
-  x migrate for scale you don't have       x one store for every workload
-====================================================================================================
-```
+> [!cheatsheet] NoSQL Explained — Master Cheat Sheet
+> ### 1. When to Pick NoSQL vs. Relational
+> - **Pick NoSQL when:** One simple access pattern, huge volume, horizontal scale-out needed, keys known up front.
+> - **Stay Relational when:** Joins, multi-row ACID, ad hoc reports, or traffic fits one tuned Postgres primary + replicas.
+>
+> ### 2. The Four NoSQL Families
+> - **Key-Value (Redis, DynamoDB):** O(1) lookup by key — sessions, carts, feature flags, rate limits
+> - **Document (MongoDB):** Nested JSON-like records + secondary indexes — catalogs, CMS, profiles
+> - **Wide-Column (Cassandra, ScyllaDB):** Partition key + clustering key — chat history, event logs, IoT
+> - **Graph (Neo4j, Neptune):** Index-free adjacency — friend-of-friend, fraud rings, recommendations
+>
+> ### 3. Key Trade-Offs
+> - Give up joins, rich multi-row transactions, and ad hoc SQL; denormalize around known queries.
+> - **BASE ≠ always eventual:** Use tunable consistency (`QUORUM`, strong reads) where freshness matters.
+>
+> ### 4. Interview Checklist
+> - [ ] List all read/write access patterns before picking a store or partition key
+> - [ ] Check whether one Postgres primary + read replicas already handles the QPS
+> - [ ] Verify partition keys have high cardinality to prevent hot partitions
+> - [ ] Keep payments and ledgers in an ACID relational store (polyglot persistence)
 
 ---
 
 ## Free PDF notes
 
-[SD-E-013.pdf](https://backendroadmap.com/notes/system-design/SD-E-013.pdf)
+[SD-E-013.pdf](/notes/system-design/SD-E-013.pdf)
 
 ---
 

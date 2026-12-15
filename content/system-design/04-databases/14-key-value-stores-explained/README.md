@@ -1,12 +1,31 @@
 # Lesson 14: Key-Value Stores Explained — Redis vs DynamoDB vs etcd
 
-> **Prerequisites:** [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md) and [Track: Databases](../README.md) (Lesson 14 of 33).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend engineers building carts, sessions, rate limits, feature flags, and service-discovery metadata who must pick among Redis, DynamoDB, and etcd without turning a hot key into a SEV-1.  
-> **Free PDF Notes:** [Download SD-E-014.pdf](https://backendroadmap.com/notes/system-design/SD-E-014.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 14 of 33** · Prerequisites: [Lesson 13: NoSQL Explained](../13-nosql-explained/README.md)
 
-> [!NOTE]
-> **In one line:** A key-value store is a giant distributed dictionary—put, get, delete by key in constant time; use it when you always know the key; pick Redis for in-memory speed, DynamoDB for durable managed scale, and etcd for small, strongly consistent config.
+> [!sixty]
+> 1. **Key-value stores are distributed hash maps.** `PUT`, `GET`, and `DELETE` by a known key run in $O(1)$ without joins or table scans.
+> 2. **Pick the right engine for the job.** Use **Redis** for sub-millisecond in-memory data structures (caches, rate limits, leaderboards), **DynamoDB** for durable managed scale (carts, sessions), and **etcd** for small, Raft-consistent cluster config and leader election.
+> 3. **Consistent hashing minimizes rebalancing.** Naive `hash(key) mod N` remaps almost every key when a node joins or leaves; consistent hashing or fixed virtual partitions move only $\approx 1/N$ of keys.
+> 4. **More nodes do not fix a hot key.** One key always hashes to one partition; split celebrity counters across `like:id#0..#k` or buffer them in Redis.
+> 5. **Protect concurrent writes with conditions.** Use DynamoDB `ConditionExpression` version checks or Redis `WATCH`/Lua scripts to prevent lost updates on multi-device carts.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-014.pdf](/notes/system-design/SD-E-014.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend engineers building carts, sessions, rate limits, feature flags, and service-discovery metadata who must pick among Redis, DynamoDB, and etcd without turning a hot key into a SEV-1.
+
+After this lecture you will be able to:
+- Decide when a key-value store fits—and when a non-key query requires a GSI, side table, or different database.
+- Compare Redis, DynamoDB, and etcd across storage medium, latency, consistency, and failure modes.
+- Explain why consistent hashing (and virtual nodes) beats `hash(key) mod N` during cluster scaling.
+- Mitigate hot keys using key salting (`#0..#k`), read caches, or off-row counters.
+- Prevent lost updates in KV stores using conditional writes (`version = :expected`) and handle lazy TTL expiry.
+
+> [!key]
+> A key-value store is a giant distributed dictionary—put, get, delete by key in constant time; use it when you always know the key; pick Redis for in-memory speed, DynamoDB for durable managed scale, and etcd for small, strongly consistent config.
 
 > [!TIP]
 > **The Golden Rule of Key-Value Stores:** If every request already has the key, KV wins. If you need “find all carts containing SKU X,” you need a secondary index, another table, or a different database. Guard against **hot keys** (split/shard the counter) and never treat Redis without persistence as the only copy of money-critical data.
@@ -66,6 +85,12 @@ flowchart TB
 | **Redis** | Memory (+ optional persistence) | µs | Async replicas typical | Cache, sessions, leaderboards, rate limits |
 | **DynamoDB** | Managed, durable | Single-digit ms | Eventual or strong reads | Carts, profiles, durable KV at scale |
 | **etcd** | Small replicated disk log (Raft) | ms (consensus writes) | Strong | Config, service discovery, leader election |
+
+> [!model]
+> **One-Key-One-Shard Mental Model:** Every KV operation hashes a single key to a single partition. That is why KV scales linearly to millions of QPS—zero cross-node coordination—and also why a single viral key cannot be rescued simply by adding more nodes.
+
+> [!pitfall]
+> **Treating DynamoDB TTL as Instant Deletion:** DynamoDB deletes expired items lazily in the background (often taking up to 48 hours). If your application must never read an expired session or token, always filter `expires_at > now` in your read or query predicate.
 
 ---
 
@@ -426,38 +451,91 @@ Large values, high write volume, or treating it as a general database. It’s a 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you choose between Redis, DynamoDB, and etcd?**  
+> Pick **Redis** for sub-millisecond in-memory speed and rich data structures (caches, rate limiters, sorted-set leaderboards). Pick **DynamoDB** for durable, managed, petabyte-scale KV with predictable single-digit-ms latency (carts, user profiles). Pick **etcd** only for small, strongly consistent control-plane metadata (cluster config, service discovery, leader leases).
+
+> [!interview]
+> **Why doesn't adding more nodes fix a hot key in a key-value store?**  
+> `hash(key)` deterministically maps a single key to one partition on one node. Adding nodes redistributes *other* keys, not the hot key. You must split the hot key across $k$ shards (`like:id#0..#k`), cache reads at the app/CDN layer, or aggregate writes in a buffer.
+
+> [!interview]
+> **Why use consistent hashing instead of `hash(key) % N`?**  
+> With `hash(key) % N`, changing $N$ (adding or removing a server) changes the modulo for almost every key, triggering a massive cache miss storm or data migration. Consistent hashing (with virtual nodes) moves only $\approx 1/N$ of keys when capacity changes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Key-Value Stores Quiz](/practice/quizzes/db-key-value-stores-explained/).
+
+<details>
+<summary><strong>1. Which KV store is built on Raft consensus for leader election and cluster config?</strong></summary>
+
+**etcd**—it provides strong linearizable consistency, watches, and leases for small critical metadata, not large application payloads.
+</details>
+
+<details>
+<summary><strong>2. Two devices update the same user's DynamoDB cart simultaneously. How do you prevent a lost update?</strong></summary>
+
+Store a `version` attribute and use a conditional write (`ConditionExpression: "version = :expected"`) that increments `version`, retrying on conflict—or store each SKU line item under its own sort key.
+</details>
+
+<details>
+<summary><strong>3. Product asks: "Find all shopping carts that contain SKU-123." Why is a pure KV store awkward here?</strong></summary>
+
+Pure KV only looks up by primary key (`cart_id`), so finding by `sku_id` would require scanning every cart. You need a Global Secondary Index (GSI), a side table (`sku_id -> cart_ids`), or a search/relational store.
+</details>
+
+<details>
+<summary><strong>4. Which Redis data structure powers a 10M-player real-time leaderboard?</strong></summary>
+
+A Redis Sorted Set (`ZSET`) using `ZINCRBY` for score updates and `ZREVRANGE` for top-$K$ queries, while persisting durable match history in a primary database.
+</details>
+
+<details>
+<summary><strong>5. Why is `hash(key) mod N` dangerous for partitioning a live KV cluster?</strong></summary>
+
+When $N$ changes from $N$ to $N+1$, almost all keys remap to different nodes, causing massive data reshuffling or cache stampedes.
+</details>
+
+<details>
+<summary><strong>6. What happens if you store 500 MB of user session blobs inside etcd?</strong></summary>
+
+etcd's Raft log compaction, snapshot transfers, and memory footprint degrade severely—etcd is designed for small control-plane metadata, not bulk user data.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-              KEY-VALUE STORES — Redis vs DynamoDB vs etcd (SD-E-014)
-====================================================================================================
-API: PUT / GET / DELETE by key · O(1) · value often opaque
-
-PICK
-  Redis ...... µs, data structures, cache/sessions/ZSET/rate limits
-  DynamoDB ... durable managed scale, conditional writes, TTL
-  etcd ....... Raft-strong config, discovery, leader election (small!)
-
-SCALE
-  hash(key) → partition · consistent hashing / vnodes for rebalance
-  HOT KEY: split keyspace or side counter — more nodes won't help one key
-
-SAFETY
-  conditional version writes for concurrent carts
-  TTL for sessions/carts/windows · DynamoDB: also check expiry on read
-
-ANTI-PATTERNS
-  x query-by-non-key without GSI     x Redis sole copy of critical data (no persist)
-  x big data in etcd                 x hash mod N without virtual shards
-====================================================================================================
-```
+> [!cheatsheet] Key-Value Stores — Master Cheat Sheet
+> ### 1. Core API
+> `PUT / GET / DELETE` by primary key in $O(1)$ time; values are typically opaque to the store.
+>
+> ### 2. Pick the Right Store
+> - **Redis:** Sub-ms in-memory speed, data structures (`ZSET`, hashes, streams) — caches, sessions, rate limits
+> - **DynamoDB:** Managed, durable, single-digit ms — carts, profiles, idempotency keys, TTL
+> - **etcd:** Raft-strong consistency, watches, leases — small config, service discovery, leader election
+>
+> ### 3. Scaling & Safety
+> - **Partitioning:** `hash(key)` + consistent hashing / virtual nodes (~$1/N$ keys move on resize)
+> - **Hot keys:** Split keyspace (`key#0..#k`) or use a read-through cache / side counter
+> - **Concurrency:** Conditional writes (`version = :expected`) + TTL (filter expired items on read in DynamoDB)
+>
+> ### 4. Interview Checklist
+> - [ ] Confirm all primary queries know the key up front (or plan a GSI/side table)
+> - [ ] Check for celebrity/hot keys and design key salting if needed
+> - [ ] Never use Redis without persistence as the sole source of truth for money
+> - [ ] Keep etcd strictly for small, strongly consistent metadata
 
 ---
 
 ## Free PDF notes
 
-[SD-E-014.pdf](https://backendroadmap.com/notes/system-design/SD-E-014.pdf)
+[SD-E-014.pdf](/notes/system-design/SD-E-014.pdf)
 
 ---
 

@@ -1,15 +1,31 @@
 # Lesson 08: ACID Explained — Atomicity, Consistency, Isolation, Durability & the WAL
 
-> **Prerequisites:** [Lesson 01: Relational Model & SQL Basics](../01-relational-model-sql-basics/README.md) and [Track: Databases](../README.md) overview.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend engineers building money- or order-critical write paths who must know exactly what a database promises at `COMMIT`, what it leaves to application code, and what the write-ahead log (WAL) costs.  
-> **Free PDF Notes:** [Download SD-E-008.pdf](https://backendroadmap.com/notes/system-design/SD-E-008.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 8 of 33** · Prerequisites: [Lesson 01: Relational Model & SQL Basics](../01-relational-model-sql-basics/README.md)
 
-> [!NOTE]
-> **In one line:** ACID is the four promises a transaction makes—all or nothing, valid state to valid state, no peeking at half-done work, and committed means kept—and durability comes from the write-ahead log flushed to disk *before* the commit is acknowledged.
+> [!sixty]
+> 1. **Atomicity is all-or-nothing; Durability is WAL + `fsync` before `ACK`.** A crash before `COMMIT` rolls back every statement; a crash after `COMMIT` replays the sequential write-ahead log (WAL) from the last checkpoint.
+> 2. **The database enforces declared rules; your code owns business invariants.** `CHECK`, `UNIQUE`, and `FOREIGN KEY` protect schema rules, while invariants like *"total money across accounts is unchanged"* depend on your transaction logic.
+> 3. **ACID "C" is not CAP "C".** ACID Consistency means moving one database from one valid state to another; CAP Consistency (linearizability) means every distributed replica sees the latest write.
+> 4. **Group commit lets sequential WAL `fsync` scale.** If one `fsync` takes 1 ms, batching `B = 20` concurrent commits per `fsync` raises throughput from 1,000 TPS to ~20,000 TPS.
+> 5. **Never hold a transaction open across a network call.** Calling Stripe or an HTTP webhook between `BEGIN` and `COMMIT` holds row locks and exhausts connection pools; use transactional outbox or sagas across services.
 
 > [!TIP]
-> **The Golden Rule of ACID:** The database enforces only the rules **you declare** (`CHECK`, `UNIQUE`, foreign keys) and makes a transaction all-or-nothing; **your code owns the business invariants** (like "total money is unchanged by a transfer"). And "committed" is only as durable as your `synchronous_commit` setting: log first, `fsync`, *then* acknowledge.
+> **Free PDF Notes:** [Download SD-E-008.pdf](/notes/system-design/SD-E-008.pdf)
+
+## Roadmap
+
+Moving money, decrementing inventory, or issuing tickets breaks catastrophically if a crash lands between two writes. ACID transactions and the write-ahead log (WAL) are how relational databases turn fragile multi-step mutations into atomic, crash-safe units.
+
+After this lecture you will be able to:
+- Define Atomicity, Consistency, Isolation, and Durability precisely—and separate DB-enforced constraints from app-owned invariants.
+- Trace how the WAL, `fsync`, checkpoints, and group commit deliver durability without random disk I/O on every commit.
+- Explain the durability vs. throughput trade-off of `synchronous_commit = on` vs. `off` vs. synchronous replication.
+- Distinguish ACID Consistency from CAP Consistency and BASE.
+- Avoid anti-patterns like autocommit multi-step writes, external HTTP calls inside `BEGIN ... COMMIT`, and pre-commit side effects.
+
+> [!key]
+> ACID guarantees that a transaction is all-or-nothing (Atomicity), moves between valid states (Consistency), hides partial work from concurrent transactions (Isolation), and survives crashes once acknowledged via sequential WAL flushing and `fsync` (Durability).
 
 ---
 
@@ -72,6 +88,9 @@ flowchart TD
 | **ACID "C"** | Constraints and invariants hold after each transaction | One database, one transaction |
 | **CAP "C"** | Every read sees the latest write across replicas (linearizability) | Distributed replicas |
 | **BASE** | Basically Available, Soft state, Eventually consistent | Many NoSQL systems trading guarantees for scale |
+
+> [!model]
+> **The WAL Contract (Log First, Dirty Pages Later):** Random 8 KB data pages are expensive to flush on every commit. Instead, the database appends a small sequential record to the WAL and calls `fsync` before returning `COMMIT OK`. Dirty heap/index pages are flushed lazily in batches by background **checkpoints**, which bound crash-recovery replay time.
 
 **Business implication:** For money, orders, and inventory, you want ACID on the system of record. Weaken it (asynchronous commit, eventual consistency) only with a conscious, documented loss budget.
 
@@ -569,6 +588,9 @@ print(f'async loss window <= {3*0.2:.1f}s  ->  {5000*0.6:,.0f} commits at 5,000 
 
 ## Common Mistakes to Avoid
 
+> [!pitfall]
+> **Async Commit on Money Paths & Network Calls Inside Transactions:** Setting `synchronous_commit = off` (or `innodb_flush_log_at_trx_commit = 2`) can lose up to ~600 ms of acknowledged commits on an OS crash—never use it for payments or ledgers. Equally dangerous: calling an external payment API inside `BEGIN ... COMMIT` or emitting a Kafka event *before* `COMMIT` succeeds.
+
 1. **Assuming the database alone keeps your business rules.** It only enforces the constraints you declare: add `CHECK`, `UNIQUE`, and foreign keys; keep cross-row invariants in transaction logic.
 2. **Running a multi-step change in autocommit mode,** so a crash leaves it half done.
 3. **Confusing ACID consistency** (constraints hold) **with CAP consistency** (every replica returns the latest write).
@@ -703,45 +725,94 @@ No. MySQL InnoDB and Oracle keep undo records and apply them on rollback. Postgr
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does a database achieve Durability at high throughput without flushing random data pages on every `COMMIT`?**  
+> It uses a **Write-Ahead Log (WAL)**. On `COMMIT`, only the sequential WAL records are flushed and `fsync`ed to disk before acknowledging the client; dirty 8 KB heap and index pages stay in memory and are written lazily by background **checkpoints**. **Group commit** batches multiple concurrent commits into a single `fsync`, scaling throughput (`TPS_max ≈ B / t_fsync`).
+
+> [!interview]
+> **What is the difference between ACID Consistency and CAP Consistency?**  
+> ACID Consistency means a single-database transaction preserves all declared constraints (`CHECK`, `UNIQUE`, `FK`) and application invariants from one valid state to the next. CAP Consistency (linearizability) is a distributed-systems property guaranteeing that every read across replicas observes the most recent write.
+
+> [!interview]
+> **Why should you never make an external HTTP call (like charging Stripe) inside an open database transaction?**  
+> Network calls take tens to hundreds of milliseconds (or time out), holding row locks and database connections open the entire time—causing lock contention and pool exhaustion. Worse, if `COMMIT` fails after Stripe succeeds, you cannot roll back an external API. Use a transactional outbox or saga pattern instead.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ACID & WAL Quiz](/practice/quizzes/db-acid-explained/).
+
+<details>
+<summary><strong>1. If a database crashes halfway through a multi-statement transaction before <code>COMMIT</code>, what happens on restart?</strong></summary>
+
+The database replays the WAL from the last checkpoint, redoes committed transactions, and rolls back/discards the uncommitted transaction so no partial changes remain (**Atomicity**).
+</details>
+
+<details>
+<summary><strong>2. Who is responsible for enforcing "total money across all accounts stays constant" during a transfer?</strong></summary>
+
+**Your application code** (wrapped in an atomic transaction). The database only enforces rules you explicitly declare (`CHECK (balance >= 0)`, `FK`, `UNIQUE`).
+</details>
+
+<details>
+<summary><strong>3. What does <code>fsync</code> guarantee when called on the WAL at <code>COMMIT</code>?</strong></summary>
+
+It forces the OS page cache and disk controller to flush the WAL bytes to non-volatile storage before the database sends `COMMIT OK` to the client.
+</details>
+
+<details>
+<summary><strong>4. What is the purpose of a database checkpoint?</strong></summary>
+
+It flushes dirty data pages from the buffer pool to disk so crash recovery only needs to replay WAL records written *after* the last checkpoint, bounding recovery time.
+</details>
+
+<details>
+<summary><strong>5. How does <code>synchronous_commit = off</code> in PostgreSQL trade durability for speed?</strong></summary>
+
+`COMMIT` returns before the WAL is `fsync`ed to disk. You won't corrupt the database, but an OS crash or power loss can lose up to ~600 ms of acknowledged transactions.
+</details>
+
+<details>
+<summary><strong>6. Does single-node ACID protect your data if the primary server's disk is physically destroyed?</strong></summary>
+
+No. Single-node WAL durability survives process crashes and power cuts, not hardware destruction—surviving host loss requires **synchronous replication** to another node (at the cost of +1 network RTT per commit).
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-          ACID EXPLAINED — ATOMICITY, CONSISTENCY, ISOLATION, DURABILITY & WAL — CHEAT SHEET (SD-E-008)
-====================================================================================================
-A  Atomicity    all or nothing          failure/crash before COMMIT -> everything rolled back
-C  Consistency  valid -> valid          DB enforces DECLARED rules; YOUR code keeps business invariants
-I  Isolation    no half-done work seen  strength set by isolation level (next lesson)
-D  Durability   committed = kept        WAL appended + fsync BEFORE the commit is acknowledged
-
-WAL FLOW
-  change -> WAL buffer -> COMMIT: flush+fsync -> ack client      (sequential, fast)
-  dirty data pages -> written later by checkpoint                (random, batched)
-  crash -> replay WAL from last checkpoint: redo committed, discard uncommitted
-
-KNOBS
-  synchronous_commit=on  durable on primary     =off  lose up to ~600 ms of commits (no corruption)
-  + sync replica         survives host loss     costs +RTT per commit (1-2 ms in-region)
-  group commit           B commits / 1 fsync    TPS_max ~ B / t_fsync      (1 ms -> 1k; B=20 -> 20k)
-
-NUMBERS
-  fsync: NVMe 0.1-0.5 ms · cloud SSD 1-2 ms · HDD 5-10 ms
-  1M transfers/day, 5 ms gap, 20 kills/day -> ~1.2 stranded transfers/day (~420/yr) WITHOUT a transaction
-
-NOT ACID
-  ACID C != CAP C · ACID is single-database; cross-service needs outbox / saga / 2PC
-
-ANTI-PATTERNS
-  x autocommit multi-step writes     x async commit for money      x rules only in app code
-  x external side effect before durable commit     x open transaction across a network call
-====================================================================================================
-```
+> [!cheatsheet] ACID & Write-Ahead Log — Master Cheat Sheet
+> ### 1. The Four Guarantees
+> - **A — Atomicity:** All or nothing (crash before `COMMIT` → rolled back).
+> - **C — Consistency:** Valid state → valid state (DB checks declared rules; **your code** owns business invariants).
+> - **I — Isolation:** Concurrent transactions don't see half-done work (set by isolation level).
+> - **D — Durability:** Committed = kept (WAL appended + `fsync` *before* acknowledging client).
+>
+> ### 2. WAL, Checkpoints & Group Commit
+> - **WAL flow:** Change → WAL buffer → `COMMIT`: sequential flush + `fsync` → ack client.
+> - **Checkpoints:** Lazily flush dirty data pages to bound crash-recovery WAL replay.
+> - **Group commit:** `B` commits per `1 fsync` → `TPS_max ≈ B / t_fsync` (`1 ms` → `1k`, `B=20` → `20k`).
+>
+> ### 3. Tuning Knobs & Scope
+> - `synchronous_commit = on` (durable on primary) vs `off` (lose up to ~600 ms on OS crash).
+> - `+ sync replica`: survives host loss, costs `+RTT` per commit (`1–2 ms` in-region).
+> - **Not ACID:** ACID `C` ≠ CAP `C`; cross-service workflows need Outbox / Saga / 2PC.
+>
+> ### 4. Transaction Checklist
+> - [ ] Wrap every multi-step mutation in `BEGIN ... COMMIT`
+> - [ ] Keep `synchronous_commit = on` (and `innodb_flush_log_at_trx_commit = 1`) for money/ledger data
+> - [ ] Never emit external side effects or call HTTP APIs inside an open transaction
+> - [ ] Declare `CHECK`, `UNIQUE`, and `FOREIGN KEY` constraints in the schema
 
 ---
 
 ## Free PDF notes
 
-[SD-E-008.pdf](https://backendroadmap.com/notes/system-design/SD-E-008.pdf)
+[SD-E-008.pdf](/notes/system-design/SD-E-008.pdf)
 
 ---
 

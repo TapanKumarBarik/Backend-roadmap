@@ -1,0 +1,211 @@
+{
+  "title": "Change Data Capture (CDC) — Debezium, Kafka & the Dual-Write Problem",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/31-change-data-capture/README.md",
+  "description": "The dual-write problem, log-based CDC (Debezium + WAL/binlog), Kafka partitioning by entity ID, idempotent consumers, replication slot lag, and the Transactional Outbox pattern.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the dual-write problem?",
+      "options": [
+        { "id": "a", "text": "An application writes to two independent systems (e.g., Postgres and Elasticsearch) without a shared transaction, causing silent drift on partial crashes or concurrent reorderings" },
+        { "id": "b", "text": "A database writes to both RAM and WAL before returning COMMIT" },
+        { "id": "c", "text": "A primary database replicates to two read replicas" },
+        { "id": "d", "text": "Two users update different rows at the same time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a shared atomic transaction, one write can succeed while the other fails or times out, or concurrent updates can arrive out of order."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does log-based Change Data Capture (CDC) with Debezium eliminate dual-write drift?",
+      "options": [
+        { "id": "a", "text": "The app writes only to the primary database; Debezium reads committed changes from the WAL/binlog in commit order and publishes them to Kafka for downstream sinks" },
+        { "id": "b", "text": "Debezium intercepts HTTP requests before they reach the database" },
+        { "id": "c", "text": "The app writes to Kafka first and polls Elasticsearch" },
+        { "id": "d", "text": "Debezium runs SELECT * FROM table every 100 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Making the database commit log the single source of truth ensures downstream systems reflect the exact committed state in order."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should CDC events in Kafka be keyed by the entity ID (e.g., product_id or order_id)?",
+      "options": [
+        { "id": "a", "text": "Kafka guarantees ordering only within a single partition; keying by entity ID keeps all updates for that entity in commit order" },
+        { "id": "b", "text": "Kafka rejects messages without an integer key" },
+        { "id": "c", "text": "Keying by entity ID encrypts the payload" },
+        { "id": "d", "text": "It eliminates the need for Kafka partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Same key → same partition → strict per-entity commit ordering so older updates never overwrite newer ones."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a PostgreSQL logical replication slot, and what happens if its Debezium consumer stops for days?",
+      "options": [
+        { "id": "a", "text": "It tracks WAL progress for the consumer; if the consumer stalls, Postgres retains unconsumed WAL segments until pg_wal can fill the disk" },
+        { "id": "b", "text": "It is a read-only cache that automatically purges after 5 minutes" },
+        { "id": "c", "text": "It drops old tables when Kafka is down" },
+        { "id": "d", "text": "It speeds up VACUUM FULL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Postgres cannot recycle WAL needed by an active replication slot, so monitoring slot lag and pg_wal disk usage is critical."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Because CDC pipelines typically provide at-least-once delivery, how must downstream sink consumers (Elasticsearch, Redis, Warehouse) behave?",
+      "options": [
+        { "id": "a", "text": "Idempotently—upserting by entity ID and checking version/LSN so replayed or older events are safe no-ops" },
+        { "id": "b", "text": "By appending every event as a brand-new duplicate row" },
+        { "id": "c", "text": "By disabling Kafka consumer offsets" },
+        { "id": "d", "text": "By dropping every second message" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotent upserts guarded by LSN/version ensure crash recoveries and offset replays never corrupt derived state."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Elasticsearch goes down for 1 hour while your CDC pipeline ingests 200 updates/second. What happens?",
+      "options": [
+        { "id": "a", "text": "720,000 events buffer durably in Kafka; when ES recovers, the sink resumes from its offset and catches up" },
+        { "id": "b", "text": "All 720,000 updates are permanently lost" },
+        { "id": "c", "text": "The Postgres primary stops accepting customer checkout writes" },
+        { "id": "d", "text": "Debezium deletes the Kafka topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka decouples Postgres from downstream sink availability; backlog catch-up time is backlog / (sink_rate - ingest_rate)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Debezium capture existing historical rows when you first connect it to a 50-million-row table?",
+      "options": [
+        { "id": "a", "text": "It performs an initial consistent snapshot, records the WAL/binlog position, and then streams live changes from that position" },
+        { "id": "b", "text": "It only captures future writes and ignores existing rows" },
+        { "id": "c", "text": "It requires taking the database offline for 24 hours" },
+        { "id": "d", "text": "It reads old backups from S3 only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Snapshot + streaming seamlessly bootstraps derived stores without missing changes committed during the snapshot."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Downstream services want a clean business event (OrderPlaced) rather than raw internal table row diffs. Which pattern solves this?",
+      "options": [
+        { "id": "a", "text": "The Transactional Outbox pattern: insert an event row into an outbox table in the same DB transaction, and stream the outbox via CDC" },
+        { "id": "b", "text": "Publish to Kafka directly from the HTTP handler after COMMIT" },
+        { "id": "c", "text": "Expose internal Postgres system tables directly to external partners" },
+        { "id": "d", "text": "Use a cron job that guesses which orders were placed" }
+      ],
+      "answer": ["a"],
+      "explanation": "The outbox row commits atomically with the business state, giving you clean domain events with zero dual-write risk."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Simply adding a retry loop around the Elasticsearch call in the application handler completely solves the dual-write problem.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If the app pod crashes or is OOM-killed between Postgres COMMIT and the retry, the update is still lost—and concurrent updates can still arrive out of order."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can you use CDC to keep a Redis cache fresh when product prices change?",
+      "options": [
+        { "id": "a", "text": "Consume the CDC product topic and idempotently delete or update the Redis key for that product_id" },
+        { "id": "b", "text": "Flush the entire Redis cluster on every single row update" },
+        { "id": "c", "text": "Store the Postgres WAL directly inside Redis" },
+        { "id": "d", "text": "Disable TTLs and never update Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC-driven cache invalidation guarantees every committed DB change eventually invalidates/updates Redis without app dual-write bugs."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Polling an outbox table that was written inside the same ACID database transaction as the business entity is still considered a dangerous dual write.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because the outbox row is written in the same DB transaction, the event exists if and only if the business change committed—avoiding dual-write inconsistency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if an upstream team renames or drops a column in Postgres while Debezium is streaming to downstream consumers?",
+      "options": [
+        { "id": "a", "text": "The schema change flows into CDC payloads and can break consumers unless managed with a Schema Registry and Expand-Contract compatibility" },
+        { "id": "b", "text": "Debezium automatically rewrites downstream Java/Python consumer code" },
+        { "id": "c", "text": "Postgres blocks all DDL on tables with CDC enabled" },
+        { "id": "d", "text": "Kafka drops the topic automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDC couples downstream consumers to source schemas unless you enforce schema evolution rules (Schema Registry + Expand-Contract)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a Kafka sink backlog is 720,000 events, ingest rate is 200/s, and sink catch-up capacity is 1,000/s, how long does catch-up take?",
+      "options": [
+        { "id": "a", "text": "900 seconds (15 minutes), since net drain rate is 1,000 - 200 = 800/s" },
+        { "id": "b", "text": "720 seconds, ignoring new incoming events" },
+        { "id": "c", "text": "3,600 seconds" },
+        { "id": "d", "text": "Catch-up is instantaneous" }
+      ],
+      "answer": ["a"],
+      "explanation": "Net drain rate = sink_rate - ingest_rate = 800/s; 720,000 / 800 = 900 seconds (15 minutes)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is log-based CDC preferred over query-based polling (SELECT * WHERE updated_at > last_poll)?",
+      "options": [
+        { "id": "a", "text": "Log-based CDC captures hard DELETEs, sees every intermediate change in commit order, and avoids polling query load on the primary" },
+        { "id": "b", "text": "Query-based polling requires a Kafka cluster" },
+        { "id": "c", "text": "Log-based CDC cannot capture INSERTs" },
+        { "id": "d", "text": "Query-based polling never misses deleted rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Polling misses hard DELETEs and intermediate updates between poll intervals, and adds continuous SELECT load."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Postgres WAL level is required for logical decoding and Debezium CDC?",
+      "options": [
+        { "id": "a", "text": "wal_level = logical" },
+        { "id": "b", "text": "wal_level = minimal" },
+        { "id": "c", "text": "wal_level = replica" },
+        { "id": "d", "text": "wal_level = off" }
+      ],
+      "answer": ["a"],
+      "explanation": "wal_level = logical adds the row-level metadata needed by logical decoding plugins like pgoutput."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A CDC pipeline using Kafka provides strong read-your-writes consistency for an API caller querying Elasticsearch 1 millisecond after a Postgres COMMIT.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CDC is asynchronous and eventually consistent (typically tens to hundreds of milliseconds of lag); read from the primary DB if immediate read-your-writes is required."
+    }
+  ]
+}

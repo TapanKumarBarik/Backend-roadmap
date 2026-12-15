@@ -1,0 +1,213 @@
+{
+  "title": "Multi-Leader & Leaderless Replication: Conflicts, CRDTs & Quorums",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/21-multi-leader-leaderless-replication/README.md",
+  "description": "Multi-leader write conflicts, LWW vs CRDTs, leaderless W+R>N quorums, read repair, Merkle-tree anti-entropy, and hinted handoff.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the main benefit of multi-leader replication across EU and US regions, and what is its main cost?",
+      "options": [
+        { "id": "a", "text": "Low local write latency and regional resilience, at the cost of concurrent write conflicts" },
+        { "id": "b", "text": "Zero write conflicts, at the cost of 500 ms local reads" },
+        { "id": "c", "text": "Eliminates the need for replication logs" },
+        { "id": "d", "text": "Makes SQL `UNIQUE` constraints faster across oceans" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allowing multiple regions to accept writes avoids cross-ocean RTTs on writes, but concurrent edits to the same key create conflicts."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is Last-Write-Wins (LWW) using wall-clock timestamps dangerous for concurrent updates?",
+      "options": [
+        { "id": "a", "text": "It silently drops one of the updates, and NTP clock skew lets a fast clock beat newer writes" },
+        { "id": "b", "text": "It requires 2-phase commit on every read" },
+        { "id": "c", "text": "It automatically merges JSON fields" },
+        { "id": "d", "text": "It blocks all writes when 1 replica is down" }
+      ],
+      "answer": ["a"],
+      "explanation": "LWW discards losing writes silently and is vulnerable to clock skew between nodes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a leaderless store with $N=3$ replicas, which $(W, R)$ setting satisfies the quorum overlap condition $W + R > N$?",
+      "options": [
+        { "id": "a", "text": "$W=2, R=2$" },
+        { "id": "b", "text": "$W=1, R=1$" },
+        { "id": "c", "text": "$W=1, R=2$" },
+        { "id": "d", "text": "$W=2, R=1$" }
+      ],
+      "answer": ["a"],
+      "explanation": "2 + 2 = 4 > 3 guarantees the write set and read set intersect on at least one replica."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With $N=3, W=2, R=2$, what happens if 1 replica goes down?",
+      "options": [
+        { "id": "a", "text": "Both reads and writes continue succeeding using the 2 remaining healthy replicas" },
+        { "id": "b", "text": "Writes succeed, but reads fail" },
+        { "id": "c", "text": "Reads succeed, but writes fail" },
+        { "id": "d", "text": "The entire cluster halts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two healthy replicas satisfy both W=2 and R=2."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does 'read repair' work in a Dynamo-style leaderless database?",
+      "options": [
+        { "id": "a", "text": "The coordinator reads from R replicas, returns the newest version to the client, and writes that newest version back to any stale replicas" },
+        { "id": "b", "text": "It pauses all writes for 60 seconds to run fsck" },
+        { "id": "c", "text": "It promotes a new single leader" },
+        { "id": "d", "text": "It deletes keys that differ across replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read repair lazily heals stale replicas whenever a key is read."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which mechanism heals stale replicas in a leaderless store for keys that are RARELY read?",
+      "options": [
+        { "id": "a", "text": "Background anti-entropy using Merkle trees to compare key-range hashes" },
+        { "id": "b", "text": "Read repair alone" },
+        { "id": "c", "text": "TTL expiration" },
+        { "id": "d", "text": "Sticky replica cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Merkle-tree anti-entropy runs in the background so cold keys still converge even without reads."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Two regions concurrently increment a post's like counter from 10 to 11 under LWW. What happens, and what is the fix?",
+      "options": [
+        { "id": "a", "text": "One increment is lost (result stays 11 instead of 12); fix with a CRDT counter or single home region" },
+        { "id": "b", "text": "Both increments sum automatically to 12 under LWW" },
+        { "id": "c", "text": "The database throws a deadlock error" },
+        { "id": "d", "text": "Hinted handoff doubles the count to 22" }
+      ],
+      "answer": ["a"],
+      "explanation": "LWW overwrites rather than merges; a CRDT counter (PN-Counter) or single-writer home region preserves every increment."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a CRDT (Conflict-free Replicated Data Type)?",
+      "options": [
+        { "id": "a", "text": "A data structure whose concurrent updates mathematically converge to the same state on all replicas without coordination" },
+        { "id": "b", "text": "A synchronous two-phase commit protocol" },
+        { "id": "c", "text": "A hardware clock synchronization chip" },
+        { "id": "d", "text": "A SQL foreign-key constraint" }
+      ],
+      "answer": ["a"],
+      "explanation": "CRDTs (counters, sets, collaborative text like Yjs/Automerge) merge deterministically across replicas."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Configuring $W + R > N$ in a leaderless store always guarantees strict linearizability under all network failures and sloppy quorums.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sloppy quorums (hinted handoff), concurrent writes, and clock-skewed LWW can still expose stale reads even when W+R>N."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'hinted handoff' (sloppy quorum) in a leaderless store?",
+      "options": [
+        { "id": "a", "text": "Temporarily storing a write on an available non-home node when a target replica is unreachable, then forwarding it once the target recovers" },
+        { "id": "b", "text": "Rejecting all writes when any single node is down" },
+        { "id": "c", "text": "Routing all writes to a single global Postgres primary" },
+        { "id": "d", "text": "Compressing SSTables during read repair" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hinted handoff boosts write availability during partitions, at the cost of weakening strict quorum overlap until hints drain."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For a global collaborative notes app (EU + US) where users mostly edit their own notes but occasionally co-edit, what is a clean architecture?",
+      "options": [
+        { "id": "a", "text": "Route each note to a home region for normal writes, and use CRDT text (e.g., Yjs/Automerge) for live co-editing sessions" },
+        { "id": "b", "text": "Use LWW timestamps on every keystroke" },
+        { "id": "c", "text": "Require 2PC across EU and US on every character typed" },
+        { "id": "d", "text": "Disable replication between regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Home-region routing eliminates most conflicts, while CRDTs handle true simultaneous co-editing cleanly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "You want maximum write availability in an $N=3$ leaderless KV store and are willing to pay more on reads while still wanting $W+R>N$. Which setting fits?",
+      "options": [
+        { "id": "a", "text": "$W=1, R=3$" },
+        { "id": "b", "text": "$W=3, R=1$" },
+        { "id": "c", "text": "$W=1, R=1$" },
+        { "id": "d", "text": "$W=0, R=3$" }
+      ],
+      "answer": ["a"],
+      "explanation": "W=1 lets writes succeed as long as any 1 replica is reachable, while R=3 (1+3 > 3) reads all replicas for freshness."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What breaks immediately in multi-leader replication if two regions both generate sequential auto-increment primary keys (`1, 2, 3...`)?",
+      "options": [
+        { "id": "a", "text": "Both regions generate duplicate IDs that collide on sync; use UUIDs, Snowflake IDs, or per-region ID offsets" },
+        { "id": "b", "text": "Auto-increment keys become read-only" },
+        { "id": "c", "text": "Merkle trees delete odd IDs" },
+        { "id": "d", "text": "Network latency drops to 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent sequences collide across leaders unless partitioned by region offset or replaced with globally unique IDs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What do version vectors (or dotted version vectors) track better than wall-clock timestamps?",
+      "options": [
+        { "id": "a", "text": "Causal ordering vs true concurrency between updates without relying on synchronized physical clocks" },
+        { "id": "b", "text": "Disk IOPS per shard" },
+        { "id": "c", "text": "B-tree page fill factor" },
+        { "id": "d", "text": "HTTP cache-control headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Version vectors distinguish causal overwrites from concurrent siblings that need merging."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "For a global financial ledger with strict balance invariants, single-leader replication (with regional read replicas) is usually safer than multi-leader.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Single-leader avoids cross-region write conflicts and preserves strict transactional invariants."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "With $N=3, W=2, R=2$, what happens to strict quorum reads and writes if 2 out of 3 replicas fail?",
+      "options": [
+        { "id": "a", "text": "Strict quorum reads and writes fail because only 1 replica is available (< 2)" },
+        { "id": "b", "text": "Both succeed with strong consistency" },
+        { "id": "c", "text": "Only writes succeed; reads fail" },
+        { "id": "d", "text": "N automatically shrinks to 1 without data loss" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only 1 replica remains, which is less than W=2 and R=2."
+    }
+  ]
+}

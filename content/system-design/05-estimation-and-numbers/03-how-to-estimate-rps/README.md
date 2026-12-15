@@ -1,15 +1,31 @@
 # Lesson 03: How to Estimate RPS: DAU, Reads vs Writes & Peak Traffic
 
-> **Prerequisites:** [Lesson 02: Latency Numbers](../02-latency-numbers-powers-of-two-every-engineer-should-know/README.md) (Lesson 3 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Engineers turning DAU and per-user actions into per-service peak RPS for sizing.  
-> **Free PDF Notes:** [Download SD-D-003.pdf](https://backendroadmap.com/notes/system-design/SD-D-003.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 3 of 14** · Prerequisites: [Lesson 02: Latency Numbers](../02-latency-numbers-powers-of-two-every-engineer-should-know/README.md)
 
-> [!NOTE]
-> **In one line:** RPS = DAU × actions per user per day ÷ 86,400 (≈ $10^5$). Then split reads from writes, multiply by the calls each action makes (fan-out), and apply a peak factor. Size for the peak.
+> [!sixty]
+> 1. **Start from DAU, never MAU, for daily RPS.** $\mathrm{RPS}_{\mathrm{avg}} = \mathrm{DAU} \times \text{actions/day} \div 86{,}400$ ($\approx 10^5$); using MAU inflates daily traffic by up to $10\times$.
+> 2. **Always split reads from writes.** Blended RPS hides the architecture: $11.6\text{k}$ reads/s calls for Redis/replicas, while $1.2\text{k}$ writes/s hits the primary or queue.
+> 3. **Account for internal fan-out.** Edge RPS is only the front door; if one feed open triggers 4 service calls or one post fans out to 200 followers, internal RPS is $4\times$–$200\times$ higher.
+> 4. **Distinguish DAU from concurrent users.** $100\text{ M}$ DAU does not mean $100\text{ M}$ simultaneous connections—concurrency is typically a small fraction of DAU.
+> 5. **Multiply by a peak factor before sizing.** Apply a $2\times$–$3\times$ daily peak factor (and plan hybrid fan-out for celebrity skew) so your backend survives busy hours.
 
 > [!TIP]
-> **The Golden Rule of RPS:** External RPS is the door count; fan-out is how many questions each customer asks at the counter—beginners lose a factor of 10–100 by forgetting the counter.
+> **Free PDF Notes:** [Download SD-D-003.pdf](/notes/system-design/SD-D-003.pdf)
+
+## Roadmap
+
+Turning product metrics into per-tier RPS is the foundation of every capacity plan. Getting the read/write split and fan-out multiplier right prevents under-sizing internal services by 10–100×.
+
+After this lecture you will be able to:
+- Convert DAU and actions/user/day into average and peak RPS using $86{,}400 \approx 10^5$.
+- Separate read RPS from write RPS so caches, replicas, and primaries are sized independently.
+- Calculate internal service and database fan-out amplification from a single user action.
+- Handle celebrity write amplification using a hybrid fan-out-on-write / fan-out-on-read model.
+- Distinguish DAU from simultaneous concurrent users when sizing connections and thread pools.
+
+> [!key]
+> RPS estimation turns DAU and per-user actions into separate read and write rates, multiplies by internal fan-out, and scales by a peak factor to size every backend tier accurately.
 
 ---
 
@@ -36,6 +52,12 @@
 | **Edge RPS** vs **internal RPS** | Client hits vs service mesh. | 10k feed opens → 40k+ internal. |
 | **Read RPS** vs **write RPS** | Replica/cache vs primary/queue. | 11.6k reads vs 1.2k writes. |
 | **Fan-out on write** | Copy to many timelines at write. | 116 posts/s × 200 followers = 23k inserts/s. |
+
+> [!model]
+> **Door Count vs. Counter Questions:** Edge RPS at the API gateway is just how many people walk through the front door. If each visitor asks 4–6 backend services for data (fan-out), your internal mesh and database see $4\times$–$6\times$ the edge RPS.
+
+> [!pitfall]
+> **Using MAU for Daily Traffic & Fan-Out on Celebrity Accounts:** Dividing MAU by $86{,}400$ overestimates daily RPS by $\sim 10\times$ when DAU is 10% of MAU. Conversely, fanning out a write from a user with 50 M followers into 50 M timelines creates a massive write storm—use hybrid fan-out (merge celebrity posts at read time).
 
 ---
 
@@ -355,23 +377,89 @@ Don't fan-out on write; store once and merge at read (hybrid).
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why must you split Read RPS and Write RPS instead of quoting one blended RPS number?**  
+> Reads and writes hit completely different subsystems: $11.6\text{k}$ reads/s can be absorbed by a CDN, Redis cache, and read replicas, whereas $1.2\text{k}$ writes/s must hit the primary database, write-ahead log, or an async queue.
+
+> [!interview]
+> **A product has 10 M DAU and 100 M MAU. Which number do you use for RPS estimation, and why?**  
+> Use DAU ($10\text{ M}$) for daily request volume, and MAU ($100\text{ M}$) for account storage and long-term growth. Using MAU for daily RPS overestimates traffic by $10\times$.
+
+> [!interview]
+> **How do you prevent a celebrity with 50 M followers from melting your timeline write pipeline?**  
+> Switch to a hybrid fan-out model: fan-out on write for normal users (e.g., $\le 200$ followers), and for celebrities, write the post once and merge it into followers' feeds at read time.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question How to Estimate RPS Quiz](/practice/quizzes/est-how-to-estimate-rps/).
+
+<details>
+<summary><strong>1. What is the difference between DAU and concurrent users?</strong></summary>
+
+DAU is the number of distinct users active over an entire 24-hour day; concurrent users are those actively connected at the exact same second—typically a small fraction of DAU.
+</details>
+
+<details>
+<summary><strong>2. 50 M DAU send 20 messages/day each. What is the average and 3x peak write RPS?</strong></summary>
+
+`50M × 20 = 1B messages/day` → `~11,600 writes/s` average (`~10k` with `10^5`), and `~35,000 writes/s` at 3× peak.
+</details>
+
+<details>
+<summary><strong>3. How much error does dividing by 100,000 instead of 86,400 introduce?</strong></summary>
+
+About `14%` low—completely acceptable for order-of-magnitude architectural sizing.
+</details>
+
+<details>
+<summary><strong>4. If 10,000 feed opens/s each call 4 backend services, what is the internal RPS?</strong></summary>
+
+`10,000 × 4 = 40,000 internal RPS` across the service mesh.
+</details>
+
+<details>
+<summary><strong>5. Your peak estimate comes out to 500 RPS. What architecture does that imply?</strong></summary>
+
+A couple of ordinary application servers and a single primary database (plus a replica for HA) can handle 500 RPS easily—no sharding needed yet.
+</details>
+
+<details>
+<summary><strong>6. Why is fan-out-on-write dangerous when follower counts are heavily skewed?</strong></summary>
+
+A single post from a 50M-follower account triggers 50M timeline inserts, causing severe write amplification and queue lag unless celebrities are merged on read.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         HOW TO ESTIMATE RPS  —  CHEAT SHEET
-====================================================================================================
-RPS = DAU × actions / 86,400   (≈ / 1e5)
-THEN  split R/W · × fan-out · × peak factor
-WATCH celebrities break averages · internal ≫ edge
-====================================================================================================
-```
+> [!cheatsheet] How to Estimate RPS — Master Cheat Sheet
+> ### 1. Core Formula
+> - `RPS_avg = DAU × actions/user/day / 86,400` ($\approx / 10^5$)
+> - `RPS_peak = RPS_avg × peak_factor` (typically $2\times$–$3\times$ daily)
+> - `Internal_RPS = Edge_RPS × fan_out`
+>
+> ### 2. Key Distinctions
+> - **DAU vs MAU:** DAU drives daily RPS; MAU drives stored accounts.
+> - **DAU vs Concurrent:** Simultaneous users $\ll$ DAU.
+> - **Read vs Write:** Cache/replicas absorb reads; primary/queues absorb writes.
+> - **Skew:** Hybrid fan-out prevents celebrity write storms.
+>
+> ### 3. Estimation Checklist
+> - [ ] Use DAU (not MAU) for traffic
+> - [ ] Split read RPS and write RPS
+> - [ ] Multiply by internal fan-out and peak factor
+> - [ ] Size each tier (edge, service, cache, DB) separately
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-003.pdf](https://backendroadmap.com/notes/system-design/SD-D-003.pdf).
+Download these notes as a printable PDF: [SD-D-003.pdf](/notes/system-design/SD-D-003.pdf).
 
 ---
 
@@ -379,7 +467,7 @@ Download these notes as a printable PDF: [SD-D-003.pdf](https://backendroadmap.c
 
 - Alex Xu — news feed chapter.
 - Twitter engineering — Timelines at scale.
-- [SD-D-003.pdf](https://backendroadmap.com/notes/system-design/SD-D-003.pdf).
+- [SD-D-003.pdf](/notes/system-design/SD-D-003.pdf).
 
 ---
 

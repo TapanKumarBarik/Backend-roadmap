@@ -1,0 +1,211 @@
+{
+  "title": "Isolation Levels & Write Skew",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/04-databases/09-isolation-levels-write-skew/README.md",
+  "description": "Read Committed, Snapshot Isolation (Repeatable Read), Serializable (SSI), lost updates, write skew, and database constraints.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What defines the 'write skew' concurrency anomaly?",
+      "options": [
+        { "id": "a", "text": "Two transactions read shared data, each decides an action is safe, and each writes a different row, breaking a cross-row invariant" },
+        { "id": "b", "text": "One transaction reads uncommitted data from a transaction that later rolls back" },
+        { "id": "c", "text": "Two transactions overwrite the exact same column of the exact same row" },
+        { "id": "d", "text": "A transaction crashes before flushing the WAL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because write skew modifies disjoint rows, Snapshot Isolation sees no write-write conflict and commits both."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which isolation level is the default in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "READ COMMITTED" },
+        { "id": "b", "text": "REPEATABLE READ" },
+        { "id": "c", "text": "SERIALIZABLE" },
+        { "id": "d", "text": "READ UNCOMMITTED" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL defaults to READ COMMITTED (each statement sees a fresh snapshot of committed data)."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "PostgreSQL's REPEATABLE READ (Snapshot Isolation) prevents write skew automatically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Snapshot Isolation prevents dirty reads, non-repeatable reads, phantoms, and same-row lost updates, but still allows write skew."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does PostgreSQL implement SERIALIZABLE isolation without taking heavy read locks that block all writers?",
+      "options": [
+        { "id": "a", "text": "Serializable Snapshot Isolation (SSI), which tracks read-write dependencies and aborts dangerous cycles with SQLSTATE 40001" },
+        { "id": "b", "text": "By locking the entire database on every SELECT" },
+        { "id": "c", "text": "By running all queries on a single CPU thread" },
+        { "id": "d", "text": "By disabling MVCC snapshots" }
+      ],
+      "answer": ["a"],
+      "explanation": "SSI detects rw-antidependency cycles across concurrent snapshot transactions and aborts one victim so the result remains serializable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When using SERIALIZABLE isolation in PostgreSQL, what must your application do when it receives SQLSTATE 40001?",
+      "options": [
+        { "id": "a", "text": "Roll back and retry the entire transaction from BEGIN (e.g., 3–5 times with jitter)" },
+        { "id": "b", "text": "Ignore the error and assume the commit succeeded" },
+        { "id": "c", "text": "Retry only the single failed statement inside the same transaction" },
+        { "id": "d", "text": "Downgrade the connection to READ UNCOMMITTED" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serialization failures (40001) are expected under concurrency; the entire transaction must be retried cleanly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does SELECT * FROM bookings WHERE room_id = 5 AND tstzrange(start, end) && ... FOR UPDATE fail to prevent double-booking an empty room?",
+      "options": [
+        { "id": "a", "text": "FOR UPDATE only locks existing rows; when no conflicting booking exists yet, 0 rows are locked" },
+        { "id": "b", "text": "FOR UPDATE only works on integer columns" },
+        { "id": "c", "text": "PostgreSQL ignores FOR UPDATE inside transactions" },
+        { "id": "d", "text": "FOR UPDATE locks the entire database table automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "You cannot lock rows that do not exist yet; either lock the parent rooms row (WHERE id = 5 FOR UPDATE) or use EXCLUDE USING gist."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which PostgreSQL feature enforces 'no two bookings for the same room can overlap in time' directly at the index/constraint layer?",
+      "options": [
+        { "id": "a", "text": "EXCLUDE USING gist (room_id WITH =, during WITH &&)" },
+        { "id": "b", "text": "CHECK (start_time < end_time)" },
+        { "id": "c", "text": "FOREIGN KEY (room_id)" },
+        { "id": "d", "text": "SET TRANSACTION READ ONLY" }
+      ],
+      "answer": ["a"],
+      "explanation": "An exclusion constraint using GiST atomically rejects overlapping ranges for the same room_id, even under READ COMMITTED."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a 'dirty read'?",
+      "options": [
+        { "id": "a", "text": "Reading uncommitted changes made by another transaction that may later roll back" },
+        { "id": "b", "text": "Reading a row that was committed 5 minutes ago" },
+        { "id": "c", "text": "Reading from a read replica with 10 ms lag" },
+        { "id": "d", "text": "Reading a table that has dead tuples waiting for VACUUM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dirty reads expose uncommitted, potentially rolled-back data; PostgreSQL never allows dirty reads even at READ UNCOMMITTED."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a 'non-repeatable read'?",
+      "options": [
+        { "id": "a", "text": "Reading the same row twice inside one transaction and seeing different values because another transaction committed an update in between" },
+        { "id": "b", "text": "A query that fails with syntax error on the second run" },
+        { "id": "c", "text": "Reading uncommitted data from an aborted transaction" },
+        { "id": "d", "text": "A deadlock between two transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under READ COMMITTED, each statement takes a new snapshot, so re-reading a row can return a newly committed value."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a 'phantom read'?",
+      "options": [
+        { "id": "a", "text": "Re-running a range/predicate query in the same transaction and seeing newly inserted (or deleted) rows appear" },
+        { "id": "b", "text": "Reading a row whose primary key is NULL" },
+        { "id": "c", "text": "A transaction that never commits" },
+        { "id": "d", "text": "An index scan that skips leaf pages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Phantoms occur when another committed transaction inserts or deletes rows matching your search predicate between two reads."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Under READ COMMITTED, why is UPDATE inventory SET stock = stock - 1 WHERE id = 42 AND stock >= 1 safe against lost updates?",
+      "options": [
+        { "id": "a", "text": "The single atomic UPDATE takes a row lock and re-evaluates the latest committed row version before subtracting" },
+        { "id": "b", "text": "READ COMMITTED automatically upgrades the entire session to SERIALIZABLE" },
+        { "id": "c", "text": "Because UPDATE statements never use locks" },
+        { "id": "d", "text": "Because inventory tables cannot have concurrent writers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic single-statement updates serialize on the row lock and re-check WHERE stock >= 1 against the latest committed tuple."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "An in-process mutex (e.g., threading.Lock in Python or synchronized in Java) prevents database write skew when your service runs across multiple containers/pods.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In-process locks only coordinate threads within one process; requests hitting different pods still race at the database."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which isolation setting is best for a 20-minute read-only analytics report on PostgreSQL that needs a consistent point-in-time view?",
+      "options": [
+        { "id": "a", "text": "REPEATABLE READ READ ONLY" },
+        { "id": "b", "text": "READ COMMITTED" },
+        { "id": "c", "text": "LOCK TABLES IN ACCESS EXCLUSIVE MODE" },
+        { "id": "d", "text": "SERIALIZABLE without READ ONLY" }
+      ],
+      "answer": ["a"],
+      "explanation": "REPEATABLE READ READ ONLY provides a single consistent snapshot across all queries in the transaction with zero lock blocking."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why must you keep external side effects (like sending an email or charging a card) out of a SERIALIZABLE transaction?",
+      "options": [
+        { "id": "a", "text": "Because 40001 retries would execute the side effect multiple times if it ran before COMMIT" },
+        { "id": "b", "text": "Because SERIALIZABLE disables TCP sockets on the app server" },
+        { "id": "c", "text": "Because emails cannot be sent from Python or Go" },
+        { "id": "d", "text": "Because SERIALIZABLE forces synchronous_commit = off" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retryable transactions must be pure database work so aborting and retrying never duplicates external side effects."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a SERIALIZABLE transaction has a 20% chance of conflict per attempt (p = 0.2) and you allow up to 5 attempts, what is the probability that all 5 attempts fail?",
+      "options": [
+        { "id": "a", "text": "0.032% (0.2^5)" },
+        { "id": "b", "text": "20%" },
+        { "id": "c", "text": "100%" },
+        { "id": "d", "text": "4%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent retry failure probability drops exponentially: p^k = 0.2^5 = 0.00032 (0.032%)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "The isolation level name REPEATABLE READ guarantees the exact same anomaly behavior across PostgreSQL, MySQL InnoDB, and SQL Server.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Engines implement isolation differently (MVCC snapshots vs. two-phase/gap locking), so you must verify your specific database's behavior."
+    }
+  ]
+}

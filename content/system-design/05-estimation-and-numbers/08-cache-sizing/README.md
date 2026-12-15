@@ -1,15 +1,31 @@
 # Lesson 08: Cache Sizing: Working Set, the 80/20 Rule & Redis Nodes
 
-> **Prerequisites:** [Lesson 07: Bandwidth Estimation](../07-bandwidth-estimation/README.md) (Lesson 8 of 14).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Engineers sizing Redis/Memcached memory and node counts from working-set estimates.  
-> **Free PDF Notes:** [Download SD-D-008.pdf](https://backendroadmap.com/notes/system-design/SD-D-008.pdf)
+<!-- hero: hld -->
+**Track 05: Estimation & Numbers · Lesson 8 of 14** · Prerequisites: [Lesson 07: Bandwidth Estimation](../07-bandwidth-estimation/README.md)
 
-> [!NOTE]
-> **In one line:** Estimate the working set (data actually read in a period), cache its hot fraction (80/20), multiply by entry size plus overhead, then add headroom and replicas to get a node count, and check throughput per node.
+> [!sixty]
+> 1. **Size for the hot working set, not all historical data.** Apply the 80/20 rule: caching the hottest `~20%` of daily active keys often captures `~80%+` of read traffic.
+> 2. **Add +50% per-key memory overhead for small values.** Redis pointers, hash table metadata, TTLs, and allocator fragmentation easily add 50% on top of raw payload bytes.
+> 3. **Leave ~25% RAM headroom (`usable = RAM × 0.75`).** Never fill Redis to 100%—background RDB/AOF forks (`copy-on-write`) and fragmentation need spare memory.
+> 4. **Multiply primaries by 2× (or more) for HA replicas.** Then verify throughput: each Redis primary handles roughly `~100k ops/s` (`10^5`).
+> 5. **Guard against cold-cache failover and hot-key CPU.** A 99% hit rate hides a DB that will melt on cache flush; watch single-key skew even when cluster RAM looks fine.
 
 > [!TIP]
-> **The Golden Rule of Cache Sizing:** Cache the hot working set, not the warehouse. 20% of keys often earn 80% of hits—then add ~50% entry overhead, 25% RAM headroom, and replicas.
+> **Free PDF Notes:** [Download SD-D-008.pdf](/notes/system-design/SD-D-008.pdf)
+
+## Roadmap
+
+Sizing a cache cluster means balancing memory footprint, fork headroom, replication, and per-node ops/s—not just multiplying key count by value bytes.
+
+After this lecture you will be able to:
+- Distinguish total stored data from the daily working set and the hot 20% subset.
+- Calculate Redis memory requirements including `+50%` per-key metadata/fragmentation overhead.
+- Compute primary node count using `75%` usable RAM headroom (`RAM × 0.75`) plus HA replicas.
+- Cross-check node count against per-node throughput (`~100k ops/s` per Redis node).
+- Prevent cold-cache stampedes on failover and single-hot-key CPU saturation.
+
+> [!key]
+> Cache sizing estimates the hot working set (often 20% of daily keys), adds per-key overhead (~50%) and fork/fragmentation headroom (~25%), scales for replicas, and verifies per-node ops/s and hot-key skew.
 
 ---
 
@@ -32,6 +48,12 @@
 | **Total data** | All links ever. | Years of rows. |
 | **Working set** | Read today. | 100 M distinct. |
 | **Hot set** | ~20% of WS. | 20 M entries. |
+
+> [!model]
+> **The Coffee Shop Counter vs. Warehouse:** You don't put every coffee bean in the warehouse onto the front counter (total dataset). You put the top 20% of drinks people order today (hot working set) within arm's reach, leaving 25% counter space clear so baristas don't collide during a rush.
+
+> [!pitfall]
+> **Filling RAM to 100% & Ignoring Cold-Cache Failover:** Filling a 64 GB Redis node to 62 GB causes OOM crashes during `BGSAVE` copy-on-write forks or eviction storms. Worse, if your DB is only sized for the 1% cache miss rate, a cold cache restart will instantly melt the database.
 
 ---
 
@@ -320,24 +342,94 @@ No—hot fraction with high hit rate beats storing lukewarm keys.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **You need to cache 160 GB of hot data (including overhead) on 64 GB Redis nodes. How many nodes do you provision?**  
+> With 25% headroom, each 64 GB node has `~48 GB` usable RAM (`64 × 0.75`). `ceil(160 / 48) = 4` primaries, and with 1 replica per primary for HA, `4 × 2 = 8` total nodes.
+
+> [!interview]
+> **Your cache has a 99% hit rate, yet the database melts right after a cache failover. Why?**  
+> A cold cache drops the hit rate from 99% to 0%, sending $100\times$ normal read traffic to the database (a thundering herd). Mitigate by pre-warming before cutover, using request coalescing (`singleflight`), and keeping DB headroom or rate limiting.
+
+> [!interview]
+> **Redis memory usage is only at 40%, yet p99 latency spikes badly. What is happening?**  
+> Typically a single hot key hitting one shard's single-threaded event loop, an `O(N)` command (like `KEYS *` or huge `LRANGE`), or an eviction/fork stall.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cache Sizing Quiz](/practice/quizzes/est-cache-sizing/).
+
+<details>
+<summary><strong>1. Why don't you size a cache to hold 100% of your total historical database?</strong></summary>
+
+Most workloads follow a power-law/80-20 distribution where ~20% of the daily working set generates ~80%+ of reads; caching cold historical rows wastes expensive RAM.
+</details>
+
+<details>
+<summary><strong>2. Why can small cached values require +50% memory overhead in Redis?</strong></summary>
+
+Per-key metadata (dict entries, pointers, SDS headers, TTL fields) and jemalloc fragmentation take fixed bytes per key, which dominate tiny payloads.
+</details>
+
+<details>
+<summary><strong>3. If a Redis node has 64 GB of physical RAM, how much usable data should you target?</strong></summary>
+
+`~48 GB` (`75%` of RAM), leaving 25% headroom for copy-on-write snapshots/forks and fragmentation.
+</details>
+
+<details>
+<summary><strong>4. What is the ballpark throughput capacity of a single Redis primary node?</strong></summary>
+
+Roughly `~100,000 ops/s` (`10^5` ops/s) for simple `GET`/`SET` commands—always cross-check throughput in addition to RAM.
+</details>
+
+<details>
+<summary><strong>5. If 160 GB of hot data requires 4 primaries on 64 GB nodes, how many total nodes are needed for high availability?</strong></summary>
+
+`8 nodes` (4 primaries + 4 replicas, i.e., `× 2`).
+</details>
+
+<details>
+<summary><strong>6. What happens if traffic is even more skewed than 80/20 (e.g., 99/1)?</strong></summary>
+
+An even smaller hot set achieves high hit rates, but you must watch single-shard/hot-key CPU saturation and consider local L1 caching or key replication.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-WS → ×0.2 hot → ×(size+overhead) → /0.75 usable → primaries + replicas
-Check ops/s (~1e5/node) | don't fill RAM | measure skew
-```
+> [!cheatsheet] Cache Sizing — Master Cheat Sheet
+> ### 1. Step-by-Step Sizing Formula
+> 1. **Working Set → Hot Set:** `Hot_keys = Working_set × 0.20` (80/20 rule)
+> 2. **Memory Needed:** `Hot_RAM = Hot_keys × (value_bytes × 1.5)` (+50% overhead)
+> 3. **Primaries:** `Primaries = ceil(Hot_RAM / (Node_RAM × 0.75))` (25% headroom)
+> 4. **Total Nodes:** `Primaries × (1 + replicas)` (usually `× 2`)
+>
+> ### 2. Throughput & Failure Checks
+> - **Ops/s Check:** `~100k ops/s` per Redis primary
+> - **Cold Cache:** Pre-warm or coalesce (`singleflight`) so DB doesn't melt on miss storm
+> - **Hot Key:** Replicate hot keys or add L1 in-process cache for read-only hot items
+>
+> ### 3. Sizing Checklist
+> - [ ] Size for hot working set, not total warehouse
+> - [ ] Include `+50%` per-key overhead and `25%` RAM headroom
+> - [ ] Verify both RAM capacity and `ops/s` per shard
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF: [SD-D-008.pdf](https://backendroadmap.com/notes/system-design/SD-D-008.pdf).
+Download these notes as a printable PDF: [SD-D-008.pdf](/notes/system-design/SD-D-008.pdf).
 
 ---
 
 ## Sources
 
-- [SD-D-008.pdf](https://backendroadmap.com/notes/system-design/SD-D-008.pdf).
+- [SD-D-008.pdf](/notes/system-design/SD-D-008.pdf).
 
 ---
 

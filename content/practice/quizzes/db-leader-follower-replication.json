@@ -1,0 +1,213 @@
+{
+  "title": "Leader-Follower Replication: Sync vs Async, Lag & Failover",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/19-leader-follower-replication/README.md",
+  "description": "WAL streaming, async vs sync vs semi-sync (ANY 1 of N) commit modes, RPO lag math, highest-LSN promotion, and split-brain fencing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In leader-follower replication, what is streamed from the leader to followers so they stay in sync?",
+      "options": [
+        { "id": "a", "text": "The ordered Write-Ahead Log (WAL) / binary change log" },
+        { "id": "b", "text": "Client HTTP cookies" },
+        { "id": "c", "text": "Unordered application memory dumps" },
+        { "id": "d", "text": "Only DDL schema statements" }
+      ],
+      "answer": ["a"],
+      "explanation": "The leader sequences all writes in its WAL and streams those log records to followers, which replay them in the same order."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A primary processes 500 orders/sec under async replication with 200 ms of replication lag, then suffers an unrecoverable disk failure. Roughly how many acknowledged orders can be lost?",
+      "options": [
+        { "id": "a", "text": "~100 orders (500/s * 0.2 s)" },
+        { "id": "b", "text": "0 orders" },
+        { "id": "c", "text": "~10,000 orders" },
+        { "id": "d", "text": "~2 orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under async replication, acknowledged writes in the lag window (lambda * lag = 500 * 0.2 = 100) have not reached a replica and are lost on failover."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is synchronous replication to a single named standby (`ANY 1` of 1) risky for write availability?",
+      "options": [
+        { "id": "a", "text": "If that single standby crashes or reboots, the primary stalls all writes waiting for its ack" },
+        { "id": "b", "text": "It loses the last 200 ms of writes on failover" },
+        { "id": "c", "text": "It disables WAL logging on the primary" },
+        { "id": "d", "text": "It causes split brain automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requiring ack from one specific replica creates a hard availability dependency on that replica."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which replication mode gives zero loss of acknowledged writes for a payments DB without stalling when one standby goes down?",
+      "options": [
+        { "id": "a", "text": "Semi-sync (`ANY 1 of (r1, r2)` standbys)" },
+        { "id": "b", "text": "Pure async replication" },
+        { "id": "c", "text": "Sync to a single named standby" },
+        { "id": "d", "text": "No replication with nightly backups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Semi-sync `ANY 1 of N` waits for whichever healthy standby acks first (~1 ms in-region), tolerating a single standby failure."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is 'split brain' during a database failover?",
+      "options": [
+        { "id": "a", "text": "Both the old leader and the newly promoted leader accept writes simultaneously, creating divergent histories" },
+        { "id": "b", "text": "A replica runs out of disk space" },
+        { "id": "c", "text": "Two read replicas serve different `SELECT` queries" },
+        { "id": "d", "text": "A client retries an idempotent GET request" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the old leader is not fenced, partitioned clients may keep writing to it while other clients write to the new leader."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent split brain when promoting a new leader?",
+      "options": [
+        { "id": "a", "text": "Fence the old leader (STONITH, revoke network/VIP, or reject stale terms) before or during promotion" },
+        { "id": "b", "text": "Lower the heartbeat timeout to 100 ms" },
+        { "id": "c", "text": "Use async replication" },
+        { "id": "d", "text": "Disable client connection pooling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fencing guarantees the old primary cannot accept writes once a new primary is elected."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "During failover, why should you promote the replica with the highest LSN (Log Sequence Number) rather than any healthy replica?",
+      "options": [
+        { "id": "a", "text": "The highest LSN has replayed the most WAL from the old primary, minimizing lost writes" },
+        { "id": "b", "text": "The highest LSN always has the most CPU cores" },
+        { "id": "c", "text": "Lowest LSN replicas cannot accept writes" },
+        { "id": "d", "text": "LSN measures network bandwidth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Promoting a lagging replica discards WAL records that a more up-to-date replica already had."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Your cluster has a 3-second failover timeout and triggers several unnecessary failovers per week with no real outage. What is the fix?",
+      "options": [
+        { "id": "a", "text": "Raise the timeout (e.g., 10–30 s), require multiple missed heartbeats, and use consensus-backed orchestration (e.g., Patroni)" },
+        { "id": "b", "text": "Lower the timeout to 500 ms" },
+        { "id": "c", "text": "Remove all health checks" },
+        { "id": "d", "text": "Switch from semi-sync to async" }
+      ],
+      "answer": ["a"],
+      "explanation": "Brief GC or network blips easily exceed 3 seconds; tuned consensus leases avoid flapping failovers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which PostgreSQL system view on the primary reports `replay_lag` for each connected standby?",
+      "options": [
+        { "id": "a", "text": "`pg_stat_replication`" },
+        { "id": "b", "text": "`pg_stat_activity_locks`" },
+        { "id": "c", "text": "`information_schema.columns`" },
+        { "id": "d", "text": "`pg_toast_lag`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pg_stat_replication` exposes `write_lag`, `flush_lag`, and `replay_lag` per standby."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "After an async failover, cached order IDs suddenly point to the wrong customers. What happened?",
+      "options": [
+        { "id": "a", "text": "The old primary issued auto-increment IDs that never replicated, and the new primary reused those same sequence numbers for new orders" },
+        { "id": "b", "text": "UUIDv4 collided across two servers" },
+        { "id": "c", "text": "Semi-sync corrupted the B-tree" },
+        { "id": "d", "text": "The CDN cached `POST /orders`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unreplicated sequence advances on the old primary cause the new primary to reuse IDs; UUID/Snowflake IDs or cache invalidation prevent this."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When a fenced old primary recovers and comes back online, what must happen before it can rejoin the cluster as a follower?",
+      "options": [
+        { "id": "a", "text": "Rewind its divergent WAL (e.g., `pg_rewind`) to align with the new primary's timeline" },
+        { "id": "b", "text": "Immediately promote it back to primary without syncing" },
+        { "id": "c", "text": "Delete all indexes on the new primary" },
+        { "id": "d", "text": "Turn off WAL streaming" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pg_rewind` synchronizes a former primary whose local WAL diverged after failover so it can follow the new leader cleanly."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Synchronous replication to one standby guarantees zero downtime (100% write availability) as well as zero data loss.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It guarantees zero data loss (RPO=0) while running, but if that single standby fails, writes stall until it recovers or is removed."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Using Redis with default async replication as the sole source of truth for inventory counters risks losing recent decrements during a failover.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Async replication in Redis can lose acknowledged writes that were not yet shipped to the promoted replica."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why can long-running analytical queries on a follower increase `replay_lag`?",
+      "options": [
+        { "id": "a", "text": "Replica WAL apply can conflict with or wait behind long-running read queries on the follower" },
+        { "id": "b", "text": "Read queries rewrite the primary's WAL" },
+        { "id": "c", "text": "SELECT queries acquire `ACCESS EXCLUSIVE` locks on the primary" },
+        { "id": "d", "text": "Followers cannot execute SELECT queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hot standby conflicts and heavy I/O on a follower can delay WAL replay, widening the lag window."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "After promoting a follower, why might some clients still send writes to the old primary?",
+      "options": [
+        { "id": "a", "text": "Stale DNS caches or persistent connection pools still pointing at the old primary IP" },
+        { "id": "b", "text": "WAL records automatically redirect HTTP clients" },
+        { "id": "c", "text": "LSN numbers expire every 5 seconds" },
+        { "id": "d", "text": "Followers reject read queries after promotion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Connection pools and DNS TTLs can keep clients pinned to the old host unless a proxy/VIP updates and the old primary is fenced/demoted."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Estimate the RPO (data loss exposure) for an async primary handling 2,000 writes/sec with 800 ms of p99 replication lag.",
+      "options": [
+        { "id": "a", "text": "~1,600 writes" },
+        { "id": "b", "text": "~160 writes" },
+        { "id": "c", "text": "~2,500 writes" },
+        { "id": "d", "text": "0 writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "2,000 writes/sec * 0.8 seconds = 1,600 writes potentially unreplicated at the moment of failure."
+    }
+  ]
+}

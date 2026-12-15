@@ -1,0 +1,211 @@
+{
+  "title": "Growth Projections: Compound Growth, Runway & When to Shard",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/10-growth-projections/README.md",
+  "description": "Compound growth math, calculating runway to 60-70% safe limits, project lead times, and sequencing the scaling ladder.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "If traffic grows at 10% per month, roughly how much does it grow over 12 months?",
+      "options": [
+        { "id": "a", "text": "~3.14x (1.10^12)" },
+        { "id": "b", "text": "2.20x (1 + 12 x 0.10)" },
+        { "id": "c", "text": "1.10x" },
+        { "id": "d", "text": "12x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monthly growth compounds: 1.10^12 ≈ 3.138x, whereas additive math (2.20x) severely underestimates."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Database writes are at 30% of capacity, doubling every year, and sharding takes 6 months. When must you start the sharding project to finish before hitting the 60% safe trigger?",
+      "options": [
+        { "id": "a", "text": "By Month 6 (trigger is Month 12 minus 6-month lead time)" },
+        { "id": "b", "text": "At Month 12 when utilization hits 60%" },
+        { "id": "c", "text": "At Month 18" },
+        { "id": "d", "text": "At Month 24 when utilization hits 120%" }
+      ],
+      "answer": ["a"],
+      "explanation": "30% doubles to 60% at Month 12; subtracting the 6-month lead time means starting at Month 6."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the formula for runway (time until a resource reaches its safe limit)?",
+      "options": [
+        { "id": "a", "text": "log(safe_limit / current_load) / log(1 + g)" },
+        { "id": "b", "text": "(100% - current_load) / g" },
+        { "id": "c", "text": "current_load x (1 + g)" },
+        { "id": "d", "text": "safe_limit / lead_time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Solving load0 × (1 + g)^t = safe_limit for t yields t = log(safe_limit / load0) / log(1 + g)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a workload doubles every year (2x/year), what is the approximate monthly compound growth rate?",
+      "options": [
+        { "id": "a", "text": "~5.9% per month (2^(1/12) - 1)" },
+        { "id": "b", "text": "8.3% per month (100% / 12)" },
+        { "id": "c", "text": "16.7% per month" },
+        { "id": "d", "text": "2.0% per month" }
+      ],
+      "answer": ["a"],
+      "explanation": "1.0595^12 ≈ 2.0, whereas 8.3%/month compounded would be ~2.6x/year."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "You should set your capacity runway target to 100% utilization so you don't waste money on early migrations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Use the safe limit (60–70% utilization) as your trigger; waiting until 100% guarantees an outage while the migration is still in progress."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your projections show 20 months of runway for app CPU, 15 months for network bandwidth, and 7 months for primary DB write IOPS. Which do you act on first?",
+      "options": [
+        { "id": "a", "text": "Primary DB write IOPS (shortest runway)" },
+        { "id": "b", "text": "App CPU" },
+        { "id": "c", "text": "Network bandwidth" },
+        { "id": "d", "text": "Whichever is easiest to configure" }
+      ],
+      "answer": ["a"],
+      "explanation": "A system breaks at its tightest bottleneck; always prioritize the resource with the shortest runway."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which order represents the typical scaling ladder from simplest to most complex?",
+      "options": [
+        { "id": "a", "text": "Read replicas -> vertical scale-up -> caching -> functional partitioning -> sharding" },
+        { "id": "b", "text": "Sharding -> read replicas -> caching -> vertical scale-up" },
+        { "id": "c", "text": "Multi-region active-active -> vertical scale-up -> CDN" },
+        { "id": "d", "text": "Rewrite in C -> add read replicas -> add cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Start with low-complexity wins (replicas, vertical scale, cache) and defer high-complexity sharding until runway requires it."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If Monthly Active Users (MAU) stop growing and stay completely flat, database storage usage also stops growing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Existing users continue generating new events/messages/rows every day, so storage accumulates across the retention window even when MAU is flat."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why must you project RPS, writes, storage, and bandwidth separately?",
+      "options": [
+        { "id": "a", "text": "Each resource grows at a different rate and hits different architectural limits" },
+        { "id": "b", "text": "Because 86,400 only applies to RPS" },
+        { "id": "c", "text": "Because storage never needs replication" },
+        { "id": "d", "text": "Because bandwidth is always proportional to storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "For example, new features can double payload size (bandwidth) or add secondary indexes (write IOPS) without changing user count."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If traffic growth slows from 10%/month to 3%/month mid-year, what should you do?",
+      "options": [
+        { "id": "a", "text": "Recompute runway to defer long-lead migrations like sharding, while keeping buffers needed for peaks" },
+        { "id": "b", "text": "Immediately delete all N+2 spares and run at 98% utilization" },
+        { "id": "c", "text": "Force sharding anyway on the old schedule" },
+        { "id": "d", "text": "Turn off monitoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slower growth extends runway for major architecture changes, but peak headroom buffers are still required for availability."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is 'lead time' in capacity planning?",
+      "options": [
+        { "id": "a", "text": "The total calendar time needed to design, build, test, and safely migrate to the next scaling stage" },
+        { "id": "b", "text": "The network RTT between client and CDN" },
+        { "id": "c", "text": "The TTL of a Redis key" },
+        { "id": "d", "text": "The time it takes a single SQL query to run" }
+      ],
+      "answer": ["a"],
+      "explanation": "Big migrations like database sharding often take 3–6+ months of engineering and data backfill."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A service is currently at 15% of its primary DB capacity, growing 2x/year. How long until it hits the 60% safe limit?",
+      "options": [
+        { "id": "a", "text": "2 years (15% -> 30% in Year 1 -> 60% in Year 2)" },
+        { "id": "b", "text": "1 year" },
+        { "id": "c", "text": "4 years" },
+        { "id": "d", "text": "6 months" }
+      ],
+      "answer": ["a"],
+      "explanation": "Doubling twice: 15% × 2 = 30% (1 yr), 30% × 2 = 60% (2 yrs)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is 'functional partitioning' on the scaling ladder?",
+      "options": [
+        { "id": "a", "text": "Splitting unrelated tables or services (e.g., users vs orders) onto separate databases before horizontal sharding" },
+        { "id": "b", "text": "Writing all functions in a single monolithic file" },
+        { "id": "c", "text": "Putting all tables into one unindexed table" },
+        { "id": "d", "text": "Moving all data into browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating domains onto independent primaries buys major runway with far less complexity than cross-shard transactions."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "When runway is 3+ years, you should still shard the database on Day 1 to be future-proof.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Premature sharding adds huge operational and query complexity; defer it until runway minus lead time demands it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does CAGR stand for?",
+      "options": [
+        { "id": "a", "text": "Compound Annual Growth Rate" },
+        { "id": "b", "text": "Cache Allocation Growth Ratio" },
+        { "id": "c", "text": "Concurrent Active Gateway Requests" },
+        { "id": "d", "text": "Cluster Availability & Geo Redundancy" }
+      ],
+      "answer": ["a"],
+      "explanation": "CAGR expresses annualized compound growth across multi-year horizons."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which migration typically has the longest lead time on the scaling ladder?",
+      "options": [
+        { "id": "a", "text": "Horizontal database sharding (application key routing, dual-writes, backfill, cutover)" },
+        { "id": "b", "text": "Adding a stateless app server behind an existing load balancer" },
+        { "id": "c", "text": "Enabling gzip compression on JSON responses" },
+        { "id": "d", "text": "Increasing a Redis TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding requires schema/query changes, dual-writing, backfilling terabytes, and careful cutover, taking months."
+    }
+  ]
+}

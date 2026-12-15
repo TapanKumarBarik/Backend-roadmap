@@ -1,0 +1,211 @@
+{
+  "title": "How to Estimate RPS: DAU, Reads vs Writes & Peak Traffic",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/05-estimation-and-numbers/03-how-to-estimate-rps/README.md",
+  "description": "Converting DAU and actions per day into average and peak RPS, splitting reads from writes, and accounting for fan-out.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the standard formula for average RPS from DAU?",
+      "options": [
+        { "id": "a", "text": "DAU × actions per user per day ÷ 86,400" },
+        { "id": "b", "text": "MAU × actions per user per day ÷ 86,400" },
+        { "id": "c", "text": "DAU ÷ 24" },
+        { "id": "d", "text": "Concurrent users × 86,400" }
+      ],
+      "answer": ["a"],
+      "explanation": "Daily actions divided by 86,400 seconds/day (often approximated as 10^5) gives average RPS."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A product has 10 M DAU and 100 M MAU. Which figure should you use to estimate daily RPS?",
+      "options": [
+        { "id": "a", "text": "10 M DAU (using MAU would overestimate daily traffic by ~10x)" },
+        { "id": "b", "text": "100 M MAU" },
+        { "id": "c", "text": "The average of DAU and MAU (55 M)" },
+        { "id": "d", "text": "DAU + MAU (110 M)" }
+      ],
+      "answer": ["a"],
+      "explanation": "DAU measures daily active traffic; MAU is used for account storage and total user base sizing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you always split Read RPS from Write RPS instead of using a single blended RPS?",
+      "options": [
+        { "id": "a", "text": "Reads and writes hit different subsystems (caches/replicas vs primary DB/queues)" },
+        { "id": "b", "text": "HTTP GET requests do not count toward load balancer CPU" },
+        { "id": "c", "text": "Writes are always 100x more frequent than reads" },
+        { "id": "d", "text": "Dividing by 86,400 only works for writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "11.6k reads/s can be served from Redis and read replicas, whereas 1.2k writes/s must be persisted on the primary or queued."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "50 M DAU send 20 messages per day each. What is the approximate average write RPS and 3x peak write RPS?",
+      "options": [
+        { "id": "a", "text": "~11,600/s average and ~35,000/s peak" },
+        { "id": "b", "text": "~1,160/s average and ~3,500/s peak" },
+        { "id": "c", "text": "~116,000/s average and ~350,000/s peak" },
+        { "id": "d", "text": "~500/s average and ~1,500/s peak" }
+      ],
+      "answer": ["a"],
+      "explanation": "50M × 20 = 1B messages/day. 10^9 / 86,400 ≈ 11,574/s avg; × 3 ≈ 35,000/s peak."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Dividing by 100,000 instead of 86,400 introduces roughly a 14% underestimate, which is acceptable for order-of-magnitude sizing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "86,400 / 100,000 = 0.864 (~13.6% lower), well within input assumption uncertainty."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "100 M DAU open their home feed 10 times/day, and each open triggers 4 internal service calls. What is the average internal RPS across those calls?",
+      "options": [
+        { "id": "a", "text": "~46,000/s (or ~40,000/s using 10^5)" },
+        { "id": "b", "text": "~11,600/s" },
+        { "id": "c", "text": "~2,900/s" },
+        { "id": "d", "text": "~460,000/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "1B feed opens/day ÷ 86,400 ≈ 11,574 edge RPS × 4 internal calls ≈ 46,300 internal RPS."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the relationship between DAU and concurrent users?",
+      "options": [
+        { "id": "a", "text": "Concurrent users are simultaneously active at one moment and are typically much smaller than DAU" },
+        { "id": "b", "text": "Concurrent users always equal DAU" },
+        { "id": "c", "text": "Concurrent users are 24x larger than DAU" },
+        { "id": "d", "text": "Concurrent users equal MAU" }
+      ],
+      "answer": ["a"],
+      "explanation": "100M DAU spread across 24 hours often means fewer than 1M users are simultaneously connected at any instant."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Your peak RPS estimate for a new internal service is 500 RPS. What does this imply architecturally?",
+      "options": [
+        { "id": "a", "text": "A couple of ordinary app servers and a single primary DB (with HA replica) can handle it without sharding" },
+        { "id": "b", "text": "You immediately need 16 database shards and Kafka" },
+        { "id": "c", "text": "A single server cannot handle more than 50 RPS" },
+        { "id": "d", "text": "You must deploy to 10 global regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "500 RPS is modest load; keep the architecture simple until numbers justify sharding or complex pipelines."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is internal service-mesh RPS often much larger than API gateway (edge) RPS?",
+      "options": [
+        { "id": "a", "text": "Fan-out: each external user request can trigger multiple downstream microservice and DB calls" },
+        { "id": "b", "text": "API gateways drop 90% of external requests" },
+        { "id": "c", "text": "Internal networks use 8-bit bytes while external uses 16-bit bytes" },
+        { "id": "d", "text": "TLS termination duplicates every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fan-out multiplies edge RPS by the number of downstream calls per action."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a social feed with fan-out-on-write, 116 posts/s from users with 200 followers each generates roughly how many timeline inserts/s?",
+      "options": [
+        { "id": "a", "text": "~23,200 inserts/s" },
+        { "id": "b", "text": "~116 inserts/s" },
+        { "id": "c", "text": "~2,320 inserts/s" },
+        { "id": "d", "text": "~232,000 inserts/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "116 posts/s × 200 followers = 23,200 timeline writes per second."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should you handle a celebrity with 50 M followers in a timeline system?",
+      "options": [
+        { "id": "a", "text": "Use hybrid fan-out: store the celebrity post once and merge it into followers' feeds at read time" },
+        { "id": "b", "text": "Synchronously insert 50 M rows into followers' timelines on every post" },
+        { "id": "c", "text": "Disable caching for all users" },
+        { "id": "d", "text": "Store all timelines in browser cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fan-out-on-write for 50 M followers causes massive write amplification; merging celebrity posts at read time avoids the storm."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "API gateway RPS metrics alone tell you how much load your downstream databases and microservices are experiencing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Edge RPS hides internal fan-out and cache-miss amplification; you must measure or estimate per-service and per-DB QPS."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If each page view triggers 6 backend API calls and page-view rate is 2,000 RPS at peak, what is the combined backend API RPS?",
+      "options": [
+        { "id": "a", "text": "12,000 RPS" },
+        { "id": "b", "text": "2,000 RPS" },
+        { "id": "c", "text": "333 RPS" },
+        { "id": "d", "text": "6,000 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "2,000 page views/s × 6 backend calls/view = 12,000 backend RPS."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which daily peak factor range is a good baseline when no special event or flash-sale data is given?",
+      "options": [
+        { "id": "a", "text": "2x–3x average RPS" },
+        { "id": "b", "text": "0.5x average RPS" },
+        { "id": "c", "text": "1.0x average RPS" },
+        { "id": "d", "text": "1,000x average RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normal diurnal curves typically peak at 2x–3x the 24-hour average (while flash events/celebrities can spike much higher)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a read-heavy service has 20,000 read RPS and a Redis cache with a 90% hit rate, how many read RPS reach the primary/replica database?",
+      "options": [
+        { "id": "a", "text": "2,000 RPS" },
+        { "id": "b", "text": "18,000 RPS" },
+        { "id": "c", "text": "20,000 RPS" },
+        { "id": "d", "text": "200 RPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "10% cache miss rate × 20,000 RPS = 2,000 RPS hitting the database."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A DAU dashboard alone is sufficient to size database write capacity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DAU must be combined with actions/user/day, read/write split, fan-out multiplier, and peak factor."
+    }
+  ]
+}

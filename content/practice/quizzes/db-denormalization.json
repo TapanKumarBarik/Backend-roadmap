@@ -1,0 +1,213 @@
+{
+  "title": "Denormalization",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/04-databases/03-denormalization/README.md",
+  "description": "Counter caches, embedded copies, materialized views, atomic updates, hot-row mitigation, and reconciliation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When is it appropriate to denormalize a relational table?",
+      "options": [
+        { "id": "a", "text": "Only after profiling proves a hot, read-heavy path (such as COUNT(*) or multi-table joins) is too slow with indexes" },
+        { "id": "b", "text": "On every new table by default to avoid writing SQL JOINs" },
+        { "id": "c", "text": "Whenever you want to replace primary keys and foreign keys" },
+        { "id": "d", "text": "Only when the database has fewer than 1,000 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Denormalization adds write amplification and consistency risk, so it should only be applied to measured read bottlenecks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a denormalized system with posts.like_count and a likes table, which one is the source of truth?",
+      "options": [
+        { "id": "a", "text": "The normalized likes table" },
+        { "id": "b", "text": "The posts.like_count column" },
+        { "id": "c", "text": "Whichever value is larger" },
+        { "id": "d", "text": "The Redis buffer" }
+      ],
+      "answer": ["a"],
+      "explanation": "The normalized table is always the source of truth; counter caches are derived caches rebuilt from it if they drift."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What goes wrong if your backend reads like_count = 42 in application code and then executes UPDATE posts SET like_count = 43?",
+      "options": [
+        { "id": "a", "text": "Concurrent likes overwrite each other in a lost-update race condition" },
+        { "id": "b", "text": "PostgreSQL rejects any UPDATE that sets an integer literal" },
+        { "id": "c", "text": "The likes table automatically deletes older rows" },
+        { "id": "d", "text": "The query optimizer disables all indexes on posts" }
+      ],
+      "answer": ["a"],
+      "explanation": "App-side read-add-write is non-atomic; use atomic SQL (like_count = like_count + 1) inside the same transaction as the likes insert."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should a like handler use INSERT INTO likes ... ON CONFLICT DO NOTHING before incrementing posts.like_count?",
+      "options": [
+        { "id": "a", "text": "To ensure a duplicate like request does not increment the counter twice" },
+        { "id": "b", "text": "To bypass row-level locks on the posts table" },
+        { "id": "c", "text": "To avoid needing a transaction" },
+        { "id": "d", "text": "To refresh materialized views automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only increment the counter when the insert actually inserted a new row (checked via RETURNING or rowcount), preventing double-counting on retries."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If each transaction updating a counter row holds its row lock for ~1 ms, what is the approximate throughput ceiling on a single hot row?",
+      "options": [
+        { "id": "a", "text": "~1,000 updates per second" },
+        { "id": "b", "text": "~100,000 updates per second" },
+        { "id": "c", "text": "~10 updates per second" },
+        { "id": "d", "text": "Unlimited, because row locks do not serialize writers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writers updating the same row must queue on its row lock; 1 ms per lock hold yields ~1,000 serialized updates/sec."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does sharding a counter across 16 slot rows relieve hot-row contention inside PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "Each write picks one of 16 rows at random (dividing contention by 16), and reads SUM the 16 slots" },
+        { "id": "b", "text": "It disables ACID transactions for the posts table" },
+        { "id": "c", "text": "It stores the counter in a comma-separated string" },
+        { "id": "d", "text": "It moves the database into browser localStorage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting one hot row into 16 slots reduces per-row lock contention by 16x while keeping reads cheap (SUM over 16 rows)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does buffering increments in Redis (INCR) and flushing every 5 seconds help a viral post receiving 5,000 likes/sec?",
+      "options": [
+        { "id": "a", "text": "It collapses 25,000 individual row updates into a single batched SQL UPDATE every 5 seconds" },
+        { "id": "b", "text": "It eliminates the need for the likes source-of-truth table" },
+        { "id": "c", "text": "It guarantees zero data loss even if Redis crashes without persistence" },
+        { "id": "d", "text": "It makes every SQL SELECT run without an index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching deltas in Redis dramatically reduces PostgreSQL row-lock contention, trading a few seconds of lag and potential buffer loss before flush."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is required in PostgreSQL to run REFRESH MATERIALIZED VIEW CONCURRENTLY without blocking readers?",
+      "options": [
+        { "id": "a", "text": "A UNIQUE index on at least one column (or set of columns) of the materialized view" },
+        { "id": "b", "text": "Disabling all foreign keys in the database" },
+        { "id": "c", "text": "Converting the view into a Redis hash" },
+        { "id": "d", "text": "Running the refresh outside of SQL via a CSV export" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL needs a UNIQUE index on the materialized view to compute row-level diffs and apply updates without an exclusive reader-blocking lock."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A materialized view refreshed every 15 minutes is a good fit for a real-time post Like button counter.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Users expect immediate feedback on a Like button; materialized views are suited for dashboards/reports that tolerate periodic refresh staleness."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the main trade-off of using a database trigger to keep a denormalized copy in sync?",
+      "options": [
+        { "id": "a", "text": "It catches every writer (even ad hoc SQL), but hides logic in the DB and adds latency to every write" },
+        { "id": "b", "text": "It only works for reads, never writes" },
+        { "id": "c", "text": "It automatically updates external search indexes like Elasticsearch" },
+        { "id": "d", "text": "It removes all write amplification" }
+      ],
+      "answer": ["a"],
+      "explanation": "Triggers enforce consistency regardless of which app code writes, at the cost of hidden DB-side execution and per-write overhead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When updating a search index from a primary database write via an outbox/event consumer, what consistency model applies?",
+      "options": [
+        { "id": "a", "text": "Eventual consistency (typically lagging by milliseconds to seconds)" },
+        { "id": "b", "text": "Strict linearizability across both systems without coordination" },
+        { "id": "c", "text": "Zero-lag synchronous locking" },
+        { "id": "d", "text": "Single-node ACID atomicity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-system copies updated asynchronously via events are eventually consistent and require idempotent consumers."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Storing order_items.unit_price at checkout is an example of denormalization that requires nightly reconciliation against products.price.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "order_items.unit_price is a point-in-time historical fact, not a cached copy of the current catalog price—overwriting it would corrupt past invoices."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does 'write amplification' mean in the context of denormalization?",
+      "options": [
+        { "id": "a", "text": "One logical user action (like a like or rename) triggers multiple physical row writes" },
+        { "id": "b", "text": "Reads become slower than full table scans" },
+        { "id": "c", "text": "Database backups are encrypted twice" },
+        { "id": "d", "text": "SQL queries return duplicate columns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every redundant copy or counter must be updated alongside the source of truth, multiplying write work."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when you embed author_name directly on every posts row and a user changes their display name?",
+      "options": [
+        { "id": "a", "text": "You must rewrite every post row by that author (or accept stale names until reconciled)" },
+        { "id": "b", "text": "PostgreSQL automatically updates all copied text columns across tables" },
+        { "id": "c", "text": "Nothing, because author_name is a point-in-time snapshot" },
+        { "id": "d", "text": "The posts table automatically normalizes itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "Embedded field copies save a join on read, but updates to the source field require fanning out writes to all copies."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is a periodic reconciliation job essential even when you update counter caches inside database transactions?",
+      "options": [
+        { "id": "a", "text": "Bulk imports, manual SQL fixes, bugs, or buffered flushes can introduce drift over time" },
+        { "id": "b", "text": "PostgreSQL transactions randomly drop integer increments" },
+        { "id": "c", "text": "Reconciliation replaces the need for indexes" },
+        { "id": "d", "text": "It doubles read throughput during peak hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reconciliation bounds drift by comparing the derived cache against the authoritative source of truth and letting truth win."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which consistency mechanism works across two separate systems (e.g., PostgreSQL and Elasticsearch) without distributed 2PC locks?",
+      "options": [
+        { "id": "a", "text": "Transactional outbox + idempotent async event consumer" },
+        { "id": "b", "text": "A PostgreSQL AFTER INSERT trigger writing directly to Elasticsearch over HTTP inside the transaction" },
+        { "id": "c", "text": "A SQL FOREIGN KEY spanning PostgreSQL and Elasticsearch" },
+        { "id": "d", "text": "REFRESH MATERIALIZED VIEW CONCURRENTLY" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing an outbox event in the local DB transaction and consuming it asynchronously keeps systems decoupled and resilient."
+    }
+  ]
+}

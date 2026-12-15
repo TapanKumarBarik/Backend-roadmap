@@ -1,15 +1,33 @@
 # Lesson 09: Isolation Levels & Write Skew — Snapshot Isolation vs Serializable
 
-> **Prerequisites:** [Lesson 08: ACID Explained](../08-acid-explained/README.md) and [Track: Databases](../README.md) overview.  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend engineers who write read-then-write logic (bookings, inventory, on-call rotas, balances), choose isolation levels, and must reason about which concurrency anomalies their database really prevents.  
-> **Free PDF Notes:** [Download SD-E-009.pdf](https://backendroadmap.com/notes/system-design/SD-E-009.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 9 of 33** · Prerequisites: [Lesson 08: ACID Explained](../08-acid-explained/README.md)
 
-> [!NOTE]
-> **In one line:** Isolation levels decide which concurrency anomalies you can see—read committed is the common default, snapshot isolation (repeatable read in Postgres and MySQL) stops most anomalies but still allows write skew, which only serializable or explicit locks and constraints prevent.
+> [!sixty]
+> 1. **Every row updated correctly does not mean the data is correct.** In **write skew**, two transactions read the same shared state, each decides "safe," and each updates a *different* row—breaking a cross-row invariant with zero errors.
+> 2. **Know what each isolation level actually stops.** `READ COMMITTED` (Postgres default) allows non-repeatable reads, phantoms, and write skew; `REPEATABLE READ` (Snapshot Isolation in Postgres/MySQL) stops lost updates and phantoms, but **still allows write skew**.
+> 3. **`SERIALIZABLE` (Postgres SSI) stops write skew—but requires a retry loop.** When SSI detects a dangerous dependency cycle, it aborts one transaction with SQLSTATE `40001`; your app must retry the whole transaction (3–5 tries with jitter).
+> 4. **You can also stop write skew with explicit locks or DB constraints.** Use `SELECT ... FOR UPDATE` on the rows you read (or a parent row, since you can't lock rows that don't exist yet), or enforce the rule directly with `UNIQUE` / `EXCLUDE USING gist`.
+> 5. **Never trust isolation level names blindly across engines.** PostgreSQL `REPEATABLE READ` is Snapshot Isolation (no phantoms); MySQL InnoDB `REPEATABLE READ` behaves differently with locking reads vs. consistent reads.
 
 > [!TIP]
-> **The Golden Rule of Isolation:** **Every row being updated correctly does not mean the data is correct.** If a rule spans several rows ("at least one doctor on call", "no overlapping bookings"), two transactions can each read the same data, each decide "safe," and each write a *different* row. Prevent it with `SERIALIZABLE` **plus a retry loop**, with locks on what you read, or by turning the rule into a constraint the database enforces itself.
+> **Free PDF Notes:** [Download SD-E-009.pdf](/notes/system-design/SD-E-009.pdf)
+
+## Roadmap
+
+Most concurrency bugs in production are not crashes—they are silent invariant violations under `READ COMMITTED` or `REPEATABLE READ`. Knowing exactly which anomalies each isolation level allows lets you pick the cheapest safe mechanism for every write path.
+
+After this lecture you will be able to:
+- Distinguish dirty reads, non-repeatable reads, phantom reads, lost updates, and write skew.
+- Map `READ COMMITTED`, `REPEATABLE READ` (Snapshot Isolation), and `SERIALIZABLE` (SSI) to the anomalies they prevent.
+- Spot write skew in multi-row invariants (on-call rotas, room bookings, overdrafts across linked accounts).
+- Eliminate write skew using `SERIALIZABLE` + retry loops (`40001`), `SELECT ... FOR UPDATE`, or `EXCLUDE USING gist` / `UNIQUE` constraints.
+- Size serialization-conflict retry rates and avoid non-idempotent side effects inside retryable transactions.
+
+> [!key]
+> Isolation levels control which concurrent anomalies a transaction can observe: Read Committed is the common default, Snapshot Isolation (Repeatable Read in Postgres) stops most anomalies except write skew, and only Serializable (with retries), targeted locks, or DB constraints prevent write skew.
+
+<!-- play: db-isolation-anomalies -->
 
 ---
 
@@ -66,6 +84,9 @@ flowchart LR
 ---
 
 ## Core Definition & Taxonomic Comparison
+
+> [!model]
+> **Snapshot Isolation vs. Serializable:** Under Snapshot Isolation (`REPEATABLE READ` in Postgres), two transactions only conflict if they write the **same** row. If they read overlapping rows and write **disjoint** rows, both commit cleanly—causing write skew. `SERIALIZABLE` (SSI) tracks read-write dependencies (`rw-antidependencies`) too, aborting cycles with `40001`.
 
 **What it is:** An isolation level is the contract about which interleavings of concurrent transactions the database may expose. Stronger levels hide more anomalies but cost throughput (aborts or waiting). **What it isn't:** a portable guarantee—the *same name* means different things in different databases.
 
@@ -567,6 +588,9 @@ for p in (0.05, 0.2, 0.5):
 
 ## Common Mistakes to Avoid
 
+> [!pitfall]
+> **Three Classic Concurrency Mistakes:** (1) Enabling `SERIALIZABLE` without a `40001` retry loop (turning normal conflicts into user-facing 500s); (2) trying to prevent double-booking of *nonexistent* rows with `SELECT ... FOR UPDATE` (you can't lock rows that aren't there yet—lock a parent row or use `EXCLUDE USING gist`); and (3) using an in-process mutex across multiple app pods.
+
 1. **Assuming "repeatable read" means the same thing everywhere.** Check your database's real behaviour (Postgres/MySQL snapshot vs SQL-standard definition vs Oracle's "serializable").
 2. **Turning on `SERIALIZABLE` without a retry loop.** Serialization failures are normal, not bugs; the whole transaction must be re-run.
 3. **Believing every row update was correct, so the data must be.** Write skew breaks rules *between* rows.
@@ -701,45 +725,95 @@ No. Postgres's `SERIALIZABLE` (SSI since 9.1) is truly serializable. Oracle's `S
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is write skew, and why does Snapshot Isolation (`REPEATABLE READ` in Postgres) fail to prevent it?**  
+> Write skew occurs when two concurrent transactions read the same shared premise (e.g., "2 doctors are on call"), each independently decides it is safe to proceed, and each updates a **different** row (Alice sets `Alice.on_call = false`; Bob sets `Bob.on_call = false`). Because they modify disjoint rows, Snapshot Isolation sees no write-write conflict and commits both, leaving 0 doctors on call.
+
+> [!interview]
+> **What are the three ways to prevent write skew in PostgreSQL, and when do you pick each?**  
+> 1. **`SERIALIZABLE` (SSI) + retry loop on `40001`:** Most general; works for arbitrary multi-row predicates with no manual locking, provided the transaction has no external side effects and retries 3–5 times with jitter.  
+> 2. **`SELECT ... FOR UPDATE` on all read rows (or a parent row):** Best when the conflict set is small and known, and rows already exist.  
+> 3. **Database constraints (`UNIQUE`, `EXCLUDE USING gist`, or single atomic `UPDATE ... WHERE stock > 0`):** Cheapest and impossible to bypass for uniqueness, non-overlapping time ranges, or single-row counters.
+
+> [!interview]
+> **Why is `SELECT balance FROM accounts WHERE id = 1` followed by `UPDATE accounts SET balance = new_balance` broken under `READ COMMITTED`?**  
+> Under `READ COMMITTED`, each statement gets a fresh snapshot and no read lock is held, so two concurrent withdrawals both read `$100` and write `$80`, losing one update. Use an atomic `UPDATE accounts SET balance = balance - 20 WHERE id = 1 AND balance >= 20`, or `REPEATABLE READ`/`SERIALIZABLE` (which aborts the second writer with `40001`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Isolation Levels & Write Skew Quiz](/practice/quizzes/db-isolation-levels-write-skew/).
+
+<details>
+<summary><strong>1. Which anomalies can still occur under PostgreSQL's default <code>READ COMMITTED</code> isolation level?</strong></summary>
+
+Non-repeatable reads, phantom reads, lost updates (if using app-level read-modify-write), and write skew. Dirty reads are prevented.
+</details>
+
+<details>
+<summary><strong>2. Why does <code>REPEATABLE READ</code> in PostgreSQL prevent lost updates but still allow write skew?</strong></summary>
+
+PostgreSQL's `REPEATABLE READ` (Snapshot Isolation) aborts the second transaction if two concurrent transactions update the **same** row, but allows both to commit if they update **disjoint** rows.
+</details>
+
+<details>
+<summary><strong>3. What must your application do when a <code>SERIALIZABLE</code> transaction fails with SQLSTATE <code>40001</code>?</strong></summary>
+
+Catch `40001` (`serialization_failure`), roll back, and retry the **entire** transaction from `BEGIN` (typically 3–5 attempts with exponential backoff and jitter).
+</details>
+
+<details>
+<summary><strong>4. Why doesn't <code>SELECT * FROM bookings WHERE room_id = 5 AND ... FOR UPDATE</code> prevent two users from double-booking an empty time slot?</strong></summary>
+
+`FOR UPDATE` only locks **existing** rows returned by the `SELECT`. When the slot is free, 0 rows are returned and nothing is locked! Lock the parent `rooms` row (`WHERE id = 5 FOR UPDATE`) or use an `EXCLUDE USING gist` constraint.
+</details>
+
+<details>
+<summary><strong>5. How does <code>EXCLUDE USING gist</code> prevent double-booked meeting rooms at the database level?</strong></summary>
+
+It enforces a GiST index constraint (e.g., `EXCLUDE USING gist (room_id WITH =, during WITH &&)`) that atomically rejects any overlapping `tstzrange` for the same `room_id`, even under `READ COMMITTED`.
+</details>
+
+<details>
+<summary><strong>6. Which isolation level is ideal for a long-running read-only financial report on PostgreSQL?</strong></summary>
+
+`BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;` — it gives the report a single consistent point-in-time snapshot across all tables without blocking writers.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-          ISOLATION LEVELS & WRITE SKEW — SNAPSHOT ISOLATION VS SERIALIZABLE — CHEAT SHEET (SD-E-009)
-====================================================================================================
-ANOMALIES   dirty read · non-repeatable read · phantom · lost update · WRITE SKEW
-
-LEVEL                   dirty  non-rep  phantom  lost-upd  write-skew
-  Read committed         no      YES      YES     YES*       YES        <- Postgres/Oracle/SQL Server default
-  Snapshot / RR (PG)     no      no       no      no         YES        <- MySQL default (snapshot-based)
-  Serializable (PG SSI)  no      no       no      no         no         <- needs retry loop on 40001
-  * atomic UPDATE n=n+1 is safe; app-level SELECT-compute-UPDATE is not
-
-WRITE SKEW = read shared data -> decide "safe" -> write DIFFERENT rows -> rule broken. No error, no log.
-
-FIXES (pick per invariant)
-  1. SERIALIZABLE + retry (3-5 tries, jitter, whole txn, no side effects inside)
-  2. SELECT ... FOR UPDATE on rows read (or a parent row; cannot lock rows that don't exist)
-  3. Constraint: UNIQUE / EXCLUDE USING gist / CHECK / one atomic statement (stock > 0)
-
-NUMBERS
-  P(overlap) = 1 - e^(-lambda*T):  2/s x 30 ms = 5.8%   10/s x 100 ms = 63%
-  retries: E[attempts]=1/(1-p), fail = p^k:  p=20%, k=5 -> 0.032%
-
-CHOOSING   simple CRUD: read committed · counters: atomic UPDATE · reports: RR READ ONLY
-           cross-row invariants: constraint or serializable+retry
-
-ANTI-PATTERNS
-  x serializable without retry     x FOR UPDATE for nonexistent rows     x app-level counters
-  x in-process mutex across pods   x trusting the level NAME across databases
-====================================================================================================
-```
+> [!cheatsheet] Isolation Levels & Write Skew — Master Cheat Sheet
+> ### 1. Isolation Matrix (PostgreSQL)
+> - **Read Committed (default):** Stops dirty reads; allows non-repeatable reads, phantoms, app-level lost updates, write skew.
+> - **Repeatable Read (Snapshot Isolation):** Stops dirty, non-repeatable, phantoms, lost updates; **allows write skew**.
+> - **Serializable (SSI):** Stops **all** anomalies including write skew (requires `40001` retry loop).
+>
+> ### 2. Write Skew & Three Fixes
+> **Write skew:** Two txns read shared data → both decide "safe" → write **different** rows → invariant broken silently.
+> 1. **`SERIALIZABLE` + retry:** 3–5 tries, jitter, whole txn, no external side effects inside.
+> 2. **`SELECT ... FOR UPDATE`:** Lock existing rows read (or parent row if inserting new rows).
+> 3. **DB Constraints:** `UNIQUE`, `EXCLUDE USING gist` (ranges), or atomic `UPDATE ... WHERE stock > 0`.
+>
+> ### 3. Choosing & Sizing
+> - Simple CRUD: `READ COMMITTED` · Counters: atomic `UPDATE` · Reports: `REPEATABLE READ READ ONLY`.
+> - Overlap math: `P(overlap) = 1 - e^(-λT)`; retry failure `p^k` (`p=0.2, k=5` → `0.032%`).
+>
+> ### 4. Concurrency Checklist
+> - [ ] Wrap `SERIALIZABLE` transactions in a `40001` retry loop with jittered backoff
+> - [ ] Never rely on `FOR UPDATE` to guard nonexistent rows—lock a parent row or use `EXCLUDE`
+> - [ ] Replace app-side read-compute-write counters with atomic SQL `UPDATE`
+> - [ ] Keep retryable transactions free of external HTTP calls or email sends
 
 ---
 
 ## Free PDF notes
 
-[SD-E-009.pdf](https://backendroadmap.com/notes/system-design/SD-E-009.pdf)
+[SD-E-009.pdf](/notes/system-design/SD-E-009.pdf)
 
 ---
 

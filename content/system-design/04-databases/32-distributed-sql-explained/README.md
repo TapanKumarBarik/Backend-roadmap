@@ -1,12 +1,30 @@
 # Lesson 32: Distributed SQL Explained — Spanner, CockroachDB, Raft & TrueTime
 
-> **Prerequisites:** [Lesson 08: ACID Explained](../08-acid-explained/README.md), [Lesson 22: Database Sharding Fundamentals](../22-database-sharding-fundamentals/README.md) (conceptual).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers evaluating Spanner/CockroachDB/Yugabyte for multi-region ACID ledgers — and explaining Raft + clock uncertainty in interviews.  
-> **Free PDF Notes:** [Download SD-E-032.pdf](https://backendroadmap.com/notes/system-design/SD-E-032.pdf) · [Phase 2, Notes (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 32 of 33** · Prerequisites: [Lesson 08: ACID Explained](../08-acid-explained/README.md), [Lesson 22: Database Sharding Fundamentals](../22-database-sharding-fundamentals/README.md)
 
-> [!NOTE]
-> **In one line:** distributed SQL (NewSQL) gives you SQL and serializable ACID transactions across many nodes and regions: data is split into ranges, each replicated with Raft, and clocks (TrueTime or hybrid logical clocks) order transactions; the price is higher write latency, so design for locality.
+> [!sixty]
+> 1. **Distributed SQL (NewSQL) provides relational SQL and serializable ACID across many nodes and regions.** Spanner, CockroachDB, and YugabyteDB split tables into sorted key ranges, replicate each range via Raft consensus, and rebalance automatically.
+> 2. **Raft consensus gives durability and automatic failover at the cost of write RTT.** Every write commits only after a majority quorum (e.g., 2 of 3 replicas) persists it, surviving node or full-region outages.
+> 3. **Clocks order transactions across nodes without a single lock server.** Spanner uses TrueTime (GPS + atomic clocks with bounded uncertainty $\varepsilon$ and commit-wait); CockroachDB uses Hybrid Logical Clocks (HLC) and uncertainty read restarts.
+> 4. **Design for locality (`REGIONAL BY ROW`) and use follower reads where staleness is OK.** Cross-region consensus costs ~100 ms+ per write, whereas homing a user's rows in their local region keeps writes in the single-digit ms range.
+> 5. **Don't pay the distributed SQL tax if one Postgres primary fits.** Single-row writes are slower than local Postgres, and sequential primary keys still hot-spot the rightmost range unless hashed or UUID-keyed.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-032.pdf](/notes/system-design/SD-E-032.pdf) · [Phase 2, Notes (PDF)](/notes/system-design/Phase2_Notes.pdf)
+
+## Roadmap
+
+Global financial ledgers and multi-region SaaS systems often need strict ACID transactions that survive entire region outages—capabilities single-node Postgres or hand-sharded clusters struggle to provide cleanly.
+
+After this lecture you will be able to:
+- Explain how distributed SQL combines sorted ranges, Raft consensus groups, and distributed clocks (TrueTime vs HLC).
+- Contrast Spanner's commit-wait with CockroachDB's uncertainty-window restarts.
+- Architect multi-region tables for low latency using `REGIONAL BY ROW` placement and follower reads.
+- Decide when distributed SQL is justified versus a single PostgreSQL primary with read replicas.
+
+> [!key]
+> Distributed SQL delivers cross-shard serializable ACID and automatic rebalancing by splitting tables into Raft-replicated ranges ordered with TrueTime or HLC clocks—trading higher consensus write latency for global survival.
 
 > [!TIP]
 > **The Golden Rule of Distributed SQL:** Use it when you need **cross-shard ACID + automatic rebalancing + region survival** you don’t want to build. Accept **consensus RTT** on writes; place data **regional by row**; use **follower reads** when staleness is OK. If one Postgres primary fits, don’t pay the tax.
@@ -38,6 +56,12 @@ Every transfer must be real ACID — no double spend — across EU/US/Asia, surv
 ### Everyday Picture: Notaries in Three Cities
 
 A transfer is notarized when a **majority of city notaries** stamp it (Raft). Clocks disagree slightly, so Spanner’s watches come with an **error bar** (TrueTime) — wait until even the earliest possible “now” is past the stamp before showing it.
+
+> [!model]
+> **Ranges × Raft × Clocks:** Tables split into sorted key ranges; each range is a tiny 3- or 5-node Raft cluster; TrueTime or HLC assigns timestamps that preserve external consistency without a global lock manager.
+
+> [!pitfall]
+> **Putting all range leaders in `us-east` for an Asia/EU user base.** Every write from Tokyo must cross the Pacific to the Raft leader and back (~150 ms+ per query). Always home user rows in their local region (`REGIONAL BY ROW`) and avoid sequential auto-increment PKs that pin writes to the rightmost range.
 
 ```mermaid
 flowchart TB
@@ -354,23 +378,86 @@ Spanner delays visibility by ~ε on every commit (predictable wait). CRDB may re
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can't distributed SQL rely on standard NTP timestamps to order transactions?**  
+> Standard NTP can drift by tens or hundreds of milliseconds with no hard upper bound. If Node B's clock is behind Node A's, a causally later transaction on Node B could receive an *earlier* timestamp, violating serializability. Spanner solves this with GPS/atomic-clock TrueTime (`[earliest, latest]`) plus commit-wait; CockroachDB uses HLC plus uncertainty-window read restarts.
+
+> [!interview]
+> **Asia users are seeing 150 ms write latency on a CockroachDB table whose range leaders sit in the US. How do you fix it?**  
+> Enable `REGIONAL BY ROW` (or geo-partitioning by region) so each user's row and its Raft leader live in the user's home region. Same-region writes drop to a few milliseconds; only cross-region transfers pay multi-region consensus RTT.
+
+> [!interview]
+> **How many replicas and regions do you need to survive a complete cloud region outage with zero data loss?**  
+> Place replicas across at least 3 regions (e.g., 3 replicas across 3 regions, or 5 replicas in a 2+2+1 layout). Losing any single region still leaves a Raft majority quorum (2 of 3, or ≥3 of 5) able to elect leaders and commit writes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed SQL Quiz](/practice/quizzes/db-distributed-sql-explained/).
+
+<details>
+<summary><strong>1. What is the unit of replication, splitting, and rebalancing in Spanner and CockroachDB?</strong></summary>
+
+A **range**—a contiguous chunk of the sorted primary-key space replicated by its own Raft consensus group.
+</details>
+
+<details>
+<summary><strong>2. What does Spanner's TrueTime commit-wait accomplish?</strong></summary>
+
+By waiting out the bounded clock uncertainty $\varepsilon$ before making a commit visible, Spanner guarantees that if Transaction B starts in real time after Transaction A commits, B's timestamp is strictly greater than A's (external consistency).
+</details>
+
+<details>
+<summary><strong>3. How does CockroachDB's Hybrid Logical Clock (HLC) trade off against TrueTime without atomic clocks?</strong></summary>
+
+Instead of delaying every commit by $\varepsilon$, CockroachDB restarts a read transaction when it encounters a value timestamped inside the node's uncertainty window (`[read_ts, read_ts + max_offset]`).
+</details>
+
+<details>
+<summary><strong>4. When should you use follower reads in distributed SQL?</strong></summary>
+
+When fast global reads matter more than reading the absolute latest millisecond (e.g., 5-second staleness is acceptable), allowing reads to hit the nearest local replica without contacting the Raft leader.
+</details>
+
+<details>
+<summary><strong>5. Why do sequential auto-increment primary keys hurt distributed SQL write throughput?</strong></summary>
+
+All newly inserted keys land at the rightmost end of the sorted keyspace, funneling 100% of inserts into a single hot range leader—prefer UUIDs or hashed prefixes.
+</details>
+
+<details>
+<summary><strong>6. When should you choose single-node PostgreSQL over distributed SQL?</strong></summary>
+
+Whenever your dataset and write QPS fit on one primary with read replicas—single-node Postgres has lower write latency, simpler ops, and full SQL feature parity.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-┌─ Distributed SQL (SD-E-032) ────────────────────────────────────┐
-│ Ranges × Raft majority × clocks (TrueTime / HLC)                │
-│ Writes ≥ RTT to majority · design regional locality             │
-│ Follower reads for stale-OK · avoid sequential PK hotspots      │
-│ 3 replicas → survive 1; multi-region for region loss            │
-│ Use when cross-shard ACID needed; else Postgres                 │
-└─────────────────────────────────────────────────────────────────┘
-```
+> [!cheatsheet] Distributed SQL Explained — Master Cheat Sheet
+> ### 1. Core Architecture
+> - **Ranges:** Contiguous sorted key chunks (unit of split/move).
+> - **Raft Consensus:** Majority quorum commit (2/3 or 3/5) for HA & region survival.
+> - **Clocks:** Spanner **TrueTime** (GPS/atomic + commit-wait) vs CockroachDB **HLC** (+ uncertainty restarts).
+>
+> ### 2. Multi-Region Patterns
+> - **Regional by Row:** Pin row Raft leaders near the user's region for single-digit ms writes.
+> - **Follower Reads:** Serve slightly stale reads (e.g., `AS OF SYSTEM TIME -5s`) from the nearest replica.
+>
+> ### 3. Design Checklist
+> - [ ] Only adopt distributed SQL when cross-shard ACID or region survival is genuinely needed
+> - [ ] Use UUIDs/hashed keys instead of sequential PKs to avoid rightmost-range hot spots
+> - [ ] Place replicas across $\ge 3$ regions if surviving a full-region outage is a requirement
 
 ---
 
 ## Free PDF notes
 
-[SD-E-032.pdf](https://backendroadmap.com/notes/system-design/SD-E-032.pdf)
+[SD-E-032.pdf](/notes/system-design/SD-E-032.pdf)
 
 ## Sources
 

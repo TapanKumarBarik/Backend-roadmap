@@ -1,12 +1,31 @@
 # Lesson 20: Read Replicas & Replication Lag — Fixing Stale Reads After Writes
 
-> **Prerequisites:** [Lesson 19: Leader-Follower Replication](../19-leader-follower-replication/README.md) and [Track: Databases](../README.md) (Lesson 20 of 33).  
-> **Estimated Reading Time:** 28 minutes  
-> **Target Audience:** Backend engineers scaling reads with RDS reader endpoints who must stop “I saved it—why the old name?” without pinning every query to the primary.  
-> **Free PDF Notes:** [Download SD-E-020.pdf](https://backendroadmap.com/notes/system-design/SD-E-020.pdf) · [Phase 2, Databases (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Databases_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Databases · Lesson 20 of 33** · Prerequisites: [Lesson 19: Leader-Follower Replication](../19-leader-follower-replication/README.md)
 
-> [!NOTE]
-> **In one line:** Read replicas scale reads, but with async replication they lag—so a user can miss their own write; route a user’s fresh data to the primary (always, for a short window, or until a replica has replayed the write’s LSN), and pin users to one replica so time never goes backwards.
+> [!sixty]
+> 1. **Read replicas scale reads, not writes.** Every replica must replay every write from the primary's WAL, so adding replicas never increases write capacity.
+> 2. **Async replication creates three classic lag anomalies.** **Read-your-writes** (missing your own save), **monotonic reads** (time moving backward across replicas), and **consistent prefix** (seeing an answer before its question).
+> 3. **Route fresh own-data reads to the primary or a caught-up replica.** Use primary routing for a short window (sized above $p_{99}$ lag, not the average) or track the write's **LSN/GTID** in the session and read only from replicas at $\ge \text{LSN}$.
+> 4. **Pin users to a sticky replica for monotonic reads.** Hashing `user_id` to a specific replica ensures a user never jumps from a fast replica (LSN 424) to a slower one (LSN 415).
+> 5. **Guard sticky failovers with last-seen LSN.** If a user's sticky replica dies and they fail over to another replica, check that the new replica is $\ge$ their last-seen LSN before serving reads.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-E-020.pdf](/notes/system-design/SD-E-020.pdf) · [Phase 2, Databases (PDF)](/notes/system-design/Phase2_Databases_Notes.pdf)
+
+## Roadmap
+
+Designed for backend engineers scaling reads with RDS reader endpoints who must stop “I saved it—why the old name?” without pinning every query to the primary.
+
+After this lecture you will be able to:
+- Explain why read replicas scale read QPS without scaling write throughput.
+- Diagnose and fix read-your-writes, monotonic-reads, and consistent-prefix anomalies.
+- Implement LSN/GTID-aware replica routing and session-window primary fallback sized to $p_{99}$ lag.
+- Use sticky replica routing with last-seen LSN guards during replica failovers.
+- Size a read-replica fleet from read QPS, per-replica capacity, and primary write apply rate.
+
+> [!key]
+> Read replicas scale reads, but with async replication they lag—so a user can miss their own write; route a user’s fresh data to the primary (always, for a short window, or until a replica has replayed the write’s LSN), and pin users to one replica so time never goes backwards.
 
 > [!TIP]
 > **The Golden Rule of Read Replicas:** Replicas **do not increase write throughput**—every replica applies every write. Use them for read scale, then fix **read-your-writes**, **monotonic reads**, and **consistent prefix** with primary routing, **LSN/GTID tracking**, and **sticky replicas**. Size primary-read windows from **p99 lag**, not the average.
@@ -83,6 +102,12 @@ flowchart LR
 | Time window after write | Session flag ~5s+ | Needs ≥ p99 lag |
 | LSN/GTID gate | Read only caught-up replicas | Precise |
 | Sticky replica | Hash(user) → replica | Monotonic; one hop on fail |
+
+> [!model]
+> **Log-Position Watermark Model:** Think of every write as stamping a monotonically increasing LSN (e.g., `420`) on the user's session. Any replica whose replayed LSN is $\ge 420$ is safe for read-your-writes; any replica behind `420` must either wait briefly or fall back to the primary.
+
+> [!pitfall]
+> **Sizing Primary-Read Windows by Average Lag:** If average replication lag is 50 ms but a nightly batch job spikes $p_{99}$ lag to 30 seconds, a fixed 5-second "read from primary after write" window silently breaks read-your-writes during the batch. Use LSN/GTID tracking and stop routing to over-lagged replicas.
 
 ---
 
@@ -404,32 +429,90 @@ Sync reduces loss on failover and can tighten lag, but async read replicas (comm
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you fix "I just saved my profile/order, why don't I see it?" without sending all reads to the primary?**  
+> Use **read-your-writes** routing: either route the user's own fresh reads to the primary for a window exceeding $p_{99}$ lag, or store the write's LSN/GTID in the session/cookie and let a replica serve the read only if its replayed LSN $\ge$ the session's LSN (falling back to primary otherwise). Often `< 10%` of reads need this freshness guarantee.
+
+> [!interview]
+> **What is the monotonic reads anomaly, and how do sticky replicas fix it?**  
+> If a user's first `SELECT` hits a fast replica (LSN 424) and their refresh hits a lagging replica (LSN 415), newly posted comments appear and then vanish—time goes backward. Hashing `user_id` to a **sticky replica** keeps them on one timeline; on failover, guard the remap with their last-seen LSN.
+
+> [!interview]
+> **Why don't read replicas help when your database is write-bound?**  
+> Every read replica still has to apply 100% of the primary's WAL writes sequentially/in parallel. Replicas only offload `SELECT` traffic; scaling writes requires a larger primary, batching, sharding, or moving write-heavy workloads to another store.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Read Replicas & Replication Lag Quiz](/practice/quizzes/db-read-replicas-replication-lag/).
+
+<details>
+<summary><strong>1. A service handles 20,000 reads/s and 2,000 writes/s. Each replica handles ~6,000 reads/s. How many replicas do you need?</strong></summary>
+
+$\lceil 20,000 / 6,000 \rceil = 4$ replicas plus at least 1 spare for maintenance/failover = **5 replicas**, verifying each can replay 2,000 writes/s without lagging.
+</details>
+
+<details>
+<summary><strong>2. What is the "consistent prefix" anomaly?</strong></summary>
+
+Seeing causally related events out of order—such as a reply appearing before the original question—because related writes landed on different partitions with unequal replication lag. Fix by co-locating causally related writes.
+</details>
+
+<details>
+<summary><strong>3. Why is a fixed 5-second "read from primary after write" window insufficient during a nightly batch job?</strong></summary>
+
+If a nightly batch pushes replication lag to 30 seconds, the 5-second window expires while replicas are still 25 seconds behind. Track write LSN/GTID and stop routing reads to replicas whose lag exceeds your SLA.
+</details>
+
+<details>
+<summary><strong>4. Why does a plain cloud DNS "Reader Endpoint" not solve read-your-writes on its own?</strong></summary>
+
+A reader endpoint blindly load-balances connections across replicas without knowing each user's recent write LSN or sticky replica affinity.
+</details>
+
+<details>
+<summary><strong>5. A user's sticky replica B (at LSN 424) crashes and they remap to replica A (at LSN 415). What happens unless you guard the remap?</strong></summary>
+
+Time goes backward for that user (monotonic read violation). Store the user's last-seen LSN (`424`) and route to primary until replica A catches up to $\ge 424$.
+</details>
+
+<details>
+<summary><strong>6. Why shouldn't you just route 100% of reads to the primary to avoid lag anomalies?</strong></summary>
+
+Routing all reads to the primary defeats the entire purpose of read replicas—the primary saturates on read load while expensive replicas sit idle as failover-only standbys.
+</details>
+
+---
+
 ## One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-     READ REPLICAS & LAG — READ-YOUR-WRITES / MONOTONIC / LSN (SD-E-020)
-====================================================================================================
-REPLICAS SCALE READS ONLY · every replica applies every write
-
-ANOMALIES: read-your-writes · monotonic (time backwards) · consistent prefix
-
-FIXES
-  primary for own fresh data (always / window > p99 lag)
-  store write LSN/GTID · read replica only if replayed ≥ min
-  sticky replica = hash(user) · on fail, LSN-guard remap
-
-SIZING: N ≈ ceil(reads / per_replica) + spare · check apply rate = write rate
-
-ANTI: blind round-robin after writes · all reads on primary · window < p99 lag
-====================================================================================================
-```
+> [!cheatsheet] Read Replicas & Replication Lag — Master Cheat Sheet
+> ### 1. Core Principle
+> Read replicas scale **reads only**—every replica still applies every write from the primary's WAL.
+>
+> ### 2. Three Lag Anomalies & Fixes
+> - **Read-your-writes (miss own update):** Route own fresh reads to primary (window $> p_{99}$ lag) or gate replicas on `replica_lsn >= write_lsn`
+> - **Monotonic reads (time goes backward):** Pin user to a **sticky replica** (`hash(user_id)`); guard failover remaps with `last_seen_lsn`
+> - **Consistent prefix (answer before question):** Co-locate causally related writes on the same shard/partition
+>
+> ### 3. Sizing & Routing
+> - **Fleet size:** $N \approx \lceil \text{read QPS} / \text{per-replica QPS} \rceil + \text{spare}$ (verify replay capacity $\ge$ write QPS)
+> - **Split traffic:** Profile self-reads → primary/LSN-gated; public feeds → sticky replicas
+>
+> ### 4. Interview Checklist
+> - [ ] Never rely on blind round-robin reader endpoints right after a user write
+> - [ ] Size primary-fallback windows from $p_{99}$ lag, or use exact LSN/GTID tracking
+> - [ ] Pin users to sticky replicas and track `last_seen_lsn` across replica failovers
+> - [ ] Evict/deprioritize replicas whose `replay_lag` exceeds the freshness SLA
 
 ---
 
 ## Free PDF notes
 
-[SD-E-020.pdf](https://backendroadmap.com/notes/system-design/SD-E-020.pdf)
+[SD-E-020.pdf](/notes/system-design/SD-E-020.pdf)
 
 ---
 
