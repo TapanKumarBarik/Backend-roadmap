@@ -263,3 +263,13 @@
 #content .lec-play .cache-split > div { flex:0 0 100%; height:14px; background:var(--fg-muted) }
 #content .lec-play .cache-split > div > div { height:100%; background:var(--area); border-right:2px solid var(--bg-sunken); box-sizing:border-box }
 #content .lec-play .cache-split strong { font-size:17px }
+
+/* A grid of cells (cellGrid in lib/play/cells.js): used by the matrix pieces and by the sieve and the smallest prime factor table, so it is here and not in a group's file. */
+#content .lec-play .mx { display: grid; grid-template-columns: auto repeat(var(--mx-m), minmax(0, 46px)); gap: 4px; align-items: center; justify-items: center; justify-content: start; }
+#content .lec-play .mx__h { min-width: 18px; text-align: center; }
+#content .lec-play .mx__cell { width: 100%; min-width: 0; }
+#content .lec-play .mx__hint { margin: 0; font-size: 13px; color: var(--fg-muted); }
+#content .lec-play .mx__h.is-at { color: var(--area); font-weight: 800; }
+#content .lec-play .mx--compact { grid-template-columns: auto repeat(var(--mx-m), minmax(0, 26px)); gap: 2px; }
+#content .lec-play .mx--compact .ar__cell, #content .lec-play .mx--compact .ar__v { min-width: 0; }
+#content .lec-play .mx--compact .ar__v { height: 26px; padding: 0; }

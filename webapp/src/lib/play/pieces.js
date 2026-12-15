@@ -110,5 +110,7 @@ export const PIECES = {
   'pick-sides': () => import('./widgets/pickSides.js'),
   'rect-sums': () => import('./widgets/rectSums.js'),
   'pair-remainders': () => import('./widgets/pairRemainders.js'),
-  'gcd-without-one': () => import('./widgets/gcdWithoutOne.js')
+  'gcd-without-one': () => import('./widgets/gcdWithoutOne.js'),
+  sieve: () => import('./widgets/sieve.js'),
+  'spf-factor': () => import('./widgets/spfFactor.js')
 };

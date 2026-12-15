@@ -1,0 +1,45 @@
+{
+  "title": "Lucky Numbers",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/06-maths-prime-numbers/README.md",
+  "description": "Count the numbers from 1 to A that have exactly two different prime divisors, with a counter that each prime adds 1 to at its multiples.",
+  "related": [
+    {
+      "slug": "count-primes",
+      "why": "The sieve that the counter extends."
+    },
+    {
+      "slug": "distinct-primes",
+      "why": "The different primes of a list, instead of every number up to A."
+    },
+    {
+      "slug": "count-of-divisors",
+      "why": "Another question asked of every number from its primes."
+    }
+  ],
+  "statement": "Write `lucky_numbers(a)`. A number is **lucky** if it has **exactly two different prime divisors**: 6 = 2 × 3, 10 = 2 × 5 and 12 = 2² × 3 are lucky; 4 = 2², 7 and 30 = 2 × 3 × 5 are not. Return how many numbers from 1 to `a` are lucky.\n\n- `1 <= a <= 10**6`.\n- Factorizing each of the `a` numbers by trial division costs far too much. Let each prime add 1 to a counter at all of its multiples.\n\n**Examples**\n\n```python\nlucky_numbers(20)       # 7     (6, 10, 12, 14, 15, 18, 20)\nlucky_numbers(30)       # 12\nlucky_numbers(100)      # 56\nlucky_numbers(5)        # 0\n```",
+  "starter": "def lucky_numbers(a):\n    \"\"\"How many numbers from 1 to a have exactly two different prime divisors.\"\"\"\n    ...\n",
+  "tests": [
+    "assert lucky_numbers(20) == 7",
+    "assert lucky_numbers(30) == 12",
+    "assert lucky_numbers(100) == 56",
+    "assert lucky_numbers(5) == 0",
+    "assert lucky_numbers(1) == 0",
+    "assert lucky_numbers(6) == 1, \"6 is the first\"",
+    "assert lucky_numbers(1000) == 508",
+    "assert lucky_numbers(10000) == 4097",
+    "assert lucky_numbers(10**6) == 288726",
+    "def slow(a):\n    found = 0\n    for x in range(1, a + 1):\n        primes, y, d = 0, x, 2\n        while d * d <= y:\n            if y % d == 0:\n                primes += 1\n                while y % d == 0:\n                    y //= d\n            d += 1\n        primes += y > 1\n        found += primes == 2\n    return found\nfor a in range(1, 801):\n    assert lucky_numbers(a) == slow(a), f\"{a}\"",
+    "assert lucky_numbers(5000) == slow(5000)",
+    "assert lucky_numbers(12345) == slow(12345)",
+    "assert lucky_numbers(30030) == slow(30030), \"30030 = 2 * 3 * 5 * 7 * 11 * 13\""
+  ],
+  "hints": [
+    "Find the lucky numbers up to 20 by hand. How many different primes does 12 have? And 4?",
+    "Counting the primes of each number by trial division costs about a thousand steps for numbers near 10⁶. Can the primes tell the numbers they divide, the way the sieve crosses out multiples?",
+    "Keep `count[x]`. For `p` from 2 up: if `count[p] == 0` it is a prime, so add 1 to `count[m]` for every multiple `m` of `p`. Finally count the `x` with `count[x] == 2`."
+  ],
+  "solution": "def lucky_numbers(a):\n    count = [0] * (a + 1)\n    for p in range(2, a + 1):\n        if count[p] == 0:\n            for m in range(p, a + 1, p):\n                count[m] += 1\n    return sum(1 for x in range(1, a + 1) if count[x] == 2)\n",
+  "explanation": "**The idea.** Count the different primes of **every** number up to `a` at once, the way the sieve of Eratosthenes crosses numbers out. Keep a counter for each number. When the loop reaches a number whose counter is still 0, nothing smaller divides it, so it is a **prime**: add 1 to the counter of every multiple of it, itself included. At the end `count[x]` is the number of different primes of `x`, for all `x`.\n\n**Why 0 means prime.** A composite number is reached after its smallest prime factor has already added 1 to it, so its counter is above 0. A prime has no smaller divisor, so its counter is 0 when it is reached. The counter of 1 stays 0.\n\n**Count the lucky ones.** The answer is the number of `x` whose counter is exactly 2.\n\n**Checking it.** The tests compare with counting the primes of each number by trial division for every `a` up to 800 and for four bigger values, and use known counts (7 up to 20, 56 up to 100, 288,726 up to 10⁶).\n\n**Complexity.** O(a log log a) time, O(a) memory. Mistakes to avoid: adding 1 from every number's multiples (a composite would add its primes again), counting 1, and counting a number with exactly two prime factors with repeats (such as 4 = 2 × 2) as lucky: it has one different prime."
+}

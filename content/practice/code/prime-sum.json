@@ -1,0 +1,46 @@
+{
+  "title": "Prime Sum",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/06-maths-prime-numbers/README.md",
+  "description": "For each even number A above 2, return two primes that add up to A with the smaller as small as possible, reading one sieve table.",
+  "related": [
+    {
+      "slug": "count-primes",
+      "why": "The sieve that gives the table."
+    },
+    {
+      "slug": "is-prime",
+      "why": "The test for one number, which is enough for a single question."
+    },
+    {
+      "slug": "prime-addition",
+      "why": "The fewest primes with a given sum."
+    }
+  ],
+  "statement": "Write `prime_sums(questions)`. `questions` is a list of **even** numbers `A`, each above 2. For each, return the pair `[p, A - p]` where `p` and `A - p` are both primes, `p <= A - p`, and **`p` is as small as possible**. Return the pairs in a list, in the order of the questions.\n\n- `1 <= len(questions) <= 10**5` and `4 <= A <= 2 * 10**6`.\n- Goldbach's conjecture says that such a pair exists for every even `A` above 2 (checked by computer far beyond these limits).\n- Testing p and A - p with the square-root test for every question is slow for 100,000 questions. Build a table of the primes once.\n\n**Examples**\n\n```python\nprime_sums([4, 10, 28])          # [[2, 2], [3, 7], [5, 23]]\nprime_sums([100])                # [[3, 97]]\nprime_sums([1000000])            # [[17, 999983]]\n```",
+  "starter": "def prime_sums(questions):\n    \"\"\"For each even A: the two primes [p, A - p] with p as small as possible.\"\"\"\n    ...\n",
+  "tests": [
+    "def pairs(result):\n    return [tuple(pair) for pair in result]",
+    "assert pairs(prime_sums([4, 10, 28])) == [(2, 2), (3, 7), (5, 23)]",
+    "assert pairs(prime_sums([100])) == [(3, 97)]",
+    "assert pairs(prime_sums([10**6])) == [(17, 999983)]",
+    "assert pairs(prime_sums([4])) == [(2, 2)], \"the smallest question\"",
+    "assert pairs(prime_sums([6])) == [(3, 3)]",
+    "assert pairs(prime_sums([1000])) == [(3, 997)]",
+    "assert pairs(prime_sums([10, 4, 10])) == [(3, 7), (2, 2), (3, 7)], \"in the order of the questions, repeats allowed\"",
+    "assert pairs(prime_sums([2 * 10**6])) == [(7, 1999993)]",
+    "def is_prime(n):\n    return n > 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))\ndef slow(a):\n    for p in range(2, a // 2 + 1):\n        if is_prime(p) and is_prime(a - p):\n            return (p, a - p)\nevens = list(range(4, 2001, 2))",
+    "assert pairs(prime_sums(evens)) == [slow(a) for a in evens], \"every even A up to 2000\"",
+    "n = 2 * 10**6\ntable = bytearray([1]) * (n + 1)\ntable[0] = table[1] = 0\np = 2\nwhile p * p <= n:\n    if table[p]:\n        table[p * p::p] = bytes(len(range(p * p, n + 1, p)))\n    p += 1\nquestions = list(range(4, 200003, 2))\nresult = pairs(prime_sums(questions))",
+    "assert len(result) == 100000",
+    "for a, (p, q) in zip(questions, result):\n    assert p + q == a and p <= q and table[p] and table[q], f\"{a}: {p}, {q}\"\n    assert not any(table[r] and table[a - r] for r in range(2, p)), f\"{a}: {p} is not the smallest\"\nseed = 3\nbig = []\nfor _ in range(5000):\n    seed = (seed * 75 + 74) % 65537\n    big.append(2 * (2 + seed * 15213 % 999999))\nfor a, (p, q) in zip(big, pairs(prime_sums(big))):\n    assert p + q == a and p <= q and table[p] and table[q], f\"{a}: {p}, {q}\"\n    assert not any(table[r] and table[a - r] for r in range(2, p)), f\"{a}: {p} is not the smallest\""
+  ],
+  "hints": [
+    "Find the answer for A = 28 by hand: try p = 2, 3, 5, ... and test both p and 28 - p.",
+    "For one question, testing both numbers by trial division is fine. For 100,000 questions it is not. What could you build once so that \"is this a prime?\" is a single look?",
+    "Build `is_prime` with a sieve up to the biggest question. For each A, start at p = 2 and add 1 until `is_prime[p] and is_prime[A - p]`; return `[p, A - p]`."
+  ],
+  "solution": "def prime_sums(questions):\n    n = max(questions)\n    is_prime = bytearray([1]) * (n + 1)\n    is_prime[0] = is_prime[1] = 0\n    p = 2\n    while p * p <= n:\n        if is_prime[p]:\n            is_prime[p * p::p] = bytes(len(range(p * p, n + 1, p)))\n        p += 1\n    answers = []\n    for a in questions:\n        p = 2\n        while not (is_prime[p] and is_prime[a - p]):\n            p += 1\n        answers.append([p, a - p])\n    return answers\n",
+  "explanation": "**The idea.** Try `p = 2, 3, 4, ...` and stop at the first `p` where both `p` and `A - p` are primes: that `p` is the smallest, and `p <= A - p` holds because the search stops long before `A / 2` (Goldbach's conjecture, checked by computer up to 4 × 10¹⁸, says a pair exists; in practice the first `p` is tiny, 173 at most for every `A` up to 20,000).\n\n**One question, or many.** For **one** `A`, testing `p` and `A - p` with the square-root test is cheap. The cost is the number of questions: 9,999 questions up to 20,000 cost about 1.5 million divisions that way. So build a table of the primes **once**, with the sieve of Eratosthenes up to the biggest `A`, and answer each question with a few looks: `is_prime[p] and is_prime[A - p]`.\n\n**The sieve.** A table of `n + 1` flags, 0 and 1 cleared, and for each prime `p` with `p * p <= n` the multiples from `p * p` cleared (here by assigning a slice of zeros).\n\n**Checking it.** The tests compare with trial division for every even `A` up to 2,000, and for 100,000 questions (every even number from 4 to 200,002) and 5,000 random questions up to 2 × 10⁶ they check that both numbers are primes in an independent table, that they add up to `A`, and that no smaller `p` works.\n\n**Complexity.** O(M log log M) for the table, then a few looks for each question. Mistakes to avoid: building the table for every question, scanning `p` up to `A`, and forgetting that 2 + 2 = 4."
+}

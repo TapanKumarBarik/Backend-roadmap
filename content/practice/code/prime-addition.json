@@ -1,0 +1,49 @@
+{
+  "title": "Prime Addition",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/06-maths-prime-numbers/README.md",
+  "description": "Find the fewest primes that add up to A (a prime may be used again): 1 for a prime, 2 for an even number or when A - 2 is a prime, otherwise 3.",
+  "related": [
+    {
+      "slug": "prime-sum",
+      "why": "Two primes with a given even sum."
+    },
+    {
+      "slug": "is-prime",
+      "why": "The test that the rule needs."
+    },
+    {
+      "slug": "count-primes",
+      "why": "The sieve behind the primes."
+    }
+  ],
+  "statement": "Write `fewest_primes(a)`. Return the **smallest number of primes** whose sum is `a`. A prime may be used more than once (4 = 2 + 2 uses two primes).\n\n- `2 <= a <= 2 * 10**9`.\n- A table of the fewest for every number up to `a` is out of reach. Look at the pattern for small `a`: the answer is always 1, 2 or 3. It is Goldbach's conjecture (checked by computer far beyond the limits) for even numbers, and the proven three-primes theorem for odd numbers above 7.\n\n**Examples**\n\n```python\nfewest_primes(11)       # 1     (a prime)\nfewest_primes(12)       # 2     (5 + 7)\nfewest_primes(27)       # 3     (3 + 5 + 19)\nfewest_primes(9)        # 2     (2 + 7)\n```",
+  "starter": "def fewest_primes(a):\n    \"\"\"The fewest primes (repeats allowed) that add up to a.\"\"\"\n    ...\n",
+  "tests": [
+    "assert fewest_primes(11) == 1",
+    "assert fewest_primes(12) == 2",
+    "assert fewest_primes(27) == 3",
+    "assert fewest_primes(9) == 2, \"9 = 2 + 7\"",
+    "assert fewest_primes(2) == 1",
+    "assert fewest_primes(3) == 1",
+    "assert fewest_primes(4) == 2, \"2 + 2\"",
+    "assert fewest_primes(15) == 2, \"15 = 2 + 13\"",
+    "assert fewest_primes(29) == 1",
+    "assert fewest_primes(10**9) == 2",
+    "assert fewest_primes(999999937) == 1, \"a prime near 10**9\"",
+    "assert fewest_primes(999999999) == 3, \"odd, not a prime, and 999999997 is not a prime\"",
+    "assert fewest_primes(1000000011) == 2, \"1000000009 is a prime\"",
+    "assert fewest_primes(1999999973) == 1",
+    "assert fewest_primes(1999999999) == 3",
+    "assert fewest_primes(2 * 10**9) == 2",
+    "def prime(n):\n    return n > 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))\nlimit = 2000\nprimes = [p for p in range(2, limit + 1) if prime(p)]\nbest = [0] + [None] * limit\nfor x in range(1, limit + 1):\n    for p in primes:\n        if p <= x and best[x - p] is not None and (best[x] is None or best[x - p] + 1 < best[x]):\n            best[x] = best[x - p] + 1\nfor a in range(2, limit + 1):\n    assert fewest_primes(a) == best[a], f\"{a}\""
+  ],
+  "hints": [
+    "Work out by hand the fewest primes for 1 to 30 (a table or a list). Which values do you see? Which numbers need 3?",
+    "Even numbers above 2 are sums of two primes (Goldbach). An odd sum of two primes must use the prime 2. What does that say about odd numbers?",
+    "Return 1 if `a` is a prime. Return 2 if `a` is even or `a - 2` is a prime. Otherwise return 3. Test primality by trial division up to the square root."
+  ],
+  "solution": "def is_prime(n):\n    if n < 2:\n        return False\n    d = 2\n    while d * d <= n:\n        if n % d == 0:\n            return False\n        d += 1\n    return True\n\ndef fewest_primes(a):\n    if is_prime(a):\n        return 1\n    if a % 2 == 0 or is_prime(a - 2):\n        return 2\n    return 3\n",
+  "explanation": "**The idea.** The slow way is the coin problem with the primes as coins: `best[x] = 1 + the smallest best[x - p]`. It works for `a` up to a few thousand and no further. Its table shows a pattern, and the pattern is the answer.\n\n**The pattern.** A **prime** needs 1. An **even** number above 2 needs 2: that is **Goldbach's conjecture**, which has been checked by computer for every even number up to 4 × 10¹⁸, far beyond the limit here. An **odd** number that is not a prime is the sum of two primes only if one of them is the only even prime, 2, because two odd primes add up to an even number: so exactly when **`a - 2` is a prime**. Otherwise it needs 3: every odd number above 7 is a sum of three odd primes (the weak Goldbach conjecture, a proven theorem).\n\n**One test.** So the whole program is a primality test by trial division up to the square root, at most about 45,000 divisions, run once or twice.\n\n**Checking it.** The tests compare with the coin-problem table for every `a` from 2 to 2,000, and use big values with known answers: 10⁹ (2), the prime 999,999,937 (1), 999,999,999 (3: 999,999,997 is not a prime), 1,000,000,011 (2: 1,000,000,009 is a prime) and 1,999,999,973 (1).\n\n**Complexity.** O(√a) time, O(1) memory. Mistakes to avoid: testing pairs of odd primes for an odd `a`, answering 2 for every composite number, and forgetting that a prime needs 1."
+}

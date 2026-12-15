@@ -1,0 +1,49 @@
+{
+  "title": "Prime Subsequences",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/06-maths-prime-numbers/README.md",
+  "description": "Count the non-empty subsequences of a list that hold only primes: with k prime items there are 2^k - 1, modulo 10^9 + 7.",
+  "related": [
+    {
+      "slug": "count-primes",
+      "why": "The sieve that finds the primes."
+    },
+    {
+      "slug": "fast-power",
+      "why": "The fast power that gives 2 to the k."
+    },
+    {
+      "slug": "distinct-primes",
+      "why": "Another question about the primes of a list."
+    }
+  ],
+  "statement": "Write `prime_subsequences(numbers)`. A **subsequence** keeps some of the items of the list in their places (two equal values in different places are different choices). Return how many **non-empty** subsequences contain **only prime numbers**, **modulo `10**9 + 7`**.\n\n- `1 <= len(numbers) <= 10**5` and `1 <= numbers[i] <= 10**6`.\n- Trying every choice of items costs `2 ** len(numbers)`. Only the prime items can be chosen, and each is in or out.\n\n**Examples**\n\n```python\nprime_subsequences([2, 3, 4])             # 3     ({2}, {3}, {2, 3})\nprime_subsequences([1, 4, 6])             # 0\nprime_subsequences([7, 7])                # 3     (two choices of one 7, and both)\nprime_subsequences([5, 9, 4, 13, 8, 2])   # 7\n```",
+  "starter": "def prime_subsequences(numbers):\n    \"\"\"The non-empty subsequences of only primes, modulo 10**9 + 7.\"\"\"\n    ...\n",
+  "tests": [
+    "MOD = 10**9 + 7",
+    "assert prime_subsequences([2, 3, 4]) == 3",
+    "assert prime_subsequences([1, 4, 6]) == 0, \"no prime\"",
+    "assert prime_subsequences([7, 7]) == 3, \"two places\"",
+    "assert prime_subsequences([5, 9, 4, 13, 8, 2]) == 7",
+    "assert prime_subsequences([2, 3, 5, 7, 11]) == 31",
+    "assert prime_subsequences([2, 2, 4, 3, 1]) == 7",
+    "assert prime_subsequences([1]) == 0",
+    "assert prime_subsequences([2]) == 1",
+    "assert prime_subsequences([4, 4, 4]) == 0",
+    "def prime(n):\n    return n > 1 and all(n % d for d in range(2, int(n ** 0.5) + 1))\ndef slow(a):\n    count = 0\n    for mask in range(1, 1 << len(a)):\n        if all(prime(a[i]) for i in range(len(a)) if mask >> i & 1):\n            count += 1\n    return count\nseed = 4\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        items.append(1 + seed % 50)\n    assert prime_subsequences(items) == slow(items) % MOD, f\"{items}\"\nn = 10**6\ntable = bytearray([1]) * (n + 1)\ntable[0] = table[1] = 0\np = 2\nwhile p * p <= n:\n    if table[p]:\n        table[p * p::p] = bytes(len(range(p * p, n + 1, p)))\n    p += 1\nprimes = [x for x in range(n + 1) if table[x]]",
+    "assert len(primes) == 78498",
+    "assert prime_subsequences(primes) == 812839219, \"all the 78,498 primes below 10**6\"",
+    "assert prime_subsequences(list(range(1, 100001))) == 272561650, \"9,592 primes\"",
+    "assert prime_subsequences([2] * 100000) == (pow(2, 100000, MOD) - 1) % MOD",
+    "assert prime_subsequences([10**6] * 100000) == 0",
+    "assert prime_subsequences([999983] + [10**6] * 99999) == 1"
+  ],
+  "hints": [
+    "Find the answer for [5, 9, 4, 13, 8, 2] by hand: which items are primes, and which choices among them are allowed?",
+    "Only the prime items can be chosen, and each one is either in or out, except that all out is not allowed. If there are k prime items, how many choices are there?",
+    "Count `k` with a sieve table up to the biggest item, then return `(pow(2, k, 10**9 + 7) - 1) % (10**9 + 7)`."
+  ],
+  "solution": "def prime_subsequences(numbers):\n    top = max(numbers)\n    is_prime = bytearray([1]) * (top + 1)\n    is_prime[0] = is_prime[1] = 0\n    p = 2\n    while p * p <= top:\n        if is_prime[p]:\n            is_prime[p * p::p] = bytes(len(range(p * p, top + 1, p)))\n        p += 1\n    k = sum(1 for x in numbers if is_prime[x])\n    return (pow(2, k, 10**9 + 7) - 1) % (10**9 + 7)\n",
+  "explanation": "**The idea.** A subsequence of only primes can only use the items that are primes, and the others are never chosen. With `k` prime items each is in or out, and the choice \"all out\" (the empty subsequence) is not allowed: **`2^k - 1`**. Two equal primes in different places are different items, so they count twice in `k`.\n\n**Count the primes.** Trying every choice would cost `2 ** n`. Instead count `k` with a table of the primes from the sieve of Eratosthenes up to the biggest item (up to 10⁶): one flag for each number, 0 and 1 cleared, and the multiples of each prime from `p * p` cleared.\n\n**The power.** `k` can be 78,498, and `2 ** k` has about 24,000 digits. Fast power with the modulus `10**9 + 7` (Python's `pow(2, k, mod)`) keeps every number small; then subtract 1 for the empty choice.\n\n**Checking it.** The tests compare with trying every choice for 300 random lists of up to 12 items, and use the list of all 78,498 primes below 10⁶ (812,839,219), the numbers 1 to 100,000 (9,592 primes, 272,561,650), 100,000 copies of 2 and 100,000 copies of 10⁶ (none are prime).\n\n**Complexity.** O(M log log M + n + log k). Mistakes to avoid: computing `2 ** k` exactly, forgetting to take away the empty choice, and counting equal values in different places as one."
+}

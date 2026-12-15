@@ -1,0 +1,441 @@
+{
+  "title": "Primes: the sieve, factorization and sums",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/06-maths-prime-numbers/README.md",
+  "description": "The sieve of Eratosthenes: why it starts at p x p, when it stops and what it costs; the smallest prime factor table and factorizing by reading it; counting divisors from exponents; the different primes of a list; counting the different primes of every number with a counter; two primes with an even sum from one table, and when the table is not worth building; the fewest primes with a given sum; and the subsequences of only primes, 2^k - 1.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many divisors does 72 have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "12"
+        },
+        {
+          "id": "d",
+          "text": "18"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "72 = 2³ × 3², so the number of divisors is (3 + 1)(2 + 1) = 12."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the sieve of Eratosthenes start crossing out the multiples of a prime p at p × p?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The smaller multiples, such as 2p and 3p, have a smaller prime factor and were already crossed out"
+        },
+        {
+          "id": "b",
+          "text": "Because p × p is always a prime"
+        },
+        {
+          "id": "c",
+          "text": "Because p is not a multiple of itself"
+        },
+        {
+          "id": "d",
+          "text": "To keep the table from overflowing"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A multiple k × p with k < p has a prime factor of k, smaller than p, so an earlier prime has crossed it out."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When can the sieve of Eratosthenes stop looking for new primes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When p is more than n / 2"
+        },
+        {
+          "id": "b",
+          "text": "When the table is full"
+        },
+        {
+          "id": "c",
+          "text": "When p is even"
+        },
+        {
+          "id": "d",
+          "text": "When p × p is more than n"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A composite number up to n has a divisor of at most the square root of n, so every composite is crossed out by a prime p with p × p at most n."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the sieve of Eratosthenes cost to find all the primes up to n?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n log n)"
+        },
+        {
+          "id": "b",
+          "text": "O(n log log n)"
+        },
+        {
+          "id": "c",
+          "text": "O(n²)"
+        },
+        {
+          "id": "d",
+          "text": "O(n √n)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each prime p crosses out about n / p numbers, and the sum of n / p over the primes is about n log log n. Testing every number with the square-root test costs about n √n."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the smallest prime factor of 91?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "13"
+        },
+        {
+          "id": "d",
+          "text": "91"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "91 = 7 × 13, and the smaller of the two primes is 7. (It is not divisible by 2, 3 or 5.)"
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many reads of the smallest prime factor table does it take to factorize 360?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "360 = 2 × 2 × 2 × 3 × 3 × 5: one read for each prime factor, repeats included, and 6 in all."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many different primes divide the numbers of [30, 49, 8, 77]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "6"
+        },
+        {
+          "id": "d",
+          "text": "8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "30 = 2 × 3 × 5, 49 = 7 × 7, 8 = 2 × 2 × 2 and 77 = 7 × 11: the primes are 2, 3, 5, 7 and 11."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which numbers have exactly three divisors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The squares of any number"
+        },
+        {
+          "id": "b",
+          "text": "The cubes of primes"
+        },
+        {
+          "id": "c",
+          "text": "The products of two primes"
+        },
+        {
+          "id": "d",
+          "text": "The squares of primes"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "p² has the divisors 1, p and p², and a number with an odd count of divisors is a square whose root has no other divisor. 4, 9, 25, 49 and 121 are the first."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the counter sieve for Lucky Numbers, how does the loop know that p is a prime?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its counter is 1"
+        },
+        {
+          "id": "b",
+          "text": "Its counter is even"
+        },
+        {
+          "id": "c",
+          "text": "Its counter is still 0 when the loop reaches it"
+        },
+        {
+          "id": "d",
+          "text": "It is odd"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A composite number has been reached by its smallest prime factor already, so its counter is above 0. A prime has no smaller divisor."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many numbers from 1 to 20 have exactly two different prime divisors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "6, 10, 12, 14, 15, 18 and 20. (4, 8, 9, 16 have one prime, and 30 would have three.)"
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "For A = 28, which p gives the two primes of Prime Sum with the smaller prime as small as possible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3, with 25"
+        },
+        {
+          "id": "b",
+          "text": "5, with 23"
+        },
+        {
+          "id": "c",
+          "text": "7, with 21"
+        },
+        {
+          "id": "d",
+          "text": "11, with 17"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "p = 2 gives 26 and p = 3 gives 25, neither a prime. p = 5 gives 23, a prime."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is a sieve table not worth building to answer a single Prime Sum question?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the sieve gives wrong answers"
+        },
+        {
+          "id": "b",
+          "text": "Because Goldbach's conjecture is false"
+        },
+        {
+          "id": "c",
+          "text": "Because a table cannot hold 10⁶ numbers"
+        },
+        {
+          "id": "d",
+          "text": "The first p that works is tiny, so testing a few candidates by trial division costs less than the sieve"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For A = 10⁶ the first p is 17 and trial division costs 1,801 divisions, while the sieve alone costs over two million crossings. The table pays when there are many questions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the fewest primes that add up to 27?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "4"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "27 is odd and not a prime, and 27 − 2 = 25 is not a prime, so it needs three: 3 + 5 + 19."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why can an odd number A be a sum of two primes only if A − 2 is a prime?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two odd primes add up to an even number, so one of the two must be the even prime 2"
+        },
+        {
+          "id": "b",
+          "text": "Because 2 is the smallest prime"
+        },
+        {
+          "id": "c",
+          "text": "Because A − 2 is always even"
+        },
+        {
+          "id": "d",
+          "text": "Because every prime is odd"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Odd = odd + even, and the only even prime is 2. For A = 9, 9 − 2 = 7 is a prime, so 9 = 2 + 7."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many non-empty subsequences of only primes does [2, 3, 5, 6, 7] have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "15"
+        },
+        {
+          "id": "c",
+          "text": "16"
+        },
+        {
+          "id": "d",
+          "text": "31"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The primes are 2, 3, 5 and 7, so k = 4 and the answer is 2⁴ − 1 = 15 (the 6 is never chosen)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Prime Subsequences, why is the answer 2^k − 1 and not 2^k?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One of the primes is always left out"
+        },
+        {
+          "id": "b",
+          "text": "The number 1 is not a prime"
+        },
+        {
+          "id": "c",
+          "text": "The answer is taken modulo 10⁹ + 7"
+        },
+        {
+          "id": "d",
+          "text": "The empty subsequence is not counted"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each of the k prime items is in or out, which makes 2^k choices; one of them is the empty choice, which the problem leaves out."
+    }
+  ]
+}

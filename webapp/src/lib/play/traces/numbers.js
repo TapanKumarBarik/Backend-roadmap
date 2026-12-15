@@ -47,3 +47,76 @@ export function deleteOneSteps(values) {
   });
   return { steps, prefix, suffix, best, at };
 }
+
+/**
+ * The sieve of Eratosthenes, one step for each prime p with p * p <= n that is still standing (lecture 36). `newly` are the multiples of p from p * p on that were not crossed out yet, `already` the ones that a smaller prime had crossed out
+ * (they are visited all the same, which is what the program counts), and `visited` is the running count of both. The last step has no prime: it holds the primes left standing.
+ *
+ * @param {number} n
+ */
+export function sieveSteps(n) {
+  const crossed = new Array(n + 1).fill(false);
+  /** @type {Array<{ p: number | null, newly: number[], already: number[], visited: number, primes: number[] | null }>} */
+  const steps = [{ p: null, newly: [], already: [], visited: 0, primes: null }];
+  let visited = 0;
+  for (let p = 2; p * p <= n; p++) {
+    if (crossed[p]) continue;
+    const newly = [];
+    const already = [];
+    for (let m = p * p; m <= n; m += p) {
+      (crossed[m] ? already : newly).push(m);
+      crossed[m] = true;
+    }
+    visited += newly.length + already.length;
+    steps.push({ p, newly, already, visited, primes: null });
+  }
+  const primes = [];
+  for (let x = 2; x <= n; x++) if (!crossed[x]) primes.push(x);
+  steps.push({ p: null, newly: [], already: [], visited, primes });
+  return { steps, primes, visited };
+}
+
+/**
+ * The smallest prime factor of every number from 0 to `limit` (0 and 1 get 0), by the same sieve, which writes a prime into a cell only the first time it reaches it (lecture 36).
+ *
+ * @param {number} limit
+ */
+export function smallestPrimeFactors(limit) {
+  const spf = Array.from({ length: limit + 1 }, (_, i) => (i < 2 ? 0 : i));
+  for (let p = 2; p * p <= limit; p++) {
+    if (spf[p] !== p) continue;
+    for (let m = p * p; m <= limit; m += p) if (spf[m] === m) spf[m] = p;
+  }
+  return spf;
+}
+
+/**
+ * Factorizing x by reading the smallest prime factor, dividing it out and reading again (lecture 36). One step per prime factor with repeats: `x` is the number read, `p` its table entry, `rest` what is left.
+ * `divisors` is the product of (exponent + 1) over the primes.
+ *
+ * @param {number} x
+ * @param {number} limit the table covers 0 .. limit
+ */
+export function spfFactorSteps(x, limit) {
+  const spf = smallestPrimeFactors(limit);
+  /** @type {Array<{ x: number, p: number | null, rest: number, found: number[] }>} */
+  const steps = [{ x, p: null, rest: x, found: [] }];
+  /** @type {number[]} */
+  const found = [];
+  let rest = x;
+  while (rest > 1) {
+    const p = spf[rest];
+    found.push(p);
+    steps.push({ x: rest, p, rest: rest / p, found: [...found] });
+    rest /= p;
+  }
+  /** @type {Array<[number, number]>} */
+  const powers = [];
+  for (const p of found) {
+    const last = powers[powers.length - 1];
+    if (last && last[0] === p) last[1] += 1;
+    else powers.push([p, 1]);
+  }
+  const divisors = powers.reduce((product, [, e]) => product * (e + 1), 1);
+  return { steps, spf, found, powers, divisors };
+}

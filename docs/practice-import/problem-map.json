@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 582,
-    "exists": 178
+    "todo": 575,
+    "exists": 185
   },
   "problems": [
     {
@@ -7030,8 +7030,8 @@
       "companies": [],
       "description": "For each element, count its divisors efficiently using a smallest-prime-factor sieve.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "count-of-divisors",
+      "status": "exists"
     },
     {
       "slug": "count-total-set-bits",
@@ -7095,8 +7095,8 @@
       "companies": [],
       "description": "Count the number of distinct prime factors across the elements of the array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "distinct-primes",
+      "status": "exists"
     },
     {
       "slug": "divide-integers",
@@ -7316,8 +7316,8 @@
       "companies": [],
       "description": "Count numbers from 1 to A that have exactly two distinct prime divisors.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "lucky-numbers",
+      "status": "exists"
     },
     {
       "slug": "make-palindrome",
@@ -7394,8 +7394,8 @@
       "companies": [],
       "description": "Toggle N doors in N passes; count doors open at the end (perfect squares).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "count-the-open-doors",
+      "status": "exists"
     },
     {
       "slug": "poker-nim",
@@ -7433,8 +7433,8 @@
       "companies": [],
       "description": "Represent a number as the sum of primes (Goldbach-style); find or count the representation.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "prime-addition",
+      "status": "exists"
     },
     {
       "slug": "prime-modulo-inverse",
@@ -7459,8 +7459,8 @@
       "companies": [],
       "description": "Count non-empty subsequences that contain only prime numbers.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "prime-subsequences",
+      "status": "exists"
     },
     {
       "slug": "prime-sum",
@@ -7472,8 +7472,8 @@
       "companies": [],
       "description": "Given an even number A > 2, return two primes whose sum is A (lexicographically smallest).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "prime-sum",
+      "status": "exists"
     },
     {
       "slug": "productive-array",

@@ -387,6 +387,14 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'The gcd left after deleting one item, from prefix and suffix gcds'
   },
+  sieve: {
+    kind: 'Step through',
+    title: 'The sieve of Eratosthenes, crossing out from p times p'
+  },
+  'spf-factor': {
+    kind: 'Step through',
+    title: 'Factorizing a number from the smallest prime factor table'
+  },
   'db-btree-vs-lsm': {
     kind: 'Playground',
     title: 'B-Tree vs. LSM-Tree write, read, and space amplification'

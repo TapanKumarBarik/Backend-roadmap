@@ -1114,6 +1114,38 @@ test('lecture 35: deleting one of 24, 36, 12, 18 leaves 6, 6, 6, 12 from the pre
   await context.close();
 });
 
+test('lecture 36: the sieve up to 30 crosses out from p times p and leaves the ten primes, and 60 is factorized in four reads of the table', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const sieve = await piece(page, 'sieve');
+  assert.equal(await sieve.locator('.mx__cell').count(), 30);
+  assert.match(await caption(sieve), /Write the numbers from 2 to 30/);
+  assert.equal(await sieve.locator('.ar__n').innerText(), '0');
+  await next(sieve);
+  assert.match(await caption(sieve), /2 is not crossed out, so it is a prime\. Its multiples from 2 × 2 = 4 on: 4, 6, 8, 10, 12, 14, …, 30 are crossed out now\./);
+  assert.equal(await sieve.locator('.ar__n').innerText(), '14');
+  await next(sieve);
+  assert.match(await caption(sieve), /3 is not crossed out.* 9, 15, 21, 27 are crossed out now, and 12, 18, 24, 30 were already crossed out by a smaller prime\./);
+  assert.match(await finish(page, sieve), /The next number to try, 6, has 6 × 6 = 36, more than 30.* The 10 numbers still standing are the primes, found with 24 crossings\./);
+  assert.deepEqual(await sieve.locator('.mx__cell.is-range .ar__v').allInnerTexts(), ['2', '3', '5', '7', '11', '13', '17', '19', '23', '29']);
+  await sieve.getByRole('button', { name: '100', exact: true }).click();
+  assert.match(await finish(page, sieve), /The 25 numbers still standing are the primes, found with 104 crossings\./);
+
+  const spf = await piece(page, 'spf-factor');
+  assert.equal(await spf.locator('.mx__cell').count(), 100);
+  assert.deepEqual((await spf.locator('.mx__cell .ar__v').allInnerTexts()).slice(0, 12), ['–', '–', '2', '3', '2', '5', '2', '7', '2', '3', '2', '11']);
+  assert.match(await caption(spf), /Factorize 60 by reading its smallest prime factor/);
+  await next(spf);
+  assert.match(await caption(spf), /smallest prime factor of 60 is 2, and 60 ÷ 2 = 30\. Read 30 next\./);
+  assert.deepEqual(await spf.locator('.ar__n').allInnerTexts(), ['30', '2']);
+  assert.match(await finish(page, spf), /60 = 2 × 2 × 3 × 5: 4 divisions\. With the exponents, \(2 \+ 1\) × \(1 \+ 1\) × \(1 \+ 1\) = 12 divisors\./);
+  await spf.getByRole('button', { name: '97', exact: true }).click();
+  assert.match(await finish(page, spf), /97 = 97: 1 division\. With the exponents, \(1 \+ 1\) = 2 divisors: a prime has 2\./);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

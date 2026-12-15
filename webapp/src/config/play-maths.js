@@ -92,5 +92,30 @@ export const PLAY_MATHS = {
     start: 'To leave the biggest gcd after deleting one item, the gcd of the others is needed for every item. Two rows carry the gcd of every part before a place and of every part from a place on, so each answer costs one gcd, not n.',
     step: (s, values) => `Delete ${values[s.i]} (index ${s.i}): what is left is the part before it, with gcd ${s.left}, and the part after it, with gcd ${s.right}. gcd(${s.left}, ${s.right}) = ${s.without}${s.left === 0 || s.right === 0 ? ` (a part with no items has gcd 0, and gcd(0, x) = x)` : ''}.${s.without > 0 && s.at === s.i && s.without === s.best ? ` That is the best so far.` : ` The best stays ${s.best}.`}`,
     done: (n, best, at, values) => ` Deleting ${values[at]} (index ${at}) leaves gcd ${best}. Two passes built the rows, then every deletion cost one gcd, instead of a pass over the other ${n - 1} items each time.`
+  },
+
+  // lecture 36: the sieve of Eratosthenes
+  sieve: {
+    choose: 'Up to',
+    unit: 'Prime',
+    presets: [30, 50, 100],
+    grid: 'The numbers, ten to a row',
+    crossings: 'crossings so far',
+    start: (n) => `Write the numbers from 2 to ${n} (1 is neither prime nor composite). Take the first number that is not crossed out: it is a prime. Cross out its multiples, starting at p × p, because the smaller ones, such as 2p and 3p, have a smaller prime factor and are crossed out already.`,
+    step: (st, list) => `${st.p} is not crossed out, so it is a prime. Its multiples from ${st.p} × ${st.p} = ${st.p * st.p} on: ${st.newly.length ? `${list(st.newly)} ${st.newly.length === 1 ? 'is' : 'are'} crossed out now` : 'none are new'}${st.already.length ? `, and ${list(st.already)} ${st.already.length === 1 ? 'was' : 'were'} already crossed out by a smaller prime` : ''}.`,
+    done: (n, q, run) => ` The next number to try, ${q}, has ${q} × ${q} = ${q * q}, more than ${n}, and so does every number after it: nothing new can be crossed out. The ${run.primes.length} numbers still standing are the primes, found with ${run.visited} crossings.`
+  },
+
+  // lecture 36: factorizing with the smallest prime factor
+  spfFactor: {
+    choose: 'The number',
+    unit: 'Division',
+    presets: [60, 84, 96, 97, 99],
+    grid: 'The smallest prime factor of each number from 0 to 99: the row is the tens, the column the units',
+    rest: 'what is left',
+    found: 'primes found',
+    start: (x) => `Factorize ${x} by reading its smallest prime factor from the table, dividing it out and reading again, until 1 is left. A prime reads itself.`,
+    step: (st) => `The table says that the smallest prime factor of ${st.x} is ${st.p}, and ${st.x} ÷ ${st.p} = ${st.rest}.${st.rest === 1 ? '' : ` Read ${st.rest} next.`}`,
+    done: (x, run) => ` ${x} = ${run.found.join(' × ')}: ${run.found.length} division${run.found.length === 1 ? '' : 's'}. With the exponents, ${run.powers.map(([, e]) => `(${e} + 1)`).join(' × ')} = ${run.divisors} divisors${run.found.length === 1 ? ': a prime has 2' : ''}.`
   }
 };

@@ -1,0 +1,50 @@
+{
+  "title": "Count of divisors",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/06-maths-prime-numbers/README.md",
+  "description": "For each element of a list, count its divisors efficiently with a smallest-prime-factor table: the product of (exponent + 1) over its primes.",
+  "related": [
+    {
+      "slug": "count-factors",
+      "why": "The divisors of one number, counted in pairs up to the square root."
+    },
+    {
+      "slug": "count-the-open-doors",
+      "why": "The doors are changed once for each divisor of the door."
+    },
+    {
+      "slug": "count-primes",
+      "why": "The sieve that this problem extends."
+    }
+  ],
+  "statement": "Write `count_divisors(numbers)`. For each whole number in the list, count its **divisors** (1 and the number itself included), and return the counts as a list in the same order.\n\n- `1 <= len(numbers) <= 10**5` and `1 <= numbers[i] <= 10**6`.\n- Counting the divisors of each number in pairs up to its square root costs about 1,000 steps for each of 100,000 numbers. Build a table of the smallest prime factors once, and factorize each number by reading it: the number of divisors is the product of `(exponent + 1)` over its primes.\n\n**Examples**\n\n```python\ncount_divisors([12, 18, 7, 100])   # [6, 6, 2, 9]\ncount_divisors([1])                # [1]\ncount_divisors([360])              # [24]    (2**3 * 3**2 * 5: 4 * 3 * 2)\ncount_divisors([999983])           # [2]     (a prime)\n```",
+  "starter": "def count_divisors(numbers):\n    \"\"\"The number of divisors of each number in the list.\"\"\"\n    ...\n",
+  "tests": [
+    "assert count_divisors([12, 18, 7, 100]) == [6, 6, 2, 9]",
+    "assert count_divisors([1]) == [1], \"1 has one divisor: itself\"",
+    "assert count_divisors([360]) == [24]",
+    "assert count_divisors([999983]) == [2], \"a prime\"",
+    "assert count_divisors([720720]) == [240]",
+    "assert count_divisors([10**6]) == [49], \"2**6 * 5**6\"",
+    "assert count_divisors([2]) == [2]",
+    "assert count_divisors([4, 9, 25, 49, 121]) == [3, 3, 3, 3, 3], \"the squares of primes\"",
+    "assert count_divisors([64, 729, 1024]) == [7, 7, 11], \"a prime to a power: exponent + 1\"",
+    "assert count_divisors([6, 6, 6]) == [4, 4, 4], \"repeated numbers\"",
+    "assert count_divisors([999999]) == [64], \"3**3 * 7 * 11 * 13 * 37\"",
+    "def slow(x):\n    count = 0\n    d = 1\n    while d * d <= x:\n        if x % d == 0:\n            count += 1 if d * d == x else 2\n        d += 1\n    return count",
+    "assert count_divisors(list(range(1, 2001))) == [slow(x) for x in range(1, 2001)], \"every number up to 2000\"",
+    "seed = 5\nbig = []\nfor _ in range(1500):\n    seed = (seed * 75 + 74) % 65537\n    big.append(1 + seed * 15213 % 10**6)",
+    "assert count_divisors(big) == [slow(x) for x in big], \"1,500 numbers up to 10**6\"",
+    "n = 100000\ntable = [0] * (n + 1)\nfor d in range(1, n + 1):\n    for m in range(d, n + 1, d):\n        table[m] += 1",
+    "assert count_divisors(list(range(1, n + 1))) == table[1:], \"all of 1 to 100,000\"",
+    "assert count_divisors([10**6] * n) == [49] * n, \"100,000 equal numbers\""
+  ],
+  "hints": [
+    "Count the divisors of 12 by hand, and then of 360 = 2 × 2 × 2 × 3 × 3 × 5. What does a divisor look like in terms of the primes?",
+    "A divisor takes 0 up to `a` copies of each prime with exponent `a`, so there are `a + 1` choices for that prime, and the choices multiply. Now: how do you get the primes of 100,000 numbers quickly?",
+    "Build `spf[x]` (the smallest prime factor) with a sieve once, up to the biggest number. Then for each number read `spf[x]`, divide it out and count its exponent, multiply the answer by `exponent + 1`, and continue until 1."
+  ],
+  "solution": "from math import isqrt\n\ndef count_divisors(numbers):\n    top = max(numbers)\n    spf = list(range(top + 1))\n    root = isqrt(top)\n    small = [True] * (root + 1)\n    primes = []\n    for p in range(2, root + 1):\n        if small[p]:\n            primes.append(p)\n            for m in range(p * p, root + 1, p):\n                small[m] = False\n    for p in reversed(primes):\n        spf[p * p::p] = [p] * len(range(p * p, top + 1, p))\n    answers = []\n    for x in numbers:\n        count = 1\n        while x > 1:\n            p = spf[x]\n            e = 0\n            while x % p == 0:\n                x //= p\n                e += 1\n            count *= e + 1\n        answers.append(count)\n    return answers\n",
+  "explanation": "**The idea.** Write a number as a product of primes, `n = p1**a1 * p2**a2 * ...`. A divisor takes between 0 and `a` copies of each prime, so the number of divisors is the product of `(a + 1)`: for 360 = 2³ × 3² × 5 it is 4 × 3 × 2 = 24.\n\n**Many numbers: a table.** Dividing each number by 2, 3, 4, ... up to its square root costs about 1,000 steps for a number near 10⁶, so 10⁸ for a list of 100,000 numbers. Instead, build once the table `spf[x]` of the **smallest prime factor** of every number up to the biggest one: the sieve of Eratosthenes writes into `spf[m]` the first prime that reaches m. Here it is done by assigning a slice for each prime up to the square root, **from the biggest prime to the smallest**, so that the smallest prime writes last and wins. A prime is never written, and keeps `spf[p] = p`.\n\n**Factorize by reading.** Read `spf[x]`, divide that prime out as many times as it divides, multiply the count by `(exponent + 1)`, and continue with what is left, until 1. There is one step for each prime factor, at most about 20.\n\n**Checking it.** The tests compare with counting divisors in pairs up to the square root for every number up to 2,000 and for 1,500 random numbers up to 10⁶, with a table built another way (every `d` adds 1 to its multiples) for all of 1 to 100,000, and with the numbers with known counts: primes, squares of primes, 720,720 and 10⁶.\n\n**Complexity.** O(M log log M) for the table and O(log x) for each number. Mistakes to avoid: counting 1 as having no divisors, an `spf` of 0 or 1 for a prime, and building the table for every number."
+}
