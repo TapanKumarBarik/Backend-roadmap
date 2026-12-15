@@ -51,7 +51,7 @@ sequenceDiagram
   P->>CPU: Execute instruction
   Note over CPU: Timer/device interrupt arrives
   CPU->>H: Save state and transfer control
-  H->>H: Record or service event
+  H->>H: Record or service even
   H->>S: Request scheduling decision if needed
   S-->>H: Select thread to run
   H-->>CPU: Return from handler
@@ -70,7 +70,7 @@ Exception handlers also need a policy. A page fault can be part of normal demand
 On a UEFI system, platform firmware initializes enough hardware to run its boot manager. The boot manager uses configured boot options to load a UEFI application, which may be an OS bootloader. The bootloader locates and loads the kernel and may provide startup parameters and an initial RAM filesystem. The kernel initializes its own subsystems and starts early userspace; on Linux, initramfs can provide `/init` and help find the real root filesystem. The system then starts its service manager or other first userspace program.
 
 ```mermaid
-flowchart LR
+flowchart TD
   R[Reset and platform startup] --> F[Firmware initializes platform]
   F --> B[UEFI boot manager selects an entry]
   B --> L[OS loader or bootloader]
@@ -95,7 +95,7 @@ The UEFI specification describes firmware's boot manager as a policy engine that
 
 This toy program distinguishes an asynchronous device event from a synchronous instruction fault. It does not receive real hardware events or emulate CPU state.
 
-```javascript
+```javascrip
 function handlerFor(event) {
   if (event.kind === "device") return "interrupt handler";
   if (event.kind === "instruction") return "exception handler";
@@ -108,7 +108,7 @@ console.log(handlerFor({ kind: "instruction" }));
 
 Expected output:
 
-```text
+```tex
 interrupt handler
 exception handler
 ```
@@ -135,7 +135,7 @@ It may, but the scheduler can select another runnable thread first. The interrup
 It provides an early root filesystem and userspace program that can load drivers or locate and mount the real root filesystem before handing off to its init program.
 </details>
 
-## Small observation project
+## Small observation projec
 
 On Linux, inspect the current boot's kernel messages with `journalctl -k -b` if your account can read them. Look for device detection and filesystem startup. Compare with the bootloader and firmware configuration on your own machine. Logs show only what that system recorded; they are not a complete trace of every CPU transition.
 

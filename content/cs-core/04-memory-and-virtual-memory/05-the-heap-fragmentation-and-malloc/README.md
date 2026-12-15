@@ -1,18 +1,167 @@
 # The Heap, Fragmentation and malloc
 
-*Content for this module has not been written yet. The notes, diagrams, code you can run and the practice questions are coming soon.*
+A service repeatedly allocates and frees variable-sized objects. The allocator must find space quickly while limiting fragmentation.
 
-> [!NOTE]
-> **Coming soon.** This lesson is part of [Track: Memory and Virtual Memory](../README.md) in [CS Core](../../README.md). It is being written one lesson at a time: the full notes with diagrams, code you can run, and practice questions.
+<!-- hero: program -->
 
-## What it will cover
+**Track 04: Memory and Virtual Memory · Lecture 30 of 65** · Prerequisites: the preceding lesson
 
-- Internal and external fragmentation
-- How an allocator manages the heap
-- Leaks and how to find them
+> [!sixty]
+> - **Core idea:** Application allocation and OS mapping/reclamation are separate layers..
+> - **Useful model:** This toy best-fit choice illustrates internal waste only; real allocators include metadata, alignment, reuse, and concurrency concerns.
+> - **Main risk:** Allocator policy trades speed, space reuse, locality, and contention.
+> - **Practice:** reason from a small concrete example.
+> - **Takeaway:** Application allocation and OS mapping/reclamation are separate layers.
+
+> [!TIP]
+> **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/04-memory-and-virtual-memory/05-the-heap-fragmentation-and-malloc.pdf)
+
+## Roadmap
+
+By the end, you can:
+
+1. Explain the central terms in this lesson.
+2. Trace the example and state its assumptions.
+3. Identify a common failure mode and its cause.
+4. Choose a practical way to prevent or diagnose it.
+
+> [!key]
+> **Application allocation and OS mapping/reclamation are separate layers..** The heap is a region used for dynamic allocations.
+
+## A concrete situation
+
+A service repeatedly allocates and frees variable-sized objects. The allocator must find space quickly while limiting fragmentation. The heap is a region used for dynamic allocations. An allocator obtains larger chunks from the OS and subdivides them; free lists, size classes, and arenas are common strategies. Internal fragmentation wastes bytes inside allocated blocks, while external fragmentation leaves free bytes split into unusable gaps. Freeing an object returns it to the allocator, not necessarily to the OS immediately.
+
+```mermaid
+flowchart TD
+  A[Allocate bytes] --> B[Select size class] --> C[Return aligned block] --> D[Reuse freed block]
+```
+Figure: A compact view of the main transitions or decisions in this lesson.
+
+## Deeper walkthrough
+
+### Allocation is a layered decision
+
+An application requests an object size. An allocator may round it for alignment or a size class, reuse a thread-local block, split a larger free region, or ask the OS for more pages. The pointer hides allocator bins, arenas, metadata, and virtual-memory mappings. A 20-byte request served from a 24-byte class wastes 4 bytes internally. External fragmentation is different: there may be 100 free bytes in total but no contiguous region large enough for a 40-byte request.
+
+Allocators balance speed, reuse, locality, and contention. Size classes make common allocations fast but may increase internal waste. Coalescing neighbors helps larger allocations but takes metadata and work. Per-thread arenas reduce lock contention while possibly retaining more unused memory. A leak means an allocation is no longer needed or reachable but remains live; fragmentation means available bytes are laid out or retained poorly. They call for different diagnoses. Freeing an object usually returns it to allocator reuse, not immediately to the OS, so RSS can remain high. Use allocation profiles and allocator statistics before concluding that a process has a leak.
+
+## Work a small example
+
+This JavaScript model isolates one part of the idea. It is a teaching model, not an operating-system implementation.
+
+```javascript
+const blocks = [16, 24, 32];
+const request = 20;
+const fit = blocks.find(size => size >= request);
+console.log("chosen block:", fit, "bytes; internal waste:", fit - request);
+```
+
+Verified output:
+
+```text
+chosen block: 24 bytes; internal waste: 4
+```
+
+An allocator obtains larger chunks from the OS and subdivides them; free lists, size classes, and arenas are common strategies. Internal fragmentation wastes bytes inside allocated blocks, while external fragmentation leaves free bytes split into unusable gaps. Freeing an object returns it to the allocator, not necessarily to the OS immediately.
+
+> [!model]
+> This toy best-fit choice illustrates internal waste only; real allocators include metadata, alignment, reuse, and concurrency concerns.
+
+> [!pitfall]
+> **Common mistake:** A memory leak means live allocations are no longer reachable or released; fragmentation is a layout problem even when free bytes exist. Allocator policy trades speed, space reuse, locality, and contention.
+
+## Practice
+
+**Scenario:** A service repeatedly allocates and frees variable-sized objects. The allocator must find space quickly while limiting fragmentation.
+
+What state or rule should you inspect first? State one safe next step.
+
+<details>
+<summary>Show an answer</summary>
+
+This toy best-fit choice illustrates internal waste only; real allocators include metadata, alignment, reuse, and concurrency concerns. No. The allocator may retain memory for reuse or the OS may reclaim it later.
+
+</details>
+
+## Small observation project
+
+Write a tiny trace for a second case of this problem. Record each state change, the rule that permits it, and the invariant you expect to hold. Then change one assumption and note which conclusion no longer follows.
+
+## Interview questions
+
+> [!interview]
+> **Can free() guarantee that RSS immediately falls?**
+>
+> No. The allocator may retain memory for reuse or the OS may reclaim it later.
+
+> [!interview]
+> **What limitation should you mention when using a toy model?**
+>
+> Name the assumptions it omits, then connect the model to the real mechanism without claiming they are identical.
+
+## Quick quiz
+
+1. How do internal and external fragmentation differ?
+2. Which assumption in this model would you test first?
+
+<details>
+<summary>Show answers</summary>
+
+1. Internal waste is inside allocated blocks; external waste is free space split across gaps.
+2. State the model assumptions before applying its conclusion to a real system.
+
+</details>
+
+## Glossary
+
+- **Heap:** the central state or rule being studied here.
+- **Invariant:** a condition that must remain true across every valid transition.
+- **Interleaving:** the order in which concurrent actions take effect.
+
+## Practice problems
+
+1. Construct a minimal trace that demonstrates the failure described above.
+2. Change one assumption and explain whether the rule still guarantees correctness.
+3. Explain the tradeoff to a teammate in three sentences.
+
+## Further reading & sources
+
+- [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
+- [Track overview](../README.md)
+
+## Next
+
+Continue with [next lesson](../06-thrashing-swap-and-memory-pressure/README.md).
+
+# Supplementary Study Notes
+
+## Distinguish allocator space from process residency
+
+`malloc` asks a user-space allocator for a block; it does not promise one system call or one new physical page per request. The allocator may split a larger free block, reuse a cached block, or grow an arena. `free` marks memory reusable by that allocator. It can coalesce neighboring blocks, retain arenas for future requests, or sometimes return whole pages to the operating system. Therefore a falling live-object count need not immediately reduce RSS.
+
+External fragmentation occurs when free space is divided into pieces that cannot satisfy a large contiguous request. Internal fragmentation is unused capacity inside an allocated block or page. A workload with many short-lived small objects can stress metadata and caches even when total requested bytes are modest. Diagnose leaks with live allocations and ownership; diagnose high RSS with allocator statistics, heap profiles, and resident memory. Changing allocator tuning before measuring can hide a retention pattern or trade memory use for contention.
+
+## Extended analysis: allocator behavior under concurrency
+
+A multi-threaded allocator may use per-thread caches to avoid one global lock. This improves allocation throughput but can strand free blocks in one thread's cache while another thread needs memory. Arena-based allocators partition the heap into regions to reduce contention; many arenas can increase retained memory. Large allocations may bypass ordinary bins and receive dedicated page mappings so they can be returned separately.
+
+Alignment can increase block size for both CPU access requirements and allocator metadata. A free block may coalesce with adjacent free blocks if their boundaries are known, but cannot combine across a still-live object. A workload with many different sizes and lifetimes can create external fragmentation even when total free space is high. Measure allocation rate, live object size, retained heap, and OS mappings separately.
+
+### Investigate a high RSS
+
+First determine whether objects are still live. If so, use allocation profiles and ownership paths. If the allocator has many reusable free blocks, reduce long-lived arenas or tune allocator policy only after measurement. If pages are file cache or shared mappings, RSS may not represent private application demand. Avoid labeling every unreleased page a leak.
 
 ## Cheat Sheet
 
-> [!cheatsheet] The Heap, Fragmentation and malloc — Master Cheat Sheet
-> ### Quick reference
-> Reference notes will be added when this lesson is written.
+> [!cheatsheet]
+> The Heap, Fragmentation and malloc — Master Cheat Sheet
+>
+> ### Core terms
+> - Application allocation and OS mapping/reclamation are separate layers
+>
+> ### Rule to remember
+> Application allocation and OS mapping/reclamation are separate layers.
+>
+> ### Debugging prompt
+> Write the invariant, list the state transitions, and check which assumption can fail.

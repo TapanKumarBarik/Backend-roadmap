@@ -1,18 +1,168 @@
 # Classic Problems: Producer-Consumer, Readers-Writers, Dining Philosophers
 
-*Content for this module has not been written yet. The notes, diagrams, code you can run and the practice questions are coming soon.*
+These classic scenarios turn synchronization rules into small models: a finite buffer, shared readers and writers, and agents competing for neighboring resources.
 
-> [!NOTE]
-> **Coming soon.** This lesson is part of [Track: Synchronization and Deadlock](../README.md) in [CS Core](../../README.md). It is being written one lesson at a time: the full notes with diagrams, code you can run, and practice questions.
+<!-- hero: program -->
 
-## What it will cover
+**Track 03: Synchronization and Deadlock · Lecture 22 of 65** · Prerequisites: the preceding lesson
 
-- Bounded buffer
-- Readers and writers and the fairness choice
-- Dining philosophers and ways out
+> [!sixty]
+> - **Core idea:** Model the resource graph and policy before choosing synchronization primitives..
+> - **Useful model:** Break circular wait by assigning a total order to resources and acquiring them only in increasing order. For a bounded buffer, pair a queue mutex with capacity and item counts.
+> - **Main risk:** A deadlock-free acquisition order prevents cycles, but does not by itself guarantee fairness.
+> - **Practice:** reason from a small concrete example.
+> - **Takeaway:** Model the resource graph and policy before choosing synchronization primitives.
+
+> [!TIP]
+> **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/03-synchronization-and-deadlock/04-classic-problems-producer-consumer-readers-writers-dining-philosophers.pdf)
+
+## Roadmap
+
+By the end, you can:
+
+1. Explain the central terms in this lesson.
+2. Trace the example and state its assumptions.
+3. Identify a common failure mode and its cause.
+4. Choose a practical way to prevent or diagnose it.
+
+> [!key]
+> **Model the resource graph and policy before choosing synchronization primitives..** Producer-consumer tests capacity and wakeups.
+
+## A concrete situation
+
+These classic scenarios turn synchronization rules into small models: a finite buffer, shared readers and writers, and agents competing for neighboring resources. Producer-consumer tests capacity and wakeups. Readers-writers tests policy as well as exclusion: reader preference can starve writers, while writer preference may delay readers. Dining philosophers shows how acquiring multiple locks in inconsistent orders can form a cycle. A robust design makes the resource policy explicit.
+
+```mermaid
+flowchart TD
+  A[Producer waits for capacity] --> B[Mutex protects queue] --> C[Consumer waits for item] --> D[Policy controls fairness]
+```
+Figure: A compact view of the main transitions or decisions in this lesson.
+
+## Deeper walkthrough
+
+### What each classic problem tests
+
+Producer-consumer checks capacity, queue integrity, and wakeup behavior. A useful invariant is queued items plus available slots equals the fixed capacity. Shutdown adds another state: sleeping workers must be awakened even if no more items will arrive.
+
+Readers-writers requires a policy as well as exclusion. Readers can share a read-only phase, but a writer needs exclusive access. Reader preference can starve a writer under a continuous stream of readers; writer preference can delay readers. A fair queueing policy can bound bypass, usually with some throughput cost. State fairness in terms of who can be postponed and for how long.
+
+Dining philosophers exposes circular wait. If everyone holds the left fork and waits for the right, every resource is held and awaited. A total ordering breaks the cycle: assign each fork a rank and acquire lower rank first. A waiter that grants both forks together is another option, trading concurrency for simpler reasoning. The same bug appears when service code takes account, cache, and index locks in inconsistent orders. A lock-order table makes the dependency cycle visible during review.
+
+## Work a small example
+
+This JavaScript model isolates one part of the idea. It is a teaching model, not an operating-system implementation.
+
+```javascript
+const order = ["left fork", "right fork"];
+const globalOrder = [...order].sort();
+console.log("consistent acquisition order:", globalOrder.join(" then "));
+```
+
+Verified output:
+
+```text
+consistent acquisition order: left fork then right fork
+```
+
+Readers-writers tests policy as well as exclusion: reader preference can starve writers, while writer preference may delay readers. Dining philosophers shows how acquiring multiple locks in inconsistent orders can form a cycle. A robust design makes the resource policy explicit.
+
+> [!model]
+> Break circular wait by assigning a total order to resources and acquiring them only in increasing order. For a bounded buffer, pair a queue mutex with capacity and item counts.
+
+> [!pitfall]
+> **Common mistake:** There is no one “fair” readers-writers lock policy; fairness depends on the contract and workload. A deadlock-free acquisition order prevents cycles, but does not by itself guarantee fairness.
+
+## Practice
+
+**Scenario:** These classic scenarios turn synchronization rules into small models: a finite buffer, shared readers and writers, and agents competing for neighboring resources.
+
+What state or rule should you inspect first? State one safe next step.
+
+<details>
+<summary>Show an answer</summary>
+
+Break circular wait by assigning a total order to resources and acquiring them only in increasing order. For a bounded buffer, pair a queue mutex with capacity and item counts. Every dependency points toward a higher-ranked resource, so a cycle would require ranks to increase and return to the start, which is impossible.
+
+</details>
+
+## Small observation project
+
+Write a tiny trace for a second case of this problem. Record each state change, the rule that permits it, and the invariant you expect to hold. Then change one assumption and note which conclusion no longer follows.
+
+## Interview questions
+
+> [!interview]
+> **How does a global lock order prevent dining philosophers deadlock?**
+>
+> Every dependency points toward a higher-ranked resource, so a cycle would require ranks to increase and return to the start, which is impossible.
+
+> [!interview]
+> **What limitation should you mention when using a toy model?**
+>
+> Name the assumptions it omits, then connect the model to the real mechanism without claiming they are identical.
+
+## Quick quiz
+
+1. What tradeoff can reader preference create?
+2. Which assumption in this model would you test first?
+
+<details>
+<summary>Show answers</summary>
+
+1. A continuous stream of readers can postpone a waiting writer indefinitely.
+2. State the model assumptions before applying its conclusion to a real system.
+
+</details>
+
+## Glossary
+
+- **Bounded buffer:** the central state or rule being studied here.
+- **Invariant:** a condition that must remain true across every valid transition.
+- **Interleaving:** the order in which concurrent actions take effect.
+
+## Practice problems
+
+1. Construct a minimal trace that demonstrates the failure described above.
+2. Change one assumption and explain whether the rule still guarantees correctness.
+3. Explain the tradeoff to a teammate in three sentences.
+
+## Further reading & sources
+
+- [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
+- [Track overview](../README.md)
+
+## Next
+
+Continue with [next lesson](../05-deadlock-conditions-and-prevention/README.md).
+
+# Supplementary Study Notes
+
+## Extended analysis: choose the fairness contract
+
+In a readers-writers system, define fairness precisely. FIFO admission means a later reader cannot overtake an earlier writer indefinitely. Writer preference can reduce writer delay but can cause readers to queue behind a constant writer stream. Reader preference maximizes concurrent read access but leaves a writer vulnerable to starvation. A real service may instead use a read-write lock with a documented policy or use immutable snapshots so readers avoid the lock entirely.
+
+For dining philosophers, global ordering is easy to verify: every wait edge moves from a lower-ranked to a higher-ranked lock, so a cycle would require ranks to increase and return to the starting rank. A waiter that grants both resources atomically also prevents hold-and-wait. A "butler" that permits at most N-1 philosophers to compete breaks the possibility that all N hold one fork, although it does not by itself define fairness.
+
+### Transfer the pattern
+
+When code needs two resources, write their order at the API boundary. Examples include locking a source and destination account during transfer, or locking two cache buckets during rehash. Consistent ordering prevents a class of deadlocks regardless of which request arrives first.
+
+## Write down the progress guarantee
+
+The bounded-buffer solution has both a safety condition and a progress question. Safety says the queue never contains more than its capacity and a consumer never removes a nonexistent item. Progress says a producer or consumer that can proceed eventually gets a chance. Locks and semaphores can preserve safety while still allowing starvation if scheduling or admission order repeatedly favors the same participants.
+
+Readers-writers makes the tradeoff visible. Reader preference can keep throughput high while a steady stream of readers delays a writer indefinitely. Writer preference limits writer delay but can make new readers wait behind queued writers. FIFO ordering gives a clearer admission promise but may reduce throughput when a slow operation holds the front position. State which guarantee the application needs, then choose a primitive whose documented policy provides it. For dining philosophers, preventing circular wait rules out deadlock, but it does not prove every hungry philosopher will eat soon; fairness needs a separate argument.
 
 ## Cheat Sheet
 
-> [!cheatsheet] Classic Problems: Producer-Consumer, Readers-Writers, Dining Philosophers — Master Cheat Sheet
-> ### Quick reference
-> Reference notes will be added when this lesson is written.
+> [!cheatsheet]
+> Classic Problems: Producer-Consumer, Readers-Writers, Dining Philosophers — Master Cheat Sheet
+>
+> ### Core terms
+> - Model the resource graph and policy before choosing synchronization primitives
+>
+> ### Rule to remember
+> Model the resource graph and policy before choosing synchronization primitives.
+>
+> ### Debugging prompt
+> Write the invariant, list the state transitions, and check which assumption can fail.

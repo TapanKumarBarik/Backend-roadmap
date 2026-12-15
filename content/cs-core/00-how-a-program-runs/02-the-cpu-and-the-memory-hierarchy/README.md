@@ -33,7 +33,7 @@ By the end, you can:
 Imagine a request handler that scans a table of records. The CPU can add, compare, and branch quickly, but it must first get the needed instruction and values. Registers hold operands for the current work. Caches keep recently used memory blocks close to the processor. Main memory holds a much larger working set, and storage devices hold still more data that is not currently resident in RAM.
 
 ```mermaid
-flowchart LR
+flowchart TD
   SSD[Persistent storage] -->|blocks| RAM[Main memory: DRAM]
   RAM -->|cache lines| L3[L3 cache]
   L3 --> L2[L2 cache]
@@ -80,7 +80,7 @@ Figure: A simplified cache-miss path. A real processor can overlap requests, pre
 
 This toy model counts distinct four-element blocks touched by one pass. It illustrates spatial locality only. It does not simulate a real cache: it ignores associativity, replacement, prefetching, concurrency, and time.
 
-```javascript
+```javascrip
 function blocksTouched(indices, elementsPerLine) {
   return new Set(indices.map(index => Math.floor(index / elementsPerLine))).size;
 }
@@ -93,7 +93,7 @@ console.log("strided blocks:", blocksTouched(strided, 4));
 
 Expected output:
 
-```text
+```tex
 sequential blocks: 2
 strided blocks: 8
 ```
@@ -132,7 +132,7 @@ No. A TLB caches virtual-to-physical address translations; a data cache holds co
 No. The hit is a relationship between a requested value and a cache level. Actual timing depends on the processor, clock state, contention, dependency chain, and measurement conditions.
 </details>
 
-## Small observation project
+## Small observation projec
 
 Compare two loops over a large array: one visits consecutive elements; another visits every 64th element. Run each many times, keep the result observable so the compiler cannot discard the work, and compare timings only on the same machine and build. Repeat the measurements and inspect optimized assembly or hardware counters if available. Record the compiler flags and system; one run is not a universal cache benchmark.
 

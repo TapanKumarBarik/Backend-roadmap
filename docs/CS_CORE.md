@@ -6,8 +6,8 @@ Use this standard for chapters in `content/cs-core/`. It borrows the proven read
 
 - A chapter lives at its existing `content/cs-core/<track>/<lesson>/README.md` address. Never rename a published folder.
 - A track overview lives at `content/cs-core/<track>/README.md` and lists each lesson as `Soon` or `Ready`.
-- PDFs are generated to `webapp/public/notes/cs-core/<track>/<lesson>.pdf` with `npm run cs-core:pdfs`. The PDF uses the optional `STUDY-GUIDE.md` beside the lesson; it should go deeper than the concise website page.
-- The website lesson stays concise. An optional `STUDY-GUIDE.md` beside it is the PDF source: it should add a deeper explanation, additional worked scenarios, figures, and reference tables rather than reprint the page.
+- PDFs are generated to `webapp/public/notes/cs-core/<track>/<lesson>.pdf` with `npm run cs-core:pdfs`. Without a separate guide, the PDF uses the lesson itself. A regular `STUDY-GUIDE.md` supplies the printable chapter body, followed by the lesson's final Cheat Sheet; a guide beginning with `<!-- pdf: append-to-lesson -->` is added to the lesson before that Cheat Sheet.
+- A supplementary guide should deepen the lesson with worked scenarios, derivations, figures, and reference tables rather than repeat it. Use the append marker when the printable chapter should include both the website lesson and that deeper material.
 
 ## Chapter shape
 
@@ -35,6 +35,6 @@ Keep these sections in this order. Skip a section only when it would add no lear
 - Distinguish portable concepts from OS, CPU, language, and vendor-specific behavior.
 - Open every external source and cite it next to the claim it supports. Avoid invented incidents or unsupported statistics.
 - Run code examples and verify displayed output. Do not imply a model snippet performs real OS operations.
-- Diagrams should make relationships or flow easier to see. Add a short `Figure:` caption to each important diagram. Mermaid diagrams render as vector figures in both the lesson and its PDF; do not add an interactive widget unless changing its state materially teaches the idea.
+- Diagrams should make relationships or flow easier to see and fit the reading column without horizontal scrolling. Prefer a top-to-bottom flow or split an oversized figure into smaller diagrams. Add a short `Figure:` caption to each important diagram. Mermaid diagrams render as vector figures in both the lesson and its PDF; do not add an interactive widget unless changing its state materially teaches the idea.
 - Preserve every current lesson URL. Mark a lesson `Ready` only when its page and PDF are usable.
 - Generate PDFs with `npm run cs-core:pdfs`, then run the repository checks, lint, and typecheck. Never deploy unless asked.

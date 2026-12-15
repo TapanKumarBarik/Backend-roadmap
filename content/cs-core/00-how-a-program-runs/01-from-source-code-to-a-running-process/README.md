@@ -33,7 +33,7 @@ By the end, you can:
 You run a service with `./server`. If the source changed yesterday, a build tool may first turn it into an executable. At launch, the operating system arranges a process that can begin executing it. These are separate jobs: compilation and linking happen before launch, while loading happens as the program starts.
 
 ```mermaid
-flowchart LR
+flowchart TD
   S[Source files] --> P[Preprocess]
   P --> C[Compile to assembly]
   C --> A[Assemble to object files]
@@ -102,7 +102,7 @@ for name, purpose in regions:
 
 Expected output:
 
-```text
+```tex
 code: instructions
 data: global values
 heap: dynamic allocations
@@ -111,7 +111,7 @@ stack: calls and local values
 
 The same model in JavaScript:
 
-```javascript
+```javascrip
 const regions = [
   ["code", "instructions"],
   ["data", "global values"],
@@ -152,7 +152,7 @@ It may still contain unresolved external symbols and relocation records. A linke
 No. Systems commonly map file-backed pages and can bring pages into memory on demand. Exact behavior depends on the operating system and file format.
 </details>
 
-## Small observation project
+## Small observation projec
 
 If a C compiler is available, save a tiny program and build it in stages: `cc -E hello.c -o hello.i`, `cc -S hello.c -o hello.s`, `cc -c hello.c -o hello.o`, then `cc hello.o -o hello`. Use `file hello` and, on ELF systems, `readelf -h -l hello` to inspect the executable header and loadable segments. These commands are examples for a Unix-like environment; tool names and output vary. Do not infer the exact in-memory layout just from the file's sections.
 

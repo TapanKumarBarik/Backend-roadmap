@@ -75,7 +75,7 @@ There is also no one syscall instruction or argument convention for every machin
 
 This example models the idea that one application-level read request may or may not require a system call, depending on whether a user-space buffer already has the bytes. It does not read a file or enter the kernel.
 
-```javascript
+```javascrip
 function readRequest(bufferHasBytes) {
   return bufferHasBytes ? { syscalls: 0, source: "library buffer" }
     : { syscalls: 1, source: "kernel request" };
@@ -87,7 +87,7 @@ console.log(readRequest(false));
 
 Expected output:
 
-```text
+```tex
 { syscalls: 0, source: 'library buffer' }
 { syscalls: 1, source: 'kernel request' }
 ```
@@ -120,7 +120,7 @@ It can prepare arguments, choose an ABI-specific syscall, handle restart behavio
 No. A library buffer may satisfy it, and runtimes may split or combine requests. Measure the actual program if syscall count matters.
 </details>
 
-## Small observation project
+## Small observation projec
 
 On Linux, compare a buffered read in a small program with a low-level read from a file descriptor using `strace -e trace=read,openat,close`. Run each repeatedly and observe which calls appear. Output differs with runtime, buffering, compiler, and file state. Do not conclude that a listed `read` necessarily caused a storage-device read.
 

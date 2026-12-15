@@ -1,18 +1,166 @@
 # Inclusion-Exclusion and the Pigeonhole Principle
 
-*Content for this module has not been written yet. The notes, diagrams, code you can run and the practice questions are coming soon.*
+A request may belong to multiple categories, so adding each category count can double-count shared requests.
 
-> [!NOTE]
-> **Coming soon.** This lesson is part of [Track: Discrete Maths and Combinatorics](../README.md) in [CS Core](../../README.md). It is being written one lesson at a time: the full notes with diagrams, code you can run, and practice questions.
+<!-- hero: maths -->
 
-## What it will cover
+**Track 08: Discrete Maths and Combinatorics · Lecture 53 of 65** · Prerequisites: the preceding lesson
 
-- Counting overlapping sets
-- The pigeonhole principle and its uses
-- Worked problems
+> [!sixty]
+> - **Core idea:** Correct double counting by subtracting overlaps.
+> - **Useful model:** The first result is a union count; the second lower-bounds the most loaded box.
+> - **Main risk:** Draw overlapping regions or name the boxes before applying the formula.
+> - **Practice:** reason from a small concrete example.
+> - **Takeaway:**  pigeonhole gives a forced lower bound.
+
+> [!TIP]
+> **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/08-discrete-maths-and-combinatorics/03-inclusion-exclusion-and-the-pigeonhole-principle.pdf)
+
+## Roadmap
+
+By the end, you can:
+
+1. Explain the central terms in this lesson.
+2. Trace the example and state its assumptions.
+3. Identify a common failure mode and its cause.
+4. Choose a practical way to prevent or diagnose it.
+
+> [!key]
+> **Correct double counting by subtracting overlaps.** For finite sets A and B, |A∪B|=|A|+|B|−|A∩B|.
+
+## A concrete situation
+
+A request may belong to multiple categories, so adding each category count can double-count shared requests. For finite sets A and B, |A∪B|=|A|+|B|−|A∩B|. For three sets, add singles, subtract pairwise overlaps, then add the triple overlap. The pigeonhole principle says n objects in k boxes force some box to contain at least ceil(n/k) objects.
+
+```mermaid
+flowchart TD
+  A[Add set sizes] --> B[Subtract pair overlaps] --> C[Add triple overlap] --> D[Union count]
+```
+Figure: A compact view of the main transitions or decisions in this lesson.
+
+## Work a small example
+
+This JavaScript model isolates one part of the idea. It is a teaching model, not an operating-system implementation.
+
+```javascript
+const api = 18, worker = 12, both = 5;
+console.log("either:", api + worker - both);
+console.log("at least one box for 10 items in 3 boxes:", Math.ceil(10 / 3));
+```
+
+Verified output:
+
+```text
+either: 25
+at least one box for 10 items in 3 boxes: 4
+```
+
+For three sets, add singles, subtract pairwise overlaps, then add the triple overlap. The pigeonhole principle says n objects in k boxes force some box to contain at least ceil(n/k) objects.
+
+> [!model]
+> The first result is a union count; the second lower-bounds the most loaded box.
+
+> [!pitfall]
+> **Common mistake:** Subtracting overlaps once is enough only for two sets; three or more sets need alternating correction terms. Draw overlapping regions or name the boxes before applying the formula.
+
+## Applied design notes
+
+### Correct the overlap count
+
+If API A is used by 18 users and worker B by 12, with 5 using both, adding gives 30 but counts the overlap twice. Subtract the intersection once: 18 + 12 - 5=25 users use at least one. For three sets, pairwise overlaps are subtracted, but the triple overlap was then subtracted too many times, so add it back once. The alternating signs are a consequence of how many times each region was counted.
+
+The pigeonhole principle gives a lower bound without identifying which box is largest. If 10 jobs are assigned to 3 workers, one worker gets at least ceil(10/3)=4 jobs. More generally, n objects in k boxes force a box with at least ceil(n/k) objects. The result is useful for duplicate detection, collision arguments, and proving that some value repeats. It does not say how the items are distributed beyond that guarantee.
+
+## Practice
+
+**Scenario:** A request may belong to multiple categories, so adding each category count can double-count shared requests.
+
+What state or rule should you inspect first? State one safe next step.
+
+<details>
+<summary>Show an answer</summary>
+
+The first result is a union count; the second lower-bounds the most loaded box. 18+12−5=25.
+
+</details>
+
+## Small observation project
+
+Write a tiny trace for a second case of this problem. Record each state change, the rule that permits it, and the invariant you expect to hold. Then change one assumption and note which conclusion no longer follows.
+
+## Interview questions
+
+> [!interview]
+> **If 18 users use API A, 12 use worker B, and 5 use both, how many use at least one?**
+>
+> 18+12−5=25.
+
+> [!interview]
+> **What limitation should you mention when using a toy model?**
+>
+> Name the assumptions it omits, then connect the model to the real mechanism without claiming they are identical.
+
+## Quick quiz
+
+1. What does the pigeonhole principle guarantee for 10 objects in 3 boxes?
+2. Which assumption in this model would you test first?
+
+<details>
+<summary>Show answers</summary>
+
+1. At least one box contains 4 or more objects.
+2. State the model assumptions before applying its conclusion to a real system.
+
+</details>
+
+## Glossary
+
+- **Union:** the central state or rule being studied here.
+- **Invariant:** a condition that must remain true across every valid transition.
+- **Interleaving:** the order in which concurrent actions take effect.
+
+## Practice problems
+
+1. Construct a minimal trace that demonstrates the failure described above.
+2. Change one assumption and explain whether the rule still guarantees correctness.
+3. Explain the tradeoff to a teammate in three sentences.
+
+## Further reading & sources
+
+- [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
+- [Track overview](../README.md)
+
+## Next
+
+Continue with [next lesson](../04-recurrences-and-induction/README.md).
+
+# Supplementary Study Notes
+
+## Prove a bucket must overflow
+
+If n objects are placed into k boxes, the average occupancy is n/k. Since occupancies are integers, at least one box contains at least the ceiling of n/k objects. For 25 API keys hashed into 24 buckets, at least one bucket contains two keys. This is an existence guarantee; it does not identify the colliding keys or imply that only one collision occurs.
+
+To guarantee at least r objects in some box, assume every box has at most r-1. Then at most k(r-1) objects fit. Any larger total forces the desired box to exist. Use this argument in hashing, load distribution, and duplicate detection, but keep the conclusion narrow. A pigeonhole bound proves a collision is unavoidable at a given scale; expected collision counts require a probability model, and a cryptographic collision attack requires much stronger analysis.
+
+## Supplementary case: three overlapping services
+
+Let sets A, B, and C describe users of three services. Adding |A|+|B|+|C| counts anyone using two services twice and anyone using all three three times. Subtract the three pairwise intersections; the triple intersection was then removed three times after being counted three times initially, so add it back once. Thus |A union B union C| equals singles minus pair overlaps plus the triple overlap.
+
+For pigeonholes, if 25 API keys are hashed into 24 buckets, at least one bucket has two keys. This guarantees a collision but says nothing about which keys collide or how many extra collisions occur. More generally, to force at least r objects in one of k boxes, more than k(r-1) objects are sufficient. The bound follows because if every box had at most r-1, the total could not exceed k(r-1).
+
+These arguments are often used to prove existence without constructing the object. Do not claim a specific distribution from a lower-bound argument.
 
 ## Cheat Sheet
 
-> [!cheatsheet] Inclusion-Exclusion and the Pigeonhole Principle — Master Cheat Sheet
-> ### Quick reference
-> Reference notes will be added when this lesson is written.
+> [!cheatsheet]
+> Inclusion-Exclusion and the Pigeonhole Principle — Master Cheat Sheet
+>
+> ### Core terms
+> - Correct double counting by subtracting overlaps
+> - pigeonhole gives a forced lower bound
+>
+> ### Rule to remember
+> Correct double counting by subtracting overlaps; pigeonhole gives a forced lower bound.
+>
+> ### Debugging prompt
+> Write the invariant, list the state transitions, and check which assumption can fail.

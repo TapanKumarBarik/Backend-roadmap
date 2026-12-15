@@ -47,7 +47,7 @@ sequenceDiagram
   P->>K: System call entry
   K-->>P: Return value or error
   P-->>S: Stop at syscall boundary
-  S->>S: Record name, arguments, result
+  S->>S: Record name, arguments, resul
   S-->>P: Resume tracee
 ```
 Figure: A simplified tracing loop. `strace` uses Linux process-tracing mechanisms to observe and resume the tracee.
@@ -56,20 +56,20 @@ Figure: A simplified tracing loop. `strace` uses Linux process-tracing mechanism
 
 The `strace` manual uses this example:
 
-```text
+```tex
 open("/dev/null", O_RDONLY) = 3
 ```
 
 This says the traced process called `open` with the path and read-only flag, and the call returned file descriptor 3. A failing call might look like:
 
-```text
+```tex
 open("/foo/bar", O_RDONLY) = -1 ENOENT (No such file or directory)
 ```
 
 Here `ENOENT` means the requested path did not exist. This example is taken from the [`strace(1)` manual](https://man7.org/linux/man-pages/man1/strace.1.html); it is illustrative output, not a trace from this Windows workspace. Actual call names and output depend on the Linux system and program.
 
-```text
-system_call(arguments) = result
+```tex
+system_call(arguments) = resul
 ```
 
 The call can also be shown as unfinished if it blocks while another traced thread runs. A process can receive a signal during execution; `strace` can display that signal and whether the process exits. A descriptor such as `3` has meaning only relative to that process's descriptor table. The kernel can return a short read or write without that being an error; consult the specific call's contract.
@@ -92,7 +92,7 @@ Broad tracing quickly gets noisy. Choose the smallest filter that answers the qu
 
 Suppose a service fails at startup and the trace ends with:
 
-```text
+```tex
 openat(AT_FDCWD, "/etc/service/config.toml", O_RDONLY) = -1 ENOENT (No such file or directory)
 ```
 
@@ -129,7 +129,7 @@ By default, the command traces the specified process. Add `-f` to follow childre
 Tracing changes the execution and the summary accounts for traced syscall time, not the full latency of a request through the application and its dependencies.
 </details>
 
-## Small observation project
+## Small observation projec
 
 On Linux, compare the file-related calls from:
 

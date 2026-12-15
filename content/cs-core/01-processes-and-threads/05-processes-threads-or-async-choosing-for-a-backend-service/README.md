@@ -1,18 +1,186 @@
 # Processes, Threads or Async: Choosing for a Backend Service
 
-*Content for this module has not been written yet. The notes, diagrams, code you can run and the practice questions are coming soon.*
+Choose the unit of concurrency from the work and isolation you need.
 
-> [!NOTE]
-> **Coming soon.** This lesson is part of [Track: Processes and Threads](../README.md) in [CS Core](../../README.md). It is being written one lesson at a time: the full notes with diagrams, code you can run, and practice questions.
+<!-- hero: program -->
 
-## What it will cover
+**Track 01: Processes and Threads · Lecture 12 of 65** · Prerequisites: [threads](../03-threads/README.md), [inter-process communication](../04-inter-process-communication/README.md)
 
-- CPU-bound against I/O-bound work
-- Processes, threads and event loops compared
-- A decision you can defend in an interview
+> [!sixty]
+> - **Processes:** separate address spaces and stronger fault/resource isolation.
+> - **Threads:** shared-memory workers that fit blocking APIs but need coordination.
+> - **Async tasks:** cooperative work on an event loop; useful when many tasks wait on I/O.
+> - **CPU parallelism:** depends on cores, runtime behavior, and native code—not just the word “async.”
+> - **Production choice:** consider throughput, latency, failure boundaries, and operability.
+
+> [!TIP]
+> **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/01-processes-and-threads/05-processes-threads-or-async-choosing-for-a-backend-service.pdf)
+
+## Roadmap
+
+By the end, you can:
+
+1. Match CPU-bound and I/O-bound work to a concurrency model.
+2. Explain the trade-offs among process, thread, and event-loop isolation.
+3. Identify blocking work that can stall an event loop.
+4. Make a measured choice using workload and failure-boundary requirements.
+
+> [!key]
+> **Start with the workload and the runtime, then measure.** Async helps organize many waits; threads support shared-memory blocking work; processes add isolation and can use multiple cores, with communication and memory costs.
+
+## Three kinds of work in one service
+
+Consider an API that accepts network requests, reads a database, and renders reports. Most request time may be spent waiting on sockets or database I/O. Report generation may instead spend time compressing or transforming data. These are different bottlenecks and can justify different execution models in one service.
+
+```mermaid
+flowchart TD
+  W[Classify the work] --> C{CPU-bound?}
+  C -->|yes| P[Process pool or native parallel worker]
+  C -->|no| I{Many concurrent I/O waits?}
+  I -->|yes| A[Async event loop with nonblocking APIs]
+  I -->|no| T[Simple thread or synchronous worker]
+```
+Figure: A first-pass choice tree; it is a starting hypothesis, not a benchmark result.
+
+| Model | Strength | Costs and failure boundaries |
+|---|---|---|
+| Multiple processes | Address-space isolation; can run on multiple cores | More memory and startup cost; communicate explicitly; supervise child failures |
+| Threads | Share memory and work with blocking libraries | Synchronization, races, and resource contention; runtime may limit CPU parallelism |
+| Async tasks | Handle many waits with fewer OS threads when APIs are nonblocking | One blocking call can stall a loop; cancellation and task ownership need discipline |
+| Synchronous worker pool | Simple control flow and bounded concurrency | One worker per active blocking operation can use more threads under high wait concurrency |
+
+Do not equate “async” with “parallel.” One event loop commonly runs one callback at a time on its thread; tasks yield at await points so another task can proceed while I/O is pending. Conversely, threads may overlap blocking operations; whether pure-language CPU code runs in parallel depends on the runtime and build. Python's concurrency documentation explicitly distinguishes these choices and notes that defaults vary between regular and free-threaded builds.
+
+## A simple decision helper
+
+This toy Python function returns a starting point from three workload flags. It does not measure throughput and does not replace checking the chosen runtime or libraries.
+
+```python
+def first_choice(cpu_bound, many_io_waits, blocking_library):
+    if cpu_bound:
+        return "process or native worker pool"
+    if many_io_waits and not blocking_library:
+        return "async event loop"
+    if blocking_library:
+        return "bounded thread pool"
+    return "simple synchronous worker"
+
+for workload in [(True, False, False), (False, True, False), (False, True, True)]:
+    print(first_choice(*workload))
+```
+
+Equivalent JavaScript:
+
+```javascrip
+function firstChoice(cpuBound, manyIoWaits, blockingLibrary) {
+  if (cpuBound) return "process or native worker pool";
+  if (manyIoWaits && !blockingLibrary) return "async event loop";
+  if (blockingLibrary) return "bounded thread pool";
+  return "simple synchronous worker";
+}
+for (const workload of [[true, false, false], [false, true, false], [false, true, true]]) {
+  console.log(firstChoice(...workload));
+}
+```
+
+It prints the same three recommendations. A real service must also set queue limits, timeouts, cancellation behavior, and overload policy.
+
+> [!model]
+> **Concurrency is a resource budget.** Each model spends memory, CPU scheduling, coordination, and operational complexity differently; choose the smallest model that meets measured requirements.
+
+> [!pitfall]
+> **Do not move blocking work into an async function and call it done.** If it runs directly on the event-loop thread, it blocks other tasks until the call returns.
+
+## Practice
+
+<details>
+<summary>A service handles many sockets with short waits and almost no per-request CPU work. What would you try first?</summary>
+
+A nonblocking async/event-driven approach is a reasonable first hypothesis. Validate library support, cancellation, backpressure, and measured latency and throughput.
+</details>
+
+<details>
+<summary>A report renderer saturates one core with pure computation. Will adding more async tasks necessarily use more cores?</summary>
+
+No. Async tasks mainly coordinate waiting. Use a runtime-supported process or native worker strategy when CPU parallelism is needed.
+</details>
+
+<details>
+<summary>A mature database driver blocks while waiting. What options do you have?</summary>
+
+Use a bounded thread pool, select a supported nonblocking driver, or isolate the work in processes if fault boundaries justify it. Measure and cap concurrency.
+</details>
+
+## Small observation projec
+
+Profile one endpoint under realistic concurrent load. Split time into CPU work, database/network waits, queueing, and serialization. Record p50/p95 latency, throughput, CPU, memory, and worker saturation before and after changing one concurrency model. Avoid comparing configurations with different timeouts or request mixes.
+
+## Interview questions
+
+> [!interview]
+> **When would you choose processes over threads?**
+>
+> When address-space isolation, fault containment, or runtime-supported CPU parallelism matters enough to justify extra memory, startup, and IPC costs.
+
+> [!interview]
+> **When does async help a backend service?**
+>
+> When many tasks spend time waiting and the libraries are nonblocking, an event loop can make progress on other tasks during those waits. A blocking call in the loop can stall them all.
+
+> [!interview]
+> **How do you decide among the models in production?**
+>
+> Characterize CPU versus wait time and concurrency needs, check runtime/library semantics, set resource limits, then benchmark realistic traffic and observe latency, memory, saturation, and failure behavior.
+
+## Quick quiz
+
+1. Does async automatically run pure CPU work on multiple cores?
+2. What is the main shared-state risk of threads?
+3. What resource/failure boundary do processes add?
+4. What happens when a blocking call runs on a single event-loop thread?
+
+<details>
+<summary>Answers</summary>
+
+1. No.
+2. Races and synchronization errors.
+3. Separate address spaces and process-level failure/resource isolation.
+4. Other tasks on that loop cannot run until the call yields or returns.
+</details>
+
+## Glossary
+
+- **I/O-bound:** limited mainly by waiting for input/output rather than computation.
+- **CPU-bound:** limited mainly by computation time.
+- **Event loop:** scheduler that runs tasks and resumes them when events or I/O are ready.
+- **Backpressure:** limits work creation when the system cannot safely keep up.
+- **Worker pool:** a bounded set of workers that reuse execution resources.
+
+## Practice problems
+
+1. For a CPU-heavy image transform, a blocking database call, and many idle sockets, select a model for each and list one condition that could change the choice.
+2. Explain why unbounded thread creation can exhaust resources even when each request mostly waits.
+3. Design a measurement plan that compares an async server with a bounded thread pool fairly.
+
+## Further reading & sources
+
+- Python documentation, [Concurrent Execution](https://docs.python.org/3/library/concurrency.html) (model selection by workload and runtime build).
+- Python documentation, [asyncio and free-threaded Python](https://docs.python.org/3/library/asyncio-threading.html) (event-loop scheduling and blocking work).
+- Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (processes, threads, and CPU scheduling).
+
+## Next
+
+Continue with [Track: CPU Scheduling](../../02-cpu-scheduling/README.md).
 
 ## Cheat Sheet
 
-> [!cheatsheet] Processes, Threads or Async: Choosing for a Backend Service — Master Cheat Sheet
-> ### Quick reference
-> Reference notes will be added when this lesson is written.
+> [!cheatsheet] Processes, Threads or Async — Master Cheat Sheet
+> ### First-pass fi
+> - CPU-heavy: process pool or native parallel code, after checking runtime semantics.
+> - Many nonblocking I/O waits: async/event loop.
+> - Blocking libraries: bounded thread pool.
+> - Simple, low-concurrency service: synchronous workers may be enough.
+> ### Check before choosing
+> - Isolation/failure boundary, shared state, library support, and cancellation.
+> - Bound queues and workers; measure latency, throughput, CPU, memory, and saturation.
+> - Async is concurrency; it does not itself guarantee parallel execution.

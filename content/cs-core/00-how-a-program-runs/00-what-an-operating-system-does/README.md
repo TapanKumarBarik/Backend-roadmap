@@ -74,7 +74,7 @@ print("data source:", source)
 
 Expected output:
 
-```text
+```tex
 request: read /config.json
 permission: allow
 data source: memory cache
@@ -82,7 +82,7 @@ data source: memory cache
 
 The same model in JavaScript:
 
-```javascript
+```javascrip
 const request = { operation: "read", path: "/config.json" };
 const policy = { allowed: true, cached: true };
 
@@ -117,7 +117,7 @@ No. The requested data may already be in a memory cache, so the OS can return it
 No. A runtime is software that helps execute a program and may call OS services. The kernel is the privileged core that manages protected resources.
 </details>
 
-## Small observation project
+## Small observation projec
 
 On your own computer, open a terminal and run a harmless command that prints the current directory, then inspect the same folder in your file manager. Write down which parts are the shell, the launched program, and the OS service each one relies on. The exact commands differ by operating system; no elevated permissions are needed.
 

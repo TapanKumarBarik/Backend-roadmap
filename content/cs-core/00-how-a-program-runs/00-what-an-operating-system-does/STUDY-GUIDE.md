@@ -56,7 +56,7 @@ The word “read” can refer to different layers. A language-level `read` call 
 
 For Linux, the manual pages describe system calls as the interface between applications and the kernel, and note that a C library wrapper commonly provides the application-facing function. Other operating systems provide similar concepts with different names, APIs, and internal designs.
 ```mermaid
-flowchart LR
+flowchart TD
   A[Runtime buffer] -->|needs more bytes| B[System call]
   B --> C[Permission check]
   C --> D{Kernel cache hit?}
@@ -109,7 +109,7 @@ These names refer to different roles, even when users experience them together:
 A graphical file manager is also an application. It can ask the OS to list a directory and draw the result. A background server can use the same OS without a person opening a shell.
 
 ```mermaid
-flowchart LR
+flowchart TD
   subgraph U[User space]
     S[Shell] --> A[Application]
     A --> R[Runtime or library]

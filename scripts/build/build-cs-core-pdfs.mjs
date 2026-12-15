@@ -49,7 +49,21 @@ for (const item of selected) {
   const key = relative.replace(/\/README\.md$/, '');
   const pdf = `${key}.pdf`;
   const guideFile = item.full.replace(/README\.md$/, 'STUDY-GUIDE.md');
-  const guide = fs.existsSync(guideFile) ? fs.readFileSync(guideFile, 'utf8').replace(/\r\n/g, '\n') : '';
+  let guide = fs.existsSync(guideFile) ? fs.readFileSync(guideFile, 'utf8').replace(/\r\n/g, '\n') : item.markdown;
+  if (guide.startsWith('<!-- pdf: append-to-lesson -->')) {
+    const supplement = guide.replace('<!-- pdf: append-to-lesson -->', '').trim();
+    const cheatSheetAt = item.markdown.lastIndexOf('\n## Cheat Sheet');
+    if (cheatSheetAt >= 0) {
+      guide = `${item.markdown.slice(0, cheatSheetAt)}\n\n${supplement}\n\n${item.markdown.slice(cheatSheetAt + 1)}`;
+    } else {
+      guide = `${item.markdown}\n\n${supplement}`;
+    }
+  } else if (guide !== item.markdown) {
+    const cheatSheetAt = item.markdown.lastIndexOf('\n## Cheat Sheet');
+    if (cheatSheetAt >= 0) {
+      guide = `${guide.trimEnd()}\n\n${item.markdown.slice(cheatSheetAt + 1).trimStart()}`;
+    }
+  }
   const source = createHash('sha256').update(`${item.markdown}\n---PDF-STUDY-GUIDE---\n${guide}`).digest('hex');
   if (!force && manifest.chapters[key]?.source === source && fs.existsSync(path.join(outputRoot, pdf))) continue;
   pending.push({ ...item, key, pdf, source, guide });

@@ -1,18 +1,167 @@
 # Containers from the Inside: Namespaces
 
-*Content for this module has not been written yet. The notes, diagrams, code you can run and the practice questions are coming soon.*
+Two containers can both see a process numbered 1 and a file named /etc/hosts, yet those names can refer to different views.
 
-> [!NOTE]
-> **Coming soon.** This lesson is part of [Track: Virtualization and Containers](../README.md) in [CS Core](../../README.md). It is being written one lesson at a time: the full notes with diagrams, code you can run, and practice questions.
+<!-- hero: program -->
 
-## What it will cover
+**Track 06: Virtualization and Containers · Lecture 39 of 65** · Prerequisites: the preceding lesson
 
-- What a namespace isolates
-- Process, network and mount namespaces
-- A process that thinks it is alone
+> [!sixty]
+> - **Core idea:** Containers isolate resource views while sharing the host kernel..
+> - **Useful model:** This object model illustrates different names for different views; the Linux kernel enforces namespaces.
+> - **Main risk:** Namespace isolation changes what a process can see or name; it does not create a new kernel.
+> - **Practice:** reason from a small concrete example.
+> - **Takeaway:** Containers isolate resource views while sharing the host kernel.
+
+> [!TIP]
+> **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/06-virtualization-and-containers/01-containers-from-the-inside-namespaces.pdf)
+
+## Roadmap
+
+By the end, you can:
+
+1. Explain the central terms in this lesson.
+2. Trace the example and state its assumptions.
+3. Identify a common failure mode and its cause.
+4. Choose a practical way to prevent or diagnose it.
+
+> [!key]
+> **Containers isolate resource views while sharing the host kernel..** Linux namespaces provide separate views of selected system resources.
+
+## A concrete situation
+
+Two containers can both see a process numbered 1 and a file named /etc/hosts, yet those names can refer to different views. Linux namespaces provide separate views of selected system resources. PID namespaces isolate process identifiers, mount namespaces change visible mount trees, network namespaces isolate interfaces and routes, and user namespaces map identities. Containers still share the host kernel, so namespace boundaries are not separate kernels.
+
+```mermaid
+flowchart TD
+  A[Container process] --> B[Namespace views] --> C[Shared host kernel] --> D[Host hardware]
+```
+Figure: A compact view of the main transitions or decisions in this lesson.
+
+## Work a small example
+
+This JavaScript model isolates one part of the idea. It is a teaching model, not an operating-system implementation.
+
+```javascript
+const host = { pid: 4821, mount: "/srv/app" };
+const containerView = { pid: 1, mount: "/" };
+console.log("host pid:", host.pid, "container pid:", containerView.pid);
+```
+
+Verified output:
+
+```text
+host pid: 4821 container pid: 1
+```
+
+PID namespaces isolate process identifiers, mount namespaces change visible mount trees, network namespaces isolate interfaces and routes, and user namespaces map identities. Containers still share the host kernel, so namespace boundaries are not separate kernels.
+
+> [!model]
+> This object model illustrates different names for different views; the Linux kernel enforces namespaces.
+
+> [!pitfall]
+> **Common mistake:** A container is not automatically a complete security boundary; namespaces isolate views, while capabilities, seccomp, LSM policy, and kernel attack surface matter too. Namespace isolation changes what a process can see or name; it does not create a new kernel.
+
+## Applied design notes
+
+### Namespaces create views, not kernels
+
+A task can have different PID identifiers at different namespace levels. Inside a PID namespace, the first process often sees itself as PID 1, while the host can identify the same task with another PID. Mount namespaces give a task its own mount table; network namespaces provide separate interfaces and routes; user namespaces map container identities to host identities. Namespace membership is inherited by children according to Linux rules, and creating a namespace requires specific privileges or user-namespace support.
+
+A container's filesystem view also depends on mounts and a root filesystem setup; PID isolation alone does not hide host files. Namespaces cooperate with capabilities, seccomp, Linux security modules, and cgroups. A process that appears to be root inside a user namespace may map to an unprivileged host identity, but the exact mapping and permitted operations depend on configuration. Review each namespace type and the resources it isolates instead of assuming that "the container" is one indivisible mechanism.
+
+## Practice
+
+**Scenario:** Two containers can both see a process numbered 1 and a file named /etc/hosts, yet those names can refer to different views.
+
+What state or rule should you inspect first? State one safe next step.
+
+<details>
+<summary>Show an answer</summary>
+
+This object model illustrates different names for different views; the Linux kernel enforces namespaces. PID namespaces expose nested identifier views; the same task has identifiers in different namespace levels.
+
+</details>
+
+## Small observation project
+
+Write a tiny trace for a second case of this problem. Record each state change, the rule that permits it, and the invariant you expect to hold. Then change one assumption and note which conclusion no longer follows.
+
+## Interview questions
+
+> [!interview]
+> **Why can a container have PID 1 while its process has another host PID?**
+>
+> PID namespaces expose nested identifier views; the same task has identifiers in different namespace levels.
+
+> [!interview]
+> **What limitation should you mention when using a toy model?**
+>
+> Name the assumptions it omits, then connect the model to the real mechanism without claiming they are identical.
+
+## Quick quiz
+
+1. Which kernel does a conventional Linux container use?
+2. Which assumption in this model would you test first?
+
+<details>
+<summary>Show answers</summary>
+
+1. The host kernel.
+2. State the model assumptions before applying its conclusion to a real system.
+
+</details>
+
+## Glossary
+
+- **Namespace:** the central state or rule being studied here.
+- **Invariant:** a condition that must remain true across every valid transition.
+- **Interleaving:** the order in which concurrent actions take effect.
+
+## Practice problems
+
+1. Construct a minimal trace that demonstrates the failure described above.
+2. Change one assumption and explain whether the rule still guarantees correctness.
+3. Explain the tradeoff to a teammate in three sentences.
+
+## Further reading & sources
+
+- [OSTEP: Operating Systems—Three Easy Pieces](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/)
+- [Linux namespaces manual](https://man7.org/linux/man-pages/man7/namespaces.7.html)
+- [Linux cgroup v2 documentation](https://docs.kernel.org/admin-guide/cgroup-v2.html)
+- [Docker storage drivers](https://docs.docker.com/engine/storage/drivers/)
+- [Track overview](../README.md)
+
+## Next
+
+Continue with [next lesson](../02-control-groups-and-resource-limits/README.md).
+
+# Supplementary Study Notes
+
+## Read namespace identity in context
+
+A process belongs to one namespace of each supported type, and namespaces can be nested. A process in a child PID namespace may see itself as PID 1 while the host reports a different PID. The child namespace's PID 1 has an init-like role: it adopts orphaned children, and its exit causes the namespace's remaining processes to be terminated. A container runtime must forward signals and reap children if the application does not do so.
+
+Namespaces provide scoped views, not a complete security boundary. Mount and user namespace configuration affects which files and identities a process can access. Capabilities, seccomp, Linux security modules, device policy, and cgroups constrain different operations and resources. Inspect the effective configuration from both inside and outside the container when debugging a visibility or permission mismatch; the word "isolated" does not tell you which view or privilege was restricted.
+
+## Supplementary case: inspect a process from two views
+
+A process in a PID namespace may see its own identifier as 1 while the host sees a larger PID. The namespace PID 1 process has special lifecycle responsibilities: if it exits, the namespace's remaining processes are terminated. A small init process inside a container can reap orphaned children and forward signals from the runtime. These are process lifecycle concerns, separate from filesystem isolation.
+
+A mount namespace gives a process a distinct mount table, but it does not automatically make every host path inaccessible. The runtime must construct a root filesystem and choose which host directories to bind-mount. A network namespace can isolate interfaces and routing, but published ports require host-side forwarding or another network path. User namespaces map IDs, which can reduce host privilege when configured correctly.
+
+When debugging a container, compare the host and container views of PID, mounts, network interfaces, and user IDs. The difference reveals which namespace is active. Do not assume the whole machine is invisible just because one command shows a container-specific view.
 
 ## Cheat Sheet
 
-> [!cheatsheet] Containers from the Inside: Namespaces — Master Cheat Sheet
-> ### Quick reference
-> Reference notes will be added when this lesson is written.
+> [!cheatsheet]
+> Containers from the Inside: Namespaces — Master Cheat Sheet
+>
+> ### Core terms
+> - Containers isolate resource views while sharing the host kernel
+>
+> ### Rule to remember
+> Containers isolate resource views while sharing the host kernel.
+>
+> ### Debugging prompt
+> Write the invariant, list the state transitions, and check which assumption can fail.

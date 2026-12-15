@@ -28,7 +28,7 @@ Caches exploit patterns in programs. If a function repeatedly uses one counter, 
 An instruction may use values already in registers, request a load from memory, perform arithmetic, then store a result. Modern CPUs use pipelines, reorder independent work, speculate, and execute multiple instructions at once. Therefore, the simple sequence below explains dependencies but does not describe a cycle-accurate processor.
 
 ```mermaid
-flowchart LR
+flowchart TD
   I[Instruction fetch] --> D[Decode and identify operands]
   D --> R[Read registers]
   R --> E[Execute operation]

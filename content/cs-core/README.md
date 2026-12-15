@@ -2,7 +2,7 @@
 
 The computer-science ground under every backend, systems and interview topic: how an operating system runs programs, the discrete maths behind algorithms and probability, and puzzles that train how you think.
 
-> **Build status:** the map is in place: 10 tracks and 65 lessons. The six lessons in Track 00 are ready; the other 59 are marked *Soon*. Each lesson follows the [CS Core chapter standard](../../docs/CS_CORE.md), with notes, a useful diagram, runnable examples where they teach the idea, practice, and a printable PDF.
+> **Build status:** all 65 lessons across 10 tracks are ready with printable PDFs. Each lesson follows the [CS Core chapter standard](../../docs/CS_CORE.md), with notes, a topic-specific diagram, runnable examples where they teach the idea, practice, and a printable PDF.
 
 ## Tracks (10 tracks, 65 lessons)
 
