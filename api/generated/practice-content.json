@@ -10806,6 +10806,888 @@
     }
    ]
   },
+  "arrays-prefix-sums-in-disguise": {
+   "title": "Arrays: prefix sums in disguise",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/02-arrays-2/README.md",
+   "description": "The prefix sum and the sum of a stretch as one subtraction; the difference array for range updates, its marks and its size; the equilibrium index with a carried left sum, including the empty list and a list of one; the best stretch as a prefix sum minus the smallest earlier prefix sum; Flip as the best stretch of +1 and -1 values, with its tie-break and its empty answer; and taking items from the two ends by moving one item at a time.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "The prefix sums of [3, -1, 4, 1, 5] are [0, 3, 2, 6, 7, 12]. What is the sum of the items a[1], a[2] and a[3]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "9"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The stretch a[1..3] adds up to P[4] - P[1] = 7 - 3 = 4, which is -1 + 4 + 1."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does the prefix array of a list of n items have n + 1 entries, starting with 0?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So that a stretch that starts at the first item has a prefix sum to subtract"
+      },
+      {
+       "id": "b",
+       "text": "To make the array look even"
+      },
+      {
+       "id": "c",
+       "text": "To store the length of the list"
+      },
+      {
+       "id": "d",
+       "text": "To avoid negative numbers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The stretch a[i..j] is P[j + 1] - P[i]. For i = 0 the first term to subtract is P[0] = 0, the sum of no items."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In a difference array of size n + 1 for stalls numbered from 1, which two places get marks for a gift [3, 5, 2] (first, last, coins)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Index 3 gets +2 and index 5 gets -2"
+      },
+      {
+       "id": "b",
+       "text": "Index 2 gets +2 and index 4 gets -2"
+      },
+      {
+       "id": "c",
+       "text": "Index 2 gets +2 and index 5 gets -2"
+      },
+      {
+       "id": "d",
+       "text": "Index 3 gets +2 and index 6 gets -2"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "marks[first - 1] += coins and marks[last] -= coins: the stalls are numbered from 1 and the array from 0, so the gift starts at index 2 and stops just after stall 5, at index 5."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "The marks [10, 5, 0, -9, -5, 0, -1] are added up with a running total. What does stall 4 hold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "-9"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "15"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The running totals are 10, 15, 15, 6, 1, 1: stall 4 is the fourth, 10 + 5 + 0 - 9 = 6."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does the marks array have n + 1 places for n stalls?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The first stall is counted twice"
+      },
+      {
+       "id": "b",
+       "text": "A gift that reaches the last stall needs a place for its stop mark"
+      },
+      {
+       "id": "c",
+       "text": "One place holds the total"
+      },
+      {
+       "id": "d",
+       "text": "To keep the array sorted"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The stop mark of a gift is at index `last`, which is n for a gift that reaches stall n."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How many steps does a difference array take for 100,000 gifts and 100,000 stalls (2 marks a gift and one pass over the stalls)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "300,000"
+      },
+      {
+       "id": "b",
+       "text": "100,000"
+      },
+      {
+       "id": "c",
+       "text": "200,000"
+      },
+      {
+       "id": "d",
+       "text": "9,999,900,000"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "2 × 100,000 marks plus 100,000 steps of the running total. Giving each gift to each stall one by one is 9,999,900,000 additions when each gift reaches 99,999 stalls."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the equilibrium index of [2, 3, 1, 4, 5, 1]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "There is none"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The total is 16. At index 3 the left side is 2 + 3 + 1 = 6 and the right side is 5 + 1 = 6."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does the equilibrium function return for [5], a list of one item?",
+     "options": [
+      {
+       "id": "a",
+       "text": "-1"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Both sides of the only item are empty, with the sum 0, so they are equal: index 0. (For the empty list it returns -1: there is no index.)"
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "For [1, 7, 3, 6, 5, 6] the total is 28. At index 3 the left sum is 11. What is the right side, as total - left - a[i]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "11"
+      },
+      {
+       "id": "b",
+       "text": "17"
+      },
+      {
+       "id": "c",
+       "text": "12"
+      },
+      {
+       "id": "d",
+       "text": "28"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "28 - 11 - 6 = 11, which equals the left side, so index 3 is the equilibrium index."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "The best stretch ending at index j is P[j + 1] minus which prefix sum?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The largest of P[0] to P[j]"
+      },
+      {
+       "id": "b",
+       "text": "The smallest of all the prefix sums"
+      },
+      {
+       "id": "c",
+       "text": "The smallest of P[0] to P[j]"
+      },
+      {
+       "id": "d",
+       "text": "P[j]"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "To make P[j + 1] - P[i] as large as possible, P[i] must be as small as possible among those that are earlier. The later ones would make the stretch end before it starts."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "For [4, -1, 2, -5, 3] the prefix sums are [0, 4, 3, 5, 0, 3]. What is the sum of the best stretch?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The smallest earlier prefix is 0 at every index, so the best is 5 - 0, the stretch [4, -1, 2]."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In Flip, flipping a stretch changes the number of 1s by the sum of which values?",
+     "options": [
+      {
+       "id": "a",
+       "text": "+1 for each 1 and -1 for each 0"
+      },
+      {
+       "id": "b",
+       "text": "+1 for each 0 and -1 for each 1"
+      },
+      {
+       "id": "c",
+       "text": "+1 for every character"
+      },
+      {
+       "id": "d",
+       "text": "0 for each 0 and +1 for each 1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each 0 becomes a 1 (one more) and each 1 becomes a 0 (one fewer). The best stretch to flip is the stretch with the largest sum of these values."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which stretch does Flip choose for \"0110\" (smallest L, then smallest R)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[1, 1]"
+      },
+      {
+       "id": "b",
+       "text": "[1, 4]"
+      },
+      {
+       "id": "c",
+       "text": "[4, 4]"
+      },
+      {
+       "id": "d",
+       "text": "[2, 3]"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The values are +1, -1, -1, +1. The largest sum is 1, for [1, 1] and for [4, 4]; [1, 4] sums to 0. The smaller L is 1."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does Flip return for \"111\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[1, 3]"
+      },
+      {
+       "id": "b",
+       "text": "[1, 1]"
+      },
+      {
+       "id": "c",
+       "text": "[]"
+      },
+      {
+       "id": "d",
+       "text": "[3, 3]"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The values are -1, -1, -1: the largest sum is -1, which is not above 0. Every flip loses a 1, so nothing is flipped."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Taking exactly 4 items from the ends of [2, 9, -4, 1, 7, 3], what is the best total, and from where?",
+     "options": [
+      {
+       "id": "a",
+       "text": "18: all from the front"
+      },
+      {
+       "id": "b",
+       "text": "13: 1 from the front and 3 from the back"
+      },
+      {
+       "id": "c",
+       "text": "8: 4 from the front"
+      },
+      {
+       "id": "d",
+       "text": "21: 2 from the front and 2 from the back"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The totals for 4, 3, 2, 1, 0 from the front are 8, 10, 21, 13, 7. The best is 21 = 2 + 9 + 7 + 3."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "When items are taken from the two ends, moving from k from the front to k - 1 from the front changes the total by what?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The front item minus the back item"
+      },
+      {
+       "id": "b",
+       "text": "The new back item minus the front item let go"
+      },
+      {
+       "id": "c",
+       "text": "Nothing"
+      },
+      {
+       "id": "d",
+       "text": "Twice the new back item"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "One item is let go at the front and one more is taken at the back: two numbers, instead of adding up B items again."
+    }
+   ]
+  },
+  "arrays-rectangles-windows-and-swaps": {
+   "title": "Arrays: rectangles, windows and swaps",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+   "description": "The 2D prefix sum and the sum of a rectangle as four lookups, with the corner that is taken away twice; the best B x B square and how many there are; the number of submatrices and how many contain a cell; the farthest pair with prefix minima and suffix maxima; the fewest swaps to gather items as the fewest bad items in a window; the fewest swaps to sort a permutation as n minus the cycles; and the staircase search of a matrix sorted along its rows and columns.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is S[2][2] of the 2D prefix sums of [[1, 2], [3, 4]], where S[i][j] is the sum of the rows before i and the columns before j?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "7"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "S[2][2] is the sum of the whole matrix: 1 + 2 + 3 + 4 = 10. (S[1][1] is 1, S[1][2] is 3 and S[2][1] is 4.)"
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why does S have n + 1 rows and m + 1 columns, with a row and a column of zeros in front?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To store the size of the matrix"
+      },
+      {
+       "id": "b",
+       "text": "To make S square"
+      },
+      {
+       "id": "c",
+       "text": "To avoid negative numbers"
+      },
+      {
+       "id": "d",
+       "text": "So that a rectangle at the top or left edge has a block of nothing to take away"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The strips above and to the left of a rectangle at the edge are empty blocks, S[0][...] and S[...][0], which are 0."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "For the grid of 1 to 16 (four rows of four), what is the sum of the rectangle of rows 1 to 3 and columns 1 to 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "136"
+      },
+      {
+       "id": "b",
+       "text": "99"
+      },
+      {
+       "id": "c",
+       "text": "90"
+      },
+      {
+       "id": "d",
+       "text": "108"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "S[4][4] - S[1][4] - S[4][1] + S[1][1] = 136 - 10 - 28 + 1 = 99, which is 6 + 7 + 8 + 10 + 11 + 12 + 14 + 15 + 16."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In the rectangle formula, why is S[r1][c1] added back?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is the first cell of the rectangle"
+      },
+      {
+       "id": "b",
+       "text": "To make the sum positive"
+      },
+      {
+       "id": "c",
+       "text": "The strip above and the strip to the left both contain that corner, so it was taken away twice"
+      },
+      {
+       "id": "d",
+       "text": "Because the matrix starts at 0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "S[r1][c2 + 1] and S[r2 + 1][c1] each include the block S[r1][c1]. Taking both away removes it twice."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "After the 2D prefix sums are built, how many lookups does one rectangle query take?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "The number of rows of the rectangle"
+      },
+      {
+       "id": "d",
+       "text": "The number of cells of the rectangle"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "S[r2 + 1][c2 + 1], S[r1][c2 + 1], S[r2 + 1][c1] and S[r1][c1]: four, whatever the size of the rectangle."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How many 2 × 2 squares does a matrix of 5 rows and 4 columns have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "20"
+      },
+      {
+       "id": "b",
+       "text": "8"
+      },
+      {
+       "id": "c",
+       "text": "15"
+      },
+      {
+       "id": "d",
+       "text": "12"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The top-left corner can be in 5 - 2 + 1 = 4 rows and 4 - 2 + 1 = 3 columns: 4 × 3 = 12."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What is the largest sum of a 2 × 2 square of [[1, -2, 3], [4, 5, -6], [-7, 8, 9]]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10"
+      },
+      {
+       "id": "b",
+       "text": "16"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "17"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The four squares sum to 8, 0, 10 and 16. The best is the bottom-right one: 5 - 6 + 8 + 9 = 16."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How many submatrices does a matrix of 2 rows and 3 columns have, counting single cells and the whole matrix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "6"
+      },
+      {
+       "id": "b",
+       "text": "12"
+      },
+      {
+       "id": "c",
+       "text": "18"
+      },
+      {
+       "id": "d",
+       "text": "9"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "n(n + 1)/2 choices of rows times m(m + 1)/2 choices of columns: 3 × 6 = 18."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In a 3 × 3 matrix, in how many submatrices is the cell in the middle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "16"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "25"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "(i + 1)(j + 1)(n - i)(m - j) with i = j = 1 and n = m = 3: 2 × 2 × 2 × 2 = 16."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What is the sum of the sums of all the submatrices of [[1, 2], [3, 4]]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10"
+      },
+      {
+       "id": "b",
+       "text": "30"
+      },
+      {
+       "id": "c",
+       "text": "36"
+      },
+      {
+       "id": "d",
+       "text": "40"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each of the four cells is in 4 submatrices, so the total is 4 × (1 + 2 + 3 + 4) = 40."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is the largest j - i with i <= j and A[i] <= A[j] for [3, 5, 4, 2]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The pair of the 3 at index 0 and the 4 at index 2 has the distance 2. The 5 is too big to start a longer pair, and the 2 at the end is smaller than everything before it."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In Max Distance, why can the left end be taken from the running minimum of the prefix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An earlier item that is not larger is an equal or better start, further to the left"
+      },
+      {
+       "id": "b",
+       "text": "The minimum is always the first item"
+      },
+      {
+       "id": "c",
+       "text": "The later items are always larger"
+      },
+      {
+       "id": "d",
+       "text": "Only the smallest item can be in a pair"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "If a[k] <= a[i] with k < i, every pair that i can make, k can make too, and with a larger distance."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "For [2, 1, 5, 6, 3] and B = 3, how many swaps of any two items bring the items that are at most 3 together?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "0"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The good items are 2, 1 and 3, so k = 3. The windows [2, 1, 5], [1, 5, 6] and [5, 6, 3] have 1, 2 and 2 bad items: the fewest is 1."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In Minimum Swaps, how many places does the window have?",
+     "options": [
+      {
+       "id": "a",
+       "text": "B"
+      },
+      {
+       "id": "b",
+       "text": "As many as there are items at most B"
+      },
+      {
+       "id": "c",
+       "text": "Half the list"
+      },
+      {
+       "id": "d",
+       "text": "The number of items greater than B"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The good items must fill a block of exactly k places, where k is how many items are at most B."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "How many swaps sort the permutation [2, 0, 1, 4, 3]?",
+     "options": [
+      {
+       "id": "a",
+       "text": "2"
+      },
+      {
+       "id": "b",
+       "text": "5"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The cycles are 0 → 2 → 1 → 0 and 3 → 4 → 3: two cycles. The answer is n - the number of cycles = 5 - 2 = 3."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Searching a matrix sorted along its rows and columns from the top-right corner, the cell is bigger than the target. What do you do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Move left: the whole column below the cell is bigger too"
+      },
+      {
+       "id": "b",
+       "text": "Move down: the row is too small"
+      },
+      {
+       "id": "c",
+       "text": "Stop: the target is absent"
+      },
+      {
+       "id": "d",
+       "text": "Move left, but keep the column"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Everything below the cell in its column is at least as big, so the column cannot hold the target. Move left, which throws the column away."
+    }
+   ]
+  },
   "azure-vnet-peering-and-private-endpoints": {
    "title": "Azure VNet peering and private endpoints",
    "topic": "azure",
@@ -94153,6 +95035,447 @@
     }
    ]
   },
+  "modular-arithmetic-inverses-exponents-and-remainders": {
+   "title": "Modular arithmetic: inverses, exponents and remainders",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+   "description": "Division mod a prime as multiplication by the inverse; Fermat's little theorem and the inverse b^(p - 2); why it fails for a composite modulus; reducing a huge exponent mod p - 1; when two numbers leave the same remainder; counting pairs with a sum divisible by M from remainder counts, including the remainder that pairs with itself; and two values in one cell with old + n x new.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the inverse of 4 modulo 7?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "2"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "4 × 2 = 8 = 1 + 7, so the product leaves the remainder 1."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is 5 ÷ 3 modulo 13?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "8"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The inverse of 3 mod 13 is 9 (3 × 9 = 27 = 1 + 2 × 13), so 5 ÷ 3 = 5 × 9 = 45 = 6 mod 13. Check: 3 × 6 = 18 = 5 + 13."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the largest M for which 20 % M equals 8 % M?",
+     "options": [
+      {
+       "id": "a",
+       "text": "12"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "28"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Equal remainders mean M divides the difference, and the largest divisor of 12 is 12 itself: 20 % 12 = 8 and 8 % 12 = 8."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why does a % M == b % M mean that M divides a - b?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because a and b are both multiples of M"
+      },
+      {
+       "id": "b",
+       "text": "Because M is always prime"
+      },
+      {
+       "id": "c",
+       "text": "Both numbers sit the same distance past a multiple of M, so the difference is a multiple of M"
+      },
+      {
+       "id": "d",
+       "text": "Because a - b is always smaller than M"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "a = qM + r and b = q'M + r with the same r, so a - b = (q - q')M."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Fermat's little theorem says that for a prime p and a not divisible by p, a to the power p - 1 leaves which remainder modulo p?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "p - 1"
+      },
+      {
+       "id": "d",
+       "text": "a"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "a^(p - 1) ≡ 1 (mod p). Multiplying a by a^(p - 2) then gives 1: a^(p - 2) is the inverse."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What is the inverse of b modulo a prime p?",
+     "options": [
+      {
+       "id": "a",
+       "text": "b^(p - 2) % p"
+      },
+      {
+       "id": "b",
+       "text": "b^(p - 1) % p"
+      },
+      {
+       "id": "c",
+       "text": "b^p % p"
+      },
+      {
+       "id": "d",
+       "text": "p - b"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "b × b^(p - 2) = b^(p - 1), which leaves the remainder 1."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why does the formula b^(p - 2) fail as an inverse for the modulus 9?",
+     "options": [
+      {
+       "id": "a",
+       "text": "9 is odd"
+      },
+      {
+       "id": "b",
+       "text": "The exponent 7 is too large"
+      },
+      {
+       "id": "c",
+       "text": "2 has no inverse modulo 9"
+      },
+      {
+       "id": "d",
+       "text": "9 is not prime, so Fermat's little theorem does not apply"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "2^7 = 128 = 2 mod 9, not 1. The inverse of 2 mod 9 exists (it is 5), but it comes from Euclid's algorithm."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is the inverse of 2 modulo 10⁹ + 7?",
+     "options": [
+      {
+       "id": "a",
+       "text": "500,000,004"
+      },
+      {
+       "id": "b",
+       "text": "500,000,003"
+      },
+      {
+       "id": "c",
+       "text": "1,000,000,006"
+      },
+      {
+       "id": "d",
+       "text": "250,000,002"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "2 × 500,000,004 = 1,000,000,008 = 1 + (10⁹ + 7)."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is 3^(10¹⁸) modulo 7, reducing the exponent with Fermat's little theorem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "3"
+      },
+      {
+       "id": "c",
+       "text": "4"
+      },
+      {
+       "id": "d",
+       "text": "2"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "7 is prime, so the exponent is taken mod 6: 10¹⁸ mod 6 = 4, and 3⁴ = 81 = 4 mod 7."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In A^(B!) modulo the prime p, the exponent is reduced modulo which number?",
+     "options": [
+      {
+       "id": "a",
+       "text": "p"
+      },
+      {
+       "id": "b",
+       "text": "p - 1"
+      },
+      {
+       "id": "c",
+       "text": "B"
+      },
+      {
+       "id": "d",
+       "text": "p + 1"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The powers of A repeat with a cycle that divides p - 1, so a multiple of p - 1 in the exponent can be dropped."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why is it better to compute B! mod (p - 1) than B! itself, for B = 100,000?",
+     "options": [
+      {
+       "id": "a",
+       "text": "B! has about 456,000 digits, and the remainder stays below p - 1"
+      },
+      {
+       "id": "b",
+       "text": "B! does not fit in a computer"
+      },
+      {
+       "id": "c",
+       "text": "B! is negative"
+      },
+      {
+       "id": "d",
+       "text": "A^(B!) is always 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The exact exponent has about 456,574 digits, so every step of fast power on it would work on a huge number."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How many pairs of [1, 2, 3, 4, 5, 6] have a sum divisible by 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "4"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "7"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The pairs are (1, 2), (1, 5), (2, 4), (3, 6) and (4, 5)."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "For the modulus M, which remainder does an item with remainder r need from its partner so that the sum is divisible by M?",
+     "options": [
+      {
+       "id": "a",
+       "text": "(M - r) % M"
+      },
+      {
+       "id": "b",
+       "text": "M - r"
+      },
+      {
+       "id": "c",
+       "text": "r"
+      },
+      {
+       "id": "d",
+       "text": "r + 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "For r = 0 the partner also has the remainder 0, which M - r (= M) does not give."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How many pairs of [3, 9, 15] have a sum divisible by 6?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "1"
+      },
+      {
+       "id": "c",
+       "text": "3"
+      },
+      {
+       "id": "d",
+       "text": "6"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "All three items leave the remainder 3, and 3 + 3 = 6, so every pair works: 3 × 2 / 2 = 3."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "In the in-place rearrangement of [2, 0, 1], what is the list after the first pass, which stores old + 3 × new?",
+     "options": [
+      {
+       "id": "a",
+       "text": "[1, 2, 0]"
+      },
+      {
+       "id": "b",
+       "text": "[5, 6, 1]"
+      },
+      {
+       "id": "c",
+       "text": "[2, 0, 1]"
+      },
+      {
+       "id": "d",
+       "text": "[5, 0, 1]"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "a[0] = 2 + (a[2] % 3) × 3 = 5; a[1] = 0 + (a[0] % 3) × 3 = 6, because 5 % 3 is the old 2; a[2] = 1 + (a[1] % 3) × 3 = 1."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "In `a[i] += (a[a[i]] % n) * n`, why is `% n` needed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because n may be 0"
+      },
+      {
+       "id": "b",
+       "text": "To keep the numbers positive"
+      },
+      {
+       "id": "c",
+       "text": "The cell a[a[i]] may already have been changed to old + n × new, and % n gives its old value back"
+      },
+      {
+       "id": "d",
+       "text": "To make the loop faster"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Without it the cell's two values would be mixed together, and the new a[i] would be wrong."
+    }
+   ]
+  },
   "modular-arithmetic-voting-and-puzzles": {
    "title": "Basics of maths 2: modular arithmetic, voting and puzzles",
    "topic": "algorithms",
@@ -134974,6 +136297,58 @@
    "solution": "class NestedIterator:\n    def __init__(self, nested):\n        self.stack = [iter(nested)]\n        self.item = None\n        self.found = False\n\n    def has_next(self):\n        while not self.found and self.stack:\n            try:\n                x = next(self.stack[-1])\n            except StopIteration:\n                self.stack.pop()\n                continue\n            if isinstance(x, list):\n                self.stack.append(iter(x))\n            else:\n                self.item, self.found = x, True\n        return self.found\n\n    def next(self):\n        if not self.has_next():\n            raise IndexError(\"no more integers\")\n        self.found = False\n        return self.item\n",
    "explanation": "**The idea.** Flattening the whole list at once is easy, and uses memory for every integer and, if it is done with recursion, a stack as deep as the nesting. An **iterator** does the work as it goes. All it needs to remember between two calls is where it is in each list it is inside, and that is a **stack of iterators**: one for each level, the top one for the list being read.\n\n**`has_next` does the work.** It asks the top iterator for its next item. A list: push an iterator for it and look again, which goes one level down. An integer: keep it and stop. The iterator is finished: pop it, which goes one level up. It stops when an integer has been found or the stack is empty. `next` then hands over the kept integer, after calling `has_next` itself, so that it can be used without it.\n\n**Why the kept item.** `has_next()` has to find the next integer to know there is one, so it must keep it until `next()` takes it. A version that returns it and forgets it loses an integer every time `has_next()` is asked twice.\n\n**Why not recursion.** The nesting can be 5,000 levels deep, and a recursive flatten raises a `RecursionError` long before. The stack of iterators is on the heap, and its depth is limited only by memory.\n\n**Laziness.** The tests give a list with a part that raises an error if it is looked at, and make sure the iterator gets to the first integer without touching it. The same trick, remembering a position per level, is how iterators over trees (in-order traversal) are written.\n\n**Complexity.** Each integer costs O(1) amortised, and the memory is O(depth of the nesting), not O(number of integers). Mistakes to avoid: flattening in the constructor, a `has_next` that consumes the integer, and forgetting to pop a finished iterator."
   },
+  "flip": {
+   "title": "Flip",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/02-arrays-2/README.md",
+   "description": "Flip one stretch of a binary string so that it has as many 1s as possible: a 0 gains one and a 1 loses one, so the best stretch to flip is the one with the largest sum.",
+   "related": [
+    {
+     "slug": "max-sum-contiguous-subarray",
+     "why": "The best-sum stretch that a flip turns into, once 0 counts +1 and 1 counts -1."
+    },
+    {
+     "slug": "length-of-longest-consecutive-ones",
+     "why": "Another best stretch of a binary string."
+    },
+    {
+     "slug": "best-time-to-buy-and-sell-stock",
+     "why": "Another best later-minus-earlier, found by carrying one value."
+    }
+   ],
+   "statement": "You are given a string `bits` of the characters `'0'` and `'1'`. You may choose **one stretch** of it (consecutive characters) and **flip** it: every `'0'` in the stretch becomes `'1'` and every `'1'` becomes `'0'`. Write `flip(bits)`, which returns the stretch to flip so that the string has the **most** `'1'`s afterwards, as `[L, R]`: the positions of its first and last character, **numbered from 1**.\n\n- If several stretches give the same most 1s, return the one with the **smallest L**, and if there are still several, the one with the smallest R.\n- If no flip gives **more** 1s than the string already has (it has no `'0'`), return `[]`.\n- `1 <= len(bits) <= 10**5`.\n- The large tests have 100,000 characters: trying every stretch is too slow.\n\n**Examples**\n\n```python\nflip(\"010\")        # [1, 1]   (\"110\" has two 1s; so do \"011\" and \"101\", but L = 1 is the smallest)\nflip(\"1101001\")    # [3, 6]   (\"1110111\": six 1s; flipping [5, 6] also gives six, but L = 3 is smaller)\nflip(\"0000\")       # [1, 4]\nflip(\"1111\")       # []\n```",
+   "starter": "def flip(bits):\n    \"\"\"The stretch [L, R] (from 1) to flip for the most ones: smallest L, then smallest R; [] if it cannot help.\"\"\"\n    ...\n",
+   "tests": [
+    "assert flip(\"010\") == [1, 1]",
+    "assert flip(\"1101001\") == [3, 6], \"a tie with [5, 6]: the smaller L\"",
+    "assert flip(\"0000\") == [1, 4]",
+    "assert flip(\"1111\") == []",
+    "assert flip(\"0\") == [1, 1]",
+    "assert flip(\"1\") == []",
+    "assert flip(\"10\") == [2, 2]",
+    "assert flip(\"01\") == [1, 1]",
+    "assert flip(\"0110\") == [1, 1], \"ties with [4, 4]\"",
+    "assert flip(\"001\") == [1, 2], \"flipping both zeros gives three ones\"",
+    "assert flip(\"1010\") == [2, 2], \"ties with [2, 4] and [4, 4]: smallest L, then smallest R\"",
+    "assert flip(\"100001\") == [2, 5]",
+    "assert flip(\"1\" * 10) == []",
+    "def flipped(s):\n    return \"\".join(\"1\" if c == \"0\" else \"0\" for c in s)\ndef slow(bits):\n    best, answer = bits.count(\"1\"), []\n    for lo in range(len(bits)):\n        for hi in range(lo, len(bits)):\n            after = bits[:lo] + flipped(bits[lo:hi + 1]) + bits[hi + 1:]\n            if after.count(\"1\") > best:\n                best, answer = after.count(\"1\"), [lo + 1, hi + 1]\n    return answer\nseed = 6\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    word = \"\"\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        word += \"1\" if seed % 5 < 2 else \"0\"\n    assert flip(word) == slow(word), word",
+    "assert flip(\"0\" * 100000) == [1, 100000], \"all zeros\"",
+    "assert flip(\"1\" * 100000) == [], \"all ones\"",
+    "assert flip(\"10\" * 50000) == [2, 2], \"alternating: every 0 alone, the first one\"",
+    "assert flip(\"1\" * 50000 + \"0\" + \"1\" * 49999) == [50001, 50001], \"one zero among ones\"",
+    "assert flip(\"0\" * 40000 + \"1\" + \"0\" * 59999) == [1, 100000], \"one 1 among zeros: flip it too\"",
+    "assert flip(\"0\" * 10 + \"1\" * 30 + \"0\" * 25) == [41, 65], \"the long run of ones is worth more than the zeros before it\""
+   ],
+   "hints": [
+    "Work out `1101001` by hand: how many 1s does it have, and what does flipping the stretch from position 5 to 6 do? What does flipping a single `'1'` do?",
+    "Flipping a stretch adds one for each `'0'` in it and takes one away for each `'1'`. Write `+1` for a `'0'` and `-1` for a `'1'`: the number of 1s gained is the sum of the stretch.",
+    "So the best stretch to flip is the stretch with the largest sum: Kadane's algorithm, with the range. Return `[]` when the best sum is not above 0, and remember that the positions are numbered from 1."
+   ],
+   "solution": "def flip(bits):\n    best = here = 1 if bits[0] == \"0\" else -1\n    lo = hi = start = 0\n    for i in range(1, len(bits)):\n        gain = 1 if bits[i] == \"0\" else -1\n        if here < 0:\n            here, start = gain, i\n        else:\n            here += gain\n        if here > best:\n            best, lo, hi = here, start, i\n    return [lo + 1, hi + 1] if best > 0 else []\n",
+   "explanation": "**The idea.** Flipping a stretch changes the number of 1s by **(the 0s in it) minus (the 1s in it)**: each 0 becomes a 1, each 1 becomes a 0. So give every `'0'` the value `+1` and every `'1'` the value `-1`. The change from flipping a stretch is the **sum** of its values, and the best stretch to flip is the stretch with the **largest sum**: the maximum subarray problem, solved by Kadane's algorithm.\n\n**Whether to flip at all.** The largest sum is the number of 1s gained. If there is a `'0'` anywhere it is at least 1; if there is none, every value is `-1` and the largest sum is `-1`. So `best > 0` is exactly \"some flip helps\".\n\n**The tie-break.** Kadane's rule with a strict `>` keeps the first stretch found, and a stretch that starts again only when the running sum is negative: together that gives the smallest L, and then the smallest R, which the tests check against a slow version that tries every stretch on 300 random strings.\n\n**Checking it.** The tests cover the cases of the lecture (a tie, all zeros, all ones, alternating, a single 1 among zeros, a long run of 1s that is worth more than the zeros before it) and run 100,000 characters.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: giving a `'1'` the value `+1`, returning a stretch when nothing improves, taking the last of equal stretches, and answering with positions numbered from 0."
+  },
   "g-counter-crdt": {
    "title": "G-Counter CRDT",
    "topic": "distributed-systems",
@@ -143935,6 +145310,60 @@
    "solution": "def max_and_min(nums):\n    largest = smallest = nums[0]       # a real value, never 0\n    for x in nums[1:]:\n        if x > largest:\n            largest = x\n        elif x < smallest:\n            smallest = x\n    return largest, smallest\n",
    "explanation": "**The idea.** Carry two running answers through one pass. Both start at `nums[0]`, a value that really is in the list, so they are correct from the first step, whatever the signs. Each later value can raise `largest` or lower `smallest`; it cannot do both unless it equals the first value, so `elif` is safe.\n\n**Complexity.** One pass: O(n) time, O(1) extra space (the slice `nums[1:]` copies the list, which you can avoid by looping over indexes from 1). Python's `max(nums), min(nums)` is two passes and also O(n). Comparing the values in pairs, the smaller of each pair against `smallest` and the larger against `largest`, needs about 3n/2 comparisons instead of 2n: a classic interview follow-up.\n\n**Where it is used.** Range checks on sensor readings, the spread (max - min) of response times in a monitoring window, normalising values to 0..1 with (x - min) / (max - min) in data preparation, and the axis limits of every chart.\n\n**Mistakes to avoid.** Starting `largest = 0` or `smallest = 0`. Sorting the caller's list to read its ends, which changes their data. Using `float('inf')` and forgetting the empty-list case in your own code (here the list is never empty)."
   },
+  "max-distance": {
+   "title": "Max Distance",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+   "description": "Find the largest j - i over pairs with i <= j and A[i] <= A[j]: only prefix minima can start the best pair and only suffix maxima can end it, so two pointers walk them once.",
+   "related": [
+    {
+     "slug": "best-time-to-buy-and-sell-stock",
+     "why": "The best later value minus an earlier one, with a running minimum."
+    },
+    {
+     "slug": "maximum-absolute-difference",
+     "why": "Another best over all pairs of indexes, found in one pass."
+    },
+    {
+     "slug": "trapping-rain-water",
+     "why": "Another problem that uses the largest to the left and to the right of each index."
+    }
+   ],
+   "statement": "Write `max_distance(a)`. Return the largest value of `j - i` over all pairs of indexes with `i <= j` and `a[i] <= a[j]`. A pair of the same index counts (its distance is 0), so the answer is never negative.\n\n- `1 <= len(a) <= 10**5`, and values between `-10**9` and `10**9`.\n- Equal items are allowed to be a pair: `a[i] <= a[j]`, not `<`.\n- Do not change `a`.\n- The large tests have 100,000 items: trying every pair is 5 × 10⁹ pairs, far too slow.\n\n**Examples**\n\n```python\nmax_distance([3, 5, 4, 2])                        # 2   (3 at index 0 and 4 at index 2)\nmax_distance([34, 8, 10, 3, 2, 80, 30, 33, 1])    # 6   (8 at index 1 and 33 at index 7)\nmax_distance([9, 7, 5, 3])                        # 0\nmax_distance([5, 5, 5])                           # 2\n```",
+   "starter": "def max_distance(a):\n    \"\"\"The largest j - i with i <= j and a[i] <= a[j].\"\"\"\n    ...\n",
+   "tests": [
+    "assert max_distance([3, 5, 4, 2]) == 2",
+    "assert max_distance([34, 8, 10, 3, 2, 80, 30, 33, 1]) == 6",
+    "assert max_distance([9, 7, 5, 3]) == 0, \"falling: only a pair of one index\"",
+    "assert max_distance([5, 5, 5]) == 2, \"equal items form a pair\"",
+    "assert max_distance([1]) == 0",
+    "assert max_distance([1, 2]) == 1",
+    "assert max_distance([2, 1]) == 0",
+    "assert max_distance([5, 3, 4, 2, 6, 1]) == 4, \"the 5 at index 0 and the 6 at index 4\"",
+    "assert max_distance([1, 9, 9, 9, 1]) == 4, \"1 <= 1: the two ends\"",
+    "assert max_distance([4, 3, 2, 1, 5]) == 4, \"the last item is the largest\"",
+    "assert max_distance([5, 1, 2, 3, 4]) == 3, \"the 1 at index 1 and the 4 at index 4\"",
+    "assert max_distance([-3, -5, -4]) == 1, \"negative numbers: only the pair -5, -4 works (-3 <= -4 is false)\"",
+    "assert max_distance([10**9, -10**9, 10**9]) == 2",
+    "nums = [3, 5, 4, 2]\ncopy = list(nums)\nmax_distance(nums)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a):\n    return max(j - i for i in range(len(a)) for j in range(i, len(a)) if a[i] <= a[j])\nseed = 2\nfor _ in range(300):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 15 - 5)\n    assert max_distance(items) == slow(items), f\"{items}\"",
+    "assert max_distance(list(range(100000, 50000, -1)) + list(range(50000))) == 49999, \"100,000 items: a fall and then a rise\"",
+    "assert max_distance(list(range(100000))) == 99999, \"rising: the two ends\"",
+    "assert max_distance(list(range(100000, 0, -1))) == 0, \"falling\"",
+    "assert max_distance([7] * 100000) == 99999, \"all equal\"",
+    "assert max_distance([5] + [1] * 99998 + [5]) == 99999, \"the two ends are equal, and the middle is small\"",
+    "assert max_distance([100] + list(range(1, 100000))) == 99999, \"a start of 100 reaches the far end, 99999\""
+   ],
+   "hints": [
+    "Work out `[3, 5, 4, 2]` by hand: which pairs `i <= j` have `a[i] <= a[j]`, and which is the farthest? Then try `[34, 8, 10, 3, 2, 80, 30, 33, 1]`.",
+    "If an earlier item is not larger than `a[i]`, why is `i` never the best start? Which starts are left, and what do they look like as a list (the running minimum)? Do the same for the end.",
+    "Build `lo` (the smallest so far) and `hi` (the largest from here on). Walk two pointers: if `lo[i] <= hi[j]` record `j - i` and move `j`, otherwise move `i`."
+   ],
+   "solution": "def max_distance(a):\n    n = len(a)\n    lo = [0] * n\n    hi = [0] * n\n    lo[0] = a[0]\n    for i in range(1, n):\n        lo[i] = min(lo[i - 1], a[i])\n    hi[n - 1] = a[n - 1]\n    for j in range(n - 2, -1, -1):\n        hi[j] = max(hi[j + 1], a[j])\n    i = j = best = 0\n    while i < n and j < n:\n        if lo[i] <= hi[j]:\n            best = max(best, j - i)\n            j += 1\n        else:\n            i += 1\n    return best\n",
+   "explanation": "**The idea.** Two observations remove most pairs. For the **left** end: if an earlier item is not larger than `a[i]`, that earlier index starts every pair that `i` can and is further to the left, so `i` is never the best start. Only the running minimum of the prefix matters: `lo[i]` is the smallest of `a[0 .. i]`. For the **right** end: if a later item is not smaller than `a[j]`, it is a better end, so only the running maximum from the right matters: `hi[j]` is the largest of `a[j .. n - 1]`.\n\n`lo` never rises as `i` grows, and `hi` never rises as `j` grows, so two pointers can walk them once. If `lo[i] <= hi[j]` the pair is possible: record `j - i` and move `j` right, to look for a farther one. If not, move `i` right, to a smaller start.\n\n**Equal items.** The condition is `<=`, and a pair of one index counts, so the answer is at least 0, and `[5, 5, 5]` gives 2.\n\n**Checking it.** The tests compare with trying every pair for 300 random lists, and run 100,000 items in five shapes whose answers are worked out by hand: a fall followed by a rise, a rise, a fall, all equal, and two equal ends.\n\n**Complexity.** O(n) time (three passes), O(n) memory. Mistakes to avoid: requiring `<` or `i < j`, moving both pointers, and using only one of the two lists."
+  },
   "max-non-negative-subarray": {
    "title": "Max Non Negative SubArray",
    "topic": "arrays-and-hashing",
@@ -144224,6 +145653,60 @@
    ],
    "solution": "def max_product_of_three(nums):\n    b = sorted(nums)\n    # the three largest, or two big negatives and the largest\n    return max(b[-1] * b[-2] * b[-3], b[0] * b[1] * b[-1])\n",
    "explanation": "**The idea.** The slow way tries every triple, n³ of them. Most cannot win: a large product uses values of large size, with an even number of negatives. That leaves two shapes. Either the three largest values (all positive, or all negative and closest to zero), or two negatives of the largest size, which multiply to a large positive, times the largest value. Sorting puts all four of those values at the two ends of the list.\n\n**Why only two candidates.** Suppose the best triple has two negatives. Swapping them for the two smallest values (the most negative) cannot lower the product, and its third member should be the largest value. Suppose it has no negatives, or the product is negative anyway: then the three largest give the best result. One negative or three negatives gives a negative product, which can only be best when every triple is negative, which happens when every value is negative (or the list has exactly three values), and then the three largest, closest to zero, are the best.\n\n**Complexity.** O(n log n) for the sort. One pass that keeps the three largest and the two smallest values is O(n) with no sort; the sorted version is shorter and easier to get right, and for a limit of 2 × 10⁵ it is fast.\n\n**Overflow.** Three values of 10⁹ multiply to 10²⁷, far beyond a 64-bit integer. Python's integers are exact; in Java or C++ the statement would ask for the result modulo something, or limit the values to about 2 × 10⁶.\n\n**Where it is used.** Choosing the extremes of a list is the basis of many \"best of a few\" questions, and the idea that negatives flip the order of size appears whenever products of signed numbers are maximised.\n\n**Mistakes to avoid.** Taking only the three largest. Taking only the two smallest and the largest (wrong for `[1, 2, 3, 4]`). Forgetting that all-negative lists want the three largest. Sorting the list the caller gave you in place."
+  },
+  "maximum-sum-square-submatrix": {
+   "title": "Maximum Sum Square SubMatrix",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+   "description": "Find the largest sum of any B x B square of a matrix: the sum of a square is a rectangle sum, four lookups in the 2D prefix sums at every position.",
+   "related": [
+    {
+     "slug": "sub-matrix-sum-queries",
+     "why": "The rectangle sum that this problem uses at every position."
+    },
+    {
+     "slug": "subarray-with-least-average",
+     "why": "The same fixed-size window, in one dimension."
+    },
+    {
+     "slug": "max-sum-contiguous-subarray",
+     "why": "The best stretch of any length, in one dimension."
+    }
+   ],
+   "statement": "Write `max_square_sum(matrix, b)`. `matrix` has `n` rows of `m` whole numbers, and `b` is a size with `1 <= b <= min(n, m)`. Return the **largest sum** of any `b × b` square of `matrix` (a block of `b` consecutive rows and `b` consecutive columns).\n\n- `1 <= n, m <= 400`, and values between `-10**9` and `10**9`.\n- Do not change `matrix`.\n- The large tests have 400 × 400 matrices and `b` up to 200: adding up the `b × b` cells of every position is too slow.\n\n**Example**\n\n```python\nmatrix = [[1, -2, 3],\n          [4, 5, -6],\n          [-7, 8, 9]]\nmax_square_sum(matrix, 2)    # 16   (the square at the bottom-right: 5 - 6 + 8 + 9)\nmax_square_sum(matrix, 1)    # 9\nmax_square_sum(matrix, 3)    # 15   (the whole matrix)\n```",
+   "starter": "def max_square_sum(matrix, b):\n    \"\"\"The largest sum of any b x b square of the matrix.\"\"\"\n    ...\n",
+   "tests": [
+    "m3 = [[1, -2, 3], [4, 5, -6], [-7, 8, 9]]",
+    "assert max_square_sum(m3, 2) == 16",
+    "assert max_square_sum(m3, 1) == 9, \"the largest cell\"",
+    "assert max_square_sum(m3, 3) == 15, \"the whole matrix\"",
+    "m4 = [[1, 2, -3, 4], [5, -6, 7, 8], [-9, 10, 11, 12], [13, 14, -15, 16]]",
+    "assert max_square_sum(m4, 2) == 38",
+    "assert max_square_sum(m4, 3) == 57",
+    "assert max_square_sum(m4, 4) == 70, \"the whole 4 x 4\"",
+    "assert max_square_sum([[5]], 1) == 5",
+    "assert max_square_sum([[-3, -1], [-2, -4]], 1) == -1, \"all negative: the answer is negative\"",
+    "assert max_square_sum([[-3, -1], [-2, -4]], 2) == -10",
+    "assert max_square_sum([[1, 2, 3, 4, 5]], 1) == 5, \"one row\"",
+    "assert max_square_sum([[1], [2], [9], [3]], 1) == 9, \"one column\"",
+    "assert max_square_sum([[0, 0, 0], [0, 7, 7], [0, 7, 7]], 2) == 28, \"the best square is at the bottom-right\"",
+    "original = [row[:] for row in m4]\nmax_square_sum(m4, 2)",
+    "assert m4 == original, \"the matrix must not change\"",
+    "def slow(m, b):\n    return max(sum(m[x][y] for x in range(i, i + b) for y in range(j, j + b))\n               for i in range(len(m) - b + 1) for j in range(len(m[0]) - b + 1))\nseed = 12\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    h, w = 1 + seed % 7, 1 + (seed // 7) % 7\n    grid = []\n    for _ in range(h):\n        row = []\n        for _ in range(w):\n            seed = (seed * 75 + 74) % 65537\n            row.append(seed % 21 - 10)\n        grid.append(row)\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % min(h, w)\n    assert max_square_sum(grid, size) == slow(grid, size), f\"{grid}, {size}\"\nn = 400\nbase = [[1] * n for _ in range(n)]\nfor i in range(150, 350):\n    for j in range(30, 230):\n        base[i][j] = 2",
+    "assert max_square_sum(base, 200) == 2 * 200 * 200, \"a block of 2s of the same size: 400 x 400, b = 200\"",
+    "assert max_square_sum(base, 1) == 2",
+    "assert max_square_sum(base, 400) == 160000 + 200 * 200, \"the whole matrix\"",
+    "neg = [[-1] * n for _ in range(n)]",
+    "assert max_square_sum(neg, 150) == -150 * 150, \"all negative, big square\""
+   ],
+   "hints": [
+    "Work out the four 2 × 2 squares of `[[1, -2, 3], [4, 5, -6], [-7, 8, 9]]` by hand. How many cells does the slow way add up for every position?",
+    "The sum of a b × b square is the sum of a rectangle. What table makes the sum of any rectangle four lookups?",
+    "Build S once (a row and a column of zeros in front), then for the square with top-left corner (i, j) use `S[i + b][j + b] - S[i][j + b] - S[i + b][j] + S[i][j]`. Try the corners from 0 to n - b and 0 to m - b."
+   ],
+   "solution": "def max_square_sum(matrix, b):\n    n, m = len(matrix), len(matrix[0])\n    s = [[0] * (m + 1) for _ in range(n + 1)]\n    for i in range(n):\n        for j in range(m):\n            s[i + 1][j + 1] = matrix[i][j] + s[i][j + 1] + s[i + 1][j] - s[i][j]\n    best = None\n    for i in range(n - b + 1):\n        for j in range(m - b + 1):\n            total = s[i + b][j + b] - s[i][j + b] - s[i + b][j] + s[i][j]\n            if best is None or total > best:\n                best = total\n    return best\n",
+   "explanation": "**The idea.** There are `(n - b + 1)(m - b + 1)` squares, and adding up each one's `b²` cells costs about `n m b²` in all: 62 billion cells for 1,000 × 1,000 and b = 500. But the sum of a square is the sum of a **rectangle**, and with the 2D prefix sums `S` that is four lookups, whatever `b` is: `S[i + b][j + b] - S[i][j + b] - S[i + b][j] + S[i][j]` for the square whose top-left corner is `(i, j)`.\n\n**Positions.** The top-left corner runs over rows `0 .. n - b` and columns `0 .. m - b`; one more would run off the matrix.\n\n**The best.** Start `best` at `None` and not at 0, so that a matrix of negative numbers gives a negative answer.\n\n**Checking it.** The tests compare with adding up each square for 200 random matrices, and run 400 × 400 matrices whose answers are worked out by hand: a block of 2s among 1s, the whole matrix, and all negative.\n\n**Complexity.** O(nm) to build `S` and O(1) a position. Mistakes to avoid: positions that run off the matrix, a best that starts at 0, and building `S` again for each position."
   },
   "meeting-rooms-ii": {
    "title": "Meeting Rooms II",
@@ -144677,6 +146160,107 @@
    ],
    "solution": "def min_subarray_len(target, nums):\n    none_found = len(nums) + 1                  # longer than any real window\n    best = none_found\n    total = left = 0\n    for right, x in enumerate(nums):\n        total += x\n        while total >= target:                  # long enough: shrink it from the left as far as it can go\n            best = min(best, right - left + 1)\n            total -= nums[left]\n            left += 1\n    return 0 if best == none_found else best\n",
    "explanation": "**The idea.** Grow a window `nums[left : right + 1]` on the right, adding numbers until its sum reaches `target`. Then shrink it from the left for as long as the sum still reaches `target`, recording the length each time. This works because every number is positive: adding makes the sum bigger and removing makes it smaller, so a window that is long enough can only stop being long enough by losing numbers, and `left` never needs to move backwards.\n\n**Why a `while`, not an `if`.** One large new number can let you drop several old ones at once.\n\n**Complexity.** O(n) time, because `left` and `right` only move forward, and O(1) space. Summing every subarray is O(n²).\n\n**If negative numbers were allowed** this breaks, since removing a number could raise the sum. You would use prefix sums with a monotonic deque instead."
+  },
+  "minimum-swaps": {
+   "title": "Minimum Swaps",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+   "description": "Find the fewest swaps of any two items that bring all the items that are at most B together: the fewest bad items in a window of that many places, slid along the list.",
+   "related": [
+    {
+     "slug": "subarray-with-least-average",
+     "why": "Another fixed-size window slid along the list."
+    },
+    {
+     "slug": "minimum-swaps-2",
+     "why": "The fewest swaps to sort a permutation, by counting cycles."
+    },
+    {
+     "slug": "pick-from-both-sides",
+     "why": "A fixed number of items, with one item let go and one taken at each move."
+    }
+   ],
+   "statement": "Write `min_swaps_to_gather(a, b)`. You may swap **any two items** of `a` (not only neighbours), as many times as you like. Return the **fewest swaps** that make all the items that are **at most `b`** sit side by side in one block.\n\n- `1 <= len(a) <= 10**5`, and values and `b` between `-10**9` and `10**9`.\n- If no item is at most `b`, or all are, the answer is `0`.\n- Do not change `a`.\n- The large tests have 100,000 items: counting the bad items of every window from scratch is too slow.\n\n**Examples**\n\n```python\nmin_swaps_to_gather([2, 1, 5, 6, 3], 3)                  # 1\nmin_swaps_to_gather([1, 12, 10, 3, 14, 10, 5], 8)        # 2\nmin_swaps_to_gather([5, 6, 7], 3)                        # 0   (none is at most 3)\nmin_swaps_to_gather([1, 2, 3], 5)                        # 0   (all are)\n```\n\nIn the first example the items 2, 1 and 3 are at most 3, and one swap (the 5 with the 3) puts them together.",
+   "starter": "def min_swaps_to_gather(a, b):\n    \"\"\"The fewest swaps of any two items that bring all items <= b together.\"\"\"\n    ...\n",
+   "tests": [
+    "assert min_swaps_to_gather([2, 1, 5, 6, 3], 3) == 1",
+    "assert min_swaps_to_gather([1, 12, 10, 3, 14, 10, 5], 8) == 2",
+    "assert min_swaps_to_gather([5, 6, 7], 3) == 0, \"no item is at most b\"",
+    "assert min_swaps_to_gather([1, 2, 3], 5) == 0, \"all are\"",
+    "assert min_swaps_to_gather([1, 2, 3], 3) == 0, \"at most: equal counts\"",
+    "assert min_swaps_to_gather([4], 4) == 0",
+    "assert min_swaps_to_gather([1, 9, 1], 1) == 1, \"two good items with a bad one between\"",
+    "assert min_swaps_to_gather([1, 9, 9, 1], 1) == 1, \"the last 1 swaps with the first 9\"",
+    "assert min_swaps_to_gather([9, 1, 9, 1, 9], 1) == 1",
+    "assert min_swaps_to_gather([1, 1, 9, 9, 1, 1], 1) == 2, \"four good items, the best window holds two of them\"",
+    "assert min_swaps_to_gather([1, 9, 2, 8, 3, 7], 5) == 1",
+    "assert min_swaps_to_gather([-5, 10, -3, 10, -1], 0) == 1, \"negative numbers: the three items below 0\"",
+    "nums = [2, 1, 5, 6, 3]\ncopy = list(nums)\nmin_swaps_to_gather(nums, 3)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a, b):\n    k = sum(1 for x in a if x <= b)\n    if k == 0:\n        return 0\n    return min(sum(1 for x in a[i:i + k] if x > b) for i in range(len(a) - k + 1))\nseed = 15\nfor _ in range(300):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 12):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 10)\n    seed = (seed * 75 + 74) % 65537\n    limit = seed % 10\n    assert min_swaps_to_gather(items, limit) == slow(items, limit), f\"{items}, {limit}\"",
+    "assert min_swaps_to_gather([1] * 25000 + [9] * 50000 + [1] * 25000, 5) == 25000, \"100,000 items, 50,000 good\"",
+    "assert min_swaps_to_gather([1] * 100000, 5) == 0",
+    "assert min_swaps_to_gather([9] * 100000, 5) == 0",
+    "assert min_swaps_to_gather([1, 9] * 50000, 5) == 25000, \"alternating: half of the 50,000 good items are in the way\"",
+    "assert min_swaps_to_gather([9] * 40000 + [1] * 20000 + [9] * 40000, 5) == 0, \"already together\""
+   ],
+   "hints": [
+    "Work out `[2, 1, 5, 6, 3]` with `b = 3` by hand. Which items are at most 3, and how many places must they fill? Try each block of that many places: how many items in it are too big?",
+    "Each swap can bring one good item into the block and send one bad item out. So what is the answer in terms of the windows of `k` places?",
+    "Count the bad items of the first window, then slide it: add one if the item that arrives is bad, take one if the item that leaves was bad. Keep the smallest count. Return 0 when `k` is 0."
+   ],
+   "solution": "def min_swaps_to_gather(a, b):\n    k = sum(1 for x in a if x <= b)\n    if k == 0:\n        return 0\n    bad = sum(1 for x in a[:k] if x > b)\n    best = bad\n    for i in range(k, len(a)):\n        bad += (a[i] > b) - (a[i - k] > b)\n        if bad < best:\n            best = bad\n    return best\n",
+   "explanation": "**The idea.** Call the items at most `b` **good** and let there be `k` of them. They must end up in some block of `k` places. In a window of `k` places, each **bad** item (greater than `b`) has to be swapped with a good item from outside the window, and one swap can fix only one bad item: so the answer is the **fewest bad items in any window of `k` places**. The swap of any two items is what makes this exact; with only neighbours it is a different, harder problem.\n\n**Sliding the window.** Counting each window's bad items from scratch costs `k` a window. Moving the window one place to the right drops one item and takes one, so the count changes by at most one: add 1 if the new item is bad, take 1 if the item that left was. That is two checks a move and one pass.\n\n**Edge cases.** No good item (`k = 0`) or all good (`k = n`): the answer is 0. The window count starts with the first `k` items.\n\n**Checking it.** The tests compare with counting each window for 300 random lists, and run 100,000 items in five shapes: half good in the middle of bad items, all good, all bad, alternating, and already together.\n\n**Complexity.** O(n) time, O(1) memory. Mistakes to avoid: a window of the wrong size (it is `k`, not `b`), forgetting the case of no good items, and recounting each window."
+  },
+  "minimum-swaps-2": {
+   "title": "Minimum Swaps 2",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+   "description": "Find the fewest swaps of any two items that sort a permutation of 0 to n - 1: follow the arrows i to a[i], count the cycles, and the answer is n minus the number of cycles.",
+   "related": [
+    {
+     "slug": "minimum-swaps",
+     "why": "The fewest swaps to gather items, by a window instead of cycles."
+    },
+    {
+     "slug": "first-missing-positive",
+     "why": "Another problem that puts each value at its own index by swaps."
+    },
+    {
+     "slug": "repeat-and-missing-number-array",
+     "why": "Another problem about a list that should hold each number once."
+    }
+   ],
+   "statement": "Write `min_swaps_to_sort(a)`. `a` is a **permutation** of the numbers `0, 1, ..., n - 1` (each appears exactly once). You may swap **any two items** as many times as you like. Return the **fewest swaps** that make `a[i] == i` for every `i`.\n\n- `1 <= len(a) <= 10**5`.\n- Do not change `a`.\n- The large tests have 100,000 items: finding each value with a search along the list is too slow.\n\n**Examples**\n\n```python\nmin_swaps_to_sort([1, 0, 3, 2])        # 2\nmin_swaps_to_sort([4, 3, 2, 1, 0])     # 2\nmin_swaps_to_sort([2, 0, 1, 4, 3])     # 3\nmin_swaps_to_sort([0, 1, 2])           # 0\n```\n\nIn the last but one, one swap of the 2 and the 1, one of the 1 and the 0 put the first three right, and one more the other two.",
+   "starter": "def min_swaps_to_sort(a):\n    \"\"\"The fewest swaps of any two items that sort the permutation a of 0..n-1.\"\"\"\n    ...\n",
+   "tests": [
+    "assert min_swaps_to_sort([1, 0, 3, 2]) == 2",
+    "assert min_swaps_to_sort([4, 3, 2, 1, 0]) == 2",
+    "assert min_swaps_to_sort([2, 0, 1, 4, 3]) == 3",
+    "assert min_swaps_to_sort([0, 1, 2]) == 0, \"already sorted\"",
+    "assert min_swaps_to_sort([0]) == 0",
+    "assert min_swaps_to_sort([1, 0]) == 1",
+    "assert min_swaps_to_sort([1, 2, 3, 4, 0]) == 4, \"one cycle of 5: 4 swaps\"",
+    "assert min_swaps_to_sort([0, 2, 1, 3]) == 1, \"fixed points do not count\"",
+    "assert min_swaps_to_sort([3, 2, 1, 0]) == 2",
+    "assert min_swaps_to_sort([1, 2, 0, 4, 5, 3]) == 4, \"two cycles of 3\"",
+    "nums = [2, 0, 1, 4, 3]\ncopy = list(nums)\nmin_swaps_to_sort(nums)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a):\n    a = list(a)\n    swaps = 0\n    for i in range(len(a)):\n        if a[i] != i:\n            j = a.index(i)\n            a[i], a[j] = a[j], a[i]\n            swaps += 1\n    return swaps\ndef shuffled(n, seed):\n    perm = list(range(n))\n    for i in range(n - 1, 0, -1):\n        seed = (seed * 75 + 74) % 65537\n        j = seed % (i + 1)\n        perm[i], perm[j] = perm[j], perm[i]\n    return perm\nfor seed in range(1, 401):\n    perm = shuffled(1 + seed % 9, seed)\n    assert min_swaps_to_sort(perm) == slow(perm), f\"{perm}\"\ndef by_simulation(a):\n    a = list(a)\n    swaps = 0\n    for i in range(len(a)):\n        while a[i] != i:\n            j = a[i]\n            a[i], a[j] = a[j], a[i]\n            swaps += 1\n    return swaps\nbig = shuffled(100000, 7)",
+    "assert min_swaps_to_sort(big) == by_simulation(big), \"100,000 shuffled items, against a second way\"",
+    "assert min_swaps_to_sort(list(range(1, 100000)) + [0]) == 99999, \"a rotation: one cycle of 100,000\"",
+    "assert min_swaps_to_sort(list(range(99999, -1, -1))) == 50000, \"a reversal: 50,000 cycles of two\"",
+    "assert min_swaps_to_sort(list(range(100000))) == 0"
+   ],
+   "hints": [
+    "Sort `[2, 0, 1, 4, 3]` with swaps by hand and count them. Then follow the arrows `i → a[i]` from 0: where do you end up, and what do the items 3 and 4 do?",
+    "Follow the arrows from every index: each index is on one cycle. How many swaps does a cycle of length 1 need, of length 2, of length 3? What can one swap do to the number of cycles?",
+    "The fewest swaps is `n` minus the number of cycles. Count the cycles with a visited list: for each unseen index, count one and follow the arrows until you return, marking as you go."
+   ],
+   "solution": "def min_swaps_to_sort(a):\n    seen = [False] * len(a)\n    cycles = 0\n    for i in range(len(a)):\n        if not seen[i]:\n            cycles += 1\n            j = i\n            while not seen[j]:\n                seen[j] = True\n                j = a[j]\n    return len(a) - cycles\n",
+   "explanation": "**The idea.** Follow the arrows `i → a[i]`. Because `a` is a permutation, every index is on exactly one **cycle**: from `i` go to `a[i]`, then to `a[a[i]]`, and so on until you are back at `i`. A cycle of length 1 is an item that is already in place.\n\n**A cycle of length L needs L - 1 swaps.** Each swap can put one item in its place, and the last swap of a cycle puts two in place together, so `L - 1` swaps are enough. No fewer will do: a swap can only **split one cycle into two** or **join two cycles into one**, and the sorted list is `n` cycles of length 1, so every swap can raise the number of cycles by at most one. Starting from `c` cycles it takes at least `n - c` swaps. So the answer is **`n` minus the number of cycles**.\n\n**Counting the cycles.** Walk each cycle once with a visited list: for every index not yet seen, count a cycle and follow it round, marking each index.\n\n**Checking it.** The tests compare with swapping each value into its place (with a search for it) for 400 shuffled permutations, with a second linear way (the same swaps, without the search) for 100,000 shuffled items, and use the extremes: a rotation by one place is one cycle (99,999 swaps) and a reversal is 50,000 cycles of two (50,000 swaps).\n\n**Complexity.** O(n) time, O(n) memory. Mistakes to avoid: counting the items that are out of place (a cycle of three has three and needs two swaps), walking a cycle twice, and using it on a list that is not a permutation of 0 to n - 1."
   },
   "minimum-window-substring": {
    "title": "Minimum Window Substring",
@@ -146844,6 +148428,60 @@
    "solution": "def page_window(total, page, per_page):\n    if per_page < 1:\n        raise ValueError(\"per_page must be at least 1\")\n    total_pages = max(1, (total + per_page - 1) // per_page)   # divide rounding up; an empty list still has page 1\n    page = min(max(page, 1), total_pages)                      # clamp into 1..total_pages\n    start = (page - 1) * per_page\n    return {\n        \"page\": page,\n        \"total_pages\": total_pages,\n        \"start\": start,\n        \"end\": min(start + per_page, total),                   # the last page may be short\n        \"has_prev\": page > 1,\n        \"has_next\": page < total_pages,\n    }\n",
    "explanation": "**The idea.** Three pieces of arithmetic. The number of pages is `total / per_page` **rounded up**; with integers that is `(total + per_page - 1) // per_page` (or `-(-total // per_page)`), and an empty list still gets one empty page so that the first page always exists. The page number is clamped into `1..total_pages` before anything else is computed, so every later number is valid. Page `p` starts at index `(p - 1) * per_page` and ends at `start + per_page`, cut at `total` for the last page.\n\n**Mapping to a database.** `start` is the `OFFSET` and `per_page` the `LIMIT`; the UI text is \"Showing `start + 1` to `end` of `total`\". `has_next` / `has_prev` drive the Next / Previous buttons.\n\n**Usual mistakes.** Rounding down (the last partial page disappears) or rounding up an exact multiple (100 items at 10 per page is 10 pages, not 11); starting page numbers at 0 in one place and 1 in another; forgetting that the last page is short.\n\n**Clamp or error?** Clamping, as here, never shows a broken page to a user with a stale link. An API might prefer a `404` or an empty page for a page past the end; whichever you pick, document it. A follow-up: counting `total` costs a full scan in many databases, and `OFFSET` gets slower the deeper you page; see cursor pagination."
   },
+  "pair-sum-divisible-by-m": {
+   "title": "Pair Sum divisible by M",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+   "description": "Count the pairs of positions whose sum is divisible by M: a remainder r pairs with M - r, so one pass with a count of each remainder finds them all. The answer is modulo 10^9 + 7.",
+   "related": [
+    {
+     "slug": "divisible-subarray-sums",
+     "why": "Counting subarrays by pairing prefix remainders."
+    },
+    {
+     "slug": "two-sum",
+     "why": "Looking for the partner of each item among the earlier ones."
+    },
+    {
+     "slug": "subarray-sum-equals-k",
+     "why": "Counting by what was seen before, with a map."
+    }
+   ],
+   "statement": "Write `count_pairs(a, m)`. Return the number of pairs of positions `i < j` with `(a[i] + a[j]) % m == 0`, **modulo `10**9 + 7`**.\n\n- `1 <= len(a) <= 10**5`, `0 <= a[i] <= 10**9`, and `1 <= m <= 10**6`.\n- There can be almost 5 × 10⁹ pairs, which is why the answer is taken modulo `10**9 + 7`.\n- Do not change `a`.\n- The large tests have 100,000 items: trying every pair is 5 × 10⁹ pairs, far too slow.\n\n**Examples**\n\n```python\ncount_pairs([1, 2, 3, 4, 5, 6], 3)    # 5   (1+2, 1+5, 2+4, 3+6, 4+5)\ncount_pairs([5, 10, 15, 20], 5)       # 6   (every pair: all are multiples of 5)\ncount_pairs([2, 4, 6, 8], 5)          # 2\ncount_pairs([7], 7)                   # 0\n```",
+   "starter": "def count_pairs(a, m):\n    \"\"\"Pairs i < j with a[i] + a[j] divisible by m, modulo 10**9 + 7.\"\"\"\n    ...\n",
+   "tests": [
+    "P = 10**9 + 7",
+    "assert count_pairs([1, 2, 3, 4, 5, 6], 3) == 5",
+    "assert count_pairs([5, 10, 15, 20], 5) == 6, \"remainder 0 pairs with itself\"",
+    "assert count_pairs([2, 4, 6, 8], 5) == 2",
+    "assert count_pairs([7], 7) == 0, \"one item has no pair\"",
+    "assert count_pairs([2, 6, 10, 14], 4) == 6, \"half of m pairs with itself\"",
+    "assert count_pairs([1, 1, 1, 1], 2) == 6",
+    "assert count_pairs([1, 2, 3], 1) == 3, \"m = 1: every sum is divisible\"",
+    "assert count_pairs([3, 9, 15], 6) == 3",
+    "assert count_pairs([1, 5], 6) == 1",
+    "assert count_pairs([1, 4], 6) == 0",
+    "assert count_pairs([0, 0], 3) == 1",
+    "assert count_pairs([10**9, 10**9], 10**6) == 1, \"large values\"",
+    "nums = [1, 2, 3, 4, 5, 6]\ncopy = list(nums)\ncount_pairs(nums, 3)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a, m):\n    return sum(1 for i in range(len(a)) for j in range(i + 1, len(a)) if (a[i] + a[j]) % m == 0) % P\nseed = 8\nfor _ in range(300):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    for _ in range(1 + seed % 14):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 50)\n    seed = (seed * 75 + 74) % 65537\n    m = 1 + seed % 9\n    assert count_pairs(items, m) == slow(items, m), f\"{items}, {m}\"",
+    "assert count_pairs([i * 7 % 1000 for i in range(100000)], 1000) == 4999900, \"100,000 items\"",
+    "assert count_pairs([0] * 100000, 10**6) == 999949972, \"4,999,950,000 pairs, modulo 10**9 + 7\"",
+    "assert count_pairs([5] * 100000, 10) == 4999950000 % P",
+    "assert count_pairs(list(range(100000)), 2) == 499949986, \"equal parities\"",
+    "assert count_pairs(list(range(100000)), 100000) == 49999, \"r pairs with m - r; the middle one has no partner\"",
+    "assert count_pairs([1] * 100000, 10**6) == 0"
+   ],
+   "hints": [
+    "Work out `[1, 2, 3, 4, 5, 6]` with `m = 3` by hand. Write the remainder of each item. Which remainders can pair with each other?",
+    "A sum is divisible by `m` when the two remainders add up to 0 or to `m`. So an item with remainder r needs an earlier item with which remainder? What if r is 0?",
+    "Keep `seen`, a list of `m` counters. For each item: add `seen[(m - r) % m]` to the answer, and only then add 1 to `seen[r]`. Take the answer modulo `10**9 + 7` at the end."
+   ],
+   "solution": "def count_pairs(a, m):\n    seen = [0] * m\n    count = 0\n    for x in a:\n        r = x % m\n        count += seen[(m - r) % m]\n        seen[r] += 1\n    return count % (10**9 + 7)\n",
+   "explanation": "**The idea.** A sum is divisible by `m` exactly when the two remainders add up to 0 or to `m`. So an item with remainder `r` needs a partner with remainder `(m - r) % m`. Carry `seen[r]`, how many items so far had each remainder, and let each new item add the number of earlier items that complete it. This is the carry-forward idea of the prefix-sum lectures: nothing is looked up that was not already counted.\n\n**The remainders that pair with themselves.** Remainder 0 needs another 0, and `m / 2` (for an even `m`) needs another `m / 2`. No special case is needed: the item looks for partners **before** it is counted, so it never pairs with itself, and the pairs add up as 0 + 1 + 2 + ...\n\n**`(m - r) % m`, not `m - r`.** For `r == 0` the partner's remainder is 0, but `m - r` is `m`, which is not a remainder (and not an index of `seen`).\n\n**The answer is modulo `10**9 + 7`.** 100,000 equal items have 4,999,950,000 pairs, more than the modulus, so the count is reduced at the end.\n\n**Checking it.** The tests compare with trying every pair for 300 random lists and run 100,000 items in five shapes: remainders spread out, all multiples of the modulus, all one remainder, equal parities, and a modulus as large as the list.\n\n**Complexity.** O(n + m) time and O(m) memory. Mistakes to avoid: `m - r` for the partner, counting an item before it looks, and forgetting the final reduction."
+  },
   "pairs-under-a-limit": {
    "title": "Pairs Under a Limit",
    "topic": "two-pointers-and-sliding-window",
@@ -147419,6 +149057,59 @@
    ],
    "explanation": "**Why Phi Accrual?** Rather than hardcoding fixed timeouts, the Phi Accrual detector adapts dynamically to network jitter and GC pauses. Different consumers can apply different $\\Phi$ thresholds to the same node: e.g. $\\Phi=3$ for warming backup caches, and $\\Phi=8$ for committing leader failover."
   },
+  "pick-from-both-sides": {
+   "title": "Pick from both sides!",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/02-arrays-2/README.md",
+   "description": "Take exactly B items from the two ends of a list to get the largest sum: start with all B from the front and move one item at a time to the back, changing the total by two numbers.",
+   "related": [
+    {
+     "slug": "subarray-with-least-average",
+     "why": "A fixed-size window slid along the list, by adding one item and dropping one."
+    },
+    {
+     "slug": "max-sum-contiguous-subarray",
+     "why": "Another best sum, over a stretch in the middle instead of at the ends."
+    },
+    {
+     "slug": "range-sum-queries",
+     "why": "Prefix sums, which give the sum of the middle block that is not taken."
+    }
+   ],
+   "statement": "Write `pick_from_both_sides(a, b)`. You must take **exactly `b` items** from the list `a`, each from either end: after taking an item, the next one may be taken from the front or from the back. Return the **largest possible sum** of the items taken.\n\n- `1 <= b <= len(a) <= 10**5`, and each value is between `-10**9` and `10**9`.\n- The items taken are always `k` from the front and `b - k` from the back, for some `k` from 0 to `b`. If `b == len(a)` every item is taken.\n- Do not change `a`.\n- The large tests have 100,000 items and `b` up to 100,000: adding up every choice from scratch is too slow.\n\n**Examples**\n\n```python\npick_from_both_sides([5, -2, 3, 1, 2], 3)    # 8   (5 from the front, 1 + 2 from the back)\npick_from_both_sides([1, 2], 1)              # 2\npick_from_both_sides([-1, -2, -3], 3)        # -6  (all must be taken)\npick_from_both_sides([2, 3, -5, 4, 1], 2)    # 5   (4 + 1 from the back, or 2 + 3 from the front)\n```",
+   "starter": "def pick_from_both_sides(a, b):\n    \"\"\"The largest sum of exactly b items taken from the two ends of a.\"\"\"\n    ...\n",
+   "tests": [
+    "assert pick_from_both_sides([5, -2, 3, 1, 2], 3) == 8",
+    "assert pick_from_both_sides([1, 2], 1) == 2",
+    "assert pick_from_both_sides([-1, -2, -3], 3) == -6, \"all negative, all taken\"",
+    "assert pick_from_both_sides([2, 3, -5, 4, 1], 2) == 5",
+    "assert pick_from_both_sides([7], 1) == 7",
+    "assert pick_from_both_sides([4, 1, 2, 9], 2) == 13, \"one from each end\"",
+    "assert pick_from_both_sides([2, 9, -4, 1, 7, 3], 4) == 21, \"two from each end\"",
+    "assert pick_from_both_sides([1, 2, 3, 4, 5], 2) == 9, \"both from the back\"",
+    "assert pick_from_both_sides([5, 4, 3, 2, 1], 2) == 9, \"both from the front\"",
+    "assert pick_from_both_sides([3, -10, 4], 2) == 7, \"one from each end, the dip is never taken\"",
+    "assert pick_from_both_sides([1, 2, 3, 4], 4) == 10, \"b is the length: everything\"",
+    "assert pick_from_both_sides([-5, 8, -5], 1) == -5",
+    "nums = [5, -2, 3, 1, 2]\ncopy = list(nums)\npick_from_both_sides(nums, 3)",
+    "assert nums == copy, \"the input must not change\"",
+    "def slow(a, b):\n    return max(sum(a[:k]) + (sum(a[len(a) - (b - k):]) if b - k else 0) for k in range(b + 1))\nseed = 8\nfor _ in range(300):\n    items = []\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 12\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        items.append(seed % 21 - 10)\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed % n\n    assert pick_from_both_sides(items, b) == slow(items, b), f\"{items}, {b}\"",
+    "assert pick_from_both_sides([1] * 100000, 50000) == 50000, \"100,000 items\"",
+    "assert pick_from_both_sides(list(range(100000)), 3) == 99999 + 99998 + 99997, \"the back is the best\"",
+    "assert pick_from_both_sides([5] * 30000 + [-10**9] * 40000 + [7] * 30000, 60000) == 30000 * 5 + 30000 * 7, \"both ends are good, the middle is never touched\"",
+    "assert pick_from_both_sides(list(range(100000, 0, -1)), 99999) == 5000050000 - 1, \"all but one: leave the smallest, at the end\"",
+    "assert pick_from_both_sides([10**9] * 100000, 100000) == 10**14, \"everything\"",
+    "assert pick_from_both_sides([-1] * 100000, 1) == -1"
+   ],
+   "hints": [
+    "Work out `[5, -2, 3, 1, 2]` with `b = 3` by hand: list every way to take 3 items from the two ends (k from the front, 3 - k from the back) and add each up.",
+    "Compare two neighbouring ways: 2 from the front and 1 from the back, against 1 from the front and 2 from the back. Which items are the same, and which two differ?",
+    "Start with all `b` items from the front. Then, for each move, let go of the last front item taken and take the next item from the back: `total += a[back] - a[front]`. Keep the best total seen, including the first."
+   ],
+   "solution": "def pick_from_both_sides(a, b):\n    n = len(a)\n    total = sum(a[:b])\n    best = total\n    for k in range(b - 1, -1, -1):\n        total += a[n - (b - k)] - a[k]\n        if total > best:\n            best = total\n    return best\n",
+   "explanation": "**The idea.** The items taken are `k` from the front and `b - k` from the back, for some `k` from 0 to `b`, so there are only `b + 1` choices. Adding each up from scratch costs `b` items a choice. But two neighbouring choices differ by **two items**: going from `k` from the front to `k - 1` from the front lets go of the front item `a[k - 1]` and takes one more item from the back, `a[n - (b - k + 1)]`. So the total changes by `a[back] - a[front]`, and one pass of `b` moves visits every choice.\n\n**The same thing from the middle.** The items that are not taken are a block of `n - b` consecutive items in the middle, so the best choice is the total of the list minus the smallest such block; prefix sums give the sum of every block. The two views must agree, and the lecture checks that they do.\n\n**Edge cases.** `b == len(a)`: no moves are needed, the answer is the total. `b = 1`: the larger of the two ends. All values negative: the answer is negative, and `best` must start at the first total and not at 0.\n\n**Checking it.** The tests compare with the slow version on 300 random lists and run 100,000 items in five shapes whose answers are worked out by hand.\n\n**Complexity.** O(b) time after the first sum, O(1) memory. Mistakes to avoid: the back index (`n - (b - k)` when `k` are taken from the front), starting `best` at 0, and leaving out the two extremes (all from the front, all from the back)."
+  },
   "policy-engine-evaluator": {
    "title": "ABAC Policy Engine Expression Evaluator",
    "topic": "security",
@@ -147751,6 +149442,53 @@
    ],
    "solution": "def is_prime(x):\n    if x < 2:\n        return False                   # 0, 1 and negatives\n    d = 2\n    while d * d <= x:                  # a divisor <= sqrt(x) exists?\n        if x % d == 0:\n            return False\n        d += 1\n    return True\n\n\ndef count_primes_in(nums):\n    return sum(1 for x in nums if is_prime(x))\n",
    "explanation": "**The idea.** Test each value on its own. A number below 2 is not prime. Otherwise, try divisors from 2 while `d * d <= x`: if x had a divisor bigger than √x, its partner x / d would be smaller than √x and would have been found already. No divisor found means prime.\n\n**Complexity.** Each test is O(√v) for a value v: up to 1,000 steps for values near 10⁶. For n values that is O(n √v), about 10⁶ steps here. When there are many values up to a known limit, a **sieve of Eratosthenes** marks every prime up to the limit once, in O(V log log V), after which each check is O(1): see Count Primes.\n\n**Where it is used.** Primality checks guard hash table sizes (some implementations prefer prime capacities), the parameters of cryptographic keys (with much faster probabilistic tests for huge numbers), and many interview warm-ups.\n\n**Mistakes to avoid.** Treating 1 as prime. Stopping at `d * d < x`, which misses perfect squares such as 9 and 25. Taking the absolute value of negative numbers. Testing up to x itself: correct but O(v), a million steps for each large prime."
+  },
+  "prime-modulo-inverse": {
+   "title": "Prime Modulo Inverse",
+   "topic": "math-and-bits",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+   "description": "Find the inverse of A modulo a prime B: the X with A * X leaving the remainder 1. Fermat's little theorem gives it as A to the power B - 2, by fast power.",
+   "related": [
+    {
+     "slug": "implement-power-function",
+     "why": "The fast power that computes the inverse."
+    },
+    {
+     "slug": "a-b-and-modulo",
+     "why": "Another problem about what remainders say."
+    },
+    {
+     "slug": "fast-power",
+     "why": "Fast power on ordinary numbers, with no modulus."
+    }
+   ],
+   "statement": "Write `modular_inverse(a, p)`. `p` is a **prime** and `a` is a positive whole number that `p` does not divide. Return the **inverse of `a` modulo `p`**: the number `x` with `1 <= x <= p - 1` for which `a * x % p == 1`.\n\n- `2 <= p <= 10**9 + 7` (always a prime), and `1 <= a <= 10**18`, with `a % p != 0`. So `a` may be larger than `p`.\n- Trying `x = 1, 2, 3, ...` can take a billion steps for `p = 10**9 + 7`. Use Fermat's little theorem: `a ** (p - 1) % p == 1`.\n- The tests ask for many inverses at the largest prime.\n\n**Examples**\n\n```python\nmodular_inverse(3, 13)       # 9    (3 * 9 = 27 = 1 + 2 * 13)\nmodular_inverse(2, 10**9 + 7)    # 500000004\nmodular_inverse(16, 13)      # 9    (16 % 13 is 3)\nmodular_inverse(1, 2)        # 1\n```",
+   "starter": "def modular_inverse(a, p):\n    \"\"\"The x in 1..p-1 with a * x % p == 1, for a prime p that does not divide a.\"\"\"\n    ...\n",
+   "tests": [
+    "P = 10**9 + 7",
+    "assert modular_inverse(3, 13) == 9",
+    "assert modular_inverse(2, P) == 500000004",
+    "assert modular_inverse(16, 13) == 9, \"a may be larger than p\"",
+    "assert modular_inverse(1, 2) == 1, \"the smallest prime\"",
+    "assert modular_inverse(1, 13) == 1",
+    "assert modular_inverse(12, 13) == 12, \"p - 1 is its own inverse\"",
+    "assert modular_inverse(P - 1, P) == P - 1",
+    "assert modular_inverse(10**9, P) == 857142863",
+    "assert modular_inverse(4, 11) == 3",
+    "assert modular_inverse(5, 13) == 8",
+    "assert modular_inverse(10**18, 998244353) * (10**18 % 998244353) % 998244353 == 1, \"a is huge, p is another prime\"",
+    "def slow(a, p):\n    for x in range(1, p):\n        if a * x % p == 1:\n            return x\nfor p in (2, 3, 5, 7, 11, 13, 101, 1009):\n    for a in range(1, 3 * p):\n        if a % p:\n            assert modular_inverse(a, p) == slow(a, p), f\"{a}, {p}\"\nseed = 4\nfor _ in range(2000):\n    seed = (seed * 75 + 74) % 65537\n    a = seed * 15213 + seed % 7 + 1\n    if a % P == 0:\n        continue\n    x = modular_inverse(a, P)\n    assert 1 <= x <= P - 1 and a * x % P == 1, f\"{a}\"",
+    "assert modular_inverse(2, 998244353) == 499122177",
+    "assert modular_inverse(3, 1000003) * 3 % 1000003 == 1"
+   ],
+   "hints": [
+    "Work out the inverse of 3 modulo 13 by hand: try 3 × 1, 3 × 2, ... until the product leaves the remainder 1. Then think about 10⁹ + 7: how many tries could that take?",
+    "Fermat's little theorem: for a prime p and a not divisible by p, a to the power p - 1 leaves the remainder 1. What do you get if you multiply a by a to the power p - 2?",
+    "So the inverse is `a ** (p - 2) % p`. Compute it by fast power (square the base, multiply the result in for each 1 bit of the exponent, take the remainder every time), and reduce `a % p` first."
+   ],
+   "solution": "def modular_inverse(a, p):\n    result, base, e = 1, a % p, p - 2\n    while e > 0:\n        if e & 1:\n            result = result * base % p\n        base = base * base % p\n        e >>= 1\n    return result\n",
+   "explanation": "**The idea.** On the clock of `p` hours, dividing by `a` means multiplying by its **inverse**: the `x` with `a * x == 1`. **Fermat's little theorem** says that for a prime `p` and an `a` that `p` does not divide, `a ** (p - 1) % p == 1`. So `a * a ** (p - 2) == a ** (p - 1) == 1`: the inverse of `a` is `a ** (p - 2) % p`, found by fast power in about `log2(p)` steps (30 squarings for `10**9 + 7`).\n\n**Reduce `a` first.** `a` may be larger than `p` (up to `10**18` here); its remainder is what matters, and it keeps every product below `p * p`.\n\n**The limits.** The method needs a **prime** modulus (for the modulus 9 it gives 2⁷ % 9 = 2, not the inverse of 2, which is 5), and `a` must not be a multiple of `p`: 0 has no inverse.\n\n**Checking it.** The tests compare with the slow search for every `a` below `3p` for the primes 2, 3, 5, 7, 11, 13, 101 and 1009, check `a * x % p == 1` for 2,000 values at the largest prime, and use known inverses (2 is 500,000,004).\n\n**Complexity.** O(log p) time, O(1) memory. Mistakes to avoid: the exponent `p - 1` (that gives 1), forgetting `a % p`, and a modulus that is not prime."
   },
   "print-reverse-string": {
    "title": "Print reverse string",
@@ -148702,6 +150440,54 @@
    ],
    "solution": "SELECT e.name AS employee,\n       d.name AS department,\n       e.salary,\n       RANK() OVER (PARTITION BY e.dept_id ORDER BY e.salary DESC) AS rank\nFROM employees AS e\nJOIN departments AS d ON d.id = e.dept_id\nORDER BY d.name, rank, e.name;\n",
    "explanation": "**The idea.** `RANK() OVER (PARTITION BY dept ORDER BY salary DESC)` numbers each department's rows separately. The three numbering functions differ only on ties: `ROW_NUMBER()` gives every row a distinct number (ties broken arbitrarily), `RANK()` gives ties the same number and **skips** the next ones (1, 1, 3), `DENSE_RANK()` gives ties the same number and **does not skip** (1, 1, 2).\n\n**Why the join comes first.** The inner join to `departments` leaves out the people with no department; the window is then computed over what is left. The department name is only for display, so the partition is on the key.\n\n**Usual mistakes.** Mixing the numbering functions up; forgetting `DESC`; a `PARTITION BY` on the name instead of the key."
+  },
+  "rearrange-array": {
+   "title": "Rearrange Array",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+   "description": "Make a[i] become a[a[i]] for a permutation of 0 to n - 1, in place: every value is below n, so a cell can hold old + n * new and give both back with % n and // n.",
+   "related": [
+    {
+     "slug": "minimum-swaps-2",
+     "why": "Another permutation of 0 to n - 1, followed along its cycles."
+    },
+    {
+     "slug": "first-missing-positive",
+     "why": "Another problem that uses the list itself as its table."
+    },
+    {
+     "slug": "repeat-and-missing-number-array",
+     "why": "Another list that should hold each number once."
+    }
+   ],
+   "statement": "Write `rearrange(a)`. `a` is a **permutation** of the numbers `0, 1, ..., n - 1` (each appears once). Change `a` **in place** so that every `a[i]` becomes the **old** `a[a[i]]`. The tests look at `a` afterwards.\n\n- `1 <= len(a) <= 10**5`.\n- The new values are read from the **old** list: `a[0]` becomes the old `a[a[0]]` even though `a[a[0]]` may be changed later.\n- Do it without a second list of the same length: every value is below `n`, so a cell has room for two.\n\n**Examples**\n\n```python\na = [3, 2, 0, 1]\nrearrange(a)\n# a is now [1, 0, 3, 2]\na = [0, 1, 2]\nrearrange(a)\n# a is still [0, 1, 2]\n```",
+   "starter": "def rearrange(a):\n    \"\"\"Change a in place so that each a[i] becomes the old a[a[i]].\"\"\"\n    ...\n",
+   "tests": [
+    "def run(values):\n    a = list(values)\n    rearrange(a)\n    return a",
+    "assert run([3, 2, 0, 1]) == [1, 0, 3, 2]",
+    "assert run([0, 1, 2]) == [0, 1, 2], \"the identity stays\"",
+    "assert run([0]) == [0]",
+    "assert run([1, 0]) == [0, 1], \"a swap squared is the identity\"",
+    "assert run([2, 0, 1]) == [1, 2, 0]",
+    "assert run([1, 2, 0]) == [2, 0, 1]",
+    "assert run([4, 3, 2, 1, 0]) == [0, 1, 2, 3, 4], \"a reversal squared\"",
+    "assert run([1, 2, 3, 4, 0]) == [2, 3, 4, 0, 1], \"a rotation, twice\"",
+    "assert run([2, 3, 0, 1]) == [0, 1, 2, 3]",
+    "b = [3, 2, 0, 1]\nsame_object = b\nrearrange(b)",
+    "assert b is same_object and b == [1, 0, 3, 2], \"the list itself must change\"",
+    "def expected(a):\n    return [a[a[i]] for i in range(len(a))]\ndef shuffled(n, seed):\n    perm = list(range(n))\n    for i in range(n - 1, 0, -1):\n        seed = (seed * 75 + 74) % 65537\n        j = seed % (i + 1)\n        perm[i], perm[j] = perm[j], perm[i]\n    return perm\nfor seed in range(1, 301):\n    perm = shuffled(1 + seed % 12, seed)\n    assert run(perm) == expected(perm), f\"{perm}\"\nbig = shuffled(100000, 7)",
+    "assert run(big) == expected(big), \"100,000 shuffled values\"",
+    "assert run(list(range(1, 100000)) + [0]) == list(range(2, 100000)) + [0, 1], \"a rotation of 100,000\"",
+    "assert run(list(range(99999, -1, -1))) == list(range(100000)), \"a reversal of 100,000\""
+   ],
+   "hints": [
+    "Rearrange `[3, 2, 0, 1]` by hand into a new list: where does each value come from? Why is it hard to do the same in the list itself?",
+    "Every value is below n. So a cell could hold two values at once, as `old + n * new`. How would you read the old value back? And the new one?",
+    "First pass: `a[i] += (a[a[i]] % n) * n` (the `% n` gives the old value of that cell even if it has been changed). Second pass: `a[i] //= n`."
+   ],
+   "solution": "def rearrange(a):\n    n = len(a)\n    for i in range(n):\n        a[i] += (a[a[i]] % n) * n\n    for i in range(n):\n        a[i] //= n\n",
+   "explanation": "**The idea.** Writing `a[0] = a[a[0]]` destroys the old `a[0]`, which a later index may still need. The way out is that every value is **below `n`**, so a cell can hold **two** values at once: store `old + n * new`. The old value is the remainder when the cell is divided by `n`, and the new one is the quotient.\n\n**Two passes.** The first pass adds the new value on top of the old one: `a[i] += (a[a[i]] % n) * n`. The `% n` is essential: the cell `a[a[i]]` may already have been changed, and then it holds `old + n * new`; its remainder modulo `n` is its **old** value, which is what the new `a[i]` must be. The second pass divides every cell by `n`, keeping only the new value.\n\n**Checking it.** The tests compare with building a second list (`a[a[i]]` for every `i`) for 300 random permutations and the extremes (the identity, a swap, a reversal, a rotation) at small sizes and at 100,000, and check that the same list object was changed.\n\n**Complexity.** O(n) time, O(1) extra space. Mistakes to avoid: reading `a[a[i]]` without `% n` (it may hold two values), dividing by a base smaller than the values, and reading the new values from a list that has already been changed."
   },
   "reciprocal-rank-fusion": {
    "title": "Reciprocal Rank Fusion",
@@ -153063,6 +154849,57 @@
    "solution": "def has_zero_sum_subarray(nums):\n    seen = {0}\n    total = 0\n    for x in nums:\n        total += x\n        if total in seen:\n            return True\n        seen.add(total)\n    return False\n",
    "explanation": "**The idea.** Let `P[k]` be the sum of the first `k` values, with `P[0] = 0`. The values from position `l` to `r` add up to `P[r + 1] - P[l]`, which is 0 exactly when the two running totals are equal. So the question becomes: does any running total appear twice?\n\n**Why the set starts with 0.** The total 0 exists before any value is added. Without it, a run that begins at the first value, such as the whole list `[2, 3, -5]`, would never be found, because its start total, 0, would be missing from the set.\n\n**Complexity.** One pass with a set lookup per value: O(n) on average and O(n) memory. Adding up every run is O(n²).\n\n**Where it is used.** The same repeated-total idea finds a stretch of days with zero net change in a balance, a segment of a signal that cancels, and, with counts instead of a set, every run with a given sum.\n\n**Mistakes to avoid.** Starting with an empty set. Adding the total before checking for it, which finds a \"repeat\" at once. Checking whether the single value or the total is 0, which misses runs in the middle. Using an empty run."
   },
+  "sub-matrix-sum-queries": {
+   "title": "Sub-matrix Sum Queries",
+   "topic": "arrays-and-hashing",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+   "description": "Answer many rectangle-sum queries on a matrix with 2D prefix sums: the big block, less the strip above, less the strip to the left, plus the corner taken away twice.",
+   "related": [
+    {
+     "slug": "range-sum-queries",
+     "why": "The same idea on a list: a sum is a difference of two prefix sums."
+    },
+    {
+     "slug": "maximum-sum-square-submatrix",
+     "why": "The best square, with the same four lookups at every position."
+    },
+    {
+     "slug": "sum-of-all-submatrices",
+     "why": "The total over every submatrix, counted per cell."
+    },
+    {
+     "slug": "column-sum",
+     "why": "Sums along one direction of a matrix, the simpler case."
+    }
+   ],
+   "statement": "You are given a matrix `matrix` of whole numbers (`n` rows of `m` numbers) and a list of `queries`. Each query is `[r1, c1, r2, c2]`: the rectangle of rows `r1` to `r2` and columns `c1` to `c2`, **counted from 0, both ends included** (`r1 <= r2`, `c1 <= c2`). Write `submatrix_sums(matrix, queries)`, which returns the list of the sum of each rectangle, in order.\n\n- `1 <= n, m <= 400`, values between `-10**9` and `10**9`, and up to `20000` queries.\n- Do not change `matrix`.\n- The large tests have 20,000 queries on a 400 × 400 matrix: adding up the cells of each rectangle is too slow.\n\n**Example**\n\n```python\nmatrix = [[1, 2, 3, 4],\n          [5, 6, 7, 8],\n          [9, 10, 11, 12],\n          [13, 14, 15, 16]]\nsubmatrix_sums(matrix, [[1, 1, 2, 2], [2, 0, 3, 1], [0, 0, 3, 3]])   # [34, 46, 136]\n```\n\nThe first rectangle is the cells 6, 7, 10 and 11.",
+   "starter": "def submatrix_sums(matrix, queries):\n    \"\"\"The sum of each rectangle [r1, c1, r2, c2] (from 0, both ends included).\"\"\"\n    ...\n",
+   "tests": [
+    "grid = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]",
+    "assert submatrix_sums(grid, [[1, 1, 2, 2], [2, 0, 3, 1], [0, 0, 3, 3]]) == [34, 46, 136]",
+    "assert submatrix_sums([[7]], [[0, 0, 0, 0]]) == [7], \"one cell\"",
+    "assert submatrix_sums(grid, [[0, 0, 0, 0], [3, 3, 3, 3]]) == [1, 16], \"single cells at the corners\"",
+    "assert submatrix_sums(grid, [[0, 0, 0, 3], [3, 0, 3, 3]]) == [10, 58], \"a whole top row and a whole bottom row\"",
+    "assert submatrix_sums(grid, [[0, 0, 3, 0], [0, 3, 3, 3]]) == [28, 40], \"a whole left column and a whole right column\"",
+    "assert submatrix_sums(grid, []) == []",
+    "assert submatrix_sums([[-1, 2], [3, -4]], [[0, 0, 1, 1], [0, 0, 0, 1], [1, 0, 1, 0]]) == [0, 1, 3], \"negative numbers\"",
+    "assert submatrix_sums([[10**9, -10**9], [-10**9, 10**9]], [[0, 0, 1, 1], [0, 1, 1, 1]]) == [0, 0]",
+    "original = [row[:] for row in grid]\nsubmatrix_sums(grid, [[1, 1, 2, 2]])",
+    "assert grid == original, \"the matrix must not change\"",
+    "def slow(m, queries):\n    return [sum(m[i][j] for i in range(r1, r2 + 1) for j in range(c1, c2 + 1)) for r1, c1, r2, c2 in queries]\nseed = 5\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    h, w = 1 + seed % 6, 1 + (seed // 7) % 6\n    m = []\n    for _ in range(h):\n        row = []\n        for _ in range(w):\n            seed = (seed * 75 + 74) % 65537\n            row.append(seed % 21 - 10)\n        m.append(row)\n    queries = []\n    for _ in range(8):\n        seed = (seed * 75 + 74) % 65537\n        r1 = seed % h\n        seed = (seed * 75 + 74) % 65537\n        r2 = r1 + seed % (h - r1)\n        seed = (seed * 75 + 74) % 65537\n        c1 = seed % w\n        seed = (seed * 75 + 74) % 65537\n        c2 = c1 + seed % (w - c1)\n        queries.append([r1, c1, r2, c2])\n    assert submatrix_sums(m, queries) == slow(m, queries), f\"{m} {queries}\"\nn = 400\nones = [[1] * n for _ in range(n)]\nqueries = []\nfor _ in range(20000):\n    seed = (seed * 75 + 74) % 65537\n    r1 = seed % n\n    seed = (seed * 75 + 74) % 65537\n    r2 = r1 + seed % (n - r1)\n    seed = (seed * 75 + 74) % 65537\n    c1 = seed % n\n    seed = (seed * 75 + 74) % 65537\n    c2 = c1 + seed % (n - c1)\n    queries.append([r1, c1, r2, c2])",
+    "assert submatrix_sums(ones, queries) == [(r2 - r1 + 1) * (c2 - c1 + 1) for r1, c1, r2, c2 in queries], \"400 x 400 of ones: the sum is the area\"",
+    "ramp = [[i + j for j in range(n)] for i in range(n)]\ndef formula(r1, c1, r2, c2):\n    rows, cols = r2 - r1 + 1, c2 - c1 + 1\n    return cols * (r1 + r2) * rows // 2 + rows * (c1 + c2) * cols // 2",
+    "assert submatrix_sums(ramp, queries) == [formula(*q) for q in queries], \"the cell (i, j) holds i + j: the sum has a closed form\""
+   ],
+   "hints": [
+    "Work out the rectangle of rows 1 to 2 and columns 1 to 2 of the grid of 1 to 16 by hand. How many cells does a query of the whole grid look at, and how many queries are there?",
+    "For one row, the sum of columns c1 to c2 is a difference of two prefix sums. Can you build a table that does the same for a whole block that starts at the top-left corner?",
+    "Let S[i][j] be the sum of rows before i and columns before j (with a row and a column of zeros). A rectangle is the big block, less the strip above, less the strip to the left, plus the corner that both strips contain."
+   ],
+   "solution": "def submatrix_sums(matrix, queries):\n    n, m = len(matrix), len(matrix[0])\n    s = [[0] * (m + 1) for _ in range(n + 1)]\n    for i in range(n):\n        for j in range(m):\n            s[i + 1][j + 1] = matrix[i][j] + s[i][j + 1] + s[i + 1][j] - s[i][j]\n    return [s[r2 + 1][c2 + 1] - s[r1][c2 + 1] - s[r2 + 1][c1] + s[r1][c1]\n            for r1, c1, r2, c2 in queries]\n",
+   "explanation": "**The idea.** Let `S[i][j]` be the sum of the block of rows `0 .. i - 1` and columns `0 .. j - 1`, the block that starts at the top-left corner. A block is made of three smaller blocks and a cell: the block above, the block to the left, less the corner both of them contain (it was counted twice), plus the cell. So `S` is built in one pass, and it has a row and a column of zeros in front.\n\nA rectangle is the block down to its bottom-right corner, with two strips cut off: the strip above it and the strip to its left. Both strips contain the corner above and to the left of the rectangle, which was therefore taken away twice, so it is put back: `S[r2 + 1][c2 + 1] - S[r1][c2 + 1] - S[r2 + 1][c1] + S[r1][c1]`. Four lookups, however big the rectangle is.\n\n**Checking it.** The tests compare with adding up the cells for 200 random matrices, and run 20,000 queries on a 400 × 400 matrix, whose answers are the area (all ones) or a closed form (the cell `(i, j)` holds `i + j`).\n\n**Complexity.** O(nm) to build, O(1) a query. Mistakes to avoid: a prefix array the size of the matrix (the rectangles at the top and left edges then have nothing to take away), forgetting the corner, and mixing counting from 0 and from 1."
+  },
   "subarray-or": {
    "title": "SUBARRAY OR",
    "topic": "math-and-bits",
@@ -153429,6 +155266,53 @@
    ],
    "solution": "def sum_of_all_subarrays(nums):\n    n = len(nums)\n    total = 0\n    for i, x in enumerate(nums):\n        total += x * (i + 1) * (n - i)   # x is in (i + 1)(n - i) of them\n    return total\n",
    "explanation": "**The idea.** This is the **contribution technique**. Instead of adding up each subarray, count how many subarrays each value appears in. Value `nums[i]` is in every subarray that starts at or before i and ends at or after i: (i + 1) starts times (n - i) ends. Each of those subarrays adds `nums[i]` once, so it contributes `nums[i] × (i + 1) × (n - i)` to the total.\n\n**Complexity.** One pass: O(n) time, O(1) extra space. Visiting the subarrays with a running sum is O(n²), about 5 × 10⁹ additions for n = 10⁵, far too slow. The total can reach about 1.7 × 10²³: fine for Python's integers, but in Java or C++ it overflows 64 bits, so such problems usually ask for the answer modulo 10⁹ + 7.\n\n**Where it is used.** Any \"total over all ranges\" question: how often each day appears across all date-range reports, the expected sum of a random range, the average over all windows. The same counting with a parity check answers the XOR version.\n\n**Mistakes to avoid.** Off-by-one counts: `i * (n - i)` or `(i + 1) * (n - i - 1)` each miss a start or an end. Listing the subarrays with slices (O(n³)). Forgetting that negative values contribute negatively, by filtering them out."
+  },
+  "sum-of-all-submatrices": {
+   "title": "Sum of all Submatrices",
+   "topic": "arrays-and-hashing",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/03-arrays-3/README.md",
+   "description": "Add up the sum of every submatrix of a matrix, by counting for each cell how many submatrices contain it: (i + 1)(j + 1)(n - i)(m - j) of them.",
+   "related": [
+    {
+     "slug": "sum-of-all-subarrays",
+     "why": "The same counting for the subarrays of a list: (i + 1)(n - i) for each item."
+    },
+    {
+     "slug": "sub-matrix-sum-queries",
+     "why": "The sum of one submatrix, from 2D prefix sums."
+    },
+    {
+     "slug": "all-subarrays",
+     "why": "Listing the subarrays that this problem does not list."
+    }
+   ],
+   "statement": "Write `sum_of_submatrices(matrix)`. A **submatrix** is a block of consecutive rows and consecutive columns (a single cell and the whole matrix both count). Return the sum, over **all** the submatrices of `matrix`, of the sum of that submatrix.\n\n- `1 <= n, m <= 600` (`n` rows of `m` whole numbers), and values between `-10**9` and `10**9`.\n- Python integers do not overflow; if your language's do, use a wide type.\n- The large tests have 600 × 600 matrices, with about 3 × 10¹⁰ submatrices: listing them is impossible.\n\n**Examples**\n\n```python\nsum_of_submatrices([[1, 2], [3, 4]])    # 40\nsum_of_submatrices([[5]])               # 5\nsum_of_submatrices([[1, 1, 1]])         # 10\n```\n\nThe first example has 9 submatrices: the four cells add up to 10, the two rows to 10, the two columns to 10 and the whole matrix is 10.",
+   "starter": "def sum_of_submatrices(matrix):\n    \"\"\"The sum, over every submatrix, of its sum.\"\"\"\n    ...\n",
+   "tests": [
+    "assert sum_of_submatrices([[1, 2], [3, 4]]) == 40",
+    "assert sum_of_submatrices([[5]]) == 5",
+    "assert sum_of_submatrices([[1, 1, 1]]) == 10, \"a row of three: the sums 1, 1, 1, 2, 2 and 3\"",
+    "assert sum_of_submatrices([[1], [1], [1]]) == 10, \"a column of three\"",
+    "assert sum_of_submatrices([[0, 0], [0, 0]]) == 0",
+    "assert sum_of_submatrices([[-1, 2], [3, -4]]) == 0, \"every cell of a 2 x 2 is in 4 submatrices, and the cells add up to 0\"",
+    "assert sum_of_submatrices([[1, 0, 0], [0, 0, 0], [0, 0, 0]]) == 9, \"the corner cell of a 3 x 3 is in 9\"",
+    "assert sum_of_submatrices([[0, 0, 0], [0, 1, 0], [0, 0, 0]]) == 16, \"the middle cell of a 3 x 3 is in 16\"",
+    "assert sum_of_submatrices([[1] * 100 for _ in range(100)]) == (100 * 101 * 102 // 6) ** 2, \"100 x 100 of ones\"",
+    "original = [[1, 2], [3, 4]]\ncopy = [row[:] for row in original]\nsum_of_submatrices(original)",
+    "assert original == copy, \"the matrix must not change\"",
+    "def slow(m):\n    h, w = len(m), len(m[0])\n    total = 0\n    for r1 in range(h):\n        for r2 in range(r1, h):\n            for c1 in range(w):\n                for c2 in range(c1, w):\n                    total += sum(m[i][j] for i in range(r1, r2 + 1) for j in range(c1, c2 + 1))\n    return total\nseed = 14\nfor _ in range(200):\n    seed = (seed * 75 + 74) % 65537\n    h, w = 1 + seed % 5, 1 + (seed // 7) % 5\n    grid = []\n    for _ in range(h):\n        row = []\n        for _ in range(w):\n            seed = (seed * 75 + 74) % 65537\n            row.append(seed % 21 - 10)\n        grid.append(row)\n    assert sum_of_submatrices(grid) == slow(grid), f\"{grid}\"\nn = 600",
+    "assert sum_of_submatrices([[1] * n for _ in range(n)]) == (n * (n + 1) * (n + 2) // 6) ** 2, \"600 x 600 of ones\"",
+    "assert sum_of_submatrices([[10**9] * 300 for _ in range(300)]) == 10**9 * (300 * 301 * 302 // 6) ** 2, \"300 x 300 of 10**9\"",
+    "assert sum_of_submatrices([[-1] * n for _ in range(n)]) == -((n * (n + 1) * (n + 2) // 6) ** 2)"
+   ],
+   "hints": [
+    "For `[[1, 2], [3, 4]]` list the 9 submatrices and add up their sums. Then count in how many of them the cell `1` is, and the cell `4`.",
+    "Turn it round: instead of adding the submatrices, ask how many submatrices contain each cell. A submatrix is a top-left corner and a bottom-right corner.",
+    "For the cell `(i, j)` the top-left corner can be any cell at or above and to the left, `(i + 1)(j + 1)` choices, and the bottom-right corner any cell at or below and to the right, `(n - i)(m - j)` choices. Multiply, then multiply by the cell's value."
+   ],
+   "solution": "def sum_of_submatrices(matrix):\n    n, m = len(matrix), len(matrix[0])\n    total = 0\n    for i in range(n):\n        for j in range(m):\n            total += matrix[i][j] * (i + 1) * (j + 1) * (n - i) * (m - j)\n    return total\n",
+   "explanation": "**The idea.** Do not add the submatrices: count, for each cell, **how many submatrices contain it**. A submatrix holds the cell `(i, j)` when its top-left corner is at or above and to the left of it, which is `(i + 1) × (j + 1)` choices, and its bottom-right corner is at or below and to the right of it, which is `(n - i) × (m - j)` choices. So the cell's value is added `(i + 1)(j + 1)(n - i)(m - j)` times, and the answer is the sum over the cells of `value × count`. This is the contribution technique of the subarray lectures, in two dimensions.\n\n**Checking it.** The tests compare with listing every submatrix for 200 random matrices, use the counts that the lecture prints (4 for every cell of a 2 × 2, 9 for the corner and 16 for the middle of a 3 × 3), and run matrices of ones, of `10**9` and of `-1` up to 600 × 600 against the closed form `(n(n + 1)(n + 2) / 6)²` of an `n × n` matrix of ones.\n\n**Complexity.** O(nm) time, O(1) memory, against `n²m²` submatrices. Mistakes to avoid: `i × j` instead of `(i + 1)(j + 1)` (a cell at the edge would count 0), and a fixed-size integer type."
   },
   "sum-of-digits": {
    "title": "Sum of Digits!",
@@ -155327,6 +157211,51 @@
    ],
    "solution": "from typing import List\nimport math\n\n\ndef batch_cosine_similarity(\n    queries: List[List[float]],\n    corpus: List[List[float]],\n    eps: float = 1e-9\n) -> List[List[float]]:\n    def norm(v: List[float]) -> float:\n        return math.sqrt(sum(x * x for x in v))\n\n    q_norms = [norm(q) for q in queries]\n    c_norms = [norm(c) for c in corpus]\n\n    matrix = []\n    for i, q in enumerate(queries):\n        row = []\n        q_n = q_norms[i]\n        for j, c in enumerate(corpus):\n            c_n = c_norms[j]\n            dot = sum(x * y for x, y in zip(q, c))\n            denom = max(q_n * c_n, eps)\n            sim = dot / denom\n            row.append(round(sim, 4))\n        matrix.append(row)\n    return matrix\n",
    "explanation": "**Precompute norms.** In a matrix similarity search with M queries and N documents, computing vector magnitudes inside the inner loop requires M * N square root operations. Precomputing norms outside takes only M + N square root calculations, saving massive compute.\n\n**Epsilon guarding.** When a query or document is all zeros, norm(v) is 0. Dividing by 0 raises ZeroDivisionError or emits NaN. Clamping the denominator with max(norm_prod, eps) ensures numerical stability."
+  },
+  "very-large-power": {
+   "title": "Very Large Power",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/04-maths-modular-arithmetic/README.md",
+   "description": "Compute A to the power of B factorial, modulo 10^9 + 7: Fermat lets the exponent be reduced modulo p - 1, so only the remainder of B! is needed.",
+   "related": [
+    {
+     "slug": "implement-power-function",
+     "why": "Fast power, which the last step uses."
+    },
+    {
+     "slug": "primal-power",
+     "why": "Another huge power modulo a prime."
+    },
+    {
+     "slug": "last-digit-of-a-power",
+     "why": "Another power that is reduced before it is computed."
+    }
+   ],
+   "statement": "Write `very_large_power(a, b)`. Return `a` raised to the power of `b!` (the factorial of `b`), **modulo `10**9 + 7`**.\n\n- `1 <= a, b <= 10**5`.\n- `10**9 + 7` is a prime. `b!` has up to about 456,000 digits, so do not compute it exactly.\n- The tests call it many times, some with `b = 100000`.\n\n**Examples**\n\n```python\nvery_large_power(2, 3)      # 64            (2 ** 6)\nvery_large_power(3, 5)      # 924095353     (3 ** 120 % (10**9 + 7))\nvery_large_power(5, 1)      # 5             (1! is 1)\nvery_large_power(7, 1000)   # 854913233\n```",
+   "starter": "def very_large_power(a, b):\n    \"\"\"a ** (b!) modulo 10**9 + 7.\"\"\"\n    ...\n",
+   "tests": [
+    "import math\nP = 10**9 + 7",
+    "assert very_large_power(2, 3) == 64",
+    "assert very_large_power(3, 5) == 924095353",
+    "assert very_large_power(5, 1) == 5, \"1! is 1\"",
+    "assert very_large_power(7, 1000) == 854913233",
+    "assert very_large_power(2, 100000) == 827025189",
+    "assert very_large_power(100000, 100000) == 568003958",
+    "assert very_large_power(1, 100000) == 1, \"one to any power\"",
+    "assert very_large_power(99999, 77777) == 801320095",
+    "assert very_large_power(2, 2) == 4, \"2! is 2\"",
+    "assert very_large_power(10, 4) == pow(10, 24, P)",
+    "for a in range(1, 13):\n    for b in range(1, 130):\n        assert very_large_power(a, b) == pow(a, math.factorial(b), P), f\"{a}, {b}\"\nseed = 2\nfor _ in range(60):\n    seed = (seed * 75 + 74) % 65537\n    a = 1 + seed % 100000\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed % 400\n    assert very_large_power(a, b) == pow(a, math.factorial(b), P), f\"{a}, {b}\"",
+    "assert very_large_power(3, 100000) == pow(3, math.factorial(100000) % (P - 1), P), \"the exponent reduced another way\""
+   ],
+   "hints": [
+    "Work out `2 ** (3!)` by hand, then `3 ** (5!)` modulo 7. What is special about the exponent 120 when the modulus is 7? How many digits does `100000!` have?",
+    "For a prime p that does not divide a, `a ** (p - 1) % p == 1`. What does that say about two exponents that differ by a multiple of p - 1?",
+    "Reduce the exponent modulo `p - 1`: multiply `1 * 2 * ... * b` taking the remainder modulo `p - 1` after every step, then use fast power with that small exponent."
+   ],
+   "solution": "def very_large_power(a, b):\n    p = 10**9 + 7\n    e = 1\n    for k in range(2, b + 1):\n        e = e * k % (p - 1)\n    result, base = 1, a % p\n    while e > 0:\n        if e & 1:\n            result = result * base % p\n        base = base * base % p\n        e >>= 1\n    return result\n",
+   "explanation": "**The idea.** `b!` is far too large to write down, and fast power on it would work on hundreds of thousands of digits at every step. But **Fermat's little theorem** says that `a ** (p - 1) % p == 1` for a prime `p` that does not divide `a`. So every block of `p - 1` factors of `a` can be dropped: `a ** e % p == a ** (e % (p - 1)) % p`. Only `b! % (p - 1)` is needed, and a remainder taken after every multiplication keeps it below `p - 1`, however large `b` is. Then fast power on that small exponent finishes.\n\n**Why the reduction is allowed here.** It needs `a` not to be a multiple of `p`. With `a <= 10**5 < p` that always holds. (If `a` could be a multiple of `p`, the answer would be 0 for any positive exponent.)\n\n**Why `p - 1`, not `p`.** The powers of `a` repeat with a cycle that divides `p - 1`, so the exponent is reduced modulo `p - 1`.\n\n**Checking it.** The tests compare with the exact exponent `math.factorial(b)` for every `a` up to 12 and `b` up to 129, and for 60 random pairs with `b` up to 400, and use `b = 100000`, which they reduce another way.\n\n**Complexity.** O(b + log p). Mistakes to avoid: reducing the exponent modulo `p` instead of `p - 1`, and computing `b!` exactly."
   },
   "wal-crash-recovery": {
    "title": "Write-Ahead Log (WAL) Crash Recovery and Replay",
