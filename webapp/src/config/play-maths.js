@@ -73,5 +73,24 @@ export const PLAY_MATHS = {
     start: (m) => `A pair adds up to a multiple of ${m} exactly when the two remainders add up to 0 or ${m}. So carry how many items have had each remainder, and let every new item pair with the earlier items that complete it.`,
     step: (s, m, values) => `${values[s.i]} leaves the remainder ${s.r}, so it needs an earlier item with the remainder ${s.need}${s.need === s.r ? ` (the same one: ${s.r === 0 ? 'a multiple of ' + m + ' pairs with another multiple' : 'half of ' + m + ' pairs with itself'})` : ''}. ${s.earlier === 0 ? 'There is none yet.' : `There ${s.earlier === 1 ? 'is 1' : 'are ' + s.earlier}, so ${s.earlier === 1 ? 'one pair is' : s.earlier + ' pairs are'} added: ${s.total} in all.`} Then ${values[s.i]} is counted under the remainder ${s.r}.`,
     done: (n, total) => ` One pass over ${n} items found ${total} pair${total === 1 ? '' : 's'}; trying every pair would make ${(n * (n - 1)) / 2} comparisons.`
+  },
+
+  // lecture 35: delete one item to leave the biggest gcd
+  gcdWithoutOne: {
+    choose: 'The list',
+    unit: 'Deleted item',
+    presets: [
+      { label: "The lecture's list", values: [24, 36, 12, 18] },
+      { label: 'The odd one is first', values: [7, 12, 18, 30, 42] },
+      { label: 'All equal', values: [6, 6, 6] }
+    ],
+    items: 'The items',
+    prefix: 'gcd of the items before each place (0 for none)',
+    suffix: 'gcd of the items from each place on (0 for none)',
+    without: 'gcd without it',
+    best: 'best so far',
+    start: 'To leave the biggest gcd after deleting one item, the gcd of the others is needed for every item. Two rows carry the gcd of every part before a place and of every part from a place on, so each answer costs one gcd, not n.',
+    step: (s, values) => `Delete ${values[s.i]} (index ${s.i}): what is left is the part before it, with gcd ${s.left}, and the part after it, with gcd ${s.right}. gcd(${s.left}, ${s.right}) = ${s.without}${s.left === 0 || s.right === 0 ? ` (a part with no items has gcd 0, and gcd(0, x) = x)` : ''}.${s.without > 0 && s.at === s.i && s.without === s.best ? ` That is the best so far.` : ` The best stays ${s.best}.`}`,
+    done: (n, best, at, values) => ` Deleting ${values[at]} (index ${at}) leaves gcd ${best}. Two passes built the rows, then every deletion cost one gcd, instead of a pass over the other ${n - 1} items each time.`
   }
 };

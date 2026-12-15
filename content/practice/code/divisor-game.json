@@ -1,0 +1,47 @@
+{
+  "title": "Divisor game",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+  "description": "Count the numbers from 1 to A that are divisible by both B and C: they are the multiples of the lcm, A // lcm(B, C) of them.",
+  "related": [
+    {
+      "slug": "least-common-multiple",
+      "why": "The lcm that the count is divided by."
+    },
+    {
+      "slug": "greatest-common-divisor",
+      "why": "The gcd that the lcm comes from."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Another problem about divisibility of large numbers."
+    }
+  ],
+  "statement": "Write `divisor_game(a, b, c)`. Return how many whole numbers from 1 to `a` (both included) are divisible by **both** `b` and `c`.\n\n- `1 <= a <= 10**18` and `1 <= b, c <= 10**9`.\n- Testing every number takes `a` steps, 10¹⁸ for the largest input. A number is divisible by both `b` and `c` exactly when it is divisible by their **least common multiple**, which is `b // gcd(b, c) * c`.\n\n**Examples**\n\n```python\ndivisor_game(20, 2, 3)      # 3    (6, 12 and 18)\ndivisor_game(100, 4, 6)     # 8    (12, 24, ..., 96)\ndivisor_game(10, 7, 7)      # 1    (just 7)\ndivisor_game(30, 4, 5)      # 1    (just 20)\n```",
+  "starter": "def divisor_game(a, b, c):\n    \"\"\"How many numbers from 1 to a are divisible by both b and c.\"\"\"\n    ...\n",
+  "tests": [
+    "from math import gcd",
+    "assert divisor_game(20, 2, 3) == 3",
+    "assert divisor_game(100, 4, 6) == 8",
+    "assert divisor_game(10, 7, 7) == 1",
+    "assert divisor_game(30, 4, 5) == 1",
+    "assert divisor_game(5, 6, 1) == 0, \"the lcm is 6, which is more than 5\"",
+    "assert divisor_game(1, 1, 1) == 1",
+    "assert divisor_game(10**18, 1, 1) == 10**18",
+    "assert divisor_game(10**18, 10**6 + 3, 10**6) == 999997",
+    "assert divisor_game(10**18, 10**9, 10**9 - 1) == 10**18 // (10**9 * (10**9 - 1)), \"the lcm is the product here\"",
+    "assert divisor_game(10**18, 10**9, 10**9) == 10**9",
+    "assert divisor_game(1000, 6, 10) == 33",
+    "assert divisor_game(100, 4, 100) == 1",
+    "assert divisor_game(10**9, 2**20, 2**10) == 10**9 // 2**20",
+    "def slow(a, b, c):\n    return sum(1 for x in range(1, a + 1) if x % b == 0 and x % c == 0)\nfor a in (1, 2, 12, 60, 97, 360):\n    for b in range(1, 25):\n        for c in range(1, 25):\n            assert divisor_game(a, b, c) == slow(a, b, c), f\"{a}, {b}, {c}\"\nseed = 9\nfor _ in range(2000):\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed * 15213 % 10**9\n    seed = (seed * 75 + 74) % 65537\n    c = 1 + seed * 15217 % 10**9\n    seed = (seed * 75 + 74) % 65537\n    a = seed * 14983 * 10**9 + seed\n    lcm = b * c // gcd(b, c)\n    assert divisor_game(a, b, c) == a // lcm, f\"{a}, {b}, {c}\""
+  ],
+  "hints": [
+    "Count the numbers from 1 to 20 that are divisible by both 2 and 3 by hand. What do they have in common?",
+    "A number divisible by both `b` and `c` is a multiple of their least common multiple. How many multiples of `m` are there from 1 to `a`?",
+    "`lcm = b // gcd(b, c) * c` (divide first), and the answer is `a // lcm`."
+  ],
+  "solution": "from math import gcd\n\ndef divisor_game(a, b, c):\n    lcm = b // gcd(b, c) * c\n    return a // lcm\n",
+  "explanation": "**The idea.** A number is divisible by both `b` and `c` exactly when it is divisible by their **least common multiple**, the smallest positive number that both divide. Write `b = g * p` and `c = g * q`, where `g` is their gcd, so that `p` and `q` are coprime: the lcm is `g * p * q`, which is `b // g * c`, and `gcd * lcm = b * c`. The multiples of the lcm up to `a` are `a // lcm` in count.\n\n**Divide first.** `b * c` for numbers near `10**9` is near `10**18`; in a language with 64-bit integers it fits, and with larger inputs it overflows before the division. `b // gcd(b, c) * c` never makes a number larger than the lcm itself.\n\n**Checking it.** The tests compare with testing every number for `a` in 1, 2, 12, 60, 97 and 360 and every `b` and `c` below 25, use the lcm that is the product (`10**9` and `10**9 - 1`) and the one that is smaller (the same number twice, or a number and its multiple), and check 2,000 random cases at `10**18` against the product divided by the gcd.\n\n**Complexity.** O(log min(b, c)) time. Mistakes to avoid: using `b * c` instead of the lcm (4 and 6 count only 4 numbers up to 100, and miss 12, 36, 60 and 84), multiplying before dividing, and using the count of `a // b + a // c` (that counts numbers divisible by **either**)."
+}

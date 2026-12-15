@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 589,
-    "exists": 171
+    "todo": 582,
+    "exists": 178
   },
   "problems": [
     {
@@ -323,8 +323,8 @@
       "companies": [],
       "description": "Delete exactly one element to maximise the GCD of the remaining elements.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "delete-one",
+      "status": "exists"
     },
     {
       "slug": "diffk-ii",
@@ -6926,8 +6926,8 @@
       "companies": [],
       "description": "Given the GCD matrix of all pairs from an unknown array, reconstruct the array.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "all-gcd-pair",
+      "status": "exists"
     },
     {
       "slug": "binary-grids",
@@ -7134,8 +7134,8 @@
       "companies": [],
       "description": "Count numbers from 1 to A divisible by both B and C (divisible by their LCM).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "divisor-game",
+      "status": "exists"
     },
     {
       "slug": "enumerating-gcd",
@@ -7147,8 +7147,8 @@
       "companies": [],
       "description": "Find the largest number that divides all numbers in the range [A, B].",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "enumerating-gcd",
+      "status": "exists"
     },
     {
       "slug": "excel-column-number",
@@ -7225,8 +7225,8 @@
       "companies": [],
       "description": "Find the GCD of two numbers (Euclid's algorithm).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "greatest-common-divisor",
+      "status": "exists"
     },
     {
       "slug": "interesting-array",
@@ -7277,8 +7277,8 @@
       "companies": [],
       "description": "Find the largest divisor X of A that is coprime to B.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "largest-coprime-divisor",
+      "status": "exists"
     },
     {
       "slug": "leap-year-iii",
@@ -7498,8 +7498,8 @@
       "companies": [],
       "description": "Players attack each other, reducing health by the attacker's health; find the minimum possible health of the last survivor (GCD of all values).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "pubg",
+      "status": "exists"
     },
     {
       "slug": "rearrange-array",

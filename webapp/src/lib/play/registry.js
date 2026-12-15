@@ -383,6 +383,10 @@ export const PLAYS = {
     kind: 'Step through',
     title: 'Pairs whose sum is divisible by m, from remainder counts'
   },
+  'gcd-without-one': {
+    kind: 'Step through',
+    title: 'The gcd left after deleting one item, from prefix and suffix gcds'
+  },
   'db-btree-vs-lsm': {
     kind: 'Playground',
     title: 'B-Tree vs. LSM-Tree write, read, and space amplification'

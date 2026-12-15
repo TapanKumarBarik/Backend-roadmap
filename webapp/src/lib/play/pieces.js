@@ -109,5 +109,6 @@ export const PIECES = {
   'first-missing': () => import('./widgets/firstMissing.js'),
   'pick-sides': () => import('./widgets/pickSides.js'),
   'rect-sums': () => import('./widgets/rectSums.js'),
-  'pair-remainders': () => import('./widgets/pairRemainders.js')
+  'pair-remainders': () => import('./widgets/pairRemainders.js'),
+  'gcd-without-one': () => import('./widgets/gcdWithoutOne.js')
 };

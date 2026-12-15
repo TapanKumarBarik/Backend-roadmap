@@ -1,0 +1,46 @@
+{
+  "title": "Enumerating GCD",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+  "description": "Find the largest number that divides every number of the range from A to B: 1 when the range has two or more numbers, since neighbours share nothing.",
+  "related": [
+    {
+      "slug": "greatest-common-divisor",
+      "why": "The gcd of one pair, which a range builds on."
+    },
+    {
+      "slug": "pubg",
+      "why": "The gcd of a whole list."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Another answer that comes from a difference."
+    }
+  ],
+  "statement": "Write `range_gcd(a, b)`. Return the **largest whole number that divides every number** from `a` to `b`, both included.\n\n- `1 <= a <= b <= 10**18`.\n- The range can hold 10¹⁸ numbers, so do not visit them.\n- Two neighbours `n` and `n + 1` have no common divisor but 1, because a number that divides both divides their difference.\n\n**Examples**\n\n```python\nrange_gcd(6, 9)      # 1     (6, 7, 8 and 9 have nothing in common)\nrange_gcd(5, 5)      # 5     (one number)\nrange_gcd(100, 101)  # 1\nrange_gcd(12, 18)    # 1\n```",
+  "starter": "def range_gcd(a, b):\n    \"\"\"The largest whole number that divides every number from a to b.\"\"\"\n    ...\n",
+  "tests": [
+    "from math import gcd",
+    "assert range_gcd(6, 9) == 1",
+    "assert range_gcd(5, 5) == 5",
+    "assert range_gcd(100, 101) == 1",
+    "assert range_gcd(12, 18) == 1",
+    "assert range_gcd(1, 1) == 1",
+    "assert range_gcd(1, 10**18) == 1",
+    "assert range_gcd(10**18, 10**18) == 10**18, \"one number: itself\"",
+    "assert range_gcd(10**18 - 1, 10**18) == 1",
+    "assert range_gcd(7, 7) == 7",
+    "assert range_gcd(8, 16) == 1, \"8 divides 16, but not 9 to 15\"",
+    "assert range_gcd(2, 3) == 1",
+    "assert range_gcd(1000000007, 1000000007) == 1000000007",
+    "def slow(a, b):\n    g = 0\n    for x in range(a, b + 1):\n        g = gcd(g, x)\n    return g\nfor a in range(1, 81):\n    for b in range(a, 81):\n        assert range_gcd(a, b) == slow(a, b), f\"{a}, {b}\"\nseed = 5\nfor _ in range(2000):\n    seed = (seed * 75 + 74) % 65537\n    a = 1 + (seed * 15213 * 10**9 + seed * 7) % 10**18\n    seed = (seed * 75 + 74) % 65537\n    b = a + seed % 3\n    assert range_gcd(a, b) == (a if a == b else 1), f\"{a}, {b}\""
+  ],
+  "hints": [
+    "Find the answer for the range 6 to 9 by hand. A number that divides all four numbers must divide 6 and 7. What can it be?",
+    "Two neighbours `n` and `n + 1` share nothing but 1: a common divisor divides their difference, 1. What does that say about any range with two or more numbers?",
+    "If `a == b` the answer is `a`. Otherwise it is 1. No loop is needed."
+  ],
+  "solution": "def range_gcd(a, b):\n    if a == b:\n        return a\n    return 1\n",
+  "explanation": "**The idea.** Folding the gcd over the whole range would visit up to 10¹⁸ numbers. But two neighbours `n` and `n + 1` have no common divisor but 1: a number that divides both divides their difference, which is 1. A range of two or more numbers contains two neighbours, so a number that divides the whole range divides 1, and the answer is **1**. A range of one number is that number.\n\n**No loop.** The whole program is one comparison: `a == b` returns `a`, everything else returns 1.\n\n**Checking it.** The tests compare with folding the gcd over the range for every range inside 1 to 80, and use huge ranges, the single numbers `1`, `7`, `10**9 + 7` and `10**18`, and 2,000 random neighbours and near-neighbours near `10**18`.\n\n**Complexity.** O(1). Mistakes to avoid: looping over the range, answering 1 for a range of one number, and taking `gcd(a, b)` of the two ends (for 6 and 9 that is 3, but 7 is in the range)."
+}

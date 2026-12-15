@@ -1,0 +1,43 @@
+{
+  "title": "All GCD Pair",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+  "description": "Given the table of the gcd of every pair of an unknown list of numbers, in any order, find the numbers: the biggest value is one of them, and the gcds it explains are crossed out.",
+  "related": [
+    {
+      "slug": "greatest-common-divisor",
+      "why": "The gcd that fills the table."
+    },
+    {
+      "slug": "pubg",
+      "why": "Another problem about the gcd of a list."
+    },
+    {
+      "slug": "delete-one",
+      "why": "Another problem where gcds of the other items are carried."
+    }
+  ],
+  "statement": "Write `restore_numbers(table)`. `n` positive whole numbers are hidden. `table` is a list of `n * n` values: the gcd of **every** pair `(i, j)` of the hidden numbers, for all `n * n` pairs, **each number with itself included**, in **any order**. The table always comes from some list of numbers.\n\nReturn the hidden numbers as a list, **from smallest to largest** (the same number can be hidden twice).\n\n- `1 <= n <= 400`, so the table has up to 160,000 values, and every hidden number is at most `10**9`.\n- Trying every choice of `n` numbers is out of the question for `n` of 20 or more.\n- `gcd(x, x) = x`, so every hidden number is in the table, and a gcd is never bigger than the numbers it comes from.\n\n**Examples**\n\n```python\nrestore_numbers([3, 3, 1, 3, 6, 2, 1, 2, 4])   # [3, 4, 6]\nrestore_numbers([4, 2, 2, 6])                  # [4, 6]\nrestore_numbers([5])                           # [5]\nrestore_numbers([6, 6, 6, 6, 6, 6, 6, 6, 6])   # [6, 6, 6]\n```",
+  "starter": "def restore_numbers(table):\n    \"\"\"The hidden numbers, smallest first, from the table of all their pairwise gcds.\"\"\"\n    ...\n",
+  "tests": [
+    "from math import gcd",
+    "assert restore_numbers([3, 3, 1, 3, 6, 2, 1, 2, 4]) == [3, 4, 6]",
+    "assert restore_numbers([4, 2, 2, 6]) == [4, 6]",
+    "assert restore_numbers([5]) == [5]",
+    "assert restore_numbers([6] * 9) == [6, 6, 6], \"the same number three times\"",
+    "assert restore_numbers([2, 2, 2, 2, 2, 2, 2, 4, 6]) == [2, 4, 6]",
+    "assert restore_numbers([1, 1, 1, 1]) == [1, 1]",
+    "assert restore_numbers([2, 1, 1, 3]) == [2, 3]",
+    "def table_of(numbers):\n    return [gcd(x, y) for x in numbers for y in numbers]\ndef mix(values, seed):\n    values = list(values)\n    for i in range(len(values) - 1, 0, -1):\n        seed = (seed * 75 + 74) % 65537\n        j = seed % (i + 1)\n        values[i], values[j] = values[j], values[i]\n    return values\nfor numbers in ([2, 12, 18], [12, 18, 2], [6, 10, 3], [1, 1, 8], [8, 8, 4, 2], [30, 42, 70, 105], [9, 6, 4]):\n    assert restore_numbers(mix(table_of(numbers), 3)) == sorted(numbers), f\"{numbers}\"\nseed = 3\nfor t in range(400):\n    seed = (seed * 75 + 74) % 65537\n    n = 1 + seed % 7\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(1 + seed % 40)\n    assert restore_numbers(mix(table_of(numbers), t + 1)) == sorted(numbers), f\"{numbers}\"\nseed = 11\nfor n in (50, 120, 400):\n    numbers = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        numbers.append(1 + (seed * 15213 * (1 + seed % 29)) % 10**9)\n    assert restore_numbers(mix(table_of(numbers), n)) == sorted(numbers), f\"n = {n}\"\nnumbers = [2**k for k in range(1, 30)] + [3**k for k in range(1, 18)]",
+    "assert restore_numbers(mix(table_of(numbers), 5)) == sorted(numbers), \"powers of 2 and 3\"",
+    "assert restore_numbers([7] * 160000) == [7] * 400, \"400 equal numbers\""
+  ],
+  "hints": [
+    "Take the table `[3, 3, 1, 3, 6, 2, 1, 2, 4]` by hand. Which value must be one of the hidden numbers, and why? (Think about `gcd(x, x)`.)",
+    "After you take the biggest value, which entries of the table does it explain? Its own entry, and its gcd with each number taken before: how many times does each appear?",
+    "Keep a `Counter` of the table. Repeat `n` times: take the biggest value with a count above 0, subtract 1 from its count, and for each number taken before subtract 2 from the count of `gcd(new, earlier)`. Return the numbers sorted."
+  ],
+  "solution": "from collections import Counter\nfrom math import gcd, isqrt\n\ndef restore_numbers(table):\n    n = isqrt(len(table))\n    left = Counter(table)\n    order = sorted(left, reverse=True)\n    found = []\n    at = 0\n    for _ in range(n):\n        while left[order[at]] == 0:\n            at += 1\n        v = order[at]\n        left[v] -= 1\n        for y in found:\n            left[gcd(v, y)] -= 2\n        found.append(v)\n    return sorted(found)\n",
+  "explanation": "**The idea.** The biggest value in the table is one of the hidden numbers: `gcd(x, x) = x` puts every hidden number in the table, and a gcd is never bigger than the numbers it comes from. Take it. Then **cross out what it explains**: its own entry once, and `gcd(new, earlier)` **twice** for each number taken before, because the table holds both `(i, j)` and `(j, i)`.\n\n**Why the next biggest is next.** What is left is the table of the numbers not taken yet, plus the gcds that involve at least one of them. Every value left is a gcd that involves a number not taken, so it is not bigger than that number; and the biggest number not taken is itself in the table. So the biggest value left is the biggest number not taken.\n\n**Fast enough.** The counts of the table are kept in a `Counter`, and the biggest value left only moves down, so one pointer over the sorted different values is enough. The work is `n * (n - 1) / 2` gcds in all, plus sorting the table.\n\n**Checking it.** The tests restore 400 random lists of up to 7 numbers from a shuffled table, the cases where a crossed-out gcd is bigger than the next number (`[2, 12, 18]`), lists with repeats and with one number dividing another, and lists of 50, 120 and 400 numbers near `10**9`, comparing with the numbers we hid.\n\n**Complexity.** O(n² log) time, O(n²) memory for the counts. Mistakes to avoid: crossing out `gcd(new, earlier)` once, forgetting the number's own entry, and taking the biggest value of the whole table every time."
+}

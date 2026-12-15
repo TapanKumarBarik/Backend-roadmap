@@ -1,0 +1,50 @@
+{
+  "title": "Greatest Common Divisor",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+  "description": "Find the greatest common divisor of two numbers with Euclid's algorithm: replace (a, b) by (b, a % b) until the second number is 0.",
+  "related": [
+    {
+      "slug": "least-common-multiple",
+      "why": "The lcm is the product divided by this gcd."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Another problem that asks what the remainders of two numbers say."
+    },
+    {
+      "slug": "prime-modulo-inverse",
+      "why": "A division that needs a gcd of 1 with the modulus."
+    }
+  ],
+  "statement": "Write `greatest_common_divisor(a, b)`. Return the **greatest common divisor** of `a` and `b`: the largest whole number that divides both.\n\n- `0 <= a, b <= 10**18`, and `a` and `b` are not both 0.\n- `gcd(a, 0)` is `a`, because every number divides 0.\n- Trying every number from `min(a, b)` down to 1 can take 10¹⁸ steps. Use Euclid's algorithm: the pair `(a, b)` has the same common divisors as `(b, a % b)`.\n- The tests include the slowest case for Euclid's algorithm (neighbours in the Fibonacci numbers) and thousands of large pairs.\n\n**Examples**\n\n```python\ngreatest_common_divisor(12, 18)     # 6\ngreatest_common_divisor(1071, 462)  # 21\ngreatest_common_divisor(35, 64)     # 1\ngreatest_common_divisor(0, 7)       # 7\n```",
+  "starter": "def greatest_common_divisor(a, b):\n    \"\"\"The largest whole number that divides both a and b.\"\"\"\n    ...\n",
+  "tests": [
+    "import math",
+    "assert greatest_common_divisor(12, 18) == 6",
+    "assert greatest_common_divisor(1071, 462) == 21",
+    "assert greatest_common_divisor(35, 64) == 1",
+    "assert greatest_common_divisor(0, 7) == 7, \"gcd(0, x) is x\"",
+    "assert greatest_common_divisor(7, 0) == 7, \"gcd(x, 0) is x\"",
+    "assert greatest_common_divisor(5, 5) == 5",
+    "assert greatest_common_divisor(1, 10**18) == 1",
+    "assert greatest_common_divisor(10**18, 10**18 - 1) == 1, \"neighbours share nothing\"",
+    "assert greatest_common_divisor(10**18, 10**9) == 10**9, \"one divides the other\"",
+    "assert greatest_common_divisor(2**59, 2**40) == 2**40",
+    "assert greatest_common_divisor(100, 75) == 25",
+    "assert greatest_common_divisor(21, 6) == 3",
+    "assert greatest_common_divisor(6, 21) == 3, \"the order does not matter\"",
+    "assert greatest_common_divisor(1134903170, 701408733) == 1, \"neighbours in the Fibonacci numbers: 43 divisions\"",
+    "assert greatest_common_divisor(10**18, 0) == 10**18",
+    "assert greatest_common_divisor(2 * 3 * 5 * 7 * 11 * 13, 2 * 3 * 17 * 19) == 6",
+    "for a in range(0, 61):\n    for b in range(0, 61):\n        if a or b:\n            assert greatest_common_divisor(a, b) == math.gcd(a, b), f\"{a}, {b}\"\nfa, fb = 1, 2\nfor _ in range(80):\n    assert greatest_common_divisor(fb, fa) == 1, f\"{fb}, {fa}\"\n    assert greatest_common_divisor(fa, fb) == 1, f\"{fa}, {fb}\"\n    fa, fb = fb, fa + fb\nseed = 6\nfor _ in range(3000):\n    seed = (seed * 75 + 74) % 65537\n    g = 1 + seed % 1000\n    seed = (seed * 75 + 74) % 65537\n    x = 1 + seed * 15213 % 10**9\n    seed = (seed * 75 + 74) % 65537\n    y = 1 + seed * 15217 % 10**9\n    assert greatest_common_divisor(g * x, g * y) == g * math.gcd(x, y), f\"{g * x}, {g * y}\""
+  ],
+  "hints": [
+    "Find `gcd(12, 18)` by hand. Which numbers divide both? Now think about `gcd(10**18, 10**18 - 1)`: how many numbers would the search try?",
+    "A number that divides `a` and `b` also divides `a - b`. So the pair `(a, b)` and the pair `(a - b, b)` have the same common divisors. How many subtractions of `b` can you do in a row, and what does that leave?",
+    "Many subtractions of `b` are one division: they leave `a % b`. Replace `(a, b)` by `(b, a % b)` until `b` is 0, and return `a`."
+  ],
+  "solution": "def greatest_common_divisor(a, b):\n    while b:\n        a, b = b, a % b\n    return a\n",
+  "explanation": "**The idea.** A number that divides `a` and `b` also divides `a - b`, and a number that divides `b` and `a - b` also divides `a`. So the pairs `(a, b)` and `(a - b, b)` have **exactly the same common divisors**, and the same gcd. Taking `b` away again and again is one division: it leaves `a % b`. So replace `(a, b)` by `(b, a % b)`, and stop when the second number is 0, because `gcd(a, 0) = a`.\n\n**Why it is fast.** The remainder `a % b` is always less than `a / 2`, so after two divisions both numbers have at least halved: at most about `2 * log2(min(a, b))` divisions, about 120 for numbers near `10**18`. The slowest inputs are neighbours in the Fibonacci numbers, which the tests include; by Lamé's theorem the number of divisions never exceeds five times the number of decimal digits of the smaller number.\n\n**Zero is safe.** `gcd(0, 7)`: the first division swaps the pair into `(7, 0)`, and the loop stops. `gcd(7, 0)` stops at once.\n\n**Checking it.** The tests compare with `math.gcd` for every pair from 0 to 60, check the Fibonacci pairs, and for 3,000 random pairs check `gcd(g*x, g*y) = g * gcd(x, y)`.\n\n**Complexity.** O(log min(a, b)) time, O(1) memory. Mistakes to avoid: returning `b` (it is 0 at the end), stopping when the remainder is 1, and subtracting one step at a time."
+}

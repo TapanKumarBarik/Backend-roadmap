@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pairRemainderSteps } from './numbers.js';
+import { deleteOneSteps, pairRemainderSteps } from './numbers.js';
 
 const slowPairs = (a, m) => {
   let count = 0;
@@ -29,5 +29,41 @@ test('the carried counts agree with trying every pair, on 600 random lists', () 
     const items = Array.from({ length: 1 + (next() % 14) }, () => next() % 50);
     const m = 1 + (next() % 9);
     assert.equal(pairRemainderSteps(items, m).total, slowPairs(items, m), JSON.stringify([items, m]));
+  }
+});
+
+const gcd2 = (a, b) => (b ? gcd2(b, a % b) : a);
+const slowDelete = (a) => {
+  let best = 0;
+  let at = 0;
+  for (let i = 0; i < a.length; i++) {
+    let g = 0;
+    for (let j = 0; j < a.length; j++) if (j !== i) g = gcd2(g, a[j]);
+    if (g > best) { best = g; at = i; }
+  }
+  return [best, at];
+};
+
+test('deleting one of [24, 36, 12, 18]: the prefix and suffix gcds are as the lecture prints and the best is 12 at index 3', () => {
+  const run = deleteOneSteps([24, 36, 12, 18]);
+  assert.deepEqual(run.prefix, [0, 24, 12, 12, 6]);
+  assert.deepEqual(run.suffix, [6, 6, 6, 18, 0]);
+  assert.deepEqual(run.steps.slice(1).map((s) => s.without), [6, 6, 6, 12]);
+  assert.deepEqual(run.steps.slice(1).map((s) => [s.left, s.right]), [[0, 6], [24, 6], [12, 18], [12, 0]]);
+  assert.deepEqual([run.best, run.at], [12, 3]);
+});
+
+test('the first of equal winners is kept, and one item leaves the gcd of nothing, 0', () => {
+  assert.deepEqual([deleteOneSteps([6, 6, 6]).best, deleteOneSteps([6, 6, 6]).at], [6, 0]);
+  assert.equal(deleteOneSteps([7]).best, 0);
+});
+
+test('prefix and suffix gcds agree with trying every deletion, on 600 random lists', () => {
+  let seed = 3;
+  const next = () => { seed = (seed * 75 + 74) % 65537; return seed; };
+  for (let t = 0; t < 600; t++) {
+    const items = Array.from({ length: 2 + (next() % 6) }, () => 1 + (next() % 60));
+    const run = deleteOneSteps(items);
+    assert.deepEqual([run.best, run.at], slowDelete(items), JSON.stringify(items));
   }
 });

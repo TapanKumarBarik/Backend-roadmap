@@ -1,0 +1,48 @@
+{
+  "title": "Pubg",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+  "description": "Players attack each other and reduce the health of the one hit by the attacker's health; the smallest health the last player can have is the gcd of all the healths.",
+  "related": [
+    {
+      "slug": "greatest-common-divisor",
+      "why": "The gcd that the attacks reach."
+    },
+    {
+      "slug": "delete-one",
+      "why": "Another problem about the gcd of a list."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Another problem that comes down to a difference."
+    }
+  ],
+  "statement": "Write `last_health(health)`. `health` is a list of the healths of `n` players, each a whole number above 0.\n\nIn one attack, a player of health `x` attacks another player of health `y`: the health of the attacked player becomes `y - x`, and a player whose health is **0 or below** is out. The attacks come in any order that the players choose, until **one player is left**. Return the **smallest** health that the last player can have.\n\n- `1 <= len(health) <= 10**5` and `1 <= health[i] <= 10**9`.\n- A game with one player has no attacks: the answer is that player's health.\n- Trying every order of attacks is out of the question. Every health is a multiple of the gcd of all of them, and stays one.\n\n**Examples**\n\n```python\nlast_health([6, 10, 15])   # 1\nlast_health([12, 18])      # 6\nlast_health([7])           # 7\nlast_health([5, 5, 5])     # 5\n```",
+  "starter": "def last_health(health):\n    \"\"\"The smallest health the last player can have.\"\"\"\n    ...\n",
+  "tests": [
+    "from math import gcd\nfrom functools import reduce, lru_cache\nfrom itertools import product",
+    "assert last_health([6, 10, 15]) == 1",
+    "assert last_health([12, 18]) == 6",
+    "assert last_health([7]) == 7, \"one player, no attack\"",
+    "assert last_health([5, 5, 5]) == 5",
+    "assert last_health([9, 6, 12]) == 3",
+    "assert last_health([12, 20, 28]) == 4",
+    "assert last_health([10**9, 1, 1]) == 1",
+    "assert last_health([10**9, 10**9]) == 10**9",
+    "assert last_health([2, 3]) == 1",
+    "assert last_health([4, 6]) == 2",
+    "assert last_health([30, 42, 70, 105]) == 1, \"pairs share a factor, all four share none\"",
+    "@lru_cache(None)\ndef play(state):\n    # the least health that the last player can end with, trying every attack\n    if len(state) == 1:\n        return state[0]\n    best = None\n    for i in range(len(state)):\n        for j in range(len(state)):\n            if i != j:\n                left = list(state)\n                hurt = left[j] - left[i]\n                if hurt > 0:\n                    left[j] = hurt\n                else:\n                    del left[j]\n                result = play(tuple(sorted(left)))\n                best = result if best is None else min(best, result)\n    return best\nfor n in (1, 2, 3):\n    for items in product(range(1, 9), repeat=n):\n        assert last_health(list(items)) == play(tuple(sorted(items))), f\"{items}\"\nseed = 3\nfor _ in range(500):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(1 + seed % 7):\n        seed = (seed * 75 + 74) % 65537\n        items.append(1 + seed % 90)\n    assert last_health(items) == reduce(gcd, items), f\"{items}\"\nn = 100000",
+    "assert last_health([17 * k for k in range(1, n + 1)]) == 17, \"100,000 multiples of 17\"",
+    "assert last_health([10**9 - k for k in range(n)]) == 1, \"neighbours in the list\"",
+    "assert last_health([10**9] * n) == 10**9"
+  ],
+  "hints": [
+    "Try `[6, 10, 15]`: let the weakest player hit the strongest again and again. What do the healths become? Could the last player ever end with a number that is not a multiple of the gcd of the starting healths?",
+    "Taking a multiple of `g` away from a multiple of `g` leaves a multiple of `g`. So the last player can never go below the gcd of all the healths, and Euclid's subtractions reach it.",
+    "Fold the gcd over the list, starting from 0: `g = gcd(g, h)` for every `h`. Return `g`."
+  ],
+  "solution": "from math import gcd\n\ndef last_health(health):\n    g = 0\n    for h in health:\n        g = gcd(g, h)\n    return g\n",
+  "explanation": "**The idea.** Let `g` be the gcd of all the healths. Every health starts as a multiple of `g`, and taking a multiple of `g` away from a multiple of `g` leaves a multiple of `g`. So no living player can ever have less than `g`: the last player has at least `g`. And `g` can be reached: let the weakest player hit the strongest again and again, which is **Euclid's subtraction** on the whole list, and the healths end equal to `g`.\n\n**The answer is a fold.** The gcd of a list is `gcd(gcd(a, b), c)` and so on, in any order, starting from 0 because `gcd(0, x) = x`. One pass of `n - 1` gcds, each O(log).\n\n**Checking it.** The tests try **every order of attacks** for every list of up to three players with healths from 1 to 8 (a search over the whole game), and compare it with the gcd; they also compare with `functools.reduce(gcd, ...)` for 500 random lists, and use lists of 100,000 players with known answers.\n\n**Complexity.** O(n log max(health)) time, O(1) memory. Mistakes to avoid: starting the fold from 1 (every gcd is then 1), skipping the first item, and simulating the attacks one subtraction at a time: `[10**9, 1, 1]` would take a billion."
+}

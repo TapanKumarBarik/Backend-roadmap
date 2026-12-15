@@ -1,0 +1,65 @@
+// Mutants for the SDE Program's track 04, lecture 35 problems (scripts/dev/problem-sources/sde-04-05-maths-gcd.py).
+// Each is [name, text found exactly once in the solution, what it becomes]; every one must fail some test, and quickly: a mutant that only a timeout would catch is not listed.
+// Left out on purpose: `a // b` for the remainder (it loops forever on gcd(1, 1)), `a, b = a, a % b` (it loops forever), and a suffix loop that stops before index 0 (suffix[0] is never read).
+export default {
+  'greatest-common-divisor': [
+    ['the answer is the second number', 'return a', 'return b'],
+    ['the answer is the smaller number', 'return a', 'return min(a, b)'],
+    ['the loop stops at remainder 1', 'while b:', 'while b > 1:'],
+    ['the loop runs while the first number is nonzero', 'while b:', 'while a:'],
+    ['a zero first number is not handled', 'while b:', 'while b and a:'],
+    ['the remainder is taken the other way round', 'a, b = b, a % b', 'a, b = b, b % a'],
+  ],
+  'delete-one': [
+    ['the suffix keeps the deleted item', 'gcd(prefix[i], suffix[i + 1]) for', 'gcd(prefix[i], suffix[i]) for'],
+    ['the prefix keeps the deleted item', 'gcd(prefix[i], suffix[i + 1]) for', 'gcd(prefix[i + 1], suffix[i + 1]) for'],
+    ['the smallest instead of the largest', 'return max(', 'return min('],
+    ['the last deletion is not tried', 'suffix[i + 1]) for i in range(n))', 'suffix[i + 1]) for i in range(n - 1))'],
+    ['the first deletion is not tried', 'for i in range(n))', 'for i in range(1, n))'],
+    ['the prefix starts at 1', 'prefix = [0] * (n + 1)', 'prefix = [1] * (n + 1)'],
+    ['the suffix starts at 1', 'suffix = [0] * (n + 1)', 'suffix = [1] * (n + 1)'],
+    ['the prefix is not accumulated', 'prefix[i + 1] = gcd(prefix[i], a[i])', 'prefix[i + 1] = a[i]'],
+    ['the suffix is not accumulated', 'suffix[i] = gcd(suffix[i + 1], a[i])', 'suffix[i] = a[i]'],
+    ['the suffix leaves out the last item', 'for i in range(n - 1, -1, -1):', 'for i in range(n - 2, -1, -1):'],
+  ],
+  'pubg': [
+    ['the fold starts at 1', 'g = 0', 'g = 1'],
+    ['the first player is skipped', 'for h in health:', 'for h in health[1:]:'],
+    ['the last player is skipped', 'for h in health:', 'for h in health[:-1]:'],
+    ['the smallest health instead of the gcd', 'return g', 'return min(health)'],
+    ['a sum instead of a gcd', 'g = gcd(g, h)', 'g = g + h'],
+    ['a minimum instead of a gcd', 'g = gcd(g, h)', 'g = min(g or h, h)'],
+  ],
+  'enumerating-gcd': [
+    ['one number gives 1', 'return a', 'return 1'],
+    ['a range with a < b gives a', 'a == b', 'a < b'],
+    ['only neighbours give 1', 'a == b', 'b - a < 2'],
+    ['the end divides the other end', 'return 1', 'return a if b % a == 0 else 1'],
+    ['the length of the range', 'return 1', 'return b - a'],
+  ],
+  'largest-coprime-divisor': [
+    ['one round only', 'while g != 1:', 'if g != 1:'],
+    ['the gcd is taken out of b', 'a //= g', 'b //= g'],
+    ['the loop stops at a gcd of 2', 'while g != 1:', 'while g > 2:'],
+    ['the answer is b', 'return a', 'return b'],
+    ['a is divided by 2 instead of the gcd', 'a //= g', 'a //= 2'],
+    ['the gcd is taken with a itself', 'g = gcd(a, b)\n    while g != 1:', 'g = gcd(a, a)\n    while g != 1:'],
+  ],
+  'divisor-game': [
+    ['the product instead of the lcm', 'lcm = b // gcd(b, c) * c', 'lcm = b * c'],
+    ['the gcd instead of the lcm', 'lcm = b // gcd(b, c) * c', 'lcm = gcd(b, c)'],
+    ['the larger of the two', 'lcm = b // gcd(b, c) * c', 'lcm = max(b, c)'],
+    ['a sum instead of a product', 'lcm = b // gcd(b, c) * c', 'lcm = b // gcd(b, c) + c'],
+    ['one too many', 'return a // lcm', 'return a // lcm + 1'],
+    ['divisible by either', 'return a // lcm', 'return a // b + a // c - a // lcm'],
+  ],
+  'all-gcd-pair': [
+    ['a pair is crossed out once', 'left[gcd(v, y)] -= 2', 'left[gcd(v, y)] -= 1'],
+    ['the own entry is not crossed out', 'left[v] -= 1', 'pass'],
+    ['the numbers are not sorted', 'return sorted(found)', 'return found'],
+    ['the first number found is not used', 'for y in found:', 'for y in found[1:]:'],
+    ['the pointer skips a value', 'at += 1', 'at += 2'],
+    ['the smaller of the two is crossed out', 'left[gcd(v, y)] -= 2', 'left[min(v, y)] -= 2'],
+    ['n is the length of the table', 'n = isqrt(len(table))', 'n = len(table)'],
+  ],
+};

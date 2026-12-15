@@ -1,0 +1,441 @@
+{
+  "title": "GCD and LCM: Euclid, lists and coprime parts",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+  "description": "Euclid's algorithm and why gcd(a, b) = gcd(b, a % b); its cost, O(log min(a, b)), and the Fibonacci worst case; the gcd of a list as a fold from 0; the gcd of a range; the gcd after deleting one item from prefix and suffix gcds; the lcm and the numbers divisible by two numbers; the largest divisor of A coprime to B; restoring numbers from the table of their pairwise gcds; and inverses for any modulus with the extended Euclidean algorithm.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is gcd(84, 36)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "18"
+        },
+        {
+          "id": "d",
+          "text": "36"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "84 = 2 × 36 + 12, and 36 = 3 × 12 + 0, so the last divisor, 12, is the gcd."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do the pairs (a, b) and (b, a % b) have the same gcd?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They have exactly the same common divisors, because a % b = a − q × b"
+        },
+        {
+          "id": "b",
+          "text": "Because a % b is always equal to b"
+        },
+        {
+          "id": "c",
+          "text": "Because the gcd is always 1"
+        },
+        {
+          "id": "d",
+          "text": "Because b always divides a"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A number that divides a and b divides a − q × b, and a number that divides b and a − q × b divides a. So no common divisor is lost or gained."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many divisions does Euclid's algorithm need for gcd(a, b)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(min(a, b))"
+        },
+        {
+          "id": "b",
+          "text": "O(a + b)"
+        },
+        {
+          "id": "c",
+          "text": "O(log min(a, b))"
+        },
+        {
+          "id": "d",
+          "text": "O(1)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The remainder a % b is less than a / 2, so after two divisions both numbers have at least halved. The worst case is two neighbours in the Fibonacci numbers: 43 divisions for 1,134,903,170 and 701,408,733."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How many divisions does Euclid's algorithm make for gcd(100, 75)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "25"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "100 = 1 × 75 + 25, and 75 = 3 × 25 + 0: two divisions, and the gcd is 25."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does a fold of the gcd over a list start from 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the gcd of a list is always 0 at the start"
+        },
+        {
+          "id": "b",
+          "text": "Because gcd(1, x) = x"
+        },
+        {
+          "id": "c",
+          "text": "To avoid dividing by zero"
+        },
+        {
+          "id": "d",
+          "text": "gcd(0, x) = x, so starting from 0 leaves the first item unchanged"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every number divides 0, so the common divisors of 0 and x are the divisors of x. Starting from 1 would make every gcd 1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Pubg the healths are [12, 20, 28]. What is the smallest health the last player can have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every health stays a multiple of the gcd of all of them, and Euclid's subtractions reach it: gcd(12, 20) = 4 and gcd(4, 28) = 4."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does the range 100 to 200 have the gcd 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because 100 and 200 share no divisor"
+        },
+        {
+          "id": "b",
+          "text": "It holds two neighbours, 100 and 101, and a common divisor of neighbours divides their difference, 1"
+        },
+        {
+          "id": "c",
+          "text": "Because the range holds a prime"
+        },
+        {
+          "id": "d",
+          "text": "Because 200 − 100 = 100"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Any number that divides every number of the range divides 100 and 101, so it divides 101 − 100 = 1."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "After deleting a[i] from a list, the gcd of the rest is:",
+      "options": [
+        {
+          "id": "a",
+          "text": "gcd(prefix[i], suffix[i])"
+        },
+        {
+          "id": "b",
+          "text": "gcd(prefix[i + 1], suffix[i + 1])"
+        },
+        {
+          "id": "c",
+          "text": "prefix[i] + suffix[i + 1]"
+        },
+        {
+          "id": "d",
+          "text": "gcd(prefix[i], suffix[i + 1])"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "prefix[i] covers a[0..i-1] and suffix[i + 1] covers a[i+1..n-1]: together everything except a[i]. With prefix[i + 1] or suffix[i] the item a[i] stays in."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the best gcd after deleting one item of [10, 20, 35, 40]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "20"
+        },
+        {
+          "id": "d",
+          "text": "40"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Deleting 35 leaves 10, 20 and 40, with the gcd 10; deleting any other item leaves 35, and the gcd is then 5."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many numbers from 1 to 100 are divisible by both 4 and 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "8"
+        },
+        {
+          "id": "c",
+          "text": "16"
+        },
+        {
+          "id": "d",
+          "text": "25"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "lcm(4, 6) = 4 / 2 × 6 = 12, and 100 // 12 = 8: 12, 24, ..., 96. (100 // 24 = 4 uses the product, which is not the lcm.)"
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is the lcm computed as a // gcd(a, b) * b and not a * b // gcd(a, b)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two give different results"
+        },
+        {
+          "id": "b",
+          "text": "a * b is always odd"
+        },
+        {
+          "id": "c",
+          "text": "Dividing first keeps every number at most the lcm, so the product cannot overflow"
+        },
+        {
+          "id": "d",
+          "text": "The gcd can be bigger than a"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Both are equal in exact arithmetic, but a * b can be as large as 10¹⁸ or more before it is divided down, which overflows a fixed-size integer."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the largest divisor of 50 that is coprime to 15?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "10"
+        },
+        {
+          "id": "c",
+          "text": "25"
+        },
+        {
+          "id": "d",
+          "text": "2"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "50 = 2 × 5², and 15 shares the 5, so the 5s are taken out: 50 / 5 = 10, 10 / 5 = 2, and gcd(2, 15) = 1."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is A divided by gcd(A, B) again and again, and not once?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the gcd changes B"
+        },
+        {
+          "id": "b",
+          "text": "Because dividing once gives a fraction"
+        },
+        {
+          "id": "c",
+          "text": "A prime can be in A more times than in B, so one division leaves some of it"
+        },
+        {
+          "id": "d",
+          "text": "To make the answer a prime"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For A = 96 and B = 2 the gcd is 2 each time, and five divisions are needed to take out the five 2s."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the table of all pairwise gcds of hidden numbers, why is the biggest value one of the numbers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "gcd(x, x) = x puts every hidden number in the table, and a gcd is never bigger than the numbers it comes from"
+        },
+        {
+          "id": "b",
+          "text": "Because it is the sum of the numbers"
+        },
+        {
+          "id": "c",
+          "text": "Because it is the gcd of all of them"
+        },
+        {
+          "id": "d",
+          "text": "Because it is always the first number"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every value of the table is at most the biggest hidden number, and that number is in the table as its own gcd with itself."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When does c have an inverse modulo m?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only when m is prime"
+        },
+        {
+          "id": "b",
+          "text": "When c < m"
+        },
+        {
+          "id": "c",
+          "text": "When gcd(c, m) = 1"
+        },
+        {
+          "id": "d",
+          "text": "When c is even"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "c × y ≡ 1 (mod m) means c × y − 1 is a multiple of m, so a common divisor of c and m divides 1. The extended Euclidean algorithm finds y when the gcd is 1."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the inverse of 3 modulo 8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "3 × 3 = 9 = 1 + 8. (Euclid: 1 = 3 × 3 − 8, so y = 3. And 3^(8 − 2) mod 8 is 1, so Fermat's formula is wrong for a modulus that is not prime.)"
+    }
+  ]
+}

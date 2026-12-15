@@ -1086,6 +1086,34 @@ test('lecture 34: the pairs of 1 to 6 with a sum divisible by 3 grow 0, 1, 1, 2,
   await context.close();
 });
 
+test('lecture 35: deleting one of 24, 36, 12, 18 leaves 6, 6, 6, 12 from the prefix and suffix rows, and the best is kept', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const del = await piece(page, 'gcd-without-one');
+  const rows = del.locator('.ar');
+  const meters = del.locator('.ar__n');
+  assert.deepEqual(await rows.nth(0).locator('.ar__v').allInnerTexts(), ['24', '36', '12', '18']);
+  assert.deepEqual(await rows.nth(1).locator('.ar__v').allInnerTexts(), ['0', '24', '12', '12', '6'], 'the gcd of the items before each place');
+  assert.deepEqual(await rows.nth(2).locator('.ar__v').allInnerTexts(), ['6', '6', '6', '18', '0'], 'the gcd of the items from each place on');
+  assert.match(await caption(del), /To leave the biggest gcd after deleting one item/);
+  assert.deepEqual(await meters.allInnerTexts(), ['–', '–']);
+  await next(del);
+  assert.match(await caption(del), /Delete 24 \(index 0\): what is left is the part before it, with gcd 0, and the part after it, with gcd 6\. gcd\(0, 6\) = 6 \(a part with no items has gcd 0, and gcd\(0, x\) = x\)\. That is the best so far\./);
+  assert.deepEqual(await meters.allInnerTexts(), ['6', '6']);
+  await next(del);
+  assert.match(await caption(del), /Delete 36 \(index 1\): .*gcd\(24, 6\) = 6\. The best stays 6\./);
+  assert.match(await finish(page, del), /Delete 18 \(index 3\): .*gcd\(12, 0\) = 12.* That is the best so far\. Deleting 18 \(index 3\) leaves gcd 12\. Two passes built the rows, then every deletion cost one gcd, instead of a pass over the other 3 items each time\./);
+  assert.deepEqual(await meters.allInnerTexts(), ['12', '12']);
+  await del.getByRole('button', { name: 'The odd one is first', exact: true }).click();
+  assert.deepEqual(await rows.nth(1).locator('.ar__v').allInnerTexts(), ['0', '7', '1', '1', '1', '1']);
+  assert.match(await finish(page, del), /Deleting 7 \(index 0\) leaves gcd 6\./);
+  await del.getByRole('button', { name: 'All equal', exact: true }).click();
+  assert.match(await finish(page, del), /Deleting 6 \(index 0\) leaves gcd 6\./, 'the first of equal winners is kept');
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

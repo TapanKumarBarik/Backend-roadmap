@@ -1,0 +1,52 @@
+{
+  "title": "Largest Coprime Divisor",
+  "topic": "math-and-bits",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+  "description": "Find the largest divisor X of A that is coprime to B, by dividing A by gcd(A, B) until the gcd is 1.",
+  "related": [
+    {
+      "slug": "greatest-common-divisor",
+      "why": "The gcd that each round divides out."
+    },
+    {
+      "slug": "least-common-multiple",
+      "why": "Another problem built on the gcd."
+    },
+    {
+      "slug": "a-b-and-modulo",
+      "why": "Another problem about two numbers and what they share."
+    }
+  ],
+  "statement": "Write `largest_coprime_divisor(a, b)`. Return the **largest divisor `x` of `a`** such that `gcd(x, b) == 1`, that is, such that `x` and `b` share no common divisor but 1.\n\n- `1 <= a, b <= 10**18`.\n- 1 always qualifies, because 1 divides `a` and `gcd(1, b) = 1`.\n- Trying the numbers from `a` down to 1 can take 10¹⁸ steps. A prime that `a` and `b` share must be taken out of `a` completely, and `gcd(a, b)` holds some of it.\n\n**Examples**\n\n```python\nlargest_coprime_divisor(20, 6)      # 5    (20 = 4 * 5, and 6 shares the 2)\nlargest_coprime_divisor(12, 18)     # 1\nlargest_coprime_divisor(30, 7)      # 30\nlargest_coprime_divisor(96, 2)      # 3\n```",
+  "starter": "def largest_coprime_divisor(a, b):\n    \"\"\"The largest divisor of a that shares no common divisor but 1 with b.\"\"\"\n    ...\n",
+  "tests": [
+    "from math import gcd",
+    "assert largest_coprime_divisor(20, 6) == 5",
+    "assert largest_coprime_divisor(12, 18) == 1",
+    "assert largest_coprime_divisor(30, 7) == 30",
+    "assert largest_coprime_divisor(96, 2) == 3, \"five rounds: the 2 comes out one at a time\"",
+    "assert largest_coprime_divisor(100, 10) == 1",
+    "assert largest_coprime_divisor(49, 7) == 1",
+    "assert largest_coprime_divisor(36, 5) == 36",
+    "assert largest_coprime_divisor(360, 14) == 45",
+    "assert largest_coprime_divisor(1, 1) == 1",
+    "assert largest_coprime_divisor(1, 10**18) == 1",
+    "assert largest_coprime_divisor(10**18, 1) == 10**18, \"nothing is shared with 1\"",
+    "assert largest_coprime_divisor(10**18, 10**9 + 7) == 10**18, \"a prime that does not divide a\"",
+    "assert largest_coprime_divisor(10**18, 10) == 1",
+    "assert largest_coprime_divisor(2**59, 2) == 1, \"fifty-nine rounds\"",
+    "assert largest_coprime_divisor(2**59, 3) == 2**59",
+    "assert largest_coprime_divisor(2**30 * 3**10, 6) == 1",
+    "assert largest_coprime_divisor(2**30 * 7**5, 2) == 7**5",
+    "assert largest_coprime_divisor(7 * 11 * 13 * 2**4, 7 * 11) == 13 * 2**4",
+    "def slow(a, b):\n    for x in range(a, 0, -1):\n        if a % x == 0 and gcd(x, b) == 1:\n            return x\nfor a in range(1, 151):\n    for b in range(1, 151):\n        assert largest_coprime_divisor(a, b) == slow(a, b), f\"{a}, {b}\"\nseed = 7\nfor _ in range(2000):\n    seed = (seed * 75 + 74) % 65537\n    c = 1 + seed % 1000\n    seed = (seed * 75 + 74) % 65537\n    a = c * c * (1 + seed * 15213 * 10**7 % 10**12)\n    seed = (seed * 75 + 74) % 65537\n    b = c * (1 + seed * 15217 * 10**7 % 10**12)\n    x = largest_coprime_divisor(a, b)\n    assert a % x == 0 and gcd(x, b) == 1, f\"{a}, {b}: x must divide a and share nothing with b\"\n    assert pow(b, 64, a // x) == 0, f\"{a}, {b}: what is left of a must only have primes that b has\""
+  ],
+  "hints": [
+    "Find the answer for `a = 20` and `b = 6` by hand: write the divisors of 20, and keep the ones that share nothing with 6.",
+    "The answer keeps the primes of `a` that `b` does not have, and loses the primes that `b` has. How does `gcd(a, b)` show the shared primes?",
+    "Divide `a` by `g = gcd(a, b)`, then take the gcd again, and repeat until it is 1 (a prime may need several rounds: `a = 96`, `b = 2`). Return `a`."
+  ],
+  "solution": "from math import gcd\n\ndef largest_coprime_divisor(a, b):\n    g = gcd(a, b)\n    while g != 1:\n        a //= g\n        g = gcd(a, b)\n    return a\n",
+  "explanation": "**The idea.** `x` is a divisor of `a` with **no prime in common with `b`**, and the largest one keeps every prime of `a` that `b` does not have, with its full power, and drops every prime that `b` has. So take out of `a` every prime that `b` has.\n\n**Divide until the gcd is 1.** `g = gcd(a, b)` holds some of the shared primes, so divide `a` by `g`. But a prime that is in `a` more times than in `b` is not gone yet, so take the gcd again, and repeat until `gcd(a, b) = 1`: what is left of `a` is the answer. Each round divides `a` by at least 2, so there are at most about 60 rounds for `a` up to `10**18`, each costing one gcd.\n\n**Checking it.** The tests compare with trying every `x` from `a` down to 1 for every `a` and `b` from 1 to 150, check `a % x == 0` and `gcd(x, b) == 1` for 2,000 random pairs near `10**18`, and use `2**59` with 2 (59 rounds), a prime that does not divide `a`, and numbers with known prime factors.\n\n**Complexity.** O(log² a) time, O(1) memory. Mistakes to avoid: dividing by the gcd once, dividing `b` instead of `a`, and searching from `a` down."
+}

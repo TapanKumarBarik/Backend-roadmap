@@ -1,0 +1,48 @@
+{
+  "title": "Delete one",
+  "topic": "arrays-and-hashing",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/05-maths-gcd/README.md",
+  "description": "Delete exactly one item so that the gcd of the items left is as large as possible, with the gcd of every prefix and every suffix.",
+  "related": [
+    {
+      "slug": "equilibrium-index",
+      "why": "Another answer built from what is before and what is after an item."
+    },
+    {
+      "slug": "greatest-common-divisor",
+      "why": "The gcd that the two arrays carry."
+    },
+    {
+      "slug": "range-sum-queries",
+      "why": "Another use of a prefix array."
+    }
+  ],
+  "statement": "Write `best_gcd_after_delete(a)`. `a` is a list of positive whole numbers with **at least two** items. Delete **exactly one** item. Return the largest possible gcd of the items that are left.\n\n- `2 <= len(a) <= 10**5` and `1 <= a[i] <= 10**9`.\n- Trying every deletion and taking the gcd of all the others is about `len(a) ** 2` gcds, 10¹⁰ for the largest input. The gcd of everything except `a[i]` is the gcd of the part **before** `i` and the part **after** `i`.\n- An empty part has the gcd 0, and `gcd(0, x)` is `x`.\n\n**Examples**\n\n```python\nbest_gcd_after_delete([24, 36, 12, 18])   # 12   (delete 18)\nbest_gcd_after_delete([12, 18])           # 18   (delete 12)\nbest_gcd_after_delete([7, 7, 7])          # 7\nbest_gcd_after_delete([6, 10, 15])        # 5    (delete 6)\n```",
+  "starter": "def best_gcd_after_delete(a):\n    \"\"\"The largest gcd of the items left after deleting exactly one item.\"\"\"\n    ...\n",
+  "tests": [
+    "from math import gcd\nfrom functools import reduce",
+    "assert best_gcd_after_delete([24, 36, 12, 18]) == 12",
+    "assert best_gcd_after_delete([12, 18]) == 18, \"one item is left\"",
+    "assert best_gcd_after_delete([7, 7, 7]) == 7",
+    "assert best_gcd_after_delete([6, 10, 15]) == 5",
+    "assert best_gcd_after_delete([100, 3, 200, 300]) == 100, \"the odd one out is the second item\"",
+    "assert best_gcd_after_delete([5, 10]) == 10",
+    "assert best_gcd_after_delete([1, 1]) == 1",
+    "assert best_gcd_after_delete([10, 20, 35, 40]) == 10, \"the odd one out is inside\"",
+    "assert best_gcd_after_delete([35, 10, 20, 40]) == 10, \"the odd one out is first\"",
+    "assert best_gcd_after_delete([10, 20, 40, 35]) == 10, \"the odd one out is last\"",
+    "assert best_gcd_after_delete([2, 3]) == 3",
+    "assert best_gcd_after_delete([18, 30, 45]) == 15",
+    "def slow(a):\n    best = 0\n    for i in range(len(a)):\n        best = max(best, reduce(gcd, a[:i] + a[i + 1:], 0))\n    return best\nseed = 3\nfor _ in range(600):\n    seed = (seed * 75 + 74) % 65537\n    n = 2 + seed % 7\n    items = []\n    for _ in range(n):\n        seed = (seed * 75 + 74) % 65537\n        items.append(1 + seed % 60)\n    assert best_gcd_after_delete(items) == slow(items), f\"{items}\"\nn = 100000\nrest = [60 * k for k in range(1, n)]\nfor at in (0, 1, n // 2, n - 2, n - 1):\n    items = rest[:at] + [7] + rest[at:]\n    assert len(items) == n\n    assert best_gcd_after_delete(items) == 60, f\"the odd one out is at {at}\"",
+    "assert best_gcd_after_delete([10**9] * n) == 10**9, \"all equal, large\"",
+    "assert best_gcd_after_delete([6 * k for k in range(1, n + 1)]) == 6, \"no odd one out: every deletion leaves a gcd of 6\""
+  ],
+  "hints": [
+    "Take `[24, 36, 12, 18]` and delete each item in turn: what is the gcd of the others? Which deletion is best? How many gcds does that cost for 100,000 items?",
+    "The gcd of everything except `a[i]` is the gcd of the items before `i` and the items after `i`. Could you know those two numbers for every `i` after one pass from each end?",
+    "`prefix[i + 1] = gcd(prefix[i], a[i])` from the left, `suffix[i] = gcd(suffix[i + 1], a[i])` from the right, both starting from 0. Deleting `a[i]` leaves `gcd(prefix[i], suffix[i + 1])`. Take the largest."
+  ],
+  "solution": "from math import gcd\n\ndef best_gcd_after_delete(a):\n    n = len(a)\n    prefix = [0] * (n + 1)\n    suffix = [0] * (n + 1)\n    for i in range(n):\n        prefix[i + 1] = gcd(prefix[i], a[i])\n    for i in range(n - 1, -1, -1):\n        suffix[i] = gcd(suffix[i + 1], a[i])\n    return max(gcd(prefix[i], suffix[i + 1]) for i in range(n))\n",
+  "explanation": "**The idea.** Deleting `a[i]` leaves the part before it and the part after it, and the gcd of the two parts together is `gcd(gcd of the part before, gcd of the part after)`. Trying every deletion and folding the gcd over all the others costs `n - 1` gcds per deletion, `n * (n - 1)` in all: 10¹⁰ for `n = 100,000`.\n\n**Two arrays.** `prefix[i]` is the gcd of `a[0 .. i - 1]` and `suffix[i]` is the gcd of `a[i .. n - 1]`, each built in one pass with `gcd(0, x) = x`, so an empty part is just 0 and the first and last item need no special case. Deleting `a[i]` leaves `gcd(prefix[i], suffix[i + 1])`: the `+ 1` leaves `a[i]` out. The answer is the largest of these.\n\n**Checking it.** The tests compare with trying every deletion for 600 random lists, check the odd one out at the start, inside and at the end, and use lists of 100,000 items where the best deletion is known: a list of multiples of 60 with one 7 gives 60, and `6, 12, 18, ...` gives 6 (every deletion leaves the 12 and the 18, or the 6).\n\n**Complexity.** O(n log max(a)) time, O(n) memory. Mistakes to avoid: `suffix[i]` instead of `suffix[i + 1]` (that keeps `a[i]` in), starting a gcd from 1, and rebuilding the gcd of the others for every deletion."
+}

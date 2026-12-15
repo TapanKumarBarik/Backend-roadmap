@@ -22,3 +22,28 @@ export function pairRemainderSteps(values, m) {
   });
   return { steps, total };
 }
+
+/**
+ * Deleting one item to leave the biggest gcd (lecture 35): the gcd of everything but a[i] is the gcd of the part before i and the part after i, so two arrays carry the gcd of every prefix and every suffix.
+ * `prefix[i]` is the gcd of a[0 .. i − 1] and `suffix[i]` the gcd of a[i .. n − 1] (both 0 for an empty part). One step per deleted item: `without` = gcd(prefix[i], suffix[i + 1]); `best` and `at` are the winner so far.
+ *
+ * @param {number[]} values
+ */
+export function deleteOneSteps(values) {
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const n = values.length;
+  const prefix = new Array(n + 1).fill(0);
+  const suffix = new Array(n + 1).fill(0);
+  for (let i = 0; i < n; i++) prefix[i + 1] = gcd(prefix[i], values[i]);
+  for (let i = n - 1; i >= 0; i--) suffix[i] = gcd(suffix[i + 1], values[i]);
+  let best = 0;
+  let at = 0;
+  /** @type {Array<{ i: number | null, left: number, right: number, without: number, best: number, at: number }>} */
+  const steps = [{ i: null, left: 0, right: 0, without: 0, best, at }];
+  values.forEach((_, i) => {
+    const without = gcd(prefix[i], suffix[i + 1]);
+    if (without > best) { best = without; at = i; }
+    steps.push({ i, left: prefix[i], right: suffix[i + 1], without, best, at });
+  });
+  return { steps, prefix, suffix, best, at };
+}
