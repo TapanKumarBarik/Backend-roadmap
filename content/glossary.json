@@ -1,0 +1,1776 @@
+{
+  "_about": "The data science glossary (the page /glossary/): short definitions of the terms a data scientist meets, each with the lesson that teaches it and the terms it is read beside. A definition is one or two sentences in plain words; a formula, when there is one, is plain text. Run `npm run check:glossary` after editing.",
+  "groups": [
+    {
+      "id": "data",
+      "title": "Data and EDA",
+      "blurb": "Tables, cleaning, features and the first look at a dataset."
+    },
+    {
+      "id": "stats",
+      "title": "Probability and statistics",
+      "blurb": "Chance, spread, tests, intervals and experiments."
+    },
+    {
+      "id": "ml",
+      "title": "Machine learning",
+      "blurb": "Models for tables, how they learn and how they go wrong."
+    },
+    {
+      "id": "eval",
+      "title": "Evaluating models",
+      "blurb": "The scores, and what each one does and does not tell you."
+    },
+    {
+      "id": "dl",
+      "title": "Neural networks",
+      "blurb": "Neurons, training, and the architectures built from them."
+    },
+    {
+      "id": "genai",
+      "title": "Language models and GenAI",
+      "blurb": "Tokens, transformers, prompting, retrieval, agents and benchmarks."
+    },
+    {
+      "id": "ops",
+      "title": "Production and MLOps",
+      "blurb": "Running a model as software and watching it drift."
+    }
+  ],
+  "terms": [
+    {
+      "term": "A/B test",
+      "group": "stats",
+      "definition": "A randomised experiment that compares a control (A) with a change (B) on a chosen metric, to learn whether the change causes a difference.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
+      "related": [
+        "Minimum detectable effect",
+        "Sample ratio mismatch"
+      ]
+    },
+    {
+      "term": "Accuracy",
+      "group": "eval",
+      "definition": "The share of predictions that are right. It misleads when classes are imbalanced: predicting \"no fraud\" every time is 99.9% accurate.",
+      "formula": "accuracy = correct / all",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "Precision",
+        "Recall"
+      ]
+    },
+    {
+      "term": "Activation function",
+      "group": "dl",
+      "definition": "The non-linear function applied after a neuron's weighted sum, such as ReLU or sigmoid. Without it, stacked layers collapse into one linear model.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu",
+      "related": [
+        "ReLU",
+        "Neuron"
+      ]
+    },
+    {
+      "term": "Agent",
+      "group": "genai",
+      "definition": "A language model run in a loop that decides on actions, calls tools, reads the results and continues until the task is done.",
+      "lesson": "genai/10-ai-agents/00-what-makes-something-an-agent",
+      "related": [
+        "Tool calling"
+      ]
+    },
+    {
+      "term": "Anomaly detection",
+      "group": "ml",
+      "definition": "Finding the examples that do not look like the rest, such as a fraudulent transaction, usually without labelled examples of what is wrong.",
+      "lesson": "ml/06-unsupervised-learning-and-anomaly-detection/06-anomaly-detection-isolation-forest-and-one-class-svm",
+      "related": [
+        "Outlier",
+        "Unsupervised learning"
+      ]
+    },
+    {
+      "term": "Attention",
+      "group": "dl",
+      "definition": "A mechanism in which each position in a sequence looks at all the others and takes a weighted mix of them, with weights learned from the data.",
+      "formula": "attention = softmax(Q K^T / sqrt(d)) V",
+      "lesson": "genai/02-transformer-architecture/06-scaled-dot-product-attention",
+      "related": [
+        "Transformer"
+      ]
+    },
+    {
+      "term": "AUC",
+      "group": "eval",
+      "definition": "The area under the ROC curve: the chance that a random positive is scored above a random negative. 0.5 is a coin flip and 1.0 is perfect.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "ROC curve"
+      ]
+    },
+    {
+      "term": "Autoencoder",
+      "group": "dl",
+      "definition": "A network trained to squeeze its input into a small code and rebuild it, which teaches it a compact representation of the data.",
+      "lesson": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/01-vanilla-sparse-and-denoising-autoencoders",
+      "related": [
+        "PCA"
+      ]
+    },
+    {
+      "term": "Backpropagation",
+      "group": "dl",
+      "definition": "Computing how the loss changes with every weight by applying the chain rule backwards through the network, so each weight can be nudged.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation",
+      "related": [
+        "Gradient descent",
+        "Forward pass"
+      ]
+    },
+    {
+      "term": "Bagging",
+      "group": "ml",
+      "definition": "Training many models on random resamples of the data and averaging them, which lowers variance. A random forest is bagged trees.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/02-bagging-and-random-forests",
+      "related": [
+        "Random forest",
+        "Boosting"
+      ]
+    },
+    {
+      "term": "Baseline",
+      "group": "ml",
+      "definition": "A simple model or rule, such as always predicting the average, that any real model has to beat to be worth its complexity.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline",
+      "related": [
+        "Overfitting"
+      ]
+    },
+    {
+      "term": "Batch inference",
+      "group": "ops",
+      "definition": "Predicting for many examples on a schedule, such as every night, and storing the results. Real-time inference answers each request as it arrives.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/05-batch-vs-real-time-inference-and-onnx-triton",
+      "related": [
+        "Data drift"
+      ]
+    },
+    {
+      "term": "Batch normalisation",
+      "group": "dl",
+      "definition": "Rescaling the values inside a network to mean 0 and spread 1 for each mini-batch, which steadies and speeds up training.",
+      "lesson": "neural-networks/01-optimization-regularization-and-pytorch/02-normalization-batchnorm-layernorm-and-rmsnorm",
+      "related": [
+        "Dropout"
+      ]
+    },
+    {
+      "term": "Bayes' theorem",
+      "group": "stats",
+      "definition": "The rule for updating a belief with evidence: the probability of a cause given what you saw, from the probability of what you saw given the cause.",
+      "formula": "P(A | B) = P(B | A) P(A) / P(B)",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Prior and posterior",
+        "Conditional probability"
+      ]
+    },
+    {
+      "term": "Benchmark",
+      "group": "genai",
+      "definition": "A fixed set of tasks with a scoring rule, used to compare models. A score is only as informative as the match between the benchmark and your use.",
+      "lesson": "genai/15-evaluation-observability-and-safety/05-benchmark-suites-and-their-limits",
+      "related": [
+        "Benchmark contamination",
+        "LLM as a judge"
+      ]
+    },
+    {
+      "term": "Benchmark contamination",
+      "group": "genai",
+      "definition": "When test questions of a benchmark leaked into a model's training data, so a high score may be memory, not ability.",
+      "lesson": "genai/15-evaluation-observability-and-safety/05-benchmark-suites-and-their-limits",
+      "related": [
+        "Benchmark"
+      ]
+    },
+    {
+      "term": "Bias-variance tradeoff",
+      "group": "ml",
+      "definition": "Simple models err by being too rigid (bias); flexible models err by chasing noise (variance). The best model balances the two.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting",
+      "related": [
+        "Overfitting",
+        "Underfitting"
+      ]
+    },
+    {
+      "term": "Boosting",
+      "group": "ml",
+      "definition": "Building models one after another, each focused on the mistakes of the ones before, then adding them up.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/04-boosting-intuition-adaboost-to-residual-fitting",
+      "related": [
+        "Gradient boosting",
+        "Bagging"
+      ]
+    },
+    {
+      "term": "Bootstrap",
+      "group": "stats",
+      "definition": "Estimating uncertainty by resampling your own data with replacement many times and recomputing the statistic each time.",
+      "related": [
+        "Confidence interval",
+        "Standard error"
+      ]
+    },
+    {
+      "term": "Broadcasting",
+      "group": "data",
+      "definition": "The NumPy rule for combining arrays of different shapes by stretching the smaller one along the missing dimensions, without copying it.",
+      "lesson": "ml/00-python-data-stack-and-eda/02-numpy-indexing-slicing-and-broadcasting",
+      "related": [
+        "Vectorisation"
+      ]
+    },
+    {
+      "term": "Calibration",
+      "group": "eval",
+      "definition": "Whether predicted probabilities mean what they say: among cases given 0.8, about 80% should turn out positive.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis",
+      "related": [
+        "Log loss"
+      ]
+    },
+    {
+      "term": "Canary release",
+      "group": "ops",
+      "definition": "Sending a small share of live traffic to a new model first and watching its metrics before it gets everyone.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/06-deployment-patterns-canary-shadow-and-blue-green",
+      "related": [
+        "Shadow deployment",
+        "A/B test"
+      ]
+    },
+    {
+      "term": "Cardinality",
+      "group": "data",
+      "definition": "The number of distinct values in a column. A column with a very high cardinality, such as a user ID, breaks plain one-hot encoding.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-categorical-encoding-onehot-ordinal-and-target-encoding",
+      "related": [
+        "One-hot encoding"
+      ]
+    },
+    {
+      "term": "Categorical variable",
+      "group": "data",
+      "definition": "A column whose values are labels, such as a city or a plan type, rather than quantities. Most models need it encoded as numbers.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-categorical-encoding-onehot-ordinal-and-target-encoding",
+      "related": [
+        "One-hot encoding",
+        "Cardinality"
+      ]
+    },
+    {
+      "term": "Central limit theorem",
+      "group": "stats",
+      "definition": "The average of many independent samples is close to normally distributed whatever the shape of the data, which is why many tests and intervals work.",
+      "related": [
+        "Normal distribution",
+        "Standard error"
+      ]
+    },
+    {
+      "term": "Chain of thought",
+      "group": "genai",
+      "definition": "Asking a model to write out its reasoning step by step before the answer, which often improves results on multi-step problems.",
+      "lesson": "genai/07-prompt-engineering/04-chain-of-thought",
+      "related": [
+        "Prompt"
+      ]
+    },
+    {
+      "term": "Chunking",
+      "group": "genai",
+      "definition": "Splitting documents into pieces small enough to embed and retrieve. Where the cuts fall changes what a search can find.",
+      "lesson": "genai/08-embeddings-and-vector-databases/06-chunking-fixed-size-strategies",
+      "related": [
+        "Retrieval-augmented generation"
+      ]
+    },
+    {
+      "term": "Class imbalance",
+      "group": "data",
+      "definition": "When one class is far rarer than the others, as fraud is. Accuracy then misleads, and the rare class needs weights, resampling or a tuned threshold.",
+      "lesson": "ml/03-linear-models-and-svm/06-handling-class-imbalance-weights-smote-thresholds",
+      "related": [
+        "Precision",
+        "Recall"
+      ]
+    },
+    {
+      "term": "Classification",
+      "group": "ml",
+      "definition": "Predicting which category an example belongs to, such as fraud or not fraud.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl",
+      "related": [
+        "Regression",
+        "Logistic regression"
+      ]
+    },
+    {
+      "term": "Collaborative filtering",
+      "group": "ml",
+      "definition": "Recommending from the behaviour of many users: people who liked what you liked also liked these items.",
+      "lesson": "ml/08-recommender-systems-and-ranking/02-collaborative-filtering-user-and-item-knn",
+      "related": [
+        "Recommender system"
+      ]
+    },
+    {
+      "term": "Concept drift",
+      "group": "ops",
+      "definition": "When the relationship between the inputs and the target changes, so the old pattern no longer holds even if the inputs look the same.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/07-monitoring-data-drift-concept-drift-and-psi-ks",
+      "related": [
+        "Data drift"
+      ]
+    },
+    {
+      "term": "Conditional probability",
+      "group": "stats",
+      "definition": "The probability of one event given that another has happened.",
+      "formula": "P(A | B) = P(A and B) / P(B)",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Bayes' theorem"
+      ]
+    },
+    {
+      "term": "Confidence interval",
+      "group": "stats",
+      "definition": "A range computed from a sample that would contain the true value in a stated share (say 95%) of repeated studies. It is not a 95% chance for this one.",
+      "related": [
+        "Standard error",
+        "p-value"
+      ]
+    },
+    {
+      "term": "Confounder",
+      "group": "stats",
+      "definition": "A variable that influences both a cause and its outcome, producing a link between them that is not causal.",
+      "related": [
+        "Correlation"
+      ]
+    },
+    {
+      "term": "Confusion matrix",
+      "group": "eval",
+      "definition": "A table of predictions against the truth: true positives, false positives, false negatives and true negatives. Most classification metrics come from it.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "Precision",
+        "Recall"
+      ]
+    },
+    {
+      "term": "Context window",
+      "group": "genai",
+      "definition": "The most tokens a language model can take in at once, prompt and answer together. Anything beyond it is not seen.",
+      "lesson": "genai/01-tokens-and-language-modeling/11-context-windows-explained",
+      "related": [
+        "Token"
+      ]
+    },
+    {
+      "term": "Convolutional neural network",
+      "group": "dl",
+      "definition": "A network for images that slides small learned filters across the picture, so the same pattern detector works anywhere in it.",
+      "lesson": "neural-networks/02-convolutional-neural-networks-and-vision/00-images-as-tensors-convolutions-and-kernels",
+      "related": [
+        "Transfer learning"
+      ]
+    },
+    {
+      "term": "Correlation",
+      "group": "stats",
+      "definition": "A number from -1 to 1 for how closely two variables move together in a straight line. It says nothing about which one causes the other.",
+      "formula": "r = cov(x, y) / (std(x) * std(y))",
+      "lesson": "ml/00-python-data-stack-and-eda/09-systematic-eda-univariate-bivariate-and-leakage-checks",
+      "related": [
+        "Covariance",
+        "Confounder"
+      ]
+    },
+    {
+      "term": "Cosine similarity",
+      "group": "genai",
+      "definition": "How alike two embeddings are by the angle between them: 1 means the same direction, 0 unrelated.",
+      "formula": "cos = (a . b) / (|a| |b|)",
+      "lesson": "genai/08-embeddings-and-vector-databases/03-cosine-similarity-and-distance-metrics",
+      "related": [
+        "Embedding"
+      ]
+    },
+    {
+      "term": "Covariance",
+      "group": "stats",
+      "definition": "How two variables vary together: positive when they tend to rise together. Correlation is covariance rescaled to lie between -1 and 1.",
+      "formula": "cov(x, y) = mean((x - mean_x)(y - mean_y))",
+      "lesson": "ml/06-unsupervised-learning-and-anomaly-detection/04-principal-component-analysis-pca",
+      "related": [
+        "Correlation",
+        "PCA"
+      ]
+    },
+    {
+      "term": "Cross-entropy",
+      "group": "stats",
+      "definition": "The average surprise of the true labels under the model's predicted probabilities. It is the usual loss for classification.",
+      "formula": "H(p, q) = -sum(p * log(q))",
+      "lesson": "ml/02-math-for-machine-learning/08-information-theory-entropy-kl-and-cross-entropy",
+      "related": [
+        "Entropy",
+        "Log loss"
+      ]
+    },
+    {
+      "term": "Cross-validation",
+      "group": "ml",
+      "definition": "Rotating which part of the data is held out, training on the rest each time, and averaging the scores for a steadier estimate than one split gives.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/03-cross-validation-k-fold-stratified-and-time-based",
+      "related": [
+        "Train/validation/test split"
+      ]
+    },
+    {
+      "term": "Data drift",
+      "group": "ops",
+      "definition": "When the inputs a model sees in production change from what it was trained on, so its accuracy can quietly fall.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/07-monitoring-data-drift-concept-drift-and-psi-ks",
+      "related": [
+        "Concept drift",
+        "PSI"
+      ]
+    },
+    {
+      "term": "Data leakage",
+      "group": "data",
+      "definition": "Information that would not exist at prediction time reaching the training data, which makes scores look better than the model will be in use.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage",
+      "related": [
+        "Target leakage",
+        "Train/validation/test split"
+      ]
+    },
+    {
+      "term": "DataFrame",
+      "group": "data",
+      "definition": "The table type of pandas: labelled columns that can each hold a different type, sharing one row index.",
+      "lesson": "ml/00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing",
+      "related": [
+        "Dataset",
+        "Groupby"
+      ]
+    },
+    {
+      "term": "Dataset",
+      "group": "data",
+      "definition": "A collection of examples, usually a table in which each row is one example and each column is one measured property.",
+      "lesson": "ml/00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing",
+      "related": [
+        "DataFrame",
+        "Feature"
+      ]
+    },
+    {
+      "term": "Decision threshold",
+      "group": "eval",
+      "definition": "The probability above which a classifier says \"positive\". Moving it trades precision against recall, so it should be chosen from the cost of each mistake.",
+      "lesson": "ml/03-linear-models-and-svm/06-handling-class-imbalance-weights-smote-thresholds",
+      "related": [
+        "Precision",
+        "Recall",
+        "ROC curve"
+      ]
+    },
+    {
+      "term": "Decision tree",
+      "group": "ml",
+      "definition": "A model that predicts by asking a chain of yes/no questions about the features, each chosen to split the data as cleanly as possible.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
+      "related": [
+        "Random forest",
+        "Gradient boosting"
+      ]
+    },
+    {
+      "term": "Diffusion model",
+      "group": "dl",
+      "definition": "A generative model trained to remove noise step by step. Generating starts from pure noise and cleans it up into an image.",
+      "lesson": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/06-diffusion-models-forward-noise-and-reverse-denoising",
+      "related": [
+        "GAN"
+      ]
+    },
+    {
+      "term": "Distribution",
+      "group": "stats",
+      "definition": "How likely each value of a random variable is, as a list of probabilities or a curve.",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Normal distribution",
+        "Random variable"
+      ]
+    },
+    {
+      "term": "DPO",
+      "group": "genai",
+      "definition": "Direct preference optimisation: learning from pairs of a preferred and a rejected answer with a simple loss, without training a separate reward model.",
+      "lesson": "genai/04-training-fine-tuning-and-alignment/10-dpo-and-simpler-alternatives",
+      "related": [
+        "RLHF"
+      ]
+    },
+    {
+      "term": "Dropout",
+      "group": "dl",
+      "definition": "Randomly switching off some neurons during training so the network cannot lean on any one of them, which reduces overfitting.",
+      "lesson": "neural-networks/01-optimization-regularization-and-pytorch/05-regularization-dropout-weight-decay-label-smoothing",
+      "related": [
+        "Regularisation"
+      ]
+    },
+    {
+      "term": "EDA",
+      "group": "data",
+      "definition": "Exploratory data analysis: looking at every column and the relationships between columns, with summaries and plots, before modelling to find errors, shape and shortcuts.",
+      "lesson": "ml/00-python-data-stack-and-eda/09-systematic-eda-univariate-bivariate-and-leakage-checks",
+      "related": [
+        "Outlier",
+        "Data leakage"
+      ]
+    },
+    {
+      "term": "Embedding",
+      "group": "genai",
+      "definition": "A list of numbers that represents an item (a word, a sentence, an image, a product) so that similar items get nearby lists.",
+      "lesson": "genai/08-embeddings-and-vector-databases/00-what-an-embedding-is",
+      "related": [
+        "Cosine similarity",
+        "Vector database"
+      ]
+    },
+    {
+      "term": "Ensemble",
+      "group": "ml",
+      "definition": "Combining the predictions of several models so the group beats its members. Bagging, boosting and stacking are ensembles.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/02-bagging-and-random-forests",
+      "related": [
+        "Bagging",
+        "Boosting"
+      ]
+    },
+    {
+      "term": "Entropy",
+      "group": "stats",
+      "definition": "A measure of how uncertain a distribution is, in bits when the logarithm is base 2: highest when all outcomes are equally likely.",
+      "formula": "H = -sum(p * log2(p))",
+      "lesson": "ml/02-math-for-machine-learning/08-information-theory-entropy-kl-and-cross-entropy",
+      "related": [
+        "Cross-entropy",
+        "KL divergence"
+      ]
+    },
+    {
+      "term": "Epoch",
+      "group": "dl",
+      "definition": "One full pass of training over every example in the training set. A mini-batch is the small group of examples used for one update inside an epoch.",
+      "lesson": "neural-networks/01-optimization-regularization-and-pytorch/08-writing-a-clean-pytorch-training-and-eval-loop",
+      "related": [
+        "Gradient descent"
+      ]
+    },
+    {
+      "term": "Expected value",
+      "group": "stats",
+      "definition": "The long-run average of a random variable: each possible value weighted by its probability.",
+      "formula": "E[X] = sum(x * P(x))",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Mean",
+        "Random variable"
+      ]
+    },
+    {
+      "term": "Experiment tracking",
+      "group": "ops",
+      "definition": "Recording for every training run its code version, data version, settings and scores, so any result can be found and reproduced.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/01-experiment-tracking-and-model-registry-with-mlflow",
+      "related": [
+        "Model registry"
+      ]
+    },
+    {
+      "term": "F1 score",
+      "group": "eval",
+      "definition": "The harmonic mean of precision and recall, one number that is low unless both are high.",
+      "formula": "F1 = 2 * P * R / (P + R)",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "Precision",
+        "Recall"
+      ]
+    },
+    {
+      "term": "Feature",
+      "group": "data",
+      "definition": "One input column a model uses to make its prediction, such as an age, a price or the number of purchases last month.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/00-what-is-machine-learning",
+      "related": [
+        "Target",
+        "Feature engineering"
+      ]
+    },
+    {
+      "term": "Feature engineering",
+      "group": "ml",
+      "definition": "Building better inputs from raw data: ratios, counts over a window, dates split into parts, encodings. It often helps more than switching models.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
+      "related": [
+        "Feature",
+        "Data leakage"
+      ]
+    },
+    {
+      "term": "Feature importance",
+      "group": "ml",
+      "definition": "A score for how much a model relies on each feature, for example how much the score drops when that feature is shuffled.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/03-out-of-bag-error-and-feature-importance",
+      "related": [
+        "SHAP"
+      ]
+    },
+    {
+      "term": "Feature store",
+      "group": "ops",
+      "definition": "A shared system that computes each feature once and serves the same values for training and for live predictions.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/08-feature-stores-offline-online-and-point-in-time-joins",
+      "related": [
+        "Training-serving skew"
+      ]
+    },
+    {
+      "term": "Few-shot prompting",
+      "group": "genai",
+      "definition": "Putting a few worked examples of the task in the prompt so the model copies the pattern, without any training.",
+      "lesson": "genai/07-prompt-engineering/03-few-shot-prompting",
+      "related": [
+        "Prompt",
+        "Chain of thought"
+      ]
+    },
+    {
+      "term": "Fine-tuning",
+      "group": "genai",
+      "definition": "Continuing to train a pretrained model on a smaller, task-specific dataset so it behaves the way you need.",
+      "lesson": "genai/04-training-fine-tuning-and-alignment/05-supervised-fine-tuning",
+      "related": [
+        "LoRA",
+        "Instruction tuning"
+      ]
+    },
+    {
+      "term": "Forward pass",
+      "group": "dl",
+      "definition": "Running an input through the network, layer by layer, to get a prediction. Training also needs the backward pass.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/03-forward-pass-as-matrix-multiplication",
+      "related": [
+        "Backpropagation"
+      ]
+    },
+    {
+      "term": "GAN",
+      "group": "dl",
+      "definition": "Generative adversarial network: a generator makes fake examples and a discriminator tries to tell them from real ones, and each trains the other.",
+      "lesson": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/04-generative-adversarial-networks-minimax-game",
+      "related": [
+        "Diffusion model"
+      ]
+    },
+    {
+      "term": "Generalisation",
+      "group": "ml",
+      "definition": "How well a model does on data it has not seen. It is what we actually want, and what a held-out test set estimates.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage",
+      "related": [
+        "Overfitting",
+        "Train/validation/test split"
+      ]
+    },
+    {
+      "term": "Gradient boosting",
+      "group": "ml",
+      "definition": "Boosting in which each new small tree is fitted to the gradient of the loss, the direction that reduces the remaining error. XGBoost and LightGBM are fast versions.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/05-gradient-boosted-decision-trees-gbdt-math",
+      "related": [
+        "Boosting",
+        "Decision tree"
+      ]
+    },
+    {
+      "term": "Gradient descent",
+      "group": "ml",
+      "definition": "Training by repeatedly moving the parameters a small step in the direction that lowers the loss the fastest.",
+      "formula": "w = w - lr * gradient",
+      "lesson": "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam",
+      "related": [
+        "Learning rate",
+        "Loss function"
+      ]
+    },
+    {
+      "term": "Groupby",
+      "group": "data",
+      "definition": "Splitting rows into groups by a key and computing a summary for each group, such as the average order value per customer.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-pandas-groupby-merge-pivot-and-windows",
+      "related": [
+        "Join",
+        "DataFrame"
+      ]
+    },
+    {
+      "term": "Guardrail",
+      "group": "genai",
+      "definition": "A check before or after a model call that blocks or fixes unsafe, off-topic or malformed input and output.",
+      "lesson": "genai/15-evaluation-observability-and-safety/10-guardrails-input-filtering",
+      "related": [
+        "Prompt injection"
+      ]
+    },
+    {
+      "term": "Hallucination",
+      "group": "genai",
+      "definition": "When a language model states something fluent and confident that is false or unsupported, because it predicts plausible text, not checked facts.",
+      "lesson": "genai/00-genai-foundations/10-limitations-hallucination-knowledge-cutoff-reasoning",
+      "related": [
+        "Retrieval-augmented generation"
+      ]
+    },
+    {
+      "term": "Hyperparameter",
+      "group": "ml",
+      "definition": "A setting chosen before training, such as the learning rate, the depth of a tree or the strength of regularisation, and tuned on validation data.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/08-hyperparameter-tuning-grid-random-and-optuna",
+      "related": [
+        "Parameter",
+        "Cross-validation"
+      ]
+    },
+    {
+      "term": "Hyperparameter tuning",
+      "group": "ml",
+      "definition": "Searching for the best hyperparameters by trying combinations on validation data: a grid, random draws or a smarter search such as Optuna.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/08-hyperparameter-tuning-grid-random-and-optuna",
+      "related": [
+        "Hyperparameter",
+        "Cross-validation"
+      ]
+    },
+    {
+      "term": "Imputation",
+      "group": "data",
+      "definition": "Filling missing values with an estimate such as the median or a model prediction, often with a flag column that records which values were filled.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/00-missing-values-imputation-and-missingness-signals",
+      "related": [
+        "Missing value"
+      ]
+    },
+    {
+      "term": "Instruction tuning",
+      "group": "genai",
+      "definition": "Fine-tuning on pairs of an instruction and a good answer, which turns a text predictor into an assistant that follows requests.",
+      "lesson": "genai/04-training-fine-tuning-and-alignment/06-instruction-tuning",
+      "related": [
+        "Fine-tuning",
+        "RLHF"
+      ]
+    },
+    {
+      "term": "Join",
+      "group": "data",
+      "definition": "Combining two tables by matching key columns. A join on a key that is not unique silently repeats rows and inflates totals.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-pandas-groupby-merge-pivot-and-windows",
+      "related": [
+        "Groupby"
+      ]
+    },
+    {
+      "term": "k-means",
+      "group": "ml",
+      "definition": "Clustering that places k centres and repeats two steps: assign each point to its nearest centre, then move each centre to the mean of its points.",
+      "lesson": "ml/06-unsupervised-learning-and-anomaly-detection/00-k-means-clustering-initialization-and-elbow-method",
+      "related": [
+        "Unsupervised learning",
+        "PCA"
+      ]
+    },
+    {
+      "term": "k-nearest neighbours",
+      "group": "ml",
+      "definition": "Predicts for a new example by looking at the k most similar training examples and taking their majority class or average value.",
+      "related": [
+        "Classification"
+      ]
+    },
+    {
+      "term": "Kernel trick",
+      "group": "ml",
+      "definition": "Computing similarities as if the data had been lifted into a much higher-dimensional space, without ever building that space.",
+      "lesson": "ml/03-linear-models-and-svm/08-the-kernel-trick-and-rbf-svms",
+      "related": [
+        "Support vector machine"
+      ]
+    },
+    {
+      "term": "KL divergence",
+      "group": "stats",
+      "definition": "How far one distribution is from another. It is not symmetric and is zero only when the two are equal.",
+      "formula": "KL(P || Q) = sum(p * log(p / q))",
+      "lesson": "ml/02-math-for-machine-learning/08-information-theory-entropy-kl-and-cross-entropy",
+      "related": [
+        "Entropy",
+        "Cross-entropy"
+      ]
+    },
+    {
+      "term": "Knowledge distillation",
+      "group": "dl",
+      "definition": "Training a small student model to copy the outputs of a large teacher model, so most of the quality comes in a much cheaper model.",
+      "lesson": "neural-networks/06-neural-network-performance-and-deployment/04-knowledge-distillation-teacher-student-training",
+      "related": [
+        "Quantisation"
+      ]
+    },
+    {
+      "term": "Large language model",
+      "group": "genai",
+      "definition": "A very large neural network, usually a transformer, trained to predict the next token of text, which lets it write, summarise and answer.",
+      "lesson": "genai/00-genai-foundations/00-what-is-generative-ai",
+      "related": [
+        "Transformer",
+        "Pretraining"
+      ]
+    },
+    {
+      "term": "Law of large numbers",
+      "group": "stats",
+      "definition": "The average of more and more independent samples gets closer to the true mean.",
+      "related": [
+        "Central limit theorem",
+        "Mean"
+      ]
+    },
+    {
+      "term": "Layer",
+      "group": "dl",
+      "definition": "A group of neurons that process the same inputs side by side. A network stacks layers; the ones between input and output are hidden layers.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/01-xor-problem-and-multi-layer-perceptrons",
+      "related": [
+        "Neuron",
+        "Forward pass"
+      ]
+    },
+    {
+      "term": "Learning rate",
+      "group": "ml",
+      "definition": "The size of each step in gradient descent. Too large and the loss bounces or blows up; too small and training crawls.",
+      "lesson": "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam",
+      "related": [
+        "Gradient descent"
+      ]
+    },
+    {
+      "term": "Likelihood",
+      "group": "stats",
+      "definition": "How probable the observed data are under particular parameter values, read as a function of the parameters.",
+      "lesson": "ml/02-math-for-machine-learning/07-maximum-likelihood-and-map-estimation",
+      "related": [
+        "Maximum likelihood estimation"
+      ]
+    },
+    {
+      "term": "Linear regression",
+      "group": "ml",
+      "definition": "A model that predicts a number as a weighted sum of the features plus a constant, with weights chosen to minimise squared error.",
+      "formula": "y = w1*x1 + ... + wn*xn + b",
+      "lesson": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "related": [
+        "Regression",
+        "Ridge and lasso"
+      ]
+    },
+    {
+      "term": "LLM as a judge",
+      "group": "genai",
+      "definition": "Using a strong language model to grade another model's answers against a rubric. Cheap and scalable, but it has biases and should be checked against human ratings.",
+      "lesson": "genai/15-evaluation-observability-and-safety/03-llm-as-judge",
+      "related": [
+        "Benchmark"
+      ]
+    },
+    {
+      "term": "Log loss",
+      "group": "eval",
+      "definition": "A classification score that punishes confident wrong probabilities heavily; it is the cross-entropy of the predicted probabilities.",
+      "formula": "log loss = -mean(y*log(p) + (1-y)*log(1-p))",
+      "lesson": "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis",
+      "related": [
+        "Cross-entropy",
+        "Calibration"
+      ]
+    },
+    {
+      "term": "Logistic regression",
+      "group": "ml",
+      "definition": "A classifier that turns a weighted sum of the features into a probability between 0 and 1 with the sigmoid function.",
+      "formula": "p = 1 / (1 + exp(-(w.x + b)))",
+      "lesson": "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios",
+      "related": [
+        "Classification",
+        "Loss function"
+      ]
+    },
+    {
+      "term": "LoRA",
+      "group": "genai",
+      "definition": "Fine-tuning by training two small low-rank matrices added to the frozen weights, so only a tiny fraction of the parameters change.",
+      "lesson": "genai/04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation",
+      "related": [
+        "Fine-tuning",
+        "Quantisation"
+      ]
+    },
+    {
+      "term": "Loss function",
+      "group": "ml",
+      "definition": "A number that says how wrong the model's predictions are on the training data. Training tries to make it small.",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy",
+      "related": [
+        "Gradient descent",
+        "Cross-entropy"
+      ]
+    },
+    {
+      "term": "MAE",
+      "group": "eval",
+      "definition": "Mean absolute error: the average size of the prediction errors, in the units of the target. Easy to read and not dominated by a few big misses.",
+      "formula": "MAE = mean(|y - y_pred|)",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "RMSE"
+      ]
+    },
+    {
+      "term": "Maximum likelihood estimation",
+      "group": "stats",
+      "definition": "Choosing the parameter values that make the observed data most probable. Many familiar losses, such as squared error, come from it.",
+      "lesson": "ml/02-math-for-machine-learning/07-maximum-likelihood-and-map-estimation",
+      "related": [
+        "Likelihood",
+        "Prior and posterior"
+      ]
+    },
+    {
+      "term": "Mean",
+      "group": "stats",
+      "definition": "The sum of the values divided by how many there are. A few extreme values can pull it a long way.",
+      "formula": "mean = sum(x) / n",
+      "lesson": "ml/00-python-data-stack-and-eda/09-systematic-eda-univariate-bivariate-and-leakage-checks",
+      "related": [
+        "Median",
+        "Expected value"
+      ]
+    },
+    {
+      "term": "Median",
+      "group": "stats",
+      "definition": "The middle value once the data is sorted. It barely moves for outliers, so it describes skewed data such as incomes better than the mean.",
+      "lesson": "ml/00-python-data-stack-and-eda/06-data-cleaning-missing-values-and-outliers",
+      "related": [
+        "Mean",
+        "Outlier"
+      ]
+    },
+    {
+      "term": "Minimum detectable effect",
+      "group": "stats",
+      "definition": "The smallest true difference an experiment is designed to detect with the chosen power. It sets how many users the test needs.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
+      "related": [
+        "Statistical power",
+        "A/B test"
+      ]
+    },
+    {
+      "term": "Missing value",
+      "group": "data",
+      "definition": "A cell with no value. Whether it is missing at random or because of the thing being measured decides how it can be handled.",
+      "lesson": "ml/00-python-data-stack-and-eda/06-data-cleaning-missing-values-and-outliers",
+      "related": [
+        "Imputation",
+        "Outlier"
+      ]
+    },
+    {
+      "term": "Mixed precision",
+      "group": "dl",
+      "definition": "Training with a mix of 16-bit and 32-bit numbers to use less memory and run faster, with loss scaling to keep small gradients from vanishing.",
+      "lesson": "neural-networks/06-neural-network-performance-and-deployment/00-mixed-precision-amp-fp16-bf16-and-grad-scaling",
+      "related": [
+        "Quantisation"
+      ]
+    },
+    {
+      "term": "Mixture of experts",
+      "group": "genai",
+      "definition": "A model made of many expert sub-networks of which only a few run for each token, giving a large capacity at a lower compute cost.",
+      "lesson": "genai/03-landmark-models-bert-gpt-and-moe/12-mixture-of-experts-the-core-idea",
+      "related": [
+        "Transformer"
+      ]
+    },
+    {
+      "term": "Model registry",
+      "group": "ops",
+      "definition": "A catalogue of trained model versions with their metrics and stage (staging, production), so a deployment names exactly which model it uses.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/01-experiment-tracking-and-model-registry-with-mlflow",
+      "related": [
+        "Experiment tracking"
+      ]
+    },
+    {
+      "term": "Multi-armed bandit",
+      "group": "ml",
+      "definition": "Choosing among options (ads, headlines) while learning which is best, balancing trying new ones against using the best so far.",
+      "lesson": "ml/09-reinforcement-learning-and-bandits/01-multi-armed-bandits-epsilon-ucb-thompson-sampling",
+      "related": [
+        "Reinforcement learning",
+        "A/B test"
+      ]
+    },
+    {
+      "term": "NDCG",
+      "group": "eval",
+      "definition": "A score for a ranked list that rewards putting the most relevant items near the top, with each rank discounted by a logarithm.",
+      "lesson": "ml/08-recommender-systems-and-ranking/08-offline-metrics-ndcg-map-mrr-and-online-evals",
+      "related": [
+        "Recommender system"
+      ]
+    },
+    {
+      "term": "Neuron",
+      "group": "dl",
+      "definition": "The basic unit of a neural network: a weighted sum of its inputs plus a bias, passed through an activation function.",
+      "formula": "out = activation(w.x + b)",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/00-biological-neurons-to-artificial-perceptrons",
+      "related": [
+        "Activation function",
+        "Layer"
+      ]
+    },
+    {
+      "term": "Normal distribution",
+      "group": "stats",
+      "definition": "The bell curve, fixed by its mean and standard deviation. Sums of many small independent effects tend to look like it.",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Standard deviation",
+        "Central limit theorem"
+      ]
+    },
+    {
+      "term": "Normalisation",
+      "group": "data",
+      "definition": "Rescaling a column into a fixed range, usually 0 to 1, from its minimum and maximum. The word is sometimes used for standardisation too.",
+      "formula": "x_scaled = (x - min) / (max - min)",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/01-scaling-normalization-and-power-transforms",
+      "related": [
+        "Standardisation"
+      ]
+    },
+    {
+      "term": "Null hypothesis",
+      "group": "stats",
+      "definition": "The default claim that there is no effect or no difference, which a test tries to find evidence against.",
+      "related": [
+        "p-value",
+        "Type I error"
+      ]
+    },
+    {
+      "term": "One-hot encoding",
+      "group": "data",
+      "definition": "Turning a category into one 0/1 column per value, so that no false order between the values is implied.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-categorical-encoding-onehot-ordinal-and-target-encoding",
+      "related": [
+        "Categorical variable",
+        "Cardinality"
+      ]
+    },
+    {
+      "term": "Optimiser",
+      "group": "dl",
+      "definition": "The rule that turns gradients into weight updates. SGD with momentum and Adam are the common ones; Adam adapts the step for each weight.",
+      "lesson": "neural-networks/01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw",
+      "related": [
+        "Gradient descent",
+        "Learning rate"
+      ]
+    },
+    {
+      "term": "Outlier",
+      "group": "data",
+      "definition": "A value far from the rest. It may be an error to fix or a real rare event to keep, so look at it before deleting it.",
+      "lesson": "ml/00-python-data-stack-and-eda/06-data-cleaning-missing-values-and-outliers",
+      "related": [
+        "Median",
+        "Standard deviation"
+      ]
+    },
+    {
+      "term": "Overfitting",
+      "group": "ml",
+      "definition": "When a model learns the quirks and noise of the training data, so it scores well on training data and poorly on new data.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting",
+      "related": [
+        "Underfitting",
+        "Regularisation"
+      ]
+    },
+    {
+      "term": "p-value",
+      "group": "stats",
+      "definition": "The probability of a result at least as extreme as yours if the null hypothesis were true. It is not the probability that the null hypothesis is true.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
+      "related": [
+        "Null hypothesis",
+        "Type I error"
+      ]
+    },
+    {
+      "term": "Parameter",
+      "group": "ml",
+      "definition": "A number the model learns from the training data, such as a weight in a linear model. Hyperparameters, by contrast, are set before training.",
+      "lesson": "ml/03-linear-models-and-svm/01-gradient-descent-for-linear-regression",
+      "related": [
+        "Hyperparameter"
+      ]
+    },
+    {
+      "term": "PCA",
+      "group": "ml",
+      "definition": "Principal component analysis: finds the few new directions that capture most of the variation in the data, to compress it or to plot it.",
+      "lesson": "ml/06-unsupervised-learning-and-anomaly-detection/04-principal-component-analysis-pca",
+      "related": [
+        "Covariance",
+        "Unsupervised learning"
+      ]
+    },
+    {
+      "term": "Pipeline",
+      "group": "ml",
+      "definition": "A fixed chain of steps (impute, scale, encode, model) fitted and applied as one object, so the same steps run in training and in use.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers",
+      "related": [
+        "Data leakage",
+        "Training-serving skew"
+      ]
+    },
+    {
+      "term": "Precision",
+      "group": "eval",
+      "definition": "Of the cases the model flagged positive, the share that really were positive: how trustworthy a flag is.",
+      "formula": "precision = TP / (TP + FP)",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "Recall",
+        "F1 score"
+      ]
+    },
+    {
+      "term": "Precision-recall curve",
+      "group": "eval",
+      "definition": "A plot of precision against recall at every threshold. It is more informative than the ROC curve when the positive class is rare.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "ROC curve",
+        "Class imbalance"
+      ]
+    },
+    {
+      "term": "Pretraining",
+      "group": "genai",
+      "definition": "The first, very expensive stage of training a language model: learning to predict the next token over a huge amount of text.",
+      "lesson": "genai/04-training-fine-tuning-and-alignment/02-the-pretraining-objective-and-loss",
+      "related": [
+        "Fine-tuning",
+        "Large language model"
+      ]
+    },
+    {
+      "term": "Prior and posterior",
+      "group": "stats",
+      "definition": "The prior is what you believed before seeing data; the posterior is the belief after updating it with the data by Bayes' theorem.",
+      "lesson": "ml/02-math-for-machine-learning/07-maximum-likelihood-and-map-estimation",
+      "related": [
+        "Bayes' theorem"
+      ]
+    },
+    {
+      "term": "Probability",
+      "group": "stats",
+      "definition": "A number from 0 to 1 for how likely an event is. The probabilities of all the possible outcomes add up to 1.",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Conditional probability",
+        "Distribution"
+      ]
+    },
+    {
+      "term": "Prompt",
+      "group": "genai",
+      "definition": "The input given to a language model: the instructions, the context and the examples that steer what it writes.",
+      "lesson": "genai/07-prompt-engineering/00-how-prompts-actually-work",
+      "related": [
+        "Few-shot prompting",
+        "Chain of thought"
+      ]
+    },
+    {
+      "term": "Prompt injection",
+      "group": "genai",
+      "definition": "Text in a prompt or in retrieved data that tries to override the developer's instructions, which is why model output must not be trusted blindly.",
+      "lesson": "genai/07-prompt-engineering/12-prompt-injection-attacks",
+      "related": [
+        "Guardrail"
+      ]
+    },
+    {
+      "term": "PSI",
+      "group": "eval",
+      "definition": "Population stability index: a number for how much a feature's or a score's distribution has moved between two periods, used to watch for drift.",
+      "formula": "PSI = sum((a - e) * ln(a / e))",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/07-monitoring-data-drift-concept-drift-and-psi-ks",
+      "related": [
+        "Data drift"
+      ]
+    },
+    {
+      "term": "Quantisation",
+      "group": "dl",
+      "definition": "Storing a model's weights, and sometimes its activations, with fewer bits (8 or 4 instead of 16 or 32), which shrinks it and speeds it up at a small cost in accuracy.",
+      "lesson": "neural-networks/06-neural-network-performance-and-deployment/05-post-training-quantization-and-qat-int8",
+      "related": [
+        "Mixed precision",
+        "LoRA"
+      ]
+    },
+    {
+      "term": "R-squared",
+      "group": "eval",
+      "definition": "The share of the target's variance that the model explains, relative to always predicting the mean. 1 is perfect and 0 is no better than the mean.",
+      "formula": "R^2 = 1 - SS_res / SS_tot",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "RMSE",
+        "Variance"
+      ]
+    },
+    {
+      "term": "Random forest",
+      "group": "ml",
+      "definition": "Many decision trees trained on resampled rows and random subsets of features, whose votes are averaged. Hard to badly overfit, and a strong default.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/02-bagging-and-random-forests",
+      "related": [
+        "Decision tree",
+        "Bagging"
+      ]
+    },
+    {
+      "term": "Random variable",
+      "group": "stats",
+      "definition": "A quantity whose value depends on chance, such as the number of heads in ten tosses or tomorrow's demand.",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Distribution",
+        "Expected value"
+      ]
+    },
+    {
+      "term": "Recall",
+      "group": "eval",
+      "definition": "Of the cases that really were positive, the share the model found: how little it misses. Also called sensitivity.",
+      "formula": "recall = TP / (TP + FN)",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "Precision",
+        "F1 score"
+      ]
+    },
+    {
+      "term": "Recommender system",
+      "group": "ml",
+      "definition": "A system that ranks items for each user, usually in two stages: a fast step that finds candidates, then a slower model that orders them.",
+      "lesson": "ml/08-recommender-systems-and-ranking/00-anatomy-of-recsys-retrieval-scoring-and-reranking",
+      "related": [
+        "Collaborative filtering",
+        "NDCG"
+      ]
+    },
+    {
+      "term": "Recurrent neural network",
+      "group": "dl",
+      "definition": "A network for sequences that passes a hidden state from one step to the next, so earlier items can influence later ones. LSTM and GRU are improved versions.",
+      "lesson": "neural-networks/03-recurrent-networks-and-sequence-models/01-recurrent-neural-networks-and-bptt",
+      "related": [
+        "Attention"
+      ]
+    },
+    {
+      "term": "Regression",
+      "group": "ml",
+      "definition": "Predicting a number, such as a price or a delivery time.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl",
+      "related": [
+        "Classification",
+        "Linear regression"
+      ]
+    },
+    {
+      "term": "Regularisation",
+      "group": "ml",
+      "definition": "Anything that stops a model fitting the training data too closely, usually a penalty on large weights, to reduce overfitting.",
+      "lesson": "ml/03-linear-models-and-svm/03-regularization-ridge-lasso-and-elasticnet",
+      "related": [
+        "Overfitting",
+        "Ridge and lasso"
+      ]
+    },
+    {
+      "term": "Reinforcement learning",
+      "group": "ml",
+      "definition": "Learning to act by trial and reward: an agent tries actions in an environment and is trained to collect more reward over time.",
+      "lesson": "ml/09-reinforcement-learning-and-bandits/00-mdps-states-actions-rewards-and-policies",
+      "related": [
+        "Multi-armed bandit"
+      ]
+    },
+    {
+      "term": "ReLU",
+      "group": "dl",
+      "definition": "The activation that outputs the input if it is positive and zero otherwise. Cheap, and it keeps gradients alive for positive inputs.",
+      "formula": "ReLU(x) = max(0, x)",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/02-activation-functions-sigmoid-tanh-relu-gelu-swiglu",
+      "related": [
+        "Activation function",
+        "Vanishing gradient"
+      ]
+    },
+    {
+      "term": "Reranking",
+      "group": "genai",
+      "definition": "A second, slower pass that re-orders the top results of a first search with a model that reads the query and each document together.",
+      "lesson": "genai/09-retrieval-augmented-generation/09-reranking-with-cross-encoders",
+      "related": [
+        "Retrieval-augmented generation"
+      ]
+    },
+    {
+      "term": "Retrieval-augmented generation",
+      "group": "genai",
+      "definition": "Looking up relevant documents first and giving them to the language model with the question, so answers are grounded in your data. Usually called RAG.",
+      "lesson": "genai/09-retrieval-augmented-generation/00-why-rag-exists",
+      "related": [
+        "Vector database",
+        "Chunking",
+        "Hallucination"
+      ]
+    },
+    {
+      "term": "Ridge and lasso",
+      "group": "ml",
+      "definition": "Two penalties for linear models: ridge (L2) shrinks all weights; lasso (L1) can shrink some weights exactly to zero, which selects features.",
+      "formula": "ridge: loss + a * sum(w^2); lasso: loss + a * sum(|w|)",
+      "lesson": "ml/03-linear-models-and-svm/03-regularization-ridge-lasso-and-elasticnet",
+      "related": [
+        "Regularisation",
+        "Linear regression"
+      ]
+    },
+    {
+      "term": "RLHF",
+      "group": "genai",
+      "definition": "Reinforcement learning from human feedback: people rank answers, a reward model learns their preferences, and the language model is trained to score higher on it.",
+      "lesson": "genai/04-training-fine-tuning-and-alignment/08-rlhf-reward-models",
+      "related": [
+        "DPO",
+        "Instruction tuning"
+      ]
+    },
+    {
+      "term": "RMSE",
+      "group": "eval",
+      "definition": "Root mean squared error: like MAE but squaring the errors first, so a few large misses count much more.",
+      "formula": "RMSE = sqrt(mean((y - y_pred)^2))",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "MAE"
+      ]
+    },
+    {
+      "term": "ROC curve",
+      "group": "eval",
+      "definition": "A plot of the true positive rate against the false positive rate at every threshold, showing how well a model separates the classes.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
+      "related": [
+        "AUC",
+        "Precision-recall curve"
+      ]
+    },
+    {
+      "term": "Sample ratio mismatch",
+      "group": "stats",
+      "definition": "When the real split of users between variants differs from the planned one. It signals a bug that makes the experiment's result untrustworthy.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
+      "related": [
+        "A/B test"
+      ]
+    },
+    {
+      "term": "Schema",
+      "group": "data",
+      "definition": "The agreed shape of a table: its column names, types and allowed values. Checking it when data arrives catches many silent errors.",
+      "lesson": "ml/00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing",
+      "related": [
+        "Dataset"
+      ]
+    },
+    {
+      "term": "Selection bias",
+      "group": "data",
+      "definition": "When the rows you have are not a fair sample of the cases you care about, for example only the customers who stayed long enough to answer a survey.",
+      "related": [
+        "Data leakage"
+      ]
+    },
+    {
+      "term": "Shadow deployment",
+      "group": "ops",
+      "definition": "Running a new model on real traffic without using its answers, to compare it with the current model before it goes live.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/06-deployment-patterns-canary-shadow-and-blue-green",
+      "related": [
+        "Canary release"
+      ]
+    },
+    {
+      "term": "SHAP",
+      "group": "ml",
+      "definition": "A way to explain a prediction by splitting it into a contribution from each feature, based on a fair-share idea from game theory.",
+      "lesson": "ml/04-decision-trees-and-gradient-boosting/09-model-interpretability-shap-and-partial-dependence",
+      "related": [
+        "Feature importance"
+      ]
+    },
+    {
+      "term": "Skewness",
+      "group": "data",
+      "definition": "How lopsided a distribution is. Incomes are right-skewed: most values are small and a long tail is large. A log transform often tames it.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/01-scaling-normalization-and-power-transforms",
+      "related": [
+        "Median",
+        "Outlier"
+      ]
+    },
+    {
+      "term": "Softmax",
+      "group": "dl",
+      "definition": "Turns a list of scores into probabilities that are positive and add to 1, so the biggest score gets the biggest probability.",
+      "formula": "softmax(z_i) = exp(z_i) / sum(exp(z_j))",
+      "lesson": "neural-networks/00-perceptrons-mlps-and-backpropagation/04-loss-functions-mse-bce-softmax-cross-entropy",
+      "related": [
+        "Cross-entropy"
+      ]
+    },
+    {
+      "term": "Standard deviation",
+      "group": "stats",
+      "definition": "The square root of the variance, in the same units as the data: roughly a typical distance from the mean.",
+      "formula": "std = sqrt(var)",
+      "related": [
+        "Variance",
+        "Standard error"
+      ]
+    },
+    {
+      "term": "Standard error",
+      "group": "stats",
+      "definition": "How much a statistic such as the mean would change from one sample to the next. It shrinks as the sample grows.",
+      "formula": "SE of the mean = std / sqrt(n)",
+      "related": [
+        "Confidence interval",
+        "Standard deviation"
+      ]
+    },
+    {
+      "term": "Standardisation",
+      "group": "data",
+      "definition": "Rescaling a column to mean 0 and standard deviation 1, so features on very different scales can be compared. Also called a z-score.",
+      "formula": "z = (x - mean) / std",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/01-scaling-normalization-and-power-transforms",
+      "related": [
+        "Normalisation",
+        "Standard deviation"
+      ]
+    },
+    {
+      "term": "Stationarity",
+      "group": "ml",
+      "definition": "A time series is stationary when its average and spread do not drift over time. Many forecasting methods need it, or a transformation to reach it.",
+      "lesson": "ml/07-time-series-forecasting/00-time-series-anatomy-trend-seasonality-stationarity",
+      "related": [
+        "Time series"
+      ]
+    },
+    {
+      "term": "Statistical power",
+      "group": "stats",
+      "definition": "The chance that a test detects a real effect of a given size. More data and larger effects raise it.",
+      "formula": "power = 1 - beta",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
+      "related": [
+        "Type II error",
+        "Minimum detectable effect"
+      ]
+    },
+    {
+      "term": "Supervised learning",
+      "group": "ml",
+      "definition": "Learning from examples that come with the right answer (the target), so the model can predict it for new inputs.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl",
+      "related": [
+        "Unsupervised learning",
+        "Target"
+      ]
+    },
+    {
+      "term": "Support vector machine",
+      "group": "ml",
+      "definition": "A classifier that draws the boundary with the widest possible margin between the classes. With a kernel it can bend the boundary.",
+      "lesson": "ml/03-linear-models-and-svm/07-support-vector-machines-and-max-margin",
+      "related": [
+        "Kernel trick"
+      ]
+    },
+    {
+      "term": "Target",
+      "group": "data",
+      "definition": "The column a supervised model learns to predict, also called the label or the response. Every training example comes with its target.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl",
+      "related": [
+        "Feature",
+        "Supervised learning"
+      ]
+    },
+    {
+      "term": "Target leakage",
+      "group": "data",
+      "definition": "A feature built from, or recorded after, the outcome, so it gives the answer away: a \"refund issued\" flag when predicting refunds.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/06-preventing-training-serving-skew-and-target-leakage",
+      "related": [
+        "Data leakage"
+      ]
+    },
+    {
+      "term": "Temperature",
+      "group": "genai",
+      "definition": "A setting that scales how random the next-token choice is: near 0 the model picks its top token almost every time; higher values give more varied text.",
+      "lesson": "genai/01-tokens-and-language-modeling/16-sampling-strategies-greedy-temperature-top-k-top-p",
+      "related": [
+        "Top-p sampling"
+      ]
+    },
+    {
+      "term": "Time series",
+      "group": "data",
+      "definition": "Observations recorded in time order. The order carries information, so a train/test split must never shuffle it.",
+      "lesson": "ml/07-time-series-forecasting/00-time-series-anatomy-trend-seasonality-stationarity",
+      "related": [
+        "Stationarity",
+        "Cross-validation"
+      ]
+    },
+    {
+      "term": "Token",
+      "group": "genai",
+      "definition": "A piece of text a language model reads and writes: a word, part of a word or a character. Models see tokens, not words, and prices are per token.",
+      "lesson": "genai/01-tokens-and-language-modeling/00-what-is-a-token",
+      "related": [
+        "Tokenizer",
+        "Context window"
+      ]
+    },
+    {
+      "term": "Tokenizer",
+      "group": "genai",
+      "definition": "The step that splits text into tokens and maps each to a number. Byte-pair encoding (BPE) builds its vocabulary by merging frequent pairs of symbols.",
+      "lesson": "genai/01-tokens-and-language-modeling/03-byte-pair-encoding-explained",
+      "related": [
+        "Token"
+      ]
+    },
+    {
+      "term": "Tool calling",
+      "group": "genai",
+      "definition": "Letting a model ask your code to run a named function with arguments, such as a database query, and then read the result.",
+      "lesson": "genai/07-prompt-engineering/08-structured-output-prompting",
+      "related": [
+        "Agent"
+      ]
+    },
+    {
+      "term": "Top-p sampling",
+      "group": "genai",
+      "definition": "Choosing the next token only from the smallest set of tokens whose probabilities add up to p, which cuts off the unlikely tail.",
+      "lesson": "genai/01-tokens-and-language-modeling/16-sampling-strategies-greedy-temperature-top-k-top-p",
+      "related": [
+        "Temperature"
+      ]
+    },
+    {
+      "term": "Train/validation/test split",
+      "group": "ml",
+      "definition": "Dividing data into a part to fit the model, a part to tune it and a part kept untouched until the end for one honest score.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage",
+      "related": [
+        "Cross-validation",
+        "Data leakage"
+      ]
+    },
+    {
+      "term": "Training-serving skew",
+      "group": "ops",
+      "definition": "When a feature is computed differently in training and in production, so the model sees data in use that it never saw in training.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/06-preventing-training-serving-skew-and-target-leakage",
+      "related": [
+        "Feature store",
+        "Pipeline"
+      ]
+    },
+    {
+      "term": "Transfer learning",
+      "group": "dl",
+      "definition": "Starting from a model already trained on a large dataset and adapting it to your task, which needs far less data and time than training from scratch.",
+      "lesson": "neural-networks/02-convolutional-neural-networks-and-vision/05-transfer-learning-and-fine-tuning-backbones",
+      "related": [
+        "Convolutional neural network",
+        "Fine-tuning"
+      ]
+    },
+    {
+      "term": "Transformer",
+      "group": "dl",
+      "definition": "A network built from attention and feed-forward layers, with no recurrence. It is the architecture behind modern language models.",
+      "lesson": "genai/02-transformer-architecture/14-the-complete-transformer-block",
+      "related": [
+        "Attention",
+        "Large language model"
+      ]
+    },
+    {
+      "term": "Type I error",
+      "group": "stats",
+      "definition": "Rejecting the null hypothesis when it is true: a false alarm. Its rate is the significance level alpha, often set at 0.05.",
+      "lesson": "ml/10-mlops-serving-drift-and-experimentation/08-online-experimentation-ab-testing-and-guardrails",
+      "related": [
+        "Type II error",
+        "p-value"
+      ]
+    },
+    {
+      "term": "Type II error",
+      "group": "stats",
+      "definition": "Failing to reject the null hypothesis when there is a real effect: a miss. Its rate is beta, and power is 1 - beta.",
+      "related": [
+        "Statistical power",
+        "Type I error"
+      ]
+    },
+    {
+      "term": "Underfitting",
+      "group": "ml",
+      "definition": "When a model is too simple to capture the pattern, so it scores poorly on both the training data and new data.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting",
+      "related": [
+        "Overfitting",
+        "Bias-variance tradeoff"
+      ]
+    },
+    {
+      "term": "Unsupervised learning",
+      "group": "ml",
+      "definition": "Finding structure in data that has no target: groups of similar rows, a few directions that carry most of the variation, or unusual points.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl",
+      "related": [
+        "k-means",
+        "PCA"
+      ]
+    },
+    {
+      "term": "Vanishing gradient",
+      "group": "dl",
+      "definition": "When gradients shrink as they travel back through many layers, so the early layers barely learn. ReLU, good initialisation and skip connections reduce it.",
+      "lesson": "neural-networks/01-optimization-regularization-and-pytorch/00-vanishing-exploding-gradients-and-gradient-clipping",
+      "related": [
+        "ReLU",
+        "Backpropagation"
+      ]
+    },
+    {
+      "term": "Variance",
+      "group": "stats",
+      "definition": "The average squared distance of the values from their mean: how spread out the data is.",
+      "formula": "var = mean((x - mean)^2)",
+      "lesson": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem",
+      "related": [
+        "Standard deviation"
+      ]
+    },
+    {
+      "term": "Vector database",
+      "group": "genai",
+      "definition": "A database that stores embeddings and finds the nearest ones to a query quickly, using approximate nearest-neighbour indexes.",
+      "lesson": "genai/08-embeddings-and-vector-databases/09-the-vector-database-landscape",
+      "related": [
+        "Embedding",
+        "Cosine similarity"
+      ]
+    },
+    {
+      "term": "Vectorisation",
+      "group": "data",
+      "definition": "Doing an operation on a whole array at once in compiled code instead of looping over items in Python, often hundreds of times faster.",
+      "lesson": "ml/00-python-data-stack-and-eda/02-numpy-indexing-slicing-and-broadcasting",
+      "related": [
+        "Broadcasting"
+      ]
+    },
+    {
+      "term": "Weight initialisation",
+      "group": "dl",
+      "definition": "How the starting weights are chosen. Schemes such as Xavier and Kaiming keep signals and gradients at a healthy size from the first step.",
+      "lesson": "neural-networks/01-optimization-regularization-and-pytorch/01-weight-initialization-xavier-and-kaiming",
+      "related": [
+        "Vanishing gradient"
+      ]
+    }
+  ]
+}

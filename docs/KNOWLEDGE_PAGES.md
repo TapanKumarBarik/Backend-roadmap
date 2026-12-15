@@ -1,4 +1,4 @@
-# The concept map, the guided projects and the roadmap
+# The concept map, the guided projects, the roadmap and the glossary
 
 Three pages written from data, for anyone (person or coding agent) who edits them. Each is a plain HTML page built at build time, so it works without scripts and a search
 engine reads all of it; none of them adds anything to the first page's JavaScript or CSS.
@@ -8,6 +8,7 @@ engine reads all of it; none of them adds anything to the first page's JavaScrip
 | `/concept-map/` | `content/concept-map.json` | `scripts/lib/conceptMapPage.mjs` (the picture and the list), `webapp/src/lib/conceptMap/graph.js` (the rules, shared with the page's script) | `npm run check:concept-map` |
 | `/projects/` | `content/projects.json` | `scripts/lib/projectsPage.mjs`, `scripts/lib/archDiagram.mjs` (the drawings) | `npm run check:projects` |
 | `/roadmap/` | `content/roadmap.json` | `scripts/lib/roadmapPage.mjs` | `npm run check:roadmap` |
+| `/glossary/` | `content/glossary.json` | `scripts/lib/glossaryPage.mjs` (the page and the rules), `webapp/src/tools/glossary.js` (the filter) | `npm run check:glossary` |
 
 All three checks are part of `npm run check`. The page itself is `webapp/<name>/index.html` with a `%BLOCK_...%` where the generated body goes (`webapp/vite.config.js`,
 `trustBlocks`), its script and styles are in `webapp/src/tools/` and `webapp/src/styles/`, and it is listed in `site.config.json` under `pages`.
@@ -49,3 +50,7 @@ gap), so put boxes that talk to each other in neighbouring columns. Each diagram
 
 An item is `live` or `planned` ("Not started"). **A live item must link to a page that exists** (`knownAddress` in `scripts/lib/roadmapPage.mjs` lists what a link may point at); the check
 fails otherwise, so the roadmap cannot claim something the site does not have. Say what is not built in the item's note. There are no dates on purpose: it is a plan, not a promise.
+
+## The glossary
+
+A **term** is `{ term, group, definition, formula?, lesson?, related? }`. The `definition` is one or two plain sentences (40 to 260 characters, ending in a full stop); the `formula` is plain text, not LaTeX. `lesson` is the folder of a **written** lesson under `content/` (the check refuses a placeholder); leave it out until a lesson teaches the term, and add it when one does. `related` is up to four other terms of the glossary, spelled the same way. The page is built A to Z, filtered by the page's script, and also published as a `DefinedTermSet`. When you add a term, link the lesson that really explains it, not one that only mentions it.

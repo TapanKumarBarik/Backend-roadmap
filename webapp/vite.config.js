@@ -10,6 +10,7 @@ import { loadProblemMap, loadProgram, buildProgram, problemMapHtml } from '../sc
 import { conceptMapHtml, loadConceptMap } from '../scripts/lib/conceptMapPage.mjs';
 import { loadProjects, projectsHtml } from '../scripts/lib/projectsPage.mjs';
 import { loadRoadmap, roadmapHtml } from '../scripts/lib/roadmapPage.mjs';
+import { loadGlossary, glossaryHtml } from '../scripts/lib/glossaryPage.mjs';
 
 const repoRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const distDir = join(repoRoot, 'dist');
@@ -90,6 +91,7 @@ function trustBlocks() {
     BLOCK_CONCEPT_MAP: conceptMapHtml(loadConceptMap(), siteConfig.site.url, loadProjects()),
     BLOCK_PROJECTS: projectsHtml(loadProjects(), siteConfig.site.url),
     BLOCK_ROADMAP: roadmapHtml(loadRoadmap()),
+    BLOCK_GLOSSARY: glossaryHtml(loadGlossary(), siteConfig.site.url),
     BLOCK_PROBLEM_MAP: (() => { const map = loadProblemMap(); return problemMapHtml(map, buildProgram(map, loadProgram())); })()
   });
   return {

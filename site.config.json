@@ -1020,6 +1020,11 @@
       "id": "roadmap",
       "url": "/roadmap/",
       "entry": "roadmap/index.html"
+    },
+    {
+      "id": "glossary",
+      "url": "/glossary/",
+      "entry": "glossary/index.html"
     }
   ],
   "tools": [

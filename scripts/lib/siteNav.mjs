@@ -20,7 +20,8 @@ export const PLACES = [
   ['/practice/problem-map/', 'Problem map of the SDE Program'],
   ['/concept-map/', 'Backend concept map'],
   ['/projects/', 'Guided backend projects'],
-  ['/roadmap/', 'Roadmap: what is built and what is next']
+  ['/roadmap/', 'Roadmap: what is built and what is next'],
+  ['/glossary/', 'Data science glossary']
 ];
 export const ABOUT = [
   [TRUST.about.url, TRUST.about.label],

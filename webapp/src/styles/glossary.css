@@ -1,0 +1,29 @@
+/* The glossary (/glossary/): a search box, group buttons, an A to Z strip and one block for each term. Written by scripts/lib/glossaryPage.mjs. */
+.glossary-page .tool-main { max-width: 900px; }
+.gl-intro, .gl-controls { margin: 20px 0 0; }
+.gl-label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); }
+.gl-search { box-sizing: border-box; width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--fg); background: var(--bg); border: 1px solid var(--border-strong, var(--border)); border-radius: var(--r-sm, 6px); }
+.gl-search:focus-visible { outline: 3px solid var(--accent, #1a56db); outline-offset: 1px; }
+.gl-groups { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+.gl-groups .tool-btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.gl-n { margin-left: 4px; font-weight: 600; opacity: .7; font-variant-numeric: tabular-nums; }
+.gl-count { margin: 12px 0 0; font-size: 14px; color: var(--fg-muted); }
+.gl-az { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 18px 0 6px; }
+.gl-az a { min-width: 32px; padding: 6px 8px; text-align: center; font-weight: 800; text-decoration: none; border: 1px solid var(--border); border-radius: var(--r-sm, 6px); color: var(--fg); background: var(--bg-raised); }
+.gl-az a:hover { background: var(--bg-sunken, var(--bg-raised)); }
+.gl-letter { margin-top: 22px; scroll-margin-top: 70px; }
+.gl-letter > h2 { margin: 0 0 6px; padding-bottom: 4px; font-size: 26px; border-bottom: 2px solid var(--border-strong, var(--border)); }
+.gl-term { position: relative; margin: 0; padding: 14px 0 14px; border-bottom: 1px solid var(--border-subtle, var(--border)); scroll-margin-top: 70px; }
+.gl-term:target { background: var(--bg-raised); outline: 2px solid var(--accent, #1a56db); outline-offset: 2px; }
+.gl-term h3 { display: inline; margin: 0 8px 0 0; font-size: 19px; }
+.gl-term h3 a { color: var(--fg); text-decoration: none; }
+.gl-term h3 a:hover { text-decoration: underline; }
+.gl-tag { display: inline-block; padding: 1px 9px; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; border: 1px solid var(--border-strong, var(--border)); border-radius: 999px; color: var(--fg-muted); vertical-align: 2px; }
+.gl-def { margin: 6px 0 0; font-size: 16px; line-height: 1.55; }
+.gl-formula { margin: 8px 0 0; }
+.gl-formula code { display: inline-block; padding: 4px 10px; font-size: 14.5px; background: var(--bg-sunken, var(--bg-raised)); border: 1px solid var(--border); border-radius: var(--r-sm, 6px); overflow-wrap: anywhere; }
+.gl-meta { margin: 8px 0 0; font-size: 14px; line-height: 1.6; color: var(--fg-muted); }
+.gl-meta-label { font-weight: 800; }
+.gl-meta a { font-weight: 600; }
+.gl-empty { margin: 26px 0; font-size: 16px; color: var(--fg-muted); }
+@media (max-width: 560px) { .gl-term h3 { display: block; margin-bottom: 4px; } .gl-az a { min-width: 28px; padding: 5px 6px; } }
