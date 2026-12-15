@@ -42,7 +42,7 @@ export default function SiteFooter() {
           </nav>
         </div>
         <p className="sf-base">
-          <span>© {new Date().getFullYear()} {DEVELOPER.name}. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} {DEVELOPER.name}. Open source: code MIT, lessons <a href="https://creativecommons.org/licenses/by-sa/4.0/" {...external}>CC BY-SA 4.0</a>.</span>
           {updated && <span>Last updated <time dateTime={updated.toISOString()}>{updated.toLocaleDateString(undefined, DATE_FORMAT)}</time></span>}
           <span>Built and maintained by <strong>{DEVELOPER.name}</strong></span>
           <a href={DEVELOPER_EMAIL_LINK}>{DEVELOPER.email}</a>

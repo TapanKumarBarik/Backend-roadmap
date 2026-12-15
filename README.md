@@ -133,4 +133,4 @@ Please say so. Use [the corrections page](https://backendroadmap.com/corrections
 
 ## License
 
-The source is public so you can read it and see how the site is built. It is **not open source**: copyright © 2026 Tapan Kumar Barik, all rights reserved. The website is free to read; reading it, or this repository, does not give permission to copy, republish or sell the lessons, notes, diagrams or code. See [LICENSE](LICENSE).
+Backend Roadmap is open source. The **code** is under the [MIT License](LICENSE). The **lessons, quizzes, practice problems, PDF notes and diagrams** are under [CC BY-SA 4.0](LICENSE-CONTENT.md): reuse and adapt them, even commercially, with credit to the author and the same licence on what you make. The name, the logo and the author's photo are not part of either licence. To help, see [CONTRIBUTING.md](CONTRIBUTING.md).

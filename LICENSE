@@ -1,17 +1,65 @@
-Copyright (c) 2026 Tapan Kumar Barik. All rights reserved.
+Backend Roadmap is open source, under two licences:
 
-This repository and everything in it (the curriculum content, the PDF notes,
-the diagrams, the web application and its API) is proprietary.
+  1. THE CODE is under the MIT License (the text below).
+  2. THE CONTENT (the lessons, quizzes, practice problems, interview questions,
+     the PDF notes and the diagrams) is under the Creative Commons
+     Attribution-ShareAlike 4.0 International licence (CC BY-SA 4.0).
+     See LICENSE-CONTENT.md.
 
-No permission is granted to copy, modify, publish, distribute, sublicense or
-sell any part of it, in source or compiled form, without the prior written
-permission of the copyright holder.
+What is "content" and what is "code"
+------------------------------------
+Content (CC BY-SA 4.0):
+  content/              lessons, quizzes, practice problems, interview sets
+  webapp/public/notes/  the PDF study notes
+  docs/images/          pictures used by the README and the docs
+  screenshots/          screenshots of the site
+  the diagrams drawn inside the lessons
 
-The website at https://backendroadmap.com is free to read. Reading it does not
-grant any of the rights above.
+Code (MIT): everything else, including api/, functions/, scripts/, tests/,
+webapp/src/, the build and deploy configuration, and the documentation of the
+code in docs/ and the README.
 
-Earlier versions of this repository were published under the MIT License.
-Copies obtained under those earlier versions remain under the MIT License;
-this notice applies to every version from this commit onward.
+Not covered by either licence
+-----------------------------
+  - Third-party material, which keeps its own licence: the fonts in
+    webapp/public/fonts/ (SIL Open Font License 1.1, texts included there),
+    the npm packages in package.json (their own licences), and any quotation
+    or screenshot of someone else's work, which a lesson credits where it is
+    used.
+  - The names "Backend Roadmap" and "backendroadmap.com", the logo, and the
+    author's name and photograph (webapp/public/about-photo.jpg): you may
+    refer to them truthfully, but you may not use them to suggest that your
+    copy is the official site or is endorsed by the author.
+  - What visitors write on the website (comments and community articles): it
+    belongs to its authors, as the Terms page says, and is not in this
+    repository.
+
+Earlier versions of this repository were published under the MIT License, and
+copies obtained then stay under it. Versions from the commit that introduced
+this file onward are under the licences above.
 
 Contact: tapankumarbarik7@gmail.com
+
+
+MIT License (for the code)
+--------------------------
+
+Copyright (c) 2026 Tapan Kumar Barik
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

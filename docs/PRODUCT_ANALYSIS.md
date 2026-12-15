@@ -131,6 +131,8 @@ reference solution is in it. If answers and solutions become part of what is sol
 repository. Either make it private or decide the content is open and sell only the service around it. (The second is a
 legitimate model: AI Engineering from Scratch is MIT-licensed, free, and asks for sponsorship.)
 
+*Decided 2026-12-15: the repository is open source (the code under MIT, the lessons, notes and diagrams under CC BY-SA 4.0), so the second model applies; see LICENSE.*
+
 ## What the market shows
 
 | Product | What it sells | Price seen | What stays free |
