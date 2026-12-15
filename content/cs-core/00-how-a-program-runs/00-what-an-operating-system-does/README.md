@@ -15,18 +15,6 @@ The OS lets programs use hardware through protected, shared services.
 
 > [!TIP]
 > **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/00-how-a-program-runs/00-what-an-operating-system-does.pdf)
-
-## Cheat Sheet
-
-> [!cheatsheet] What an Operating System Does — Master Cheat Sheet
-> ### Quick reference
-> | Question | Quick answer |
-> |---|---|
-> | Who manages protected resources? | The kernel, as the privileged core of the OS. |
-> | How does an app request OS work? | Usually through a runtime or library and a system-call interface. |
-> | Does a file read always touch storage? | No. A runtime buffer or kernel cache may satisfy it. |
-> | Why might a request fail? | Permissions, invalid input, a missing object, or an unavailable resource. |
-
 ## Roadmap
 
 By the end, you can:
@@ -193,3 +181,14 @@ On your own computer, open a terminal and run a harmless command that prints the
 ## Next
 
 Continue with [From Source Code to a Running Process](../01-from-source-code-to-a-running-process/README.md).
+
+## Cheat Sheet
+
+> [!cheatsheet] What an Operating System Does — Master Cheat Sheet
+> ### Quick reference
+> | Question | Quick answer |
+> |---|---|
+> | Who manages protected resources? | The kernel, as the privileged core of the OS. |
+> | How does an app request OS work? | Usually through a runtime or library and a system-call interface. |
+> | Does a file read always touch storage? | No. A runtime buffer or kernel cache may satisfy it. |
+> | Why might a request fail? | Permissions, invalid input, a missing object, or an unavailable resource. |

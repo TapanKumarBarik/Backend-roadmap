@@ -15,20 +15,6 @@ Programs run with limited privilege and request protected operating-system work 
 
 > [!TIP]
 > **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/00-how-a-program-runs/03-user-mode-kernel-mode-and-system-calls.pdf)
-
-## Cheat Sheet
-
-> [!cheatsheet] User Mode, Kernel Mode and System Calls — Master Cheat Sheet
-> ### Quick reference
-> ### Quick reference
-> | Layer | Responsibility |
-> |---|---|
-> | User mode | Runs application code with restricted privilege. |
-> | Library wrapper | Shapes the API request and may buffer or translate errors. |
-> | System-call ABI | Transfers operation, arguments, and result across the privilege boundary. |
-> | Kernel mode | Validates the request and performs or coordinates protected work. |
-> One library call is not necessarily one system call, and one system call is not necessarily device I/O.
-
 ## Roadmap
 
 By the end, you can:
@@ -198,3 +184,15 @@ On Linux, compare a buffered read in a small program with a low-level read from 
 ## Next
 
 Continue with [Interrupts, Exceptions and Booting](../04-interrupts-exceptions-and-booting/README.md).
+
+## Cheat Sheet
+
+> [!cheatsheet] User Mode, Kernel Mode and System Calls — Master Cheat Sheet
+> ### Quick reference
+> | Layer | Responsibility |
+> |---|---|
+> | User mode | Runs application code with restricted privilege. |
+> | Library wrapper | Shapes the API request and may buffer or translate errors. |
+> | System-call ABI | Transfers operation, arguments, and result across the privilege boundary. |
+> | Kernel mode | Validates the request and performs or coordinates protected work. |
+> One library call is not necessarily one system call, and one system call is not necessarily device I/O.

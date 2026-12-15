@@ -15,21 +15,6 @@ On Linux, `strace` makes the user/kernel conversation visible by recording syste
 
 > [!TIP]
 > **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/00-how-a-program-runs/05-watching-a-program-with-strace.pdf)
-
-## Cheat Sheet
-
-> [!cheatsheet] Watching a Program with strace — Master Cheat Sheet
-> ### Quick reference
-> ### Quick reference
-> | Command or field | Purpose |
-> |---|---|
-> | `strace -e trace=%file -- command` | Show file-name-related system calls. |
-> | `-f` | Follow child processes and threads. |
-> | `-c` | Summarize syscall counts, errors, and system-time estimates. |
-> | `call(args) = result` | Name, decoded arguments, and result of an observed syscall. |
-> | `= -1 ENOENT` | Example failure: a requested path was not found. |
-> Trace output shows the Linux syscall boundary; it does not prove physical-device I/O or provide an unbiased performance benchmark.
-
 ## Roadmap
 
 By the end, you can:
@@ -214,3 +199,16 @@ Then run `strace -f -o trace.log -- sh -c 'cat /etc/hostname'` and inspect how t
 ## Next
 
 Continue with [Processes and Threads](../../01-processes-and-threads/README.md).
+
+## Cheat Sheet
+
+> [!cheatsheet] Watching a Program with strace — Master Cheat Sheet
+> ### Quick reference
+> | Command or field | Purpose |
+> |---|---|
+> | `strace -e trace=%file -- command` | Show file-name-related system calls. |
+> | `-f` | Follow child processes and threads. |
+> | `-c` | Summarize syscall counts, errors, and system-time estimates. |
+> | `call(args) = result` | Name, decoded arguments, and result of an observed syscall. |
+> | `= -1 ENOENT` | Example failure: a requested path was not found. |
+> Trace output shows the Linux syscall boundary; it does not prove physical-device I/O or provide an unbiased performance benchmark.

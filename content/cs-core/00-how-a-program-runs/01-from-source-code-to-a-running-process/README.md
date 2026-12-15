@@ -15,20 +15,6 @@ A program becomes runnable through several transformations, then the operating s
 
 > [!TIP]
 > **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/00-how-a-program-runs/01-from-source-code-to-a-running-process.pdf)
-
-## Cheat Sheet
-
-> [!cheatsheet] From Source Code to a Running Process — Master Cheat Sheet
-> ### Quick reference
-> ### Quick reference
-> | Stage or part | Remember |
-> |---|---|
-> | Compile and assemble | Turn source into target instructions and relocatable object files. |
-> | Link | Resolve symbols and combine object files and libraries. |
-> | Load | Use executable metadata to create process mappings and initial state. |
-> | Runtime startup | Initialize language/runtime state before calling the application entry point. |
-> | Address space | A process-visible virtual layout; it is not a map of fixed physical RAM addresses. |
-
 ## Roadmap
 
 By the end, you can:
@@ -88,20 +74,15 @@ The loader reads executable metadata and establishes mappings in the process's *
 
 ```mermaid
 flowchart TD
-  F[Executable file and metadata] --> L[Kernel loader]
-  L --> V[Process virtual address space]
-  V --> M[Executable mappings]
-  V --> H[Heap]
-  V --> S[Initial stack: args and environment]
-  M --> T[Code and read-only data]
-  M --> D[Initialized and zero-filled data]
-  L --> I[Instruction pointer set to startup entry]
-  I --> R[Runtime startup code]
+  F[Executable + metadata] --> L[Kernel loader]
+  L --> V[Create virtual address space]
+  V --> I[Set startup instruction pointer]
+  I --> R[Runtime startup]
   R --> A[Application entry point]
 ```
-Figure: A simplified process image. Real layouts include more mappings, and addresses vary by platform and run.
+Figure: The launch path from an executable to the application's entry point.
 
-The initial stack commonly carries the argument strings and environment, alongside startup information. Runtime startup code may initialize language or C library state before it calls the application's entry point. For C, that means `main` is not generally the first machine instruction executed in the process.
+The process address space can include file-backed code and read-only data, initialized and zero-filled data, a heap, and an initial stack. The stack commonly carries the argument strings and environment alongside startup information. Runtime startup may initialize language or C library state before it calls the application's entry point. For C, that means `main` is not generally the first machine instruction executed in the process.
 
 ## A toy process image
 
@@ -243,3 +224,15 @@ If a C compiler is available, save a tiny program and build it in stages: `cc -E
 ## Next
 
 Continue with [The CPU and the Memory Hierarchy](../02-the-cpu-and-the-memory-hierarchy/README.md).
+
+## Cheat Sheet
+
+> [!cheatsheet] From Source Code to a Running Process — Master Cheat Sheet
+> ### Quick reference
+> | Stage or part | Remember |
+> |---|---|
+> | Compile and assemble | Turn source into target instructions and relocatable object files. |
+> | Link | Resolve symbols and combine object files and libraries. |
+> | Load | Use executable metadata to create process mappings and initial state. |
+> | Runtime startup | Initialize language/runtime state before calling the application entry point. |
+> | Address space | A process-visible virtual layout; it is not a map of fixed physical RAM addresses. |

@@ -15,20 +15,6 @@ Interrupts and exceptions redirect execution so the CPU can handle important eve
 
 > [!TIP]
 > **CS Core Chapter PDF:** [Open the deeper study guide](/notes/cs-core/00-how-a-program-runs/04-interrupts-exceptions-and-booting.pdf)
-
-## Cheat Sheet
-
-> [!cheatsheet] Interrupts, Exceptions and Booting — Master Cheat Sheet
-> ### Quick reference
-> ### Quick reference
-> | Event | Usual cause | Possible outcome |
-> |---|---|---|
-> | Hardware interrupt | External device or timer | Handle/defer work; resume or schedule another thread. |
-> | Exception | Instruction-related condition | Repair and retry, notify the process, or terminate it. |
-> | System call | Program requests a kernel service | Validate, perform work, and return a result or error. |
-> | Signal | OS notification to a process/thread | Run a handler, ignore where allowed, or take the default action. |
-> Typical UEFI/Linux outline: firmware → boot manager → OS loader → kernel → early userspace → system services. Details vary by platform and configuration.
-
 ## Roadmap
 
 By the end, you can:
@@ -217,3 +203,15 @@ On Linux, inspect the current boot's kernel messages with `journalctl -k -b` if 
 ## Next
 
 Continue with [Watching a Program with strace](../05-watching-a-program-with-strace/README.md).
+
+## Cheat Sheet
+
+> [!cheatsheet] Interrupts, Exceptions and Booting — Master Cheat Sheet
+> ### Quick reference
+> | Event | Usual cause | Possible outcome |
+> |---|---|---|
+> | Hardware interrupt | External device or timer | Handle/defer work; resume or schedule another thread. |
+> | Exception | Instruction-related condition | Repair and retry, notify the process, or terminate it. |
+> | System call | Program requests a kernel service | Validate, perform work, and return a result or error. |
+> | Signal | OS notification to a process/thread | Run a handler, ignore where allowed, or take the default action. |
+> Typical UEFI/Linux outline: firmware → boot manager → OS loader → kernel → early userspace → system services. Details vary by platform and configuration.
