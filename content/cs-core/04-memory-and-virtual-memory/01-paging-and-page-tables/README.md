@@ -75,6 +75,34 @@ The page table maps each virtual page to a frame and stores status and permissio
 > [!pitfall]
 > **Common mistake:** A page table maps pages; it does not make a whole process contiguous in RAM. Page size is an architecture and OS choice with tradeoffs. The page number indexes a mapping; the offset selects within the mapped frame.
 
+## Work a two-level page-table example
+
+Suppose a teaching machine uses 16-bit virtual addresses and 256-byte pages. The low eight bits are the offset, leaving eight bits for the virtual page number. A two-level design might divide that page number into a four-bit directory index and a four-bit table index. The directory selects one second-level table, and that table selects a frame. The final physical address is the selected frame number followed by the original eight-bit offset.
+
+The example makes an important distinction visible: a page table maps pages, not individual bytes. Every address in the same virtual page shares one frame mapping and its permissions. If one byte needs different protection, it usually needs to be placed on a page with a different mapping. Smaller pages permit finer-grained protection and reduce unused space inside allocations, but require more entries and can increase translation overhead. Larger pages can map large contiguous regions with fewer entries, but may waste more memory when only a small part is used.
+
+### Why page tables are hierarchical
+
+A flat table for a large virtual address width could need an entry for every possible virtual page, even when the process uses only a few separated regions. Hierarchical tables allocate lower-level pieces only for populated regions. A sparse program can therefore have code at one range and a stack at another without paying for every gap between them. Huge pages and inverted or hashed designs are other ways systems manage translation metadata, each with tradeoffs in allocation flexibility, lookup, and fragmentation.
+
+Page-table entries carry more than a frame number. Hardware may track present/valid state, writable and executable permissions, user privilege, accessed/reference information, and dirty state. Some bits are interpreted or maintained by the OS; exact formats vary. A write to a read-only page can raise a protection fault even when the page is resident. An absent entry can mean an invalid address, a not-yet-loaded file page, a swapped page, or a page that will be created on demand; the kernel determines which case applies.
+
+### Shared mappings and copy-on-write
+
+Two processes can map the same physical frame while keeping separate page tables. This is useful for read-only executable code and shared memory. Copy-on-write begins with shared read-only mappings; when one process writes, the protection fault lets the kernel allocate and copy a private frame, then make the writer's mapping writable. The logical address remains the same even though its physical backing changes. Page-table permissions are therefore part of the sharing protocol, not just a final safety check.
+
+### Check a page-table walk without mixing units
+
+Use a page size of 4 KiB, which is `2^12` bytes. For a 32-bit virtual address, the low 12 bits identify the byte within the page, and the upper 20 bits identify the virtual page number. If the virtual page maps to frame `0x12345`, the translated physical address is that frame number shifted left 12 bits plus the original offset. Keep page numbers, frame numbers, and byte addresses distinct; arithmetic errors often come from mixing them.
+
+With multiple page-table levels, split the virtual page number into indices for each level. Each index selects an entry, and the final entry supplies the frame and permissions. A missing intermediate table can mean there is no mapping for that region. The walk's number of memory references depends on the architecture and cached entries, which is one reason translation lookaside buffers matter.
+
+### Permissions are checked on every relevant access
+
+A page can be present yet reject a write, execution, or user-mode access. A protection fault is not the same as an unmapped address: the kernel may respond by terminating the process, delivering a signal, or performing a permitted copy-on-write operation. Executable permissions and write permissions can be separated to support safer code and data layout, subject to hardware and OS policy.
+
+For debugging, identify the exact access type and virtual address, then inspect the mapping's presence and permissions. A crash at a valid address may still be a protection violation. Conversely, a read fault on a valid demand-paged mapping may be recoverable. This distinction helps connect application exceptions to the memory manager's actual decision.
+
 ## Practice
 
 **Scenario:** A process has a large address range, but its memory can be stored in separate physical frames instead of one contiguous block.

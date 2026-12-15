@@ -70,6 +70,58 @@ For two fair coin flips, the sample space is {HH, HT, TH, TT}, each with probabi
 
 Counting is valid only when outcomes are equally likely. If one outcome has a different probability, sum its probability weight rather than counting it as one equal case. Bayes' rule can invert a conditional probability when base rates differ; an observed positive test is not the same as the probability of having a condition given that test. Write the sample space, observation process, and condition explicitly to avoid changing the question accidentally.
 
+## Define the sample space before computing probability
+
+Probability is a ratio only when outcomes are assigned the relevant probabilities: favorable probability mass divided by total probability mass. If outcomes are equally likely, this reduces to favorable outcomes over total outcomes. A fair six-sided die has six equally likely faces, so an even result has probability 3/6. For a biased die, counting faces is not enough; use the probabilities assigned to each face.
+
+For a sequence of independent trials, probabilities multiply for a specified sequence. If a fair coin is tossed three times, one exact sequence such as HHT has probability `(1/2)^3`. There are eight equally likely sequences, so the probability of exactly two heads is `C(3,2)/8 = 3/8`. The combination count chooses positions; the probability of each sequence supplies its weight.
+
+### Conditional probability and base-rate intuition
+
+Conditional probability asks for the chance of A among outcomes where B is known: `P(A|B)=P(A∩B)/P(B)`, provided P(B)>0. The denominator changes because the sample space is restricted. Confusing `P(A|B)` with `P(B|A)` is a common error. A medical-test example makes the distinction clear: even a test with good sensitivity can produce many false positives when the condition is rare, because the healthy population may be much larger.
+
+Bayes' rule reverses the condition by combining the likelihood of evidence under each hypothesis with the prior probability of that hypothesis. Keep counts concrete when possible: imagine 10,000 people, estimate how many have the condition, then apply sensitivity and false-positive rates. This often makes the base-rate effect easier to see than manipulating symbols alone.
+
+### Independence is an assumption to verify
+
+Events A and B are independent when `P(A∩B)=P(A)P(B)`. Independence is not the same as mutual exclusivity: mutually exclusive nonzero events cannot be independent because one happening rules out the other. Sampling without replacement creates dependence; drawing one card changes the composition of the deck for the next draw.
+
+When using a counting argument, ensure every outcome is equally likely and the event definitions match the experiment. If a process has stages with different conditional probabilities, use the multiplication rule with the appropriate conditional terms. Write a small outcome tree for a few stages to expose hidden dependence.
+
+### Use indicator variables for expected counts
+
+Suppose X counts how many of n independent events occur. Define an indicator Iᵢ that is 1 when event i occurs and 0 otherwise; then `X=ΣIᵢ`. By linearity of expectation, `E[X]=ΣE[Iᵢ]=ΣP(event i)`. Independence is not required for this expected-value sum, though it may matter for variance. This can make a large counting problem simple: expected matches among random pairs equal the sum of each pair's match probability.
+
+Expected value describes an average over repeated trials, not a promise about one run. A system that has an expected 1 failure per day can still have several failures on one day. To understand spread, examine variance or tail probabilities as well, especially when capacity or risk is involved.
+
+### Check the denominator in conditional questions
+
+Write the conditioning event as the new sample space. If a card is known to be a face card, there are 12 possible cards, not 52. The probability it is a king is 4/12. If the information was produced by a process that selects or reveals cards in a particular way, account for that policy too; the observed condition may not be a uniform sample of all matching outcomes.
+
+Tree diagrams are useful for sequential experiments: label each branch with a conditional probability and multiply along paths, then add disjoint paths that satisfy the event. Verify that probabilities leaving each node sum to one. This catches missing branches and incorrect conditioning.
+
+### Use the binomial model only when trials match
+
+The binomial distribution counts successes in n independent trials with the same success probability p. The probability of exactly k successes is `C(n,k)p^k(1-p)^(n-k)`: choose which trials succeed, then multiply the probability of each resulting pattern. Sampling without replacement changes trial probabilities and introduces dependence, so a hypergeometric model may be appropriate instead.
+
+The expected number of binomial successes is np and the variance is `np(1-p)`. The expectation follows by summing n indicator variables; the variance uses independence. These values help estimate typical behavior but do not tell the whole tail. For a rare but costly event, calculate the relevant tail probability rather than relying on the average.
+
+### Recognize the law of total probability
+
+If conditions B₁ through Bₖ partition the sample space, then `P(A)=ΣP(A|Bᵢ)P(Bᵢ)`. This averages the probability of A across all cases. Bayes' rule then reverses conditioning by selecting the term associated with the observed evidence and dividing by its total probability.
+
+Use a table or tree so the partition is mutually exclusive and exhaustive. Missing one category or double-counting an overlap makes the total wrong even if every conditional probability is calculated correctly.
+
+### Use a concrete diagnostic-test calculation
+
+Suppose 1 percent of a population has a condition. A test detects 90 percent of cases and has a 5 percent false-positive rate. Among 10,000 people, about 100 have the condition and 90 test positive. Of the 9,900 without it, 495 test positive. So about 90 of 585 positive results are true positives, roughly 15 percent. The test is fairly sensitive, yet a positive result is not a 90 percent chance of disease because the condition is uncommon.
+
+The arithmetic assumes the stated rates apply to this population and that testing is not selectively offered. If the tested population has a different prevalence, the posterior probability changes. Always separate sensitivity, specificity, prevalence, and the probability the question asks for.
+
+### Check independence before multiplying
+
+Two requests from the same user may be correlated; two cards drawn without replacement are dependent; repeated coin flips are often modeled as independent. Independence is a property of the experiment, not a convenience. If events are dependent, use `P(A∩B)=P(A)P(B|A)` and determine the conditional probability from the updated state.
+
 ## Practice
 
 **Scenario:** A random experiment has outcomes, and counting the equally likely outcomes can give exact probabilities.

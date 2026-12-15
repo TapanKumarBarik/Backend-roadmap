@@ -76,6 +76,30 @@ Acquire waits until ownership is available; release makes it available again. Ha
 > [!pitfall]
 > **Common mistake:** A lock does not make unrelated state safe. Every access that participates in an invariant must use the same lock, and the lock must be released on every control path. Atomicity: an operation appears indivisible to concurrent observers.
 
+## How a lock creates an ordering guarantee
+
+A mutex does two related jobs: it prevents multiple owners from entering a protected region at once, and it establishes a visibility relationship between unlock and a later successful lock. If thread A writes a shared object and then unlocks, thread B that later locks the same mutex can safely rely on the documented synchronization contract to observe those writes. A flag that merely changes from 0 to 1 without atomic operations has neither guarantee. The CPU and compiler may reorder ordinary accesses around it, and two threads may both believe they acquired it.
+
+Lock implementations often use an atomic operation to claim the lock word. If the word is already held, a runtime may spin briefly or park the waiter so it stops consuming a CPU. Spinning can be efficient when the critical section is tiny and the owner is running on another core; it wastes capacity if the owner is descheduled or the hold time is long. Application code should normally use the language's tested mutex rather than invent a spin lock.
+
+## Design lock scope and ordering
+
+Protect the invariant's whole transition, not one convenient assignment. A bank transfer that moves funds from account A to B must validate the source balance and update both accounts as one transaction. If it acquires two in-memory locks, order them consistently by account ID so two transfers in opposite directions cannot each hold one lock and wait for the other. Keep I/O and callbacks outside a critical section when possible; a slow external call while holding a lock can block unrelated work and create a deadlock cycle.
+
+Smaller locks can increase parallelism but make the proof harder. A global lock is easy to reason about and may be adequate for low contention. Sharded locks reduce contention for independent keys but need a rule for operations that touch multiple shards. A read-write lock permits concurrent readers but can delay writers depending on its fairness policy. Measure hold time and wait time before changing the design. The review questions are concrete: what data is protected, who acquires the lock, can locks nest, and how is release guaranteed on errors or cancellation?
+
+## Select a lock by its scope and failure mode
+
+A lock answers a narrow question: who may enter this protected region now? It does not decide whether the protected work is logically valid, whether the caller is authorized, or whether a remote system has committed. Keep the critical section limited to the smallest sequence that preserves the invariant, but include every read and write needed for that sequence. Moving a network call inside a lock may preserve ordering while making every other caller wait on unpredictable latency.
+
+Consider a cache with a map and an LRU list. Updating only the map under a lock while changing the list afterward permits readers to observe a key in one structure but not the other. The invariant spans both structures, so the update to both belongs in one protected operation. If the lock becomes a bottleneck, measure contention first. Sharding the cache by key can allow independent keys to progress concurrently, but operations that span shards now need a documented lock order or a different design.
+
+### Read ordering and lock ownership explicitly
+
+In a correctly implemented mutex, unlocking publishes writes made in the critical section to a later thread that acquires that mutex. This ordering is part of the synchronization contract; an ordinary shared Boolean flag does not provide it. Atomic variables can publish a flag with suitable memory-order rules, but a multi-field invariant often remains easier to protect with one mutex.
+
+Document which component owns a lock and what state it protects. Avoid calling unknown callbacks while holding it: callbacks may acquire another lock, re-enter the component, or block. Establish one lock order for nested locks and follow it everywhere. During diagnosis, collect wait time and owner information if the runtime provides it; a thread dump showing many waiters is evidence of contention, not proof of a deadlock.
+
 ## Practice
 
 **Scenario:** A counter shared by request workers needs an operation that cannot be interleaved halfway through. A mutex can provide that guarantee when every participant follows the same protocol.

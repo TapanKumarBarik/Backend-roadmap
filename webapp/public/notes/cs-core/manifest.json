@@ -3,328 +3,328 @@
   "chapters": {
     "00-how-a-program-runs/00-what-an-operating-system-does": {
       "file": "00-how-a-program-runs/00-what-an-operating-system-does.pdf",
-      "source": "9cc620441ab099818de00855aaf049ec619ad23add6663d6c2fdbe0b9b0efdff",
+      "source": "72b8e3c259257f7c8ed944dd1da7b5a6fd788902f4019932df2a1f40a78e6890",
       "bytes": 458496
     },
     "00-how-a-program-runs/01-from-source-code-to-a-running-process": {
       "file": "00-how-a-program-runs/01-from-source-code-to-a-running-process.pdf",
-      "source": "a84af2a2016c255d52351dc3141a1fb1d2bacf3e8feda195aff9effdbc8c6336",
+      "source": "d2353f10bbdf4b90a4b9d65498c77de9cac51f5ecde544535f91bdb9dfd3e8c3",
       "bytes": 490675
     },
     "00-how-a-program-runs/02-the-cpu-and-the-memory-hierarchy": {
       "file": "00-how-a-program-runs/02-the-cpu-and-the-memory-hierarchy.pdf",
-      "source": "81be024fa835a59ae584cfeef5585d12880bb5a435a3b9caf6b70eb389d25155",
+      "source": "65f251f1b2dd4ba193bfe8dbcbfe96149edd451375ff853475b909334d84b224",
       "bytes": 429258
     },
     "00-how-a-program-runs/03-user-mode-kernel-mode-and-system-calls": {
       "file": "00-how-a-program-runs/03-user-mode-kernel-mode-and-system-calls.pdf",
-      "source": "18285bedfecaedef9533e28bc832e5dd9fa6d65ec1a1cb7f438a0cd155d65c0e",
+      "source": "92c0ff8e5b1baff25d1a167fa4cf9c516ca6697a36db145cf3c5a4f32fa7814c",
       "bytes": 403270
     },
     "00-how-a-program-runs/04-interrupts-exceptions-and-booting": {
       "file": "00-how-a-program-runs/04-interrupts-exceptions-and-booting.pdf",
-      "source": "aad16348c3a698daf53e164afa60ec6ff3c724cbf0c50de91ff404f9a93f24d9",
+      "source": "6ea3e778be1edc4656cfd94ea2aba120950b11e9b07de4a32fdcbf6d882bd940",
       "bytes": 416468
     },
     "00-how-a-program-runs/05-watching-a-program-with-strace": {
       "file": "00-how-a-program-runs/05-watching-a-program-with-strace.pdf",
-      "source": "5dbad593df651836939dd857e2af30ad28ac3ea97257651caaa9560584f377e6",
-      "bytes": 401819
+      "source": "9c9886bd4e86c2c2c92da6edf363167d19c222ee40d61447eb96768700088efb",
+      "bytes": 418552
     },
     "01-processes-and-threads/00-what-a-process-is": {
       "file": "01-processes-and-threads/00-what-a-process-is.pdf",
-      "source": "5102d31146bf0b754d4dd937b613b4d37ce309152a85df54cf6038d2fd273b4d",
-      "bytes": 409618
+      "source": "b4907497609548fead0c40c53b4efad9927142d527a5e8f6327ae163c86424d0",
+      "bytes": 427823
     },
     "01-processes-and-threads/01-creating-processes-fork-exec-and-wait": {
       "file": "01-processes-and-threads/01-creating-processes-fork-exec-and-wait.pdf",
-      "source": "a99c7fb05e652f00230083962812957d792e759d849c72fe3b2ef7b4152fdedc",
-      "bytes": 403950
+      "source": "d59847c18c60bd236c10e116fa3c31f00f969537804292c04cf5f26d63adf2e2",
+      "bytes": 436165
     },
     "01-processes-and-threads/02-context-switching": {
       "file": "01-processes-and-threads/02-context-switching.pdf",
-      "source": "16ef6973711653aeed59b64733540a179c8f40faf8319bac041d5a37150abf05",
-      "bytes": 361668
+      "source": "e019de01436d211832fa56cb6860f78d585833e74c29ba1e0a0a6546bb0a9c72",
+      "bytes": 392174
     },
     "01-processes-and-threads/03-threads": {
       "file": "01-processes-and-threads/03-threads.pdf",
-      "source": "2444f7b42417687a911196d87c3ad904ca0d60d7c1da5c5baad302a1c90cd895",
-      "bytes": 384514
+      "source": "9f7eb9001be6f235e6f1c748d7c286e172c07fc763e67f602305c75715190da3",
+      "bytes": 405531
     },
     "01-processes-and-threads/04-inter-process-communication": {
       "file": "01-processes-and-threads/04-inter-process-communication.pdf",
-      "source": "95fe81b22ec3fa1eeb7d4727351f0522f13ff2f8ccc1f595144bb8517c6d6fc7",
-      "bytes": 410647
+      "source": "86dc0b63f54cc7c1456b89294f0ca218f1d52b90c01a89a8cfd9ac6fdbc68e82",
+      "bytes": 435609
     },
     "01-processes-and-threads/05-processes-threads-or-async-choosing-for-a-backend-service": {
       "file": "01-processes-and-threads/05-processes-threads-or-async-choosing-for-a-backend-service.pdf",
-      "source": "618a801166bd07b3beeaa1eb2f913867e8c2df6b50619b218fa49cdb064f69ba",
-      "bytes": 407661
+      "source": "ddc50853ecb6b3e04574d002b78cb48568595269e0ee96156073764f95326db5",
+      "bytes": 439355
     },
     "02-cpu-scheduling/00-scheduling-goals-and-metrics": {
       "file": "02-cpu-scheduling/00-scheduling-goals-and-metrics.pdf",
-      "source": "70714092f60ebdb3f1ebedc75b3c40a5c93f8377871c3735deaa5beaf7e54038",
-      "bytes": 416144
+      "source": "5270f592184b9b3f1d3a90a19a686dbe262086a1ab2684de2f285e11ad9c576f",
+      "bytes": 441237
     },
     "02-cpu-scheduling/01-first-come-first-served-shortest-job-first-and-priority": {
       "file": "02-cpu-scheduling/01-first-come-first-served-shortest-job-first-and-priority.pdf",
-      "source": "3d855926c98d5b92e7539517258b359d5d0a3550bede7b1b5301c7f411dd3b4f",
-      "bytes": 361910
+      "source": "3431783b195009b7dd152a272c4440fa596208ad9647370962fb83197efeecee",
+      "bytes": 391500
     },
     "02-cpu-scheduling/02-round-robin-and-time-slices": {
       "file": "02-cpu-scheduling/02-round-robin-and-time-slices.pdf",
-      "source": "97d6baa43e2b16b2e0690775676dbff8536786212a6e40e7ef1f2781373d13b7",
-      "bytes": 367760
+      "source": "3a2f9082bc69872d2558d47c119aedacb641bbab94bf5319e95b4c77d76841ed",
+      "bytes": 401220
     },
     "02-cpu-scheduling/03-multilevel-queues-and-real-schedulers": {
       "file": "02-cpu-scheduling/03-multilevel-queues-and-real-schedulers.pdf",
-      "source": "dc0db923c80df37ddc61a09044ed1a12b92e108411e5995f4f9c7600613fe5c5",
-      "bytes": 419386
+      "source": "bf206a76031a1afa77fc525b6a31d2dedceeac79c278febf3039371dba6fd2fd",
+      "bytes": 444589
     },
     "02-cpu-scheduling/04-scheduling-problems-for-interviews": {
       "file": "02-cpu-scheduling/04-scheduling-problems-for-interviews.pdf",
-      "source": "0c53ee49cbe949799584265423c66aab577e62fca2a1a4cbe6e3639e1406bda7",
-      "bytes": 387549
+      "source": "e28447d148aecce65c5441a91c006c60247a27d33d12a22255c1beede2f6d677",
+      "bytes": 416443
     },
     "03-synchronization-and-deadlock/00-race-conditions-and-critical-sections": {
       "file": "03-synchronization-and-deadlock/00-race-conditions-and-critical-sections.pdf",
-      "source": "3a2aa43af1c606d577f107dde9cf737c20d05364dcbba43c23b2fd2cd306e095",
-      "bytes": 360365
+      "source": "bacd993400f8985930c2558d859184c5ec96722127a8f013f037b725348eea19",
+      "bytes": 381964
     },
     "03-synchronization-and-deadlock/01-locks-and-atomic-instructions": {
       "file": "03-synchronization-and-deadlock/01-locks-and-atomic-instructions.pdf",
-      "source": "9bba05959d4581e3db99502abd0379c77652606fe756c548c6eb0332e9c87ad1",
-      "bytes": 348042
+      "source": "70b5d2394589d786c1ea452ab3212e17e9e61be995759aa2fc2605ba90793fd5",
+      "bytes": 363533
     },
     "03-synchronization-and-deadlock/02-semaphores-and-mutexes": {
       "file": "03-synchronization-and-deadlock/02-semaphores-and-mutexes.pdf",
-      "source": "68d6565418239b90cb39bee12645dffdf3d3a00c668ab6084e7c15548936bb55",
-      "bytes": 357668
+      "source": "7cf94e5754da8991e75fa7b9c6774533a3832edb85bf47eabd780a6327c324f8",
+      "bytes": 381767
     },
     "03-synchronization-and-deadlock/03-monitors-and-condition-variables": {
       "file": "03-synchronization-and-deadlock/03-monitors-and-condition-variables.pdf",
-      "source": "58d5a7de80723ecda3746066655255320a6993302b78697608181fc47fa0f63b",
-      "bytes": 358630
+      "source": "f94a3a78294ce4dd373b017cdce4c9ea8b0a9a2cee1fe47e95772c81795eb27d",
+      "bytes": 385606
     },
     "03-synchronization-and-deadlock/04-classic-problems-producer-consumer-readers-writers-dining-philosophers": {
       "file": "03-synchronization-and-deadlock/04-classic-problems-producer-consumer-readers-writers-dining-philosophers.pdf",
-      "source": "6fca906b6ca8620a8dcd173efb3b67601ebf3685d37ad861b57ef678d1628467",
-      "bytes": 361794
+      "source": "57640cf31a9d1cce47fe5f8f7008c4e070fac928b5232797f558b6c4335caeb5",
+      "bytes": 376140
     },
     "03-synchronization-and-deadlock/05-deadlock-conditions-and-prevention": {
       "file": "03-synchronization-and-deadlock/05-deadlock-conditions-and-prevention.pdf",
-      "source": "e09958bb0a93d383268745b7b0d11d4af65acd8647aba68aa3a706c95cbdd025",
-      "bytes": 357056
+      "source": "b56d3cadfbe542cc1cc034cb827e4b71e383b668324a5169722939769f632480",
+      "bytes": 372961
     },
     "03-synchronization-and-deadlock/06-the-bankers-algorithm-livelock-and-starvation": {
       "file": "03-synchronization-and-deadlock/06-the-bankers-algorithm-livelock-and-starvation.pdf",
-      "source": "a539db04ba2671a7d07d87f2348174d0e16bff3ceea1ff103ee3c26e29cefa98",
-      "bytes": 390939
+      "source": "28076002a7479f9675c6a072e68bd8af1ff4653aa0051b3e43c439381a619da3",
+      "bytes": 412050
     },
     "04-memory-and-virtual-memory/00-address-spaces-and-why-virtual-memory-exists": {
       "file": "04-memory-and-virtual-memory/00-address-spaces-and-why-virtual-memory-exists.pdf",
-      "source": "d2d2e65e098bdd075d37292f2d4bcc723deefc20a008abc540d765975931ef5f",
-      "bytes": 351973
+      "source": "e5a156ad1363bb1fd781b856f6a55a8e1fd61dca64aec33d8dd6656a67d8d148",
+      "bytes": 371479
     },
     "04-memory-and-virtual-memory/01-paging-and-page-tables": {
       "file": "04-memory-and-virtual-memory/01-paging-and-page-tables.pdf",
-      "source": "ac77aa2fb1b80a49715f5bf5f31ab6332097cd8d6d6423ddf523fab20891b80a",
-      "bytes": 360932
+      "source": "5a0e1df5ef735c483ee445c06e34789ecebc880ba9fe0363345c962f9d882362",
+      "bytes": 385333
     },
     "04-memory-and-virtual-memory/02-the-tlb-and-the-cost-of-translation": {
       "file": "04-memory-and-virtual-memory/02-the-tlb-and-the-cost-of-translation.pdf",
-      "source": "beb48d832f3ea55e32786f6848999b9e864baf1a382db8fb15f7cb91fe116c45",
-      "bytes": 372274
+      "source": "2b14d90d805a20fd356ccb95771052dfe44fe0ffd34b94142105616fd3ddaeff",
+      "bytes": 391460
     },
     "04-memory-and-virtual-memory/03-page-faults-and-demand-paging": {
       "file": "04-memory-and-virtual-memory/03-page-faults-and-demand-paging.pdf",
-      "source": "ac82249662de2773c8dc8479624070269871c0794bd12c07e5caab8ed3803e6f",
-      "bytes": 356951
+      "source": "2d075d302be983f25f36c418190bc920b28c404301902c469c0f4759b35a3076",
+      "bytes": 372704
     },
     "04-memory-and-virtual-memory/04-page-replacement-algorithms": {
       "file": "04-memory-and-virtual-memory/04-page-replacement-algorithms.pdf",
-      "source": "22e7296f0dedc3f5daa18460b6bfd0a7ea3b3a804c76458832cf5c582b75b18a",
-      "bytes": 368971
+      "source": "ef38e7e0eff4c255ede2357db2f7fecb581803605cd9232b7360257533d7d0fa",
+      "bytes": 388085
     },
     "04-memory-and-virtual-memory/05-the-heap-fragmentation-and-malloc": {
       "file": "04-memory-and-virtual-memory/05-the-heap-fragmentation-and-malloc.pdf",
-      "source": "84d3a0f1f379796ec15bad81cf3bf6558e6490327a31af80a216f10a24a4006e",
-      "bytes": 365514
+      "source": "9842f453a834d5cdb4fa45d6e34755b726d41e91ac223057a379d956b84ca0ae",
+      "bytes": 382735
     },
     "04-memory-and-virtual-memory/06-thrashing-swap-and-memory-pressure": {
       "file": "04-memory-and-virtual-memory/06-thrashing-swap-and-memory-pressure.pdf",
-      "source": "c0827b8a90d71c11aa534226ab8ae333f66d23ef4a816a2d12c444d8c1d1d7b9",
-      "bytes": 366908
+      "source": "a4accaabb357072fa93362d5f1a8b4b6a7905440d45ff1faec06818873da7af0",
+      "bytes": 381904
     },
     "05-files-disks-and-io/00-files-and-file-systems": {
       "file": "05-files-disks-and-io/00-files-and-file-systems.pdf",
-      "source": "e75ccf3a577d685bbf45f4dce8441f3f8df67c3d969544c949811b76c21531a3",
-      "bytes": 341322
+      "source": "75cdbc6d0a1bcb8ff054b4b067868ff6bb12505829b8b8e3476a95e08ffd9a11",
+      "bytes": 367325
     },
     "05-files-disks-and-io/01-how-a-file-system-lays-out-data": {
       "file": "05-files-disks-and-io/01-how-a-file-system-lays-out-data.pdf",
-      "source": "efaab020e5e306264db13dfce6df7a16e8e12cd397c3d0186aec5ddb5a933f73",
-      "bytes": 355641
+      "source": "4d4f07eb65e8854daed8875e76e7f3e218fd1d28f393f3b8e9376392c8409332",
+      "bytes": 376163
     },
     "05-files-disks-and-io/02-disks-and-ssds": {
       "file": "05-files-disks-and-io/02-disks-and-ssds.pdf",
-      "source": "1b7598a0f134ec3688226f9406822e5a134cbc2d0131f12f0d7d5e1a46445ebb",
-      "bytes": 354446
+      "source": "ce917b68f1cba7a64b599331ad5d2a237080af804e6155d4e4451afd6d6a7790",
+      "bytes": 386022
     },
     "05-files-disks-and-io/03-i-o-buffering-the-page-cache-and-fsync": {
       "file": "05-files-disks-and-io/03-i-o-buffering-the-page-cache-and-fsync.pdf",
-      "source": "445b94f5f362d6bccd6ee1ca51a3970ba1596b047f88443a9118d3e153953704",
-      "bytes": 363280
+      "source": "e967602d0cd46a7ab27909e1975ab49d3e283839503f655cd01f09d60b7c66d4",
+      "bytes": 380644
     },
     "05-files-disks-and-io/04-i-o-models-blocking-non-blocking-and-async": {
       "file": "05-files-disks-and-io/04-i-o-models-blocking-non-blocking-and-async.pdf",
-      "source": "f6e68cd0bedbccf6aceb6681306fac7803da39f37ba9fc3d5f8f4781184b8009",
-      "bytes": 356668
+      "source": "7ce51a68d1c66f454f3073d229f45ceb4acdb471c3f7c2b625e19449e221c9da",
+      "bytes": 375354
     },
     "05-files-disks-and-io/05-raid-and-storage-reliability": {
       "file": "05-files-disks-and-io/05-raid-and-storage-reliability.pdf",
-      "source": "40596ce538e195c1eb48cb12ca6892c4e8d6b2c8009aa5b9c504c262de5f767b",
-      "bytes": 355286
+      "source": "2656e75a494e2a3a6c2f3169d3169feed4fedcf64e582cfa6a9c6b0e8e3edbb7",
+      "bytes": 379789
     },
     "06-virtualization-and-containers/00-virtual-machines-and-hypervisors": {
       "file": "06-virtualization-and-containers/00-virtual-machines-and-hypervisors.pdf",
-      "source": "00b170c7f79504820fdb78b0df52cd336f3bf27fa68c4b3cd20320854d8f8145",
-      "bytes": 361695
+      "source": "c3e2ca61e029e1d6fc96ccb760b63f4eea78c8ce86cb30e1e21f314a13928329",
+      "bytes": 378166
     },
     "06-virtualization-and-containers/01-containers-from-the-inside-namespaces": {
       "file": "06-virtualization-and-containers/01-containers-from-the-inside-namespaces.pdf",
-      "source": "747b87981f52c58329c124fa6c178730bece265e952281c9827081d7d6731bd8",
-      "bytes": 353543
+      "source": "1e3cacb6fee59c6eeba76530c03f926368a8484c2a1fa9c5536b95fcfd76042b",
+      "bytes": 370122
     },
     "06-virtualization-and-containers/02-control-groups-and-resource-limits": {
       "file": "06-virtualization-and-containers/02-control-groups-and-resource-limits.pdf",
-      "source": "683b4a5f9859ebf6f334d572908f3bd5c1b8b4a3316b3826bae0ed0d25cffae4",
-      "bytes": 356961
+      "source": "642d2bc5b9b92701fffda1eecd2c107c3fb239377b246763a9f84fe46685b170",
+      "bytes": 373488
     },
     "06-virtualization-and-containers/03-container-images-and-layered-file-systems": {
       "file": "06-virtualization-and-containers/03-container-images-and-layered-file-systems.pdf",
-      "source": "ca1c18d3ae5e50c39c9cb08e7f5c72ab46f80b92796ff284763f451da21ff0a3",
-      "bytes": 350289
+      "source": "afd8b40dcffb4fe202c21f05fcf6dfff513432727124001feeebcfb357f5d53d",
+      "bytes": 367525
     },
     "06-virtualization-and-containers/04-isolation-sandboxing-and-security-boundaries": {
       "file": "06-virtualization-and-containers/04-isolation-sandboxing-and-security-boundaries.pdf",
-      "source": "4d5b5d8794949882ab1f556af8469f48d8925ec71f876b669513e0147268ecf3",
-      "bytes": 356279
+      "source": "628e3239f29a88ab29f31d797efa267f11aab39223c8db35dbd836c19eb55563",
+      "bytes": 374133
     },
     "06-virtualization-and-containers/05-build-a-container-by-hand": {
       "file": "06-virtualization-and-containers/05-build-a-container-by-hand.pdf",
-      "source": "9f5d8f2d4274f42a5c223c3719d939d0d6248906c6a4585033ad5924f7482cbd",
-      "bytes": 359069
+      "source": "4f69f3e2fbb5c41254a7db66044c37f2d192473d6e0859e9f9b798c913ae788e",
+      "bytes": 376678
     },
     "07-os-interview-prep-and-capstone/00-the-questions-every-os-interview-asks": {
       "file": "07-os-interview-prep-and-capstone/00-the-questions-every-os-interview-asks.pdf",
-      "source": "f75770fdd5a7126e89b3fa4731d2098f028f6f45b22c60a2e00631f719c6318c",
-      "bytes": 357145
+      "source": "0d3913f3196020fa987cfef4285b4ba5a6299fad10013c4217000cb9ffb1f8b0",
+      "bytes": 376669
     },
     "07-os-interview-prep-and-capstone/01-process-and-thread-questions": {
       "file": "07-os-interview-prep-and-capstone/01-process-and-thread-questions.pdf",
-      "source": "f2f357e338ef52612f9c7ee23dcdc8f81fce7df49c261e51f92492b98c6e4737",
-      "bytes": 353315
+      "source": "0cf6c1302133d64b1b80f1765562d36c8b2fdec06f087641f28530b5db7e68db",
+      "bytes": 382052
     },
     "07-os-interview-prep-and-capstone/02-memory-and-paging-questions": {
       "file": "07-os-interview-prep-and-capstone/02-memory-and-paging-questions.pdf",
-      "source": "c32603e49cc9a6ed8c2c65e8aab0ed824a87980e3a9aa7dee5d9ca7b06c9a99d",
-      "bytes": 365038
+      "source": "aa2e5148ab6f539c9b7241fbce1c3f06ec8684d22ee1799c0fe55787fb6fef9c",
+      "bytes": 387975
     },
     "07-os-interview-prep-and-capstone/03-synchronization-and-deadlock-questions": {
       "file": "07-os-interview-prep-and-capstone/03-synchronization-and-deadlock-questions.pdf",
-      "source": "e4609316c3ae4f638263b719ed8c17933c6b716da331d8c758a99f6a83adfda3",
-      "bytes": 349588
+      "source": "10c616bf9a20420df0e612851067291f15428b7386915e6c60d6f94e2f96ab98",
+      "bytes": 369241
     },
     "07-os-interview-prep-and-capstone/04-capstone-write-a-tiny-shell": {
       "file": "07-os-interview-prep-and-capstone/04-capstone-write-a-tiny-shell.pdf",
-      "source": "7fe1088eb29759d4e8a69129f9c2d64b5606b9306016cd7356d78caf3b5c81d1",
-      "bytes": 356044
+      "source": "884cea5228f235c456a271ff81561f59d3fc6879fb329e4bf53d0ccb569e548e",
+      "bytes": 380293
     },
     "07-os-interview-prep-and-capstone/05-capstone-a-scheduler-and-page-replacement-simulator": {
       "file": "07-os-interview-prep-and-capstone/05-capstone-a-scheduler-and-page-replacement-simulator.pdf",
-      "source": "b9f27d6b6f2ac7a064ef1e35c31a6f05ef6f708c42d7e0e57290dad45c2ecffe",
-      "bytes": 362064
+      "source": "db6971ad0d89b5c29924f6fb838a74f6a2085f7a1bb0f7b2591edc9cde18804d",
+      "bytes": 380413
     },
     "08-discrete-maths-and-combinatorics/00-logic-and-proofs": {
       "file": "08-discrete-maths-and-combinatorics/00-logic-and-proofs.pdf",
-      "source": "254b3cb4ef47747a98ff9ba93a6754a6757a8197159fff56b6685550b7f5e360",
-      "bytes": 353526
+      "source": "e446cdac9eaaff7965d5ea8e3f1ba6cb34894e3ce4932101cacd7b5e49b0f691",
+      "bytes": 389161
     },
     "08-discrete-maths-and-combinatorics/01-sets-relations-and-functions": {
       "file": "08-discrete-maths-and-combinatorics/01-sets-relations-and-functions.pdf",
-      "source": "fbd9b44843a20f71f1838c4247894476d6c1b3c132491ed2f0bada8ffe37dc1b",
-      "bytes": 344892
+      "source": "6513276d51662ff360670f310a25b56e36cf9052fc7460b43afe63a91c4f8f9d",
+      "bytes": 384796
     },
     "08-discrete-maths-and-combinatorics/02-counting-permutations-and-combinations": {
       "file": "08-discrete-maths-and-combinatorics/02-counting-permutations-and-combinations.pdf",
-      "source": "98a1df22b7bd4c659ae09650313cfc88012c0fae7fe0ede2a798db9c16f122db",
-      "bytes": 359382
+      "source": "ac91e2935eb4219483e9935311ac044a540a8131bf77ccc5a2cd876a8c7f7312",
+      "bytes": 399752
     },
     "08-discrete-maths-and-combinatorics/03-inclusion-exclusion-and-the-pigeonhole-principle": {
       "file": "08-discrete-maths-and-combinatorics/03-inclusion-exclusion-and-the-pigeonhole-principle.pdf",
-      "source": "3f532db04dde718a9579e0b96e021442340f82c95bb62335a6aae1d612b7fb91",
-      "bytes": 363974
+      "source": "66370759410b7c9685000a4240b63ef60deb0b4a508f281c9a5bcebebddb84ab",
+      "bytes": 414607
     },
     "08-discrete-maths-and-combinatorics/04-recurrences-and-induction": {
       "file": "08-discrete-maths-and-combinatorics/04-recurrences-and-induction.pdf",
-      "source": "7603350c48d0a2d9a9c24dfe4476a83d88c3a83f3617a12ff5dc86ffb58f8e73",
-      "bytes": 364149
+      "source": "7d06fb99aca8f25fba49a863d5cbacc9b60be0b321187c551fc8cc5d83c56e2a",
+      "bytes": 414110
     },
     "08-discrete-maths-and-combinatorics/05-graphs-for-counting-and-paths": {
       "file": "08-discrete-maths-and-combinatorics/05-graphs-for-counting-and-paths.pdf",
-      "source": "58ca369c9045c33f1b6f0fab97efed16f28df6bae4135de34229b35aa49b5db4",
-      "bytes": 363796
+      "source": "baecf7cd92206b5d493af1a9f9c21d3188583efc7be8b7ad6a4cd8307da060fb",
+      "bytes": 395029
     },
     "08-discrete-maths-and-combinatorics/06-modular-arithmetic-and-number-theory-basics": {
       "file": "08-discrete-maths-and-combinatorics/06-modular-arithmetic-and-number-theory-basics.pdf",
-      "source": "6bf2f51b2b11b4df2a49c60826769c45bbb23a65a9be361449985d4ddcbb90e2",
-      "bytes": 380861
+      "source": "616bd5c88551df5a540f449fc69bb47c2fa22841a44b5406957bd1cdb9edaed6",
+      "bytes": 433285
     },
     "08-discrete-maths-and-combinatorics/07-discrete-probability-from-counting": {
       "file": "08-discrete-maths-and-combinatorics/07-discrete-probability-from-counting.pdf",
-      "source": "1e291621d84262e77565c4c5f15eb9b7b5aeca88e4bc314cd332666b6930bec5",
-      "bytes": 365195
+      "source": "b412ad38e91edfe800a5ca29412016ca4437c33367dff3a47e6f4c90e7297f47",
+      "bytes": 418025
     },
     "09-puzzles-and-ways-of-thinking/00-how-to-attack-a-puzzle": {
       "file": "09-puzzles-and-ways-of-thinking/00-how-to-attack-a-puzzle.pdf",
-      "source": "a64500a2c47e5061760c75b408b57db4096afccdbbc9c9c433d95eba338d2699",
-      "bytes": 345377
+      "source": "8fdbda06417c55067a698f608dd6253e1216ed0aeffbfa4e6b98513f4fc218cc",
+      "bytes": 370219
     },
     "09-puzzles-and-ways-of-thinking/01-invariants-and-parity": {
       "file": "09-puzzles-and-ways-of-thinking/01-invariants-and-parity.pdf",
-      "source": "0fd0d9ed8a369851d9a814c6938f5b9c955b0ba32c7bccc5fb1a838c411b1cdc",
-      "bytes": 343863
+      "source": "5942ce80a5da46b08711f3c27e88d657fb814bd498b2724601c5610bbe8b84d2",
+      "bytes": 364376
     },
     "09-puzzles-and-ways-of-thinking/02-weighing-and-coin-puzzles": {
       "file": "09-puzzles-and-ways-of-thinking/02-weighing-and-coin-puzzles.pdf",
-      "source": "d55ef804b4a5d0c4309dceaa77c07a1d9df5d436edf183198c76e9992d670a1e",
-      "bytes": 364391
+      "source": "717750498a685d583da0be7943ed08c5890b1f845e124214219813fc4f37827a",
+      "bytes": 397532
     },
     "09-puzzles-and-ways-of-thinking/03-logic-puzzles-and-knights-and-knaves": {
       "file": "09-puzzles-and-ways-of-thinking/03-logic-puzzles-and-knights-and-knaves.pdf",
-      "source": "fdb2dbca2f108e765d3ef849056c35c6048f5c1de285d81becd57a684c8b6717",
-      "bytes": 357881
+      "source": "e66e224853df3432549d29655d6005c8814ebaab4bac633bf5fd61c58d26a427",
+      "bytes": 381471
     },
     "09-puzzles-and-ways-of-thinking/04-probability-puzzles-and-paradoxes": {
       "file": "09-puzzles-and-ways-of-thinking/04-probability-puzzles-and-paradoxes.pdf",
-      "source": "1e6eb4e027764fc190140aae1279a20ba9839eb258ad8256b7c45b87baac7a51",
-      "bytes": 355664
+      "source": "2ef86e687a7eb64e36457e6a352282cde01d5a4fca628dc107ab28f35c401ef0",
+      "bytes": 389168
     },
     "09-puzzles-and-ways-of-thinking/05-game-puzzles-and-winning-strategies": {
       "file": "09-puzzles-and-ways-of-thinking/05-game-puzzles-and-winning-strategies.pdf",
-      "source": "1adb20615f2a8cfdc57b3a3f48a0ef39a49fb55f0595d3647d182e5656d102e9",
-      "bytes": 369045
+      "source": "c8b7c7df9cc6eb4a02ee14a427233d2b38722410e4cf01ecd14449de879b9872",
+      "bytes": 392857
     },
     "09-puzzles-and-ways-of-thinking/06-river-crossings-and-state-space-search": {
       "file": "09-puzzles-and-ways-of-thinking/06-river-crossings-and-state-space-search.pdf",
-      "source": "30d6c7ed4e0d886adeafde7fa59d2606d151c0f5109a40b6118d2a8478d2c825",
-      "bytes": 355826
+      "source": "598053b8a64a6e1b73966317f54658b59bf3e4db202c0174fc217eede6ead2f6",
+      "bytes": 373618
     },
     "09-puzzles-and-ways-of-thinking/07-estimation-puzzles": {
       "file": "09-puzzles-and-ways-of-thinking/07-estimation-puzzles.pdf",
-      "source": "db21b52871be1a33a4e339a93727843e6f15aeb4cbd0301f588cade0268194fc",
-      "bytes": 369742
+      "source": "b119c691777a717140a1ab8d70e1f2096d971bf73cdfdbbd307678e00dda75c4",
+      "bytes": 390857
     }
   }
 }

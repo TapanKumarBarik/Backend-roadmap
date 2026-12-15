@@ -72,6 +72,46 @@ At 2,000 requests per second, one day contains 2,000 * 86,400 = 172.8 million re
 
 The dominant uncertainty may be the request rate, average payload size, or retention period. Use low/base/high scenarios rather than presenting a single result as exact. If payload size doubles, storage doubles; if retention grows from 7 to 30 days, retained data grows by about 30/7. Round intermediate values only when the final precision does not matter. State whether GB is decimal or GiB is binary, and whether the figure represents ingest, compressed storage, or replicated capacity. Dimensional analysis catches mistakes before arithmetic does.
 
+## Decompose an estimate into quantities
+
+For a question such as “How many support requests arrive in a city each day?”, define the population and time window first. Estimate the number of residents, the fraction who use the service, and the average request rate per user, then multiply. Keep units attached: people × users/person × requests/user/day yields requests/day. Unit cancellation catches many accidental factors of a thousand.
+
+Use ranges rather than pretending every input is known. If the city has between 1 and 2 million residents, 10–20 percent use the service, and each active user generates 0.1–0.3 requests daily, compute low and high scenarios. A midpoint can be useful, but the range shows which assumptions drive uncertainty. Round intermediate values to one significant digit unless precision is justified.
+
+### Sanity-check with independent bounds
+
+Check the result against a different decomposition. Estimate peak traffic from daily volume and a peak-to-average factor, or estimate requests per second from active users and average interaction interval. If the two methods differ by orders of magnitude, inspect the assumptions and units. An order-of-magnitude estimate should be plausible, not numerically precise.
+
+For storage, multiply records per day by bytes per record and retention days, then add indexes, replication, and overhead as explicit factors. For bandwidth, multiply request rate by average payload size and account for protocol overhead. Name what the estimate excludes so the number is useful for capacity planning rather than mistaken for an exact bill.
+
+### Communicate uncertainty and sensitivity
+
+The largest uncertainty is often not every input equally. If request rate per user varies tenfold while population is known fairly well, spend effort refining the request-rate assumption. Sensitivity analysis changes one input at a time and shows how the output responds. This helps decide which measurement would improve the estimate most.
+
+State a central estimate and a plausible range, then explain the dominant assumptions. If the estimate informs an operational decision, leave headroom for bursts and growth and verify it with production telemetry. Fermi reasoning is a way to structure a first approximation; measurement should replace guesses when the system exists.
+
+### Estimate storage and bandwidth together
+
+Suppose a service stores 2 million records, each averaging 2 KiB, and keeps 30 days. Raw storage is about `2,000,000 × 2 KiB × 30`, roughly 120 billion bytes or about 120 GB using decimal units. Add indexes, replicas, logs, and headroom explicitly; if there are three full copies and indexes add 50 percent, the rough requirement becomes about 540 GB. The arithmetic is approximate, but the assumptions are inspectable.
+
+If the service receives 100 requests per second with 20 KiB responses, payload bandwidth is about 2 MB/s before protocol overhead. A 10× peak factor gives 20 MB/s. Compare this with network capacity and account for request traffic, retries, compression, and concurrent responses. Consistent units keep the estimate from silently mixing bits and bytes.
+
+### Find the dominant uncertainty
+
+If record size could range from 1 to 8 KiB, that uncertainty can change capacity by 8×. Refining whether there are 2 or 2.1 million records changes it by only 5 percent. Measure the uncertain factor with the greatest effect first. This is a practical use of sensitivity analysis: it guides which data to collect.
+
+When estimates span a wide range, identify the decision threshold. If even the low estimate exceeds available capacity, action is clear. If the entire range is below capacity, further precision may not matter. If the range straddles the threshold, invest in measurement and plan a safety margin.
+
+### Estimate peak from average with care
+
+Daily average request rate is total daily requests divided by 86,400 seconds. If a service handles 8.64 million requests per day, the average is 100 requests per second. Real traffic is not uniform; a peak factor of 5 would suggest roughly 500 requests per second. Validate that factor from observed traffic by hour and event patterns rather than treating it as a universal constant.
+
+For capacity, use Little's Law as a cross-check: concurrent requests equal arrival rate times average time in the system in a stable regime. At 500 requests per second and 200 ms average latency, about 100 requests are in flight. If a design can hold only 50, it must queue, reject, or reduce latency before it can sustain that rate.
+
+### State what the estimate is for
+
+An estimate for a prototype can use broad ranges. A procurement or safety decision needs measured inputs, confidence margins, and failure scenarios. Label units, time horizon, and whether the number represents average, peak, or sustained load. A numerically plausible answer is not useful if it answers a different capacity question.
+
 ## Practice
 
 **Scenario:** A system design interview asks for rough daily request volume and storage growth before exact data is available.

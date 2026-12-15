@@ -70,6 +70,42 @@ A task can have different PID identifiers at different namespace levels. Inside 
 
 A container's filesystem view also depends on mounts and a root filesystem setup; PID isolation alone does not hide host files. Namespaces cooperate with capabilities, seccomp, Linux security modules, and cgroups. A process that appears to be root inside a user namespace may map to an unprivileged host identity, but the exact mapping and permitted operations depend on configuration. Review each namespace type and the resources it isolates instead of assuming that "the container" is one indivisible mechanism.
 
+## Map namespace isolation to what a process sees
+
+Namespaces change the view of selected operating-system resources. A PID namespace gives processes a scoped process-number view; a mount namespace changes the visible mount tree; a network namespace provides its own network interfaces, routes, and related state. User namespaces can map identities between a container and the host. The process is still scheduled by the host kernel and uses that kernel's system-call implementation.
+
+This explains both the lightweight startup of a container and its shared-kernel boundary. A container does not boot a private kernel merely because it has a filesystem image and an isolated PID tree. A host kernel bug reachable through an allowed system call can affect every container using that kernel. Conversely, namespaces are useful isolation tools when the workload does not require a distinct kernel and the host configures the boundary carefully.
+
+### Namespace membership is per process
+
+Namespace settings are associated with process membership, and child processes generally inherit the parent's namespaces unless explicitly moved or created differently. This is why inspecting only a container image does not tell you what a running process can see. Runtime configuration, mounts, capabilities, user mappings, and inherited descriptors also shape its effective view.
+
+Mount propagation deserves particular care. A private mount tree prevents many mount changes from appearing elsewhere; shared propagation intentionally carries changes across related mount points. A privileged process with an unexpected shared mount can affect more of the host namespace than intended. Inspect the live mount table and runtime settings when a supposedly isolated path appears on the host.
+
+### Diagnose namespace confusion
+
+“The file exists in the container but not on the host” may simply mean the two processes see different mount namespaces. “The process ID differs” may be expected in a PID namespace, where a process has a namespace-local ID and a host-visible ID. Network connectivity also depends on the network namespace, virtual interfaces, routing, and firewall rules.
+
+When debugging, record which process and namespace you inspected, then compare its mounts, process tree, identity mapping, and network interfaces with the host. Avoid relying on a shell launched by the runtime to represent every process: entrypoint wrappers can change identity or namespace-related state before the application starts.
+
+### Namespaces compose with ordinary permissions
+
+A namespace gives a process a different view; it does not automatically make every visible resource inaccessible or safe. File permissions, capabilities, system-call filters, cgroups, and mounts contribute separate controls. A process may see a path but lack permission to read it, or it may have access through an inherited file descriptor even though the path is hidden. Reason about both names and handles.
+
+User namespaces make identity mapping especially important. A process can appear as UID 0 inside a user namespace while mapping to an unprivileged UID outside. File ownership on bind mounts must be interpreted through the mapping, and mismatched IDs can create confusing access failures. Do not infer host privilege from the container's displayed UID alone; inspect the effective mapping and capabilities.
+
+### Networking follows the namespace boundary
+
+A network namespace has its own interfaces and routing view, but connectivity requires configuring links, addresses, routes, DNS, and firewall behavior. A virtual Ethernet pair can connect the container namespace to a host bridge; a separate network plugin may configure overlays or policy. Diagnosing a failed connection therefore involves both the process's socket state and the path through host networking.
+
+Check name resolution separately from routing and service reachability. A container can resolve a name but have no route, or reach an IP while using stale service discovery. Compare namespace-local routes and DNS configuration with host-level firewall or bridge state to locate the failing layer.
+
+### Observe the process that actually runs
+
+Container entrypoints often start as one process and then launch the application as another. If the wrapper does not replace itself or forward signals, the application may not receive termination promptly, and the runtime may report the wrapper's exit rather than the worker's status. Use an init process or correct signal forwarding when the workload creates child processes, and reap exited children to avoid zombies within the namespace.
+
+Inspect PID 1 behavior inside the container: signal handling, child reaping, and shutdown grace periods. A namespace-local PID 1 can have special signal semantics on Linux. A process tree that looks simple in a host-level listing may contain wrappers and workers whose lifecycle needs explicit coordination.
+
 ## Practice
 
 **Scenario:** Two containers can both see a process numbered 1 and a file named /etc/hosts, yet those names can refer to different views.

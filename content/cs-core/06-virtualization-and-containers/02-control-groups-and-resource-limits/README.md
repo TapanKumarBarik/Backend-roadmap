@@ -72,6 +72,42 @@ A quota of 50,000 microseconds in a 100,000 microsecond period represents half a
 
 Memory limits behave differently from CPU quotas. When a cgroup approaches its limit, the kernel can reclaim cache or anonymous pages; if it cannot satisfy demand, allocation may fail or an OOM policy may kill a process. Monitor usage, throttling, pressure stalls, and OOM events together. Cgroup v2 exposes a unified hierarchy with controller files; deployment systems usually manage those files for applications. Limits should reflect a workload's peak and recovery needs, not just its average. A limit is an isolation policy and can itself cause failure if set below normal burst demand.
 
+## Read a limit as a policy, not as extra capacity
+
+Control groups group processes so the kernel can account for and control resources such as CPU time, memory, and I/O. A CPU quota typically limits how much CPU time a group may consume over a period; it does not reserve that amount exclusively. If a process reaches its quota early, it may be throttled until the period resets. CPU shares or weights instead influence distribution under contention, so an idle machine can allow a group to use more than its relative weight suggests.
+
+Memory limits have different failure behavior. The kernel may reclaim cache, invoke an out-of-memory policy, or kill a process when usage reaches a limit, depending on configuration. A brief spike can therefore produce a hard failure even when average usage seems modest. Observe current usage, limit, reclaim events, throttling, and OOM records together; a dashboard that shows only host-wide free memory can hide a container-specific limit.
+
+### Capacity planning across replicas
+
+Suppose a service has a 512 MiB limit and normally uses 300 MiB. A burst that adds 80 MiB per worker across four workers adds 320 MiB and can push the group over its limit. Planning only from one worker's average misses the aggregate. Account for runtime overhead, page cache, native allocations, temporary buffers, and rolling-deployment overlap where old and new replicas may run together.
+
+CPU limits also influence latency. A request can be delayed by quota throttling even when it performs little total CPU work if bursts exhaust the period's allowance. Measure throttled time and request latency, then compare with the scheduler and quota configuration. Increasing the quota may help, but if the host is oversubscribed it may simply move contention to another layer.
+
+### Use limits to contain overload
+
+Limits can prevent one workload from consuming the entire host, but they do not create backpressure by themselves. An application should also bound queues, cap concurrency, and shed or reject work when it cannot meet its service objective. Otherwise, throttling can increase queue depth and memory retention until the process fails.
+
+Set requests and limits from observed peak behavior and acceptable contention, then test under realistic bursts. Include startup, cache warmup, garbage collection, batch jobs, and shutdown in the measurement. Revisit limits when the workload or replica count changes rather than assuming a previously safe value remains safe indefinitely.
+
+### Interpret requests, limits, and scheduling together
+
+Orchestrators often use a resource request for placement decisions and a limit for enforcement. A request is not always a reservation of dedicated physical resources; it tells the scheduler what the workload expects and can influence relative CPU weight. A limit caps or constrains consumption. If requests are much lower than real peaks, a host can be packed too tightly. If limits are too restrictive, throttling or OOM events may occur even when the service's total cluster allocation appears ample.
+
+CPU quota periods affect bursts. A task can use its allowed CPU rapidly, then wait until the next period even if the request arriving just afterward is small. Longer periods can allow longer bursts but may also create longer throttling intervals. The exact controls vary by cgroup version and orchestrator; inspect effective settings rather than relying only on a deployment manifest.
+
+### Plan memory headroom around lifecycle events
+
+Startup can temporarily use more memory than steady state while loading code, building caches, or running migrations. A rolling update can overlap old and new replicas, increasing cluster demand. Shutdown hooks may retain buffers while draining work. Capacity planning should model these phases and account for sidecars and agents charged to the same group.
+
+Observe memory at a useful cadence and capture peak usage, not just a daily average. A brief spike can trigger an OOM kill that disappears before a coarse dashboard sample. Use event logs and kernel or orchestrator counters to find the actual limit breach and affected process, then verify whether the workload can degrade gracefully or needs more headroom.
+
+### Diagnose throttling versus saturation
+
+CPU throttling means the group reached its configured quota; saturation means runnable work competed for the CPU. Both can increase latency, but their remedies differ. Check throttled periods and time, host CPU pressure, run queue, and application-level work. A generous quota cannot fix a single-threaded bottleneck, while more replicas can worsen host contention if capacity is already saturated.
+
+Memory pressure metrics should be read with reclaim and fault activity. A group may be near its limit but stable if its working set is resident; a lower usage can still be problematic if rapid reclaim repeatedly evicts hot pages. Correlate limit headroom with major faults, reclaim stalls, and latency to understand performance rather than using one threshold alone.
+
 ## Practice
 
 **Scenario:** One noisy tenant can consume all CPU or memory unless the host accounts for and limits resource use.

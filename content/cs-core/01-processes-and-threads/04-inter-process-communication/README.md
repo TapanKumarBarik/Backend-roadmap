@@ -74,7 +74,7 @@ while queue:
 
 The JavaScript version:
 
-```javascrip
+```javascript
 const queue = [];
 queue.push("resize:photo-1", "resize:photo-2");
 while (queue.length) console.log("worker received:", queue.shift());
@@ -87,6 +87,40 @@ It prints the same two lines. A real channel also has endpoints, blocking or asy
 
 > [!pitfall]
 > **A successful send does not always mean the receiver processed the request.** It may mean only that data entered a local buffer. Acknowledgement and durability are separate guarantees.
+
+## Deep dive: choose IPC from the communication contract
+
+Inter-process communication (IPC) is a contract about how independent execution contexts exchange data and signal progress. A pipe is a byte stream with a bounded kernel buffer; it does not preserve application message boundaries. A Unix domain or TCP socket can connect processes with a stream or datagram contract. A message queue preserves discrete messages, often with limits and ordering rules. Shared memory gives processes a common region of bytes but does not itself provide ownership, framing, or synchronization.
+
+### Framing, backpressure, and partial work
+
+If a sender writes `hello` and then `world` to a stream, the receiver might read `helloworld`, `hello`, then `world`, or another grouping. The transport preserves byte order, not the boundaries of calls. The application needs a framing rule such as a fixed-size header containing message length, a delimiter with escaping, or a fixed-size record. The receiver must handle incomplete headers, partial payloads, malformed lengths, and connection closure mid-message.
+
+Buffers are finite. When a consumer is slower than a producer, a pipe or socket eventually fills and a blocking sender waits. A nonblocking sender must keep unsent bytes and retry later. A queue-based design needs a bounded queue and a policy for overload: pause producers, reject work, shed lower-priority requests, or persist jobs elsewhere. An unbounded in-memory queue converts a throughput mismatch into growing memory use and long tail latency.
+
+### Shared memory needs a protocol too
+
+Shared memory avoids copying each message through the kernel, but producer and consumer need a protocol that says who owns each slot, when bytes are complete, how a reader learns about new data, and how a crashed participant is detected. A ring buffer may use head and tail counters with atomic operations or process-shared locks. Memory barriers are necessary so the consumer sees the payload after it sees the updated index. If a producer dies after marking a slot full but before finishing the record, the consumer needs a recovery rule.
+
+Security and lifecycle belong in the IPC choice. A socket may have peer identity and permissions; a named pipe or shared-memory name may be visible to other users unless access is restricted. Decide how endpoints are created, authenticated, discovered, restarted, and cleaned up. Local IPC often has different latency and failure modes than network RPC, but both require timeouts, versioning, and clear retry semantics.
+
+### Retries and duplicate delivery are application concerns
+
+A pipe or socket can transport bytes, but it does not make a request execute exactly once. A sender may write a request, lose the connection before receiving the reply, and retry even though the receiver already committed the operation. If the operation is not idempotent, the retry can duplicate a payment or queue item. Include a request identifier, make the receiver detect previously completed work, or design the operation so applying it twice has the same result as applying it once. Transport delivery and application completion are separate facts.
+
+Likewise, ordering depends on the channel. A byte stream preserves the order of bytes written to that stream, but multiple writers can interleave unless the protocol or synchronization prevents it. Independent connections do not share one global order. A message broker may preserve order within a partition or key while allowing reordering across partitions. Specify the needed scope: per connection, per user, per partition, or global. Stronger ordering often limits parallelism and availability during failures.
+
+### Secure and observe the boundary
+
+Treat IPC input as untrusted even when processes run on the same machine. Validate message size, version, lengths, and permissions before allocation or execution. Use authentication or operating-system peer credentials where the threat model requires them. Apply timeouts and quotas so one client cannot hold a worker forever. Record queue depth, oldest message age, rejected messages, retries, and processing time; these measurements reveal whether the bottleneck is transport capacity or consumer work.
+
+### Backpressure protects both endpoints
+
+When a consumer slows down, a bounded channel makes the pressure observable. A blocking producer waits for capacity, a nonblocking producer receives a "full" result, and a broker may reject or delay publication. Each policy changes upstream latency and failure behavior. Track queue length and oldest-item age together: a short queue with very slow processing can still violate a deadline, while a temporarily long queue may drain quickly if service capacity is high.
+
+### IPC mechanisms make different delivery promises
+
+A local pipe is a simple byte stream between related processes. A message broker usually adds persistence, acknowledgement, retries, and routing, but those features introduce operational state and duplicate-delivery possibilities. A datagram can preserve message boundaries while losing or reordering messages, depending on the transport. Choose the narrowest mechanism that satisfies the required lifetime, ordering, durability, and discovery behavior. A request that must survive a service restart needs durable storage; an in-memory pipe cannot provide that guarantee.
 
 ## Practice
 
@@ -108,7 +142,7 @@ When local processes exchange large amounts of data and the additional coordinat
 A signal or event is primarily a notification/control mechanism; larger structured data usually needs another channel.
 </details>
 
-## Small observation projec
+## Small observation project
 
 On Linux, compare a shell pipeline (`printf 'a\nb\n' | wc -l`) with two processes connected by a Unix-domain socket in a small local program. Record where the byte stream is buffered and how the reader detects message boundaries. Do not assume a shell pipeline makes one write per line.
 

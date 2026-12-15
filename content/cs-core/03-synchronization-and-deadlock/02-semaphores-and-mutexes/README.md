@@ -73,6 +73,36 @@ A producer acquires an empty-slot permit before adding an item and releases a fu
 > [!pitfall]
 > **Common mistake:** Using one semaphore as both “there is work” and “the queue metadata is protected” makes the protocol hard to reason about and can permit concurrent corruption. A semaphore is a counter of permits; a mutex is an ownership lock.
 
+## Semaphore permits are an accounting system
+
+A counting semaphore represents a number of interchangeable permits. Acquiring one waits until a permit exists and then consumes it; releasing one adds a permit and may wake a waiter. A mutex is usually ownership-based and protects a critical section, while a semaphore can be signaled by a different thread from the one that acquired it. These contracts are not interchangeable. A semaphore is useful for limiting concurrent access to a pool of N connections, while a mutex protects the queue that stores those connections.
+
+For a bounded buffer, let capacity be 4, `empty=4`, and `full=0`. A producer waits on `empty`, locks the queue, inserts an item, unlocks, then signals `full`. A consumer waits on `full`, locks, removes an item, unlocks, then signals `empty`. The semaphore counts reserve capacity and available items; the mutex protects the queue's internal structure. Reversing the order can deadlock: a producer that holds the queue mutex while waiting for an empty slot can prevent a consumer from acquiring that mutex to make space.
+
+## Handle interruption, cancellation, and shutdown
+
+Every permit acquired should have a clear matching release on all control paths. If a producer reserves a slot and then an exception occurs before insertion, it must return the permit. If it inserts an item and signals `full` before the item is visible under the queue lock, a consumer may wake and find nothing. Treat queue mutation and permit publication as one protocol and inspect the language's cancellation behavior at each wait.
+
+Shutdown needs an explicit wakeup rule. One approach is to publish a closed flag under the queue mutex and signal all blocked consumers; they exit when the queue is empty and closed. A special sentinel item is another approach, but the number of sentinels must match the workers and the queue must have room to receive them. Tests should cover an empty queue, full queue, multiple producers, cancellation while waiting, consumer failure, and shutdown while both sides are blocked. Check the invariant `empty + full = capacity` outside in-flight operations.
+
+## Use permits to model a real resource
+
+Imagine a service with eight database connections. A counting semaphore initialized to eight represents the maximum number of concurrent borrowers. A caller acquires one permit before borrowing and releases it after returning the connection. If the caller releases too early, the count no longer represents actual availability and the service can exceed its limit. If an error path forgets to release, capacity leaks until the process restarts. Resource acquisition therefore needs a `finally` block, scope guard, or equivalent cleanup mechanism.
+
+A semaphore does not identify which caller owns a permit. Some APIs allow a different thread to release it, which can be appropriate for producer-consumer handoff but dangerous for exclusive ownership. A mutex usually expresses ownership more clearly: the thread that locks it is responsible for unlocking it. Choose based on what the state means, rather than because both APIs can make a counter change atomically.
+
+### Bound queues without losing work
+
+For a bounded queue of capacity N, one common design tracks N empty slots and zero filled slots. A producer first claims an empty slot, inserts an item while holding the queue's mutex, then signals a filled slot. A consumer claims a filled slot, removes an item under the mutex, then signals an empty slot. The semaphore counts express availability; the mutex protects the queue's data structure.
+
+The order matters when failures are possible. If a producer claims a slot and then fails before inserting, it must restore the permit. If a consumer is cancelled after taking an item but before acknowledging it, the application needs a policy for whether that work is retried or considered lost. Shutdown also needs a wakeup strategy so workers blocked forever on an empty queue can exit cleanly.
+
+### Diagnose a permit leak under load
+
+Suppose a service has eight permits and, after a burst, only five requests can acquire a connection even though monitoring shows no active query. Check every exit path between acquisition and release: timeout, cancellation, exception, connection validation failure, and client disconnect. A permit leak can make the pool appear smaller over time. Conversely, releasing before the connection is actually returned can let more callers enter than the pool can safely support.
+
+Instrument the number of available permits, current holders, and time spent waiting. A rising wait duration with stable holder count suggests slow work while holding resources; a falling available count with no corresponding holders suggests broken accounting. Keep metrics low-cardinality and avoid logging sensitive connection details. A timeout can limit damage, but it should produce an explicit overload or failure result rather than silently continuing without the resource.
+
 ## Practice
 
 **Scenario:** A bounded queue has a fixed number of slots. Producers must wait when it is full; consumers must wait when it is empty.

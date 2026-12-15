@@ -69,6 +69,46 @@ A wrong shared counter is a safety failure: a required invariant was violated. A
 
 The fix must address the cause. A consistent lock order can remove circular wait; a narrower critical section can reduce contention; a transaction or atomic conditional update can enforce state at a shared database. Fairness is separate: a lock can preserve mutual exclusion while one caller waits indefinitely. In an interview, explain what evidence distinguishes a race, deadlock, and starvation, and mention how cancellation or rollback affects partial work.
 
+## Turn a concurrency prompt into a short proof
+
+Start by identifying the shared state and writing an invariant. If two threads update a bounded counter, the invariant may be that it remains between zero and capacity. Then list the operations that form one logical transition. A check followed later by an update is not atomic merely because each individual instruction is atomic. Show an interleaving that violates the invariant, and only then choose a lock, atomic operation, transaction, or message-passing design.
+
+For a condition-variable prompt, state the predicate separately from the notification. The waiter locks the associated mutex, checks the predicate in a loop, waits atomically while releasing the mutex, reacquires it, and checks again. A signal means “recheck,” not “the condition is yours.” Include shutdown in the predicate when workers need a reliable exit path.
+
+### Diagnose deadlock with a wait-for graph
+
+Write down each participant's held resources and requested resource. Add an edge from each waiting participant to the owner it depends on. A cycle among single-instance locks shows circular waiting. Prevention can impose one global lock order; avoidance needs a model of maximum demand; detection permits a cycle and then selects recovery. Be precise about which strategy the question asks for.
+
+Deadlock freedom does not imply fairness. A thread may starve while other threads continue, and two threads can livelock by repeatedly reacting to each other without completing work. Add queue fairness, randomized backoff, bounded retries, or cancellation only when those properties match the desired service contract.
+
+### Connect the proof to production behavior
+
+An in-process mutex cannot coordinate multiple service replicas. If a shared database row is the invariant, use a transaction or conditional update with the required isolation semantics. A lock timeout may prevent a request from waiting forever, but retrying must account for duplicate side effects. Idempotency keys and transactional outboxes can help align database state with external effects.
+
+For diagnosis, gather lock wait durations, owner stacks, transaction wait graphs, and per-request traces. High contention suggests serialization; a stable cycle suggests deadlock. Fix the ownership and ordering model before adding timeouts that merely hide the wait.
+
+### Choose atomic operations for the right invariant
+
+An atomic increment safely updates one counter, but it does not automatically protect a relationship between that counter and another data structure. A check-then-act sequence such as “if capacity remains, increment” needs a compare-and-swap loop or a lock so the check and update form one operation. Lock-free algorithms also require reasoning about retries, memory ordering, and object lifetime; fewer locks do not mean simpler correctness.
+
+When an atomic flag publishes data to another thread, the memory-order contract must ensure the data writes become visible before the reader observes the flag. A mutex often expresses this relationship more clearly. Use lock-free primitives when their progress and performance properties matter and the implementation can be reviewed against a known pattern.
+
+### State fairness separately from correctness
+
+A fair queue attempts to serve waiters in a defined order, while a non-fair lock may allow a newly arriving thread to acquire before an older waiter. Fairness can reduce starvation but add bookkeeping or reduce throughput. A correct lock can be unfair; a fair-looking schedule can still protect shared state incorrectly.
+
+For a service, the fairness question may be per thread, request, tenant, or priority class. Define whose progress should be bounded and under what load. A semaphore for capacity does not decide admission fairness unless the API documents that policy. Monitor wait queues and maximum wait age if starvation matters.
+
+### Distinguish deadlock from a slow lock
+
+A slow lock has contention but participants can still make progress as the owner exits the critical section. A deadlock has a dependency cycle or another condition preventing every participant in the set from proceeding. A thread dump showing many waiters is insufficient by itself; inspect the owners and resources they request. An owner blocked on network I/O while holding a lock can create severe stalls without a circular deadlock.
+
+Keep blocking operations outside critical sections where possible, and do not call unknown code while holding a lock. If a lock protects a database cache, compute remote results before acquiring it, then validate state when publishing. If work must remain serialized, use a queue or actor-style owner so the serialization boundary is explicit and measurable.
+
+### Include cancellation and timeout semantics
+
+A timed lock acquisition can bound how long a request waits, but a timeout does not repair inconsistent shared state. Cancellation while holding several locks must release them in reverse order. For transaction retries, determine which effects committed before repeating the operation. Correctness, progress, and recovery are separate properties that should each appear in the answer.
+
 ## Practice
 
 **Scenario:** A shared counter is occasionally wrong under load, or a service hangs when two requests overlap.

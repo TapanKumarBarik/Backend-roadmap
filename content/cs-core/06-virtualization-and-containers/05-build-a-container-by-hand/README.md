@@ -73,6 +73,42 @@ A runtime launch can be viewed as ordered setup stages: prepare the root filesys
 
 The transition into a container must consider PID 1 behavior too. It may need to forward signals, reap child processes, and return an appropriate exit status. A container runtime handles these lifecycle details along with races around process creation, namespace ownership, and mount cleanup. A hand-built experiment should run in a disposable VM or safe environment and use narrow privileges. Its purpose is to understand the kernel primitives and their interactions, not to replace a maintained runtime. Document exactly which isolation and cleanup features the toy implementation omits.
 
+## Assemble the pieces in a controlled sequence
+
+A minimal container-like launcher begins with a child process and applies isolation and resource policy before executing the target program. Depending on the platform, this can involve namespaces, a filesystem root or mount view, user and group identity, capability restrictions, a system-call filter, and control-group placement. The order matters: the launcher must keep a handle to the child, configure its environment, and avoid exposing intermediate privileged state to untrusted code.
+
+Changing a process root is not sufficient by itself if the process retains descriptors that refer to files outside that root. Likewise, entering a PID namespace does not retroactively move the caller into it; a child is typically needed. Mounting a private filesystem view requires correct propagation settings, and creating a network namespace without configuring interfaces may leave the process with no useful connectivity. Each isolation step has preconditions and cleanup obligations.
+
+### Make failure cleanup reliable
+
+If setup fails halfway, unmount temporary filesystems, release namespace and cgroup resources, close descriptors, and reap the child. A parent launcher should handle signals and forward shutdown appropriately. If the child exits, record its status and remove transient resources. Leaked mounts or cgroups can accumulate across repeated launches even when each container process appears to have stopped.
+
+Do not treat a hand-built launcher as production-ready simply because it creates namespaces. A production runtime also handles image verification, storage layering, cgroup versions, seccomp policy, capabilities, networking, logging, lifecycle races, and security updates. The exercise teaches how mechanisms compose and where trust assumptions live; it does not replace the runtime's hardened lifecycle management.
+
+### Validate isolation with adversarial checks
+
+Test both expected access and forbidden access. Confirm the process sees only intended mounts and process IDs, cannot write a read-only path, cannot exceed its memory policy, and receives only required network access. Attempt to open a sensitive host file and verify failure. Then test that ordinary workloads still function, since an over-restrictive policy can break legitimate DNS, temporary-file, or signal behavior.
+
+Capture the effective configuration from the running process and compare it with the intended policy. Configuration files describe a request to the runtime; the live process state is what determines the boundary. Repeat the checks after changing the base image, runtime, host kernel, or deployment settings.
+
+### Build incrementally and inspect each mechanism
+
+Start the launcher with a plain child process and reliable wait/exit handling. Add a private mount view and verify it. Then add PID or network isolation, identity mapping, resource limits, and syscall restrictions one at a time. After each step, inspect the live state and run a simple positive and negative test. This makes it clear which mechanism caused a behavior change and keeps failures debuggable.
+
+Do not run an untrusted command while the launcher still holds unnecessary host privilege. Prepare resources, drop identity and capabilities as intended, then execute. Ensure the child cannot inherit sensitive descriptors, environment variables, or a working directory that exposes host data. Close-on-exec flags and an explicit environment allowlist can help enforce this boundary.
+
+### Compare with an established runtime
+
+After the experiment works, compare its process tree, mounts, cgroup placement, capabilities, and network with a standard runtime configuration. The differences reveal operational features the hand-built program omitted, such as signal forwarding, log handling, image unpacking, health checks, seccomp defaults, or cleanup after daemon restart.
+
+The educational value is in seeing that a container is composed from kernel primitives. A production runtime packages those primitives with lifecycle management, compatibility handling, and security defaults. The comparison helps decide whether a missing feature is incidental or a critical production guarantee.
+
+### Keep the launcher small enough to audit
+
+A launcher is privileged code, so a smaller surface is easier to review. Validate arguments before changing process state, use fixed paths or carefully validated configuration, and avoid invoking a shell to construct commands from untrusted strings. Check return values at every system boundary and log failures without leaking secrets. Drop privilege as soon as setup no longer requires it.
+
+The child should receive a deliberate environment, working directory, standard streams, and signal policy. Avoid inheriting unrelated descriptors or host credentials. On exit, propagate the child's status in a predictable way so supervisors can detect failure and apply restart policy rather than treating every termination as success.
+
 ## Practice
 
 **Scenario:** A minimal container can be understood by assembling a filesystem root, changing process views, applying limits, and starting a process.

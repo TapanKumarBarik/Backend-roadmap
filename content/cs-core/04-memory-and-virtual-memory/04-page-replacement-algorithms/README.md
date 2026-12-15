@@ -74,6 +74,36 @@ LRU evicts the least recently used page and approximates locality but exact trac
 > [!pitfall]
 > **Common mistake:** A replacement algorithm only matters when the requested page is not resident and no free frame is available. Locality makes recently used pages likely to be reused, but no heuristic is optimal for every future reference string.
 
+## Trace FIFO, LRU, and the future-aware ideal
+
+Take three frames and the reference string `1, 2, 3, 1, 4`. FIFO evicts page 1 when 4 arrives because 1 entered earliest, even though it was just used. LRU evicts page 2 because it is the page whose most recent use is oldest. The theoretically optimal policy evicts the page whose next use is farthest in the future, but that policy requires knowing future references and serves as a comparison bound rather than a practical general algorithm.
+
+The example exposes why “oldest” is ambiguous. FIFO tracks arrival time. LRU tracks last use. Neither guarantees a low fault rate for every workload. FIFO can exhibit Belady's anomaly, where increasing the number of frames increases faults for some reference strings. Stack algorithms such as true LRU have a nesting property that avoids that anomaly, though exact LRU metadata updates on every access can be expensive at scale.
+
+### Approximate recency and the cost of metadata
+
+Real systems often approximate recency with accessed/reference bits, clock-like scans, generations, or other policy-specific signals. Hardware can mark that a page was accessed; the OS periodically samples or clears indicators and uses the results to choose candidates. Dirty pages may cost more to evict because they must be written back. A clean file-backed page can often be discarded and re-read later, while an anonymous page may need swap or other backing.
+
+Replacement is therefore not just “pick the least recently used page.” The system considers reclaim cost, page type, sharing, pinning, writeback, and workload behavior. Keeping a file cache page can avoid future storage reads; evicting it may free memory but increase later latency. A policy optimizes a broad mix of throughput and responsiveness rather than a single application's miss count.
+
+### Read fault rates in context
+
+An increase in page faults can signal a larger working set, but faults during initial demand loading are expected. Distinguish reclaimed pages that are quickly needed again from cold pages that are never reused. If evicted pages return immediately, the working set may exceed available memory or the replacement policy may not reflect reuse. If faults are mostly one-time reads through a large file, caching every page may not help.
+
+When comparing algorithms in a simulator, state the frame count, initial state, reference string, and whether writes count as dirty. Track both total faults and writeback cost. One policy may fault less often but produce more expensive dirty evictions. The metric determines which result matters.
+
+### Work a full short trace
+
+With three initially empty frames and references `1, 2, 3, 1, 4, 2`, the first three references fault and fill the frames. Reference 1 is then a hit. Under FIFO, page 1 is oldest when 4 arrives, so evict it; the final reference to 2 is a hit. Under LRU, page 2 is least recently used when 4 arrives, so evict it; the final reference to 2 faults. This small trace shows how one recent access can change the next victim.
+
+Write the frame contents after each reference instead of relying on memory. Mark hits separately and update recency only for policies that use it. If the trace includes writes, add a dirty bit to each frame and count eventual writeback when a dirty victim is chosen. This makes the comparison reproducible and exposes bookkeeping mistakes.
+
+### Replacement interacts with admission
+
+The OS also decides which pages enter memory and how much cache to retain. A one-time scan of a large file can displace pages used repeatedly by a service; some policies recognize sequential patterns or distinguish kinds of cache to reduce this pollution. Pinning a page prevents eviction but consumes capacity that could serve other work, so pinned memory should be bounded.
+
+The best policy depends on reference behavior and reclaim cost. Use traces from representative workloads when evaluating a simulator, and avoid generalizing from one artificial sequence. Page replacement is a policy problem under limited memory, not a contest where one named algorithm wins for every workload.
+
 ## Practice
 
 **Scenario:** When physical memory has no free frame, the OS must choose which resident page to evict before loading another.

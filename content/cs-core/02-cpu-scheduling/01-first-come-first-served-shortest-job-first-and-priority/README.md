@@ -63,7 +63,7 @@ print("average waiting:", sum(waiting.values()) / len(waiting))
 
 Equivalent JavaScript:
 
-```javascrip
+```javascript
 const jobs = [["A", 5], ["B", 2], ["C", 1]];
 const order = [...jobs].sort((a, b) => a[1] - b[1]);
 let time = 0;
@@ -88,6 +88,38 @@ The example assumes every job is available before scheduling begins. Different a
 > [!pitfall]
 > **SJF does not magically know the future.** Its clean average-wait result assumes known bursts and simultaneous availability. A real policy must estimate or approximate.
 
+## Deep dive: when the short-job advantage has a cost
+
+Take two jobs that arrive together: a long job L needs 10 ms and a short job S needs 1 ms. FCFS with L first finishes them at times 10 and 11. Their turnaround times are 10 and 11 ms, with an average of 10.5 ms. Nonpreemptive SJF runs S first, completing it at 1, then L at 11. The average turnaround becomes 6 ms. The improvement comes from reducing the time short work spends behind a long burst.
+
+Now give L arrival time 0 and S arrival time 1. Nonpreemptive SJF has already started L when S arrives, so it cannot help S until L finishes at time 10; S completes at 11. Shortest Remaining Time First (SRTF), the preemptive version, can pause L at time 1, run S until time 2, then resume L. S completes at 2 and L at 11. The short job's response improves, but L waits for another dispatch and the system may pay extra switching cost.
+
+### The hidden-information problem
+
+The scheduler usually does not know a job's exact future CPU burst. An interactive program can alternate computation and I/O, and a request's work may depend on data that has not arrived yet. A teaching SJF trace assumes the burst values are known; a production scheduler must estimate behavior or use observable signals such as recent CPU use, priorities, or deadlines. Estimation can be wrong, so do not present theoretical SJF optimality as a promise that the OS knows the future.
+
+Priority scheduling adds another policy axis. A high-priority job can preempt or jump ahead of lower-priority work, reducing its delay. If high-priority work keeps arriving, a low-priority job can starve. Aging raises a waiting task's effective priority over time; quotas or reserved shares can also guarantee some progress. These approaches trade strict preference for bounded waiting. A priority value is meaningful only with the scheduler's rules: numeric direction, preemption behavior, inheritance for lock holders, and interaction with other priority classes.
+
+### Read the metric that changed
+
+When SJF lowers average turnaround, it does not necessarily improve maximum waiting, fairness, deadline misses, or throughput once switching costs are included. Long jobs can suffer badly behind a stream of short arrivals. Evaluate distributions and class-level outcomes, not only one mean. For an interactive service, track time to first response and tail latency. For batch jobs, track completion time and starvation. The right policy depends on which delay the system promises to bound.
+
+### Analyze the convoy effect
+
+FCFS is easy to implement and does not require knowing future burst lengths, but a long CPU-bound job at the front of the queue can delay many short jobs behind it. This is sometimes called the convoy effect. If the long job blocks for I/O, dependent or unrelated jobs may all wait even though the CPU could run other work. FCFS is therefore attractive when simplicity and arrival order matter, but it can produce poor response for mixed workloads.
+
+SJF can reduce average waiting when job lengths are known, yet it may repeatedly postpone long jobs as short jobs arrive. Priority scheduling can produce a similar starvation pattern. Aging, a minimum share, or a deadline can limit the delay, but each changes the policy's objective. In an interview, mention the cost of the policy you choose and the specific guarantee you need: low average turnaround, bounded waiting, or strict priority.
+
+### Separate nonpreemptive SJF from SRTF
+
+Nonpreemptive SJF chooses the shortest burst among jobs ready when the CPU becomes available, then lets that job finish its CPU burst. SRTF can interrupt the current job when a newly ready job has less remaining CPU time. These policies can produce different timelines even with the same arrivals. If a question says simply "shortest job first," ask whether preemption is allowed or state the convention you are using.
+
+Priority also needs a tie rule and a starvation policy. If two jobs have equal priority, FCFS within the priority class is one reasonable rule. Aging can raise the priority of a task that has waited for a long time, but the rate of aging affects both fairness and the intended priority order. In production, priorities can be inherited temporarily when a high-priority task waits on a lock held by a low-priority task; otherwise unrelated medium-priority work can delay the lock holder and indirectly block urgent work.
+
+### Distinguish starvation from a long wait
+
+A long job can wait a long time under SJF or priority scheduling without being starved if the workload is finite and it eventually runs. Starvation means the policy can indefinitely postpone a task while the system continues to make progress on others. Aging, reservations, or an explicit maximum wait can change that liveness property. When analyzing a policy, state whether arrivals continue forever and whether every ready task eventually receives service.
+
 ## Practice
 
 <details>
@@ -108,7 +140,7 @@ A long job can keep waiting if shorter jobs continually arrive and are selected 
 It raises a job's priority as it waits, making eventual service more likely.
 </details>
 
-## Small observation projec
+## Small observation project
 
 Create a list of short and long CPU jobs and compute FCFS and SJF waiting times. Then add arrival times that stagger the jobs. Record when an SJF scheduler is idle because all available jobs are gone even though a shorter job will arrive later; a non-preemptive scheduler cannot run a job before it arrives.
 

@@ -76,6 +76,42 @@ A readiness API reports that an operation may make progress; the application sti
 
 High concurrency also needs backpressure. If incoming requests arrive faster than the service can process them, queues grow, memory is consumed, and latency increases. Bound pending work and define whether callers wait, receive a retry response, or are shed. Async I/O can reduce blocked thread counts for network waits, but CPU-heavy work still occupies the event-loop thread unless offloaded. Measure per-operation latency, queue depth, event-loop delay, and cancellation behavior rather than judging a model by thread count alone.
 
+## Follow readiness, completion, and ownership
+
+In blocking I/O, a thread calls a read operation and waits until data is available or an error occurs. This is straightforward, but a large number of waiting threads consumes stack and scheduler resources. Non-blocking I/O returns promptly when an operation cannot proceed and reports a condition such as “try again later.” The application must keep track of which socket is ready and resume its state machine without losing partial input or output.
+
+Readiness APIs notify that an operation is likely to make progress; the next read can still return fewer bytes than requested or say to wait again. Completion APIs instead report that a submitted operation has finished, subject to the particular API's contract. Treating these models as identical leads to subtle bugs: a readiness notification is not a complete message, and a completion result may transfer ownership of a buffer until the operation finishes.
+
+### Build a correct incremental protocol handler
+
+TCP provides a byte stream, not message boundaries. A non-blocking handler may receive half of a header, several messages in one read, or only part of a response write. Store parser state per connection: bytes accumulated, expected frame length, and pending output offset. When writable, continue from that offset rather than resending the whole response. Bound input sizes and per-connection buffers so a peer cannot consume unlimited memory by announcing a huge frame or sending very slowly.
+
+Cancellation and close are part of the lifecycle. A callback may run after the application has requested cancellation, depending on the API. Do not reuse or free a buffer while the kernel may still access it. Associate operations with a connection generation or stable request identifier so a late completion cannot be mistaken for work on a newly reused descriptor.
+
+### Concurrency is not automatically parallelism
+
+Async tasks can reduce the cost of waiting, but CPU-heavy work still occupies a thread. One blocking filesystem or DNS call on an event-loop thread can stall every connection scheduled there. Move blocking work to a suitable pool or use a genuinely asynchronous API. Conversely, a small service with modest concurrency may be simpler and safer with a bounded thread pool.
+
+Choose by workload and failure handling: count simultaneous waits, measure memory per connection, identify blocking dependencies, and define backpressure. A system that accepts work faster than it can process it needs a bounded queue, rejection policy, or rate limit regardless of whether it uses threads or async tasks.
+
+### Understand selector and completion lifecycles
+
+A readiness loop typically registers a socket, waits for readiness events, and then performs non-blocking reads or writes until the operation would block. Edge-triggered notification models may require draining the socket until no more progress is possible; otherwise unread data can remain without another event. Level-triggered models can report readiness again while the condition remains true, trading repeated notifications for a simpler drain requirement. Check the API's contract.
+
+With completion I/O, submission and completion are distinct events. The operation may still be using the buffer after the submission call returns. Keep the buffer and request metadata alive until completion or cancellation is definitively resolved. On completion, inspect the transferred byte count and continue partial operations as needed. Ownership rules are part of correctness, not just memory-management details.
+
+### Apply backpressure at every queue
+
+An event loop can accept thousands of sockets while each connection accumulates pending output. If clients read slowly, output buffers can grow without bound. Set per-connection and global limits, pause reads when downstream work is saturated, and define whether to reject, shed, or disconnect. Backpressure prevents one slow consumer from turning concurrency into memory exhaustion.
+
+Measure event-loop lag, queue length, active connections, and bytes buffered, not only task count. A low thread count can coexist with overload if tasks and buffers accumulate. Similarly, a large worker pool can hide waiting until the downstream database becomes saturated. The design needs end-to-end limits.
+
+### Treat cancellation as part of the protocol
+
+Cancellation can arrive while a task waits for readiness, after a completion is submitted, or while it owns partially parsed input. Define which state is retained and who cleans it up. If a client disconnects, stop work that can safely be cancelled, but do not assume an already-issued database write or remote request was undone. Cancellation is a request to stop, not proof that no side effect occurred.
+
+Use deadlines that propagate across layers so a request does not continue consuming resources after its caller has given up. A deadline should bound queue wait and downstream operations as well as the top-level handler. Record cancellation and timeout reasons separately to distinguish client abandonment, overload, and service failures.
+
 ## Practice
 
 **Scenario:** A server has thousands of network connections. One slow client should not require one dedicated blocked thread per connection.

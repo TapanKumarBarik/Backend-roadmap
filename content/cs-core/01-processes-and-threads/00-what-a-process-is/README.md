@@ -75,7 +75,7 @@ print("legal transitions:", legal)
 
 The same toy model in JavaScript:
 
-```javascrip
+```javascript
 const allowed = new Set([
   "created>ready", "ready>running", "running>ready", "running>blocked",
   "blocked>ready", "running>terminated",
@@ -93,6 +93,30 @@ Output is the same two lines. The model leaves out signals, stopping, multiple t
 
 > [!pitfall]
 > **A process is not a program file, and it is not necessarily one thread.** One program can have several process instances; one process can contain multiple threads that share much of its address space.
+
+## Deep dive: process state across a request
+
+A process is often introduced as a program in execution, but the phrase is useful only when we ask which state makes that execution resumable and isolated. The instruction pointer identifies the next instruction; registers hold values the CPU is currently using; mappings describe which virtual addresses are valid and what each may access. The kernel also tracks credentials, signal dispositions, open descriptors, limits, and relationships to other processes. A process is therefore an operating-system abstraction around execution and resources, not a single block of memory.
+
+The state is split across layers. The CPU contains a small amount of live architectural state for the thread currently running. The kernel keeps the saved state and scheduling metadata needed when that thread stops running. The address space describes mappings, but the physical pages may be private, shared, file-backed, or not resident yet. Descriptors are references to kernel objects; two descriptors can refer to the same open-file description and therefore share an offset. Treating every resource as simply "inside the process" hides these distinct ownership and sharing rules.
+
+### Follow the lifecycle with two requests
+
+Suppose a server process accepts request A and then waits for a disk read. If it has only one thread, that thread blocks and cannot execute request B until the I/O event completes. The scheduler may run a different process on the CPU. When the device completion arrives, the waiting thread becomes runnable; it still must wait for CPU time before continuing. In a multi-threaded server, another thread may handle request B while the first waits, even though both belong to one process and share its address space. An asynchronous server can instead suspend a task and let one event-loop thread run another task.
+
+This trace separates three ideas that are often collapsed: a process owns a protected address space, a thread is the independently scheduled execution path, and a request is an application-level unit of work. A single process may serve many requests through threads or tasks; a single request may cross processes when a service calls another component. The number of requests is not the number of processes or threads.
+
+### Process exit and resource ownership
+
+When a process exits, the kernel closes its descriptors and releases or detaches resources according to each resource's rules. A socket may be closed when the final reference goes away; a shared-memory segment may remain until its owner or the system removes it; a child process may outlive its parent. On Unix-like systems, a terminated child can leave a small status record until its parent collects it. These details are why cleanup behavior should be described per resource rather than with the blanket claim that "the process owns everything it opened."
+
+Process IDs are recyclable. A PID is useful for addressing a currently known process, but it is not a durable identity for a database record, long-running job, or authorization decision. A monitoring system should pair process observations with start time or a stronger platform identifier when it must distinguish a process from a later process that reused the same number.
+
+### Process identity is not durable application identity
+
+A process ID identifies an active process within the operating system's current namespace, but the number can be reused after exit. A supervisor that stores only PID 4102 and later sends a signal risks addressing a different process if the original has already ended and the identifier was recycled. Use the operating system's process handle or a pid-plus-start-time check when the platform provides one, and keep a separate durable job ID for application work. This distinction matters in monitoring, cleanup scripts, and job queues: the kernel's process identity describes execution now, while the application's job identity may need to survive restarts.
+
+Threads add another layer to the picture. Scheduling state such as registers and a stack is per thread, while many resources and mappings are shared at the process level. A process may therefore have one address space and several independent instruction streams. When a thread blocks, another thread in that process may run; when the entire process is blocked or all its threads wait, another process gets the CPU. Always state whether a diagram's boxes represent processes, threads, or requests.
 
 ## Practice
 
@@ -114,7 +138,7 @@ Running to blocked while it waits; when the event completes, blocked to ready. I
 No. It prevents arbitrary access. Processes can communicate through explicit mechanisms such as sockets, pipes, or shared-memory mappings with synchronization.
 </details>
 
-## Small observation projec
+## Small observation project
 
 On a Unix-like system, run `ps -o pid,ppid,stat,comm -p $$` in a shell to inspect that shell process, then start a short-lived command and observe its PID. Record which columns describe identity, parentage, state, and command. `ps` output and state letters vary by platform; do not infer the kernel's full internal data structure from one display.
 

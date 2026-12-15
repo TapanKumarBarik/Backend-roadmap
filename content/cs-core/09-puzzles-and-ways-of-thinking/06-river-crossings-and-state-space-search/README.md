@@ -70,6 +70,48 @@ Breadth-first search uses a queue. Start with the initial state, remove the olde
 
 A robust solver separates three functions: encode state, generate candidate moves, and validate safety. Test the legality function on hand-selected unsafe states before running the search. If crossings have different costs, ordinary BFS no longer guarantees the least-cost solution; use Dijkstra's algorithm for nonnegative costs. A state encoding that omits boat location can merge states with different legal moves and produce an invalid path. Correct state design is therefore as important as the traversal algorithm.
 
+## Encode the river puzzle as a graph
+
+Represent a state by the river side of each person and object plus the boat side. With four entities, there are at most 16 binary configurations, though many are unsafe or unreachable. A legal transition moves the boat and one permitted passenger or object. A state is safe only if no forbidden pair is left together without its supervisor. Search begins at the initial state and explores only transitions that remain safe.
+
+Breadth-first search finds a path with the fewest crossings when every crossing has equal cost. Mark each discovered state as visited, store its predecessor, and stop when the goal is reached. Following predecessor links backward reconstructs the solution. If crossings have different costs, use a shortest-path algorithm such as Dijkstra rather than ordinary BFS.
+
+### Separate state validity from move generation
+
+First define which configurations are valid. Then define candidate moves and reject those that violate safety, move the boat incorrectly, or carry too many passengers. Keeping these checks separate makes the model easier to test. A generated neighbor should differ from the current state only in the entities that actually cross the river.
+
+State encoding can be compact, such as a bit mask, but write a human-readable formatter for debugging. Print each state and move in the reconstructed path; this reveals an invalid transition much faster than inspecting a sequence of integers. Test boundary states where the boat is alone, a forbidden pair is together, or everyone has crossed.
+
+### Search-state design beyond the classic puzzle
+
+The same method models a robot navigating rooms, a scheduler assigning tasks, or a deployment planner moving services through stages. Include enough information in the state to determine legal future moves. If fuel, time, keys, or resources affect which moves are possible, they must be part of the state. Omitting relevant history can merge states that have different futures and produce an invalid solution.
+
+The reverse issue is carrying too much state. If a detail does not affect future legal moves or the goal, it may not belong in the search key. State design is therefore a modeling decision: preserve the information needed for correctness while avoiding duplicate representations of the same situation.
+
+### Prove the search result is shortest
+
+Breadth-first search processes states in nondecreasing distance from the start. When it first discovers the goal, no shorter path can exist because every state at a smaller depth has already been explored. This proof relies on all transitions having equal cost. If one crossing takes longer than another, a path with fewer edges may have greater total cost, so use a weighted shortest-path algorithm.
+
+Store predecessor links when enqueuing a state, not when dequeuing duplicates. Marking visited at enqueue time prevents the same state from entering the queue repeatedly. If transitions are directed, do not assume the reverse move is legal; generate neighbors from the current state's rules.
+
+### Validate the model before trusting the path
+
+Write tests for state encoding and safety independently of the search. Encode a state, decode it, and check that the round trip preserves every entity's side. Enumerate all possible states for a small puzzle and verify that the safety predicate matches the written rule. Then inspect each edge to ensure it represents one legal move.
+
+A solver can return a path that is shortest in an incorrectly modeled graph. Print each state in human terms and validate the transition sequence manually for a small case. This separates search correctness from model correctness.
+
+### Improve search when the state space grows
+
+If every move has unit cost but the graph is large, bidirectional BFS can search forward from the start and backward from the goal until the frontiers meet, often reducing explored depth. This requires generating valid reverse transitions. A* search uses a heuristic lower bound on remaining cost; it finds an optimal path when the heuristic is admissible and the implementation handles inconsistent heuristics correctly.
+
+For a classic small crossing puzzle, ordinary BFS is clearer and more than fast enough. Advanced search is useful when it solves a real state-space problem, not as decoration. Measure the number of visited states and memory use before optimizing.
+
+### Preserve enough information in the visited key
+
+If a traveler carries a resource that changes after each move, that resource level belongs in the state even when everyone is on the same river bank. Two configurations with identical positions but different fuel or keys have different future options. A visited set that ignores the resource can discard a valid path.
+
+Conversely, move history usually does not need to be stored if future legality depends only on the current configuration. This property is called the Markov-style state assumption: the current state contains all information needed to determine successors and goals.
+
 ## Practice
 
 **Scenario:** A boat transports people and items under constraints; the puzzle asks whether a safe sequence of crossings reaches the goal.

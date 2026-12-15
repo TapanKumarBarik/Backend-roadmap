@@ -75,6 +75,38 @@ At each step, the next event is usually the running job's completion, its quantu
 > [!pitfall]
 > **Do not calculate averages from rounded intermediate values.** Keep exact integer time boundaries, compute each job's metric, then average at the end.
 
+## Deep dive: solve traces with arrival times and preemption
+
+For each job, record arrival time, CPU burst, first start, each preemption, and completion. If the question asks for waiting time, compute `turnaround - burst` for a single CPU burst with no other modeled blocking; equivalently, sum the time the job spends ready but not running. Response time is `first start - arrival`. Completion time is the final time on the Gantt chart, and turnaround is `completion - arrival`. These definitions prevent a common error: using the first start as the response time and calling it waiting time.
+
+Consider A arriving at 0 with burst 7 and B arriving at 2 with burst 2. Under FCFS, A runs from 0 to 7 and B from 7 to 9. B's response is 5, turnaround 7, and waiting 5. Under SRTF, A runs from 0 to 2, then B preempts with a shorter remaining burst and runs to 4; A resumes until 9. B's response is 0, turnaround 2, and waiting 0; A's turnaround remains 9. This trace shows exactly which job gained and which assumptions created the result.
+
+### Make the timeline unambiguous
+
+For preemptive policies, insert an event whenever a job arrives, finishes, blocks, wakes, or exhausts its quantum. Re-evaluate the policy at each event. If an arriving job ties the current job's remaining time, state the tie-breaking rule. If a task blocks before using its full CPU burst, represent the CPU burst and I/O wait as separate phases rather than treating the wait as CPU work. If context-switch cost is included, show it as a distinct interval so it does not disappear into one process's execution.
+
+Use a ledger to verify the arithmetic. The sum of each job's CPU execution segments must equal its burst. No segment may begin before its arrival. Completion must occur after the final execution segment. For a workload with no I/O, average waiting can be checked both by summing each ready-queue interval and by `turnaround - burst`. A mismatch usually reveals a missing preemption boundary or an incorrect completion time.
+
+### Discuss what an interview model omits
+
+The classic exercises often assume one CPU, known bursts, zero switching cost, no locks, no I/O, and a fixed policy. Real machines have multiple cores, migration, affinity, interrupts, cgroup limits, and dynamic priorities. Solve the stated toy model first; then name one or two assumptions whose removal could change the result. Do not replace the requested calculation with a long discussion of Linux internals. A concise trace plus a clearly stated limitation shows both precision and systems judgment.
+
+### Include switching cost consistently
+
+If a problem says each switch costs 1 ms, decide whether a switch occurs from idle to a task, between two tasks, or when a task resumes after preemption. Apply the same convention throughout the timeline. A switch interval is not CPU burst time for either job, but it can delay every completion after it. Recompute response, waiting, and turnaround from the resulting completion and first-start times; do not add the cost only to the average at the end.
+
+For jobs with I/O, represent the CPU burst and blocked interval separately. A process that blocks releases the CPU, so another job may run during the wait. When the I/O completes, the process re-enters a ready queue. A trace that treats the full wall-clock duration as CPU burst will overestimate CPU demand and misapply the scheduling policy. Ask which events are included in the stated model before solving.
+
+### Present a result that can be audited
+
+An interview answer is strongest when the timeline and the metric can be checked independently. Write arrivals above the time axis, label each execution segment, and write completion times below it. For each job, compute response from its first segment and turnaround from its completion. Then compute waiting from the ready intervals or from turnaround minus burst under the stated assumptions. Finally check that total CPU work matches total burst time and that no job runs before its arrival.
+
+If the interviewer changes the quantum or adds a new arrival, update only the affected event boundaries and explain why the next task changes. Avoid restarting the whole calculation from memory. A compact ledger of remaining burst and ready-queue order makes the reasoning reproducible and exposes whether a preemption condition has actually been met.
+
+### State the tie-breaking convention
+
+If two ready jobs have the same burst or priority, either order may be valid unless the problem defines a tie rule. A common convention is arrival order, then a stable identifier. If a newly arrived job ties the running task's remaining time under SRTF, the scheduler may keep the current task to avoid an unnecessary preemption. Record that choice in the assumptions and apply it consistently. A small tie can shift several later completion times even though every burst length is correct.
+
 ## Practice
 
 <details>
@@ -95,7 +127,7 @@ The short job B preempted A and used the CPU first. SRTF lowered B's wait/turnar
 State a tie-break rule, such as earlier arrival or input order, and apply it consistently.
 </details>
 
-## Small observation projec
+## Small observation project
 
 Choose three fictional jobs and solve them under FCFS, SJF, and Round Robin. Write assumptions first, then build each timeline and compare average response and turnaround. Change only one job's arrival time and explain which schedules change.
 

@@ -72,6 +72,42 @@ A VM includes a guest kernel and virtual devices. It is useful when workloads ne
 
 A container normally runs as a host-kernel process with isolated views and resource controls. It starts without booting a separate guest kernel and can share image layers, but the kernel is shared. These are not mutually exclusive choices: a cloud VM often hosts several containers. Ask what must be isolated (kernel, process view, filesystem, network, or resource budget), what OS is required, and what startup or density target matters. Avoid using one broad label such as "secure" without naming the threat boundary.
 
+## Trace a virtual machine's request to the hardware
+
+A process inside a guest issues a load using a guest virtual address. The guest operating system translates that address to a guest physical address using its page tables. The hypervisor or processor's nested translation then maps the guest physical address to a host physical address. Hardware support caches parts of this combined translation so the common path does not require a software hypervisor call for every memory access.
+
+The guest believes it owns a machine, but some operations are mediated. The hypervisor schedules virtual CPUs onto physical CPUs, provides or emulates devices, and controls access to host memory. A guest may have four virtual CPUs while the host has fewer available physical cores; those vCPUs then compete for scheduling time. Assigning more virtual CPUs than physical cores can improve utilization for workloads with idle periods, but can increase contention for CPU-heavy workloads.
+
+### Understand the isolation and overhead tradeoff
+
+Hardware virtualization lets a guest run many ordinary instructions directly on the processor while privileged operations remain controlled. Device access can use emulation, paravirtualized interfaces, or direct assignment with an IOMMU. Each has different performance and isolation properties. Direct assignment can reduce device overhead but makes migration and sharing more complex.
+
+Memory overcommit lets a host promise more guest memory than is currently backed by distinct physical pages, relying on the fact that not every guest touches all its allocation. If guests collectively touch their full working sets, the host must reclaim, swap, balloon, or terminate work. A guest may also swap internally, so nested memory pressure can produce poor performance even when neither layer appears obviously exhausted alone.
+
+### Debug the right layer
+
+When a guest is slow, separate guest scheduling and memory pressure from host contention and storage latency. Compare time reported inside the guest with host metrics; a virtual CPU can appear busy or delayed because the host has not scheduled it promptly. Inspect whether a virtual disk is backed by a file, a network store, or local block storage, and understand where caching and flushes occur.
+
+A VM boundary is stronger than a container boundary in many common deployments because the guest has a separate kernel, but configuration still matters. Device passthrough, management interfaces, shared folders, and hypervisor vulnerabilities cross that boundary. Apply updates and limit management access just as carefully as for the guest itself.
+
+### Compare emulation, virtualization, and containers
+
+Emulation reproduces a different instruction set or device model in software, which can run software built for another architecture at additional cost. Virtualization usually runs a guest with the same supported processor architecture while isolating privileged state through hardware support. Containers isolate groups of processes while sharing the host kernel. These approaches solve overlapping but different compatibility and isolation problems.
+
+A VM is useful when a workload needs a separate kernel, a legacy operating system, or a stronger tenancy boundary. A container can start quickly and share host resources efficiently when kernel compatibility is acceptable. Emulation is useful for cross-architecture development or compatibility but may not match native performance. Many systems combine them: containers run inside VMs to add a boundary while preserving deployment packaging.
+
+### Think about migration and timekeeping
+
+Live migration moves a running guest between hosts by copying memory and coordinating device and CPU state. The guest may pause briefly, and migration depends on compatible processor features, storage access, and network configuration. A large dirty working set can be difficult to copy faster than the guest modifies it. Migration is an operational feature with prerequisites, not an automatic property of every virtual machine.
+
+Time inside a guest is also mediated. The hypervisor provides clock sources and timer behavior while scheduling virtual CPUs. CPU oversubscription or host pause can affect observed timing. Distributed applications should use appropriate monotonic clocks for elapsed time and account for clock synchronization across machines; a guest wall clock is not a perfect physical clock.
+
+### Avoid accidental oversubscription
+
+If a host has 16 physical cores and runs several guests each configured with 16 virtual CPUs, the total configured vCPU count may greatly exceed available execution capacity. This is not necessarily wrong if workloads are mostly idle, but simultaneous CPU bursts create scheduling contention. Measure host run queues, guest steal time where available, and application latency. Adding virtual CPUs to an already contended guest can increase coordination cost without increasing delivered CPU.
+
+Memory assignment has a similar tradeoff. Reserving or pinning guest memory can improve predictability but reduces flexibility for other guests. Ballooning and overcommit allow the host to reclaim some memory, but guest and host reclamation can interact. Set expectations for each workload class and leave room for host services and migration overhead.
+
 ## Practice
 
 **Scenario:** A company runs services with different operating-system requirements on one physical host while keeping their kernels isolated.

@@ -64,7 +64,7 @@ print("serialized updates:", counter)
 
 The same interleaving in JavaScript:
 
-```javascrip
+```javascript
 let counter = 0;
 const readA = counter;
 const readB = counter;
@@ -96,6 +96,40 @@ Language runtimes change the details. For example, Python's threading and async 
 > [!pitfall]
 > **A lock protects only the code and data governed by that lock.** If one thread reads without the lock, or another code path updates the same invariant differently, the race can remain.
 
+## Deep dive: shared memory makes threads powerful and risky
+
+Threads in one process usually share code, global data, heap allocations, and open resources, while each thread has its own register state and stack. Sharing makes communication cheap: a producer can place a pointer in a queue without serializing a whole message. It also means that one thread can observe another thread's partially updated state unless the program uses a synchronization rule. A data race is not limited to a variable being written simultaneously; it arises when conflicting accesses are not ordered by the language's concurrency model.
+
+### Protect the invariant, not one line
+
+Suppose two threads reserve the final unit of stock. Each executes a check, reads the value, subtracts one, and stores the result. If both read 1 before either stores, both can report success while the final value is 0. Locking only the store does not help because both decisions were made from the same old value. The critical section must cover the whole check-and-update operation, or the storage system must provide one atomic conditional update.
+
+A lock also provides a visibility relationship: writes made before one thread releases a mutex are made visible to another thread that later acquires that mutex, according to the language's synchronization rules. A hand-written Boolean flag without atomic operations does not provide that contract. CPUs and compilers may reorder or cache operations in ways the source code alone does not make safe. Use the language's mutexes, atomics, and condition variables with their documented semantics.
+
+### Thread-local state and failure boundaries
+
+Not every value should be shared. Thread-local storage holds state such as a request context or temporary parser buffer separately for each thread. It can avoid locking around that value, but thread-local data can outlive the request if cleanup is wrong or be unavailable to work that hops between threads. When a runtime schedules tasks on different worker threads, task-local context may be more appropriate than thread-local context.
+
+Threads share a process failure boundary. An invalid pointer or memory corruption in one thread can damage data another thread uses, and an unhandled process-level fault can terminate all of them. Processes provide stronger address-space isolation at the cost of explicit communication and more kernel-managed state. Threads are useful when shared memory and low-cost communication matter; choose them with a plan for synchronization, cancellation, shutdown, and error containment.
+
+### Cancellation and shutdown need ownership rules
+
+Stopping a worker pool safely requires deciding what happens to work already queued, work currently running, and new work arriving during shutdown. A graceful shutdown can stop accepting new tasks, wake idle workers, finish accepted tasks, and then join the worker threads. An immediate shutdown may cancel queued tasks, but code must define whether partial side effects are rolled back or reported. A cancellation flag alone does not interrupt a thread blocked in every library call; APIs need timeouts or cancellation-aware waits.
+
+Thread pools reduce the cost of creating one thread per request and bound simultaneous execution, but the queue becomes part of the service contract. If the queue is full, block producers, reject requests, or apply backpressure upstream. Do not silently allocate an unbounded queue. When tasks hold references to request data, verify the data remains valid until the worker finishes. When callbacks use thread-local state, remember that a task may run on a different thread in an asynchronous runtime.
+
+### Lock scope determines both safety and throughput
+
+Protecting a large operation with one global lock is easy to reason about but serializes unrelated requests. Splitting state across locks can allow more parallel work, but introduces lock ordering and deadlock risks. A reader-writer lock can permit concurrent reads, though writers may starve under some policies. Atomics suit small state transitions but do not automatically make a multi-field invariant consistent. Choose the narrowest synchronization boundary that preserves the complete invariant, and measure contention before replacing a simple lock with a more complex design.
+
+### Data races depend on the language memory model
+
+In some languages, conflicting unsynchronized access is not merely a risk of occasionally stale data; it can violate the language's rules for concurrent execution. A compiler may optimize under the assumption that a program has no data race. Therefore adding a memory fence or relying on a particular CPU's behavior is not a substitute for using the language's documented mutex or atomic operations. Safe publication means the reader sees both the reference and the initialization writes that happened before publication.
+
+### Deadlock can arise from individually correct locks
+
+Suppose one thread acquires account A and then account B while another acquires B and then A. Each lock correctly excludes concurrent updates to one account, yet the pair can deadlock if each thread holds one lock while waiting for the other. Acquire both in a consistent global order, or use a transaction that owns the invariant across both accounts. The lesson is that correctness of one primitive does not prove correctness of the synchronization protocol that combines it with others.
+
 ## Practice
 
 <details>
@@ -116,7 +150,7 @@ Yes. The system can interleave their progress. Parallelism means simultaneous ex
 Both updates read the same old value, so both write the same incremented result. A synchronization rule must prevent that lost update.
 </details>
 
-## Small observation projec
+## Small observation project
 
 Write down one shared counter or cache in a service you know. List every path that reads or writes it, then mark the lock, atomic operation, ownership rule, or event-loop assumption that keeps it consistent. If there is no single rule, identify one interleaving that could break it.
 

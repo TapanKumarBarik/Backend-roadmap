@@ -70,6 +70,48 @@ A balance scale has three outcomes: left-heavy, right-heavy, or balance. With n 
 
 Assign each candidate coin a pattern of left, right, or off-scale across weighings. A heavier candidate should produce the corresponding signed outcome; a lighter candidate produces the opposite. A valid strategy makes every candidate state map to a unique consistent outcome code and keeps each weighing balanced when required by the puzzle. The information bound says what might be possible; it does not construct the weighing plan. Check every branch, including the all-balance branch, instead of only tracing the intended case.
 
+## Encode each coin's possible state
+
+For a balance-scale puzzle, a suspect coin may be heavier or lighter, and the scale outcome can be left-heavy, right-heavy, or balanced. A good solution tracks hypotheses, not just coin names. With n coins and one odd coin of unknown direction, there are 2n possible hypotheses. A weighing has at most three outcomes, so k weighings can distinguish at most `3^k` outcome sequences. This gives a lower bound: choose k so `3^k ≥ 2n`, then determine whether a balanced decision tree can actually realize the bound.
+
+Each weighing partitions hypotheses into outcome groups. To guarantee identification, no two hypotheses can follow the same sequence of outcomes and end with different answers. The groups should also remain balanced enough that every branch can be resolved in the remaining weighings. This is why simply weighing half the coins against half may be unhelpful: an unbalanced or ambiguous outcome can leave too many candidates.
+
+### Use known-good coins as controls
+
+A reference coin known to be genuine changes what a balanced outcome tells you. If all coins are suspects, a balance can indicate that both pans contain matching total weight while still leaving multiple heavy/light explanations. Design the first weighing to separate hypotheses in a way that later weighings can distinguish.
+
+Write a table with one row per hypothesis and one column per weighing. Mark whether that hypothesis predicts left-heavy, right-heavy, or balance. After each observation, keep only rows consistent with it. At the end, every possible observation path should identify exactly one hypothesis. This table is both a design aid and a proof of completeness.
+
+### Generalize to diagnostic testing
+
+The same structure appears in fault isolation and binary search. A test partitions possible causes by its outcomes. A sequence of tests is useful when each branch reduces uncertainty enough to reach a unique diagnosis within the test budget. If tests are noisy or have unequal costs, the tree should account for probabilities or cost rather than only the number of outcomes.
+
+Check assumptions such as whether the scale is perfect, whether exactly one coin is odd, whether its direction is unknown, and whether genuine reference coins are available. A solution under the wrong assumption may be internally consistent and still fail the stated puzzle.
+
+### Design a three-outcome decision tree
+
+With k weighings, a strategy is a ternary tree of depth k: each node is a weighing, and its three branches are left-heavy, right-heavy, and balance. A depth-k tree has at most `3^k` leaves. To identify among 24 hypotheses, at least three weighings are needed because two weighings yield only 9 outcome sequences. The counting bound says three might suffice, but the balance constraints still need a valid construction.
+
+At each node, distribute remaining hypotheses among branches so each outcome leaves no more candidates than the remaining tree can distinguish. A branch that contains too many candidates cannot be repaired later. Include both heavy and light versions of each coin in the hypothesis set because the outcome direction provides information about which version remains possible.
+
+### Verify every branch symbolically
+
+For one proposed weighing, assign a signed coefficient to each coin: +1 on the left, −1 on the right, and 0 if not weighed. If coin i is heavy, the imbalance direction follows its coefficient; if it is light, the direction reverses. This gives a systematic way to calculate the predicted result under every hypothesis.
+
+After observing a result, filter the hypothesis table and design the next weighing for that subset. A complete solution verifies all branches, including a balance result. It also ensures that any coin omitted from a weighing is not accidentally left indistinguishable from another candidate at the end.
+
+### Balance the information in each weighing
+
+A balance scale compares total weights, so each pan should contain the same number of known-good coins whenever possible. Equal known weights cancel, leaving the suspect deviations to determine the outcome. If the pans contain unequal numbers of genuine coins, a balance or tilt can be caused by the control weights rather than the odd coin, making interpretation harder.
+
+Before weighing, write the expected sign for every candidate hypothesis. Ensure the left-heavy, right-heavy, and balanced outcomes each leave a manageable subset. A useful weighing may place some candidates on the left, some on the right, and leave others off the scale; those three placements encode different information.
+
+### Establish a lower bound before claiming optimality
+
+If there are H equally possible hypotheses and each weighing has at most three outcomes, at least `ceil(log₃ H)` weighings are necessary. This is an information bound: k results produce at most 3^k transcripts. A construction using that many weighings is optimal only if it distinguishes every hypothesis while respecting the physical balance constraints.
+
+The bound may not be attainable for a specific variant. State whether the odd coin is known to be heavier, whether genuine controls exist, and whether the number of coins is fixed. Different assumptions change H and the decision tree.
+
 ## Practice
 
 **Scenario:** A balance scale gives three outcomes: left side heavier, right side heavier, or balance. Efficient strategies use all three outcomes.

@@ -71,6 +71,52 @@ If API A is used by 18 users and worker B by 12, with 5 using both, adding gives
 
 The pigeonhole principle gives a lower bound without identifying which box is largest. If 10 jobs are assigned to 3 workers, one worker gets at least ceil(10/3)=4 jobs. More generally, n objects in k boxes force a box with at least ceil(n/k) objects. The result is useful for duplicate detection, collision arguments, and proving that some value repeats. It does not say how the items are distributed beyond that guarantee.
 
+## Count overlaps with inclusion-exclusion
+
+If set A contains 20 users who use feature A and set B contains 15 users who use feature B, adding gives 35 memberships, not necessarily 35 distinct users. If 6 users use both features, the union has `20 + 15 - 6 = 29` users. The intersection was counted twice in the sum, so subtract it once. For three sets, add each individual size, subtract pairwise intersections, then add the triple intersection back because it was subtracted too many times.
+
+The principle generalizes to many events, but the alternating terms are easy to misapply. Draw a Venn diagram for small examples and track how many times one element is included. If an element belongs to exactly k of the sets, its total coefficient should be one in the union count. This coefficient check is a useful way to verify the alternating formula.
+
+### Use pigeonholes to prove existence
+
+If 13 people are assigned birthdays among 12 months, at least two share a month. The proof does not identify which people; it proves that a collision must exist. In general, placing N objects into k boxes forces some box to contain at least `ceil(N/k)` objects. The guarantee is tight: distribute objects as evenly as possible to see that a stronger lower bound may fail.
+
+This reasoning appears in hashing. If there are more possible keys than hash values, two distinct keys must share a hash value, even if a good hash function spreads typical data evenly. A collision is mathematically unavoidable; the implementation must resolve it with chaining, probing, or another strategy. Random-looking outputs do not remove the pigeonhole constraint.
+
+### Combine both ideas for restricted patterns
+
+Inclusion-exclusion is useful when counting objects that avoid several bad properties, such as strings that contain none of a set of forbidden substrings. Count the total, subtract each bad set, add back pairwise overlaps, and continue as needed. For complex overlaps, build an automaton or dynamic program that records enough state, which can be more practical than expanding every subset.
+
+Use the pigeonhole principle when an exact count is unnecessary but existence or a lower bound is enough. Use inclusion-exclusion when overlap sizes can be determined. Before applying either, define what an object is and ensure the “bad” categories cover the cases intended by the question.
+
+### Derive the probability of a union
+
+For two events, `P(A ∪ B) = P(A)+P(B)-P(A∩B)`. The same overlap correction that counts people in either group gives the probability that at least one event occurs. If A and B are independent, the intersection term is `P(A)P(B)`, but independence must be established rather than assumed.
+
+For many independent trials with success probability p, the chance of at least one success in n trials is the complement of no successes: `1-(1-p)^n`. This is often simpler than counting every way one or more successes can occur. For small p and moderate n, it can still become substantial as trials accumulate.
+
+### Strengthen pigeonhole bounds
+
+If N objects occupy k boxes, some box has at least `ceil(N/k)` objects. A stronger threshold follows from `N > k(r-1)`: then some box contains at least r objects, because otherwise every box would contain at most r−1 and the total would be at most k(r−1). This algebraic form is useful when the question asks how many items guarantee a repeated property.
+
+Choose boxes that capture the property of interest: residue classes, birthdays, hash values, or regions of a number line. The conclusion depends on a valid partition. If categories overlap or omit cases, the box count argument needs adjustment.
+
+### Count exactly one event with a complement
+
+If several events can occur, the probability of none is often easier to compute than the probability of at least one. For independent events with probabilities p₁ through pₙ, the chance none occurs is `∏(1-pᵢ)`, so at least one occurs with probability `1-∏(1-pᵢ)`. If events are dependent, use conditional probabilities along the sequence rather than multiplying unconditional terms.
+
+The complement method applies to counting as well: count the total configurations and subtract those with no desired feature or at least one forbidden feature, depending on which side is simpler. Verify that the complement is exact and that every outcome falls into one of the two cases.
+
+### Use inclusion-exclusion to measure duplicates
+
+When merging search results from several sources, an item may appear in multiple result sets. Inclusion-exclusion explains why summing source counts overstates unique items and why pairwise deduplication alone can still miscount items appearing in three sources. For many sets, a direct formula can be expensive, so systems often use approximate cardinality sketches; the approximation trades exactness for bounded memory.
+
+### Build the formula from membership counts
+
+For three sets, an element in exactly one set contributes once to the sum of individual sizes. An element in exactly two sets contributes twice there and is subtracted once by pairwise intersections, leaving one. An element in all three contributes three times, is subtracted three times, and then is added back once, again leaving one. This membership-count check derives the signs instead of asking you to memorize them.
+
+For four or more sets, the same alternating pattern continues. Intersections of odd size are added and intersections of even size are subtracted. In practice, the number of intersections grows exponentially, so use the principle when overlap structure is manageable or exploit symmetry among sets. The derivation tells you what exact counting requires even when computation needs a more efficient representation.
+
 ## Practice
 
 **Scenario:** A request may belong to multiple categories, so adding each category count can double-count shared requests.

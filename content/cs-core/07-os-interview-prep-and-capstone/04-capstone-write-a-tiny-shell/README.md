@@ -73,6 +73,46 @@ Start with a deliberately small contract: one command per line, whitespace-separ
 
 Then add features one boundary at a time. Redirection duplicates or opens file descriptors before exec and closes originals. A pipeline connects stdout of one process to stdin of another; both pipe ends must be closed in every process that does not use them or EOF will never arrive. Signal handling and process groups define which jobs receive terminal signals. Never build a shell command by concatenating untrusted input; pass structured arguments to an execution API.
 
+## Design the shell's execution path
+
+Begin with a small grammar: words, quoted strings, pipes, and redirections. Separate lexical parsing from execution so quoting rules do not become tangled with process creation. Convert a parsed command into an argument vector, then create the required pipes and children. For each child, connect the intended pipe ends and redirection files to standard input or output, close every descriptor it does not need, and execute the program. The parent closes its copies and waits for children.
+
+Descriptor ownership is central. A pipe reader sees end-of-file only after every write descriptor referring to that pipe is closed. If the parent forgets its copy, the reader can wait forever even after the writer exits. If a child inherits unrelated descriptors, it can keep files or pipes alive and leak access across commands. Track each descriptor by owner and lifetime in the implementation plan.
+
+### Handle failures without corrupting later commands
+
+Every system call can fail. Pipe or fork failure should close resources already created and reap any children already started. An `exec` failure occurs in the child; report it to standard error and exit with a distinct status. A failed command should not leave the shell itself in a partially changed directory or with modified signal handling.
+
+Foreground commands usually keep the shell waiting until the relevant children finish. Background commands need bookkeeping so the shell can report or reap them later. Interactive job control adds process groups, terminal ownership, and signal forwarding; it is a separate increment beyond a tiny shell. State clearly which features the capstone supports so users do not assume full POSIX shell behavior.
+
+### Test semantics, not only happy paths
+
+Test a single command, a two-stage pipeline, input and output redirection, a missing executable, a command that exits nonzero, and an early-closing reader such as `head`. Confirm that a pipeline does not hang after writers finish and that the shell remains usable after child failure. Include paths with spaces and quoted arguments if the parser claims to support them.
+
+Use timeouts in automated tests to detect hangs and inspect child processes after the test. Ensure no orphaned workers remain. Compare observed behavior with the shell's documented subset; a small implementation can be correct without supporting every shell feature, provided its boundaries are explicit.
+
+### Add parsing without creating command injection
+
+Do not concatenate a command string and pass it to a shell when the user intends to run one executable with arguments. Parse tokens according to the shell's declared grammar and invoke the program with an argument vector. Quoting changes token boundaries; it does not make arbitrary input safe if later code evaluates it as shell syntax. Keep command execution and parser implementation separate.
+
+Validate redirection paths and handle open errors before replacing the child image. Use the correct creation and truncation flags and set permissions deliberately. If a pipeline has several stages, close unused ends in every child and in the parent even when setup fails midway. A descriptor table in the design notes can make each ownership transition explicit.
+
+### Set scope and acceptance criteria
+
+For a learning shell, an explicit supported subset could include simple commands, one pipeline, and file redirection, while excluding expansion, globbing, command substitution, and job control. Write tests for each promised feature and for rejected syntax. This makes completion measurable and prevents a parser from appearing to support syntax it handles inconsistently.
+
+Keep the interactive loop robust: handle end-of-file, recover from a malformed line, and preserve the prompt after a child fails. A shell should not confuse a command's nonzero status with failure of its own event loop.
+
+### Track a pipeline's status and lifetime
+
+A pipeline has several children, so define what status the shell reports: the last command's status is a common convention, while some shells offer a mode that fails if any stage fails. Wait for every child even if one exits early so no process is left unreaped. If the downstream command closes its input, the upstream writer may receive a broken-pipe signal; the shell should handle that as command behavior, not crash its own prompt loop.
+
+A foreground job may need a process group so terminal signals reach the pipeline as a unit. Full job control also transfers terminal ownership and restores it when the job ends. If the capstone omits job control, state that Ctrl-C behavior and terminal modes are limited rather than implying interactive-shell parity.
+
+### Keep parser and executor testable
+
+Represent parsed syntax as a small command structure containing argv, redirections, and pipeline stages. Unit-test tokenization and syntax errors without creating processes. Test execution separately using controlled helper programs that read, write, sleep, or exit with a chosen code. This division makes parser bugs distinguishable from descriptor and lifecycle bugs.
+
 ## Practice
 
 **Scenario:** A shell must parse a command, create a child process, replace the child image, and wait for completion.

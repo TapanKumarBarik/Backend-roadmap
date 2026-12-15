@@ -70,6 +70,46 @@ Represent time and state explicitly. For a CPU scheduler, each job needs arrival
 
 For page replacement, define frame count, initial state, reference string, dirty-page behavior, and the exact victim rule. Keep FIFO queue order or LRU recency order visible after each reference. Test edge cases such as zero frames only if the model permits them, repeated references, and a trace that distinguishes two policies. Report per-job fairness and tail response as well as averages: a good mean can hide one badly delayed job. A simulator explains the chosen model; it does not establish universal superiority for an algorithm.
 
+## Make the simulator's model explicit
+
+Represent each process with an arrival time, CPU burst or burst sequence, remaining time, and completion state. At each simulated time, add arrivals, choose a runnable process according to the selected policy, run it until the next decision point, and record events. For a non-preemptive policy, the current job runs until completion or blocking; for a preemptive policy, a new arrival or quantum expiration can change the selected job. Make tie-breaking deterministic so test results are repeatable.
+
+Compute metrics from timestamps instead of updating several counters by hand. Turnaround time is completion minus arrival. Waiting time is turnaround minus CPU service time when the model has no I/O blocking; with multiple CPU bursts, derive waiting from time spent ready. Response time is first scheduled time minus arrival. State the assumptions because definitions can differ when I/O and blocking are included.
+
+### Validate policies with small traces
+
+Use two processes with different arrival times and bursts to distinguish FCFS from shortest-job-first. Use a long job plus several short jobs to expose convoying and starvation risk. For round robin, test a quantum shorter than each burst, then test a quantum longer than the longest burst. Check that each context switch and completion appears exactly once.
+
+For page replacement, model frames explicitly and process each reference in sequence. Record hit or fault, the evicted page, and dirty state when writeback cost matters. Test FIFO's behavior on a known anomaly sequence and compare with LRU. Keep the future-aware optimal policy labeled as an offline baseline, since a live OS cannot know future references.
+
+### Build invariants into the code
+
+At every scheduler step, a process must be in exactly one state: new, ready, running, blocked if modeled, or complete. A completed job must not be scheduled again, and elapsed CPU service cannot exceed its burst. In a page simulator, each frame holds at most one page, and each resident page appears in exactly one frame unless the model explicitly represents sharing.
+
+Separate policy selection from event recording. This makes it possible to add a new scheduler without rewriting metric calculation and makes failing traces easier to inspect. Include edge cases such as no jobs, simultaneous arrivals, zero-length invalid input, idle gaps, and tied priorities. The goal is a transparent model that lets another reader reproduce each decision.
+
+### Compare algorithms with a controlled workload
+
+Run every policy on the same job set and report response time, waiting time, turnaround, throughput, and fairness where applicable. FCFS is easy to implement but can create a convoy behind a long job. Shortest-job-first can reduce average waiting when burst lengths are known, but unknown lengths require estimates and long jobs can starve. Round robin improves interactive response for a suitable quantum while paying context-switch overhead.
+
+The input set shapes the result. A workload with one long job and many short arrivals emphasizes responsiveness; a batch of equal jobs emphasizes fairness and overhead. Report the trace and assumptions so a metric comparison is reproducible. Do not call one policy “best” without stating the objective.
+
+### Make the page model explicit
+
+Decide whether the reference stream contains reads and writes, whether the initial frames are empty, and whether a faulting write marks a page dirty. If dirty pages incur writeback, count that cost separately from fault count. If a page is shared or pinned, represent those rules explicitly or state that the simulator excludes them.
+
+For reproducibility, accept a seed when generating random workloads and print the seed with the results. Keep the trace small enough to inspect by hand and include a larger workload for aggregate behavior. The hand-checkable example validates logic; the larger run shows trends but does not replace correctness tests.
+
+### Represent time as events
+
+An event-driven simulator can jump directly to the next arrival, completion, quantum expiration, or I/O completion instead of advancing one time unit at a time. This makes large time gaps efficient and clarifies which event triggers a scheduling decision. If the model uses discrete ticks, document how simultaneous events are ordered because “arrival at the same instant as completion” can change the trace.
+
+For preemptive shortest-remaining-time scheduling, a new arrival can interrupt the running job if its remaining service is smaller. The scheduler must account for the elapsed part of the burst before comparing. For round robin, a job that finishes exactly at the quantum boundary should complete once, not be requeued and completed again.
+
+### Report limitations with the result
+
+The model may omit cache effects, multicore execution, I/O blocking, priority aging, or dispatch overhead. Those omissions are acceptable for a focused simulator if stated. Do not use its output as a prediction of a production scheduler without validating the assumptions and adding the mechanisms that dominate that workload.
+
 ## Practice
 
 **Scenario:** A simulator makes OS policies concrete by applying them to a trace and counting outcomes.

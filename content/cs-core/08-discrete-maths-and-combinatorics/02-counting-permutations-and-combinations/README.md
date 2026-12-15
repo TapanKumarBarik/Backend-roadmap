@@ -73,6 +73,46 @@ Suppose a service chooses two distinct workers from five to form a primary and a
 
 Repetition changes the sample space too. A two-character code drawn from ten digits with repetition has 10^2 possibilities, while a two-person assignment without repetition from five workers has 5 * 4. State whether objects are distinct, whether positions are labeled, and whether replacement is allowed. Many incorrect answers use a correct formula for the wrong outcome model.
 
+## Choose the counting model before the formula
+
+Start with the sample space: what counts as one outcome, and which choices are allowed? For a password of length n over an alphabet of size k, with repetition and position order allowed, there are `k^n` strings. If repetition is forbidden, the number is the falling product `k(k-1)…(k-n+1)`, provided n does not exceed k. If order does not matter, divide ordered arrangements by the number of orders representing the same selection, giving a combination count.
+
+The multiplication rule applies when a complete outcome is built from stages and each partial choice has a known number of continuations. The addition rule applies to disjoint cases. If cases overlap, add their counts and subtract the overlap or partition the space into disjoint categories first. A common error is to add “starts with A” and “ends with A” without accounting for strings that satisfy both.
+
+### Account for indistinguishable objects
+
+Arranging n distinct objects gives `n!` orders. If some objects are indistinguishable, permutations that swap identical items do not create new outcomes. For a multiset with counts `a`, `b`, and `c`, the number of distinct arrangements is `n!/(a!b!c!)`. This applies to letter arrangements such as repeated letters in a word, assuming only the sequence of letters matters.
+
+Combinations count selections without order: choosing r objects from n gives `C(n,r) = n!/(r!(n-r)!)`. If repetition is allowed, a different model applies. Choosing r items from n types with unlimited repetition corresponds to placing separators among a row of selections, giving `C(n+r-1,r)`. Draw a tiny case, such as choosing 2 items from 3 types, to verify the model before using the formula.
+
+### Count complements and constrained cases
+
+Sometimes it is easier to count everything and subtract the invalid outcomes. To count bit strings of length n with at least one 1, subtract the all-zero string from `2^n`. For “at least one” events in larger problems, inclusion-exclusion handles overlaps among invalid cases. Complement counting is correct only when the total space and excluded subset use the same assumptions.
+
+For constrained arrangements, decide whether to choose positions first or values first. If a four-position code must have exactly two even digits, choose the two positions, then fill them from the even choices and the remaining positions from the odd choices. Check whether leading zero and repeated digits are permitted. The wording determines the sample space before any arithmetic begins.
+
+### Avoid overcounting with a bijection
+
+To justify a count, pair each object in the target set with exactly one object in a simpler set. If every target has one partner and every partner is used, the pairing is a bijection, so the two sets have equal size. For example, binary strings of length n correspond one-to-one with subsets of an n-element set by choosing the positions containing 1. This proves there are `2^n` subsets.
+
+If each target has exactly k representations in the counted arrangements, divide by k. For combinations, every unordered group of r distinct items has r! orderings, so the ordered count `n!/(n-r)!` divided by r! gives `C(n,r)`. Check that every target has the same number of representations before dividing; if representation counts vary, a simple division is invalid.
+
+### Include repetition with a stars-and-bars model
+
+Suppose x₁ + x₂ + … + xₖ = n, where each xᵢ is a nonnegative integer. The solutions correspond to arranging n stars and k−1 separators, so there are `C(n+k−1,k−1)` solutions. If each variable must be positive, reserve one unit for each variable first, then distribute the remainder. This is a count of allocations to labeled categories; if categories are indistinguishable, additional symmetry considerations apply.
+
+Translate words like “at least,” “at most,” and “exactly” into constraints on the variables before using the formula. Small enumerations can validate the interpretation for n=2 or 3, especially when the categories or objects are indistinguishable.
+
+### Count strings by their first position
+
+Partition a string problem by its first symbol. For length-n strings over k symbols, there are k choices for the first position and `k^(n-1)` continuations, giving `k^n`. For strings with no adjacent equal symbols, there are k choices first and `k-1` choices at each later position, giving `k(k-1)^(n-1)`. This recurrence-style counting argument reveals how a local constraint changes the number of continuations.
+
+If constraints depend on more history, count by state. For example, track the previous symbol or number of special symbols used, then sum the counts of valid transitions. Dynamic programming is counting over a state graph; careful state design prevents both undercounting and counting the same object in multiple branches.
+
+### Check counts with probability or bounds
+
+If each of N equally likely outcomes is counted exactly once, a probability must lie between 0 and 1, so the favorable count cannot exceed N. A quick upper or lower bound can expose a factorial or symmetry error. For small n, enumerate outcomes with a short script and compare, but keep the combinatorial argument as the explanation of why the result generalizes.
+
 ## Practice
 
 **Scenario:** A test suite can run several independent jobs in any order, while a committee selection ignores order. These count different outcomes.

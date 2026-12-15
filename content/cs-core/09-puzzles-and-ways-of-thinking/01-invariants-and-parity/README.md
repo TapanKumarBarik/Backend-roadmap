@@ -69,6 +69,48 @@ Suppose a move flips exactly two tiles. The number of dark tiles may change by 0
 
 Parity is one invariant; sums modulo m, color classes, connected components, and counts of a particular piece can also remain unchanged. An invariant rules out states but may not prove that every state with the same invariant is reachable. To prove sufficiency, a separate construction or search argument may be needed. This distinction is important: necessary conditions filter possibilities; they are not automatically a complete characterization.
 
+## Find a quantity that the moves preserve
+
+An invariant is a property that remains unchanged after every legal move. On a chessboard with two opposite corners removed, each domino covers one black and one white square, while the removed corners have the same color. The remaining board has unequal counts of black and white squares, so no collection of dominoes can cover it. The proof does not search every tiling; it finds a conserved count that makes all solutions impossible.
+
+Parity tracks whether a number is even or odd. Adding 2 preserves parity; adding 1 flips it. If a process begins in an odd state and every legal move flips parity, an even number of moves returns to odd and an odd number reaches even. This can rule out a target state without tracking the full numerical value.
+
+### Separate invariants from progress measures
+
+An invariant stays constant or remains within a required bound. A variant or ranking function moves in one direction and helps prove termination, such as a nonnegative integer that strictly decreases each step. A process can preserve an invariant yet loop forever, so use the right proof tool for the question. For an algorithm, the loop invariant supports correctness and the decreasing measure supports termination.
+
+In a coin-changing puzzle, the total value may remain invariant while the number of coins changes. In a board puzzle, the color difference may remain fixed modulo two. In a sorting algorithm, the multiset of elements is invariant while the number of inversions decreases. A useful candidate is a quantity that every operation transforms in a simple way.
+
+### Search systematically for an invariant
+
+List what each operation changes and what it leaves alone: total sum, parity, residue modulo m, color balance, number of pieces, or graph connectivity. If no simple quantity is exactly preserved, look for a monotonic quantity such as a potential that never increases. Try small examples to disprove weak candidates before building a proof around them.
+
+To prove impossibility, show the initial state has property P, every legal move preserves P, and the target state does not have P. To prove reachability, an invariant alone is not sufficient; construct a sequence of legal moves and verify it reaches the target. These are different goals and need different evidence.
+
+### Try residues when parity is too coarse
+
+Parity is arithmetic modulo 2. If operations add 3, residues modulo 3 or modulo another small number may reveal more structure. For example, repeatedly adding 4 changes a value by 1 modulo 3, so the residue cycles through all three classes; a target with the wrong residue at a required step may be impossible. Try moduli suggested by the move sizes or target constraints.
+
+For a board, color squares in a repeating pattern and track how each move changes color counts. For a number puzzle, track the sum, product parity, or residue of selected terms. A valid invariant must be checked for every legal move, including boundary cases where fewer moves are available. One counterexample disproves a candidate.
+
+### Combine a potential with an invariant
+
+A potential function can show that a process makes progress toward termination, while an invariant shows which terminal states are reachable. In a sorting process, inversion count is nonnegative and may strictly decrease on each swap; this proves termination. The multiset of values remains invariant; this proves the final sequence contains the same elements as the input. Correctness often needs both facts.
+
+When designing an algorithm, make the measure decrease by at least one and be bounded below. If it can stay constant indefinitely, it does not prove termination. If a move decreases a potential but can violate the desired property, progress alone does not prove correctness.
+
+### Prove impossibility in a transformation puzzle
+
+Suppose a move flips exactly two lights in a row. The parity of the number of lit lights is unchanged because the count changes by −2, 0, or +2. If the starting configuration has odd parity and the target has even parity, no sequence of legal moves can reach it. The argument covers every sequence length and avoids trying combinations one by one.
+
+To prove the invariant, inspect one move in every possible local state of the two affected lights. If both are off, the lit count increases by two; if one is on, the count is unchanged; if both are on, it decreases by two. Each change preserves parity. This local verification is often the cleanest way to establish a global property.
+
+### Know when parity is insufficient
+
+Two states with the same parity may still be unreachable from one another. An invariant gives a necessary condition for reachability, not always a complete characterization. If the target satisfies parity, you still need a constructive sequence or stronger invariant to prove it can be reached.
+
+Combine modular invariants with state search on small cases to discover additional structure. Then prove each candidate property for every transition before using it as a general conclusion.
+
 ## Practice
 
 **Scenario:** A board puzzle allows moves that change several tiles. An invariant can prove that a target arrangement is unreachable.

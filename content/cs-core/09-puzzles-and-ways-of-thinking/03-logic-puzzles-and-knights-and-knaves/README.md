@@ -72,6 +72,44 @@ Let K_A mean A is a truth-teller and K_B mean B is a truth-teller. The statement
 
 Enumerating a small truth table is not inelegant; it is a complete proof when all assignments are considered. For larger puzzles, implications, SAT solvers, or constraint propagation can reduce the search. Watch for self-reference and statements whose truth depends on the speaker's identity; translate the exact sentence before assigning truth values.
 
+## Translate statements into truth conditions
+
+A knight always tells the truth and a knave always lies. Let K mean “this speaker is a knight.” The statement “I am a knight” is true exactly when K is true, so it does not distinguish the two types: a knight's statement is true and a knave's statement is false, consistent with each. By contrast, “I am a knave” creates a contradiction for either type under the usual rules, which makes it a useful test of whether the puzzle is well formed.
+
+For a statement such as “the other person is a knave,” write the truth condition explicitly. If the speaker is a knight, the claim must be true; if a knave, it must be false. Test both possible speaker types and eliminate inconsistent assignments. With several speakers, use variables for each identity and evaluate the statements under each candidate assignment.
+
+### Beware self-reference and missing assumptions
+
+Statements that refer to their own truth can create paradoxes or no consistent assignment. A puzzle must specify whether every person is exactly one type, whether everyone knows the rules, and whether statements can be about hypothetical worlds. If no assignment satisfies the truth rules, the correct result may be that the puzzle has no solution as written.
+
+For larger puzzles, build a truth table or a constraint system. A small number of binary identities has a finite set of assignments, and each statement removes assignments that violate the rules. This exhaustive method is reliable when the state space is small; logical deduction can then explain why the surviving assignment is unique.
+
+### Design questions that reveal identity
+
+Some puzzles ask what one question to pose to an unknown speaker. First decide what answer each type would give under each candidate question. A reliable question makes the observable answer correspond to the same branch regardless of whether the respondent is truthful or lying. This can be done by asking what the other person would say and then interpreting the response carefully, but the exact construction depends on the puzzle's assumptions about language and knowledge.
+
+Represent the question as a decision procedure: list the world states, the response under each state, and which states remain after each answer. The question is useful only if it partitions the possibilities so the next action is determined. Verify every row rather than relying on a verbal intuition about double negatives.
+
+### Solve a two-speaker example systematically
+
+Suppose A says “B is a knave” and B says “A and I are different types.” Test A as a knight: then B must be a knave. A knave's statement that the types differ is false, but if A is a knight and B a knave they do differ, so B's statement would be true, contradiction. Therefore A is a knave; A's statement is false, so B is a knight. B's claim that they differ is then true, consistent. Writing the assignments exposes the reasoning cleanly.
+
+This method scales by enumerating candidate type assignments. For n speakers there are `2^n` assignments. Evaluate each person's statement under an assignment, then keep only assignments where each knight's claim is true and each knave's claim is false. If exactly one remains, the puzzle has a unique solution under the model.
+
+### Separate wording from the formal model
+
+Natural language can be ambiguous. “A says B is lying” might mean B's current statement is false, while “B always lies” is a rule about every statement B makes. Clarify whether a speaker can make multiple statements and whether truthfulness applies globally. Formal variables and truth conditions cannot repair an underspecified premise; they can reveal where clarification is needed.
+
+### Use nested questions as Boolean operations
+
+Asking “Would you say yes if I asked whether the door is safe?” can combine a liar/truth-teller rule with the underlying proposition, but only if the speaker understands the counterfactual and answers consistently. Formalize the inner proposition and compute the response for each type. Nested wording is not magic; it implements a truth-table transformation whose assumptions must hold.
+
+For each candidate question, make a two-column table for knight and knave and record the answer when the proposition is true and false. A useful question makes one observable response correspond to the same proposition under both types. If the table does not have that property, the wording fails for at least one case.
+
+### Count solutions, not just find one
+
+A puzzle may ask whether the identities are determined uniquely. After finding one assignment, test whether another satisfying assignment exists. In a small puzzle, enumerate all 2^n assignments and check the statements. If multiple remain, the clues are insufficient; if none remain, the rules or clues are inconsistent.
+
 ## Practice
 
 **Scenario:** People make statements under a rule that some always tell the truth and others always lie. Logical constraints can reduce the possibilities.

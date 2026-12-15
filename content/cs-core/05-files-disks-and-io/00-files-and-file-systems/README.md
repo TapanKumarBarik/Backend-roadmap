@@ -70,6 +70,42 @@ Opening a path resolves names through directories and returns a process-local de
 
 Descriptors also have process lifecycle rules. A child created by fork may inherit descriptors, and an exec normally preserves descriptors unless they were marked close-on-exec. Failing to close a pipe end can keep another process waiting forever for end-of-file. Treat descriptor ownership as explicit state: who opened it, who must close it, and whether it is inherited. A filesystem API hides device layout, but it does not remove the need to reason about names, permissions, offsets, and resource cleanup.
 
+## Follow a file request across the system
+
+When an application opens a path, the kernel resolves each directory component under the process's namespace and permissions. The final result is a file descriptor: a small process-local handle referring to an open-file description with state such as the current offset and status flags. The descriptor is not the file itself, and its integer value can be reused after it is closed. A later `read` uses that handle to request bytes; the filesystem locates data and the kernel may satisfy the request from the page cache rather than a device.
+
+This layered model helps explain why the same path can behave differently in two processes. They may have different current directories, mount namespaces, credentials, or open descriptors. Renaming or unlinking a path does not necessarily invalidate an already-open handle. Conversely, a descriptor number copied as text to another process has no meaning there unless the descriptor itself is passed through a supported mechanism.
+
+### Names, metadata, and content are separate
+
+A directory maps names to filesystem objects. Metadata can include ownership, permissions, timestamps, and references to data blocks; file content is the byte sequence read and written through a descriptor. Hard links provide multiple names for one object, so removing one name does not necessarily remove the content while another link or open reference remains. A symbolic link stores a path to resolve later and can therefore become dangling or point somewhere different after the namespace changes.
+
+Permissions are evaluated through the operating system's access rules, but they are not a substitute for validating file paths in an application. A service that accepts a user-supplied path must consider traversal components, symlink behavior, races between checking and opening, and the directory in which resolution occurs. Prefer APIs that open relative to a trusted directory handle and constrain resolution when the platform supports it.
+
+### Choose file semantics deliberately
+
+A regular file is a byte sequence; “records” are usually an application format layered on those bytes. Reads can return fewer bytes than requested without reaching end-of-file, and writes can be partial. Correct loops handle the returned count and retry where appropriate. A successful write often means bytes were accepted by the kernel, not necessarily committed to durable media. Durability requires a separate synchronization policy.
+
+When debugging “file not found,” inspect the exact resolved path, working directory, namespace, case behavior, and permissions. When debugging stale contents, determine whether the application has buffered data, another process has a separate offset, or the file was replaced while a descriptor remained open. These checks separate namespace errors from I/O and caching behavior.
+
+### Make descriptor ownership explicit
+
+Descriptors are process resources and can be inherited across process creation unless marked close-on-exec or explicitly closed. A server that opens a listening socket and then launches helper programs should decide whether those children need that socket. Accidental inheritance can keep a port or pipe open after the original owner exits, changing shutdown behavior and exposing authority to a child that did not need it.
+
+Use structured cleanup so each successful open has a clear close path. In languages with scoped resource management, bind the descriptor lifetime to a scope. In lower-level code, handle errors between opening several files and close all earlier descriptors if a later step fails. Avoid closing a descriptor twice after its integer value has been reused for another resource.
+
+### Understand atomic file creation
+
+Creating a file only if a name does not already exist should use an atomic open mode or equivalent filesystem operation. A separate “check whether it exists, then create it” sequence has a race: another process can create the name between the check and the action. This is a time-of-check/time-of-use bug. The same pattern appears in temporary-file handling and permission checks.
+
+Create temporary files with unpredictable names and restrictive permissions using APIs designed for that purpose. If a security-sensitive operation must stay beneath a trusted directory, resolve relative to a trusted directory handle and use platform features that prevent symlink escapes where available. Path strings alone do not freeze the namespace while the operation is in progress.
+
+### Preserve records across partial operations
+
+Applications often treat a file as records, but the kernel exposes byte operations. A `read` can return fewer bytes than requested because a pipe, socket, signal, or end-of-file boundary intervenes. A `write` can also complete only part of the buffer. A robust loop advances by the returned count and handles interruption or error according to the API. Assuming a single call transfers a complete application record can silently truncate data.
+
+For a binary file format, include enough structure to detect corruption: version, record length, and optionally a checksum or sequence number. Validate the declared length against a safe maximum before allocating memory. Recovery can scan to the last complete valid record after a crash. The format should define how unknown versions and malformed records are handled so a partial update does not become an unsafe parse.
+
 ## Practice
 
 **Scenario:** A service needs to preserve uploaded objects after a process exits and make them discoverable by name.

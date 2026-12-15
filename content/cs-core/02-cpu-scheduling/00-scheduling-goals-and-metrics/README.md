@@ -71,7 +71,7 @@ print("waiting:", completion - arrival - cpu_burst)
 
 The same arithmetic in JavaScript:
 
-```javascrip
+```javascript
 const arrival = 0;
 const firstRun = 2;
 const completion = 5;
@@ -97,6 +97,44 @@ The Python and JavaScript snippets calculate the same values. This assumes one u
 > [!pitfall]
 > **High utilization is not the same as good latency.** A CPU can stay busy while interactive jobs wait too long; throughput can rise while one long job's turnaround worsens.
 
+## Deep dive: calculate each metric from a timeline
+
+Suppose three jobs arrive at time 0 with CPU bursts A=6 ms, B=2 ms, and C=4 ms. Under FCFS in that order, A runs from 0 to 6, B from 6 to 8, and C from 8 to 12. Completion times are 6, 8, and 12. Turnaround time is completion minus arrival, so it is 6, 8, and 12 ms. Waiting time is turnaround minus CPU burst, so it is 0, 6, and 8 ms. Response time is the first start minus arrival, which happens to equal waiting time here because each job runs once without preemption.
+
+The averages are useful but incomplete. Average turnaround is 26/3 ms, while the last job waits 8 ms. A service might care more about the slowest request or the 99th percentile than the mean. A batch system might care about completed jobs per second, while an interactive system values time to first response. Always say which statistic you are optimizing and over which population.
+
+### The goals can conflict
+
+Improving throughput by running long CPU bursts continuously can delay a short interactive request. Giving every process a tiny time slice can make response feel fair but spend more time switching. Prioritizing urgent work can reduce its response time while increasing delay for background tasks. A scheduler is making a policy choice under a finite CPU budget; it cannot minimize every metric for every workload at the same time.
+
+Fairness also needs a definition. Equal CPU time over a short interval differs from equal long-term share, equal opportunity per user, or meeting a deadline. A weighted scheduler may intentionally give one service twice the CPU share of another. Real systems often use weights, priority classes, deadlines, affinity, and group-level controls together. These mechanisms describe policy, while the runnable queue and timer describe parts of implementation.
+
+### Measure the workload at the right layer
+
+CPU utilization says how much time processors were busy, not whether useful requests completed. High utilization can be healthy if throughput and latency are good; low utilization can coexist with poor latency when requests wait on a lock or remote service. To diagnose scheduling, pair per-thread CPU time with run-queue delay, context switches, blocked time, and end-to-end request latency. A CPU-bound job spends time running; an I/O-bound job alternates short bursts with waits. Their experience changes differently when the quantum or priority changes.
+
+When comparing policies, keep the workload and arrival assumptions fixed. Include switching overhead if it is material, state whether jobs can be preempted, and specify tie-breaking. A timeline makes these assumptions visible and lets another reader reproduce every metric.
+
+### Distinguish throughput from latency
+
+Throughput is completions per unit time; latency is the time an individual job spends from its chosen start point to completion. A scheduler can increase throughput by keeping the CPU busy with long jobs while worsening the response time of short jobs. It can improve response time by preempting long work frequently, with extra switching overhead that reduces total completed work. When a problem gives both arrival times and CPU bursts, calculate the metric requested instead of assuming one algorithm is "better" overall.
+
+For a service, define whether latency begins at arrival at the load balancer, entry into an application queue, or start of CPU execution. If queue time is excluded, a scheduler can appear fast while requests wait outside the measured interval. Likewise, throughput measured only for successful responses can hide timeouts and rejected jobs. Keep the measurement boundary and failure policy consistent when comparing two schedules.
+
+### Deadline and fairness constraints
+
+An average response goal does not ensure deadlines. A task can meet the average while a small fraction misses a hard deadline. A real-time system reasons about worst-case execution time, release period, and deadline; general-purpose scheduling usually offers softer guarantees. Fairness also has a scope: tasks, processes, users, tenants, or cgroups. Equal shares at one level do not imply equal shares at another when groups have different numbers of runnable threads.
+
+### Calculate response and waiting on a preemptive trace
+
+Suppose A arrives at 0 with burst 8, B arrives at 2 with burst 2, and the policy is SRTF. A starts at 0. At time 2, A has 6 ms remaining and B arrives with 2 ms, so B preempts A. B runs from 2 to 4 and completes. A resumes and finishes at 10. A's response time is 0 and its turnaround is 10; its waiting time is 2 ms while B runs. B's response is 0, turnaround is 2, and waiting is 0. The CPU executed 10 ms total, equal to the sum of bursts, so the trace passes a useful consistency check.
+
+If there is a tie at time 2, the answer depends on the rule. A scheduler may keep the current task or choose the new one. Write the rule beside the timeline. A clear convention is more valuable than an unspoken assumption that happens to match one answer key.
+
+### Watch for coordinated omission in tests
+
+A load generator that sends a new request only after the previous one completes reduces offered load precisely when the server slows down. This can make latency appear better than it is under a fixed arrival rate. A scheduling comparison should use a workload that preserves the intended arrival pattern and records requests that timed out or were rejected. The same lesson applies to CPU simulations: a job arrival process is part of the workload, not just a list of burst lengths.
+
 ## Practice
 
 <details>
@@ -117,7 +155,7 @@ The job is waiting for an external event and cannot run yet. A scheduler cannot 
 Response time.
 </details>
 
-## Small observation projec
+## Small observation project
 
 Record the CPU time and wall-clock time of a short command that performs computation, then one that waits for a timer. Compare CPU utilization with elapsed time. Tools and process accounting differ by OS; the point is to distinguish running from waiting.
 

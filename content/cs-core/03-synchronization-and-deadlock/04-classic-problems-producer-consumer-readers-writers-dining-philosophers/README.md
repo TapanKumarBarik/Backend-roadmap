@@ -72,6 +72,32 @@ Readers-writers tests policy as well as exclusion: reader preference can starve 
 > [!pitfall]
 > **Common mistake:** There is no one “fair” readers-writers lock policy; fairness depends on the contract and workload. A deadlock-free acquisition order prevents cycles, but does not by itself guarantee fairness.
 
+## Compare the classic problems by invariant
+
+Producer-consumer focuses on a bounded resource. The queue size must stay between zero and capacity; a producer waits when full, and a consumer waits when empty. Semaphores can represent free and occupied slots, while a mutex protects the queue's data structure. The protocol must preserve both counts when an exception or cancellation interrupts a producer between reserving capacity and inserting the item.
+
+Readers-writers focuses on compatibility: multiple readers can safely inspect immutable state at once, but a writer needs exclusive access. Reader preference improves read throughput but can starve writers. Writer preference limits writer delay but can starve readers under a constant write stream. A FIFO policy gives a more explicit order but may reduce throughput. The right policy depends on whether freshness, write latency, or read throughput matters most; the name "read-write lock" alone does not reveal the fairness guarantee.
+
+Dining philosophers focuses on cyclic resource acquisition. If every philosopher grabs one fork then waits for the other, all can hold one and none can progress. A global ordering prevents a cycle because every wait edge points from a lower-ranked fork to a higher-ranked fork. A waiter that allocates both forks atomically eliminates hold-and-wait. Allowing only N-1 philosophers to compete prevents all N from holding one fork, though fairness still needs a separate argument.
+
+## Map each solution to safety and liveness
+
+For each algorithm, state its safety property first: no buffer overflow, no concurrent writer conflict, or no fork shared by adjacent eaters. Then state the progress property: every waiting producer eventually inserts, every writer eventually enters, or each philosopher eventually eats. Mutual exclusion can prove safety while a bad queue policy still permits starvation. Deadlock freedom proves that the system is not permanently stuck in a cycle, but it does not prove bounded waiting. Test the invariants after every state transition in a small simulation before relying on a more complex implementation.
+
+## Compare solutions by safety and progress
+
+The bounded producer-consumer queue asks two different questions. Safety means a consumer never removes an item that was not inserted and producers never exceed capacity. Progress means a producer or consumer that can proceed is not blocked forever by the protocol. A design can satisfy safety and still deadlock if it holds a lock while waiting for a condition that another thread can only establish by taking that lock.
+
+Readers-writers adds a fairness choice. Letting new readers enter whenever no writer currently owns the lock can starve a writer if readers arrive continuously. Preventing new readers after a writer queues can avoid writer starvation, but may delay readers behind a steady stream of writers. “Readers-writers lock” therefore describes a family of policies; check the runtime's documented fairness behavior before relying on one.
+
+Dining philosophers is a compact model of competing for multiple resources. If every philosopher acquires the left fork and waits for the right, the circular wait forms. A global ordering on fork identifiers prevents that cycle: acquire the lower-numbered fork first, then the higher-numbered fork. This prevents deadlock, though it does not by itself guarantee fairness. One philosopher might repeatedly lose the race and starve.
+
+### Write the proof obligation before the code
+
+For each solution, state the invariant and the progress goal separately. For the queue, the item count remains between zero and capacity. For readers-writers, readers never overlap a writer, while the chosen admission policy defines whose wait is bounded. For dining philosophers, adjacent philosophers never eat simultaneously, and the strategy should state whether a hungry philosopher eventually gets both forks.
+
+Then trace the smallest difficult case: a full queue with several producers, a writer arriving during many readers, or all philosophers requesting forks together. A short state trace often reveals whether a protocol is safe but unfair, deadlock-free but prone to starvation, or simply incorrect.
+
 ## Practice
 
 **Scenario:** These classic scenarios turn synchronization rules into small models: a finite buffer, shared readers and writers, and agents competing for neighboring resources.

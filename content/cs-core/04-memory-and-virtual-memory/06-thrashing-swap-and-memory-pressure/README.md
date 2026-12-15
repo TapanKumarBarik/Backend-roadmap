@@ -71,6 +71,40 @@ Swap can provide backing for anonymous pages but storage is far slower than RAM.
 > [!pitfall]
 > **Common mistake:** High memory use alone does not prove thrashing. Look for reclaim activity, major faults, latency, and working-set churn together. Working set is the pages a process actively uses over a time window; if the combined working sets exceed memory, faults can surge.
 
+## Use the working-set idea to explain thrashing
+
+A process's working set is the pages it has referenced during a recent window. If several active processes collectively need more resident pages than available frames, the OS must evict pages that another process soon needs again. That creates a loop of faults, storage reads, and further eviction. CPU utilization may fall because threads wait for paging I/O even while the storage device is busy. Adding more runnable processes can make throughput worse when the memory working sets already do not fit.
+
+The working set changes over time. A program can move from parsing one dataset to serving requests that use another set of indexes. A fixed estimate from startup may not predict the later phase. Locality explains why a program can use a large total address space while needing only a smaller active subset at any instant; it also explains why a phase change can abruptly increase faults.
+
+### Distinguish reclaim from swap pressure
+
+Memory pressure can reclaim clean file-backed cache pages without immediately writing them. Dirty pages need writeback. Anonymous pages may be swapped or compressed depending on OS policy. A rise in swap use does not alone prove active thrashing: cold pages can remain swapped while the current workload proceeds normally. Repeated major faults, swap-in activity, latency, and workload throughput together give stronger evidence.
+
+Containers add another layer. A cgroup memory limit can trigger reclaim or an out-of-memory action even when the host still has free memory. Page cache may be charged to a container, and shared pages can be accounted in ways that differ from simple process RSS. Check the container's limit, current usage, reclaim counters, and OOM events alongside host metrics.
+
+### Respond to pressure in a useful order
+
+First identify whether growth comes from the live application heap, memory-mapped files, cache, or other processes in the same limit. Then reduce avoidable working-set size: bound caches, stream large inputs, release references, or reduce concurrency if every worker retains a large dataset. Increasing a memory limit can restore headroom but can also move the bottleneck to the host or increase the cost of an eventual failure.
+
+Correlate memory events with request latency and throughput. A high swap allocation with no active swap-in may be harmless; sustained fault-driven I/O with falling throughput is a stronger thrashing signal. Record the workload and its phase, because one-time warmup and steady-state pressure require different remedies.
+
+### Quantify the active-set mismatch
+
+Suppose a host has 12 GiB available for application pages. Three workers each have a stable active working set of 5 GiB. Their combined hot data needs 15 GiB, so at least 3 GiB must be absent from RAM even before the OS and caches need space. If each worker repeatedly touches its entire set, faults and reclaim can continue indefinitely. Reducing worker count may improve throughput because the remaining working sets can stay resident.
+
+The numbers are an approximation: shared pages may be counted in several process totals, and page-cache reclaim changes what is resident. Still, the estimate helps identify whether a concurrency setting multiplies memory demand. A thread pool size that seems harmless from CPU measurements can be unsafe if each worker retains large per-request buffers.
+
+### Distinguish leak, cache, and working set
+
+A leak tends to increase live allocations that remain owned or reachable over repeated workload cycles. A cache grows toward its configured or natural high-water mark, then may stabilize. Working-set pressure appears when active data changes faster or is larger than available memory, often producing recurrent faults. Measure after warmup and across repeated cycles to tell these patterns apart.
+
+Cache eviction should be tied to a memory budget, not only an item count, because entries can vary widely in size. Temporary buffers and decompression copies also add peak memory beyond the cached source. Track high-water usage and burst behavior under the same container limit used in production.
+
+### Treat swap as a policy choice
+
+Swap can provide a safety margin for cold anonymous pages and absorb transient pressure, but accessing swapped pages is much slower than accessing RAM. Disabling swap may make some failures happen sooner; allowing it without monitoring can turn pressure into severe tail latency. Some environments use compressed memory or host-level swapping instead. Understand the layer and policy in use, then test the expected failure mode rather than treating swap as either always harmful or always beneficial.
+
 ## Practice
 
 **Scenario:** A host runs many workers whose active memory no longer fits in RAM. They evict each other’s useful pages and spend more time paging than doing work.

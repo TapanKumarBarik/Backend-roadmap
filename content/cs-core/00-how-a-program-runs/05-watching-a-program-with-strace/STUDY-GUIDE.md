@@ -128,6 +128,26 @@ It decodes paths, arguments, and some pointed-to strings or structures. Use a ha
 
 ## 9. Further reading
 
+## 10. Worked investigation: a command that hangs on input
+
+Suppose a small pipeline appears to finish its producer but the consumer remains blocked. Start by recording the exact command and the expected end condition. Then trace the shell and its descendants with child following enabled, writing the trace to a file so the terminal output does not interleave with the pipeline's own output. Filter for process creation, descriptor duplication and closure, reads, writes, and waits. A broad trace is useful initially, but narrow it after the relevant lifecycle is visible.
+
+Look for the pipe creation and the descriptor numbers copied into standard input and output. Each process should close the ends it does not use. If the producer exits but the consumer's `read` does not return zero, some process still holds a write end open. The trace can reveal whether that is the parent shell, a pipeline stage, or an unrelated child. Compare descriptor inheritance around `fork` and `exec`, and remember that closing one descriptor number does not close another duplicate referring to the same pipe endpoint.
+
+The observation narrows the bug to descriptor lifetime; it does not by itself prove why the shell kept the descriptor. Inspect the shell's source or add a small descriptor table to its execution trace. A minimal test with a producer that writes one line and exits, followed by a consumer that reads until end-of-file, makes the issue reproducible. Add a timeout so a regression fails quickly instead of hanging the test suite.
+
+### Worked investigation: a slow startup
+
+Suppose a command takes several seconds to start in a clean environment. Trace file-related calls and process creation. You may see attempts to open configuration files in order, some returning `ENOENT`, followed by successful library loads. That can explain what the loader and program searched, but it does not show whether bytes came from a disk or cache. Repeat once after warmup and compare call sequence and elapsed time with a separate profiler. If the same calls remain but latency falls, cache state may matter; the trace alone cannot establish that causal claim.
+
+For a network connection delay, inspect the returned status and timing around name resolution and `connect`, but consider that name resolution may occur in a library or helper process outside the filter. A completed non-blocking `connect` can report an in-progress status and require a later readiness check. Read the API contract before labeling that return as failure. Correlate with application logs and a network-level tool if the question involves packets or peer behavior.
+
+### Make comparisons fair
+
+Tracing can slow a program because each observed event requires coordination between tracer and tracee. A command with many short syscalls may become much slower under tracing. Use traces to understand behavior and locate unexpected calls, then measure performance again without tracing. Keep input size, cache state, environment, and concurrency consistent when comparing runs.
+
+Record the trace command, filter, operating system, architecture, and program version alongside findings. Filters can omit the syscall that explains an observation, and syscall names or argument decoding can vary by ABI. Preserve the full trace only as long as needed: paths, arguments, and decoded buffers can contain sensitive information. Share a minimized excerpt with relevant context rather than a raw production trace.
+
 - Linux man-pages project, [`strace(1)`](https://man7.org/linux/man-pages/man1/strace.1.html).
 - Linux man-pages project, [`ptrace(2)`](https://man7.org/linux/man-pages/man2/ptrace.2.html).
 - Linux man-pages project, [`syscalls(2)`](https://man7.org/linux/man-pages/man2/syscalls.2.html).

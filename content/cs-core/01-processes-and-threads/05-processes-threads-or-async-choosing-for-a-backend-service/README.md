@@ -71,7 +71,7 @@ for workload in [(True, False, False), (False, True, False), (False, True, True)
 
 Equivalent JavaScript:
 
-```javascrip
+```javascript
 function firstChoice(cpuBound, manyIoWaits, blockingLibrary) {
   if (cpuBound) return "process or native worker pool";
   if (manyIoWaits && !blockingLibrary) return "async event loop";
@@ -90,6 +90,40 @@ It prints the same three recommendations. A real service must also set queue lim
 
 > [!pitfall]
 > **Do not move blocking work into an async function and call it done.** If it runs directly on the event-loop thread, it blocks other tasks until the call returns.
+
+## Deep dive: estimate the shape of concurrency
+
+Begin with the work each request performs. A request that waits 80 ms for a remote database and spends 2 ms on CPU is mostly waiting. A thread-per-request design can express that workflow directly, but 10,000 blocked requests may retain thread stacks, scheduler state, and runtime bookkeeping. An asynchronous runtime can suspend a task while waiting and use a smaller number of threads to serve many sockets. That works only when I/O and libraries cooperate with the event loop; one blocking call can stall every task assigned to that loop.
+
+CPU-heavy work has a different shape. If each request performs 50 ms of computation, converting the wait to `await` does not create CPU capacity. Parallel threads or worker processes may be needed, subject to the language runtime and available cores. A bounded worker pool limits simultaneous CPU work and provides a place to apply backpressure. If the pool queue is unbounded, it can accumulate requests faster than workers finish them, hiding overload until memory and latency grow.
+
+### Compare operational properties
+
+Processes give separate address spaces and can contain some memory errors, but sharing data requires IPC and process startup or supervision. Threads share memory and are efficient for communication, but mutable state needs synchronization and a process crash often affects every thread. Async tasks can represent many mostly waiting operations without one operating-system thread per task, but cancellation, task-local context, error propagation, and blocking calls need careful handling. These models can coexist: a service might use async network handling, a small CPU worker pool, and separate processes for risky plugins.
+
+Choose from the required behavior, not from a slogan. Ask whether work is CPU-bound or I/O-bound, whether dependencies block, how much isolation is needed, what parallelism the runtime supports, and how shutdown and cancellation should work. Then load-test with realistic payloads and latency distributions. Measure throughput, p50 and tail latency, memory per active request, queue depth, CPU utilization, lock wait, and context switches. Include overload behavior: what happens when arrivals exceed sustainable completion rate?
+
+### Use Little's Law as a sizing check
+
+For a stable system, average concurrency is approximately arrival rate multiplied by average time in the system. If a service receives 500 requests per second and average latency is 100 ms, then about 50 requests are in flight on average: `500 * 0.1 = 50`. This does not mean the service needs exactly 50 threads. Some requests wait on I/O, some consume CPU, and bursts can push concurrency far above the average. The calculation is a consistency check that connects throughput, latency, and in-flight work.
+
+If the service can complete at most 400 requests per second but receives 500, the queue grows rather than reaching a stable average. Adding more request threads may increase memory and contention without increasing completion rate. Bound concurrency and the queue, then apply backpressure or reject excess work so overload is visible. Measure distributions and bursts, not just averages. A system that handles 500 requests per second for one minute may still fail under the same average rate if arrivals come in sharp bursts.
+
+### Make the choice reversible
+
+Start with the simplest model supported by the runtime and libraries, then load-test the actual dependency mix. A bounded pool can isolate blocking clients while the rest of a service uses asynchronous I/O. Separate CPU-heavy tasks into a worker pool so they do not stall the event loop. Move a risky parser into a process only when the stronger failure boundary justifies IPC and operational complexity. Instrument queue time and cancellation before increasing concurrency. This staged approach lets measured bottlenecks guide the next boundary instead of committing the whole service to one concurrency style.
+
+### Runtime behavior changes the comparison
+
+Some language runtimes allow CPU-bound threads to run in parallel across cores; others serialize parts of execution because of a runtime lock or interpreter design. Native extensions may release such a lock, and process workers may provide parallelism at higher memory and communication cost. These details are runtime-specific and can change between versions. Check the actual implementation and benchmark the operation you care about instead of transferring a slogan about threads or async across languages.
+
+### Bound work at the scarce resource
+
+Concurrency limits should reflect what can bottleneck: CPU cores, database connections, remote-service quotas, memory, or file descriptors. A process with 500 async tasks may still hold 500 database connections if each task acquires one too early. A thread pool with 20 workers may be fine if work mostly waits but may saturate CPU if every task performs heavy computation. Use separate limits for independent bottlenecks and release scarce resources before waiting on unrelated work.
+
+### Review the tail, not only the mean
+
+Before choosing a concurrency model, examine p95 and p99 latency along with the mean. A few requests may hold a thread for a long time because they call a slow dependency, while most finish quickly. A single average can hide those outliers. Record queue wait, active service time, and external wait separately, then compare runs with the same arrival pattern. If a model improves throughput but increases the tail sharply, decide whether that tradeoff meets the service's latency objective.
 
 ## Practice
 
@@ -111,7 +145,7 @@ No. Async tasks mainly coordinate waiting. Use a runtime-supported process or na
 Use a bounded thread pool, select a supported nonblocking driver, or isolate the work in processes if fault boundaries justify it. Measure and cap concurrency.
 </details>
 
-## Small observation projec
+## Small observation project
 
 Profile one endpoint under realistic concurrent load. Split time into CPU work, database/network waits, queueing, and serialization. Record p50/p95 latency, throughput, CPU, memory, and worker saturation before and after changing one concurrency model. Avoid comparing configurations with different timeouts or request mixes.
 

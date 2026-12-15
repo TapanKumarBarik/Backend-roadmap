@@ -70,6 +70,42 @@ Start by identifying what code is untrusted, what data it can reach, and what ha
 
 These controls complement one another. A read-only root filesystem does not stop network exfiltration if the process has network access. A memory limit does not prevent a kernel exploit. A narrow seccomp profile can break legitimate runtime behavior if its syscall needs are not measured. The host kernel and container runtime remain part of the trusted computing base. Keep secrets out of image layers, limit mounts, avoid exposing the runtime socket, patch the host, and test the deployed policy with the real workload. Security depends on the combination and configuration, not the presence of a container label.
 
+## Build a threat model around the boundary
+
+Start by naming what must be protected: host files, credentials, other tenants' processes, network services, or kernel integrity. Then identify what the workload can access: system calls, capabilities, mounted paths, devices, inherited descriptors, network routes, and runtime control sockets. A container is not a security property by itself; the effective boundary is the combination of kernel mechanisms and configuration.
+
+Linux capabilities split some traditionally broad root privileges into narrower permissions, but a capability is still powerful within its scope. A read-only root filesystem limits persistent changes, yet writable temporary mounts may still hold sensitive data. Dropping unneeded capabilities, running as a non-root identity, limiting system calls, and avoiding host mounts reduce attack surface. The appropriate combination depends on workload needs and platform support.
+
+### Treat mounts and sockets as authority
+
+Mounting a host directory into a container gives its processes access to that content according to the mount and permission rules. A writable mount can let a compromised service modify host files. A container runtime socket can grant control over other containers or the host, so exposing it is close to granting administrative authority. Review every mount and socket as an explicit capability, not merely a convenience setting.
+
+Namespaced root may map to an unprivileged host identity when user namespaces are configured, but this is not automatic in every deployment. Check the actual UID/GID mapping and file ownership. A process can also inherit open descriptors that grant access even when the corresponding path is not mounted into its namespace.
+
+### Defense in depth and escape response
+
+Use a current host kernel and runtime, restrict network egress where practical, avoid privileged mode, and separate workloads with different trust levels. A VM can provide an additional kernel boundary for more hostile workloads. No single setting eliminates all risk, so reduce the impact of a compromise and monitor unexpected access.
+
+If a container escape or host compromise is suspected, isolate the node, preserve logs and image digests, rotate credentials available to that workload, and assess neighboring tenants and mounted storage. Rebuilding from a trusted image does not revoke a secret already read by an attacker. Recovery must address both the host and the exposed credentials or data.
+
+### Minimize the authority available at runtime
+
+A service often needs fewer permissions after startup than during initialization. Separate setup that requires elevated access from the long-running worker when the architecture permits it. Drop capabilities, use a dedicated user, set writable paths explicitly, and mount only the configuration and data the process needs. A smaller permission set limits the consequences of command injection or a compromised dependency.
+
+Secrets should be delivered through a controlled secret mechanism with narrow scope and rotation, not baked into an image or printed in environment dumps. Environment variables can be visible to process inspection or diagnostics depending on the platform. Files mounted as secrets also require permissions and lifecycle controls. Avoid giving a service credentials that allow it to manage its own runtime boundary.
+
+### Evaluate the full host boundary
+
+Containers share the host kernel, so system-call surface and kernel configuration matter. Seccomp can restrict system calls; mandatory access controls can constrain file and process access; namespaces change resource views; cgroups limit consumption. These controls complement one another. A syscall filter that blocks everything the application needs is unusable, while an overly broad profile adds little protection.
+
+Maintain a tested baseline for image, runtime, host, and policy versions. When a workload needs privileged access or unusual devices, document why and isolate it from less trusted workloads. Security reviews should inspect the effective runtime configuration and mount table, since defaults can differ by environment.
+
+### Review escape paths, not only the happy path
+
+List host-facing interfaces the container can reach: kernel system calls, runtime sockets, device nodes, mounted directories, metadata services, and network endpoints. A service can cross a boundary through any of these, even if its root filesystem is read-only. Remove unused interfaces and block network paths to control planes or metadata endpoints unless they are required.
+
+Test policy under both normal and failure behavior. A health check may need a local socket; a shutdown hook may need a signal; logging may require a writable directory. Grant only the access needed for these paths and make it explicit. Security and operability improve when the workload's actual needs are known instead of granting broad privilege to avoid configuration work.
+
 ## Practice
 
 **Scenario:** A containerized service processes untrusted input, so resource and privilege boundaries must be reviewed as part of its threat model.

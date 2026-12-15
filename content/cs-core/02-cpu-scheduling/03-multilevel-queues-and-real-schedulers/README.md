@@ -78,7 +78,7 @@ for burst in bursts:
 
 The JavaScript equivalent:
 
-```javascrip
+```javascript
 const bursts = [1, 1, 5];
 const allotment = 2;
 let queue = "high";
@@ -104,6 +104,36 @@ The toy treats one CPU burst as a single observation. A real policy accounts for
 > [!pitfall]
 > **Do not describe a real scheduler as “just MLFQ” unless the platform documentation says so.** Production policies include details absent from the classroom model and change over time.
 
+## Deep dive: feedback policies learn from observed behavior
+
+A multilevel feedback queue (MLFQ) begins with a few priority queues and rules for moving tasks among them. A new task may start at a high priority to get quick response. If it repeatedly consumes its whole quantum, the scheduler can lower its priority, treating it as CPU-bound. If it blocks quickly for input or I/O, it may remain at higher priority. Periodic priority boosts can prevent tasks from waiting forever. The exact policy is a collection of rules, not merely the name "multilevel queue."
+
+The design needs protection against gaming and misclassification. A task might yield just before its slice ends to appear interactive; a scheduler can account for total CPU use across multiple bursts rather than resetting its history at every block. A batch workload with phases can also change from I/O-heavy to CPU-heavy. If history is kept forever, the scheduler may respond slowly; if history is discarded too quickly, a task can repeatedly regain favored status. The time scale of accounting is part of the policy.
+
+### Why real schedulers use more than one queue
+
+Modern schedulers often balance runnable work across cores, maintain per-CPU queues to reduce lock contention, account for task weights, and consider cache affinity. Moving a task can improve load balance but evict useful cache state. Keeping it on one core can preserve locality while leaving another core idle. A scheduler has to compare these costs with fairness and latency goals. On a multi-core machine, the scheduling problem includes placement as well as deciding which task runs next.
+
+The OS may expose several scheduling classes. A deadline policy can reserve a budget and period for tasks with timing requirements. A real-time priority class can outrank ordinary time-sharing work but risks starving it if misconfigured. Container or cgroup weights can divide CPU among groups, then the normal scheduler chooses tasks within a group. These mechanisms compose, so an application's effective share may be constrained by both its own settings and an ancestor group.
+
+### Explain behavior with observations
+
+When a process runs less than expected, distinguish policy from available capacity. It may have low priority, be throttled by a cgroup quota, wait behind a lock, have too few runnable threads, or compete with work on the same core. Check per-thread CPU use, throttling counters, run-queue delay, affinity, and runnable count. A scheduler trace can show when a task was runnable and when it actually ran. That evidence supports a concrete explanation; "the scheduler prefers interactive tasks" is not enough to diagnose a service.
+
+### Placement across cores is another scheduling decision
+
+On a multicore system, a scheduler first has to choose which CPU runs a task, then which task runs there. Keeping a task on the same core can preserve warm caches and avoid migration overhead. Spreading runnable tasks can use idle cores and improve throughput. If several threads share data, placing them on separate cores can increase cache-coherence traffic; placing them together can cause them to compete for one core. CPU affinity can help a workload with a clear locality pattern, but pinning too many tasks can leave other cores idle.
+
+Cgroup controls add hierarchical accounting. A service can have a generous local weight and still receive little CPU if its parent group has a tight quota. A hard quota can throttle the group after its budget is consumed, even when individual threads remain runnable. When debugging low CPU service, check effective ancestor limits and throttling time as well as the task's priority. A scheduler policy name alone does not describe the capacity the task can actually use.
+
+### Separate policy from mechanism
+
+The scheduling mechanism chooses among runnable entities and performs the dispatch; policy defines priorities, shares, deadlines, and movement between classes. Changing a policy can affect latency without changing the context-switch mechanism. Conversely, an inefficient dispatch path can add overhead while the policy remains fair. This distinction helps explain why observing a priority does not by itself predict when a thread will run: it may be blocked, throttled, pinned to a busy CPU, or constrained by a parent group.
+
+### A policy needs stable accounting
+
+Schedulers must decide how to charge CPU use when tasks migrate, block, or belong to nested groups. If accounting resets too often, a task may repeatedly receive favored treatment; if it decays too slowly, a task that changed behavior can remain penalized. Production policies use time windows and weights to balance history against current behavior. These values are implementation details, but the underlying questions are portable: what work is charged, over what interval, and which group is promised a share?
+
 ## Practice
 
 <details>
@@ -124,7 +154,7 @@ It gives long-waiting lower-queue work a chance to run, reducing starvation in t
 Work must be distributed across CPUs, and affinity, load balancing, cache locality, and per-CPU queues affect decisions.
 </details>
 
-## Small observation projec
+## Small observation project
 
 On a Linux machine, inspect the scheduler policy and priority exposed for a process/thread using available tools such as `chrt` or `/proc`. Compare a normal task with a deliberately low-priority test task. Do not change system-wide scheduling policy on a production machine; tools and fields vary by distribution and permissions.
 

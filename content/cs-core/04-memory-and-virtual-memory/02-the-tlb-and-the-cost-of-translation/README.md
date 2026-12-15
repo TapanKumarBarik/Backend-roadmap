@@ -74,6 +74,36 @@ A hit supplies the frame and permissions quickly; a miss triggers a page-table w
 > [!pitfall]
 > **Common mistake:** A TLB miss is not the same as a page fault. A miss means the translation was not cached; the page can still be resident in RAM. TLB caches translations, not application data.
 
+## Estimate the average access cost
+
+Assume a memory access takes 100 ns and a TLB lookup hits 99 percent of the time. If a miss requires four dependent memory accesses for a page-table walk, a simplified estimate is `0.99 × 100 ns + 0.01 × (4 × 100 ns + 100 ns) = 104 ns`. The extra final 100 ns is the requested data access after translation. This deliberately ignores cache effects, overlap, and implementation details, but it shows why even a small miss rate matters when the miss path performs dependent work.
+
+The effective miss cost is not always four full DRAM trips. Page-table entries can be in CPU caches, a processor may perform the walk in hardware, and multiple address translations may be cached at different page sizes. Conversely, a workload that touches a huge number of pages can exceed TLB reach and miss frequently. State your assumptions when comparing costs rather than treating one textbook formula as a universal benchmark.
+
+### Understand translation locality
+
+Programs usually access nearby addresses in time or space. Sequentially scanning an array reuses one translation for many adjacent bytes and then moves to the next page. A hash-heavy workload that jumps among a large number of allocations may touch many pages in a short interval and exceed the TLB's coverage. TLB reach is approximately the number of cached translations multiplied by page size, but actual performance depends on page sizes, associativity, multiple TLB levels, and access pattern.
+
+This is why data layout can affect performance even when the number of arithmetic operations stays the same. Compact arrays can improve data-cache locality and translation locality. A large page may increase translation coverage, but can make allocation and sharing less flexible and waste memory. Measure representative workloads and inspect hardware counters only with awareness of what the platform counts as a TLB miss.
+
+### Address spaces and context changes
+
+The TLB contains translations that depend on an address-space context. A context switch to another process must not let the new process reuse a stale translation belonging to the old one. Systems can flush entries or tag them with address-space identifiers so safe entries remain cached. Changes to page tables may also require invalidation on one or more CPU cores; otherwise a core could continue using an old permission or frame mapping.
+
+These invalidations are correctness operations with performance consequences. Unmapping memory while another core can still access it requires coordination before the physical page is reused. The portable lesson is that page-table edits and cached translations form one consistency problem; specific invalidation instructions and identifier widths are architecture-specific.
+
+### Estimate locality with a concrete array
+
+Suppose a program reads 8-byte integers sequentially and the page size is 4 KiB. One page holds 512 values. Once the translation for that page is cached, hundreds of nearby loads can reuse it before crossing into another page. A loop that instead follows pointers scattered across tens of thousands of pages may need a new translation almost every time. The arithmetic operation per element is unchanged, yet the second access pattern can incur many more TLB misses and cache misses.
+
+Reordering data into contiguous arrays or grouping fields used together can improve spatial locality. This is not always a free transformation: it may complicate updates, increase copying, or make sparse access less efficient. Profile representative operations to see whether translation pressure is material before redesigning a data structure.
+
+### Separate a TLB miss from a page fault in a trace
+
+For a TLB miss, the page-table entry can be present and valid. Hardware or software walks the page tables, caches the translation, and retries the memory access. For a page fault, the requested mapping cannot immediately complete, so the kernel handles the reason: load a file page, allocate an anonymous page, perform copy-on-write, or reject an invalid access. The page-fault path is generally much more involved, especially when it waits for storage.
+
+Performance counters may use names that are specific to a processor and can count different events. Check the processor documentation before treating a reported miss count as a direct measure of application page faults or elapsed time. Pair counters with profiling and a controlled workload.
+
 ## Practice
 
 **Scenario:** A memory read may need a page-table lookup before the actual data read. Repeating that walk for every load would be expensive.

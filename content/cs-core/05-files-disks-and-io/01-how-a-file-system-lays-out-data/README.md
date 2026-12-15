@@ -71,6 +71,42 @@ A directory maps a name to an object identifier. The object's metadata records o
 
 An extent stores a contiguous range of blocks as one mapping, which can reduce metadata for sequential files. Fragmentation can split a file across many extents and increase lookup or I/O work. A journal records metadata updates so recovery can replay or discard incomplete operations; journaling modes differ in whether they order data, metadata, or both. Copy-on-write filesystems write new versions of changed blocks and then switch metadata references, which can simplify snapshots but create write amplification. These are design strategies, not universal properties of every filesystem. A crash-consistency claim must name the operation, filesystem, and persistence ordering involved.
 
+## Trace a small file through extents and metadata
+
+Suppose a file occupies logical blocks 0 through 7. A filesystem may store them as one extent that maps the logical range to a contiguous run of physical blocks. If the file grows and adjacent space is unavailable, it can add another extent elsewhere. This lets metadata describe runs compactly, but it means a large logical file need not occupy one physical interval. A read at a given offset is translated from the file's logical block to the storage location by filesystem metadata.
+
+Directories, allocation maps, inode-like metadata, and journal or log records are themselves stored data structures. Creating a file can therefore update more than the file's payload: the directory entry changes, allocation state changes, and metadata records are written. A crash between related updates can leave inconsistent state unless the filesystem's recovery design handles that sequence. Journaling often records enough information to replay or undo metadata changes; it does not automatically mean every recent application write is durable.
+
+### Fragmentation and sequential access
+
+Sequentially placed extents can reduce seeks on rotating disks and improve large transfers. Fragmentation adds metadata lookups and can make access less sequential. On SSDs, random access is less costly than a mechanical seek, but layout still matters because filesystems, flash translation layers, caches, and request sizes affect performance. Avoid applying a hard-disk-only intuition to every storage device.
+
+Filesystem allocation policies also reserve space and delay placement decisions. Preallocation can reduce later fragmentation and make capacity requirements fail earlier. Sparse files can have a large logical length while only some blocks are allocated; reading a hole commonly returns zero bytes, but disk usage remains lower than the logical size. Check allocated blocks as well as file length when diagnosing apparent capacity discrepancies.
+
+### Understand recovery boundaries
+
+After an unclean shutdown, a filesystem may replay its journal or perform consistency checks before mounting. This repairs filesystem metadata according to that filesystem's guarantees. It cannot reconstruct application-level relationships that were never committed atomically, such as an index row referring to a partially written blob. Applications need their own transaction or recovery protocol across multiple files or services.
+
+When performance or corruption is reported, identify the filesystem, mount options, device type, and access pattern. “The filesystem is slow” is not yet a diagnosis. Measure metadata-heavy operations separately from large sequential reads and writes, and verify whether the bottleneck is allocation, synchronization, device latency, or application serialization.
+
+### Directories and inode-like objects
+
+Many Unix-style filesystems store a directory as a mapping from names to object identifiers, while a separate metadata structure describes the object and points to its data. This explains why a rename within one filesystem can often update directory metadata without copying file contents. Moving across filesystems generally requires copying data and removing the original name because the two allocation domains do not share one metadata namespace.
+
+The exact structure differs by filesystem. Some use trees, checksums, journals, copy-on-write metadata, or other designs. Treat “inode” as a useful model rather than a universal on-disk format. The portable idea is that pathname lookup, object metadata, and data blocks are related but distinct parts of the storage system.
+
+### Small writes can cause larger work
+
+An application may write a few bytes, while the filesystem updates metadata and the device writes larger physical units. On flash storage, erase-block behavior can add internal write amplification. On rotating disks, a tiny random update can require seek and rotational delay. Batching adjacent updates or using an append-oriented log can improve throughput, but it may increase recovery work or write amplification elsewhere.
+
+Measure the application's logical bytes and the device's physical write counters when investigating write amplification. The ratio depends on filesystem, device, workload, and measurement interval. A database's write-ahead log may turn random page changes into sequential log writes, then checkpoint updated pages later; the total behavior includes both phases.
+
+### Map the path from name to block
+
+For a read, the operating system resolves the pathname through directories, obtains object metadata, determines the file offset's logical block, and consults allocation metadata to locate the stored extent or block. It may find the data in cache and avoid device access. If not, the filesystem submits an I/O request and populates cache when it completes. Metadata lookup can itself require storage reads, which is why opening many tiny files may behave differently from reading one large file.
+
+For a write, the filesystem may allocate blocks, update file size and timestamps, mark metadata dirty, and journal changes. Delayed allocation can choose placement later after more context is available. This improves layout in some workloads but means an out-of-space error can occur after an application thought it had begun writing. Applications handling critical data should check write and close/sync errors, not only whether the initial open succeeded.
+
 ## Practice
 
 **Scenario:** A file system must locate both a file’s bytes and the metadata describing its name, size, and permissions.

@@ -71,6 +71,36 @@ The kernel checks whether the address is valid, obtains or creates a page, updat
 > [!pitfall]
 > **Common mistake:** Not every page fault means disk I/O. A zero-fill page, copy-on-write mapping, or already-cached file page can be handled without reading storage. A page fault is a control transfer to the OS; its handling may be cheap or expensive.
 
+## Trace a demand-zero fault and a file fault
+
+First consider a newly allocated anonymous region. The application receives a valid virtual range, but a particular page may not yet have a private physical frame. On first write, the CPU reports a fault. The kernel sees that the address belongs to a permitted anonymous mapping, supplies a zero-filled page according to the platform's policy, updates the page table, and retries the store. The instruction that faulted can then complete normally. The fault is part of demand allocation, not necessarily a programming error.
+
+For a file-backed mapping, the kernel can locate the relevant file offset and load the page from storage or find it already in the page cache. A storage read can make this fault much slower than a zero-fill fault. If the file mapping is read-only and the program attempts a write, the address may be valid but the access permission is not; the kernel reports a protection failure rather than fetching a writable page. “Page fault” names the trap, not one single cause or cost.
+
+### Separate minor and major fault work
+
+Operating systems commonly distinguish faults that can be resolved without storage I/O from faults that require it, though exact terminology and counters vary. A page already resident in the page cache might need only a page-table update. A page that must be read from a file or swap requires device work and may block the thread while I/O completes. A program with many such faults can have poor response time even if its CPU utilization looks low.
+
+This makes first-touch behavior important in latency-sensitive paths. Allocating a large region may reserve address space without touching all pages; initializing it eagerly can shift the faults earlier and make later work more predictable, at the cost of immediate CPU and memory use. Some services pre-fault critical buffers during startup. That choice should be evaluated against startup time, memory pressure, and the actual latency objective.
+
+### Diagnose faults with evidence
+
+Check whether the faulting addresses are valid, whether the access is a read or write, and whether the page is anonymous or file-backed. Compare fault rates with I/O latency, memory pressure, and application traces. A high count alone is ambiguous: zero-fill faults during startup may be expected, while repeated major faults on a hot request path can cause tail latency. Also look for a tight loop that repeatedly touches an invalid pointer; the same fault address repeating rapidly suggests a bug rather than ordinary demand paging.
+
+When investigating a container, inspect both process-level and container-level memory accounting. A page fault can trigger reclaim elsewhere in the system, so the process suffering latency is not always the process that created the pressure. Record workload phase and warm-up state to avoid comparing cold-start behavior with a steady-state run.
+
+### Consider protection faults and copy-on-write
+
+Not every recoverable fault requires disk access. After a process fork, a write to a shared copy-on-write page can fault while the page is already resident. The kernel allocates a private frame, copies contents, changes the writer's mapping, and retries the instruction. A large child that immediately modifies its entire address space may therefore cause substantial copying even though process creation initially shared pages cheaply.
+
+A write to a guard page can intentionally fault to detect stack overflow or boundary violations. A write to read-only code is normally an error. These examples show why an incident report should include mapping type and access mode instead of reporting only a raw fault count.
+
+### Account for retry and error behavior
+
+When the kernel resolves a valid fault, it normally resumes the instruction that caused it. If backing storage reports an I/O error, the process may receive an error signal rather than successfully retry. If the address is unmapped, the kernel cannot invent valid contents. Application code must not assume that every fault represents routine paging; invalid pointer bugs often surface through the same low-level mechanism.
+
+For latency measurements, collect fault rates by type where available, storage queue latency, and the application thread's blocked time. A burst of minor faults during startup may be expected, while one slow file-backed fault can affect a request's tail latency. Aggregate counts can hide these very different behaviors.
+
 ## Practice
 
 **Scenario:** A program can reserve a large virtual mapping and touch only a small portion. The OS can bring pages in as they are first used.

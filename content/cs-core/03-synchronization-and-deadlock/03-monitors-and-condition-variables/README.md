@@ -76,6 +76,30 @@ A condition variable lets a thread sleep while holding a logical predicate such 
 > [!pitfall]
 > **Common mistake:** Checking the predicate once in an if statement is unsafe: a wakeup does not reserve the condition for the awakened thread. A notification means “check again,” not “the condition is yours.”
 
+## The predicate is the source of truth
+
+A condition variable does not store a notification for the future. It lets a thread sleep until another thread may have changed shared state. The durable fact is the predicate protected by the mutex: queue-not-empty, capacity-available, or shutdown-requested. The waiter locks, checks the predicate, and calls a wait operation that releases the lock while sleeping. When woken, it reacquires the lock and checks the predicate again. The loop handles spurious wakeups and races with another waiter that may consume the condition first.
+
+This atomic release-and-wait step prevents a lost wakeup. If a consumer checked `queue.empty()` without holding the mutex, a producer could enqueue and signal before the consumer actually sleeps. The consumer would then sleep after the signal and miss the already available item. Holding the same mutex for predicate check and state change closes that gap. The notifier should update state under the mutex before signaling so that wakeups correspond to a visible condition.
+
+## Choose signal, broadcast, and shutdown behavior
+
+Signal one waiter when one unit of work becomes available and any waiting consumer can proceed. Broadcast when the state change could enable several waiters or when all waiters need to reevaluate a shared condition. A broadcast can create a thundering herd: many threads wake, contend for one mutex, and most go back to sleep. Some APIs or monitor designs offer stronger handoff semantics than others, so follow the exact contract rather than assuming the awakened thread runs immediately.
+
+For shutdown, a worker's predicate may be `queue has work OR closed`. The worker exits only when `closed AND queue empty`, which drains accepted work. If shutdown should discard queued work, clear it under the lock and define how callers learn their tasks were dropped. In both cases, notify all waiters after publishing the shutdown state; otherwise an idle worker can remain asleep forever. Correctness is about both safety (no item lost or duplicated) and liveness (a worker eventually wakes to observe work or shutdown).
+
+## Translate a condition wait into a correct protocol
+
+Suppose a worker waits until a queue is non-empty. The condition variable does not store “the queue is ready”; the queue state does. The worker locks the queue mutex, checks whether the queue is empty, and waits in a loop while it remains empty. Waiting atomically releases the mutex as the thread blocks. When signalled, the worker reacquires the mutex and checks again before removing an item.
+
+The loop handles both spurious wakeups and ordinary races. A signal means that some state may have changed, not that the awakened worker owns an item. Another worker may consume it first. Likewise, a producer can add one item and signal one worker, while a shutdown path may broadcast to all workers because every one must inspect the stopping flag. The state predicate and the lock make the decision; the notification only prompts another check.
+
+### Prevent lost notifications and shutdown hangs
+
+The producer must change the queue while holding the same mutex used by the waiter's predicate check. Otherwise, this timing is possible: the worker observes an empty queue, the producer inserts and signals, then the worker starts waiting after the signal has already been lost. With the shared mutex and atomic release-and-wait operation, the producer cannot slip between the predicate check and the wait transition.
+
+Shutdown is another predicate, often `stopping || !queue.empty()`. Set the flag under the mutex, broadcast, and let each worker decide whether to drain remaining items or exit. Define that policy explicitly. If workers exit as soon as `stopping` becomes true, queued work may be abandoned; if they drain first, shutdown may take longer but preserves accepted work.
+
 ## Practice
 
 **Scenario:** A worker waits until a queue has an item. It should sleep while the queue is empty and wake when a producer adds work.

@@ -73,6 +73,34 @@ Correctness requires mutual exclusion, progress, and bounded waiting under state
 > [!pitfall]
 > **Common mistake:** Treating a single source-code statement as automatically indivisible. A high-level increment commonly expands to load, add, and store. Lost update: two writes derived from the same old value overwrite each other.
 
+## Reason from the invariant
+
+A race condition is a correctness failure whose outcome depends on the ordering of concurrent operations. It is useful to distinguish it from the narrower term data race, which in many language memory models means conflicting unsynchronized accesses to the same memory location. Two requests can also have a logical race across a database or network even when each local memory access is properly synchronized. A process-local mutex cannot protect a row updated by another process on another host.
+
+Start with an invariant. For inventory, a useful rule might be: available stock never becomes negative, and each accepted reservation reduces it by exactly one. Then list every operation that reads or changes that state. The safe boundary must include the check and the update together. In a database this could be a conditional update that decrements only when quantity is positive, with the affected-row count deciding whether the reservation succeeded. The storage transaction provides the atomic decision across service instances.
+
+Concurrency safety does not imply retry safety. If a client times out after a reservation commits, it cannot know whether the server applied the change. Retrying the same request can decrement twice unless the operation carries an idempotency key or a unique reservation identifier. This gives two separate invariants: simultaneous requests must not oversell, and repeated delivery of one logical request must not create multiple reservations.
+
+## Construct and test adversarial schedules
+
+Stress tests can expose a race, but a passing stress test does not prove the bug is impossible. A better test controls the interleaving: pause worker A after reading the old value, let worker B read and update, then resume A. Barriers or latches can make this schedule repeatable. For a database race, run concurrent transactions against the same row and assert the final stock and success count. Test both one process and multiple service instances, because a local lock can make the first setup pass while leaving the distributed path broken.
+
+When reviewing a fix, ask exactly what is now serialized. A lock around one line may still leave a check outside the critical section. A transaction at the wrong isolation level may still permit an anomaly if reads and writes do not conflict as assumed. An atomic increment prevents lost updates to a counter but cannot by itself enforce a cross-field rule such as `reserved + available = total`. The synchronization primitive must match the invariant's full state and all of its participants.
+
+## Diagnose a race from the violated invariant
+
+Suppose two request handlers both update an account balance. The starting balance is 100. One request charges 30 and another refunds 20. The intended final value is 90 regardless of which request runs first. If each handler reads 100, computes a new value locally, and writes later, the charge may write 70 and the refund may then write 120. The final value is wrong even though each handler's arithmetic was correct. The missing property is atomicity across the read-modify-write sequence.
+
+The debugging question is not simply “which line is shared?” Ask which complete state transition must appear indivisible. A mutex around the read, calculation, and write can serialize the handlers inside one process. A database transaction or a conditional update is needed when other processes or hosts can modify the same row. The scope of the synchronization must cover every participant that can violate the invariant.
+
+This distinction is useful during code review. A lock that protects only the write does not protect the earlier read. A lock around one service instance cannot coordinate another instance. A database transaction that reads a value and later overwrites it can still lose an update if its isolation level does not prevent that interleaving. Choose a primitive whose scope matches the shared state.
+
+### Make concurrency failures reproducible
+
+Stress tests can expose a race, but a test that passes once is not evidence that the interleaving is safe. Prefer a test hook or barrier that pauses both workers after their read, then releases them together. This forces the vulnerable ordering instead of hoping the scheduler happens to produce it. Check the invariant after every run, not just whether either worker returned successfully.
+
+Also test retries. A request may be delivered twice after a timeout even if the first attempt committed. Idempotency keys, compare-and-swap version fields, or unique constraints can make duplicate effects visible and controllable. Concurrency correctness includes the behavior at system boundaries: a process-local lock cannot prevent two API servers from processing the same account at once.
+
 ## Practice
 
 **Scenario:** Two requests concurrently update the same inventory row. Each reads 5, subtracts 1, and writes 4, so one decrement disappears. This is a race: the result depends on an interleaving of operations.

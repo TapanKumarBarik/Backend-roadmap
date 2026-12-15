@@ -72,6 +72,46 @@ A direct proof is natural when assumptions can be transformed into the desired c
 
 For example, to prove an integer is even when its square is even, use the contrapositive: if n is odd, write n=2k+1; then n^2=4k^2+4k+1 is odd. This demonstrates the contrapositive without relying on a pattern of examples. In code review, a counterexample can refute "all inputs satisfy this property," while tests can only increase confidence over the cases tried.
 
+## Turn a claim into a proof obligation
+
+Suppose a program claims that a function returns the maximum element of a non-empty array. Translate that sentence into properties: the returned value is an element of the array, and every array element is less than or equal to it. The precondition matters: on an empty array there is no maximum element under the ordinary definition. Stating preconditions prevents a proof from silently assuming the case it must handle.
+
+For an implication `P → Q`, a direct proof assumes P and derives Q. To prove its contrapositive, assume `not Q` and derive `not P`; the two statements are logically equivalent. A contradiction proof assumes the claim is false and reaches an impossibility. Choose the form that makes the definitions useful, then make each inference explicit enough that a reader can check it.
+
+### Use quantifiers with care
+
+“Every input has a valid output” means `for all x, there exists y` satisfying the relation. “There is one output that works for every input” reverses the quantifiers and is much stronger: `there exists y, for all x`. In algorithms, this distinction appears when a strategy may choose a different move for each input versus when one fixed choice must handle every case.
+
+Negating a quantified statement flips both the quantifier and the predicate: the negation of “for every x, P(x)” is “there exists an x for which P(x) is false.” A counterexample disproves a universal claim, while examples alone cannot prove it. For an existential claim, one valid witness is enough, provided its properties are verified.
+
+### Connect induction to loop correctness
+
+Mathematical induction mirrors a loop invariant argument. Establish a base case before the first iteration. Then show that if the property holds before an iteration, the loop body preserves it. Finally, use the loop's termination condition to connect the invariant to the desired result. An invariant can remain true forever while a loop never terminates, so correctness needs both preservation and termination.
+
+For a sum loop, an invariant might say that after processing the first k elements, the accumulator equals their sum. The base case k=0 gives the empty sum; each iteration adds the next element; at termination k equals the array length. This proof style is useful for algorithms because it explains why the implementation works, not only what output a few examples produce.
+
+### Prove a set equality in both directions
+
+To prove sets A and B are equal, show `A ⊆ B` and `B ⊆ A`. For the first direction, take an arbitrary element x in A and derive that x belongs to B. Then reverse the roles for the second direction. This method avoids relying on a diagram that may only suggest equality for the examples drawn.
+
+For a statement involving “if and only if,” prove both implications. One direction establishes that P is sufficient for Q; the reverse establishes that P is necessary. Keeping the directions separate makes it easier to catch a proof that accidentally shows only one implication. In program specifications, this distinction separates a condition that guarantees success from one that characterizes every successful input.
+
+### Use proof by contradiction responsibly
+
+Assume the negation of the desired conclusion and derive a contradiction with a definition, an established theorem, or the assumptions. Name the contradiction explicitly. A proof is incomplete if it only says “this is impossible” without showing which rule it violates.
+
+Contradiction is useful for proving irrationality or impossibility, but direct reasoning may give more insight. In algorithm analysis, a lower-bound contradiction can show that no algorithm in a stated model uses fewer operations. State the model; a lower bound for comparison sorting does not automatically apply to algorithms that exploit a restricted integer range.
+
+### Find and use a counterexample
+
+To disprove “all prime numbers are odd,” the single counterexample 2 is enough. To disprove an algorithm claim, choose the smallest input that violates an assumption: empty input, duplicate values, a one-element array, or a boundary integer. Counterexamples are especially useful before proving a property because they reveal missing preconditions.
+
+A counterexample does not prove the opposite universal claim. If one implementation fails on one input, it is incorrect, but that does not show every implementation fails. Keep the logical scope of the conclusion aligned with the evidence.
+
+### Make assumptions visible in a proof
+
+If a proof divides by x, state that x is nonzero. If it uses a maximum, establish that the set is finite or otherwise that a maximum exists. If induction refers to n−1, give the base case and domain. Explicit assumptions make proofs robust when reused in a different context.
+
 ## Practice
 
 **Scenario:** A program condition combines several facts. To reason about correctness, translate those facts into precise statements and prove the implication.

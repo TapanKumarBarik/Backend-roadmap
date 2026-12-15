@@ -69,6 +69,36 @@ A common safe-update pattern is: create a temporary file in the target directory
 
 The protocol must also handle short writes and errors. A write may accept fewer bytes than requested, so loop until all bytes are written or an error occurs. If sync fails, do not report a durable update. If rename succeeds but directory sync fails, the new name may be visible now while its survival across a crash is uncertain. Databases build carefully ordered write-ahead logs and checkpoints because durability is a sequence of operations, not a single write call.
 
+## Trace a write from application to durable storage
+
+An application calls `write`, and the kernel may copy the bytes into a page-cache page and mark it dirty. The call can return before the storage device has written those bytes. Later, the kernel schedules writeback. Another reader can often see the cached content immediately, while a sudden power loss could still lose it if the data has not reached storage under the device's persistence contract.
+
+This separation improves throughput by combining and reordering work, but it changes what success means. A successful ordinary write generally confirms acceptance by the kernel, not a durable commit. A synchronization call requests that relevant data and metadata be pushed according to the operating system's contract. Applications that update a file and then rename it may also need to synchronize the containing directory if they require the name change to survive a crash; exact requirements are platform and filesystem dependent.
+
+### Safe replacement of a small state file
+
+A common pattern is to write a complete new version to a temporary file in the same directory, synchronize that file, rename it over the destination, and synchronize the directory when required by the platform. The rename can provide an atomic namespace switch to concurrent readers, but atomic visibility and crash durability are different guarantees. The application should document which guarantee it needs and implement the corresponding sequence for its supported systems.
+
+Appending directly to a file is simpler, but a crash can leave a partial final record. Use framing such as a length, checksum, or commit marker so recovery can identify the last complete record. A database log uses similar ideas: ordering and recovery records help distinguish completed work from a torn or incomplete update.
+
+### Buffering can hide bottlenecks
+
+The page cache can make a benchmark appear much faster than the storage device because the data fits in RAM. It can also delay writeback, moving latency from the application's write call to a later synchronization point or background pressure. For honest measurements, state whether the working set is warm, whether writes are synchronized, and whether the benchmark includes flush time.
+
+If dirty pages accumulate faster than storage can write them, the kernel applies backpressure. Writers may then slow down unexpectedly, and unrelated memory pressure can trigger reclaim. Monitor dirty-page behavior, device throughput, and synchronization latency together. Larger buffers can smooth bursts but cannot increase the device's sustained write capacity.
+
+### Use the right synchronization boundary
+
+Synchronizing a file descriptor generally concerns the data and metadata associated with that file, while synchronizing a directory concerns namespace changes such as creating or renaming an entry. Exact guarantees and call behavior vary by operating system and filesystem. A database or application should follow the documented sequence for its supported platform rather than assume that one flush covers every related file.
+
+For a log, decide whether every record must survive a crash or whether batching is acceptable. Per-record synchronization can increase latency and reduce throughput; group commit lets several transactions share a durability operation while preserving a defined commit point. The application must not acknowledge a transaction as durable before the operation that establishes its durability has completed.
+
+### Test crash consistency at the boundary
+
+A process kill is not the same as power loss: the kernel remains alive and may flush cached writes after the process exits. To test crash recovery, use a controlled environment that can simulate abrupt shutdown or inject failures at defined points. Verify the file format detects partial records and that recovery never treats an incomplete update as committed.
+
+For an update involving two files, a crash can leave one new and one old unless the application has a transaction protocol. Write-ahead logging, atomic rename patterns, checksums, and idempotent replay are ways to define recovery, each with assumptions. Document the commit marker and the invariant that recovery restores.
+
 ## Practice
 
 **Scenario:** A program writes a response file and immediately reports success, but a power loss follows before the data reaches stable storage.

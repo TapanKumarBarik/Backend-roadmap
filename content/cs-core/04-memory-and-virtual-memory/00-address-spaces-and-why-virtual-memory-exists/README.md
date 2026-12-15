@@ -72,6 +72,36 @@ The memory management unit translates virtual addresses under page-table permiss
 > [!pitfall]
 > **Common mistake:** Virtual memory is not merely “more RAM.” It provides translation, isolation, permissions, sharing, and demand loading; disk-backed swap is only one possible backing mechanism. Virtual addresses belong to a process’s mapping; physical addresses identify RAM locations.
 
+## Follow a mapping through its lifetime
+
+Imagine a server maps a 64 MiB file and then reads only its first few records. The address range can be reserved in the process even though the operating system has not yet read every file page into RAM. On the first access to one page, hardware cannot complete the translation from a present page-table entry, so it traps into the kernel. The kernel checks whether this address belongs to a valid file mapping, obtains the required page from the file or cache, updates the mapping, and retries the instruction. A later access can use the established translation, subject to the translation cache.
+
+If the address is outside every valid mapping, the same style of hardware fault does not mean “load the page.” The kernel finds no valid backing rule and reports an invalid memory access, typically terminating the process or delivering a signal. The CPU reports a faulting address and access type; the operating system decides whether the fault is recoverable. This separates the hardware event from the policy response.
+
+### Read memory measurements carefully
+
+Mapped virtual size answers how much address space has been reserved or mapped. Resident set size estimates how many pages are currently in physical memory for the process. Shared libraries and shared memory may be counted in several processes' RSS, so adding those values can overstate unique RAM use. Proportional set size apportions shared pages, while a container's memory accounting may charge pages according to its own kernel and cgroup rules.
+
+These numbers describe different questions. A large virtual size with low RSS can be normal for a sparse mapping or memory-mapped file that is mostly untouched. Rapidly growing RSS may indicate touched pages, a cache, a leak, or increased working set. Compare trends under the same measurement method and workload, and distinguish anonymous memory from file-backed cache before concluding that an application is leaking.
+
+### Isolation has a cost and a boundary
+
+Separate address spaces make accidental pointer access between ordinary processes fail, but they do not eliminate every security problem. A process can still expose data through an API, a shared-memory mapping, a file permission error, or a hardware side channel. The kernel must validate mapping requests and access permissions, and applications must still validate data crossing process boundaries.
+
+Context switches and system calls can change the active address-space context; modern processors cache translations and use identifiers or flushing strategies to reduce that cost. The details differ by architecture. The portable model is that a virtual address is interpreted under a process's mapping and permissions, not that each memory access necessarily performs a slow software lookup.
+
+### Think through `mmap` and truncation
+
+Memory-mapping a file gives a process an address range associated with file offsets. Reads and writes to that range follow mapping and protection rules, but the file can also be changed by another process. If the underlying file is truncated while a process still accesses a range beyond the new end, behavior can involve a fault or signal according to the platform. The mapping does not freeze a private snapshot unless the mapping mode and filesystem semantics provide that behavior.
+
+A private mapping commonly gives writes copy-on-write semantics: the process sees its modifications privately rather than changing the underlying file. A shared writable mapping can expose changes to other mappings and eventually to the file, but persistence timing is separate from visibility. Applications should use the operating system's synchronization calls when mapped modifications need a durability guarantee.
+
+### Choose between copying and mapping
+
+Memory mapping can simplify random access to a large file and let the kernel page data on demand. It also introduces fault-driven I/O, address-space lifetime concerns, and platform-specific edge cases. Buffered reads make the I/O lifecycle explicit and can be easier to reason about for streaming workloads. Neither approach avoids storage latency; the difference is where the interface exposes waiting, buffering, and error handling.
+
+When choosing, compare access pattern, file size, sharing requirements, process lifetime, and crash behavior. A map may be a good fit for read-mostly indexed data; a streaming parser may work better with bounded buffers. Benchmark cold and warm access separately, and ensure the working set fits the memory policy if low latency is required.
+
 ## Practice
 
 **Scenario:** A process can use a pointer such as 0x4000 without knowing which physical RAM frame currently stores its bytes.

@@ -70,6 +70,46 @@ For standard Nim, compute the bitwise XOR of all pile sizes. If the nim-sum is z
 
 This result assumes normal play (the player taking the last object wins) and standard Nim rules. Misere play changes the ending strategy when all remaining heaps are size one. The general approach is to classify positions as winning or losing by their successor states; the XOR shortcut is a compact theorem for this specific game.
 
+## Label positions as winning or losing
+
+In a finite impartial game, both players have the same legal moves and perfect information. A terminal position with no legal move is losing for the player whose turn it is, assuming the normal-play rule that the player unable to move loses. A position is winning if it has at least one move to a losing position for the opponent; it is losing if every legal move leads to a winning position for the opponent.
+
+This recursive definition is a proof method. Start from terminal states and work backward through the game graph. If the graph is acyclic, dynamic programming can label every state. If a move can return to an earlier state, determine whether the game can continue forever and what the rules say about repetition before applying backward induction.
+
+### Use symmetry and a decreasing measure
+
+Symmetry can reduce the number of distinct states. If two piles are interchangeable, `(a,b)` and `(b,a)` may represent the same position. A move that leaves the opponent a symmetric or balanced state can be powerful, but the claim must account for every legal reply. For take-away games, a residue modulo a fixed number can identify losing positions: if a move removes 1 through k objects, positions that are multiples of `k+1` are losing under the usual rules.
+
+The residue argument works because every move from a multiple leaves a nonmultiple, and the next player can return a nonmultiple to a multiple by choosing the complementary amount. This strategy depends on the allowed move set and normal-play ending condition. Misère rules, where taking the last object loses, can change the terminal labels and the pattern near the end.
+
+### Prove the strategy against every reply
+
+To show a position is winning, name a move and explain why it leaves a losing state. To show it is losing, inspect every legal move and show each gives the opponent a winning state. A plausible move is not enough; the opponent chooses their best response. For a strategy guarantee, prove it works regardless of the opponent's choices.
+
+For games with hidden information or randomness, the simple winning/losing classification may be insufficient. Strategies can be mixed, and expected payoff or minimax value may be relevant. State whether the puzzle assumes perfect information, deterministic moves, and optimal play before claiming a forced win.
+
+### Compute a small take-away game
+
+If a player may remove one, two, or three stones and the player taking the last stone wins, positions with 0 stones are losing. Positions with 1, 2, or 3 are winning because a player can take all stones. Position 4 is losing because every legal move leaves 1, 2, or 3 for the opponent. The pattern repeats: multiples of 4 are losing, and from any other count the player can move to a multiple of 4.
+
+This pattern can be proved by induction on the number of stones. It depends on both the allowed move set and the normal-play rule. If taking the last stone loses, the terminal condition changes and so does the base case. Always start from the exact rules rather than importing a familiar pattern.
+
+### Use minimax when outcomes have value
+
+In a two-player zero-sum game, minimax assumes each player chooses moves to maximize their own outcome, which is the opponent's loss. At a maximizing node choose the largest child value; at a minimizing node choose the smallest. If the full game tree is too large, depth-limited search uses an evaluation function, so the result is an estimate rather than a proof of a forced win.
+
+Pruning can skip branches that cannot affect the final decision, but it must preserve the minimax value. Randomized games require expected values over chance nodes. The model should distinguish a guaranteed win from a strategy with a favorable probability or payoff.
+
+### Find a winning move from the position graph
+
+Draw each legal position as a node and each move as a directed edge. Mark terminal losing states, then mark any state with an edge to a losing state as winning. A state whose every successor is winning is losing. Repeating this process labels an acyclic finite game. The label also gives a strategy: from a winning node, move to a losing successor.
+
+If the graph contains cycles, the outcome depends on repetition rules and whether infinite play is a draw or a loss. A naive backward pass may never settle. Use graph algorithms for strongly connected regions or add a bounded horizon if the puzzle defines one.
+
+### Consider misère endings separately
+
+Under misère play, the player who takes the last object loses. This changes the terminal condition and can change the strategy near small pile sizes even when the modular pattern remains similar for larger piles. Recompute the base cases and work backward rather than applying the normal-play formula unchanged.
+
 ## Practice
 
 **Scenario:** In a take-away game, players alternate removing a legal number of objects. The winning strategy depends on positions, not luck.

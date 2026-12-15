@@ -73,6 +73,48 @@ For independent, fault-sensitive tasks, process boundaries can contain address-s
 
 A practical selection can be made in order: Does the task need a different security or failure boundary? Is it mostly waiting or mostly computing? Does the chosen runtime support parallel threads for CPU work? What data must be shared, and how will cancellation and shutdown work? Measure context switches, memory per worker, queue delay, and throughput under the actual request mix. "Process versus thread" is not a binary performance rule; isolation, debugging, library behavior, and deployment shape the decision.
 
+## Work through a process lifecycle question
+
+When asked what happens after a program starts, trace the lifecycle at the right level: a parent requests process creation, the kernel establishes process state, the loader maps the executable and dependencies, runtime startup prepares the language environment, and the program reaches its entry function. The exact mechanisms differ across operating systems. On Unix-like systems, `fork` and `exec` are common concepts; on other systems, process creation and image loading use different APIs.
+
+Then distinguish process state from thread state. The process owns an address space and many resources; each thread has its own execution context, stack, and scheduling state while sharing most process memory. A context switch saves and restores execution state, but switching between threads in one process may preserve address-space context that a process switch changes. Avoid claiming that every switch flushes every cache or has one fixed cost.
+
+### Explain fork, exec, and wait precisely
+
+Conceptually, `fork` creates a child process with a view of the parent's state, often implemented using copy-on-write so pages need not be copied immediately. `exec` replaces the calling process's program image while preserving selected process identity and resources according to the API rules. `wait` lets a parent collect a child's termination status and prevents an exited child from remaining unreaped. These are separate operations with separate failure and lifecycle behavior.
+
+A shell pipeline illustrates the composition: create child processes, connect one process's output to another's input, arrange descriptor inheritance, execute commands, and wait for completion. Redirection is descriptor setup before execution. A robust answer mentions closing unused pipe ends; otherwise a reader may never see end-of-file because some process still holds a write descriptor open.
+
+### Diagnose thread versus process tradeoffs
+
+Processes provide separate address spaces by default and make some failures easier to contain, but communication often requires explicit IPC and can involve copying or coordination. Threads share memory cheaply but require synchronization for shared invariants and can corrupt one another's state. Runtime-level async tasks can be lighter for I/O waits but depend on cooperative non-blocking operations.
+
+Choose from isolation needs, communication patterns, workload, and failure domain. For CPU-bound work, parallelism depends on available cores and runtime constraints. For I/O-bound work, concurrency can hide waits, but unbounded concurrency can exhaust sockets, memory, or downstream capacity. The design should include cancellation, shutdown, and overload behavior.
+
+### Explain signals and child cleanup
+
+Signals are an asynchronous notification mechanism on Unix-like systems, with rules that differ by signal and process state. A shell or supervisor may need to forward termination to child processes and wait for them to exit. If children are not reaped, process-table entries can remain as zombies until a parent collects their status. A robust service shutdown stops accepting work, signals workers, allows a grace period, and escalates only according to policy.
+
+Do not perform complex operations inside a low-level signal handler unless the platform explicitly permits them. A common pattern is for the handler to set a flag or write to a self-pipe/event mechanism, then let normal control flow perform cleanup. This keeps unsafe library calls out of asynchronous signal context.
+
+### Answer a production failure scenario
+
+If a process count grows while memory stays flat, inspect whether workers are blocked, leaked, or repeatedly restarted. If one process consumes increasing memory, distinguish its heap, mappings, and child processes. If requests stop during deployment, check readiness, signal forwarding, open connections, and whether old and new processes overlap. Process lifecycle reasoning connects OS concepts to service behavior.
+
+When recommending process isolation, include the communication mechanism and its failure model. A pipe is a byte stream; a socket can disconnect; shared memory needs synchronization and crash cleanup. IPC choice affects framing, backpressure, permissions, and observability, not only speed.
+
+### Describe what a context switch does
+
+The scheduler chooses a runnable thread, and the processor saves enough execution state for the old thread to resume later and restores the selected thread's state. That state includes registers and stack position; address-space context may also change when switching processes. The kernel updates scheduling metadata and may interact with CPU caches and translation caches, but a context switch does not imply that all caches are emptied.
+
+A thread can be runnable, running, blocked, or terminated. Blocking on I/O removes it from the runnable set until an event makes it ready again. If many threads are blocked, the scheduler can run others; if all are blocked, the process makes no CPU progress until an event arrives. Distinguish voluntary blocking from preemption when analyzing a trace.
+
+### Explain zombie and orphan as lifecycle states
+
+An exited child whose status has not been collected is a zombie entry awaiting its parent. An orphan is a running child whose parent exited; the system reassigns it according to OS rules so it can eventually be reaped. These terms describe process relationships and cleanup, not a child that continues executing after it has exited.
+
+In a server that launches children, install a reliable reaping strategy and handle shutdown. Periodically collect exited children or use an event-driven mechanism provided by the OS. Avoid spawning workers without tracking them; repeated leaks can exhaust process limits even when each worker used little memory.
+
 ## Practice
 
 **Scenario:** A question asks whether a slow request handler should use another process, a thread, or asynchronous I/O.

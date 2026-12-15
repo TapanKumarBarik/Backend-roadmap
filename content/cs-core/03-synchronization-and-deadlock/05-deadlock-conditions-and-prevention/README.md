@@ -70,6 +70,30 @@ Prevention breaks at least one condition by design, such as acquiring all needed
 > [!pitfall]
 > **Common mistake:** A timeout can bound how long a caller waits, but it does not automatically restore consistency if partial work has already happened. Deadlock differs from starvation: deadlocked participants cannot progress as a group; a starved participant may be postponed by unfair scheduling.
 
+## Break the four conditions deliberately
+
+Deadlock requires mutual exclusion, hold-and-wait, no preemption, and circular wait to hold together. Prevention changes the protocol so at least one condition cannot hold. Making resources shareable can remove mutual exclusion for some read-only resources. Requiring a task to request everything at once removes hold-and-wait but can waste capacity. Allowing preemption can work for safely recoverable resources such as CPU time, but is difficult for a partially updated transaction. A strict global resource order removes circular wait and is often practical for locks.
+
+Avoidance is different: before granting a request, the allocator checks whether the resulting state still has a safe completion order. It needs information such as maximum claims and assumes processes eventually release resources. Detection allows allocations and periodically searches for deadlocked sets; recovery then chooses a victim, rolls back work, or terminates a participant. Each method has a cost. Avoidance may reject a request that would have worked; detection spends resources on scans; recovery may discard useful work or require compensation.
+
+## Build a wait graph from evidence
+
+For single-instance locks, draw an edge from each waiting thread to the thread holding the requested lock. A cycle means each participant is waiting on a member of that cycle. With multiple instances of a resource type, a cycle alone may not prove deadlock because a free instance can let a task finish and release another one. Record resource counts and outstanding requests before concluding.
+
+Production diagnosis should capture ownership while the incident is active. A thread dump, lock profiler, or database blocking query can reveal who holds what and who waits. Check whether the cycle persists or a slow external operation eventually returns. A timeout may break a wait but can leave shared state half-updated; it is not a substitute for a recovery protocol. After fixing lock order or transaction scope, add a test that forces the opposing acquisition order deterministically.
+
+## Find the cycle in a resource-allocation story
+
+Suppose thread A holds lock L1 and requests L2, while thread B holds L2 and requests L1. Each request waits for a resource held by the other, so neither can continue. A wait-for graph has one node per thread and an edge from a waiting thread to the thread holding its requested lock. A cycle is a clear deadlock signal when each resource has a single instance. With multiple instances, a cycle alone may not be enough: another available instance can still allow progress.
+
+The four necessary conditions make good design questions. Can a resource be shared? Is it held while another is requested? Can the system forcibly take it away? Can the request graph form a cycle? Breaking one condition can prevent deadlock, but the practical cost differs. Global lock ordering is common because it removes circular wait; it does require a consistent ordering across all code paths.
+
+### Distinguish prevention, avoidance, and recovery
+
+Prevention designs the protocol so at least one necessary condition can never hold. Avoidance examines the current allocation and the maximum future demand before granting a request, requiring reliable demand information and a safe-state calculation. Detection allows deadlocks to occur, searches for them, and then recovers by aborting work or releasing resources. These strategies solve different operational problems; they are not interchangeable names for “use locks carefully.”
+
+In a database, a deadlock victim may be selected and rolled back so another transaction can finish. Applications should be ready to retry that transaction, with idempotent effects or a transaction boundary that prevents duplicate external actions. Simply retrying a request that already sent an email or charged a card can repeat the side effect even though its database transaction was rolled back.
+
 ## Practice
 
 **Scenario:** Two request handlers each hold one lock and wait forever for the other. Neither can make progress, even though the CPU is available.

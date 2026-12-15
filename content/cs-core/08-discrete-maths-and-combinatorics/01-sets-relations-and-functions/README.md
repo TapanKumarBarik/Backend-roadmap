@@ -72,6 +72,46 @@ Let users U and files F be sets. A permission relation R is a subset of U -> F; 
 
 Function properties depend on the declared domain and codomain. Injective means distinct inputs have distinct outputs; surjective means every codomain element is reached. A bijection supports a one-to-one correspondence and therefore equal finite set sizes. In software, these ideas help distinguish a unique identifier mapping from a many-to-many association table. Always name the domain: a function can be well-defined on one subset and undefined outside it.
 
+## Model a small system with sets and relations
+
+Let U be the set of users and R the set of roles. A permission assignment can be represented as a relation `A ⊆ U × R`. If `(u, r)` belongs to A, user u has role r. This representation makes questions precise: which roles belong to one user, which users share a role, and whether a particular pair is permitted. A relation need not be a function because one user may have many roles and one role may belong to many users.
+
+A function from users to a single primary account is different: every input must map to exactly one output. Injectivity means distinct inputs have distinct outputs; surjectivity means every target value is reached; bijection means both. These properties matter in identifiers and reversible encodings. A many-to-one mapping loses information, so it has no inverse function over the full domain unless additional information is retained.
+
+### Relations as edges and database constraints
+
+Any binary relation can be drawn as directed edges between elements. Reflexive means every element relates to itself; symmetric means reversing a pair preserves membership; transitive means a two-step relation implies the direct relation. Equivalence relations have all three properties and partition a set into equivalence classes. “Has the same normalized email” can act like an equivalence relation if normalization is consistent and equality is used.
+
+Partial orders are different: they are reflexive, antisymmetric, and transitive. Dependency and precedence relationships are often partial orders because two tasks may be incomparable. A total order additionally compares every pair. Sorting algorithms produce a total sequence consistent with a comparator; if the comparator is inconsistent, the output guarantees can fail.
+
+### Use functions to reason about transformations
+
+An injective encoding lets distinct states remain distinguishable. A surjective transformation covers every intended output, which may be required for a complete representation. Composition makes pipelines concise: if a parser maps text to tokens and a validator maps tokens to a structured request, their composition maps input text to either a valid request or an error result.
+
+Check domains and codomains explicitly. A function may be total on valid inputs but partial on all strings; an API can make it total by returning an option or error for invalid input. This distinction improves type design and makes edge cases visible rather than hidden in exceptional behavior.
+
+### Use set operations to express filtering
+
+Intersection keeps elements that satisfy both conditions; union keeps elements satisfying either; difference removes elements that belong to another set. For a user cohort, `paid ∩ active` is the set of users who are both paid and active. De Morgan's laws relate complements: the complement of a union equals the intersection of the complements, and vice versa. These identities can simplify filters and access-control policies.
+
+A Cartesian product `A × B` contains ordered pairs with first component from A and second from B. It models all combinations of two choices and has size `|A||B|` for finite sets. The product is ordered: `A × B` and `B × A` need not be the same set. This matters for directed relationships and tuple schemas.
+
+### Distinguish relation composition from function composition
+
+If relation R connects A to B and S connects B to C, their composition connects a to c when some intermediate b satisfies both relations. A function is a special relation with exactly one output for each input. Composition of functions requires compatible codomains and domains; an output outside the next function's domain makes the pipeline undefined unless errors are represented explicitly.
+
+For a data pipeline, type each stage: source values, parsed values, validated domain objects. Each transformation's domain and codomain expose where validation belongs. A function that silently drops invalid records is not equivalent to one that returns a structured error set; choose the relation that matches the product requirement.
+
+### Recognize equivalence classes
+
+An equivalence relation groups elements that are considered the same for a chosen purpose. Congruence modulo m groups integers by remainder; strings may be grouped by case-insensitive equality; graph vertices may be grouped by connected component. Each element belongs to exactly one class when the relation is reflexive, symmetric, and transitive. The quotient set contains these classes rather than the original elements.
+
+The choice of equivalence depends on the application. Case folding may be appropriate for a user-facing search but not for a case-sensitive programming-language identifier. Define the normalization or relation precisely so two systems do not disagree about whether values are “the same.”
+
+### Check partial functions at boundaries
+
+Integer division by zero is undefined, and parsing arbitrary text as an integer may fail. A partial function can be made total by expanding its output type to include failure, such as `Option<Integer>` or `Result<Integer, Error>`. This representation makes invalid inputs part of the function's declared behavior instead of an undocumented exception.
+
 ## Practice
 
 **Scenario:** A service maps user IDs to profiles, while permissions relate users to resources. Both are examples of mathematical structures over sets.

@@ -73,6 +73,42 @@ RAID 0 stripes data across drives and can improve throughput and capacity, but f
 
 Parity is not free: small writes may require reading old data and parity before writing updated values, unless the system can combine writes. Rebuild reads surviving members and writes replacement data, increasing load while the array is vulnerable. Correlated failures, controller bugs, silent corruption, theft, accidental deletion, and ransomware exceed a simple "one disk failed" model. Redundant arrays support availability under a specified device fault; independent versioned backups and restore drills support recovery from broader incidents. State both goals separately.
 
+## Turn an availability goal into a failure model
+
+RAID combines drives to continue operating through selected device failures, but each layout tolerates a specific pattern. A mirror keeps duplicate copies; striping distributes blocks and improves parallel access but has no redundancy by itself; parity stores enough information to reconstruct within its stated failure limit. Capacity depends on drive count and layout, while usable performance depends on controller behavior, workload, and rebuild state.
+
+Consider a two-way mirror: it can continue after one member fails, but the surviving copy becomes a single point of failure until repair. If another member fails before the mirror is rebuilt, data can be lost. With parity layouts, a rebuild reads many surviving blocks and writes replacements; the array is more exposed during this interval. A nominal “tolerates one drive failure” statement does not express the probability of correlated failures, latent unreadable sectors, controller faults, or operator mistakes.
+
+### Backups solve a different problem
+
+RAID keeps a service available through some hardware faults. It usually mirrors deletion, ransomware changes, filesystem corruption, and accidental overwrites to every member. A backup keeps a recoverable point in time, ideally in a separate failure domain with retention and access controls. Replication can also copy corruption quickly, so replication is not automatically a backup.
+
+Test restores, not only backup jobs. A useful recovery plan records how to locate the backup, verify its integrity, restore data, and resume service within the required recovery time. Recovery point objective describes how much recent data loss is acceptable; recovery time objective describes how long restoration can take. These goals shape snapshot frequency, log retention, spare capacity, and operational rehearsal.
+
+### Treat rebuilds and monitoring as operations
+
+Track member health, parity checks, rebuild progress, controller alerts, and backup restore results. Replace failed components through a documented procedure and confirm that the replacement has the intended capacity and identity. A rebuild can reduce performance and stress remaining devices, so capacity planning should include maintenance windows and spare space.
+
+For databases, storage reliability also depends on write ordering and flush semantics. A drive that claims completion before data is protected can undermine the application's durability assumptions. Use supported controllers and device settings, verify the filesystem and database's documented guarantees, and test failure recovery. Redundancy without a tested restore path leaves the most important failure cases unanswered.
+
+### Calculate availability across layers
+
+A storage service depends on more than drive survival: controller, power, cabling, filesystem, host, network, and software all contribute failure modes. Redundancy at one layer cannot compensate for a single point of failure above it. A mirrored pair behind one failed controller may be unavailable even though both drives are intact. Map dependencies and identify which failures the design can tolerate.
+
+If two independent components each have availability `a`, a serial dependency that requires both has availability approximately `a²`; a redundant parallel pair has availability `1-(1-a)²` under the strong assumption that failures are independent. Real failures are often correlated, so environmental separation and common-cause analysis matter. This simple model is a starting point, not a service-level guarantee.
+
+### Rehearse recovery with measured time
+
+A backup is useful only if it can be restored within the required time and with acceptable data loss. Rehearse restoring representative data, validating checksums, rebuilding indexes, and directing traffic to the recovered service. Measure the full process, including access approvals and dependency startup. A restore that takes longer than the business can tolerate does not meet the recovery objective.
+
+Keep at least one recovery copy protected from the credentials used by the production service where practical. Otherwise, an attacker who can delete production data may delete online backups too. Test that retention policies preserve older known-good states and that incident responders can access recovery credentials securely.
+
+### Validate data, not just device status
+
+Checksums can detect accidental corruption when data is read or scrubbed; redundancy can sometimes reconstruct a damaged block if another valid copy or enough parity remains. Silent corruption is harder than a drive that clearly disappears because the system may return bytes that look plausible. End-to-end checksums stored independently from the data help verify content through the stack.
+
+Scrubbing reads stored data and checks redundancy proactively, but it consumes I/O and may affect workload latency. Schedule and monitor it according to capacity and service requirements. A parity check that finds inconsistency may not always know which copy is correct, so data integrity mechanisms need a trustworthy checksum or replica-selection rule.
+
 ## Practice
 
 **Scenario:** A service wants to keep data available when a drive fails, while balancing usable capacity, performance, and rebuild risk.

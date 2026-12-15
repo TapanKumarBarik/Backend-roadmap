@@ -82,6 +82,32 @@ It tentatively grants a request, then searches for a sequence in which each proc
 > [!pitfall]
 > **Common mistake:** A safe state does not mean every process can run immediately. It means at least one completion order exists under the declared maximum claims. Safety is an existence claim about a completion sequence, not a promise of immediate service.
 
+## Work the safety search one resource at a time
+
+Banker's Algorithm separates total demand from current allocation. For each process, `Need = Max - Allocation`. To test a state, copy Available into Work and mark every process unfinished. Find one process whose Need is no greater than Work in every resource column. Assume it completes, add its current Allocation back into Work, and mark it finished. Repeat. If every process can finish, the order found is a witness that this allocation state is safe.
+
+Consider Available `(3, 3, 2)`. The known safe sequence P1, P3, P4, P0, P2 is checked by updating Work after each completion, not by adding every process's maximum claim. The first process must fit the current available resources; after it finishes, its allocated resources return to the pool. The sequence is not a required runtime schedule. It shows only that there exists an order in which all declared claims could be met.
+
+When evaluating a new request, first reject it if it exceeds the process's remaining Need or the currently Available vector. Otherwise tentatively subtract the request from Available and add it to that process's Allocation, then recompute Need and run the safety search. Grant only if the new state is safe; otherwise restore the old allocation and make the process wait. Keep vectors componentwise: having enough of one resource type cannot compensate for lacking another.
+
+## Explain the liveness term precisely
+
+Deadlock means a set of tasks cannot proceed because each waits on resources held by another member of the set. Livelock means tasks continue changing state but their reactions prevent useful progress, as with two clients that repeatedly back off and retry in lockstep. Starvation means the system as a whole progresses but one task repeatedly loses access. Randomized backoff can reduce livelock; fair queues or aging can reduce starvation; lock ordering can eliminate a class of deadlocks. A safe state is not a fairness guarantee, and an unsafe state is not proof that deadlock already exists.
+
+## Read a safety sequence as a proof
+
+The safety algorithm is a constructive argument. Start with `Work` equal to the currently available resource vector. Find a process whose remaining `Need` is no greater than `Work` in every resource type. Pretend it finishes, then add its current allocation back to `Work`. Repeat. If every process can be placed in a sequence, that sequence demonstrates that some completion order exists under the declared maximum-demand assumptions.
+
+For example, with available resources `(3, 3, 2)`, suppose P1 needs `(1, 2, 2)` and holds `(2, 0, 0)`. P1 can finish because each need component is within the available vector. Releasing its allocation produces `(5, 3, 2)` for the next check. This is not a prediction of the actual scheduler order; it is a proof that at least one safe order exists.
+
+The algorithm's assumptions are demanding. Every process must declare a maximum, resource counts must be finite, and resources must be released when work completes. For arbitrary services, maximum future demand can be difficult to know. The model is still valuable because it clarifies the difference between currently available capacity and a state from which completion can be guaranteed.
+
+### Separate four different failure symptoms
+
+Deadlock means a set of participants waits in a cycle and none can proceed. Livelock means participants keep taking actions but those actions prevent useful progress, as when two workers repeatedly back off and retry in sync. Starvation means one participant waits indefinitely while others make progress. Low throughput means the system is slow overall, but does not alone identify which of these conditions exists.
+
+Use observations that match the symptom. A stable wait-for cycle suggests deadlock. Repeated state changes without completed work suggest livelock. Per-request wait age and admission history can reveal starvation. Queue length, service time, and resource utilization help explain general throughput. A retry delay with random jitter can break synchronized livelock, while a fair admission policy may address starvation; neither is a universal fix.
+
 ## Practice
 
 **Scenario:** A service may have several resources, and granting each request immediately can leave the system unable to complete any job.

@@ -71,6 +71,36 @@ An allocator obtains larger chunks from the OS and subdivides them; free lists, 
 > [!pitfall]
 > **Common mistake:** A memory leak means live allocations are no longer reachable or released; fragmentation is a layout problem even when free bytes exist. Allocator policy trades speed, space reuse, locality, and contention.
 
+## Distinguish internal and external fragmentation
+
+Internal fragmentation is unused space inside an allocated block. If an allocator rounds a 33-byte request up to a 48-byte size class, 15 bytes are internal slack for that allocation. External fragmentation is free space split into gaps that are too small or poorly placed to satisfy a larger contiguous request, even when the total free bytes are sufficient. Virtual memory lets the kernel map nonadjacent physical frames into adjacent virtual pages, reducing some physical-contiguity constraints, but user-space allocators still manage chunks and free-list shapes within their arenas.
+
+Repeated allocate/free patterns can create fragmentation. Suppose a long-lived 1 KiB object sits between short-lived objects that are freed. The surrounding holes may be usable for smaller requests while preventing a larger contiguous chunk from being returned to the operating system. An allocator may keep arenas for reuse instead of releasing every freed byte immediately, so process RSS can remain high even when the application has freed objects. High RSS alone does not prove a leak; live-object counts and allocator statistics help distinguish retained free memory from unreachable allocations.
+
+### Follow an allocation from request to page
+
+An application requests an object from its language runtime or library allocator. The allocator may satisfy it from a free chunk in an existing arena, split a larger chunk, or request more memory from the kernel. Large allocations may follow a separate mapping path. The operating system then manages pages, while hardware translates the resulting virtual addresses when the program touches them. Allocation success can therefore precede physical residency, depending on overcommit and OS policy.
+
+Freeing an object usually returns it first to the allocator, not necessarily to the kernel. The allocator can reuse the block for another object. Returning whole pages may require that no live allocation remains on them and that the allocator's release strategy permits it. This layered view helps explain why a service can report freed objects but retain its address-space size or RSS.
+
+### Diagnose leaks and allocation pressure
+
+Compare live object counts, allocation rate, heap profiles, virtual size, RSS, and container memory usage over time under a repeatable load. A leak is memory that remains reachable or otherwise unreclaimed when the application no longer needs it; fragmentation and allocator caching can raise footprint without a growing live set. A high allocation rate can also cause CPU overhead and garbage-collection pauses even if the steady live set is modest.
+
+For latency-sensitive paths, object pooling may reduce allocation churn, but a pool that grows without bounds becomes another memory-retention problem. Measure before adding one. Pool only objects with clear ownership and a bounded lifecycle, and reset state before reuse so one request cannot observe data left by another.
+
+### Compare lifetime patterns
+
+An arena allocator works well when many objects share a lifetime: allocate them together, use them, then release the whole arena. It can avoid per-object free-list work and fragmentation between unrelated lifetimes. It is a poor fit when one object must outlive the rest, because retaining that object can keep the entire arena allocated. A general-purpose allocator handles mixed lifetimes more flexibly but must manage fragmentation and metadata.
+
+Per-thread caches can reduce lock contention for small allocations, while increasing retained memory across many threads. Large objects may bypass ordinary size classes and receive separate mappings so they can be returned more directly. These are common strategies, not promises about every allocator. Inspect the runtime or allocator documentation before assuming a specific threshold or release behavior.
+
+### Follow object reachability in managed runtimes
+
+In a garbage-collected language, unreachable objects can be reclaimed, but collection timing is not necessarily immediate. A global cache, event listener, closure, or long-lived request object can keep a large graph reachable. Heap snapshots and retaining paths show why an object remains live. A rising allocation rate with a stable live set can create frequent collection work without a traditional leak.
+
+In manual-memory languages, ownership errors can cause leaks, use-after-free, or double-free. Clear ownership rules and tools such as sanitizers or heap profilers help catch these cases. For both styles, compare the application's live data with process and container memory measurements; the allocator and OS layers can retain capacity after the application-level object is gone.
+
 ## Practice
 
 **Scenario:** A service repeatedly allocates and frees variable-sized objects. The allocator must find space quickly while limiting fragmentation.

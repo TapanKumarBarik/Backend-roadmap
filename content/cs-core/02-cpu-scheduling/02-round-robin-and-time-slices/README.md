@@ -71,7 +71,7 @@ print(" -> ".join(timeline))
 
 JavaScript version:
 
-```javascrip
+```javascript
 const jobs = [["A", 5], ["B", 2], ["C", 1]];
 const quantum = 2;
 const remaining = new Map(jobs);
@@ -103,6 +103,44 @@ The Python version models the same queue and should produce the same timeline wh
 > [!pitfall]
 > **A smaller quantum is not free responsiveness.** It can increase scheduler and context-switch work; an excessively large quantum approaches FCFS behavior.
 
+## Deep dive: choose a quantum against real costs
+
+Let three jobs A, B, and C arrive together with bursts 5, 3, and 1 ms. With a round-robin quantum of 2 ms and no switching overhead, the CPU runs A from 0 to 2, B from 2 to 4, C from 4 to 5 and completes it, then A from 5 to 7, B from 7 to 8 and completes it, and finally A from 8 to 9. The first response starts are 0, 2, and 4 ms; completion times are 9, 8, and 5 ms. The queue order and the rule for a job that finishes exactly at a slice boundary must be stated to make the trace reproducible.
+
+A very small quantum gives each runnable job frequent opportunities to run, which can improve response time for short bursts. But every preemption or dispatch consumes work: registers and scheduler state must be managed, caches may be disrupted, and the kernel may need to update timers and queues. If the quantum is far shorter than the typical useful CPU burst, overhead can become large relative to application work. A very large quantum reduces switching and makes round robin behave more like FCFS, delaying later jobs behind a long-running task.
+
+### Blocking changes the queue
+
+An I/O-bound job may use only part of its quantum, then block for an event. The scheduler can run another ready job immediately; it does not need to wait out the unused slice. When the event completes, the job becomes ready again and joins a queue according to the policy. Thus a workload with the same CPU bursts but different I/O timing can produce a different timeline. Round robin describes CPU allocation among runnable jobs, not a guarantee that every request receives equal end-to-end service.
+
+Fairness also depends on what receives one turn. Equal time per thread is not necessarily equal time per user if one user creates hundreds of threads. Group scheduling can divide CPU among users or services first, then distribute each group's share internally. Priority and weight rules can intentionally alter the equal-turn model. For interactive tasks, a scheduler may wake a task promptly after I/O while still preventing it from monopolizing CPU.
+
+### A useful selection process
+
+Start with observed burst patterns, number of runnable tasks, and a latency objective. Choose an initial quantum that is comfortably longer than ordinary dispatch overhead but short enough for the response target. Simulate a few traces, then measure run-queue delay, context switches, throughput, and tail latency under load. Repeat with representative CPU-heavy and I/O-heavy cases. Avoid tuning from a single short benchmark: cache warmth, background load, and task arrival order can dominate the result.
+
+### Quantum selection interacts with scale
+
+With one runnable task, a short quantum does not create fairness among tasks, though the timer still causes periodic kernel work. With thousands of runnable tasks, the time before a task receives another turn depends on queue length and quantum together. A rough cycle may be queue length times quantum, plus dispatch overhead; it is not a hard latency guarantee because priorities, blocking, multiple cores, and arrivals change the sequence.
+
+Interactive systems often use different treatment for tasks that yield quickly and tasks that consume full slices. A single fixed quantum is useful for teaching and analysis, but production schedulers may use dynamic priorities or per-task virtual runtime. The scheduler balances prompt wakeups with preventing a process from repeatedly yielding to retain favorable treatment. Test both a short interactive burst and a long CPU-bound job when evaluating responsiveness.
+
+### Recompute a trace when a job blocks
+
+Let A need 4 ms of CPU and block for 5 ms of I/O after its first 2 ms. Let B need 4 ms of CPU, and use a round-robin quantum of 2 ms. A runs from 0 to 2 and blocks; B runs from 2 to 4 and goes to the queue; A's I/O completes at 7 and A returns to the ready queue. Depending on the queue rule and whether B has already received another slice, the next order follows from the exact enqueue events. This example shows why a CPU burst sequence and an I/O timeline must be modeled separately.
+
+When a task blocks, it stops consuming CPU but its request remains in the system. If the measurement is end-to-end latency, the I/O wait still counts. A CPU scheduling metric may count only ready-queue waiting. State the measurement boundary before interpreting a result. Round robin can make CPU access more regular without shortening the underlying device delay.
+
+### Equal slices do not guarantee equal request latency
+
+Round robin gives runnable tasks regular turns under its queue assumptions, but a request can still wait on I/O, a lock, or a remote service. A process with several runnable threads may receive more turns than one with a single thread unless the scheduler accounts for groups. Also, a job that wakes just after its turn can wait nearly a full rotation before running again. Use the policy to reason about CPU fairness; measure the complete request path to assess application responsiveness.
+
+### Interpret the response-time bound carefully
+
+If n equal-priority tasks are continuously runnable and each receives a quantum q, a rough bound on time until a task's next turn is `(n - 1) * q`, plus dispatch overhead. This is only a simplified estimate: tasks may block, higher-priority work may run, cores may execute several tasks simultaneously, and queue membership may change. The equation is still useful for understanding why a fixed quantum cannot guarantee low response when the runnable set grows without limit.
+
+If the target response interval is 100 ms and the runnable queue can contain 100 tasks, a 10 ms quantum already yields a rough full rotation near one second, before overhead. The remedy may be admission control, more capacity, priority classes, or a different queueing policy, rather than simply reducing q. A shorter quantum can reduce the rotation time but increase overhead. Make the workload assumption explicit before using this estimate to size a system.
+
 ## Practice
 
 <details>
@@ -123,7 +161,7 @@ It waits outside the runnable queue. When the awaited event completes, it become
 FCFS, because jobs may run for a long time before the scheduler rotates to another job.
 </details>
 
-## Small observation projec
+## Small observation project
 
 Simulate the same jobs with `q=1`, `q=2`, and `q=5`. Compare first-service times, completion times, number of turns, and the number of potential preemptions. Keep the job set constant so the quantum is the only changed factor.
 

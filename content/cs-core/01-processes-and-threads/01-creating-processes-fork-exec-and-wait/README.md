@@ -1,4 +1,4 @@
-# Creating Processes: fork, exec and wai
+# Creating Processes: fork, exec and wait
 
 On Unix-like systems, process creation and program replacement are separate operations.
 
@@ -74,7 +74,7 @@ for step, event in enumerate(events, start=1):
 
 The same toy trace in JavaScript:
 
-```javascrip
+```javascript
 const events = [
   "shell parses argv",
   "parent creates child",
@@ -92,6 +92,34 @@ It prints the same five lines. Only an actual OS API call can create or wait for
 
 > [!pitfall]
 > **`exec` does not mean “start another process.”** A successful exec replaces the calling process image. A shell normally forks first when it wants to keep running after the command.
+
+## Deep dive: the launch protocol and its failure paths
+
+Consider the shell command `grep error app.log`. The shell first parses words and operators, expands the environment and wildcard syntax that its language supports, and prepares an argument vector. The argument vector preserves boundaries: `grep`, `error`, and `app.log` are three arguments. A shell should not build one unquoted string and ask another shell to reinterpret it, because spaces, quotes, substitutions, and metacharacters can change which program runs and what it receives.
+
+For a foreground external command, the familiar Unix pattern is to create a child and have that child replace its program image. The parent retains its own memory and shell state, then waits for the child. The child can set up redirections before `exec`: open a file, connect it to standard output, close descriptors it does not need, and then execute the command. A pipeline extends the same idea by creating pipes, arranging the read and write ends in separate children, and closing every unused copy. A forgotten open pipe end can keep a reader from ever observing end-of-file.
+
+### Return paths matter
+
+After `fork`, both parent and child continue at the return point, with different return values. The parent normally records the child identifier and follows its job-control path. The child performs launch setup. If `exec` succeeds, the child is now running the requested program and the old code after the call is gone. If `exec` fails, it returns an error to the child; that child must report the error and exit, or it may accidentally continue executing the shell's code.
+
+The parent must handle more than the successful case. Process creation can fail due to resource limits; the command may not exist; permissions may deny execution; and the child may be interrupted or terminated by a signal. A parent may wait for one specific child, wait for any child, or use a nonblocking wait to update job status. Exit status is a compact result, not a full explanation of why a command behaved as it did. Shells combine status with signals, pipelines, and job-control rules.
+
+### Copy-on-write and descriptor inheritance
+
+Copy-on-write makes a forked address space appear independent while deferring physical page copies. Parent and child may initially map the same read-only physical pages. A write causes a protection fault; the kernel allocates a private page and updates the writer's mapping before retrying the instruction. This reduces immediate copying when a child soon calls `exec`, but it does not mean fork is cost-free: the kernel still creates process metadata and page-table structures, and large address spaces can incur overhead.
+
+Open descriptors normally survive exec unless they have a close-on-exec flag. This lets the shell configure standard input and output for the child, but accidental inheritance can leak sockets or files into unrelated commands. Set close-on-exec by default for descriptors that should not cross the boundary, then explicitly preserve the descriptors needed for a pipeline. Safe launching depends on the coordinated behavior of parsing, descriptor setup, error handling, and waiting.
+
+### Signals, job control, and exit status
+
+A shell usually places a foreground command in a process group so terminal signals can reach the job as a unit. If the user presses the interrupt key, the shell may relay or allow the terminal to deliver a signal to the foreground group. A child can terminate normally with an exit code or because it received a signal; the parent obtains that distinction through its wait result. Shells then translate the result into their own status convention. Do not assume every nonzero status means the command ran and rejected its input; it may have failed during setup or been interrupted.
+
+For a pipeline such as `producer | consumer`, the shell creates both child processes, connects the producer's output descriptor to the consumer's input descriptor, and closes unused pipe ends in every process. If the parent forgets to close its write end, the consumer may wait forever for EOF even after the producer exits. If the consumer exits early, the producer may encounter a broken-pipe condition. A correct launch sequence must manage descriptors and child statuses for the whole pipeline, not merely call fork and exec twice.
+
+### Waiting is part of resource cleanup
+
+Waiting can be blocking or nonblocking. A shell that waits for a foreground command blocks its own execution path but may still respond to signals and update job state. A background job is recorded and reaped later, often when a signal indicates a child changed state. If a program creates many children and never collects their status, the OS must retain bookkeeping records. Supervisors should handle termination, restart policy, and cleanup explicitly so failed children do not accumulate or leave stale application state.
 
 ## Practice
 
@@ -113,7 +141,7 @@ To collect the child's termination status and let the OS release the remaining b
 The attempted replacement failed. On success, execution continues in the new program, so the old call site does not resume.
 </details>
 
-## Small observation projec
+## Small observation project
 
 On Linux, run `strace -f -e trace=process sh -c 'printf ok'`. Identify the process-creation call, the exec-family call, and the wait-related event in the trace. Exact calls depend on the shell and libc; use this as observation, not as a promise that every shell follows one identical sequence.
 
