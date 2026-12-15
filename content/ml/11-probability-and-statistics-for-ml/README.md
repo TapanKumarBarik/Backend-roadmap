@@ -9,7 +9,7 @@ Track 11 of [Machine Learning](../README.md). Every lesson below has its page; t
 | # | Lesson | Status |
 |---|--------|--------|
 | 00 | [From Samples to Populations](00-from-samples-to-populations/README.md) | **Ready** |
-| 01 | [The Law of Large Numbers and the Central Limit Theorem](01-the-law-of-large-numbers-and-the-central-limit-theorem/README.md) | *Soon* |
+| 01 | [The Law of Large Numbers and the Central Limit Theorem](01-the-law-of-large-numbers-and-the-central-limit-theorem/README.md) | **Ready** |
 | 02 | [Estimation: Bias, Variance and Maximum Likelihood](02-estimation-bias-variance-and-maximum-likelihood/README.md) | *Soon* |
 | 03 | [Confidence Intervals](03-confidence-intervals/README.md) | *Soon* |
 | 04 | [Hypothesis Testing, P-Values and Power](04-hypothesis-testing-p-values-and-power/README.md) | *Soon* |

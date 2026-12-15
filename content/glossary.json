@@ -280,9 +280,20 @@
       ]
     },
     {
+      "term": "Cauchy distribution",
+      "group": "stats",
+      "definition": "A bell-shaped but very heavy-tailed distribution with no mean: the average of n draws is no more accurate than one draw, so only its median is useful.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/01-the-law-of-large-numbers-and-the-central-limit-theorem",
+      "related": [
+        "Heavy-tailed distribution",
+        "Median"
+      ]
+    },
+    {
       "term": "Central limit theorem",
       "group": "stats",
       "definition": "The average of many independent samples is close to normally distributed whatever the shape of the data, which is why many tests and intervals work.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/01-the-law-of-large-numbers-and-the-central-limit-theorem",
       "related": [
         "Normal distribution",
         "Standard error"
@@ -766,6 +777,16 @@
       ]
     },
     {
+      "term": "Heavy-tailed distribution",
+      "group": "stats",
+      "definition": "A distribution in which very large values are much more common than a bell curve allows, such as incomes or file sizes. Averages of it settle slowly, and the usual interval can be far too narrow.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/01-the-law-of-large-numbers-and-the-central-limit-theorem",
+      "related": [
+        "Skewness",
+        "Central limit theorem"
+      ]
+    },
+    {
       "term": "Hyperparameter",
       "group": "ml",
       "definition": "A setting chosen before training, such as the learning rate, the depth of a tree or the strength of regularisation, and tuned on validation data.",
@@ -792,6 +813,16 @@
       "lesson": "ml/05-feature-engineering-and-feature-stores/00-missing-values-imputation-and-missingness-signals",
       "related": [
         "Missing value"
+      ]
+    },
+    {
+      "term": "Independent and identically distributed",
+      "group": "stats",
+      "definition": "Draws that do not influence one another (independent) and come from the same distribution (identically distributed). Abbreviated iid, it is the assumption behind most standard errors.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/01-the-law-of-large-numbers-and-the-central-limit-theorem",
+      "related": [
+        "Standard error",
+        "Law of large numbers"
       ]
     },
     {
@@ -873,7 +904,8 @@
     {
       "term": "Law of large numbers",
       "group": "stats",
-      "definition": "The average of more and more independent samples gets closer to the true mean.",
+      "definition": "The average of more and more independent draws gets closer to the true mean, if the mean exists. It says nothing about a short streak being evened out.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/01-the-law-of-large-numbers-and-the-central-limit-theorem",
       "related": [
         "Central limit theorem",
         "Mean"
