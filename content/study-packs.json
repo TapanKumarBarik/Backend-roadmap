@@ -146,6 +146,23 @@
           ]
         }
       ]
+    },
+    {
+      "id": "computer-science",
+      "title": "Computer Science and Systems",
+      "intro": "Complete, offline-ready books for the foundations behind backend engineering and system design.",
+      "packs": [
+        {
+          "id": "operating-systems-complete-book",
+          "code": "CS CORE",
+          "folder": "notes/cs-core",
+          "title": "Operating Systems: Complete Study Guide",
+          "summary": "A book-length course covering how programs run, processes and threads, CPU scheduling, synchronization, virtual memory, files and I/O, containers, and OS interview preparation.",
+          "files": [
+            { "kind": "book", "title": "Operating Systems: Complete Study Guide", "file": "operating-systems-complete-guide.pdf", "pages": 356 }
+          ]
+        }
+      ]
     }
   ]
 }

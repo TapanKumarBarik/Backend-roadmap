@@ -1,6 +1,7 @@
 // Interactive search, category tabs, SVG icons, and section-grid enhancement for /study-packs/.
 
 const SECTION_ICONS = {
+  'computer-science': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 9h6v6H9zM9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></svg>',
   'oop-solid': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M6 10h12M8 10v10M16 10v10M12 4l8 6H4l8-6z"/></svg>',
   patterns: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M10.8 7.2 7.2 15.8M13.2 7.2l3.6 8.6M8.5 18h7"/></svg>',
   'case-studies': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13l3 2.5L8 18M13 18h4"/></svg>',
@@ -13,6 +14,7 @@ const DL_ICON = '<svg class="sp-dl-ico" viewBox="0 0 24 24" fill="none" stroke="
 
 function classifySection(sec) {
   const id = sec.getAttribute('aria-labelledby') || '';
+  if (id.includes('computer-science')) return 'computer-science';
   if (id.includes('lld-python')) return 'oop-solid';
   if (id.includes('lld-patterns')) return 'patterns';
   if (id.includes('lld-case-studies')) return 'case-studies';

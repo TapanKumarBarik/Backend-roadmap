@@ -16,6 +16,7 @@ const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const FILE_NAME = /^[a-z0-9]+(-[a-z0-9]+)*\.pdf$/;
 const isCount = (n) => Number.isInteger(n) && n > 0;
 const isText = (s) => typeof s === 'string' && s.trim().length > 0;
+const isPublicFolder = (s) => isText(s) && !/^\/|\/$|\.\./.test(s) && s.split('/').every((part) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(part));
 
 /** The catalogue, or an empty one when the file is not there. */
 export function loadStudyPacks(file = STUDY_PACKS_FILE) {
@@ -24,8 +25,8 @@ export function loadStudyPacks(file = STUDY_PACKS_FILE) {
 }
 
 /** The size in bytes of a catalogued file on disk, 0 when it is not there. */
-export const diskSizeOf = (data) => (file) => {
-  try { return fs.statSync(path.join(PUBLIC_ROOT, data.folder, file)).size; } catch { return 0; }
+export const diskSizeOf = (data) => (file, folder = data.folder) => {
+  try { return fs.statSync(path.join(PUBLIC_ROOT, folder, file)).size; } catch { return 0; }
 };
 
 /** The PDFs that are in the folder on disk. */
@@ -37,14 +38,14 @@ export const diskFolderListing = (data) => () => {
 export const allPacks = (data) => data.sections.flatMap((section) => section.packs);
 
 /**
- * What is wrong with the catalogue, as sentences that name the entry. `sizeOf(file)` is the file's size in bytes (0 when it is missing) and `listing()` the names in the folder.
+ * What is wrong with the catalogue, as sentences that name the entry. `sizeOf(file, folder)` is the file's size in bytes (0 when it is missing) and `listing()` the names in the shared folder.
  * @param {any} data
- * @param {{ sizeOf: (file: string) => number, listing: () => string[] }} options
+ * @param {{ sizeOf: (file: string, folder?: string) => number, listing: () => string[] }} options
  */
 export function validateStudyPacks(data, { sizeOf, listing }) {
   const problems = [];
   if (!data || typeof data !== 'object') return ['the catalogue is not an object'];
-  if (!isText(data.folder) || /^\/|\/$|\.\./.test(data.folder)) problems.push('"folder" must be a path under webapp/public, with no slash at either end');
+  if (!isPublicFolder(data.folder)) problems.push('"folder" must be a path under webapp/public, with no slash at either end');
   if (!Array.isArray(data.sections) || data.sections.length === 0) return [...problems, 'there are no sections'];
   const ids = new Set();
   const files = new Set();
@@ -60,6 +61,8 @@ export function validateStudyPacks(data, { sizeOf, listing }) {
       if (!SLUG.test(pack.id || '')) problems.push(`${name}: "id" must be lower-case words joined by hyphens`);
       else claim(ids, pack.id, 'the id');
       for (const field of ['title', 'summary']) if (!isText(pack[field])) problems.push(`${name}: "${field}" is missing or empty`);
+      const folder = pack.folder || data.folder;
+      if (pack.folder !== undefined && !isPublicFolder(pack.folder)) problems.push(`${name}: "folder" must be a path under webapp/public, with no slash at either end`);
       if (pack.code !== undefined && !isText(pack.code)) problems.push(`${name}: "code" is empty`);
       if (!Array.isArray(pack.files) || pack.files.length === 0) { problems.push(`${name}: it has no files`); continue; }
       for (const f of pack.files) {
@@ -69,7 +72,7 @@ export function validateStudyPacks(data, { sizeOf, listing }) {
         if (!FILE_NAME.test(f.file || '')) problems.push(`${at2}: the file name must be lower-case words joined by hyphens, ending in .pdf`);
         else {
           claim(files, f.file, 'the file');
-          if (sizeOf(f.file) <= 0) problems.push(`${at2}: there is no such file in ${data.folder}`);
+          if (sizeOf(f.file, folder) <= 0) problems.push(`${at2}: there is no such file in ${folder}`);
         }
         if (!isCount(f.pages)) problems.push(`${at2}: "pages" must be a whole number above 0`);
         if (f.labs !== undefined && (f.kind !== 'labs' || !isCount(f.labs))) problems.push(`${at2}: "labs" is for a lab workbook, and a whole number above 0`);
@@ -89,7 +92,7 @@ const plural = (n, word) => `${count(n)} ${word}${n === 1 ? '' : 's'}`;
 export const formatSize = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
 
 /** The page's address for a file. */
-export const addressOf = (data, file) => `/${data.folder}/${file}`;
+export const addressOf = (data, file, folder = data.folder) => `/${folder}/${file}`;
 
 /** What one file's line says besides its title: what it is, how many labs, pages and megabytes. */
 export function fileFacts(f, sizeOf) {
@@ -98,22 +101,27 @@ export function fileFacts(f, sizeOf) {
 
 /** The totals line: how much there is to download. */
 export function totalsText(data, sizeOf) {
-  const files = allPacks(data).flatMap((pack) => pack.files);
-  return `${plural(files.length, 'PDF')} · ${plural(files.reduce((sum, f) => sum + f.pages, 0), 'page')} · ${formatSize(files.reduce((sum, f) => sum + sizeOf(f.file), 0))} in all`;
+  const files = allPacks(data).flatMap((pack) => pack.files.map((file) => ({ ...file, folder: pack.folder || data.folder })));
+  const totalBytes = files.reduce((sum, f) => sum + sizeOf(f.file, f.folder), 0);
+  return `${plural(files.length, 'PDF')} · ${plural(files.reduce((sum, f) => sum + f.pages, 0), 'page')} · ${formatSize(totalBytes)} in all`;
 }
 
 /** The catalogue as HTML for the page: the totals, then each section with a card for each pack and a link for each of its files. */
 export function studyPacksHtml(data, sizeOf = diskSizeOf(data)) {
   if (!data.sections.length) return '';
-  const card = (pack) => [
+  const card = (pack) => {
+    const folder = pack.folder || data.folder;
+    const factsSize = (file) => sizeOf(file, folder);
+    return [
     `<article class="tool-card study-pack" id="${esc(pack.id)}">`,
     `<h3>${pack.code ? `<span class="study-code">${esc(pack.code)}</span> ` : ''}${esc(pack.title)}</h3>`,
     `<p>${esc(pack.summary)}</p>`,
     '<ul class="study-files">',
-    ...pack.files.map((f) => `<li><a href="${esc(addressOf(data, f.file))}" type="application/pdf" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a><span class="study-meta">${esc(fileFacts(f, sizeOf))}</span></li>`),
+    ...pack.files.map((f) => `<li><a href="${esc(addressOf(data, f.file, folder))}" type="application/pdf" target="_blank" rel="noopener noreferrer">${esc(f.title)}</a><span class="study-meta">${esc(fileFacts(f, factsSize))}</span></li>`),
     '</ul>',
     '</article>'
-  ].join('');
+    ].join('');
+  };
   const section = (s) => [
     `<section class="study-section" aria-labelledby="section-${esc(s.id)}">`,
     `<h2 id="section-${esc(s.id)}">${esc(s.title)}</h2>`,
