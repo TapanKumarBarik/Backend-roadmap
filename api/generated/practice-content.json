@@ -140300,6 +140300,447 @@
     }
    ]
   },
+  "recursion-halving-digits-sequences-and-fibonacci": {
+   "title": "Recursion: halving, digits, sequences and Fibonacci",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/10-recursion-1/README.md",
+   "description": "The base case and the recursive case; halving the exponent of a power and counting its calls, and the mistake of asking for the half twice; the digit sum as a recursion and why digit sums keep the remainder mod 9, so that magic numbers are n % 9 == 1; a rule with three calls, memoization and the loop with three variables; the Fibonacci pair, fast doubling and its 61 calls for n = 10^18; and printing before or after the call.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What are the two parts that every recursion needs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A loop and a counter"
+      },
+      {
+       "id": "b",
+       "text": "A table and a stack"
+      },
+      {
+       "id": "c",
+       "text": "A base case that answers directly, and a recursive case that calls on something smaller"
+      },
+      {
+       "id": "d",
+       "text": "A print before and a print after"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Without the base case the calls never stop, and without a call on something smaller it is not a recursion."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How many calls does power(x, 100, d) make, halving the exponent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "7"
+      },
+      {
+       "id": "c",
+       "text": "100"
+      },
+      {
+       "id": "d",
+       "text": "50"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The exponents are 100, 50, 25, 12, 6, 3, 1, 0: eight calls, one more than the number of bits of 100."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why does a power function that computes the half twice, power(x, n // 2) * power(x, n // 2), lose the benefit of halving?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It computes the wrong power"
+      },
+      {
+       "id": "b",
+       "text": "The calls double at every level, so there are about n of them"
+      },
+      {
+       "id": "c",
+       "text": "It needs a bigger base case"
+      },
+      {
+       "id": "d",
+       "text": "The remainder is not taken"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each call makes two calls for the half, so level k has 2^k calls and the total is proportional to n. The half must be asked for once and kept."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the base case of power(x, n, d), and why is it 1 % d and not 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "n = 1, because x to the 1 is x"
+      },
+      {
+       "id": "b",
+       "text": "n = 0, because d is always above 1"
+      },
+      {
+       "id": "c",
+       "text": "x = 0, because 0 to any power is 0"
+      },
+      {
+       "id": "d",
+       "text": "n = 0, and 1 % d is 0 when d is 1"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Any number to the power 0 is 1, and every answer is a remainder modulo d. For d = 1 every remainder is 0."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is digit_sum(305)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "35"
+      },
+      {
+       "id": "b",
+       "text": "8"
+      },
+      {
+       "id": "c",
+       "text": "305"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "digit_sum(305) = 5 + digit_sum(30) = 5 + (0 + digit_sum(3)) = 5 + 3 = 8, in 4 calls: 305, 30, 3 and 0."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why does a digit sum keep the remainder of a number modulo 9?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10 leaves the remainder 1 modulo 9, so every power of 10 does, and a digit d at that place is d more than a multiple of 9"
+      },
+      {
+       "id": "b",
+       "text": "Because 9 is the biggest digit"
+      },
+      {
+       "id": "c",
+       "text": "Because digits are added from the right"
+      },
+      {
+       "id": "d",
+       "text": "Because 9 divides every power of 10"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "10 = 9 + 1, 100 = 99 + 1, and so on. The value of the number is the digits plus multiples of 9."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which of these numbers is magic (repeated digit sums end in 1)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "99"
+      },
+      {
+       "id": "b",
+       "text": "29"
+      },
+      {
+       "id": "c",
+       "text": "55"
+      },
+      {
+       "id": "d",
+       "text": "36"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "55 leaves the remainder 1 modulo 9 and 55 → 10 → 1. 99 and 36 leave 0 (they end in 9), and 29 leaves 2 (it ends in 2)."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "For a number that is a multiple of 9, what single digit do the repeated digit sums end in?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0"
+      },
+      {
+       "id": "b",
+       "text": "9"
+      },
+      {
+       "id": "c",
+       "text": "1"
+      },
+      {
+       "id": "d",
+       "text": "3"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The digital root of n above 0 is 1 + (n - 1) % 9, which is 9 for a multiple of 9, never 0."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "About how many calls does the rule f(n) = f(n - 1) + f(n - 2) + f(n - 3) + n make when it is written as it stands, for n = 25?",
+     "options": [
+      {
+       "id": "a",
+       "text": "25"
+      },
+      {
+       "id": "b",
+       "text": "About 75"
+      },
+      {
+       "id": "c",
+       "text": "About 600"
+      },
+      {
+       "id": "d",
+       "text": "About 2.7 million"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each call makes three more, and the calls grow by about 1.84 for each n: 2,700,421 calls for n = 25."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does memoization do to that recursion?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each term is worked out once and looked up afterwards, so there are about 3n calls"
+      },
+      {
+       "id": "b",
+       "text": "It makes the stack shallower"
+      },
+      {
+       "id": "c",
+       "text": "It replaces the recursion by a loop"
+      },
+      {
+       "id": "d",
+       "text": "It removes the base case"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "f(25) takes 70 calls instead of 2,700,421. The stack is still n deep, which is why a million terms need a loop."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "A term of f needs only the three terms before it. What is the finished program?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A recursion with a table of n entries"
+      },
+      {
+       "id": "b",
+       "text": "A recursion that halves n"
+      },
+      {
+       "id": "c",
+       "text": "A loop that keeps three variables and slides them along: n steps and O(1) memory"
+      },
+      {
+       "id": "d",
+       "text": "A matrix of size n by n"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "a, b, c = b, c, a + b + c + k, for k from 3 to n. No table and no stack."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does the Fibonacci recursion return in the pair version?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The two calls it still has to make"
+      },
+      {
+       "id": "b",
+       "text": "F(n) and the number of calls"
+      },
+      {
+       "id": "c",
+       "text": "F(n) and F(n - 2)"
+      },
+      {
+       "id": "d",
+       "text": "The pair (F(n), F(n + 1))"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "The pair for n comes from the pair for n - 1 with one addition, so there is one call for each n."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "The pair for 5 is (F(5), F(6)) = (5, 8). What is F(10)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "55"
+      },
+      {
+       "id": "b",
+       "text": "40"
+      },
+      {
+       "id": "c",
+       "text": "89"
+      },
+      {
+       "id": "d",
+       "text": "64"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "F(2k) = a * (2b - a) = 5 * (16 - 5) = 55. (And F(11) = a² + b² = 25 + 64 = 89.)"
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "About how many calls does Fibonacci by doubling make for n = 10^18?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10^18"
+      },
+      {
+       "id": "b",
+       "text": "61"
+      },
+      {
+       "id": "c",
+       "text": "10^9"
+      },
+      {
+       "id": "d",
+       "text": "1,000"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The calls go n, n // 2, n // 4, ... 0: one for each of the 60 bits of 10^18, and the base case."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A recursion prints its argument after the recursive call. In which order are the items printed, and why?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In order, because the first call prints first"
+      },
+      {
+       "id": "b",
+       "text": "Sorted, because the stack sorts them"
+      },
+      {
+       "id": "c",
+       "text": "In reverse, because the last call returns first"
+      },
+      {
+       "id": "d",
+       "text": "In reverse, because the first call is the last to start"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "The calls go down one by one, and the prints happen as they return, so the last item is printed first. A print before the call prints in order."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why does print_reverse use an index and not a slice of the text?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A slice copies the rest of the text at every call, which costs about n squared characters"
+      },
+      {
+       "id": "b",
+       "text": "A slice cannot be empty"
+      },
+      {
+       "id": "c",
+       "text": "An index is needed for the base case"
+      },
+      {
+       "id": "d",
+       "text": "Slices do not work on a stack"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "text[1:] copies n - 1 characters, then n - 2, and so on: n² / 2 characters in all, where an index copies nothing."
+    }
+   ]
+  },
   "recursion-on-lists-powers-and-counting-calls": {
    "title": "Recursion on lists, powers and counting calls",
    "topic": "algorithms",
@@ -140738,6 +141179,447 @@
       "c"
      ],
      "explanation": "Two calls on n − 1 give a tree with 1 + 2 + 4 + … + 2ⁿ = 2ⁿ⁺¹ − 1 calls: 131,071 for n = 16. Only 17 of them wait at once, so it is slow without being deep."
+    }
+   ]
+  },
+  "recursion-over-bits-hanoi-gray-codes-and-the-kth-symbol": {
+   "title": "Recursion over bits: Hanoi, Gray codes and the kth symbol",
+   "topic": "algorithms",
+   "difficulty": "beginner",
+   "module": "sde-program/04-advanced-dsa-1/11-recursion-2/README.md",
+   "description": "The Tower of Hanoi recursion, its base case, its 2^n - 1 moves and 2^(n+1) - 1 calls; the disk moved at move k from the lowest 1 bit; the number of Gray codes and the reflected construction; the code of i as i ^ (i >> 1) and the bit that changes; and the kth symbol of the rows 0 -> 01, 1 -> 10 by the place above and by the parity of the 1 bits of k - 1.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "How many moves does the Tower of Hanoi take for 4 disks?",
+     "options": [
+      {
+       "id": "a",
+       "text": "8"
+      },
+      {
+       "id": "b",
+       "text": "15"
+      },
+      {
+       "id": "c",
+       "text": "16"
+      },
+      {
+       "id": "d",
+       "text": "31"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "2⁴ − 1 = 15. For n disks it is 2ⁿ − 1, and a search over all 3ⁿ positions confirms that none is shorter."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the base case of the Tower of Hanoi recursion?",
+     "options": [
+      {
+       "id": "a",
+       "text": "0 disks: there is nothing to move"
+      },
+      {
+       "id": "b",
+       "text": "1 disk and 3 pegs"
+      },
+      {
+       "id": "c",
+       "text": "The biggest disk"
+      },
+      {
+       "id": "d",
+       "text": "2 disks and 2 pegs"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "With 0 disks the call returns at once. The recursive case moves k − 1 disks aside, the biggest disk, and k − 1 disks back."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why are there 2^(n+1) − 1 calls for n disks, and not 2^n − 1?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each move needs two calls"
+      },
+      {
+       "id": "b",
+       "text": "The pegs are counted as calls"
+      },
+      {
+       "id": "c",
+       "text": "The calls for 0 disks are counted too: 2^n − 1 calls move a disk, and 2^n calls have nothing to move"
+      },
+      {
+       "id": "d",
+       "text": "There is a call for each position"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "For 3 disks there are 7 moves and 8 calls with 0 disks: 15 = 2⁴ − 1 calls."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which disk moves at move 6 of the Tower of Hanoi?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Disk 1"
+      },
+      {
+       "id": "b",
+       "text": "Disk 3"
+      },
+      {
+       "id": "c",
+       "text": "Disk 6"
+      },
+      {
+       "id": "d",
+       "text": "Disk 2"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "6 = 110 has one zero at the end: disk 1 + 1 = 2. (k & −k = 2, whose bit length is 2.)"
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "With 5 disks, at which move does the biggest disk move?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Move 16, the middle one of the 31"
+      },
+      {
+       "id": "b",
+       "text": "Move 31"
+      },
+      {
+       "id": "c",
+       "text": "Move 5"
+      },
+      {
+       "id": "d",
+       "text": "Move 1"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The biggest disk moves once, after the 15 moves that carry the other four aside. 16 = 10000 has four zeros: disk 5."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What does k & -k give?",
+     "options": [
+      {
+       "id": "a",
+       "text": "k without its lowest 1 bit"
+      },
+      {
+       "id": "b",
+       "text": "The lowest 1 bit of k, whose bit length is the disk of move k"
+      },
+      {
+       "id": "c",
+       "text": "The number of 1 bits of k"
+      },
+      {
+       "id": "d",
+       "text": "The highest 1 bit of k"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "k & (k − 1) would remove the lowest 1 bit. k & −k keeps only it."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How many of the 5,040 orders of the numbers 1 to 7 (after 0) make a Gray code of 3 bits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "6"
+      },
+      {
+       "id": "c",
+       "text": "18"
+      },
+      {
+       "id": "d",
+       "text": "5,040"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "Many orders work, which is why the problem asks for the reflected one. For 2 bits two of the 6 orders work."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How is the reflected Gray code of n bits built from the code of n − 1 bits?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The list twice, the second time with a leading 1"
+      },
+      {
+       "id": "b",
+       "text": "The list with a 0 added at the end of each number"
+      },
+      {
+       "id": "c",
+       "text": "The list sorted"
+      },
+      {
+       "id": "d",
+       "text": "The list, then the same list backwards with a leading 1 added"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Reflecting makes the two neighbours at the seam the same number, one with a leading 0 and one with a leading 1: one bit apart."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the Gray code of 5 as i ^ (i >> 1)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7"
+      },
+      {
+       "id": "b",
+       "text": "4"
+      },
+      {
+       "id": "c",
+       "text": "6"
+      },
+      {
+       "id": "d",
+       "text": "5"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "5 = 101 and 5 >> 1 = 010, so 101 ^ 010 = 111 = 7. That is the entry of 0, 1, 3, 2, 6, 7, 5, 4 at i = 5."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Between the Gray codes of i − 1 and i, which bit changes?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always bit 0"
+      },
+      {
+       "id": "b",
+       "text": "The bit numbered by the number of zeros at the end of i"
+      },
+      {
+       "id": "c",
+       "text": "The highest bit of i"
+      },
+      {
+       "id": "d",
+       "text": "The bit numbered by the number of 1s of i"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "0, 1, 0, 2, 0, 1, 0, 3, ...: the ruler of the Tower of Hanoi, shifted by one. It is the wheel to turn in the combination lock."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the rows 0, 01, 0110, 01101001, what are the two children of place p of the row above?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The places p and p + 1, both the same symbol"
+      },
+      {
+       "id": "b",
+       "text": "The places 2p and 2p + 1"
+      },
+      {
+       "id": "c",
+       "text": "The places 2p − 1 and 2p: the symbol itself, then its opposite"
+      },
+      {
+       "id": "d",
+       "text": "The places p and 2p"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "0 becomes 01 and 1 becomes 10, so the first child is the symbol and the second is its opposite."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the symbol at place 3 of row 3?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "0"
+      },
+      {
+       "id": "c",
+       "text": "It depends on n"
+      },
+      {
+       "id": "d",
+       "text": "It is not defined"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Row 3 is 0110. By the recursion: place 3 is the place 2 of row 2, kept (3 is odd), and place 2 of row 2 is the place 1 flipped: 1."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How many calls does the place-above recursion make for place k of row n?",
+     "options": [
+      {
+       "id": "a",
+       "text": "k"
+      },
+      {
+       "id": "b",
+       "text": "2^n"
+      },
+      {
+       "id": "c",
+       "text": "log k"
+      },
+      {
+       "id": "d",
+       "text": "n, one for each row"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "Each call goes up one row until row 1, whatever k is."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does the kth symbol turn into when the recursion is unrolled?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The parity of the number of 1 bits of k"
+      },
+      {
+       "id": "b",
+       "text": "The parity of the number of 1 bits of k − 1"
+      },
+      {
+       "id": "c",
+       "text": "The number of zeros at the end of k"
+      },
+      {
+       "id": "d",
+       "text": "k mod 2"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Going up flips the symbol once for each 1 bit of k − 1. Wikipedia: the Thue–Morse sequence is the parity of the number of 1s of the index."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What is the symbol at place 11 of row 5?",
+     "options": [
+      {
+       "id": "a",
+       "text": "1"
+      },
+      {
+       "id": "b",
+       "text": "It needs row 5 to be built"
+      },
+      {
+       "id": "c",
+       "text": "0"
+      },
+      {
+       "id": "d",
+       "text": "It is 5 mod 2"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "k − 1 = 10 = 1010 has two 1 bits: even, so 0."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why does the kth symbol not depend on n in the formula?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because n is always 500"
+      },
+      {
+       "id": "b",
+       "text": "Because the rows are all equal"
+      },
+      {
+       "id": "c",
+       "text": "Because k is always 1"
+      },
+      {
+       "id": "d",
+       "text": "The row only has to be long enough to hold the place: the symbol is decided by the bits of k − 1"
+      }
+     ],
+     "answer": [
+      "d"
+     ],
+     "explanation": "A place of row n has the same symbol in every longer row, since each row begins with the one before it."
     }
    ]
   },
@@ -176549,6 +177431,50 @@
    ],
    "solution": "def fibonacci(n):\n    if n < 2:\n        return n\n    return fibonacci(n - 1) + fibonacci(n - 2)\n",
    "explanation": "**The idea.** Each Fibonacci number is the sum of the two before it, so the answer for n is built from the answers for n - 1 and n - 2. The first two, 0 and 1, are given: those are the two base cases, and `n < 2: return n` covers both at once.\n\n**Two calls make a tree.** `fibonacci(4)` calls `fibonacci(3)` and `fibonacci(2)`, which call two each, so the calls form a tree of 9, with `fibonacci(2)` computed twice and `fibonacci(1)` three times. The number of calls is `2 * fib(n + 1) - 1`: 15 for n = 5, 177 for n = 10, 242,785 for n = 25. The repeated questions are why n is limited to 25 here.\n\n**Complexity.** The plain recursion is exponential in n (it grows by a factor of about 1.6 for each increase of n by one) and O(n) deep in memory. Writing each answer down the first time makes it O(n) time, and a loop that keeps the last two numbers makes it O(n) time and O(1) memory.\n\n**Where it is used.** The first recursion with two calls, and the standard example of work repeated by a naive recursion. The same recurrence counts the ways to climb stairs one or two steps at a time.\n\n**Mistakes to avoid.** One base case instead of two. Starting the sequence at 1 instead of 0 (then `fibonacci(10)` is wrong by one place). Calling `fibonacci(n - 1) + fibonacci(n - 1)`. Using a recursion for a large n without writing answers down."
+  },
+  "find-fibonacci-ii": {
+   "title": "Find Fibonacci - II",
+   "topic": "math-and-bits",
+   "difficulty": "intermediate",
+   "module": "sde-program/04-advanced-dsa-1/10-recursion-1/README.md",
+   "description": "Find the Nth Fibonacci number modulo 10^9 + 7 for N up to 10^18, with a recursion that returns the pair (F(n), F(n + 1)) and halves n with the doubling identities.",
+   "related": [
+    {
+     "slug": "another-sequence-problem",
+     "why": "Another rule that calls itself, walked up from its first terms."
+    },
+    {
+     "slug": "implement-power-function",
+     "why": "The same halving of an exponent, for a power."
+    },
+    {
+     "slug": "find-factorial",
+     "why": "Another number defined by a recursion."
+    }
+   ],
+   "statement": "The Fibonacci numbers are `F(0) = 0`, `F(1) = 1` and `F(n) = F(n - 1) + F(n - 2)` for `n >= 2`: 0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, ...\n\nWrite `fibonacci(n)` that returns `F(n)` **modulo `10**9 + 7`**.\n\n- `0 <= n <= 10**18`.\n- The rule as it stands makes about 1.6ⁿ calls, and walking up from `F(0)` takes `n` steps, which is 10¹⁸ for the largest input. Write a recursion that **halves `n`**.\n- If the pair `(a, b) = (F(k), F(k + 1))` is known, then `F(2k) = a * (2b - a)` and `F(2k + 1) = a * a + b * b`. The pair for `n` comes from the pair for `n // 2`.\n\n**Examples**\n\n```python\nfibonacci(10)      # 55\nfibonacci(90)      # 210345902    (F(90) = 2880067194370816120)\nfibonacci(0)       # 0\nfibonacci(10**18)  # 209783453\n```",
+   "starter": "def fibonacci(n):\n    \"\"\"F(n) modulo 10**9 + 7, with a recursion that halves n.\"\"\"\n    ...\n",
+   "tests": [
+    "P = 10**9 + 7",
+    "assert fibonacci(10) == 55",
+    "assert fibonacci(90) == 210345902",
+    "assert fibonacci(0) == 0",
+    "assert fibonacci(1) == 1",
+    "assert fibonacci(2) == 1",
+    "assert fibonacci(3) == 2",
+    "assert fibonacci(500) == 550656477",
+    "assert fibonacci(10**6) == 918091266",
+    "assert fibonacci(10**18) == 209783453",
+    "assert fibonacci(92) == 7540113804746346429 % P, \"F(92) is the biggest Fibonacci number below 2**63\"",
+    "a, b = 0, 1\nfor n in range(0, 800):\n    assert fibonacci(n) == a, f\"F({n})\"\n    a, b = b, (a + b) % P\na, b = 0, 1\nfor n in range(100001):\n    if n in (10**4, 12345, 99999, 100000):\n        assert fibonacci(n) == a, f\"F({n})\"\n    a, b = b, (a + b) % P\nfor n in (10**9, 10**9 + 1, 2 * 10**17 + 3, 10**18 - 1, 10**18):\n    left = (fibonacci(n - 1) * fibonacci(n + 1) - fibonacci(n) ** 2) % P\n    assert left == (-1) ** n % P, f\"Cassini at {n}\"\n    assert fibonacci(n + 2) == (fibonacci(n + 1) + fibonacci(n)) % P, f\"the rule at {n}\""
+   ],
+   "hints": [
+    "Write F(0) to F(10) by hand. How many calls does the rule F(n) = F(n - 1) + F(n - 2) make for n = 25? And how many steps would walking up take for n = 10**18?",
+    "Let the recursion return the pair (F(n), F(n + 1)). If you know the pair for k, can you write F(2k) and F(2k + 1) with a and b = F(k + 1)? Wikipedia has F(2k) = F(k) * (F(k + 1) + F(k - 1)).",
+    "With (a, b) = (F(k), F(k + 1)): F(2k) = a * (2b - a) and F(2k + 1) = a*a + b*b. For n = 2k return (F(2k), F(2k + 1)); for n = 2k + 1 return (F(2k + 1), F(2k) + F(2k + 1)). Take every result modulo 10**9 + 7 and recurse on n // 2."
+   ],
+   "solution": "def fibonacci(n):\n    mod = 10**9 + 7\n\n    def pair(k):\n        if k == 0:\n            return 0, 1\n        a, b = pair(k // 2)\n        c = a * (2 * b - a) % mod\n        d = (a * a + b * b) % mod\n        if k % 2 == 0:\n            return c, d\n        return d, (c + d) % mod\n\n    return pair(n)[0]\n",
+   "explanation": "**The idea.** The rule `F(n) = F(n - 1) + F(n - 2)` written as a recursion makes about 1.6ⁿ calls. Let the recursion return the **pair** `(F(n), F(n + 1))`: the pair for `n` comes from the pair for `n - 1` with one addition, so there is one call for each `n`. That is fine for small `n`, but for `n = 10**18` it is 10¹⁸ calls and a stack as deep.\n\n**Halve `n`.** If `(a, b) = (F(k), F(k + 1))` is known, then `F(2k) = a * (2b - a)` and `F(2k + 1) = a * a + b * b` (Wikipedia gives `F(2k) = F(k) * (F(k + 1) + F(k - 1))` and `F(2k - 1) = F(k)² + F(k - 1)²`, and `F(k - 1) = F(k + 1) - F(k)`). So the pair for `2k` is `(F(2k), F(2k + 1))`, and the pair for `2k + 1` is one more addition. The pair for `n` comes from the pair for `n // 2`: about `log2(n)` calls, 61 for `10**18`, with the same halving as the power function.\n\n**The remainders.** Everything is taken modulo `10**9 + 7`. In Python `2 * b - a` may be negative, and `%` of the product brings it back to `0 .. mod - 1`; in a language where `%` can be negative, move it up first.\n\n**Checking it.** The tests compare with walking up from `F(0)` for every `n` below 800 and for four larger values up to 100,000, and for the huge values they check **Cassini's identity**, `F(n - 1) * F(n + 1) - F(n)**2 = (-1)**n`, and the rule `F(n + 2) = F(n + 1) + F(n)`, neither of which uses the doubling formulas.\n\n**Complexity.** O(log n) calls and arithmetic operations, O(log n) stack. Mistakes to avoid: returning only `F(n)` (the doubling needs the pair), forgetting the remainder, and using the rule as it stands."
   },
   "find-first-and-last-position": {
    "title": "Find First and Last Position",
