@@ -53,6 +53,7 @@ export const PIECES = {
   'comparator-lab': () => import('./widgets/comparatorLab.js'),
   'dutch-flag': () => import('./widgets/dutchFlag.js'),
   'merge-runs': () => import('./widgets/mergeRuns.js'),
+  'merge-count': () => import('./widgets/mergeCount.js'),
   'pair-scan': () => import('./widgets/pairScan.js'),
   'median-lab': () => import('./widgets/medianLab.js'),
   'subset-roles': () => import('./widgets/subsetRoles.js'),

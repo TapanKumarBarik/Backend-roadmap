@@ -127,5 +127,27 @@ export const PLAY_SORTING = {
     },
     copy: (s) => `Run ${s.side === 'a' ? 'B' : 'A'} is used up, so ${s.out[s.out.length - 1]} comes across from run ${s.side.toUpperCase()} with no comparison: everything left in it is larger and already in order.`,
     done: (n, cmp) => ` Merged: ${n} values in ${cmp} comparison${cmp === 1 ? '' : 's'}. Every comparison places one value, and the last values of one run need none, so a merge takes at most ${n - 1} comparisons and at least as many as the shorter run has values.`
+  },
+
+  // the same merge, counting the pairs (lecture 43)
+  mergeCount: {
+    presets: [
+      { label: 'Two runs of four', a: [2, 5, 8, 11], b: [1, 4, 6, 12] },
+      { label: 'B all before A', a: [5, 6, 7, 8], b: [1, 2, 3, 4] },
+      { label: 'A all before B', a: [1, 2, 3, 4], b: [5, 6, 7, 8] },
+      { label: 'Repeated values', a: [2, 4, 4, 7], b: [4, 4, 5, 9] },
+      { label: 'Unequal runs', a: [3, 9], b: [1, 4, 6, 8, 10] }
+    ],
+    choose: 'The two sorted runs',
+    unit: 'Step',
+    rows: { a: 'Run A', b: 'Run B', out: 'The merged list' },
+    meters: { pairs: 'pairs counted', cmp: 'comparisons' },
+    start: (la, lb) => `Two sorted runs, ${la} and ${lb} values. A pair is a value of A that is bigger than a value of B. The merge will count them without looking at each pair.`,
+    takeA: (s) => (s.x === s.y
+      ? `Compare ${s.x} (front of A) with ${s.y} (front of B): equal, so the one from A goes first, and equal values are no pair. Nothing is counted.`
+      : `Compare ${s.x} (front of A) with ${s.y} (front of B): ${s.x} is smaller, so it goes next. It is not bigger than anything in B that is left, so nothing is counted.`),
+    takeB: (s) => `Compare ${s.x} (front of A) with ${s.y} (front of B): ${s.y} is smaller, so it goes next. ${s.x} and every value after it in A is bigger than ${s.y}, because A is sorted: ${s.jump} pair${s.jump === 1 ? '' : 's'} at once.`,
+    copy: (s) => `Run ${s.side === 'a' ? 'B' : 'A'} is used up, so ${s.out[s.out.length - 1]} comes across from run ${s.side.toUpperCase()}. A value of A that is left is not bigger than anything in B that is left (nothing is left), so nothing is counted.`,
+    done: (pairs, la, lb, cmp) => ` The merge counted ${pairs} pair${pairs === 1 ? '' : 's'} with ${cmp} comparison${cmp === 1 ? '' : 's'}. Looking at every pair of A and B would take ${la * lb} looks: the sorted order is what lets one step count several pairs.`
   }
 };

@@ -1315,6 +1315,37 @@ test('lecture 42: two sorted runs of four merge in 7 comparisons, taking turns i
   await context.close();
 });
 
+test('lecture 43: merging [2, 5, 8, 11] with [1, 4, 6, 12] counts 4 + 3 + 2 = 9 pairs at 3 steps, B all before A counts 4 x 4 = 16, and equal values are no pair', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const count = await piece(page, 'merge-count');
+  assert.match(await caption(count), /Two sorted runs, 4 and 4 values\. A pair is a value of A that is bigger than a value of B\./);
+  await next(count);
+  assert.match(await caption(count), /Compare 2 \(front of A\) with 1 \(front of B\): 1 is smaller, so it goes next\. 2 and every value after it in A is bigger than 1, because A is sorted: 4 pairs at once\./);
+  assert.deepEqual(await count.locator('.ar__n').allInnerTexts(), ['4', '1']);
+  await next(count);
+  assert.match(await caption(count), /Compare 2 \(front of A\) with 4 \(front of B\): 2 is smaller, so it goes next\. It is not bigger than anything in B that is left, so nothing is counted\./);
+  assert.deepEqual(await count.locator('.ar__n').allInnerTexts(), ['4', '2']);
+  await next(count);
+  assert.match(await caption(count), /5 and every value after it in A is bigger than 4, because A is sorted: 3 pairs at once\./);
+  assert.match(await finish(page, count), /The merge counted 9 pairs with 7 comparisons\. Looking at every pair of A and B would take 16 looks/);
+  assert.deepEqual(await count.locator('.ar__n').allInnerTexts(), ['9', '7']);
+  await count.getByRole('button', { name: 'B all before A' }).click();
+  assert.match(await finish(page, count), /The merge counted 16 pairs with 4 comparisons\./, 'every value of A is bigger than every value of B');
+  await count.getByRole('button', { name: 'A all before B' }).click();
+  assert.match(await finish(page, count), /The merge counted 0 pairs with 4 comparisons\./);
+  await count.getByRole('button', { name: 'Repeated values' }).click();
+  await next(count);
+  assert.match(await caption(count), /Compare 2 \(front of A\) with 4 \(front of B\): 2 is smaller/);
+  await next(count);
+  await next(count);
+  assert.match(await caption(count), /Compare 4 \(front of A\) with 4 \(front of B\): equal, so the one from A goes first, and equal values are no pair\. Nothing is counted\./);
+  assert.match(await finish(page, count), /The merge counted 3 pairs with 7 comparisons\./, 'only 7 is bigger than 4, 4 and 5');
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

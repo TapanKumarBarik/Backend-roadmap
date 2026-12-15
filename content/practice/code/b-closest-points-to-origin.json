@@ -1,0 +1,49 @@
+{
+  "title": "B Closest Points to Origin",
+  "topic": "binary-search-and-sorting",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/13-sorting-2/README.md",
+  "description": "Return the B points nearest to the origin, nearest first: sort on the key (squared distance, x, y) and cut. The squared distance is a whole number, so there is no square root and no rounding.",
+  "related": [
+    {
+      "slug": "kth-smallest-element",
+      "why": "Another problem that sorts first and then reads the front of the sorted list."
+    },
+    {
+      "slug": "largest-number",
+      "why": "Another sort whose whole difficulty is the rule that orders two items."
+    },
+    {
+      "slug": "top-k-frequent-elements",
+      "why": "Another problem that keeps the best k items under an ordering."
+    }
+  ],
+  "statement": "Write `closest_points(points, b)`. Each point is a list `[x, y]`. Return the `b` points **nearest to the origin** `(0, 0)` as a list of points, **nearest first**. Two points at the **same distance** go in the order of `x`, then `y`, smaller first. A point that appears twice in `points` can be returned twice.\n\n- `1 <= b <= len(points) <= 10**5`, and `-10**4 <= x, y <= 10**4`.\n- Compare **squared** distances, `x * x + y * y`: they are whole numbers, they order the points like the distances do, and there is no square root to round.\n- Do not change `points`.\n- Taking the nearest point away `b` times looks at about `b * n` points.\n\n**Examples**\n\n```python\nclosest_points([[1, 3], [-2, 2]], 1)                        # [[-2, 2]]\nclosest_points([[1, 3], [-2, 2], [3, 3], [5, -1], [-2, 4]], 3)\n                                                            # [[-2, 2], [1, 3], [3, 3]]\nclosest_points([[2, 0], [0, 2], [-2, 0], [0, -2]], 3)       # [[-2, 0], [0, -2], [0, 2]]  (all at distance 2)\n```",
+  "starter": "def closest_points(points, b):\n    \"\"\"The b points nearest to (0, 0), nearest first, ties by x then y.\"\"\"\n    ...\n",
+  "tests": [
+    "assert closest_points([[1, 3], [-2, 2]], 1) == [[-2, 2]]",
+    "assert closest_points([[1, 3], [-2, 2], [3, 3], [5, -1], [-2, 4]], 3) == [[-2, 2], [1, 3], [3, 3]]",
+    "assert closest_points([[2, 0], [0, 2], [-2, 0], [0, -2]], 3) == [[-2, 0], [0, -2], [0, 2]], \"the same distance: by x, then y\"",
+    "assert closest_points([[2, 0], [0, 2], [-2, 0], [0, -2]], 4) == [[-2, 0], [0, -2], [0, 2], [2, 0]]",
+    "assert closest_points([[5, 5]], 1) == [[5, 5]]",
+    "assert closest_points([[1, 1], [1, 1], [0, 3]], 2) == [[1, 1], [1, 1]], \"a point twice can be returned twice\"",
+    "assert closest_points([[3, 4], [0, 5], [5, 0], [4, 3]], 4) == [[0, 5], [3, 4], [4, 3], [5, 0]], \"all at distance 5\"",
+    "assert closest_points([[10, 10], [-1, -1], [0, 0]], 3) == [[0, 0], [-1, -1], [10, 10]], \"b = n returns every point\"",
+    "assert closest_points([[-3, 0], [0, 2], [1, 1], [-1, -1]], 2) == [[-1, -1], [1, 1]], \"equal distances: -1 comes before 1\"",
+    "assert closest_points([[0, 3], [3, 0], [-3, 0], [0, -3]], 1) == [[-3, 0]]",
+    "assert closest_points([[10**4, 10**4], [-10**4, -10**4]], 1) == [[-10**4, -10**4]], \"the same distance: x -10**4 comes first\"",
+    "original = [[1, 3], [-2, 2], [3, 3]]\nbefore = [list(p) for p in original]\nclosest_points(original, 2)",
+    "assert original == before, \"points must not be changed: sort a copy\"",
+    "def by_taking_the_nearest(points, b):\n    left = list(points)\n    chosen = []\n    for _ in range(b):\n        best = min(left, key=lambda p: (p[0] ** 2 + p[1] ** 2, p[0], p[1]))\n        left.remove(best)\n        chosen.append(best)\n    return chosen\nseed = 7\nfor _ in range(300):\n    seed = (seed * 75 + 74) % 65537\n    items = []\n    for _ in range(1 + seed % 9):\n        seed = (seed * 75 + 74) % 65537\n        x = seed % 7 - 3\n        seed = (seed * 75 + 74) % 65537\n        items.append([x, seed % 7 - 3])\n    seed = (seed * 75 + 74) % 65537\n    b = 1 + seed % len(items)\n    assert closest_points(items, b) == by_taking_the_nearest(items, b), f\"{items}, b = {b}\"\nside = 316\ngrid = [[(k * 31 % (side * side)) // side - 158, (k * 31 % (side * side)) % side - 158] for k in range(side * side)]   # every point of -158 .. 157 squared, shuffled",
+    "assert len(grid) == 99856",
+    "assert closest_points(grid, 5) == [[0, 0], [-1, 0], [0, -1], [0, 1], [1, 0]], \"the origin, then the four at distance 1 by x then y\"",
+    "assert closest_points(grid, 1) == [[0, 0]]"
+  ],
+  "hints": [
+    "Which of `[1, 3]`, `[-2, 2]` and `[3, 3]` is nearest to the origin? What do you compare, and do you need a square root?",
+    "The key of a point is `x * x + y * y`. What goes wrong when two points have the same key, and how does the problem say they should be ordered? A tuple key can hold more than one number.",
+    "Sort a copy of `points` with `key=lambda p: (p[0] * p[0] + p[1] * p[1], p[0], p[1])` and return the first `b`. Compare lists with lists: `sorted` keeps the point lists as they are."
+  ],
+  "solution": "def closest_points(points, b):\n    ordered = sorted(points, key=lambda p: (p[0] * p[0] + p[1] * p[1], p[0], p[1]))\n    return ordered[:b]\n",
+  "explanation": "**The idea.** The order of the points is a **key**: a tuple `(squared distance, x, y)`. Python compares tuples one item at a time, from the first, and looks at the next item only when the items before it are equal, so a tie in the distance is settled by `x`, then by `y`, which is the order the problem asks for. Sort all the points on that key and take the first `b`. The squared distance `x * x + y * y` is a whole number, and a number is bigger exactly when its square root is, so there is no need for the square root, and no rounding to go wrong when two points are at the same distance.\n\n**The slow way.** Take the nearest point away `b` times: each search looks at everything that is left, so it costs about `b * n` looks, about 3.75 billion for 100,000 points and `b = n / 2`. The sort costs about `n * log2(n)`, whatever `b` is.\n\n**Checking it.** The tests compare with the take-the-nearest way for 300 random sets of points on a small grid (with many ties and repeated points), try the ties at one distance (`(-2, 0), (0, -2), (0, 2), (2, 0)` and the four points at distance 5), check that `points` is unchanged, and use all 99,856 points of a 316 by 316 grid in a shuffled order, where the nearest five are the origin and the four points at distance 1, in the order of `x`, then `y`.\n\n**Complexity.** O(n log n) time and O(n) memory. A heap of `b` points would take O(n log b), and a later lecture of this program builds heaps. Mistakes to avoid: `sqrt` (floating-point rounding can reverse two points at the same distance), sorting by `x + y` or by `abs(x) + abs(y)` (that is the taxicab distance, not the straight one), leaving out the tie-break (equal distances then keep the input order, which is not what the problem asks), and `points.sort()`, which changes the caller's list."
+}

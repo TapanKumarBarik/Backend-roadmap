@@ -1,0 +1,441 @@
+{
+  "title": "Sorting 2: counting while merging, comparators and keys",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/13-sorting-2/README.md",
+  "description": "Inversions and how a merge counts them (len(left) - i when the right item goes first, a tie to the left); the cross pairs of two sorted halves; reverse pairs counted with a pointer before the merge; the largest number by the comparator x + y against y + x and why it is consistent; Unique Elements by sorting and pushing up; and the closest points by the key (x^2 + y^2, x, y).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many inversions does [5, 2, 4, 6, 1, 3] have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        },
+        {
+          "id": "d",
+          "text": "15"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The pairs are (5, 2), (5, 4), (5, 1), (5, 3), (2, 1), (4, 1), (4, 3), (6, 1) and (6, 3). Of the 15 pairs, 9 are in the wrong order."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the largest number of inversions a list of 6 values can have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "15, for a list in strictly decreasing order"
+        },
+        {
+          "id": "d",
+          "text": "30"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "6 × 5 / 2 = 15: every pair is inverted. A sorted list has 0."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many inversions does [2, 2, 1] have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "(2, 1) twice. The two 2s are equal, and equal values are not in the wrong order."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the counting merge, the item of the right half goes first. How many inversions does that add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "The length of the right half"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "len(left) − i: every item of the left half still to come"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The right item is smaller than the front of the left half and, because the left half is sorted, than every item after it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does a tie in the counting merge go to the left item?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Equal values are not an inversion, so a tie must not be counted"
+        },
+        {
+          "id": "b",
+          "text": "The left half is always smaller"
+        },
+        {
+          "id": "c",
+          "text": "It makes the sort faster"
+        },
+        {
+          "id": "d",
+          "text": "A tie cannot happen in a merge"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Sending the tie to the right item would count it as an inversion. `<=` for the left item, `<` for the right."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The sorted halves are [2, 5, 8, 11] and [1, 4, 6, 12]. How many pairs (x in the left half, y in the right half) have x > y?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4"
+        },
+        {
+          "id": "b",
+          "text": "7"
+        },
+        {
+          "id": "c",
+          "text": "16"
+        },
+        {
+          "id": "d",
+          "text": "9"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "4 for the 1 (every item of the left half), 3 for the 4 (5, 8 and 11) and 2 for the 6 (8 and 11): 4 + 3 + 2 = 9."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Roughly how many steps does the counting merge sort take for 100,000 values, against the 4,999,950,000 pairs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5 billion"
+        },
+        {
+          "id": "b",
+          "text": "About 100,000"
+        },
+        {
+          "id": "c",
+          "text": "About 1.7 million: n × log2(n)"
+        },
+        {
+          "id": "d",
+          "text": "About 10 billion"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "About log2(100,000) = 17 levels of halving, with n items merged on each level."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the largest number that [3, 30] can make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "303"
+        },
+        {
+          "id": "b",
+          "text": "330"
+        },
+        {
+          "id": "c",
+          "text": "33"
+        },
+        {
+          "id": "d",
+          "text": "3030"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "330 beats 303, so 3 goes before 30: x goes first when the text x + y beats y + x."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does sorting the texts from largest to smallest fail for [3, 30, 34, 5, 9]?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It puts \"30\" before \"3\", and gives 9534303 where 9534330 is larger"
+        },
+        {
+          "id": "b",
+          "text": "It puts 9 last"
+        },
+        {
+          "id": "c",
+          "text": "It cannot compare texts"
+        },
+        {
+          "id": "d",
+          "text": "It makes the number too long"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "As text \"30\" is bigger than \"3\" letter by letter. Sorting by value fails too: it gives 3430953."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is the rule \"x before y when x + y beats y + x\" a valid order for a sort?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is always the same as the order by value"
+        },
+        {
+          "id": "b",
+          "text": "It never has ties"
+        },
+        {
+          "id": "c",
+          "text": "It only holds for two-digit numbers"
+        },
+        {
+          "id": "d",
+          "text": "It orders the numbers by x / (10^len(x) − 1), so it is consistent"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "x + y ≥ y + x means x / (10^len(x) − 1) ≥ y / (10^len(y) − 1): one value for each number, so a before b and b before c means a before c."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many moves does [2, 2, 2, 2] need to become all different?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "2, 3, 4, 5 is the cheapest result: 0 + 1 + 2 + 3 = 6 moves."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does Unique Elements start with no `last` value, and not with last = 0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So that the sort is stable"
+        },
+        {
+          "id": "b",
+          "text": "So that the list is not changed"
+        },
+        {
+          "id": "c",
+          "text": "So that zeros and negative values are not raised"
+        },
+        {
+          "id": "d",
+          "text": "There is no difference"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With last = 0, a 0 or a negative first item is not above last and would be raised for nothing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many reverse pairs (a[i] > 2 × a[j] with i < j) does [6, 3, 1, 2] have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "2"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "3"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "(6, 1), (6, 2) and (3, 1). (6, 3) and (3, 2) are inversions, but 6 is not more than 6, and 3 is not more than 4."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why can the merge's own comparison not count the reverse pairs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The test is left > 2 × right and not left > right, so a pointer over the sorted halves counts it"
+        },
+        {
+          "id": "b",
+          "text": "The halves are not sorted"
+        },
+        {
+          "id": "c",
+          "text": "Reverse pairs are only inside a half"
+        },
+        {
+          "id": "d",
+          "text": "The right half is bigger"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For each y of the right half, in increasing order, the first item of the left half above 2y only moves right: one pointer, one pass."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do the closest points compare x² + y² and not the square root of it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The square root is slower to write"
+        },
+        {
+          "id": "b",
+          "text": "The square root gives a different order"
+        },
+        {
+          "id": "c",
+          "text": "It is a whole number with the same order as the distance, so there is no rounding"
+        },
+        {
+          "id": "d",
+          "text": "The distance is always a whole number"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A bigger x² + y² is a bigger distance. A floating-point square root can round two points at the same distance apart, and skip the tie-break."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which point comes first among [2, 0], [0, 2], [-2, 0] and [0, -2], all at distance 2, with ties by x and then y?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[0, -2]"
+        },
+        {
+          "id": "b",
+          "text": "[-2, 0]"
+        },
+        {
+          "id": "c",
+          "text": "[0, 2]"
+        },
+        {
+          "id": "d",
+          "text": "[2, 0]"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The key is (4, x, y), and -2 is the smallest x. Without the tie-break the input order [2, 0] would come first."
+    }
+  ]
+}

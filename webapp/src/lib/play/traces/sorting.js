@@ -186,3 +186,43 @@ export function mergeRun(a, b) {
   }
   return { steps, cmp, values: out };
 }
+
+/**
+ * Counting the pairs between two sorted runs while merging them (lecture 43): the merge of `mergeRun`, with one more number. When the front of B goes first, it is smaller
+ * than the front of A and than every value after it in A, so it makes a pair with each of them: `jump` = the values of A not placed yet, counted at once. When A goes first
+ * (a tie too) nothing is counted. `pairs` is the total so far, and at the end it is the number of (x in A, y in B) with x > y.
+ *
+ * @param {number[]} a  sorted
+ * @param {number[]} b  sorted
+ */
+export function mergeCountRun(a, b) {
+  let i = 0;
+  let j = 0;
+  let cmp = 0;
+  let pairs = 0;
+  const out = [];
+  const steps = [{ kind: 'start', i, j, cmp, pairs, jump: 0, out: [] }];
+  while (i < a.length && j < b.length) {
+    cmp++;
+    const [x, y] = [a[i], b[j]];
+    const side = y < x ? 'b' : 'a';
+    let jump = 0;
+    if (side === 'a') {
+      out.push(a[i++]);
+    } else {
+      jump = a.length - i;
+      pairs += jump;
+      out.push(b[j++]);
+    }
+    steps.push({ kind: 'take', side, x, y, i, j, cmp, pairs, jump, out: out.slice() });
+  }
+  while (i < a.length) {
+    out.push(a[i++]);
+    steps.push({ kind: 'copy', side: 'a', i, j, cmp, pairs, jump: 0, out: out.slice() });
+  }
+  while (j < b.length) {
+    out.push(b[j++]);
+    steps.push({ kind: 'copy', side: 'b', i, j, cmp, pairs, jump: 0, out: out.slice() });
+  }
+  return { steps, cmp, pairs, values: out };
+}

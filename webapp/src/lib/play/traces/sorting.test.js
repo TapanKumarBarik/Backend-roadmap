@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PLAY_SORTING } from '../../../config/play-sorting.js';
-import { sortRun, inversionCount, ruleResult, parseNumbers, flagRun, mergeRun, RULES } from './sorting.js';
+import { sortRun, inversionCount, ruleResult, parseNumbers, flagRun, mergeRun, mergeCountRun, RULES } from './sorting.js';
 
 const SHUFFLED = [5, 2, 8, 1, 9, 3, 7, 4];
 const SORTED = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -159,5 +159,30 @@ test('merging two sorted runs places every value once, compares at most n - 1 ti
     const run = mergeRun(a, b);
     assert.deepEqual(run.values, ascending(a.concat(b)));
     assert.ok(run.cmp <= Math.max(0, a.length + b.length - 1));
+  }
+});
+
+test('merging while counting finds exactly the pairs (x in A, y in B) with x > y, and a tie is no pair', () => {
+  const pairsBetween = (a, b) => a.flatMap((x) => b.filter((y) => x > y)).length;
+  const byLabel = Object.fromEntries(PLAY_SORTING.mergeCount.presets.map((p) => [p.label, mergeCountRun(p.a, p.b)]));
+  assert.equal(byLabel['Two runs of four'].pairs, 9, '2 > 1, then 5 > 1 and 4, 8 > 1, 4 and 6, 11 > 1, 4 and 6');
+  assert.equal(byLabel['B all before A'].pairs, 16, 'every value of A is bigger than every value of B: 4 x 4');
+  assert.equal(byLabel['A all before B'].pairs, 0);
+  assert.equal(byLabel['Repeated values'].pairs, 3, 'only 7 is bigger than 4, 4 and 5: the 4s are equal to the 4s');
+  for (const preset of PLAY_SORTING.mergeCount.presets) {
+    const run = mergeCountRun(preset.a, preset.b);
+    assert.equal(run.pairs, pairsBetween(preset.a, preset.b), preset.label);
+    assert.deepEqual(run.values, ascending(preset.a.concat(preset.b)), preset.label);
+    assert.equal(run.steps.at(-1).pairs, run.pairs);
+    assert.equal(run.steps.reduce((sum, s) => sum + s.jump, 0), run.pairs, 'the jumps add up to the pairs');
+    assert.ok(run.steps.filter((s) => s.jump > 0).every((s) => s.kind === 'take' && s.side === 'b'), 'only a value of B that goes first counts pairs');
+    assert.equal(run.cmp, mergeRun(preset.a, preset.b).cmp, 'it makes the same comparisons as the plain merge');
+  }
+  let seed = 13;
+  const next = () => (seed = (seed * 48271) % 2147483647);
+  for (let round = 0; round < 80; round++) {
+    const a = ascending(Array.from({ length: next() % 8 }, () => next() % 10));
+    const b = ascending(Array.from({ length: next() % 8 }, () => next() % 10));
+    assert.equal(mergeCountRun(a, b).pairs, pairsBetween(a, b), `${a} / ${b}`);
   }
 });

@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 561,
-    "exists": 199
+    "todo": 557,
+    "exists": 203
   },
   "problems": [
     {
@@ -463,8 +463,8 @@
       "companies": [],
       "description": "Count pairs i < j with A[i] > A[j] (merge sort based).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "inversion-count-in-an-array",
+      "status": "exists"
     },
     {
       "slug": "is-dictionary",
@@ -1155,8 +1155,8 @@
       "companies": [],
       "description": "Count pairs i < j such that A[i] > 2 * A[j].",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "reverse-pairs",
+      "status": "exists"
     },
     {
       "slug": "reverse-the-array",
@@ -1435,8 +1435,8 @@
       "companies": [],
       "description": "Find the minimum number of increments needed to make all elements of the array unique.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "unique-elements",
+      "status": "exists"
     },
     {
       "slug": "valid-sudoku",
@@ -1552,8 +1552,8 @@
       "companies": [],
       "description": "Return the B points closest to the origin.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "b-closest-points-to-origin",
+      "status": "exists"
     },
     {
       "slug": "find-a-peak-element",
