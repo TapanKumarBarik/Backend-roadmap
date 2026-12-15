@@ -1,0 +1,215 @@
+{
+  "title": "Idempotent Consumers: Dedup Tables, Upserts & Idempotency Keys",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/20-idempotent-consumers/README.md",
+  "description": "Turning at-least-once delivery into an exactly-once effect using natural idempotency, atomic dedup tables, and HTTP idempotency keys.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does an idempotent consumer guarantee?",
+      "options": [
+        { "id": "a", "text": "Processing the same message multiple times produces the exact same final state/effect as processing it once" },
+        { "id": "b", "text": "The message broker will never deliver a message more than once" },
+        { "id": "c", "text": "Messages are always delivered in under 1 millisecond" },
+        { "id": "d", "text": "Database transactions never roll back" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because queues and retries deliver at-least-once, idempotent consumers make duplicate deliveries harmless so the business effect happens once."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which operation is 'naturally idempotent' without needing a dedup table?",
+      "options": [
+        { "id": "a", "text": "`UPDATE orders SET status = 'SHIPPED' WHERE id = $1`" },
+        { "id": "b", "text": "`UPDATE accounts SET balance = balance + 50 WHERE id = $1`" },
+        { "id": "c", "text": "Sending a confirmation email via SMTP" },
+        { "id": "d", "text": "Appending a new log line on every delivery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting an absolute state (`status = 'SHIPPED'`) produces the same result whether run once or ten times, unlike blind increments or side effects."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How must a dedup table insert and a business state update be executed?",
+      "options": [
+        { "id": "a", "text": "Atomically inside the exact same local database transaction (`BEGIN ... INSERT ON CONFLICT DO NOTHING ... UPDATE ... COMMIT`)" },
+        { "id": "b", "text": "In two separate transactions: check/mark first, then update" },
+        { "id": "c", "text": "Update the balance first, then insert into an in-memory Python set" },
+        { "id": "d", "text": "In two separate microservices using 2PC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only one local transaction wrapping both the dedup insert and the effect eliminates crash windows between them."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the SQLite simulation (20,000 messages, 2% crash rate, 5% duplicates), what happened with 'check-then-act, then mark' in separate steps?",
+      "options": [
+        { "id": "a", "text": "It over-applied the effect by +1.9% (+19,016) because crashes after the effect and before marking caused redeliveries to apply again" },
+        { "id": "b", "text": "It achieved 0 error" },
+        { "id": "c", "text": "It under-applied by -50%" },
+        { "id": "d", "text": "It crashed SQLite permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crashing between applying the effect and inserting the dedup row leaves the effect committed without a dedup record."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the same simulation, how did 'mark first, then act' in separate steps fail?",
+      "options": [
+        { "id": "a", "text": "It under-applied by -1.9% (-18,875) because crashes after marking and before the effect caused redeliveries to skip the message forever" },
+        { "id": "b", "text": "It over-applied by +7.1%" },
+        { "id": "c", "text": "It achieved 0 error" },
+        { "id": "d", "text": "It turned at-least-once into exactly-once" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crashing after inserting the dedup row but before applying the effect permanently loses the effect when the redelivery is skipped as a 'duplicate'."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why are database unique constraints (`PRIMARY KEY` + `INSERT ... ON CONFLICT DO NOTHING`) better than an application-level `SELECT` check?",
+      "options": [
+        { "id": "a", "text": "Two concurrent consumers can both pass a `SELECT` check simultaneously, whereas a unique constraint atomically lets only one insert win" },
+        { "id": "b", "text": "`SELECT` queries cannot read primary keys" },
+        { "id": "c", "text": "Unique constraints work without a database" },
+        { "id": "d", "text": "`ON CONFLICT DO NOTHING` deletes duplicate rows from the broker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under concurrent deliveries, `INSERT ... ON CONFLICT DO NOTHING` is atomic and race-free; `RowsAffected == 0` tells the second worker to skip."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When a consumer detects a duplicate message via `ON CONFLICT DO NOTHING` (0 rows affected), what should it do with the message broker?",
+      "options": [
+        { "id": "a", "text": "Skip the side effect and still acknowledge (`ack`) the message so the broker stops redelivering it" },
+        { "id": "b", "text": "Reject/NACK the message so it loops forever" },
+        { "id": "c", "text": "Crash the consumer process" },
+        { "id": "d", "text": "Roll back all previous messages from the last hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "The message was already processed earlier; acknowledging it clears it from the queue without repeating the effect."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Stripe's idempotency-key design, what happens if a client retries a `POST` request with the same `Idempotency-Key` and the same parameters after a network timeout?",
+      "options": [
+        { "id": "a", "text": "The server replays the saved status code and response body from the first request without re-executing the operation" },
+        { "id": "b", "text": "The server charges the card a second time and returns a new ID" },
+        { "id": "c", "text": "The server returns 404 Not Found" },
+        { "id": "d", "text": "The server deletes the customer's account" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing and replaying the first response (even 500s once endpoint execution began) makes client retries completely safe."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What should an API server do if a client sends the same `Idempotency-Key` with DIFFERENT request parameters?",
+      "options": [
+        { "id": "a", "text": "Reject the request with an error (400/422) because reusing a key with different parameters is a client bug" },
+        { "id": "b", "text": "Silently overwrite the old payload with the new one" },
+        { "id": "c", "text": "Replay the old response even though the amount changed" },
+        { "id": "d", "text": "Run both requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing a payload hash/fingerprint with the key catches accidental key reuse before it causes wrong charges or silent drops."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which HTTP methods should NOT need an `Idempotency-Key` header according to Stripe's spec?",
+      "options": [
+        { "id": "a", "text": "`GET` and `DELETE` (they are already idempotent by definition)" },
+        { "id": "b", "text": "`POST` requests that create payments" },
+        { "id": "c", "text": "Webhooks" },
+        { "id": "d", "text": "None — `GET` requests always mutate state" }
+      ],
+      "answer": ["a"],
+      "explanation": "`GET` is safe/idempotent and `DELETE` is idempotent by HTTP semantics; `POST` creation/charge endpoints need idempotency keys."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is using a Kafka partition offset as the `msg_id` in your dedup table risky?",
+      "options": [
+        { "id": "a", "text": "Topic replays, migrations, or re-publishing to a new topic/partition assign new offsets to the same business event" },
+        { "id": "b", "text": "Offsets are floating-point numbers" },
+        { "id": "c", "text": "Kafka offsets are never unique within a partition" },
+        { "id": "d", "text": "SQL databases cannot index integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use a stable producer-assigned business event ID (e.g., UUID) so replays across topics or clusters still deduplicate."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How long should you retain rows in a `processed_events` dedup table?",
+      "options": [
+        { "id": "a", "text": "Longer than the maximum possible redelivery, retry, and DLQ replay window, plus a safety margin" },
+        { "id": "b", "text": "1 second" },
+        { "id": "c", "text": "Until the consumer restarts" },
+        { "id": "d", "text": "Never delete them—keep 100 billion rows in one unpartitioned table forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pruning too early allows old retried/DLQ messages to re-apply; retain past the max retry window and prune via partitioned tables or TTL jobs."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Enabling Kafka's idempotent producer (`enable.idempotence=true`) eliminates the need for idempotent consumers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An idempotent producer only deduplicates writes into the Kafka log; a consumer can still crash after updating its DB and before committing its offset."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should an API return if a client retries with the same `Idempotency-Key` while the first request is STILL executing?",
+      "options": [
+        { "id": "a", "text": "409 Conflict (or wait), and do not save a completed response yet" },
+        { "id": "b", "text": "200 OK with an empty body" },
+        { "id": "c", "text": "Execute the request a second time in parallel" },
+        { "id": "d", "text": "Return 301 Moved Permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning 409 Conflict for an in-flight key prevents concurrent duplicate execution and lets the client safely retry shortly after."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you handle idempotency when the consumer's side effect is calling an external third-party API (e.g., an email or payment provider)?",
+      "options": [
+        { "id": "a", "text": "Pass a deterministic idempotency key derived from your message ID to the external API so it deduplicates retries, and record intent/outcome locally" },
+        { "id": "b", "text": "Wrap your PostgreSQL transaction around the third-party SaaS server using 2PC" },
+        { "id": "c", "text": "Never retry external API calls" },
+        { "id": "d", "text": "Store the response in a local Python list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since a local DB transaction cannot span an external SaaS API, propagating a deterministic idempotency key makes the downstream call safe to retry."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Stripe's idempotency specification, up to how many characters can an idempotency key be, and what format is recommended?",
+      "options": [
+        { "id": "a", "text": "Up to 255 characters; high-entropy strings like V4 UUIDs (avoiding sensitive data like email addresses)" },
+        { "id": "b", "text": "Exactly 4 digits" },
+        { "id": "c", "text": "The user's plaintext password" },
+        { "id": "d", "text": "16 MB base64 strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stripe supports keys up to 255 characters and recommends V4 UUIDs or high-entropy random strings without PII."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Eventual Consistency in Practice: Conflicts, Guarantees & UX",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/18-eventual-consistency-in-practice/README.md",
+  "description": "Session guarantees (read-your-writes, monotonic reads, causal), Probabilistically Bounded Staleness, conflict merges vs. LWW, and DynamoDB read modes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does eventual consistency formally guarantee?",
+      "options": [
+        { "id": "a", "text": "If no new updates arrive, all replicas will eventually converge to the same value" },
+        { "id": "b", "text": "Every read immediately returns the most recent global write within 1 millisecond" },
+        { "id": "c", "text": "Concurrent writes are automatically rejected" },
+        { "id": "d", "text": "All transactions are serializable across regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eventual consistency is a liveness/convergence guarantee: once updates stop, replicas agree, though they may temporarily disagree while replication catches up."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which session guarantee ensures that a user who posts a comment or likes a post always sees their own update on refresh?",
+      "options": [
+        { "id": "a", "text": "Read-your-writes" },
+        { "id": "b", "text": "Last-write-wins" },
+        { "id": "c", "text": "Gossip anti-entropy" },
+        { "id": "d", "text": "Consistent prefix only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-your-writes guarantees a user's own writes are visible to their subsequent reads, preventing the most common user-facing surprise."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A user sees a post on their feed, refreshes, and the post temporarily vanishes before reappearing later. Which guarantee was violated?",
+      "options": [
+        { "id": "a", "text": "Monotonic reads" },
+        { "id": "b", "text": "Two-phase commit" },
+        { "id": "c", "text": "Commutativity" },
+        { "id": "d", "text": "Idempotency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic reads ensures a user never sees data go backwards in time when alternating between replicas at different replication positions."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a version token (log position) implement read-your-writes without forcing all reads onto the primary leader?",
+      "options": [
+        { "id": "a", "text": "The write returns its log position; any replica waits until its applied log reaches that position (or falls back to the leader) before answering" },
+        { "id": "b", "text": "The client stores the entire database in `localStorage`" },
+        { "id": "c", "text": "The replica deletes older rows so only the newest write exists" },
+        { "id": "d", "text": "DNS blocks reads for 60 seconds after every write" }
+      ],
+      "answer": ["a"],
+      "explanation": "Version tokens let read replicas serve fresh-enough reads safely as soon as they have caught up to the user's write."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a 3-replica cluster (1 leader + 2 followers with median 20 ms replication lag), roughly what percentage of reads from a random replica 20 ms after a write are stale?",
+      "options": [
+        { "id": "a", "text": "About 33.46% ((2/3) * 50%)" },
+        { "id": "b", "text": "0%" },
+        { "id": "c", "text": "99%" },
+        { "id": "d", "text": "100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "By the formula ((n-1)/n) * P(D > t), 2/3 of reads hit a follower and half of followers lag past the 20 ms median, yielding ~33.3%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is Last-Write-Wins (LWW) dangerous for a multi-region like counter or shopping cart?",
+      "options": [
+        { "id": "a", "text": "Concurrent updates overwrite each other and are silently lost, and LWW depends on synchronized clocks" },
+        { "id": "b", "text": "LWW requires two-phase commit across all regions" },
+        { "id": "c", "text": "LWW refuses all writes during a partition" },
+        { "id": "d", "text": "LWW doubles the size of every HTTP header" }
+      ],
+      "answer": ["a"],
+      "explanation": "In the 10,000-like simulation, overwrite-style sync lost two-thirds of all likes (3,396 vs. 10,000), whereas a counter CRDT preserved all 10,000."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which consistency level should you pick for account balances and unique username registration?",
+      "options": [
+        { "id": "a", "text": "Strong consistency (single leader or consensus)" },
+        { "id": "b", "text": "Eventual consistency with LWW" },
+        { "id": "c", "text": "Gossip-only metadata" },
+        { "id": "d", "text": "Client-side optimistic caching without server checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistency is chosen per feature: money, inventory caps, and uniqueness require strong consistency, while likes and feeds can be eventually consistent."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does 'consistent prefix' guarantee?",
+      "options": [
+        { "id": "a", "text": "If a sequence of writes happened in a certain order, a reader sees them in that valid order (e.g., a reply never appears before its question)" },
+        { "id": "b", "text": "Every table name starts with the same string prefix" },
+        { "id": "c", "text": "All replicas have zero replication lag" },
+        { "id": "d", "text": "Writes are never duplicated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent prefix prevents out-of-order causal anomalies like seeing an answer before the question that prompted it."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did Bailis et al.'s Probabilistically Bounded Staleness (PBS) study find about Dynamo-style quorum stores?",
+      "options": [
+        { "id": "a", "text": "They frequently return consistent data within tens of milliseconds, though a small tail remains stale longer" },
+        { "id": "b", "text": "Eventual consistency always takes at least 10 minutes to converge" },
+        { "id": "c", "text": "Quorums eliminate all staleness completely" },
+        { "id": "d", "text": "Replication lag is always constant with zero tail" }
+      ],
+      "answer": ["a"],
+      "explanation": "PBS quantifies 'how eventual is eventual' using follower delay distributions, showing typical freshness in tens of milliseconds with a tail."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In AWS DynamoDB, how do eventually consistent reads compare to strongly consistent reads (`ConsistentRead=true`)?",
+      "options": [
+        { "id": "a", "text": "Eventually consistent reads are the default and cost half as much as strongly consistent reads" },
+        { "id": "b", "text": "Strongly consistent reads are free and twice as fast" },
+        { "id": "c", "text": "Eventually consistent reads only work on Global Secondary Indexes" },
+        { "id": "d", "text": "Both modes have identical cost and identical behavior during outages" }
+      ],
+      "answer": ["a"],
+      "explanation": "DynamoDB documents eventually consistent reads as half the read-unit cost of strongly consistent reads."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In DynamoDB, setting `ConsistentRead=true` on a Global Secondary Index (GSI) guarantees you read the latest base-table write.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DynamoDB GSIs and streams are updated asynchronously and are ALWAYS eventually consistent; `ConsistentRead` is only supported on base tables and LSIs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a simple, effective UX pattern while an eventually consistent backend converges?",
+      "options": [
+        { "id": "a", "text": "Update the UI optimistically on the user's device, enforce read-your-writes for that user, and reconcile only if the server rejects it" },
+        { "id": "b", "text": "Show a 5-second blocking spinner on every like button click" },
+        { "id": "c", "text": "Disable all read replicas globally" },
+        { "id": "d", "text": "Hide the like button after one click" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optimistic UI updates give instant feedback while backend session guarantees keep refreshes consistent."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you guarantee monotonic reads for a user session?",
+      "options": [
+        { "id": "a", "text": "Pin the user's session to one replica (sticky routing) or enforce a monotonic version token" },
+        { "id": "b", "text": "Route every read to a random replica in a different continent" },
+        { "id": "c", "text": "Use LWW without timestamps" },
+        { "id": "d", "text": "Disable replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single replica's applied log position only moves forward, so pinning a session (or carrying a version token) prevents time-traveling reads."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the physical floor for synchronous cross-region writes between US and EU?",
+      "options": [
+        { "id": "a", "text": "70–150 ms cross-region round-trip time (RTT)" },
+        { "id": "b", "text": "0.01 ms" },
+        { "id": "c", "text": "10 seconds" },
+        { "id": "d", "text": "Zero milliseconds with HTTP/3" }
+      ],
+      "answer": ["a"],
+      "explanation": "Speed-of-light fiber latency imposes a 70–150 ms RTT floor on synchronous cross-region coordination, which is why multi-region apps often use eventual consistency."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the 3-replica simulation with a 20 ms median lag, why is measuring only the median (p50) insufficient?",
+      "options": [
+        { "id": "a", "text": "Replication lag has a heavy tail—even at 200 ms (10x the median), ~0.12% of reads were still stale" },
+        { "id": "b", "text": "The median is always zero" },
+        { "id": "c", "text": "Percentiles above p50 do not affect users" },
+        { "id": "d", "text": "Lognormal distributions have no tail" }
+      ],
+      "answer": ["a"],
+      "explanation": "At high QPS, a 0.12% stale-read tail at 200 ms translates to thousands of stale reads per minute; design for p99/p99.9 convergence."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Eventual consistency is the same as having no consistency guarantees at all.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Eventual consistency formally guarantees convergence once updates stop, and can be paired with session guarantees and CRDTs for coherent UX."
+    }
+  ]
+}

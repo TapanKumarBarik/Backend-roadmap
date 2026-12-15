@@ -1,0 +1,213 @@
+{
+  "title": "Leader Election: Leases, etcd & Fencing Tokens vs Zombies",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/08-leader-election/README.md",
+  "description": "Leases in quorum-backed stores (etcd/ZooKeeper), Kubernetes Lease timings, zombie leaders, and storage-level fencing tokens.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When should you prefer leader election over an idempotent or partitioned design?",
+      "options": [
+        { "id": "a", "text": "Only when one active owner is genuinely required (e.g., singleton scheduler, primary DB writer, cluster controller)" },
+        { "id": "b", "text": "For every stateless web API endpoint" },
+        { "id": "c", "text": "Whenever you have more than 100 requests per second" },
+        { "id": "d", "text": "Instead of using HTTP load balancers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaderless or partitioned idempotent workers have fewer moving parts and no zombie-leader problem; elect a leader only when single-writer coordination is required."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is a 'zombie leader'?",
+      "options": [
+        { "id": "a", "text": "An old leader whose lease expired while it was paused (e.g., GC or VM freeze) and that wakes up still believing it leads" },
+        { "id": "b", "text": "A follower that refuses to watch etcd" },
+        { "id": "c", "text": "A node that lost its disk and exited cleanly" },
+        { "id": "d", "text": "A candidate that lost an election" }
+      ],
+      "answer": ["a"],
+      "explanation": "A paused process cannot tell that time has passed, so it can wake up after another node has already taken over."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why doesn't checking `if (lease.isValid())` right before writing to storage prevent zombie writes?",
+      "options": [
+        { "id": "a", "text": "A process pause P > (T - a) can occur between the local lease check and the remote storage write" },
+        { "id": "b", "text": "etcd leases cannot be read by leaders" },
+        { "id": "c", "text": "Monotonic clocks always run backwards" },
+        { "id": "d", "text": "JSON serialization drops the lease field" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking the lease and writing to storage are not atomic; any stall longer than remaining lease time exposes a stale write."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do fencing tokens eliminate stale writes from a zombie leader?",
+      "options": [
+        { "id": "a", "text": "Each election issues a strictly increasing token (e.g., etcd revision or zxid), and storage rejects writes with any token lower than the highest seen" },
+        { "id": "b", "text": "The old leader's OS kills the process before GC runs" },
+        { "id": "c", "text": "Leases are extended to 24 hours" },
+        { "id": "d", "text": "Clients broadcast writes to all candidates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once the new leader writes with token 34, storage rejects any late write from the zombie carrying token 33."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the 1-million-write simulation, what happened when lease length increased from 1 s to 60 s without fencing tokens vs. with fencing tokens?",
+      "options": [
+        { "id": "a", "text": "Without fencing, stale writes dropped from 221,030 to 5,147 (never 0); with fencing, stale writes were 0 at every lease length" },
+        { "id": "b", "text": "A 60 s lease reduced stale writes to 0 without fencing" },
+        { "id": "c", "text": "Fencing tokens failed at 1 s leases" },
+        { "id": "d", "text": "Longer leases increased stale writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Longer leases reduce the zombie rate but never eliminate it because process pauses are unbounded; only storage-checked fencing tokens drop it to zero."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a safe rule of thumb for the lease renewal period R relative to the lease TTL T?",
+      "options": [
+        { "id": "a", "text": "R ≤ T / 3, so a few lost renewals do not trigger a false failover" },
+        { "id": "b", "text": "R = T (renew at the exact millisecond of expiry)" },
+        { "id": "c", "text": "R = 2 × T" },
+        { "id": "d", "text": "Never renew; re-elect every second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Renewing at ≤ T/3 gives multiple retry opportunities before followers can take over."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are Kubernetes `client-go` default timings for `leaseDuration`, `renewDeadline`, and `retryPeriod`?",
+      "options": [
+        { "id": "a", "text": "15 s leaseDuration, 10 s renewDeadline, 2 s retryPeriod" },
+        { "id": "b", "text": "60 s leaseDuration, 60 s renewDeadline, 30 s retryPeriod" },
+        { "id": "c", "text": "1 s leaseDuration, 500 ms renewDeadline, 100 ms retryPeriod" },
+        { "id": "d", "text": "5 min leaseDuration, 4 min renewDeadline, 1 min retryPeriod" }
+      ],
+      "answer": ["a"],
+      "explanation": "The leader steps down at 10 s (renewDeadline), 5 s before followers may take over at 15 s (leaseDuration)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If a leader using a 15-second lease crashes suddenly, roughly how long is the cluster without a leader?",
+      "options": [
+        { "id": "a", "text": "Up to ~15 seconds (the lease duration)" },
+        { "id": "b", "text": "0 milliseconds" },
+        { "id": "c", "text": "2 seconds (the retry period)" },
+        { "id": "d", "text": "10 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Followers must wait out the remaining lease TTL before they can acquire leadership."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should an etcd or ZooKeeper coordination cluster run 3 or 5 nodes instead of 2?",
+      "options": [
+        { "id": "a", "text": "A 2-node cluster cannot form a majority quorum if 1 node fails or partitions" },
+        { "id": "b", "text": "2 nodes cannot store fencing tokens" },
+        { "id": "c", "text": "etcd refuses to start with an even number of CPUs" },
+        { "id": "d", "text": "3 nodes are slower than 2 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum for 2 nodes is floor(2/2) + 1 = 2, so losing 1 node halts the entire coordination store."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is a single Redis instance (or asynchronous primary-replica Redis) unsafe for correctness-critical leader election?",
+      "options": [
+        { "id": "a", "text": "A single node is a SPOF, and async replication can lose the lock key during failover, allowing two leaders simultaneously" },
+        { "id": "b", "text": "Redis does not support TTLs on keys" },
+        { "id": "c", "text": "Redis is slower than disk" },
+        { "id": "d", "text": "Redis only supports integer keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without quorum consensus and storage fencing, a Redis failover can grant the same lock to two clients."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a non-zero 'fenced (rejected) writes' metric in production tell you?",
+      "options": [
+        { "id": "a", "text": "A zombie leader woke up and tried to write with an old token, and storage successfully blocked it" },
+        { "id": "b", "text": "The cluster has no leader" },
+        { "id": "c", "text": "All followers crashed" },
+        { "id": "d", "text": "NTP is synchronized" }
+      ],
+      "answer": ["a"],
+      "explanation": "A rejected stale token proves your fencing check actually prevented data corruption."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the role split 'Lease = liveness, Fencing token = safety', what does each half guarantee?",
+      "options": [
+        { "id": "a", "text": "Lease ensures another node can take over after a crash; fencing token ensures a paused old leader cannot corrupt storage" },
+        { "id": "b", "text": "Lease prevents GC pauses; fencing token speeds up renewals" },
+        { "id": "c", "text": "Lease encrypts traffic; fencing token compresses logs" },
+        { "id": "d", "text": "They are redundant copies of the same check" }
+      ],
+      "answer": ["a"],
+      "explanation": "Neither alone is enough: without leases, a crashed leader blocks progress forever; without fencing tokens, a zombie leader corrupts data."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: In Kubernetes, setting renewDeadline (10 s) shorter than leaseDuration (15 s) completely eliminates the possibility of a zombie leader.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It narrows the zombie window, but a 20-second process pause or clock skew can still outlast the 5-second margin—only fencing tokens at storage close it completely."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What acts as the fencing token in etcd vs. ZooKeeper?",
+      "options": [
+        { "id": "a", "text": "etcd revision (or lease ID/mod_revision) and ZooKeeper zxid" },
+        { "id": "b", "text": "The leader's IP address" },
+        { "id": "c", "text": "The host's wall-clock timestamp" },
+        { "id": "d", "text": "A random UUIDv4" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both etcd revisions and ZooKeeper zxids are strictly monotonically increasing integers generated by the consensus log."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why are textbook Bully / Ring leader election algorithms rarely used directly in production?",
+      "options": [
+        { "id": "a", "text": "They assume reliable failure detection and are vulnerable to split-brain during network partitions" },
+        { "id": "b", "text": "They require 100 nodes minimum" },
+        { "id": "c", "text": "They only work on IPv6" },
+        { "id": "d", "text": "They cannot elect a node with the highest ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without quorum majority rules, partitioned subsets can each elect their own 'highest ID' leader."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Making a singleton job's work idempotent and checkpointing progress makes leader failovers safe even if two instances briefly overlap on non-fenced side effects.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Idempotency and checkpoints complement fencing tokens by ensuring a new leader can cleanly resume without duplicating work."
+    }
+  ]
+}

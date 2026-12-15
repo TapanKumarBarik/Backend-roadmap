@@ -1,15 +1,34 @@
 # Lesson 02: Scaling Stateful Services
 
-> **Prerequisites:** [Lesson 01: Stateless Service Design](../01-stateless-service-design/README.md) · [Lesson 05: Consistent Hashing](../../06-load-balancing/05-consistent-hashing-explained/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers designing WebSocket gateways, game match servers, stream processors, and any service that must keep hot state in memory.  
-> **Free PDF Notes:** [Download SD-J-002.pdf](https://backendroadmap.com/notes/system-design/SD-J-002.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 2 of 15** · Prerequisites: [Lesson 01: Stateless Service Design](../01-stateless-service-design/README.md) · [Lesson 05: Consistent Hashing](../../06-load-balancing/05-consistent-hashing-explained/README.md)
 
-> [!NOTE]
-> **In one line:** Some services must hold state in memory (chat connections, game matches, stream counters)—scale them by partitioning by key, giving each partition a single owner, routing requests to that owner, and making rebalancing safe with recoverable state.
+> [!sixty]
+> 1. **Keep hot state in RAM when network hops break latency.** WebSocket gateways, game match servers, and stream aggregators hold live state in memory close to the code, avoiding a Redis round-trip on every message.
+> 2. **Partition by key and fix $P$ upfront.** Hash a stable key (`user_id`, `room_id`, `match_id`) into $P$ fixed partitions ($P \gg N$, e.g., 256) so scaling moves whole partitions rather than rehashing every key.
+> 3. **Enforce single ownership with leases and fencing tokens.** One node owns each partition at a time; during failover or deploy, drain the old owner and reject stale fencing epochs so two nodes never mutate the same partition.
+> 4. **Memory is a working copy, not durable storage.** Back in-memory state with an append-only log and periodic snapshots so a new owner can rebuild cleanly after a crash.
+> 5. **Watch partition skew, not just fleet average.** A single celebrity room or hot key can overload one partition and its owner even when average cluster CPU looks idle.
 
 > [!TIP]
-> **The Golden Rule of Stateful Scale:** One owner per partition at a time—enforced with leases and fencing tokens, never assumed. Keep many small fixed partitions, back memory with a durable log/snapshot, and pause or buffer a partition during moves so two nodes never both believe they own it.
+> **Free PDF Notes:** [Download SD-J-002.pdf](/notes/system-design/SD-J-002.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+
+## Roadmap
+
+When externalizing every read and write to Redis is too slow or too chatty, you must scale stateful processes without losing single-owner safety.
+
+After this lecture you will be able to:
+- Decide when a workload genuinely requires in-memory stateful ownership versus stateless horizontal scaling.
+- Design a `key → partition → owner` routing layer using fixed partition counts ($P \gg N$) or a coordinator map.
+- Prevent dual-ownership split-brain during deploys and failovers using ownership leases, draining, and fencing tokens.
+- Back volatile in-memory state with durable logs, snapshots, or client-reconnect resyncs.
+- Detect and mitigate hot-partition skew before a single room or tenant saturates its owner node.
+
+> [!key]
+> Scale stateful services by partitioning the keyspace into many small fixed partitions, assigning a single fenced owner per partition, routing requests to that owner, and backing memory with durable logs/snapshots for safe rebalancing.
+
+> [!model]
+> **Key → Partition → Owner:** Never route keys directly to physical hostnames. Insert a logical partition layer (`hash(key) % P`) between keys and nodes. Nodes come and go, but partitions stay fixed—rebalancing simply reassigns whole partitions.
 
 ---
 
@@ -42,8 +61,8 @@ key (user 42) → hash → partition p7 → partition_map[p7] = node B → serve
 | **Router** | LB ring hash, lookup layer, or peer forward | Mis-route → wrong memory. |
 | **Durable log / snapshot** | Rebuild source after failover | Crash loses state forever. |
 
-> [!WARNING]
-> **The Observability Gap:** Node-local metrics (“I own 40 partitions”) can disagree with the coordinator. Always scrape the **authoritative partition map** (etcd revision / consumer-group generation) and alert on **ownership conflicts** and **fencing-token rejections**, not only on CPU.
+> [!pitfall]
+> **Sticky Sessions ≠ Stateful Architecture:** Cookie-based sticky sessions pin clients by past requests without a durable rebuild path or fencing. When a node restarts or rebalances, sticky sessions drop state or cause silent dual-ownership.
 
 ---
 
@@ -457,23 +476,84 @@ Sticky sessions accidentally pin by past request without designed recovery or fe
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Design a WebSocket chat service for 10 million concurrent users. How do you route a message from User A to User B?**  
+> Each WebSocket gateway holds open TCP connections in memory for its connected users. Maintain a shared connection registry (e.g., Redis hash or etcd) mapping `user_id → gateway_node_id`. When User A sends a message to User B, A's gateway looks up B's owner node and publishes the payload to that node's pub/sub channel or peer RPC; B's owner writes to B's socket.
+
+> [!interview]
+> **During a rolling deploy of a stateful game server, two nodes briefly process moves for the same match and scores diverge. How do you prevent this?**  
+> Enforce single ownership with coordinator leases and monotonically increasing fencing tokens (epochs). Before handing off a partition, drain and fence the old owner; any write reaching storage with an older fencing token is rejected, guaranteeing zero dual-ownership writes.
+
+> [!interview]
+> **Why do systems like Kafka or Cassandra-style architectures use many fixed partitions ($P \gg N$) instead of `hash(key) % N_nodes`?**  
+> Hashing modulo $N$ reshuffles nearly every key whenever a node joins or leaves. Fixing $P$ (e.g., 256 or 1024) decouples key placement from cluster size: adding a node only moves $\sim P/(N(N+1))$ whole partitions, keeping data transfers small and predictable.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Scaling Stateful Services Quiz](/practice/quizzes/perf-scaling-stateful-services/).
+
+<details>
+<summary><strong>1. Why not make every service stateless by putting all state in Redis?</strong></summary>
+
+Some workloads—such as open WebSocket connections, real-time game match loops, or high-frequency stream aggregations—cannot afford a network hop on every message or hold OS socket descriptors that cannot live in Redis.
+</details>
+
+<details>
+<summary><strong>2. If you have $N = 8$ nodes and $P = 256$ fixed partitions, roughly how many partitions move when you add a 9th node?</strong></summary>
+
+Each node goes from $256 / 8 = 32$ partitions to $256 / 9 \approx 28.4$ partitions, so roughly $28$ whole partitions transfer to the new node instead of rehashing all keys.
+</details>
+
+<details>
+<summary><strong>3. What is a fencing token and why does it matter during failover?</strong></summary>
+
+A monotonically increasing epoch/generation number issued by the coordinator with each ownership lease. Downstream storage rejects writes carrying a stale token so a zombie old owner cannot corrupt state after a new owner takes over.
+</details>
+
+<details>
+<summary><strong>4. How does a stateful service recover in-memory partition state after a node crashes?</strong></summary>
+
+The coordinator assigns the orphaned partitions to surviving nodes, which rebuild state from a durable append-only log + periodic snapshots (or by having clients reconnect and resync).
+</details>
+
+<details>
+<summary><strong>5. How can cluster-average metrics hide a stateful service outage?</strong></summary>
+
+A single hot partition (e.g., a celebrity chat room receiving 20,000 msgs/s while others average 1,000 msgs/s) can saturate one owner node's CPU/network while fleet-average utilization looks low.
+</details>
+
+<details>
+<summary><strong>6. What is the key difference between sticky sessions and partitioned stateful ownership?</strong></summary>
+
+Sticky sessions opportunistically pin by past HTTP/cookie affinity without fencing or recovery; partitioned stateful ownership explicitly maps keys to partitions with a single fenced owner and durable failover.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                         SCALING STATEFUL SERVICES — MASTER CHEAT SHEET                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE: Partition by key · One owner per partition · Route to owner · Recoverable memory.              |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ASSIGN: Consistent hashing OR coordinator (etcd/ZK/Kafka group) with a shared partition map.         |
-+---------------------------------------------------------------------------------------------------------+
-| 3. REBALANCE: Rebuild / transfer / reconnect · Drain · Fencing tokens · Never dual-own.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SIZING: Many small fixed partitions (e.g. 256) · Snapshot + log · Watch hot keys.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ANTI-PATTERNS: Sticky-as-design · Rehash-all · Giant partitions · Stale maps · No durable source.    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Scaling Stateful Services — Master Cheat Sheet
+> ### 1. Core Architecture
+> Partition by stable key (`hash(key) % P`) → assign one owner per partition → route/forward requests to that owner → back memory with durable log + snapshots.
+>
+> ### 2. Fixed Partitions & Assignment
+> - **Fixed $P \gg N$:** e.g., $P = 256$ or $1024$; adding a node moves $\sim P / (N(N+1))$ whole partitions
+> - **Assignment:** Consistent hashing (no central map, less control) vs. Coordinator (etcd/ZK/Kafka group for explicit placement)
+>
+> ### 3. Safe Failover & Rebalancing
+> - **Single Owner Rule:** Lease + monotonically increasing fencing token (epoch) on every write
+> - **Handoff:** Drain/pause old owner → transfer or rebuild from snapshot + log → update partition map → resume
+> - **Hot Keys:** Monitor partition skew ($\max / \text{avg}$); split or re-key overloaded partitions
+>
+> ### 4. Stateful Scaling Checklist
+> - [ ] Keep $P \ge 16N$ fixed partitions so failovers move small units fast
+> - [ ] Enforce fencing tokens on all durable writes to block zombie owners
+> - [ ] Back in-memory state with snapshots + WAL (never treat RAM as durable)
+> - [ ] Alert on partition skew and fencing rejections, not just cluster-average CPU
 
 ---
 
@@ -487,7 +567,7 @@ Sticky sessions accidentally pin by past request without designed recovery or fe
 
 ## Free PDF Notes
 
-[SD-J-002.pdf](https://backendroadmap.com/notes/system-design/SD-J-002.pdf)
+[SD-J-002.pdf](/notes/system-design/SD-J-002.pdf)
 
 ---
 

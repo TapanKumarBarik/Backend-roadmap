@@ -1,0 +1,211 @@
+{
+  "title": "Inbox Pattern & Deduplication: Never Process a Message Twice",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/16-inbox-pattern-deduplication/README.md",
+  "description": "Achieving effectively-once state transitions on at-least-once brokers with the atomic Inbox Pattern, avoiding TOCTOU and Redis split-brain races, and Saga Inbox+Outbox.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does the Inbox Pattern achieve effectively-once state transitions on an at-least-once broker?",
+      "options": [
+        { "id": "a", "text": "By inserting message_id into a primary-keyed inbox table inside the SAME local ACID transaction as the business mutation" },
+        { "id": "b", "text": "By storing message_ids in an in-memory Python set" },
+        { "id": "c", "text": "By setting acks=0 on the producer" },
+        { "id": "d", "text": "By committing the Kafka offset before processing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic insertion into inbox(message_id) alongside the business update makes duplicate deliveries a safe no-op."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Inbox Pattern, what should happen when INSERT INTO inbox(message_id) ON CONFLICT DO NOTHING returns rowcount == 0?",
+      "options": [
+        { "id": "a", "text": "Skip the business mutation, end/rollback the transaction, and ACK the broker" },
+        { "id": "b", "text": "Apply the business mutation anyway" },
+        { "id": "c", "text": "Send the message to a Dead-Letter Queue as an error" },
+        { "id": "d", "text": "Crash the consumer pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "rowcount == 0 means this message_id was already committed previously, so we safely skip side effects and ack the broker."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which operation is naturally idempotent WITHOUT needing an inbox table (assuming no out-of-order overwrites)?",
+      "options": [
+        { "id": "a", "text": "UPDATE orders SET status = 'PAID' WHERE id = 'o-42'" },
+        { "id": "b", "text": "UPDATE accounts SET balance = balance + 50" },
+        { "id": "c", "text": "sendWelcomeEmail(user)" },
+        { "id": "d", "text": "INSERT INTO ledger_entries VALUES (gen_random_uuid(), 50)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting a fixed status is naturally idempotent; relative increments, emails, and random-ID inserts are not."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is checking Redis SETNX for deduplication BEFORE writing to PostgreSQL an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It creates a reverse dual-write race: if Redis succeeds and Postgres rolls back, the message is permanently skipped on retry" },
+        { "id": "b", "text": "Redis cannot store UUID strings" },
+        { "id": "c", "text": "Postgres automatically blocks all Redis connections" },
+        { "id": "d", "text": "SETNX takes 10 seconds per call" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deduplication state must live in the same transactional database as the business state to stay atomic."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is running SELECT 1 FROM inbox WHERE message_id = $1 followed by INSERT INTO inbox in application code unsafe?",
+      "options": [
+        { "id": "a", "text": "Two concurrent consumer threads can both see 'not found' (TOCTOU race) and both execute the business mutation" },
+        { "id": "b", "text": "PostgreSQL does not support SELECT queries on UUID columns" },
+        { "id": "c", "text": "It forces Kafka to rebalance" },
+        { "id": "d", "text": "It turns off primary key constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use a single atomic INSERT ... ON CONFLICT DO NOTHING so the database serializes concurrent attempts on the primary key."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Using a Bloom filter alone (without an inbox table) is safe for deduplicating financial balance credits because Bloom filters save memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Bloom filters have false positives—claiming a brand-new payment was already seen—which would silently drop real money!"
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What goes wrong if a consumer ACKs the broker BEFORE committing the Postgres Inbox transaction?",
+      "options": [
+        { "id": "a", "text": "If the pod crashes or Postgres rolls back after the ACK, the message is permanently lost" },
+        { "id": "b", "text": "The message is processed twice" },
+        { "id": "c", "text": "The inbox table grows 10x faster" },
+        { "id": "d", "text": "Nothing—the broker waits for Postgres automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always ACK/commit offsets only AFTER the database transaction commits."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a Saga participant combine the Inbox and Outbox patterns?",
+      "options": [
+        { "id": "a", "text": "In ONE local ACID transaction: insert incoming message_id into inbox, update domain state, and insert outgoing event into outbox" },
+        { "id": "b", "text": "Run Inbox in Redis, domain update in Postgres, and Outbox in MongoDB" },
+        { "id": "c", "text": "Skip the Inbox when using an Outbox" },
+        { "id": "d", "text": "Call the next microservice over HTTP inside the DB transaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "All three database writes share a single local ACID commit, guaranteeing atomic idempotent step execution."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How long should you retain rows in the inbox table?",
+      "options": [
+        { "id": "a", "text": "Longer than the Broker retention/TTL plus the maximum DLQ redrive age" },
+        { "id": "b", "text": "10 seconds" },
+        { "id": "c", "text": "Only until the consumer restarts" },
+        { "id": "d", "text": "1 millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "If you prune inbox rows before a delayed DLQ redrive or Kafka replay arrives, the redriven message will be treated as brand new."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is UUIDv7 better than random UUIDv4 as an inbox primary key in PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "UUIDv7 is time-ordered, avoiding random B-tree page splits and keeping inserts append-mostly" },
+        { "id": "b", "text": "UUIDv7 is 8 bytes instead of 16 bytes" },
+        { "id": "c", "text": "UUIDv4 cannot be indexed in PostgreSQL" },
+        { "id": "d", "text": "UUIDv7 automatically deletes old rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Random UUIDv4 keys cause B-tree index fragmentation and cache thrashing at high insert rates; time-sorted UUIDv7 (or daily partitions) keeps B-tree writes localized."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why shouldn't you make an external HTTP call (e.g., Stripe API or SendGrid) inside your BEGIN ... COMMIT Inbox transaction?",
+      "options": [
+        { "id": "a", "text": "It holds DB locks/connections open during slow HTTP calls, and if HTTP succeeds but COMMIT fails, the side effect happens without an inbox record" },
+        { "id": "b", "text": "PostgreSQL blocks all outbound HTTP traffic from the same host" },
+        { "id": "c", "text": "Stripe rejects requests if Postgres has an open transaction" },
+        { "id": "d", "text": "It disables ON CONFLICT DO NOTHING" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep DB transactions fast and local; use Outbox + external API Idempotency-Key headers for third-party calls."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If an upstream producer uses the Transactional Outbox, its events will never be delivered twice, so consumers don't need an Inbox.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Transactional Outbox guarantees at-least-once publishing; relays can crash after sending and republish the same message_id."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the end-to-end 'Effectively-Once' architecture?",
+      "options": [
+        { "id": "a", "text": "Transactional Outbox (Producer) + At-Least-Once Broker + Transactional Inbox (Consumer)" },
+        { "id": "b", "text": "acks=0 + enable.auto.commit=true" },
+        { "id": "c", "text": "Synchronous HTTP + no retries" },
+        { "id": "d", "text": "Bloom filter + UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Together, Outbox ensures zero lost events and Inbox ensures zero duplicate state mutations."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if an upstream producer generates a brand-new random message_id on every retry instead of reusing the original event's ID?",
+      "options": [
+        { "id": "a", "text": "The consumer's Inbox cannot detect the duplicate and processes the event multiple times" },
+        { "id": "b", "text": "Kafka's broker automatically detects the identical JSON body" },
+        { "id": "c", "text": "The Inbox table rejects it anyway" },
+        { "id": "d", "text": "SQS merges the two messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency requires a deterministic, stable message_id (or business idempotency key) generated once at event creation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should you clean up old rows from a high-volume inbox table without causing PostgreSQL VACUUM storms?",
+      "options": [
+        { "id": "a", "text": "Partition the inbox table by day/week and DROP expired partitions" },
+        { "id": "b", "text": "Run DELETE FROM inbox WHERE processed_at < ... one row at a time" },
+        { "id": "c", "text": "Never delete any rows even after 20 years" },
+        { "id": "d", "text": "Restart PostgreSQL daily" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping old time-based partitions reclaims storage in O(1) with zero MVCC dead-tuple bloat."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "At 2,000 msg/s with a 0.15% duplicate delivery rate, a system sees roughly 259,200 duplicate messages per day.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "2,000 * 86,400 * 0.0015 = 259,200 duplicates/day—proving why deduplication is mandatory at scale."
+    }
+  ]
+}

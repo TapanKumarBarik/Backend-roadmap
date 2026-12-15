@@ -1,15 +1,37 @@
 # Event Sourcing Explained: Event Store, Snapshots, Projections & Pitfalls
 
-> **Prerequisites:** [Lesson 12: Event Types](../12-event-types/README.md) · [Lesson 04: Event Log & Kafka Architecture](../04-kafka-topics-partitions-offsets/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Backend engineers building audit-critical ledgers or temporal systems, and candidates asked "when would you use Event Sourcing instead of CRUD?"  
-> **Free PDF Notes:** [Download SD-I-013.pdf](https://backendroadmap.com/notes/system-design/SD-I-013.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 13 of 20** · Prerequisites: [Lesson 12: Event Types](../12-event-types/README.md) · [Lesson 04: Event Log & Kafka Architecture](../04-kafka-topics-partitions-offsets/README.md)
 
-> [!NOTE]
-> **In one line:** Instead of overwriting rows in place (`UPDATE accounts SET balance = 80`), **Event Sourcing** persists every state change as an immutable, append-only sequence of domain events (`AccountOpened`, `MoneyWithdrawn`) in an **Event Store**. Current state is derived by folding (replaying) those events, accelerated by **snapshots** and queried via **projections**.
+> [!sixty]
+> 1. **Store facts, not mutable snapshots.** Event Sourcing persists every state transition as an immutable, append-only event (`AccountOpened`, `MoneyWithdrawn`) in an Event Store; current state is derived by folding events.
+> 2. **Optimistic concurrency prevents lost updates.** Appending to an aggregate stream checks `expected_version` via `UNIQUE(stream_id, version)`, rejecting concurrent stale writers without distributed locks.
+> 3. **Snapshots bound replay time from $O(N)$ to $O(N \bmod K)$.** Checkpointing state every $K = 100\text{–}1{,}000$ events keeps aggregate hydration in milliseconds even after 100,000+ events.
+> 4. **Projections power fast queries.** Asynchronous workers subscribe to the global log, build denormalized read tables, and save their checkpoint in the **same local DB transaction**.
+> 5. **Never mutate the log; use Upcasters and Crypto-Shredding.** Handle schema changes with read-time upcasters and GDPR deletion by destroying the user's encryption key—and only adopt Event Sourcing when audit/history has first-class business value.
 
 > [!TIP]
-> **The Golden Rule:** Use Event Sourcing only when the **history of how you got to the current state** has first-class business value (financial ledgers, compliance audits, time-travel debugging, collaborative editing). For standard CRUD entities, a mutable table + audit log is far simpler.
+> **Free PDF Notes:** [Download SD-I-013.pdf](/notes/system-design/SD-I-013.pdf)
+
+## Roadmap
+
+Event Sourcing gives you a complete, tamper-evident audit trail and time-travel debugging—but misusing it for ordinary CRUD introduces heavy operational and schema-evolution complexity.
+
+After this lecture you will be able to:
+- Design an Event Store write path using aggregate streams, `fold`/`apply` hydration, and `UNIQUE(stream_id, version)` optimistic concurrency.
+- Accelerate long-lived streams with periodic snapshots ($O(N) \to O(N \bmod K)$).
+- Build idempotent asynchronous projections that commit read-model updates and checkpoints atomically.
+- Solve Event Sourcing's hardest pitfalls: schema evolution (Upcasters), GDPR deletion (Crypto-shredding), pure `apply()` replay without I/O side effects, and hot streams.
+- Explain why Apache Kafka alone is not a general-purpose Event Store.
+
+> [!key]
+> Event Sourcing makes an immutable, append-only log of domain events the single source of truth—reconstructing aggregate state via `fold` + snapshots, preventing concurrent conflicts with optimistic `expected_version` checks, and serving queries through asynchronous projections.
+
+> [!model]
+> **The Accounting Ledger Analogy:** An accountant never uses an eraser to overwrite a checking account balance; they append a new debit or credit line item. The current balance is simply the sum (fold) of all immutable entries—and a monthly statement balance is a **snapshot** so you don't re-sum from year 1.
+
+> [!pitfall]
+> **Using Kafka as Your Event Store:** Kafka lacks per-aggregate optimistic concurrency (`append if stream_version == N`), cannot efficiently seek a single `stream_id`'s events out of a shared partition without scanning, and eventually drops old events via time/size retention or compaction. Use EventStoreDB, Marten (Postgres), or DynamoDB as the Event Store, then relay to Kafka if needed.
 
 ---
 
@@ -610,31 +632,82 @@ Kafka lacks per-aggregate **optimistic concurrency** (`append if stream_version 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Event Sourcing prevent two concurrent withdrawals from overdrawing the same bank account without pessimistic row locks?**  
+> Each aggregate stream tracks a monotonic `version`. Both requests load events up to `version = 5`, compute the new state in memory, and attempt to append `version = 6` to the Event Store with `expected_version = 5`. A `UNIQUE(stream_id, version)` constraint guarantees the first writer commits `version = 6` and the second fails with `WrongExpectedVersion` (optimistic concurrency), forcing a clean retry.
+
+> [!interview]
+> **What happens when an account has 200,000 events—do you replay all 200,000 on every command?**  
+> No. Periodically persist a **Snapshot** (e.g., every $K = 500$ events) containing `{stream_id, version: 199500, state}`. On a command, the aggregate loads the latest snapshot and folds only the tail events (`199501..200000`), reducing hydration from $O(N)$ to $O(N \bmod K)$.
+
+> [!interview]
+> **How do you handle GDPR "Right to be Forgotten" in an immutable Event Store?**  
+> You never rewrite or delete historical event logs in place. Instead, use **Crypto-Shredding**: encrypt each user's PII fields inside events using a per-user encryption key stored in a separate Key Management table. When the user requests deletion, destroy their encryption key—rendering all historical PII ciphertext permanently unreadable while keeping the event log intact.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Event Sourcing Quiz](/practice/quizzes/msg-event-sourcing/).
+
+<details>
+<summary><strong>1. In Event Sourcing, what is the single source of truth?</strong></summary>
+
+The append-only sequence of immutable domain events stored in the Event Store. Current state tables and projections are derived caches that can be rebuilt from the log.
+</details>
+
+<details>
+<summary><strong>2. How does an Event Store enforce optimistic concurrency on an aggregate stream?</strong></summary>
+
+By requiring `expected_version` on append (backed by a `UNIQUE(stream_id, version)` constraint) and rejecting concurrent writes with `WrongExpectedVersion` if the stream advanced.
+</details>
+
+<details>
+<summary><strong>3. How much faster do Snapshots make hydrating a 100,000-event aggregate?</strong></summary>
+
+Snapshots every $K$ events reduce replay from $O(N)$ to $O(N \bmod K)$—for example, folding only $\le 500$ tail events instead of all 100,000 (100x+ faster).
+</details>
+
+<details>
+<summary><strong>4. Why must an aggregate's `apply(event)` method be a pure function with zero side effects?</strong></summary>
+
+During hydration or projection rebuilds, `apply()` replays historical events thousands of times. Calling external APIs, sending emails, or reading `Date.now()` inside `apply()` would trigger duplicate side effects or non-deterministic state.
+</details>
+
+<details>
+<summary><strong>5. How do you evolve an event schema (e.g., renaming a field) without mutating historical events?</strong></summary>
+
+Use **Upcasters** at read/deserialization time that transform `v1` event payloads into the `v2` in-memory representation on the fly.
+</details>
+
+<details>
+<summary><strong>6. Why can't Apache Kafka alone serve as a general-purpose Event Store?</strong></summary>
+
+Kafka lacks per-aggregate `expected_version` optimistic concurrency checks, cannot efficiently index/read a single `stream_id` out of a shared partition, and drops old events when retention or compaction runs.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    EVENT SOURCING — MASTER CHEAT SHEET                                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE IDEA:                                                                                           |
-|    Source of truth = append-only log of immutable events. Current state = fold(events).                 |
-+---------------------------------------------------------------------------------------------------------+
-| 2. WRITE PATH (COMMAND -> AGGREGATE -> EVENT STORE):                                                    |
-|    Load Snapshot(v=K) + tail events -> Fold in memory -> Validate -> Append with expected_version.      |
-|    Concurrency control: UNIQUE(stream_id, version) rejects stale writers (WrongExpectedVersion).        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SNAPSHOTS:                                                                                           |
-|    Checkpoint state every K events (100-1,000). Drops hydration from O(N) to O(N mod K).                |
-|    Example: 100k events -> 5,002 ms without snapshots vs 28.45 ms with K=500 (175x faster).             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. READ PATH (PROJECTIONS):                                                                             |
-|    Async worker subscribes to global log -> updates read DB + saves checkpoint in ONE transaction.      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PITFALLS & FIXES:                                                                                    |
-|    Schema change -> Upcasters (never mutate log) | GDPR -> Crypto-shredding (delete user key).          |
-|    Replay side effects -> Pure apply(), no I/O   | Hot stream -> Shard aggregate or close periods.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Event Sourcing — Master Cheat Sheet
+> ### 1. Core Write Path
+> - **Source of truth:** Append-only log of immutable facts; current state $= \text{fold}(\text{events})$.
+> - **Write flow:** Load Snapshot($v=K$) + tail events $\to$ `fold` in memory $\to$ validate command $\to$ append with `expected_version`.
+> - **Concurrency:** `UNIQUE(stream_id, version)` rejects stale writers (`WrongExpectedVersion`).
+>
+> ### 2. Snapshots & Projections
+> - **Snapshots:** Checkpoint every $K=100\text{–}1{,}000$ events; drops hydration from $O(N)$ to $O(N \bmod K)$.
+> - **Projections:** Async worker reads global stream $\to$ updates read DB + saves checkpoint in **one local transaction**.
+>
+> ### 3. Pitfalls & Production Checklist
+> - [ ] Keep `apply(event)` 100% pure (zero I/O, zero `now()`, zero external API calls)
+> - [ ] Use **Upcasters** for schema evolution—never mutate historical events
+> - [ ] Use **Crypto-Shredding** (per-user key deletion) for GDPR compliance
+> - [ ] Shard hot aggregates or close accounting periods to bound stream length
+> - [ ] Only choose Event Sourcing when audit history or time-travel has real business value
 
 ---
 
@@ -649,7 +722,7 @@ Kafka lacks per-aggregate **optimistic concurrency** (`append if stream_version 
 
 ## Free PDF Notes
 
-[SD-I-013.pdf](https://backendroadmap.com/notes/system-design/SD-I-013.pdf)
+[SD-I-013.pdf](/notes/system-design/SD-I-013.pdf)
 
 ---
 

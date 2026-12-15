@@ -1,15 +1,37 @@
 # Kafka Producers & Consumers: acks=all, Batching, Keys & Prefetch
 
-> **Prerequisites:** [Lesson 02: Message Queues vs Event Streams](../02-message-queues-vs-event-streams/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers tuning Kafka throughput/durability, and candidates asked "how do Kafka producers and consumers achieve high throughput without losing data?"  
-> **Free PDF Notes:** [Download SD-I-003.pdf](https://backendroadmap.com/notes/system-design/SD-I-003.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 3 of 20** · Prerequisites: [Lesson 02: Message Queues vs Event Streams](../02-message-queues-vs-event-streams/README.md)
 
-> [!NOTE]
-> **In one line:** Kafka achieves massive throughput by **batching** records in producer memory (`linger.ms`, `batch.size`), routing related events to the same partition via **keys**, tuning durability per write via **`acks`** (`0`, `1`, `all`), and letting consumers **pull** batches with controlled **prefetch/fetch** bounds (`max.poll.records`, `fetch.min.bytes`).
+> [!sixty]
+> 1. **Batching drives 10x–50x throughput.** Producers accumulate per-partition records in `RecordAccumulator` (`linger.ms`, `batch.size`) and compress whole batches (`lz4`/`zstd`) end-to-end.
+> 2. **`acks=all` means all ISR replicas, not all brokers.** Pair `acks=all` with `enable.idempotence=true` and `min.insync.replicas=2` (at RF=3) to prevent silent data loss.
+> 3. **Keys pin entities to partitions.** `murmur2(key) % P` preserves per-key order; null keys use the sticky partitioner for larger batches without hot-spotting.
+> 4. **Idempotence prevents retry duplicates and reordering.** Assigning `(ProducerID, SequenceNumber)` lets brokers deduplicate retries even with `max.in.flight.requests.per.connection <= 5`.
+> 5. **Consumers pull at their own pace.** Keep `max.poll.records * p99_process_time < max.poll.interval.ms` and disable `enable.auto.commit` so slow batches never trigger rebalance storms or lost offsets.
 
 > [!TIP]
-> **The Golden Rule:** For any data you cannot afford to lose, set `acks=all` + `enable.idempotence=true` on the producer, use a high-cardinality partition key (`order_id`, `user_id`) for ordering without hot spots, and bound `max.poll.records` so a consumer batch never exceeds `max.poll.interval.ms`.
+> **Free PDF Notes:** [Download SD-I-003.pdf](/notes/system-design/SD-I-003.pdf)
+
+## Roadmap
+
+Misconfigured producer `acks` or consumer `poll()` loops are the top cause of silent data loss, out-of-order events, and rebalance storms in Kafka clusters.
+
+After this lecture you will be able to:
+- Explain how `RecordAccumulator`, `linger.ms`, `batch.size`, and end-to-end compression multiply Kafka throughput.
+- Choose `acks=0`, `acks=1`, or `acks=all` (`-1`) and pair them with `min.insync.replicas` and `enable.idempotence=true`.
+- Select partition keys (`order_id`, `user_id`) to balance per-entity ordering against partition skew.
+- Tune consumer pull parameters (`fetch.min.bytes`, `max.partition.fetch.bytes`, `max.poll.records`) for throughput vs. latency.
+- Prevent offset loss and rebalance storms by disabling `enable.auto.commit` and bounding batch processing time.
+
+> [!key]
+> Kafka achieves high throughput with strong durability by batching and compressing records in producer memory (`linger.ms`, `batch.size`), pinning related events via partition keys, confirming writes across In-Sync Replicas (`acks=all` + `enable.idempotence=true`), and letting consumers pull bounded batches (`max.poll.records`).
+
+> [!model]
+> **End-to-End Compressed Batches:** The producer compresses each batch once, the broker writes and replicates the compressed bytes untouched, and the consumer decompresses them. That single design saves producer network, broker CPU, broker disk, and replication bandwidth simultaneously.
+
+> [!pitfall]
+> **The `enable.auto.commit=true` Trap:** Auto-commit periodically commits the *last returned* offset from `poll()`, even if your worker thread hasn't finished processing—or just crashed mid-batch. Always disable `enable.auto.commit` and commit manually only after your idempotent downstream write succeeds.
 
 ---
 
@@ -556,26 +578,82 @@ End-to-end batch compression: the producer compresses the batch, the broker vali
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Kafka achieve hundreds of thousands of messages per second without losing durability?**  
+> Producers buffer per-partition records in `RecordAccumulator` (`linger.ms`, `batch.size`) and compress whole batches (`lz4`/`zstd`), amortizing network RPCs and disk fsyncs across thousands of records. Brokers append and replicate those compressed batches sequentially to the OS page cache and In-Sync Replicas (`acks=all`).
+
+> [!interview]
+> **What is the difference between `acks=1` and `acks=all`, and why is `acks=all` alone insufficient without `min.insync.replicas`?**  
+> `acks=1` succeeds as soon as the partition leader writes to its local log; if the leader crashes before followers replicate, data is lost. `acks=all` waits for all replicas in the ISR—but if the ISR shrinks to only the leader (`1` replica) and `min.insync.replicas=1`, `acks=all` silently degrades to `acks=1`. Setting `min.insync.replicas=2` (with RF=3) enforces at least 2 replicas.
+
+> [!interview]
+> **Why do Kafka consumers occasionally get kicked out of their consumer group during a slow downstream outage?**  
+> If processing a batch of `max.poll.records` takes longer than `max.poll.interval.ms` (default 5 minutes), the consumer fails to call `poll()` in time. The group coordinator assumes the consumer is livelocked, evicts it, and triggers a stop-the-world/rebalance cycle.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Producers & Consumers Quiz](/practice/quizzes/msg-kafka-producers-consumers/).
+
+<details>
+<summary><strong>1. What does `acks=all` (`-1`) actually wait for before returning success to the producer?</strong></summary>
+
+It waits for the partition leader AND all followers currently in the **In-Sync Replicas (ISR)** list (subject to `min.insync.replicas`) to persist the batch—not every broker in the cluster.
+</details>
+
+<details>
+<summary><strong>2. How do `linger.ms` and `batch.size` work together on a Kafka producer?</strong></summary>
+
+The producer flushes a partition's batch as soon as either `batch.size` bytes accumulate OR `linger.ms` milliseconds elapse—whichever happens first.
+</details>
+
+<details>
+<summary><strong>3. What happens when a producer sends a record with `key = null` in modern Kafka?</strong></summary>
+
+The sticky partitioner sends consecutive null-key records to a single chosen partition until its batch fills (or `linger.ms` expires), then rotates—maximizing batch sizes compared to per-message round-robin.
+</details>
+
+<details>
+<summary><strong>4. How does `enable.idempotence=true` prevent duplicate writes and out-of-order batches during producer retries?</strong></summary>
+
+The broker assigns each producer a `ProducerID` (PID) and tracks a monotonic `SequenceNumber` per partition. Retried batches with an already-seen sequence number are acknowledged without re-appending, and out-of-sequence batches are rejected.
+</details>
+
+<details>
+<summary><strong>5. What happens when a producer's `RecordAccumulator` buffer (`buffer.memory`) fills up because brokers are slow or unreachable?</strong></summary>
+
+The application thread calling `send()` blocks for up to `max.block.ms` (default 60 s) waiting for space to free up, then throws `TimeoutException`—propagating backpressure upstream.
+</details>
+
+<details>
+<summary><strong>6. Why should you tune `max.poll.records` down when each message takes 500 ms to process?</strong></summary>
+
+At 500 ms per message, the default `max.poll.records=500` takes 250 seconds—dangerously close to the 300-second `max.poll.interval.ms` limit. Lowering `max.poll.records` (e.g., to 50) keeps batch time ~25 s and prevents consumer eviction.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  KAFKA PRODUCERS & CONSUMERS — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DURABILITY: acks=all + enable.idempotence=true + min.insync.replicas=2 (with RF=3).                  |
-|    Never use acks=all with min.insync.replicas=1!                                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. BATCHING: linger.ms=5..10 + batch.size=64KB..128KB + compression=lz4/zstd -> 10x-50x fewer RPCs.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. KEYS & ORDER: murmur2(key) % P pins entity to 1 partition. Null key uses sticky partitioner.         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. IDEMPOTENCE: (PID, SeqNum) deduplicates retries & prevents reordering with max.in.flight <= 5.       |
-+---------------------------------------------------------------------------------------------------------+
-| 5. CONSUMER PULL: max.poll.records * p99_proc < max.poll.interval.ms (else rebalance storm!).           |
-+---------------------------------------------------------------------------------------------------------+
-| 6. COMMITS: Disable enable.auto.commit; commitSync() only after idempotent DB/sink write succeeds.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Kafka Producers & Consumers — Master Cheat Sheet
+> ### 1. Producer Durability & Ordering
+> - **Safe production baseline:** `acks=all` + `enable.idempotence=true` + `min.insync.replicas=2` (at `RF=3`).
+> - **Idempotence mechanics:** `(ProducerID, SequenceNumber)` deduplicates retries and preserves order with `max.in.flight.requests.per.connection <= 5`.
+> - **Partitioning:** `murmur2(key) % P` pins entity order; `null` key uses sticky batching.
+>
+> ### 2. Throughput & Consumer Pull Tuning
+> - **Producer batching:** `linger.ms=5..10`, `batch.size=64KB..128KB`, `compression.type=lz4` or `zstd`.
+> - **Broker compression:** Brokers store & replicate compressed batches untouched (zero-copy + end-to-end compression).
+> - **Consumer pull:** `fetch.min.bytes` / `fetch.max.wait.ms` amortize RPCs; `max.poll.records * p99_proc < max.poll.interval.ms`.
+>
+> ### 3. Production Checklist
+> - [ ] Never pair `acks=all` with `min.insync.replicas=1` on critical topics
+> - [ ] Disable `enable.auto.commit`; call `commitSync()` only after idempotent DB/sink writes succeed
+> - [ ] Choose high-cardinality keys (`order_id`, `user_id`)—never low-cardinality keys (`country`, `status`)
+> - [ ] Monitor `bufferpool-wait-ratio` (producer backpressure) and `records-lag-max` (consumer lag)
 
 ---
 
@@ -589,7 +667,7 @@ End-to-end batch compression: the producer compresses the batch, the broker vali
 
 ## Free PDF Notes
 
-[SD-I-003.pdf](https://backendroadmap.com/notes/system-design/SD-I-003.pdf)
+[SD-I-003.pdf](/notes/system-design/SD-I-003.pdf)
 
 ---
 

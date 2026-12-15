@@ -1,0 +1,211 @@
+{
+  "title": "Message Queues vs Event Streams: RabbitMQ/SQS vs Kafka",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/10-messaging/02-message-queues-vs-event-streams/README.md",
+  "description": "Contrasting destructive per-message queues (RabbitMQ, SQS) with append-only partitioned event logs (Kafka), fan-out cost, parallelism, and replayability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens to a message in Amazon SQS or a classic RabbitMQ queue once a worker acknowledges it?",
+      "options": [
+        { "id": "a", "text": "It is deleted from the queue (destructive read)" },
+        { "id": "b", "text": "It remains retained for 7 days so other groups can replay it" },
+        { "id": "c", "text": "It is automatically moved to a Dead-Letter Queue" },
+        { "id": "d", "text": "It is compacted by key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Classic queues perform destructive reads: basic.ack (RabbitMQ) or DeleteMessage (SQS) removes the message permanently."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does a Kafka consumer group track which messages it has already processed?",
+      "options": [
+        { "id": "a", "text": "By committing a per-partition offset pointer without deleting the records" },
+        { "id": "b", "text": "By deleting each record from the broker's log segment after poll()" },
+        { "id": "c", "text": "By locking individual messages with a visibility timeout" },
+        { "id": "d", "text": "By querying the producer over HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka reads are non-destructive; each consumer group stores its own offset pointer per partition."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A Kafka topic has 8 partitions. You deploy 16 instances of a microservice in the same consumer group. How many instances will actively consume messages?",
+      "options": [
+        { "id": "a", "text": "8 instances (the other 8 sit idle)" },
+        { "id": "b", "text": "16 instances (2 per partition)" },
+        { "id": "c", "text": "1 instance (the group leader)" },
+        { "id": "d", "text": "0 instances until you add 8 more partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Kafka, each partition is assigned to at most one consumer within a given consumer group, capping active parallelism at P."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You have 10 independent microservices that all need to react to OrderPlaced. How do write costs compare between SNS+SQS and Kafka?",
+      "options": [
+        { "id": "a", "text": "SNS+SQS writes 10 queue copies O(G); Kafka writes once to the log O(R) and 10 groups read it" },
+        { "id": "b", "text": "Kafka writes 10 separate topic copies; SNS+SQS writes 1 shared copy" },
+        { "id": "c", "text": "Both have identical O(1) storage and write amplification" },
+        { "id": "d", "text": "SQS automatically shares one queue across 10 independent services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fan-out in queue-based systems duplicates the message into each subscriber's queue O(G), whereas Kafka writes once (replicated R times) and shares the log across groups."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "If a new Analytics service is deployed 2 weeks after launch, it can easily rewind an SQS queue to process the last 14 days of historical orders.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Once previous consumers acknowledged and deleted those messages from SQS, they are gone. Replaying history requires an event stream (Kafka) with sufficient retention or an external archive."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which workload is a classic fit for a message queue (SQS/RabbitMQ) rather than Kafka?",
+      "options": [
+        { "id": "a", "text": "Video transcoding jobs taking 5 seconds to 10 minutes with 100+ elastic workers" },
+        { "id": "b", "text": "Change Data Capture (CDC) streaming database row mutations to 5 downstream consumers" },
+        { "id": "c", "text": "Event sourcing where state is rebuilt by replaying events from offset 0" },
+        { "id": "d", "text": "Clickstream ingestion requiring 30-day retention and ML backfill" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long, variable-duration tasks with elastic competing workers (> partition count) fit queues; Kafka would suffer head-of-line blocking and partition-count limits."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens in SQS if a worker takes 45 seconds to process a job when the queue's visibility timeout is 30 seconds?",
+      "options": [
+        { "id": "a", "text": "SQS makes the message visible again at 30s and another worker processes a duplicate" },
+        { "id": "b", "text": "SQS automatically deletes the message at 30s" },
+        { "id": "c", "text": "The entire queue pauses until the first worker finishes" },
+        { "id": "d", "text": "SQS triggers a consumer group rebalance" }
+      ],
+      "answer": ["a"],
+      "explanation": "If processing exceeds the visibility timeout without extending it, SQS assumes the worker died and redelivers the message to another worker."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can a 7-day historical replay in Kafka degrade real-time tail consumers?",
+      "options": [
+        { "id": "a", "text": "Reading cold segments from disk can saturate IOPS and evict hot tail pages from the OS page cache" },
+        { "id": "b", "text": "Replaying resets the offsets of all other consumer groups to 0" },
+        { "id": "c", "text": "Kafka locks the topic against new producer writes during replay" },
+        { "id": "d", "text": "Kafka must decompress and re-encrypt every old segment on the broker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tail consumers normally read from RAM (OS page cache). Cold historical reads hit disk and can cause page-cache thrashing unless isolated."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which feature is natively supported by RabbitMQ but NOT natively by Apache Kafka?",
+      "options": [
+        { "id": "a", "text": "Per-message routing exchanges and priority queues" },
+        { "id": "b", "text": "Partitioned append-only commit logs" },
+        { "id": "c", "text": "Consumer group offset rewind" },
+        { "id": "d", "text": "Log compaction by key" }
+      ],
+      "answer": ["a"],
+      "explanation": "RabbitMQ excels at flexible per-message routing (topic/headers exchanges) and priority queues; Kafka focuses on high-throughput partitioned logs."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In a hybrid architecture, teams often use Kafka as the durable event backbone and bridge specific action jobs into SQS or RabbitMQ.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "This hybrid pattern combines Kafka's replayability and fan-out with SQS/RabbitMQ's per-job retries, delays, and >P worker scaling."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is head-of-line (HoL) blocking in an event stream?",
+      "options": [
+        { "id": "a", "text": "A slow or failing record in a partition stalls offset progress for subsequent records in that partition" },
+        { "id": "b", "text": "The producer's first message is always dropped" },
+        { "id": "c", "text": "A load balancer drops HTTP headers" },
+        { "id": "d", "text": "Consumers read from the newest offset before the oldest" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Kafka tracks a single sequential offset per partition, one stuck message blocks committing later messages in that partition."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Kafka, what is a 'consumer group'?",
+      "options": [
+        { "id": "a", "text": "A logical subscriber whose members split a topic's partitions so each event is processed once per group" },
+        { "id": "b", "text": "A cluster of ZooKeeper nodes" },
+        { "id": "c", "text": "A list of producers sharing the same partition key" },
+        { "id": "d", "text": "A Dead-Letter Queue for failed brokers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each consumer group acts as an independent logical subscriber; partitions are divided among its members, while different groups read the same topic independently."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which statement about ordering is accurate when comparing standard SQS/RabbitMQ queues vs. Kafka?",
+      "options": [
+        { "id": "a", "text": "Kafka guarantees strict order within a partition; standard competing-worker queues do not preserve strict order across workers" },
+        { "id": "b", "text": "Kafka guarantees global ordering across all partitions automatically" },
+        { "id": "c", "text": "Standard SQS guarantees global strict FIFO ordering with unlimited throughput" },
+        { "id": "d", "text": "Neither queues nor streams support any form of ordering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka guarantees total order per partition (not globally across partitions), while standard competing-consumer queues reorder messages across concurrent workers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is 'Event Sourcing' or 'CDC' a strong signal to pick an event stream over a classic queue?",
+      "options": [
+        { "id": "a", "text": "When you need an immutable, ordered log of state changes that can be replayed to rebuild projections" },
+        { "id": "b", "text": "When messages only need to be delivered once and deleted immediately" },
+        { "id": "c", "text": "When you have 1 producer and 1 consumer processing 5 emails per minute" },
+        { "id": "d", "text": "When you want per-message priority preemption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event sourcing and CDC rely on ordered, retained, replayable logs—the core strength of event streams."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Kafka is strictly 'just a faster RabbitMQ' and should replace RabbitMQ for every messaging use case.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Kafka and RabbitMQ have different storage models and trade-offs. Kafka lacks native per-message routing, priority queues, and >partition worker scaling."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What determines when a Kafka record is finally deleted from disk?",
+      "options": [
+        { "id": "a", "text": "Topic retention policies (retention.ms or retention.bytes) or log compaction, NOT consumer acknowledgments" },
+        { "id": "b", "text": "As soon as the first consumer group calls commitSync()" },
+        { "id": "c", "text": "As soon as all producers disconnect" },
+        { "id": "d", "text": "Immediately after the OS page cache flushes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka retains closed log segments based on configured time/size retention or compaction, completely independent of whether consumers have read them."
+    }
+  ]
+}

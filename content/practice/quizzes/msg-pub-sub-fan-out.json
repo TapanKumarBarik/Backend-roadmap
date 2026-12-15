@@ -1,0 +1,213 @@
+{
+  "title": "Pub/Sub & Fan-Out: One Event, Many Services (SNS → SQS, Filters, Redis)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/20-pub-sub-fan-out/README.md",
+  "description": "Durable Topic-to-Queue fan-out (SNS to SQS), broker-side filter policies, ephemeral Redis Pub/Sub vs Redis Streams, and hybrid celebrity fan-out.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens if two distinct microservices (Email and Analytics) subscribe to the same SQS queue?",
+      "options": [
+        { "id": "a", "text": "They act as competing consumers: each service only receives ~50% of the messages instead of full fan-out" },
+        { "id": "b", "text": "SQS automatically duplicates every message for both services" },
+        { "id": "c", "text": "Analytics receives only after Email deletes the message" },
+        { "id": "d", "text": "SQS converts itself into an SNS topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a work queue, whichever worker deletes a message removes it for everyone. Fan-out requires 1 Topic -> N dedicated per-service queues."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is SNS -> SQS (Topic-to-Queue) preferred over subscribing HTTP endpoints directly to an SNS topic for microservice workflows?",
+      "options": [
+        { "id": "a", "text": "Each service's SQS queue buffers messages during outages, isolates backpressure, and allows independent worker scaling" },
+        { "id": "b", "text": "SNS cannot deliver to HTTPS endpoints" },
+        { "id": "c", "text": "SNS -> SQS guarantees sub-millisecond latency" },
+        { "id": "d", "text": "SQS queues automatically rewrite incompatible schemas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Buffering each subscriber behind its own SQS queue ensures a 2-hour outage in one service never drops messages or slows down sibling services."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If 8 out of 10 subscribers on a 10,000 msg/s SNS topic only care about event_type='REFUND' (5% of traffic), what does a broker-side SNS FilterPolicy achieve?",
+      "options": [
+        { "id": "a", "text": "Drops irrelevant events at the broker before delivery, cutting SQS deliveries and downstream compute by ~76%" },
+        { "id": "b", "text": "Forces all 10 subscribers to deserialize 100% of events and discard 95% in application code" },
+        { "id": "c", "text": "Deletes non-matching messages from the publisher's database" },
+        { "id": "d", "text": "Doubles SNS billing per message" }
+      ],
+      "answer": ["a"],
+      "explanation": "Broker-side filtering stops irrelevant events from being delivered to SQS or waking up downstream worker pods and Lambdas."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You deploy an SNS FilterPolicy {\"country\": [\"US\"]} and NumberOfNotificationsFilteredOut jumps to 100%. What is the most common bug?",
+      "options": [
+        { "id": "a", "text": "'country' is inside the JSON message body, but SNS inspects MessageAttributes by default unless FilterPolicyScope is set to MessageBody" },
+        { "id": "b", "text": "SNS does not support string arrays in filter policies" },
+        { "id": "c", "text": "The SQS queue has Long Polling enabled" },
+        { "id": "d", "text": "RawMessageDelivery is set to true" }
+      ],
+      "answer": ["a"],
+      "explanation": "SNS defaults FilterPolicyScope to MessageAttributes; filtering on JSON body fields requires explicitly setting FilterPolicyScope: MessageBody."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is Redis Pub/Sub (PUBLISH/SUBSCRIBE) the right tool instead of SNS -> SQS?",
+      "options": [
+        { "id": "a", "text": "Sub-millisecond, ephemeral real-time routing (e.g., WebSocket chat broadcasts across gateway nodes) backed by durable DB persistence" },
+        { "id": "b", "text": "Payment processing where zero messages may ever be dropped during deploys" },
+        { "id": "c", "text": "7-day event replay for analytics backfills" },
+        { "id": "d", "text": "Buffering 2 hours of downtime for a slow downstream billing worker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Pub/Sub is fire-and-forget (<1 ms) with zero offline persistence; use it only for live hints/broadcasts where missed messages can be fetched from a DB."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does Redis disconnect slow Pub/Sub subscribers?",
+      "options": [
+        { "id": "a", "text": "Unread messages accumulate in per-client RAM until hitting client-output-buffer-limit pubsub (e.g., 32 MB), forcing Redis to kill the socket to avoid OOM" },
+        { "id": "b", "text": "Redis Pub/Sub has a hard 5-second connection timeout" },
+        { "id": "c", "text": "Redis spills Pub/Sub messages to S3 after 100 ms" },
+        { "id": "d", "text": "Subscribers must send an ACK for every PUBLISH" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis protects its RAM with client-output-buffer-limit pubsub (default 32 MB hard / 8 MB for 60s), disconnecting stalled clients."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Redis Streams (XADD/XREADGROUP) solve Redis Pub/Sub's slow-subscriber and offline-drop problems?",
+      "options": [
+        { "id": "a", "text": "It stores messages in a bounded radix-tree log and tracks consumer group offsets so slow or reconnecting consumers can catch up safely" },
+        { "id": "b", "text": "It disables memory limits completely" },
+        { "id": "c", "text": "It converts Redis into an AWS SNS topic" },
+        { "id": "d", "text": "It drops messages after 1 millisecond" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Streams persists a log with consumer group offsets, combining Redis speed with durable catch-up."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a social media feed, a celebrity with 20,000,000 followers posts a photo. Why does pure fan-out-on-write (push) cause an outage?",
+      "options": [
+        { "id": "a", "text": "A single POST triggers 20M queue messages and timeline writes, creating minutes of backlog that delays everyone else's feed" },
+        { "id": "b", "text": "Fan-out-on-write cannot store post IDs in Redis" },
+        { "id": "c", "text": "Celebrities are limited to 256 KB payloads" },
+        { "id": "d", "text": "Normal users cannot read from Redis caches" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hybrid fan-out pushes for normal users (<10k followers) and pulls (fan-out-on-read) for celebrities (>=10k followers) to avoid 20M-write storms."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You subscribe a new SQS queue to an existing SNS topic and it receives zero messages while other queues work. What should you check first?",
+      "options": [
+        { "id": "a", "text": "SQS IAM QueuePolicy (allowing sns:SendMessage from the Topic ARN), FilterPolicy/FilteredOut metrics, and PendingConfirmation status" },
+        { "id": "b", "text": "Whether the publisher's Python version matches the consumer's" },
+        { "id": "c", "text": "Whether Redis client-output-buffer-limit is 32 MB" },
+        { "id": "d", "text": "Whether Kafka acks=all is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Missing IAM QueuePolicy permissions, overly strict FilterPolicy rules, or an unconfirmed subscription are the top causes of zero-message SQS subscriptions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the effect of setting RawMessageDelivery = true on an SNS -> SQS subscription?",
+      "options": [
+        { "id": "a", "text": "SQS receives the exact raw payload published to SNS without SNS's outer JSON wrapper envelope" },
+        { "id": "b", "text": "SNS skips IAM policy checks" },
+        { "id": "c", "text": "SQS deletes the message before any consumer reads it" },
+        { "id": "d", "text": "SNS encrypts the payload with base64 twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "RawMessageDelivery=true keeps consumers broker-agnostic and avoids double JSON parsing."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In an SNS FIFO -> SQS FIFO fan-out, strict global ordering is synchronized across all 5 downstream subscriber services.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each SQS FIFO queue preserves per-MessageGroupId ordering independently, but decoupled services consume at different speeds with no cross-service barrier."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "An OrderPlaced topic fans out to 8 microservices, and a flash sale causes 8x concurrent read load on a shared DB. How do you protect it?",
+      "options": [
+        { "id": "a", "text": "Set per-service worker concurrency caps (e.g., Lambda ReservedConcurrentExecutions) and embed needed fields via Event-Carried State Transfer" },
+        { "id": "b", "text": "Merge all 8 microservices onto a single shared SQS queue" },
+        { "id": "c", "text": "Disable all SNS filter policies" },
+        { "id": "d", "text": "Switch from SQS to Redis Pub/Sub" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-service queues let you cap concurrency independently, and embedding state in OrderPlaced removes synchronous DB callbacks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you safely roll out a new SNS filter policy in production without accidentally dropping live traffic?",
+      "options": [
+        { "id": "a", "text": "Create a shadow/canary SQS queue with the candidate filter policy, verify NumberOfMessagesReceived ratios, and alert on FilteredOut anomalies" },
+        { "id": "b", "text": "Edit the live production filter policy directly on Friday afternoon" },
+        { "id": "c", "text": "Delete the SNS topic and recreate it" },
+        { "id": "d", "text": "Set VisibilityTimeout to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shadow/canary queue lets you validate filter selectivity against real production traffic with zero risk."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a WebSocket chat app using Redis Pub/Sub across 200 gateway servers, how do you ensure a user who was briefly offline doesn't lose messages?",
+      "options": [
+        { "id": "a", "text": "Persist messages to a durable DB/Kafka first, use Redis Pub/Sub for live delivery, and fetch missed messages from DB via since_message_id on reconnect" },
+        { "id": "b", "text": "Rely solely on Redis Pub/Sub to queue messages for offline users" },
+        { "id": "c", "text": "Increase Redis client-output-buffer-limit to 100 GB" },
+        { "id": "d", "text": "Disable WebSocket reconnects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redis Pub/Sub drops messages for offline clients; pairing it with durable DB storage + cursor-based catch-up on reconnect gives both <1ms speed and durability."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the default maximum number of filter policy combinations per SNS subscription?",
+      "options": [
+        { "id": "a", "text": "150 combinations" },
+        { "id": "b", "text": "1,000,000 combinations" },
+        { "id": "c", "text": "2 combinations" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "SNS defaults to 150 filter policy combinations per subscription, so keep filters coarse (event_type, region, tier) rather than huge ID lists."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Adding a 6th subscriber to an SNS -> SQS fan-out architecture requires modifying and redeploying the producer service.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Pub/Sub decouples producers from subscribers in space—new services subscribe their own queue to the topic with zero producer code changes."
+    }
+  ]
+}

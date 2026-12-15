@@ -1,12 +1,31 @@
 # Network Partitions: CP vs AP, Split Brain & Reconciliation
 
-> **Prerequisites:** [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md) · [Lesson 02: Partial Failures](../02-partial-failures/README.md).  
-> **Estimated Reading Time:** 22–28 minutes  
-> **Target Audience:** Backend engineers designing replicated databases, caches and services, and candidates answering "what happens when the network splits?"  
-> **Free PDF Notes:** [Download SD-H-003.pdf](https://backendroadmap.com/notes/system-design/SD-H-003.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 3 of 22** · Prerequisites: [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md) · [Lesson 02: Partial Failures](../02-partial-failures/README.md) · 22–28 min read
 
-> [!NOTE]
-> **In one line:** A network partition splits running nodes into groups that cannot reach each other. During one you must choose between **consistency** (only a majority side serves writes) and **availability** (every side serves and the copies diverge), and you should make that choice *before* it happens.
+> [!sixty]
+> 1. **A partition looks identical to a crash from inside.** Node A cannot tell whether node C died or the link between them broke, so every node must follow the same safe rule.
+> 2. **CAP forces a choice during a partition: CP or AP.** Under CP, only the majority side serves writes (zero conflicts, minority errors); under AP, both sides serve and diverge (zero errors, conflicts on heal).
+> 3. **Quorums require odd cluster sizes.** A majority is $q = \lfloor n/2 \rfloor + 1$; 4 nodes tolerate no more failures than 3 (just 1) while adding a 2/2 split where neither side can write.
+> 4. **Asymmetric and flapping partitions break naive heartbeats.** One-way packet loss or flapping links cause repeated elections; use two-way checks, quorum rules, and fencing tokens.
+> 5. **Decide CP vs AP per feature, and plan reconciliation early.** Use CP for money, locks, and inventory; if choosing AP, use CRDTs or vector-clock merge functions rather than silent last-write-wins.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-003.pdf](/notes/system-design/SD-H-003.pdf)
+
+## Roadmap
+
+Network partitions happen in every real cloud environment—from cut fiber to switch reconvergence—and how your data store behaves during one is a core interview question.
+
+After this lecture you will be able to:
+- Explain why a network partition is indistinguishable from a node crash from inside a cluster.
+- Contrast CP and AP behavior during a partition and after the link heals.
+- Explain why consensus clusters use odd sizes (3, 5, 7) and why $q = \lfloor n/2 \rfloor + 1$ guarantees at most one writable side.
+- Compare reconciliation strategies for AP systems (LWW, vector clocks, CRDTs) and their data-loss risks.
+- Prevent split-brain writes using quorum checks and storage-level fencing.
+
+> [!key]
+> A network partition splits healthy nodes into isolated groups that cannot communicate. During a partition, you must choose between consistency (CP: only a majority quorum writes) and availability (AP: all sides write and reconcile after healing)—a decision that must be made per feature before an incident occurs.
 
 > [!TIP]
 > **The Golden Rule:** From inside, a partition looks exactly like a crash. Node A cannot tell "C died" from "the path to C broke", so every node must make the **same safe choice either way**, usually by counting how many nodes it can still reach.
@@ -76,6 +95,9 @@ A quorum is $q = \lfloor n/2 \rfloor + 1$ nodes. Any two quorums overlap in at l
 
 This is why clusters have an **odd size**: 4 nodes survive no more failures than 3 and add a 2/2 split where *neither* side can write. For $n=5$ a 3/2 split always leaves exactly one writable side.
 
+> [!model]
+> **Pigeonhole Principle for Quorums:** Because $q = \lfloor n/2 \rfloor + 1$ is strictly more than half of $n$, any two subsets of size $q$ must share at least one node. That overlapping node prevents two different sides of a partition from both electing a leader or committing conflicting CP writes.
+
 The CAP theorem (Brewer's conjecture, proved by Gilbert and Lynch in 2002) says that while a partition lasts, a replicated system cannot be both **consistent** (every read sees the latest write) and **available** (every non-failed node answers). PACELC adds the other case: with no partition, you still trade **latency** against consistency.
 
 ---
@@ -107,6 +129,9 @@ Under AP, every write accepted on the minority side during the partition is a wr
 | **Ask the user** | Show both versions | Poor UX for most data |
 
 The longer the partition, the more writes diverge: $\text{conflicts} \approx \lambda_{\text{minority}} \times T_{\text{partition}}$. A 10-minute partition on a side taking 100 writes a second leaves up to 60,000 writes to reconcile.
+
+> [!pitfall]
+> **Relying on Last-Write-Wins (LWW) for critical data:** LWW silently drops writes whenever two sides update the same key during a partition, and because wall clocks skew across machines, a newer real-time write can even lose to an older timestamp.
 
 ---
 
@@ -464,25 +489,81 @@ About 90 seconds of blocked traffic made redundant fileserver pairs each treat a
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why do consensus clusters like etcd and ZooKeeper use 3 or 5 nodes instead of 4?**  
+> Quorum is $\lfloor n/2 \rfloor + 1$. A 3-node cluster has quorum 2 (survives 1 failure), and a 4-node cluster has quorum 3 (also survives only 1 failure) while introducing a 2/2 split where *neither* side can reach quorum. Five nodes raise fault tolerance to 2 failures without deadlocked even splits.
+
+> [!interview]
+> **When a network partition splits a 5-node database 3/2, how do CP and AP systems behave differently?**  
+> A CP system lets the 3-node majority continue accepting writes while the 2-node minority rejects writes (zero conflicts on heal). An AP system lets both sides accept writes (zero write errors during the split), then reconciles divergent histories after healing via CRDTs, vector clocks, or LWW.
+
+> [!interview]
+> **Why isn't "heartbeat timeout" alone enough to trigger a safe failover?**  
+> A missed heartbeat cannot distinguish a dead primary from a partitioned primary that is still serving clients. Without quorum confirmation and storage-level fencing, both the old primary and the newly promoted primary will write simultaneously (split brain), as in the 2012 GitHub STONITH incident.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Network Partitions Quiz](/practice/quizzes/ds-network-partitions/).
+
+<details>
+<summary><strong>1. What is the quorum size for a 5-node cluster, and how many node failures can it survive?</strong></summary>
+
+Quorum is $\lfloor 5/2 \rfloor + 1 = 3$ nodes, so the cluster can survive $5 - 3 = 2$ node failures.
+</details>
+
+<details>
+<summary><strong>2. What does PACELC add to the CAP theorem?</strong></summary>
+
+While CAP describes the consistency-vs-availability trade-off *during* a partition (P), PACELC notes that *else* (E), when there is no partition, a system still trades off latency (L) against consistency (C).
+</details>
+
+<details>
+<summary><strong>3. Why is an asymmetric partition harder to detect than a clean split?</strong></summary>
+
+If A can send packets to B but cannot receive B's replies (or vice versa), one-way heartbeats can make one node think the cluster is healthy while the other thinks the leader is dead.
+</details>
+
+<details>
+<summary><strong>4. What is the main risk of using Last-Write-Wins (LWW) to reconcile AP writes?</strong></summary>
+
+Silent data loss: concurrent updates to the same key on different sides of a partition overwrite each other, and clock skew can cause an earlier write to beat a later one.
+</details>
+
+<details>
+<summary><strong>5. How many conflicting writes can accumulate during a 10-minute partition if the minority side accepts 100 writes/sec?</strong></summary>
+
+Up to $100 \times 600 = 60{,}000$ writes that may diverge and require reconciliation.
+</details>
+
+<details>
+<summary><strong>6. What is fencing in the context of leader failover?</strong></summary>
+
+Having the storage layer reject writes from an old leader (e.g., via a monotonically increasing term or fencing token) even if that old leader has not yet realized it was replaced.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          NETWORK PARTITIONS — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHAT: nodes alive, groups cannot talk. From inside it looks like a crash.                            |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CHOICE (CAP): during a partition pick C (minority refuses) or A (both serve, then reconcile).        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. QUORUM: floor(n/2)+1 · two majorities overlap · odd sizes (3, 5) · 4 nodes add a 2/2 dead split.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. HEAL: CP minority catches up. AP must merge: LWW (loses data) · vector clocks · CRDTs · ask user.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFE FAILOVER: quorum + fencing. The detector cannot tell dead from cut off.                         |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DECIDE per feature (money, locks = CP · carts, likes = AP). TEST with injected partitions.           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Network Partitions — Master Cheat Sheet
+> ### 1. Core Principle
+> Nodes are alive, but groups cannot communicate. From inside, a partition is indistinguishable from a crash.
+>
+> ### 2. CAP, PACELC & Quorums
+> - **CAP:** During a partition, choose **CP** (minority refuses writes, zero conflicts) or **AP** (both serve, reconcile on heal).
+> - **PACELC:** Even with no partition, trade **latency** vs **consistency**.
+> - **Quorum:** $q = \lfloor n/2 \rfloor + 1$ — use odd sizes (3, 5, 7); 4 nodes add a deadlocked 2/2 split.
+>
+> ### 3. Partition Resilience Checklist
+> - [ ] Choose CP (money, locks, inventory) vs AP (carts, likes, presence) **per feature**
+> - [ ] Require a majority quorum AND storage-level fencing for failover
+> - [ ] Use two-way health checks to detect asymmetric partitions
+> - [ ] Pick a real AP merge plan (CRDTs or vector clocks), not silent LWW
+> - [ ] Inject partitions in staging (`tc`, `iptables`, Toxiproxy) before production does
 
 ---
 
@@ -497,7 +578,7 @@ About 90 seconds of blocked traffic made redundant fileserver pairs each treat a
 
 ## Free PDF Notes
 
-[SD-H-003.pdf](https://backendroadmap.com/notes/system-design/SD-H-003.pdf)
+[SD-H-003.pdf](/notes/system-design/SD-H-003.pdf)
 
 ---
 

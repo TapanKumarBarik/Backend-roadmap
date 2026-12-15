@@ -1,0 +1,211 @@
+{
+  "title": "Kafka Ordering Guarantees: Partition Keys, Retries & Sequence Numbers",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/07-kafka-ordering-guarantees/README.md",
+  "description": "Per-partition FIFO ordering, partition key selection and skew, producer idempotence sequence numbers, key-sharded consumer pools, and entity versioning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What ordering guarantee does Apache Kafka provide out of the box?",
+      "options": [
+        { "id": "a", "text": "Strict FIFO ordering within each individual partition, but no ordering across partitions" },
+        { "id": "b", "text": "Global total ordering across every partition in a topic" },
+        { "id": "c", "text": "Global ordering across all topics in a cluster" },
+        { "id": "d", "text": "No ordering guarantee even within a single partition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka only guarantees strict offset order within a single partition."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How can producer retries invert message order when enable.idempotence=false and max.in.flight.requests.per.connection=5?",
+      "options": [
+        { "id": "a", "text": "Batch 1 fails and retries while Batch 2 succeeds first, placing Batch 2 at an earlier offset than Batch 1" },
+        { "id": "b", "text": "The broker sorts batches alphabetically by key" },
+        { "id": "c", "text": "Consumers read from the highest offset downward" },
+        { "id": "d", "text": "Compression reverses the array of records" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without idempotence sequence checking, pipelined Batch 2 can be appended before retried Batch 1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does enable.idempotence=true prevent batch reordering when max.in.flight.requests.per.connection is up to 5?",
+      "options": [
+        { "id": "a", "text": "The broker checks (ProducerID, SequenceNumber) per partition and rejects out-of-sequence batches until earlier ones succeed" },
+        { "id": "b", "text": "It forces the topic to have only 1 partition" },
+        { "id": "c", "text": "It disables all producer retries" },
+        { "id": "d", "text": "It buffers all records on disk on the client for 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Broker-side sequence validation enforces strict sequential batch appends per (PID, partition)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A single-threaded Kafka consumer keeps up with Partition 0, so a developer hands polled messages to an unordered Go goroutine/Java thread pool. What bug does this introduce?",
+      "options": [
+        { "id": "a", "text": "Two events for the same key (e.g., OrderCreated and OrderCancelled) can execute out of order concurrently" },
+        { "id": "b", "text": "The topic's replication factor drops to 1" },
+        { "id": "c", "text": "The producer's murmur2 hash changes" },
+        { "id": "d", "text": "Log compaction stops running" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unordered worker pool breaks per-partition FIFO execution; use a key-sharded worker pool (hash(key) % W) instead."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How can you parallelize message processing inside a consumer while STILL preserving per-key order?",
+      "options": [
+        { "id": "a", "text": "Route polled records into W internal worker queues using hash(key) % W and commit only the lowest contiguous completed offset" },
+        { "id": "b", "text": "Commit offsets immediately after poll() before spawning threads" },
+        { "id": "c", "text": "Use round-robin across 10 worker threads regardless of key" },
+        { "id": "d", "text": "Set acks=0 on the consumer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Key-sharded local queues ensure all records for the same key run sequentially on the same worker while different keys run in parallel."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is tenant_id often a poor partition key choice compared to order_id in a multi-tenant SaaS platform?",
+      "options": [
+        { "id": "a", "text": "One huge tenant can send 80% of events to a single partition (Zipfian hot spot), causing lag while other partitions sit idle" },
+        { "id": "b", "text": "Kafka rejects string keys longer than 4 bytes" },
+        { "id": "c", "text": "tenant_id disables producer batching" },
+        { "id": "d", "text": "order_id guarantees global ordering across all partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always pick the smallest entity boundary that actually requires causal order so load spreads evenly across partitions."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Running kafka-topics --alter --partitions 24 on a live 12-partition ordered topic preserves per-key ordering seamlessly during the transition.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Increasing P changes hash(key) % P immediately, so new events for existing keys route to new partitions and can be consumed ahead of older events in the original partitions."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why doesn't sorting events by Kafka's CreateTime timestamp on the consumer solve cross-partition ordering?",
+      "options": [
+        { "id": "a", "text": "Producer clocks suffer from NTP drift, and a consumer cannot know if another partition has an unarrived older event without stalling" },
+        { "id": "b", "text": "Kafka does not store timestamps on records" },
+        { "id": "c", "text": "CreateTime is always set to 0 when acks=all" },
+        { "id": "d", "text": "Timestamps are stripped during zstd compression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clock skew across producers and unbounded arrival delays across partitions make timestamp sorting unreliable for strict causal order."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the 'defense-in-depth' pattern for enforcing causal order even if events arrive out of order across partitions or topics?",
+      "options": [
+        { "id": "a", "text": "Embed a monotonic entity_version in each event and enforce optimistic concurrency (WHERE version = expected) in the consumer DB" },
+        { "id": "b", "text": "Set retention.ms=1000" },
+        { "id": "c", "text": "Use enable.auto.commit=true" },
+        { "id": "d", "text": "Set key=null on all messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic entity_version + Compare-And-Set in the database rejects or buffers out-of-order state transitions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Java's default Kafka producer, which hash algorithm maps a non-null key to a partition?",
+      "options": [
+        { "id": "a", "text": "murmur2(key) % P" },
+        { "id": "b", "text": "SHA-512" },
+        { "id": "c", "text": "Random UUID per record" },
+        { "id": "d", "text": "Round-robin by thread ID" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka's DefaultPartitioner uses murmur2 hashing modulo the partition count P."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If a topic has only 1 partition (P=1), Kafka provides total global ordering for that topic, at the cost of capping active consumers per group at 1.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A single partition gives total order, but only 1 consumer in a group can read it at a time, creating a throughput bottleneck."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens to ordering if a consumer crashes and triggers a rebalance while using a Dead-Letter Queue (DLQ) for failed messages?",
+      "options": [
+        { "id": "a", "text": "Sending a failing OrderCreated to a DLQ lets OrderUpdated proceed ahead of it—breaking per-key order unless later events for that key are also parked/blocked" },
+        { "id": "b", "text": "Kafka automatically pauses all other partitions globally" },
+        { "id": "c", "text": "The DLQ automatically reorders the main topic" },
+        { "id": "d", "text": "Nothing—DLQs always preserve strict order on the main topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping a poison message to a DLQ allows subsequent events for the same key in that partition to be processed out of order."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you use an older Kafka client without idempotence (enable.idempotence=false) and need strict producer ordering on retries, what must you set?",
+      "options": [
+        { "id": "a", "text": "max.in.flight.requests.per.connection = 1" },
+        { "id": "b", "text": "acks = 0" },
+        { "id": "c", "text": "linger.ms = 10000" },
+        { "id": "d", "text": "compression.type = none" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without idempotence, setting max.in.flight=1 prevents pipelining Batch 2 before Batch 1 acks, at a throughput cost."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Sending records with key=null using Kafka's sticky partitioner guarantees that all events for the same user land in the same partition.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The sticky partitioner rotates partitions once a batch fills or linger.ms expires, so null-key events scatter across partitions over time."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which metric best reveals a coarse-key hot partition problem?",
+      "options": [
+        { "id": "a", "text": "High consumer lag or byte rate concentrated on 1 partition while sibling partitions have ~0 lag" },
+        { "id": "b", "text": "Equal message rates across all 12 partitions" },
+        { "id": "c", "text": "UnderReplicatedPartitions == 0" },
+        { "id": "d", "text": "Zero producer retries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-partition lag and throughput skew directly expose hot keys."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When coordinating causal order across multiple microservices (Order -> Payment -> Inventory), what pattern avoids needing a single-partition global topic?",
+      "options": [
+        { "id": "a", "text": "Choreography / Saga state machines with correlation/causation IDs where each step explicitly triggers the next" },
+        { "id": "b", "text": "Disabling acks on all producers" },
+        { "id": "c", "text": "Running all microservices in one single-threaded process" },
+        { "id": "d", "text": "Setting retention.bytes=1 MB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sagas and causation chains enforce step-by-step causal ordering across services without funneling the whole company through 1 partition."
+    }
+  ]
+}

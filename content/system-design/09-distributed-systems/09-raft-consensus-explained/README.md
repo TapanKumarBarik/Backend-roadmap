@@ -1,12 +1,31 @@
 # Raft Consensus Explained: Leader Election & Log Replication
 
-> **Prerequisites:** [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 06: Lamport Clocks](../06-lamport-clocks-happens-before-explained-simply/README.md) · [Lesson 08: Leader Election](../08-leader-election/README.md).  
-> **Estimated Reading Time:** 28–34 minutes  
-> **Target Audience:** Backend engineers who use etcd, Consul, CockroachDB or Kafka KRaft and want to know what "consensus" actually does, and candidates asked "how does Raft work?"  
-> **Free PDF Notes:** [Download SD-H-009.pdf](https://backendroadmap.com/notes/system-design/SD-H-009.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 9 of 22** · Prerequisites: [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 06: Lamport Clocks](../06-lamport-clocks-happens-before-explained-simply/README.md) · [Lesson 08: Leader Election](../08-leader-election/README.md) · 28–34 min read
 
-> [!NOTE]
-> **In one line:** Consensus lets a group of nodes agree on one ordered log of commands even when some crash. Raft elects a leader per **term**, the leader replicates log entries, and an entry is **committed** once a majority stores it, so a cluster of $2f+1$ nodes survives $f$ failures.
+> [!sixty]
+> 1. **Raft keeps one replicated log across $2f+1$ nodes, surviving $f$ failures.** Every node applies the same committed commands in the same order to stay in the exact same state.
+> 2. **Time is divided into numbered terms, each with at most one leader.** Terms act as a logical clock; any node seeing a higher term immediately steps down to follower.
+> 3. **Randomized election timeouts (150–300 ms) prevent split votes.** If the random spread is narrower than network delay, candidates time out together and split votes repeatedly.
+> 4. **A write commits once a majority durably stores (`fsync`s) it.** The leader does not wait for slow minority followers, and only candidates with an up-to-date log can win votes.
+> 5. **Raft is CP, not fast.** Every commit pays a majority network round trip plus `fsync`; without a quorum, Raft refuses writes to preserve safety.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-009.pdf](/notes/system-design/SD-H-009.pdf)
+
+## Roadmap
+
+Raft powers etcd, Consul, CockroachDB, TiKV, and Kafka KRaft—making it the most frequently asked consensus algorithm in backend interviews.
+
+After this lecture you will be able to:
+- Trace how Raft decomposes consensus into **leader election**, **log replication**, and **safety**.
+- Explain how randomized election timeouts resolve split votes and why timeout spread must exceed message delay.
+- Prove why **quorum intersection** plus the **election restriction** (up-to-date log check) guarantee **Leader Completeness**.
+- Walk through `RequestVote` and `AppendEntries` RPCs, `commitIndex`, and log repair (`nextIndex` decrement).
+- Size Raft clusters (3 vs. 5 vs. 7 nodes) and tune heartbeat/election timeouts (e.g., etcd's 100 ms / 1,000 ms).
+
+> [!key]
+> Raft achieves consensus across $2f+1$ nodes by electing at most one leader per numbered **term** via randomized timeouts and majority votes, then replicating log entries via `AppendEntries` until a majority durably commits them—guaranteeing through quorum overlap and the up-to-date-log voting rule that committed entries are never lost.
 
 > [!TIP]
 > **The Golden Rule:** Two majorities of the same cluster always share at least one node. That one overlap is why a committed entry can never be lost and why only one side of a partition can ever commit.
@@ -71,6 +90,9 @@ A cluster of $n=2f+1$ nodes needs a quorum $q=f+1$, so it tolerates $f$ failures
 
 **Up to date** (Raft paper, section 5.4.1): compare the last entries. A later last *term* wins; if terms are equal, the longer log wins.
 
+> [!model]
+> **Two Halves of Raft Safety:** Quorum overlap ($q + q > n$) guarantees that at least one voter in any new election *saw* every committed entry. The election restriction guarantees that voter *refuses* any candidate whose log is behind. Drop either half, and committed writes can be overwritten on failover.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -113,6 +135,9 @@ If the random spread is *smaller than the message delay*, every node times out b
 | Vote for anyone (rule removed) | **40,067 of 100,000** |
 
 Without the restriction, about 40% of failovers in this model would lose acknowledged writes.
+
+> [!pitfall]
+> **Spreading Raft voters across distant WAN regions or slow shared disks:** Every committed write requires a majority network round trip and `fsync`. Placing 3 etcd nodes across continents or on noisy shared EBS volumes turns 2 ms commits into 150 ms+ stalls and triggers spurious leader elections.
 
 ---
 
@@ -580,25 +605,79 @@ No. Raft is CP: with no quorum or no leader it refuses writes. Timing affects li
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Raft guarantee that a newly elected leader has every previously committed log entry?**  
+> Two rules work together: (1) an entry is committed only when stored on a majority, and a leader needs votes from a majority, so by quorum intersection at least one voter holds every committed entry; (2) a voter rejects any candidate whose log is less up to date (lower last term, or same term and shorter log).
+
+> [!interview]
+> **Why does Raft randomize election timeouts (e.g., 150–300 ms)?**  
+> If all followers had identical timeouts, they would become candidates at the exact same instant, vote only for themselves, and split the vote indefinitely. Randomizing over a spread wider than the one-way network delay lets one candidate win a majority before others time out.
+
+> [!interview]
+> **In a 3-node etcd cluster, one follower's disk is very slow. Does that slow down writes?**  
+> No. The leader only waits for a majority (2 of 3: itself plus the fast follower) to durably `fsync` an entry before committing and replying to the client. The slow follower catches up asynchronously.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Raft Consensus Quiz](/practice/quizzes/ds-raft-consensus/).
+
+<details>
+<summary><strong>1. How many node failures can a 5-node Raft cluster tolerate while still committing writes?</strong></summary>
+
+2 failures, because quorum is $\lfloor 5/2 \rfloor + 1 = 3$ nodes.
+</details>
+
+<details>
+<summary><strong>2. How does Raft decide which of two logs is "more up to date"?</strong></summary>
+
+Compare the last log entry's **term** first (higher term wins); if the terms are equal, the **longer log** wins.
+</details>
+
+<details>
+<summary><strong>3. What does a Raft leader or candidate do immediately upon seeing a message with a higher term number?</strong></summary>
+
+It updates its current term to the higher term and immediately steps down to **follower**.
+</details>
+
+<details>
+<summary><strong>4. In the 100,000-trial simulation, what happened when Raft's up-to-date voting restriction was removed?</strong></summary>
+
+40,067 out of 100,000 failovers elected a leader missing at least one committed entry (~40% data loss).
+</details>
+
+<details>
+<summary><strong>5. What are etcd's default heartbeat interval and election timeout?</strong></summary>
+
+100 ms heartbeat interval and 1,000 ms election timeout (at least 10x RTT).
+</details>
+
+<details>
+<summary><strong>6. Is Raft a CP or AP system during a network partition?</strong></summary>
+
+CP: the minority side without a quorum refuses writes so committed history never diverges.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          RAFT — MASTER CHEAT SHEET                                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOAL: replicated log -> same commands, same order, same state. 2f+1 nodes survive f failures.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ROLES + TERMS: follower -> candidate -> leader. One leader per term. Higher term wins, always.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ELECTION: random timeout (150-300 ms) · vote once per term · only for an up-to-date log.             |
-+---------------------------------------------------------------------------------------------------------+
-| 4. REPLICATION: leader appends, AppendEntries, committed when a MAJORITY stored it, then apply + reply. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFETY: any two majorities overlap + election restriction = committed entries never lost.            |
-+---------------------------------------------------------------------------------------------------------+
-| 6. COST: every write = majority round trip + fsync. 3 or 5 nodes, nearby zones. etcd 100 ms / 1000 ms. |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Raft Consensus — Master Cheat Sheet
+> ### 1. Core Model
+> Replicated state machine: same commands, same order, same state. $2f+1$ nodes need quorum $f+1$ and tolerate $f$ failures.
+>
+> ### 2. Roles, Terms & Rules
+> - **Roles:** Follower $\rightarrow$ Candidate $\rightarrow$ Leader. At most **one leader per term**. Higher term always wins.
+> - **Election:** Random timeout (150–300 ms); vote at most once per term; vote only if candidate's log is at least as up to date (higher last term, else longer log).
+> - **Replication:** Leader appends, sends `AppendEntries`, commits once a **majority** stores it, then applies and replies.
+>
+> ### 3. Operations & Sizing Checklist
+> - [ ] Use 3 or 5 nodes in nearby low-latency zones with fast local SSDs (`fsync` is on the critical path)
+> - [ ] Keep election timeout $\ge 10\times$ RTT (etcd default: 100 ms heartbeat, 1,000 ms election)
+> - [ ] Remember Raft is CP: no quorum = no writes; reads from followers can be stale unless using ReadIndex/leases
 
 ---
 
@@ -613,7 +692,7 @@ No. Raft is CP: with no quorum or no leader it refuses writes. Timing affects li
 
 ## Free PDF Notes
 
-[SD-H-009.pdf](https://backendroadmap.com/notes/system-design/SD-H-009.pdf)
+[SD-H-009.pdf](/notes/system-design/SD-H-009.pdf)
 
 ---
 

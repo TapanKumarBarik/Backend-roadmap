@@ -1,15 +1,30 @@
 # Linearizability vs Serializability (and Strict Serializability)
 
-> **Prerequisites:** [Lesson 09: Raft Consensus](../09-raft-consensus-explained/README.md) · [Lesson 11: Quorums](../11-quorums-explained/README.md) · [Lesson 18: Eventual Consistency in Practice](../18-eventual-consistency-in-practice/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers choosing databases and isolation levels, and candidates asked "what is the difference between linearizability and serializability?"  
-> **Free PDF Notes:** [Download SD-H-022.pdf](https://backendroadmap.com/notes/system-design/SD-H-022.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 22 of 22** · Prerequisites: [Lesson 09: Raft Consensus](../09-raft-consensus-explained/README.md) · [Lesson 11: Quorums](../11-quorums-explained/README.md) · [Lesson 18: Eventual Consistency in Practice](../18-eventual-consistency-in-practice/README.md)
 
-> [!NOTE]
-> **In one line:** **Linearizability** is about **one object** and **recency** (once a write completes, every later read sees it, as if there were one copy). **Serializability** is about **transactions over many objects** and **isolation** (the result equals *some* serial order, not necessarily real-time order). **Strict serializability** gives both.
+> [!sixty]
+> 1. **Linearizability = single object + real-time recency.** Once a write completes, every later read on any replica sees it or something newer—as if there were only one copy.
+> 2. **Serializability = multi-object transactions + isolation.** Concurrent transactions behave as if executed one after another in *some* serial order—preventing write skew and phantoms, but with **no real-time guarantee**.
+> 3. **Strict serializability combines both.** Also called external consistency (Spanner), transactions appear to run serially *and* in an order that respects real-time completion.
+> 4. **Follower reads break linearizability; snapshot isolation allows write skew.** Reading from lagging replicas broke linearizability in 50.1% of simulated histories, while Postgres `REPEATABLE READ` (snapshot isolation) allowed write skew in 30.7% of trials.
+> 5. **`SERIALIZABLE` requires application retry loops.** Postgres `SERIALIZABLE` detects read/write dependency cycles and aborts one transaction with SQLSTATE `40001`, which your code must retry.
 
 > [!TIP]
-> **The Golden Rule:** Linearizability is a property of *replicas* (single operations, real-time). Serializability is a property of *transactions* (many operations, some serial order). A system can have either without the other, and the words are constantly confused in interviews.
+> **Free PDF Notes:** [Download SD-H-022.pdf](/notes/system-design/SD-H-022.pdf)
+
+## Roadmap
+
+"Linearizable" and "serializable" are two of the most frequently confused terms in distributed systems; this lesson separates single-object recency from multi-object transaction isolation and shows how Postgres and Spanner implement them.
+
+After this lecture you will be able to:
+- Contrast **linearizability** (real-time recency on one object) with **serializability** (some serial order across multi-object transactions) and **strict serializability** (both).
+- Explain why reading from asynchronous followers breaks linearizability even when replicas eventually converge.
+- Reproduce and prevent **write skew** under Snapshot Isolation (`REPEATABLE READ`) using `SERIALIZABLE` (with `40001` retries) or explicit locks/unique constraints.
+- Explain how Spanner achieves strict serializability (2PC + 2PL over Paxos groups + TrueTime commit wait) and when per-key linearizability or a unique index is enough.
+
+> [!key]
+> **Linearizability** is a recency guarantee for single-object operations across replicas (real-time order); **serializability** is an isolation guarantee for multi-object transactions (some serial order); **strict serializability** provides both.
 
 ---
 
@@ -65,6 +80,12 @@ You get it from single-leader systems that read from the leader (with care, less
 ### Serializability
 
 A serializable database guarantees that concurrent transactions produce the same result as if they had run **one after another, in some order**. It prevents anomalies like lost updates, write skew and phantoms. It does not promise *which* order, or that the order matches real time: a transaction that committed earlier could be ordered after one that started later. Implementations include two-phase locking, serializable snapshot isolation (Postgres `SERIALIZABLE`) and actual serial execution.
+
+> [!model]
+> Think of **linearizability** as a single live scoreboard in a stadium: the moment a goal is scored, everyone looking at the scoreboard afterward sees the new score. **Serializability** is like accounting batches processed at night: every transfer is isolated and consistent as if run one by one, even if Tuesday's batch is ordered before a concurrent Monday one—and **strict serializability** is a live scoreboard *plus* atomic multi-account transfers.
+
+> [!pitfall]
+> **Using PostgreSQL `REPEATABLE READ` for check-then-insert or multi-row invariants.** In PostgreSQL, `REPEATABLE READ` is Snapshot Isolation: two concurrent transactions can read the same snapshot, modify *different* rows (e.g., two doctors taking themselves off call), and both commit—silently breaking your invariant via **write skew**.
 
 > [!WARNING]
 > **"Serializable" does not mean "up to date".** On a replica, a serializable transaction can read old data and still be perfectly serializable (ordered before the newer writes). If you need the latest value you need *linearizability* on top, which is exactly what *strict* serializability adds.
@@ -550,26 +571,81 @@ For single-row decisions: compare-and-set, a lock, a unique key, a counter with 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between linearizability and serializability?**  
+> **Linearizability** is a consistency model for *single-object* operations across replicas: once a write finishes, every subsequent read sees it (real-time recency, e.g., etcd, ZooKeeper, leader reads). **Serializability** is an isolation level for *multi-object transactions*: concurrent transactions produce the same result as *some* serial execution, without promising real-time order (e.g., Postgres `SERIALIZABLE`). **Strict serializability** combines both (e.g., Spanner).
+
+> [!interview]
+> **What is write skew, and why does PostgreSQL `REPEATABLE READ` allow it?**  
+> Write skew occurs when two concurrent transactions read an overlapping condition from the same snapshot and then update *different* rows (e.g., two doctors both seeing 2 doctors on call and each taking themselves off call). Because there is no write-write conflict on the same row, Snapshot Isolation (`REPEATABLE READ`) allows both to commit. `SERIALIZABLE` detects the read/write dependency cycle and aborts one with `40001`.
+
+> [!interview]
+> **Can a database be serializable and still return stale reads after a write completes?**  
+> Yes. Because serializability only requires *some* valid serial order, a read transaction served by a lagging replica can be ordered *before* a recently committed write, making it serializable yet non-linearizable. To prevent stale reads you need linearizable reads (leader reads, Raft read-index, or strict serializability).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Linearizability vs Serializability Quiz](/practice/quizzes/ds-linearizability-vs-serializability/).
+
+<details>
+<summary><strong>1. Which guarantee is CAP's "C" (Consistency) referring to: linearizability or ACID consistency?</strong></summary>
+
+CAP's "C" refers to **linearizability** (atomic single-copy consistency across replicas), whereas ACID's "C" refers to application-defined invariants (like foreign keys or non-negative balances).
+</details>
+
+<details>
+<summary><strong>2. In the replica-read simulation, how often did reading from a random replica violate linearizability?</strong></summary>
+
+**50.1%** of histories (1,002 of 2,000) were non-linearizable when reads hit random replicas with follower lag, compared to **0 of 2,000** when reading only from the leader.
+</details>
+
+<details>
+<summary><strong>3. What SQLSTATE error code must your application catch and retry when using PostgreSQL `SERIALIZABLE`?</strong></summary>
+
+SQLSTATE `40001` (`serialization_failure` / `could not serialize access due to read/write dependencies among transactions`).
+</details>
+
+<details>
+<summary><strong>4. How does Google Spanner achieve strict serializability ("external consistency") globally?</strong></summary>
+
+It combines Two-Phase Commit across Paxos groups, Two-Phase Locking for isolation, and **TrueTime** timestamps with a ~2ε commit wait so transaction timestamps match real-time order.
+</details>
+
+<details>
+<summary><strong>5. What is the simplest, most robust way to prevent two users from registering the same username simultaneously?</strong></summary>
+
+Enforce a **unique index** on `username` in a single-leader or consensus-backed store, rather than doing a check-then-insert in application code under Snapshot Isolation.
+</details>
+
+<details>
+<summary><strong>6. Why doesn't a linearizable key-value store like etcd give you multi-key SQL transactions automatically?</strong></summary>
+
+Linearizability is defined per individual object/operation (real-time recency on single keys/CAS); multi-object atomicity and isolation require serializable transactions on top.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                LINEARIZABILITY vs SERIALIZABILITY — MASTER CHEAT SHEET                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. LINEARIZABLE: ONE object, real-time. Write done -> every later read sees it. A replica property.    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SERIALIZABLE: MANY objects, transactions equal SOME serial order. NO real-time promise. An isolation |
-|    level. Stops write skew, lost updates, phantoms.                                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. STRICT SERIALIZABLE: both (Spanner "external consistency"). Costs consensus round trips/commit wait. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SNAPSHOT ISOLATION (Postgres REPEATABLE READ) allows write skew. SERIALIZABLE fails one txn: RETRY.  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. FOLLOWER READS break linearizability (50% of histories in the sim). Leader reads: 0.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 6. UNIQUENESS: unique index in one place. Don't confuse CAP's C, ACID's C and ACID's I.                 |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Linearizability vs Serializability — Master Cheat Sheet
+> ### 1. The Three Guarantees
+> - **Linearizability:** Single object, **real-time recency** (write finishes $\rightarrow$ all later reads see it).
+> - **Serializability:** Multi-object transactions equal **some serial order** (no real-time promise; prevents write skew).
+> - **Strict Serializability:** Both together (Spanner external consistency: Paxos + 2PC + 2PL + TrueTime commit wait).
+>
+> ### 2. Isolation & Anomalies
+> - **Snapshot Isolation (`REPEATABLE READ`):** Prevents dirty/non-repeatable reads, **allows write skew**.
+> - **Serializable (`SERIALIZABLE`):** Detects read/write cycles, aborts one txn with SQLSTATE `40001`.
+>
+> ### 3. Engineering Checklist
+> - [ ] Read from the leader (or use `ConsistentRead` / Raft read-index) when linearizable freshness is required
+> - [ ] Use `SERIALIZABLE` + a `40001` retry loop (or explicit locks) for write-skew-prone logic
+> - [ ] Enforce uniqueness with a database unique index in one place, not app-level check-then-insert
+> - [ ] Never confuse CAP's C (linearizability), ACID's C (invariants), and ACID's I (isolation)
 
 ---
 
@@ -585,7 +661,7 @@ For single-row decisions: compare-and-set, a lock, a unique key, a counter with 
 
 ## Free PDF Notes
 
-[SD-H-022.pdf](https://backendroadmap.com/notes/system-design/SD-H-022.pdf)
+[SD-H-022.pdf](/notes/system-design/SD-H-022.pdf)
 
 ---
 

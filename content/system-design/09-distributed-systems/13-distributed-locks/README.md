@@ -1,15 +1,31 @@
 # Distributed Locks: Is Redis Redlock Safe? Leases & Fencing Tokens
 
-> **Prerequisites:** [Lesson 05: Clock Skew](../05-clock-skew/README.md) · [Lesson 08: Leader Election](../08-leader-election/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers who have written `SET lock NX PX` and wondered whether it is safe, and candidates asked "how do you implement a distributed lock?"  
-> **Free PDF Notes:** [Download SD-H-013.pdf](https://backendroadmap.com/notes/system-design/SD-H-013.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 13 of 22** · Prerequisites: [Lesson 05: Clock Skew](../05-clock-skew/README.md) · [Lesson 08: Leader Election](../08-leader-election/README.md)
 
-> [!NOTE]
-> **In one line:** A lock with a timeout alone is not safe, because the holder can pause past its lease without noticing. Use locks to save *effort*; for *correctness* pair them with **fencing tokens** checked by the protected resource, prefer consensus-backed stores, and often skip the lock by making the operation idempotent.
+> [!sixty]
+> 1. **Efficiency vs. correctness comes first.** If a rare double run only wastes CPU, a simple Redis lock is fine; if two holders would corrupt data or move money twice, a TTL lock alone is unsafe.
+> 2. **Leases expire during process pauses.** A holder paused by GC or VM migration past its TTL wakes up believing it still owns the lock while another worker has already acquired it.
+> 3. **Client-side lease checks cannot save you.** Checking "do I still hold the lock?" before writing is non-atomic—the pause can happen right between the check and the write.
+> 4. **Fence at the protected resource.** Pair consensus-backed locks (etcd, ZooKeeper) with monotonically increasing fencing tokens checked atomically by storage (`WHERE last_token < :t`).
+> 5. **The best lock is often no lock.** Idempotency keys and database unique constraints enforce correctness without depending on lock timing assumptions.
 
 > [!TIP]
-> **The Golden Rule:** Ask first: *efficiency* or *correctness*? If a double run just wastes work, a simple Redis lock is fine. If two holders would corrupt data or move money twice, the lock must be backed by a fencing check at the resource, or replaced by idempotency or a database constraint.
+> **Free PDF Notes:** [Download SD-H-013.pdf](/notes/system-design/SD-H-013.pdf)
+
+## Roadmap
+
+Distributed locks are one of the most misused primitives in backend engineering; this lesson separates efficiency locks from correctness locks and shows how fencing tokens and idempotency close the lease-expiry gap.
+
+After this lecture you will be able to:
+- Distinguish an **efficiency lock** (avoiding duplicate work) from a **correctness lock** (preventing data corruption).
+- Explain why a GC or VM pause past a lock's TTL breaks mutual exclusion even when the client checks the lock before writing.
+- Implement safe single-node Redis acquire (`SET NX PX`) and compare-and-delete Lua release, and explain why async replicas still lose locks.
+- Enforce monotonic **fencing tokens** atomically at the protected database or storage layer.
+- Summarize both sides of the Kleppmann vs. antirez Redlock debate and choose idempotency or consensus stores when correctness matters.
+
+> [!key]
+> A lock with a timeout alone is not safe for correctness because a paused holder can outlive its lease. Use simple locks for **efficiency**; for **correctness**, enforce **fencing tokens** at the resource, use a consensus-backed store, or replace the lock with **idempotency**.
 
 ---
 
@@ -69,6 +85,12 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **Efficiency** (avoid duplicate work) | You waste some work | A simple lock (Redis `SET NX PX`) |
 | **Correctness** (avoid corruption) | Data corrupted or money moved twice | Fencing token at the resource, a consensus store, or idempotency |
+
+> [!model]
+> Think of a **fencing token** like a sequentially numbered hotel keycard. When a new guest checks in, the door lock updates its internal counter to `35`—if the previous guest wakes up late and tries to open the door with old keycard `34`, the door itself rejects it.
+
+> [!pitfall]
+> **Releasing a Redis lock with a plain `DEL`.** If Worker 1's lock expires while it is paused, Worker 2 acquires the lock. When Worker 1 wakes up and runs `DEL lock:payout`, it deletes *Worker 2's* lock, allowing Worker 3 to enter concurrently. Always store a unique random token and release via an atomic Lua compare-and-delete script.
 
 > [!WARNING]
 > **Checking the lock before writing does not help.** The pause can happen between the check and the write. Only the resource can reject a stale writer atomically.
@@ -489,25 +511,82 @@ Move the effect behind something that can: a database table with a conditional u
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you implement a distributed lock in Redis, and when is it unsafe?**  
+> Acquire atomically with `SET key <unique-token> NX PX <ttl>`, renew via a watchdog using monotonic time, and release via an atomic Lua script that compares the value before calling `DEL`. It is safe for **efficiency** (avoiding duplicate work), but unsafe for **correctness** because async Redis replication can lose a granted lock on failover and a GC-paused holder can write after its TTL expires.
+
+> [!interview]
+> **Why isn't checking "do I still hold the lock?" before writing to the database enough?**  
+> Because the check and the database write are not atomic: a GC pause, VM migration, or network stall can happen right after the check succeeds and before the write reaches the database. Only the protected resource can reject a stale writer atomically using a fencing token (`WHERE last_token < :t`).
+
+> [!interview]
+> **Is Redlock safe? How do you answer this in an interview?**  
+> State both sides: Martin Kleppmann argues Redlock relies on timing assumptions (bounded clock jumps and process pauses) and provides no monotonic fencing tokens, making it unsafe for correctness. Salvatore Sanfilippo (antirez) counters that monotonic clocks mitigate clock jumps and elapsed-time checks handle acquisition pauses. Conclude practically: use Redis locks for efficiency, and for correctness enforce fencing tokens or idempotency keys at the database/resource.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Locks Quiz](/practice/quizzes/ds-distributed-locks/).
+
+<details>
+<summary><strong>1. What is the difference between an efficiency lock and a correctness lock?</strong></summary>
+
+An efficiency lock prevents wasted duplicate work (e.g., two workers rebuilding the same cache), where an occasional overlap is harmless. A correctness lock protects invariants (e.g., moving money), where two concurrent holders would corrupt data.
+</details>
+
+<details>
+<summary><strong>2. Why must a distributed lock have a lease/TTL, and what danger does that create?</strong></summary>
+
+Without a TTL, a crashed holder would hold the lock forever (deadlock). With a TTL, a live holder that pauses past its expiry (e.g., due to GC) can wake up and write while a new holder also holds the lock.
+</details>
+
+<details>
+<summary><strong>3. How does a fencing token stop a zombie lock holder from corrupting data?</strong></summary>
+
+The lock service issues a monotonically increasing token per grant; the protected resource stores the highest token seen and atomically rejects any write carrying a lower token (`WHERE last_token < :t`).
+</details>
+
+<details>
+<summary><strong>4. Why does a single Redis primary with asynchronous replicas fail as a correctness lock?</strong></summary>
+
+If the Redis primary grants a lock and crashes before replicating the key to a replica, the promoted replica has no record of the lock and will grant it to a second client.
+</details>
+
+<details>
+<summary><strong>5. Why should lock release in Redis use a Lua compare-and-delete script with a unique token?</strong></summary>
+
+A plain `DEL` could delete another worker's newly acquired lock if the first worker's lease expired while it was stalled. Checking `GET == my_token` atomically in Lua prevents deleting someone else's lock.
+</details>
+
+<details>
+<summary><strong>6. When can you skip a distributed lock altogether for a "run once" job?</strong></summary>
+
+When you can make the side effect **idempotent** using a unique business key (e.g., `(customer_id, billing_date)`) enforced by a database unique constraint.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          DISTRIBUTED LOCKS — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ASK FIRST: efficiency (wasted work) or correctness (corrupt data)?                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. TTL LOCK ALONE IS UNSAFE: pause past the lease, holder wakes up believing it still holds it.         |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FENCE AT THE RESOURCE: increasing token; UPDATE ... WHERE last_token < :t. Client checks don't work. |
-+---------------------------------------------------------------------------------------------------------+
-| 4. REDIS: SET NX PX + unique value + Lua compare-and-delete. Async replicas can lose it. Efficiency.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. REDLOCK: majority of 5, timing assumptions, no fencing token. Debated. Don't rely on it alone.       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. BEST LOCK = NO LOCK: idempotency keys, unique constraints, then etcd/ZooKeeper/DB if needed.         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Distributed Locks — Master Cheat Sheet
+> ### 1. Core Distinction
+> - **Efficiency Lock:** Avoids wasted duplicate work; simple `SET NX PX` is fine.
+> - **Correctness Lock:** Prevents data corruption or double payouts; requires **fencing tokens** at the resource, consensus-backed leases (etcd/ZooKeeper), or **idempotency**.
+>
+> ### 2. Failure Modes & Guards
+> - **Process Pauses:** GC or VM stalls outlive TTLs; client-side lock checks are non-atomic.
+> - **Fencing Check:** `UPDATE ... SET last_token = :t WHERE id = :id AND last_token < :t`.
+> - **Safe Redis Release:** Unique value per holder + atomic Lua compare-and-delete.
+> - **Monotonic Clocks:** Always use monotonic time (never wall-clock time) for TTL arithmetic.
+>
+> ### 3. Interview Checklist
+> - [ ] Ask "efficiency or correctness?" before choosing a lock mechanism
+> - [ ] Never rely on TTL-only locks or async Redis replicas for correctness
+> - [ ] Enforce monotonic fencing tokens atomically at the storage layer
+> - [ ] Prefer idempotency keys and unique constraints over distributed locks when possible
 
 ---
 
@@ -522,7 +601,7 @@ Move the effect behind something that can: a database table with a conditional u
 
 ## Free PDF Notes
 
-[SD-H-013.pdf](https://backendroadmap.com/notes/system-design/SD-H-013.pdf)
+[SD-H-013.pdf](/notes/system-design/SD-H-013.pdf)
 
 ---
 

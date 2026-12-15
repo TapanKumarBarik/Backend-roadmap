@@ -1,0 +1,213 @@
+{
+  "title": "Make It Faster: Performance Optimization Strategy",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/14-make-it-faster/README.md",
+  "description": "The measure-fix-verify optimization loop, critical-path tracing, Amdahl's Law, parallelizing independent calls, killing N+1s, and preventing regressions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should you do FIRST when given a vague mandate to 'make this endpoint faster'?",
+      "options": [
+        { "id": "a", "text": "Set a measurable target (e.g., p95 <= 500 ms at stated RPS) and trace/profile to find the critical path" },
+        { "id": "b", "text": "Immediately rewrite the service in Rust or Go" },
+        { "id": "c", "text": "Add Redis in front of every function" },
+        { "id": "d", "text": "Optimize the smallest helper function in the repo" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never guess or rewrite blindly: define a numeric target, trace where time goes, and measure."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In distributed tracing, what is the 'critical path'?",
+      "options": [
+        { "id": "a", "text": "The longest chain of dependent spans that determines total end-to-end request duration" },
+        { "id": "b", "text": "The shortest span in the trace" },
+        { "id": "c", "text": "Any background fire-and-forget task" },
+        { "id": "d", "text": "The Git branch protection rule" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only optimizations on the critical path reduce end-to-end response time."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "By Amdahl's Law, if you speed up a step representing 5% of request latency (p = 0.05) by 10x, what is the overall speedup?",
+      "options": [
+        { "id": "a", "text": "About 1.047x (~4.7% faster)" },
+        { "id": "b", "text": "10x faster" },
+        { "id": "c", "text": "50% faster" },
+        { "id": "d", "text": "2x faster" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 / ((1 - 0.05) + 0.05/10) = 1 / 0.955 ≈ 1.047."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A page runs four independent 400 ms service calls sequentially (1,600 ms) followed by 400 ms rendering (2,000 ms total). What is the fastest architectural win?",
+      "options": [
+        { "id": "a", "text": "Run the four independent calls in parallel (~400 ms) and cache/optimize rendering, dropping 2,000 ms to ~400-800 ms" },
+        { "id": "b", "text": "Rewrite the JSON parser in C" },
+        { "id": "c", "text": "Run 10x more sequential calls" },
+        { "id": "d", "text": "Switch from HTTP/2 to HTTP/1.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Collapsing sequential independent calls on the critical path yields massive latency wins without rewrites."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What typically dominates latency in slow backend web services?",
+      "options": [
+        { "id": "a", "text": "Waiting and network/database round trips (sequential calls, N+1 queries, missing indexes, uncached reads)" },
+        { "id": "b", "text": "Python integer addition" },
+        { "id": "c", "text": "Variable naming conventions" },
+        { "id": "d", "text": "Docker image compression" }
+      ],
+      "answer": ["a"],
+      "explanation": "I/O waits and round trips usually dwarf language runtime CPU overhead."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What risk arises if you parallelize many independent backend calls per incoming request without limits?",
+      "options": [
+        { "id": "a", "text": "Spike in concurrent outbound connections can exhaust downstream connection pools; cap concurrency and size pools with Little's Law" },
+        { "id": "b", "text": "Latency increases linearly with parallelism" },
+        { "id": "c", "text": "CPU drops to 0%" },
+        { "id": "d", "text": "Amdahl's Law stops applying" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fan-out parallelism multiplies downstream concurrency; use bounded semaphores/pools."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "You should change multiple unrelated things at once before re-measuring so you save time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Change ONE thing on the critical path per iteration and re-measure so you can attribute the exact impact."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is a full language or runtime rewrite justified for performance?",
+      "options": [
+        { "id": "a", "text": "Only after measurement proves the language/runtime is the critical-path bottleneck and cheaper wins (N+1, indexing, batching, caching, parallelism) are exhausted" },
+        { "id": "b", "text": "Before running any trace or profiler" },
+        { "id": "c", "text": "Whenever a new framework becomes popular" },
+        { "id": "d", "text": "When a single local curl feels slow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rewrites are high-cost, high-risk, and rarely beat fixing round trips and queries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is a single local `curl` test insufficient to verify an optimization?",
+      "options": [
+        { "id": "a", "text": "One sample hides p95/p99 tail latency, concurrency contention, and connection-pool saturation under realistic load" },
+        { "id": "b", "text": "curl does not measure HTTP status codes" },
+        { "id": "c", "text": "Local curl always runs slower than production" },
+        { "id": "d", "text": "Tracing only works in browsers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always verify under realistic load testing with p50/p95/p99 and error metrics."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which list represents the high-leverage 'usual wins' to check before considering a rewrite?",
+      "options": [
+        { "id": "a", "text": "Kill N+1 queries, batch, parallelize independents, cache/precompute, add indexes, trim/paginate payloads, compress" },
+        { "id": "b", "text": "Rename variables, change IDE theme, rewrite in assembly, disable TLS" },
+        { "id": "c", "text": "Remove all indexes, disable connection pooling, add sleep()" },
+        { "id": "d", "text": "Ignore tracing and double pod count" }
+      ],
+      "answer": ["a"],
+      "explanation": "These seven levers eliminate almost all avoidable I/O, query, and payload overhead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If an optimization targets a span that runs in parallel and finishes in 50 ms while a sibling span on the critical path takes 400 ms, how much does end-to-end latency drop?",
+      "options": [
+        { "id": "a", "text": "0 ms — it is off the critical path" },
+        { "id": "b", "text": "50 ms" },
+        { "id": "c", "text": "400 ms" },
+        { "id": "d", "text": "200 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parallel execution waits for max(siblings); shortening a non-critical branch changes nothing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the primary difference between tracing and profiling in the optimization loop?",
+      "options": [
+        { "id": "a", "text": "Tracing maps end-to-end spans and waiting across services; profiling inspects CPU/memory inside a single process span" },
+        { "id": "b", "text": "Tracing is only for CSS; profiling is only for SQL" },
+        { "id": "c", "text": "They are identical tools" },
+        { "id": "d", "text": "Profiling replaces distributed tracing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use tracing first to find which span dominates the critical path, then profile that span if it's CPU-bound."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you stop optimizing without wasting weeks on diminishing returns?",
+      "options": [
+        { "id": "a", "text": "Stop when the measurable SLO target is met and remaining gains cost more than they are worth" },
+        { "id": "b", "text": "Never stop optimizing" },
+        { "id": "c", "text": "Stop before measuring the baseline" },
+        { "id": "d", "text": "Stop only when latency reaches 0 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once target SLOs and cost budgets are satisfied, move on and let CI/alerts guard against regressions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you prevent performance regressions in the months after an optimization project?",
+      "options": [
+        { "id": "a", "text": "Keep dashboards/alerts on target percentiles and run CI performance tests with latency thresholds" },
+        { "id": "b", "text": "Freeze the codebase permanently" },
+        { "id": "c", "text": "Delete all monitoring" },
+        { "id": "d", "text": "Only check latency once a year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated CI gates and continuous SLO alerts catch regressions when new features land."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Trimming unused fields and paginating oversized responses is a critical-path optimization because it shrinks serialization, compression, and network transfer time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sending less data improves DB, serialization, and network latency simultaneously."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do 'feels faster' anecdotes fail as a performance verification method?",
+      "options": [
+        { "id": "a", "text": "They ignore p95/p99 tail latency, error rates, and cost under realistic concurrent load" },
+        { "id": "b", "text": "Humans cannot use browsers" },
+        { "id": "c", "text": "OpenTelemetry blocks anecdotes" },
+        { "id": "d", "text": "Amdahl's Law forbids anecdotes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only repeatable measurements under load prove an optimization actually met the SLO."
+    }
+  ]
+}

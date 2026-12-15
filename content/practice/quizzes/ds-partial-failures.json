@@ -1,0 +1,213 @@
+{
+  "title": "Partial Failures: Why a Slow Node Is Worse Than a Dead One",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/09-distributed-systems/02-partial-failures/README.md",
+  "description": "Partial failures, Little's Law thread exhaustion, retry storms and retry budgets, bulkheads, circuit breakers, and gray failures.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a slow dependency typically worse for an API server than a completely crashed dependency?",
+      "options": [
+        { "id": "a", "text": "A slow dependency holds caller threads, connections, and memory open until timeout, exhausting pools and spreading the outage" },
+        { "id": "b", "text": "A crashed dependency consumes more network bandwidth" },
+        { "id": "c", "text": "Slow dependencies automatically bypass TLS" },
+        { "id": "d", "text": "Crashed dependencies cannot be detected by TCP" }
+      ],
+      "answer": ["a"],
+      "explanation": "A crashed process fails fast with ECONNREFUSED in microseconds; a hanging process ties up caller worker threads and sockets, causing cascading failure."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Using Little's Law (L = λ × W), how many threads are occupied if a service makes 20 calls/sec to a dependency that stalls for 30 seconds?",
+      "options": [
+        { "id": "a", "text": "600 threads" },
+        { "id": "b", "text": "50 threads" },
+        { "id": "c", "text": "1.5 threads" },
+        { "id": "d", "text": "200 threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 20 req/s × 30 s = 600 concurrent threads, which exhausts a 200-thread pool in roughly 10 seconds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If an API has a 200-thread pool and a dependency begins hanging at 20 req/s (30 s wait), why do unrelated endpoints on that same API also fail?",
+      "options": [
+        { "id": "a", "text": "All 200 threads become blocked waiting on the slow dependency, leaving zero threads for unrelated requests" },
+        { "id": "b", "text": "The OS deletes the network interface" },
+        { "id": "c", "text": "HTTP/2 multiplexes threads across different processes" },
+        { "id": "d", "text": "The slow dependency corrupts the API's static files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a bulkhead (per-dependency pool isolation), one slow dependency starves the shared thread pool for every endpoint."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Three service layers (client, gateway, backend) each retry a failed call 3 times. How many total attempts can reach the database for a single user action?",
+      "options": [
+        { "id": "a", "text": "64 attempts (4^3)" },
+        { "id": "b", "text": "9 attempts (3 × 3)" },
+        { "id": "c", "text": "12 attempts (4 × 3)" },
+        { "id": "d", "text": "3 attempts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each layer makes 1 + 3 = 4 attempts, so three layers in series multiply to 4 × 4 × 4 = 64x offered load."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a 'retry budget'?",
+      "options": [
+        { "id": "a", "text": "A cap limiting retries to a small fraction (e.g., ~10%) of total requests so retries cannot amplify an outage" },
+        { "id": "b", "text": "The cloud billing limit for egress traffic" },
+        { "id": "c", "text": "A fixed 100 ms sleep between retries" },
+        { "id": "d", "text": "Retrying only on HTTP 400 Bad Request" }
+      ],
+      "answer": ["a"],
+      "explanation": "A retry budget prevents retry storms by bounding retry volume relative to normal traffic (e.g., max 10%)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a 'gray failure'?",
+      "options": [
+        { "id": "a", "text": "A component is severely degraded for real callers while shallow /health checks still report green" },
+        { "id": "b", "text": "A server that is powered off during maintenance" },
+        { "id": "c", "text": "A planned canary deployment" },
+        { "id": "d", "text": "An HTTP 404 response for a missing URL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shallow health checks often just read RAM and return 200 OK in 2 ms even when disk I/O or lock contention stalls real user requests."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which defence isolates each downstream dependency into its own thread or connection pool so one slow service cannot starve others?",
+      "options": [
+        { "id": "a", "text": "Bulkhead" },
+        { "id": "b", "text": "Exponential backoff" },
+        { "id": "c", "text": "Hedged request" },
+        { "id": "d", "text": "Consistent hashing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Named after watertight ship compartments, a bulkhead caps resources per dependency so failure stays contained."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a circuit breaker do after observing a threshold of consecutive failures or high error rate?",
+      "options": [
+        { "id": "a", "text": "Opens and fails fast for a cooldown window (e.g., 5–30 s), then sends a probe in half-open state" },
+        { "id": "b", "text": "Increases the client timeout to 60 seconds" },
+        { "id": "c", "text": "Shuts down the database" },
+        { "id": "d", "text": "Retries every request 10 times immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "An open circuit breaker stops hammering a struggling dependency and saves caller threads by failing fast until a cooldown probe succeeds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a good rule of thumb for setting a client timeout when the callee's healthy p99 latency is 40 ms?",
+      "options": [
+        { "id": "a", "text": "~80–120 ms (about 2–3x the callee's p99, and shorter than the caller's deadline)" },
+        { "id": "b", "text": "10 ms (faster than p99)" },
+        { "id": "c", "text": "No timeout (rely on OS TCP defaults)" },
+        { "id": "d", "text": "5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting the timeout to 2–3x p99 avoids false timeouts on normal tail requests while still freeing threads quickly when the dependency hangs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'deadline propagation'?",
+      "options": [
+        { "id": "a", "text": "Passing the caller's remaining time budget downstream so servers abort work once the client's deadline has expired" },
+        { "id": "b", "text": "Copying SSL certificates to all worker nodes" },
+        { "id": "c", "text": "Extending timeouts by 2x at every hop" },
+        { "id": "d", "text": "Caching DNS records for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deadline propagation prevents downstream services from wasting CPU on requests whose upstream caller has already timed out."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is a 'hedged request' appropriate?",
+      "options": [
+        { "id": "a", "text": "For idempotent reads/writes when tail latency matters: send a second request after ~p95 delay, within a strict budget" },
+        { "id": "b", "text": "For non-idempotent payment charges without an idempotency key" },
+        { "id": "c", "text": "Without any rate limit during a cluster-wide overload" },
+        { "id": "d", "text": "Only for batch jobs that run once a week" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hedged requests cut tail latency by racing a second replica after a short delay (e.g., p95), but must be idempotent and budgeted."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the September 2015 AWS DynamoDB outage, what prevented engineers from adding capacity to recover the metadata service?",
+      "options": [
+        { "id": "a", "text": "Storage servers continuously retried timed-out membership calls, sustaining overload and blocking new nodes from stabilizing" },
+        { "id": "b", "text": "All S3 buckets were deleted" },
+        { "id": "c", "text": "BGP routes to the internet were withdrawn" },
+        { "id": "d", "text": "A leap-second bug crashed the Linux kernel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timed-out storage servers dropped out and retried metadata requests, creating a retry storm that AWS had to pause before adding capacity."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: If a call fails with ECONNREFUSED (connection refused), it is safe to retry because the remote process never received the request.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Connection refused means the OS kernel rejected the TCP SYN because no process was listening—no application code executed."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric is typically the earliest caller-side signal of a dependency brownout?",
+      "options": [
+        { "id": "a", "text": "Rising dependency p99 latency and pool utilization / timeout rate" },
+        { "id": "b", "text": "The dependency's /health endpoint returning 500" },
+        { "id": "c", "text": "Total disk space on the load balancer" },
+        { "id": "d", "text": "Number of DNS queries per day" }
+      ],
+      "answer": ["a"],
+      "explanation": "Latency percentiles (p99), queue wait, and pool utilization climb before error rates spike or health checks fail."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does 'load shedding' do under severe overload?",
+      "options": [
+        { "id": "a", "text": "Rejects excess low-priority requests early so the system maintains useful throughput for accepted requests" },
+        { "id": "b", "text": "Queues all requests indefinitely in memory until OOM" },
+        { "id": "c", "text": "Disables timeouts on all database queries" },
+        { "id": "d", "text": "Redirects traffic to a single-threaded script" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shedding excess load early prevents queue buildup and thread exhaustion, keeping goodput high for admitted requests."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Adding jitter to exponential backoff prevents synchronized retry spikes from hammering a recovering service at the exact same millisecond.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without jitter, clients that timed out together will retry in lockstep waves; jitter spreads retries across time."
+    }
+  ]
+}

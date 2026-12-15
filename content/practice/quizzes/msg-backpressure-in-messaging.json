@@ -1,0 +1,211 @@
+{
+  "title": "Backpressure in Messaging: Consumer Lag, Bounded Queues & Autoscaling",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/11-backpressure-in-messaging/README.md",
+  "description": "Handling backpressure in Kafka and RabbitMQ: consumer lag vs message age, bounded internal queues, pause/resume, KEDA autoscaling ceilings, and priority lanes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a message broker mask backpressure compared to a synchronous HTTP service?",
+      "options": [
+        { "id": "a", "text": "It continues accepting producer writes and turns excess load into growing consumer lag until disk or retention.ms expires" },
+        { "id": "b", "text": "It immediately returns HTTP 429 to every producer" },
+        { "id": "c", "text": "It speeds up the downstream database automatically" },
+        { "id": "d", "text": "It drops new messages after 100 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling hides downstream overload inside the broker as consumer lag; without lag/age monitoring, data can silently expire when retention.ms passes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens in RabbitMQ if a consumer subscribes without setting basic.qos(prefetch_count)?",
+      "options": [
+        { "id": "a", "text": "RabbitMQ pushes messages unboundedly into the consumer's RAM, risking an OOM crash on slow consumers" },
+        { "id": "b", "text": "RabbitMQ delivers 1 message per hour" },
+        { "id": "c", "text": "RabbitMQ converts itself into a pull-only Kafka log" },
+        { "id": "d", "text": "The consumer automatically pauses at 80% heap" }
+      ],
+      "answer": ["a"],
+      "explanation": "RabbitMQ is push-based; setting prefetch_count (e.g., 10-100) caps unacked in-flight messages per consumer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When using a bounded in-memory worker queue inside a Kafka consumer, how should you apply backpressure when the queue hits 80% capacity?",
+      "options": [
+        { "id": "a", "text": "Call consumer.pause(partitions) while continuing to call poll() for heartbeats, then resume() when it drains to 50%" },
+        { "id": "b", "text": "Stop calling poll() for 10 minutes" },
+        { "id": "c", "text": "Discard records from the bounded queue without committing" },
+        { "id": "d", "text": "Enable enable.auto.commit=true" }
+      ],
+      "answer": ["a"],
+      "explanation": "pause()/resume() stops fetching new data while keeping poll() running so the coordinator doesn't evict the consumer."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A topic has 12 partitions, and each consumer pod opens 10 connections to a Postgres DB that allows at most 80 connections for this service. What is the safe maxReplicas for KEDA?",
+      "options": [
+        { "id": "a", "text": "8 pods (min(12 partitions, 80 / 10 DB-safe pods))" },
+        { "id": "b", "text": "12 pods (the partition count)" },
+        { "id": "c", "text": "48 pods" },
+        { "id": "d", "text": "80 pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "maxReplicas must be <= min(partitions, downstream_safe_pods). Scaling to 12 pods would exhaust Postgres's 80-connection budget."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Scaling Kafka consumers using Kubernetes CPU utilization is reliable because lagging consumers always run at 100% CPU.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "I/O-bound consumers waiting on databases or APIs often sit at low CPU (10-20%) even with massive lag; always autoscale on consumer lag and message age."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A 5-minute (300 s) burst sends 18,000 msg/s. Max consumer throughput is 16,000 msg/s, and baseline load afterward is 4,000 msg/s. How long does it take to drain the backlog after the burst ends?",
+      "options": [
+        { "id": "a", "text": "50 seconds (600,000 peak lag / 12,000 msg/s spare capacity)" },
+        { "id": "b", "text": "300 seconds" },
+        { "id": "c", "text": "37.5 seconds" },
+        { "id": "d", "text": "150 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Peak lag = (18,000 - 16,000) * 300 = 600,000. Spare drain capacity = 16,000 - 4,000 = 12,000/s. Drain time = 600,000 / 12,000 = 50 s."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you alert on oldest_uncommitted_age > 50% of retention.ms?",
+      "options": [
+        { "id": "a", "text": "Because once uncommitted records age past retention.ms, Kafka deletes those segments and data is permanently lost" },
+        { "id": "b", "text": "Because Kafka deletes the consumer group after 50% of retention.ms" },
+        { "id": "c", "text": "Because producer compression stops working" },
+        { "id": "d", "text": "Because partitions automatically merge at 50% retention" }
+      ],
+      "answer": ["a"],
+      "explanation": "Message age relative to topic retention tells you how close you are to permanent data expiration."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do priority lanes protect critical payment events during an analytics traffic spike?",
+      "options": [
+        { "id": "a", "text": "By separating events.critical and events.bulk into distinct topics/consumer groups so bulk can be paused or shed under load" },
+        { "id": "b", "text": "By putting all events in 1 partition sorted alphabetically" },
+        { "id": "c", "text": "By setting acks=0 on payment events" },
+        { "id": "d", "text": "By disabling consumer groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dedicated topics and consumer groups isolate critical flows from bulk-event backlogs and allow selective shedding."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does KEDA recommend a 300-second (5-minute) scale-down cooldown for Kafka consumers?",
+      "options": [
+        { "id": "a", "text": "To prevent rapid scale-up/scale-down flapping that triggers repeated partition rebalances" },
+        { "id": "b", "text": "Because Kubernetes cannot delete pods faster than 5 minutes" },
+        { "id": "c", "text": "To let retention.ms expire first" },
+        { "id": "d", "text": "To force consumers to use eager rebalancing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every pod termination triggers a rebalance; a cooldown stabilizes the group during noisy bursts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the producer-side backpressure response when Kafka's broker disk or quotas are saturated?",
+      "options": [
+        { "id": "a", "text": "Brokers throttle produce responses (or reject), filling RecordAccumulator until send() blocks for max.block.ms and throws TimeoutException" },
+        { "id": "b", "text": "The producer silently converts to HTTP GET" },
+        { "id": "c", "text": "The broker deletes older topics automatically" },
+        { "id": "d", "text": "The consumer commits future offsets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Broker quotas/stalls back up the producer's buffer.memory, blocking send() up to max.block.ms so the edge API can return 429/503."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In SQS, because consumers pull batches with MaxNumberOfMessages (up to 10), slow workers naturally pull less often without overflowing local memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pull-based consumption in SQS and Kafka provides natural client-paced flow control."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if an autoscaler scales Kafka consumer pods from 12 to 24 on a 12-partition topic?",
+      "options": [
+        { "id": "a", "text": "12 pods process 1 partition each and 12 pods sit idle, wasting compute and adding rebalance churn" },
+        { "id": "b", "text": "Throughput doubles immediately" },
+        { "id": "c", "text": "Kafka splits each partition into 2 sub-partitions automatically" },
+        { "id": "d", "text": "Consumer lag drops by 50% instantly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka never assigns one partition to two consumers in the same group."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does 'upstream load shedding' mean when a messaging pipeline hits a sustained crisis?",
+      "options": [
+        { "id": "a", "text": "Returning HTTP 429/503 or dropping low-priority/bulk events at the ingestion edge before they enter the broker" },
+        { "id": "b", "text": "Deleting the Kafka cluster" },
+        { "id": "c", "text": "Increasing max.poll.records to 100,000" },
+        { "id": "d", "text": "Turning off DLQs" }
+      ],
+      "answer": ["a"],
+      "explanation": "When sustained arrival rate exceeds max capacity, shedding non-critical work at the edge protects the broker and critical consumers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is 'hysteresis' (pause at 80% queue full, resume at 50% full) used on bounded consumer buffers?",
+      "options": [
+        { "id": "a", "text": "To avoid rapid pause/resume oscillation at a single threshold" },
+        { "id": "b", "text": "To double memory consumption" },
+        { "id": "c", "text": "To trigger a consumer group rebalance every second" },
+        { "id": "d", "text": "To disable offset commits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating high and low watermarks prevents thrashing between pause() and resume() on every single message."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Amazon Builders' Library 'Avoiding Insurmountable Queue Backlogs', what happens when a backlog exceeds the system's ability to drain before requests time out?",
+      "options": [
+        { "id": "a", "text": "Workers waste capacity processing stale, already-timed-out work unless old messages are shed or prioritized (e.g., LIFO / expiry)" },
+        { "id": "b", "text": "The queue automatically speeds up by 10x" },
+        { "id": "c", "text": "Users wait happily for 12 hours" },
+        { "id": "d", "text": "Databases stop locking rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Processing expired work steals capacity from fresh requests; TTLs, load shedding, and priority isolation prevent death spirals."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Consumer lag count (LogEndOffset - CommittedOffset) alone is sufficient to know whether your freshness SLO is violated.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "10,000 messages of lag means <1s on a high-throughput topic and >1 hour on a low-throughput topic; always track oldest uncommitted message age alongside lag count."
+    }
+  ]
+}

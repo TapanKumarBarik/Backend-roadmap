@@ -1,0 +1,213 @@
+{
+  "title": "Queueing Theory",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/12-queueing-theory/README.md",
+  "description": "Little's Law (L = lambda * W), the M/M/1 utilization latency cliff, sizing pools with headroom, shared vs separate queues, variance, and retry storms.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Little's Law (L = lambda * W) state?",
+      "options": [
+        { "id": "a", "text": "The average number of items in a stable system (L) equals the arrival rate (lambda) times the average time in system (W)" },
+        { "id": "b", "text": "Latency decreases linearly as utilization approaches 100%" },
+        { "id": "c", "text": "CPU cores must always equal database connections" },
+        { "id": "d", "text": "Cache hit rate equals 1 / (1 - rho)" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = lambda * W relates concurrency, throughput, and latency for any stable system."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Little's Law requires arrivals to follow an exponential (Poisson) distribution to be valid.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Little's Law is distribution-free and holds for any stable system."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A service receives 400 req/s and each request takes 50 ms. Using Little's Law and a target utilization of 70%, roughly how many workers do you need?",
+      "options": [
+        { "id": "a", "text": "About 29 workers (20 in-flight / 0.70)" },
+        { "id": "b", "text": "5 workers" },
+        { "id": "c", "text": "200 workers" },
+        { "id": "d", "text": "14 workers" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 400 * 0.05 = 20 concurrent; 20 / 0.70 ≈ 28.6 -> ~29 workers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In an M/M/1 queue with service time S = 10 ms, what is the expected time in system W at 90% utilization (rho = 0.90)?",
+      "options": [
+        { "id": "a", "text": "100 ms (10x service time)" },
+        { "id": "b", "text": "11 ms" },
+        { "id": "c", "text": "19 ms" },
+        { "id": "d", "text": "33 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "W = S / (1 - rho) = 10 / (1 - 0.90) = 100 ms."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "At 95% utilization in an M/M/1 model, how many times larger is W than the bare service time S?",
+      "options": [
+        { "id": "a", "text": "20x" },
+        { "id": "b", "text": "2x" },
+        { "id": "c", "text": "5x" },
+        { "id": "d", "text": "1.05x" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 / (1 - 0.95) = 20x."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should interactive backend services target 60-80% peak utilization rather than 95%?",
+      "options": [
+        { "id": "a", "text": "Headroom keeps the system below the nonlinear latency knee so small traffic bursts don't cause 10x-20x queueing delays" },
+        { "id": "b", "text": "Linux crashes if CPU exceeds 80%" },
+        { "id": "c", "text": "PostgreSQL refuses queries above 80% CPU" },
+        { "id": "d", "text": "TCP drops packets at 85% CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Headroom is not waste—it stabilizes latency and absorbs bursts and failovers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When should autoscaling trigger for a latency-sensitive service?",
+      "options": [
+        { "id": "a", "text": "Before the knee (~60-70% utilization or rising queue depth), not after p99 has already spiked" },
+        { "id": "b", "text": "At 98% CPU" },
+        { "id": "c", "text": "Only after 504 timeouts begin" },
+        { "id": "d", "text": "Once per week on Sunday" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling takes time; triggering at 60-70% gives new capacity time to boot before hitting the cliff."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does one shared queue outperform N separate per-server queues at the same average utilization?",
+      "options": [
+        { "id": "a", "text": "A free server immediately takes the next waiting item, avoiding idle servers while another queue backs up" },
+        { "id": "b", "text": "Separate queues cannot use TCP" },
+        { "id": "c", "text": "Shared queues eliminate service time S" },
+        { "id": "d", "text": "Shared queues double the number of CPU cores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Work-conserving shared queues prevent head-of-line imbalance across workers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the Pollaczek-Khinchine formula tell us about variance in service time?",
+      "options": [
+        { "id": "a", "text": "Higher variance in service times lengthens average queue wait, so slow work should be isolated from fast requests" },
+        { "id": "b", "text": "Variance has zero effect on queueing" },
+        { "id": "c", "text": "Higher variance reduces p99 latency" },
+        { "id": "d", "text": "It only applies to compression" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mixing rare 2-second requests with 10 ms requests forces fast requests to wait behind slow ones."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in a queue when arrival rate lambda exceeds service rate mu (rho > 1)?",
+      "options": [
+        { "id": "a", "text": "The queue grows without bound and latency climbs until requests time out or are shed" },
+        { "id": "b", "text": "Latency stabilizes at 2x service time" },
+        { "id": "c", "text": "Little's Law predicts W = 0" },
+        { "id": "d", "text": "Servers speed up automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "A system is only stable when rho < 1."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do client retries affect queueing utilization rho = lambda / mu?",
+      "options": [
+        { "id": "a", "text": "Retries increase arrival rate lambda, which can push rho past 1.0 and trigger a cascading meltdown" },
+        { "id": "b", "text": "Retries decrease lambda" },
+        { "id": "c", "text": "Retries increase service rate mu" },
+        { "id": "d", "text": "Retries have no effect on utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each retry adds another arrival to an already loaded server; retry budgets and backpressure prevent collapse."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In M/M/1, if utilization rises from 70% to 90%, by roughly what factor does response time W increase?",
+      "options": [
+        { "id": "a", "text": "About 3x (from 3.33x S to 10x S)" },
+        { "id": "b", "text": "About 1.2x" },
+        { "id": "c", "text": "It stays identical" },
+        { "id": "d", "text": "It drops by half" }
+      ],
+      "answer": ["a"],
+      "explanation": "1/(1-0.9) = 10 vs 1/(1-0.7) = 3.33, a 3x latency jump for a 20-point CPU increase."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What metrics should you add alongside CPU % to avoid being blindsided by the queueing knee?",
+      "options": [
+        { "id": "a", "text": "Queue depth, queue wait time, utilization rho, and in-flight count L" },
+        { "id": "b", "text": "Only disk free space" },
+        { "id": "c", "text": "Only DNS lookup count" },
+        { "id": "d", "text": "Only average latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queue depth and wait time show saturation before CPU % looks alarming."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should you handle slow batch/export endpoints sharing workers with fast 10 ms API endpoints?",
+      "options": [
+        { "id": "a", "text": "Isolate slow work into separate worker pools/queues so variance doesn't stall fast traffic" },
+        { "id": "b", "text": "Increase retries on the slow endpoint" },
+        { "id": "c", "text": "Give each server its own isolated queue" },
+        { "id": "d", "text": "Run the fleet at 95% CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bulkheading slow work reduces service-time variance on the interactive pool."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "At 99% utilization in an M/M/1 queue, total time in system W is approximately 100x the bare service time S.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "1 / (1 - 0.99) = 100x."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an API handles 100 RPS with an average latency of 0.2 seconds, what is the average number of in-flight requests L?",
+      "options": [
+        { "id": "a", "text": "20 in-flight requests" },
+        { "id": "b", "text": "500 in-flight requests" },
+        { "id": "c", "text": "2 in-flight requests" },
+        { "id": "d", "text": "100 in-flight requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "By Little's Law: L = 100 * 0.2 = 20."
+    }
+  ]
+}

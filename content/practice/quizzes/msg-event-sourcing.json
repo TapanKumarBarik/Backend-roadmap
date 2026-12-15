@@ -1,0 +1,211 @@
+{
+  "title": "Event Sourcing Explained: Event Store, Snapshots, Projections & Pitfalls",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/13-event-sourcing-explained/README.md",
+  "description": "Event Sourcing fundamentals: append-only Event Store, aggregate folding, optimistic concurrency, snapshots, projections, upcasters, and crypto-shredding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In an Event Sourced system, what is the authoritative source of truth?",
+      "options": [
+        { "id": "a", "text": "The append-only sequence of immutable domain events in the Event Store" },
+        { "id": "b", "text": "A mutable SQL balance column updated in place" },
+        { "id": "c", "text": "The Redis cache" },
+        { "id": "d", "text": "The Elasticsearch read projection" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Event Sourcing, the event log is the source of truth; current state and read projections are derived by folding events."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does an Event Store prevent lost updates when two concurrent commands modify the same aggregate without pessimistic locks?",
+      "options": [
+        { "id": "a", "text": "Optimistic concurrency using expected_version and a UNIQUE(stream_id, version) constraint" },
+        { "id": "b", "text": "By overwriting the previous event in place" },
+        { "id": "c", "text": "By pausing all other aggregates in the database" },
+        { "id": "d", "text": "By using acks=0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only one writer can append expected_version + 1; the second writer receives WrongExpectedVersion and retries."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do Snapshots improve Event Sourcing performance?",
+      "options": [
+        { "id": "a", "text": "By checkpointing aggregate state every K events so hydration only folds (N mod K) tail events instead of all N" },
+        { "id": "b", "text": "By deleting all historical events older than 1 hour" },
+        { "id": "c", "text": "By disabling optimistic concurrency" },
+        { "id": "d", "text": "By compressing JSON into XML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Loading the latest snapshot at version K and replaying only subsequent events drops hydration from O(N) to O(N mod K)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must an aggregate's apply(event) function be 100% pure (no I/O, no external API calls, no Date.now())?",
+      "options": [
+        { "id": "a", "text": "Because events are replayed repeatedly during hydration and projection rebuilds; side effects would duplicate or corrupt state" },
+        { "id": "b", "text": "Because Event Stores reject functions longer than 5 lines" },
+        { "id": "c", "text": "Because pure functions don't need snapshots" },
+        { "id": "d", "text": "Because Kafka only accepts pure functions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replaying historical events must deterministically produce the exact same state without triggering external emails or charges."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent an asynchronous Projection from double-counting (e.g., views += 1) after a crash and restart?",
+      "options": [
+        { "id": "a", "text": "Store the projection checkpoint in the SAME local DB transaction as the read-model update (or guard with event_version > stored_version)" },
+        { "id": "b", "text": "Never restart the projection worker" },
+        { "id": "c", "text": "Commit the checkpoint in Redis before updating Postgres" },
+        { "id": "d", "text": "Delete the Event Store after reading" }
+      ],
+      "answer": ["a"],
+      "explanation": "Atomic checkpoint + read-model update (or version checks) ensures at-least-once event replay never corrupts projections."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How should you handle breaking schema changes in old immutable events (e.g., v1 -> v2) without rewriting history?",
+      "options": [
+        { "id": "a", "text": "Use read-time Upcasters that transform v1 events into the v2 shape during deserialization" },
+        { "id": "b", "text": "Run SQL UPDATE on the Event Store to overwrite old events" },
+        { "id": "c", "text": "Drop the entire Event Store on every release" },
+        { "id": "d", "text": "Stop versioning events" }
+      ],
+      "answer": ["a"],
+      "explanation": "Upcasters keep the append-only log immutable while adapting legacy event versions cleanly at read time."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Crypto-Shredding satisfy GDPR 'Right to be Forgotten' in an immutable Event Store?",
+      "options": [
+        { "id": "a", "text": "Encrypt per-user PII with a user-specific key and delete that key when erasure is requested" },
+        { "id": "b", "text": "Rewrite every past log segment on disk" },
+        { "id": "c", "text": "Store PII in plaintext in Kafka headers" },
+        { "id": "d", "text": "Disable snapshots" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting the per-user encryption key renders historical PII ciphertext permanently unrecoverable without mutating the immutable log."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is Apache Kafka alone generally NOT suitable as a primary Event Store?",
+      "options": [
+        { "id": "a", "text": "Kafka lacks per-aggregate expected_version optimistic concurrency, single-stream random reads, and infinite retention guarantees" },
+        { "id": "b", "text": "Kafka cannot store JSON" },
+        { "id": "c", "text": "Kafka only supports 1 consumer" },
+        { "id": "d", "text": "Kafka deletes messages immediately after poll()" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event Stores like EventStoreDB or Marten provide per-stream optimistic concurrency and efficient single-stream reads, which Kafka lacks."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Simply publishing domain events to Kafka after doing UPDATE accounts SET balance = 80 in Postgres is Event Sourcing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "That is event-driven CRUD (Outbox/CDC). In Event Sourcing, the event log itself is the primary database from which state is derived."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is Event Sourcing a strong architectural fit?",
+      "options": [
+        { "id": "a", "text": "Financial ledgers, compliance-heavy audits, temporal queries ('balance on Jan 15'), and collaborative undo/replay" },
+        { "id": "b", "text": "A simple user-settings CRUD table with no audit requirement" },
+        { "id": "c", "text": "Static marketing landing pages" },
+        { "id": "d", "text": "Ephemeral session caches" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event Sourcing shines when the history of state transitions has first-class business or regulatory value."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a 'Projection' in an Event Sourced architecture?",
+      "options": [
+        { "id": "a", "text": "An asynchronous read model built by subscribing to the global event stream and materializing query-friendly views" },
+        { "id": "b", "text": "A synchronous lock on the Event Store" },
+        { "id": "c", "text": "A database backup script" },
+        { "id": "d", "text": "A producer retry topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Projections transform the write-optimized event log into read-optimized tables, search indexes, or caches."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If a read projection's schema changes or a bug corrupted its table, you can fix the projection code, truncate the read table, and replay the Event Store to rebuild it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because projections are derived from the immutable Event Store, they can be wiped and rebuilt from offset 0 at any time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you handle a 'hot aggregate stream' (e.g., a single global ledger receiving 10,000 appends/sec) that suffers constant WrongExpectedVersion contention?",
+      "options": [
+        { "id": "a", "text": "Shard the aggregate (e.g., per-day/per-bucket sub-streams) or close accounting periods periodically" },
+        { "id": "b", "text": "Remove the UNIQUE(stream_id, version) constraint" },
+        { "id": "c", "text": "Disable snapshots" },
+        { "id": "d", "text": "Set acks=0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding or closing periods ('closing the books') splits contention across multiple streams and bounds stream length."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where does business rule validation happen in Event Sourcing (e.g., rejecting a withdrawal that exceeds balance)?",
+      "options": [
+        { "id": "a", "text": "In the Command Handler / Aggregate BEFORE appending the event to the Event Store" },
+        { "id": "b", "text": "Inside the asynchronous Projection after the event is committed" },
+        { "id": "c", "text": "Inside the Snapshot cron job" },
+        { "id": "d", "text": "Inside the Upcaster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commands are validated against the hydrated aggregate state before emitting an immutable fact; once an event is appended, it cannot be rejected."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the biggest query limitation of a pure Event Store without Projections?",
+      "options": [
+        { "id": "a", "text": "It cannot efficiently run cross-aggregate queries like 'SELECT * FROM accounts WHERE balance > 1000'" },
+        { "id": "b", "text": "It cannot load a single aggregate by stream_id" },
+        { "id": "c", "text": "It cannot store timestamps" },
+        { "id": "d", "text": "It cannot enforce optimistic concurrency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event Stores index by stream_id, not by derived fields—which is why Event Sourcing is almost always paired with CQRS Projections."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Event Sourcing, deleting a Snapshot loses data permanently.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Snapshots are purely a performance optimization; if deleted, the aggregate can always be rehydrated from the immutable event stream."
+    }
+  ]
+}

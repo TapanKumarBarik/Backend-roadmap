@@ -1,0 +1,211 @@
+{
+  "title": "Load Testing vs Stress, Soak & Spike Tests",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/11-load-testing-vs-stress-soak-spike-tests/README.md",
+  "description": "Designing Load, Stress, Soak, and Spike tests with Locust/k6, avoiding coordinated omission with open arrival-rate models, and finding the capacity knee.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of a Load test compared to a Stress test?",
+      "options": [
+        { "id": "a", "text": "Load verifies SLOs at expected peak traffic; Stress pushes past peak to find where and how the system breaks" },
+        { "id": "b", "text": "Load runs for 24 hours; Stress runs for 1 second" },
+        { "id": "c", "text": "Stress tests only static HTML files" },
+        { "id": "d", "text": "Load tests ignore latency percentiles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Load tests validate expected peak SLOs; Stress tests push beyond the knee to identify the breaking point."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which test type is specifically designed to catch memory leaks, file-descriptor leaks, and slow degradation?",
+      "options": [
+        { "id": "a", "text": "Soak test (sustained load over many hours)" },
+        { "id": "b", "text": "A 60-second Spike test" },
+        { "id": "c", "text": "A single curl command" },
+        { "id": "d", "text": "Unit testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running at peak/normal load for 12+ hours exposes gradual RSS growth, FD exhaustion, and connection leaks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does a Spike test validate?",
+      "options": [
+        { "id": "a", "text": "Whether autoscaling, queues, and load shedding cope with a sudden traffic jump (e.g., 10x for 2 minutes)" },
+        { "id": "b", "text": "Whether Postgres backups restore cleanly" },
+        { "id": "c", "text": "Whether code compiles without warnings" },
+        { "id": "d", "text": "Whether TLS certificates are valid for 90 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spike tests reveal autoscaling lag, cold-start storms, and queue overflow under sudden bursts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is 'coordinated omission' in performance testing?",
+      "options": [
+        { "id": "a", "text": "A closed-loop generator waits for slow responses before sending new requests, under-reporting real queueing and tail latency" },
+        { "id": "b", "text": "Forgetting to install Locust" },
+        { "id": "c", "text": "Dropping 50% of HTTP headers" },
+        { "id": "d", "text": "Running tests without TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Closed models throttle themselves when the server stalls, hiding the queueing delay real users experience."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you avoid coordinated omission in k6?",
+      "options": [
+        { "id": "a", "text": "Use an open arrival-rate model (e.g., ramping-arrival-rate) that fires requests at a fixed RPS regardless of response time" },
+        { "id": "b", "text": "Run 1 virtual user in a sequential loop" },
+        { "id": "c", "text": "Report only average latency" },
+        { "id": "d", "text": "Run k6 on the same CPU core as the API" }
+      ],
+      "answer": ["a"],
+      "explanation": "Open models decouple request arrival rate from server response latency, exposing true queue buildup."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "You should define your pass/fail SLO criteria (RPS, p99 latency, error %) BEFORE running a load test.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Setting pass criteria beforehand prevents moving the goalposts after seeing disappointing numbers."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the illustrative load ramp (3k -> 120ms, 5k -> 240ms, 6.5k -> 520ms, 7k -> 2,400ms), what happened between 5,000 and 7,000 RPS?",
+      "options": [
+        { "id": "a", "text": "The system crossed the capacity knee and hit resource saturation (e.g., pool saturation)" },
+        { "id": "b", "text": "Latency improved linearly" },
+        { "id": "c", "text": "Coordinated omission disappeared" },
+        { "id": "d", "text": "Caching reached 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crossing the knee causes p99 to bend sharply upward into a saturation cliff."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why can a load test hitting 10,000 RPS in staging still fail at 3,000 RPS on launch day?",
+      "options": [
+        { "id": "a", "text": "Staging had an empty DB, a 99% synthetic cache hit rate (vs. 40% in prod), or an unrealistic single-URL traffic mix" },
+        { "id": "b", "text": "Production servers always run slower on Tuesdays" },
+        { "id": "c", "text": "HTTP/2 disables load balancing" },
+        { "id": "d", "text": "Locust only tests GET requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "A load test is only as honest as its traffic mix, data volume, and cache realism."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where should load generator processes (Locust workers / k6) run?",
+      "options": [
+        { "id": "a", "text": "On separate, well-provisioned machines from the system under test, close enough for realistic RTT" },
+        { "id": "b", "text": "Inside the exact same container as the API server" },
+        { "id": "c", "text": "On the primary PostgreSQL database host" },
+        { "id": "d", "text": "Only in a developer's browser tab" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating generators steals CPU/network from the app and can bottleneck the generator first."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Average latency from a load-testing tool is sufficient to declare a service ready for production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Averages hide the p95/p99 tail that real users feel near the knee."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Besides RPS, p99, and error %, what else must you watch during a Stress test?",
+      "options": [
+        { "id": "a", "text": "USE metrics (CPU, memory, disk, network, connection pools) and cache hit rate to see WHAT saturates first" },
+        { "id": "b", "text": "Only the number of CSS classes" },
+        { "id": "c", "text": "Only the generator's wall-clock time" },
+        { "id": "d", "text": "Git commit count" }
+      ],
+      "answer": ["a"],
+      "explanation": "USE metrics tell you which specific resource (DB pool, CPU core, disk await) caused the knee."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should performance testing be integrated into CI/CD?",
+      "options": [
+        { "id": "a", "text": "Run a short critical-path load test in CI with hard latency/error thresholds, and run longer soak tests before major releases" },
+        { "id": "b", "text": "Run a 12-hour soak test on every single git commit" },
+        { "id": "c", "text": "Never test performance in CI" },
+        { "id": "d", "text": "Only test after customer complaints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fast CI smoke load tests catch regressions early while reserving multi-hour soaks for release candidates."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you safely test capacity in a live production environment?",
+      "options": [
+        { "id": "a", "text": "Bounded synthetic traffic with rate limits and an instant kill switch, or read-only shadow/mirrored traffic" },
+        { "id": "b", "text": "Unbounded 100x stress test during peak business hours with no kill switch" },
+        { "id": "c", "text": "Deleting production database indexes during the test" },
+        { "id": "d", "text": "Disabling all timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Production testing requires strict guardrails, blast-radius limits, and immediate abort controls."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a load test shows 99% cache hit rate in staging because it queries the same 5 user IDs, what happens in production?",
+      "options": [
+        { "id": "a", "text": "Long-tail keys miss the cache (e.g., 40% hit rate), sending far more load to Postgres than tested" },
+        { "id": "b", "text": "Production cache hit rate will be 100%" },
+        { "id": "c", "text": "Postgres will use less CPU in production" },
+        { "id": "d", "text": "Redis will automatically pre-fetch all keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use realistic Zipf/long-tail key distributions so cache miss rates match production."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is 'think time' in a realistic traffic model?",
+      "options": [
+        { "id": "a", "text": "The pause real users take between actions (reading a page before clicking), preventing unrealistic tight-loop bursts per session" },
+        { "id": "b", "text": "Time spent by developers reading documentation" },
+        { "id": "c", "text": "Database lock timeout" },
+        { "id": "d", "text": "TLS handshake duration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modeling realistic think time and endpoint mixes keeps session behavior faithful to real users."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Usable production capacity is right at the very top of the latency cliff where errors begin.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Usable capacity sits safely before the knee with enough headroom (e.g., 60-80% utilization) for bursts and failovers."
+    }
+  ]
+}

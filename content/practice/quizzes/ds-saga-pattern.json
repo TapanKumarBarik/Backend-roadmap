@@ -1,0 +1,213 @@
+{
+  "title": "Saga Pattern: Choreography vs Orchestration & Compensations",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/17-saga-pattern/README.md",
+  "description": "Compensatable, pivot, and retriable transactions; step ordering; durable saga logs; choreography vs. orchestration; and isolation countermeasures.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three categories of steps in a well-designed saga, in execution order?",
+      "options": [
+        { "id": "a", "text": "Compensatable steps, then the pivot transaction, then retriable steps" },
+        { "id": "b", "text": "Retriable steps, then compensatable steps, then the pivot" },
+        { "id": "c", "text": "Pivot, then compensatable steps, then 2PC prepare" },
+        { "id": "d", "text": "Only retriable steps with no compensations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compensatable steps run before the pivot (point of no return); once the pivot succeeds, retriable steps are guaranteed to finish via retries."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In an e-commerce checkout saga (create order, reserve stock, charge card, send confirmation email), which step is the pivot transaction?",
+      "options": [
+        { "id": "a", "text": "Charging the card" },
+        { "id": "b", "text": "Creating the PENDING order" },
+        { "id": "c", "text": "Sending the confirmation email" },
+        { "id": "d", "text": "Releasing stock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Charging the card is the go/no-go pivot: if it fails, earlier steps are compensated; once it succeeds, the order is confirmed and the email is retried until sent."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you reserve stock BEFORE charging the customer's card?",
+      "options": [
+        { "id": "a", "text": "Releasing stock is free if the card declines, whereas refunding a card after an out-of-stock failure incurs payment fees and support tickets" },
+        { "id": "b", "text": "Because payment gateways forbid charging cards before 5 PM" },
+        { "id": "c", "text": "Because reserving stock is a retriable step that can never fail" },
+        { "id": "d", "text": "It doubles the overall saga completion rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both orders complete the exact same number of sagas (89,212 in the simulation), but reserving first resulted in 0 refunds vs. 7,793 refunds."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the mathematical model for two steps A then B, what is the expected compensation cost?",
+      "options": [
+        { "id": "a", "text": "(1 - f_A) * f_B * u_A (so put the step with larger u * f_other second)" },
+        { "id": "b", "text": "f_A + f_B" },
+        { "id": "c", "text": "Always zero" },
+        { "id": "d", "text": "u_A * u_B" }
+      ],
+      "answer": ["a"],
+      "explanation": "Step A only needs compensating when A succeeds (1 - f_A) and B fails (f_B), costing u_A."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A compensating transaction is identical to a database ROLLBACK and hides all intermediate changes from other users.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A compensation is a new forward transaction (like a refund) that runs after earlier local transactions already committed and became visible."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the 100,000-saga simulation with a 2% crash rate per step, what happened when the orchestrator kept state only in memory?",
+      "options": [
+        { "id": "a", "text": "About 3.6%–3.7% of sagas (3,635–3,748) were abandoned half-done, and in charge-first every abandoned saga held a customer's money" },
+        { "id": "b", "text": "0 sagas were abandoned" },
+        { "id": "c", "text": "All 100,000 sagas rolled back cleanly" },
+        { "id": "d", "text": "The database automatically resumed the orchestrator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a persisted saga log, an orchestrator crash loses in-flight state and abandons the saga mid-way."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does a resumable orchestrator recover after crashing mid-saga?",
+      "options": [
+        { "id": "a", "text": "It reads its durable saga log, skips steps already recorded as done, and resumes from the next step (relying on idempotency)" },
+        { "id": "b", "text": "It starts a brand-new saga from scratch and charges the customer again" },
+        { "id": "c", "text": "It deletes all records from the inventory database" },
+        { "id": "d", "text": "It disables compensations for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Persisting `do:<step>` and `undo:<step>` after each step allows safe resumption after any crash."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is choreography preferred over orchestration for a saga?",
+      "options": [
+        { "id": "a", "text": "For short, simple 2–3 step flows where loose event coupling is sufficient" },
+        { "id": "b", "text": "For 10-step workflows with complex branching and strict per-step timeouts" },
+        { "id": "c", "text": "Whenever you need a single central place to inspect workflow state" },
+        { "id": "d", "text": "When services share a single database and don't use events" }
+      ],
+      "answer": ["a"],
+      "explanation": "Choreography avoids a central coordinator for simple 2–3 step flows, but becomes hard to trace and debug as flows grow."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the main drawback of choreography as a saga grows beyond 3–4 services?",
+      "options": [
+        { "id": "a", "text": "The workflow lives implicitly across many event handlers, making it hard to trace, test, or manage timeouts and cyclic dependencies" },
+        { "id": "b", "text": "Choreography requires 2PC locks on every table" },
+        { "id": "c", "text": "Choreography cannot publish events to Kafka" },
+        { "id": "d", "text": "Choreography forbids idempotency keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a central orchestrator, there is no single place holding saga state, deadlines, or the end-to-end flow."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why must every saga step and compensation be idempotent?",
+      "options": [
+        { "id": "a", "text": "Because retries after timeouts or orchestrator restarts can execute the same step or compensation more than once" },
+        { "id": "b", "text": "Because idempotent functions run 10x faster on CPUs" },
+        { "id": "c", "text": "Because databases reject non-idempotent SQL statements" },
+        { "id": "d", "text": "To eliminate the need for a saga log" }
+      ],
+      "answer": ["a"],
+      "explanation": "At-least-once delivery and crash recovery mean any step or compensation may be invoked twice; idempotency keys prevent double charges or double refunds."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do sagas compensate for lacking the 'I' (Isolation) in ACID?",
+      "options": [
+        { "id": "a", "text": "Explicit intermediate states (`PENDING`, `RESERVED` semantic locks), commutative updates, and re-reading values before acting" },
+        { "id": "b", "text": "Holding PostgreSQL `SERIALIZABLE` locks across HTTP calls" },
+        { "id": "c", "text": "Running only one saga per hour globally" },
+        { "id": "d", "text": "Ignoring concurrent modifications" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since intermediate local commits are visible, domain-level countermeasures like semantic locks prevent other flows from treating in-progress data as final."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a 'retriable' step in a saga?",
+      "options": [
+        { "id": "a", "text": "A step after the pivot transaction that cannot fail permanently and is retried with backoff until it succeeds" },
+        { "id": "b", "text": "A step that is never retried and immediately rolls back the database" },
+        { "id": "c", "text": "A step that runs before the order is created" },
+        { "id": "d", "text": "A step that always triggers a refund" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once the pivot succeeds, the saga is committed to completing; post-pivot steps (like confirming the order or sending an email) are retried until done."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should happen if a compensation keeps failing past its retry budget?",
+      "options": [
+        { "id": "a", "text": "Escalate to an alert and a manual-intervention queue with the full saga state—never drop it silently" },
+        { "id": "b", "text": "Mark the saga COMPLETED and delete the saga log" },
+        { "id": "c", "text": "Restart the entire cluster" },
+        { "id": "d", "text": "Ignore the failure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stuck compensations mean an inconsistent business state (e.g., an unrefunded charge) and require alerting and human or dead-letter resolution."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Using a workflow engine like AWS Step Functions or Temporal gives you durable saga state and retries, but you still must design the compensations, idempotency, and isolation countermeasures yourself.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Workflow engines handle durable execution and retries, while domain-specific compensations, idempotency keys, and semantic locks remain application design work."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the AWS Prescriptive Guidance warning on sagas, what is a key drawback of the pattern?",
+      "options": [
+        { "id": "a", "text": "It is difficult to debug and its complexity increases with the number of microservices, requiring careful design of compensating transactions" },
+        { "id": "b", "text": "It cannot run on cloud infrastructure" },
+        { "id": "c", "text": "It blocks all database reads globally" },
+        { "id": "d", "text": "It requires every service to use the same programming language" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sagas trade distributed locking for operational and programming complexity around compensations, observability, and debugging."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which SQL query helps an operations team detect orphaned or stuck sagas?",
+      "options": [
+        { "id": "a", "text": "Querying the saga table grouped by state and `min(started_at)` to alert on non-terminal sagas older than the deadline" },
+        { "id": "b", "text": "Counting total rows in `pg_prepared_xacts`" },
+        { "id": "c", "text": "Checking `nodetool gossipinfo`" },
+        { "id": "d", "text": "Running `redis-cli PTTL`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring non-terminal saga rows that exceed the saga deadline catches stuck workflows early."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Quorums Explained: W + R Exceeds N, Sloppy Quorums & Hinted Handoff",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/11-quorums-explained/README.md",
+  "description": "Tunable N/W/R quorums, overlap math, tail latency, sloppy quorums and hinted handoff, read repair, and anti-entropy Merkle trees.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a Dynamo-style store with N replicas, W write acknowledgements, and R read replicas, what condition guarantees that every read set overlaps the latest write set?",
+      "options": [
+        { "id": "a", "text": "R + W > N" },
+        { "id": "b", "text": "R + W = N" },
+        { "id": "c", "text": "W × R > N" },
+        { "id": "d", "text": "W = 1 and R = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "By the pigeonhole principle, if R + W > N, two subsets of sizes R and W chosen from N replicas must share at least one replica."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With N = 3, W = 1, R = 1, what is the probability a read misses the latest write when replicas are chosen uniformly?",
+      "options": [
+        { "id": "a", "text": "66.67% (2/3)" },
+        { "id": "b", "text": "33.33% (1/3)" },
+        { "id": "c", "text": "0%" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "P(miss) = C(N - W, R) / C(N, R) = C(2, 1) / C(3, 1) = 2/3 ≈ 66.67%."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With N = 5, W = 3, R = 3, how many replica failures can writes and reads each tolerate?",
+      "options": [
+        { "id": "a", "text": "Writes tolerate 2 failures (N - W); reads tolerate 2 failures (N - R)" },
+        { "id": "b", "text": "Both tolerate 3 failures" },
+        { "id": "c", "text": "Writes tolerate 1 failure; reads tolerate 4" },
+        { "id": "d", "text": "Zero failures tolerated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fault tolerance is N - W for writes and N - R for reads; here 5 - 3 = 2 failures for both."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Does R + W > N (e.g., N=3, W=2, R=2) guarantee linearizability?",
+      "options": [
+        { "id": "a", "text": "No: it guarantees overlap, not linearizability—concurrent writes, partial failures, or sloppy quorums can still expose stale or conflicting values" },
+        { "id": "b", "text": "Yes: R + W > N is mathematically identical to Raft" },
+        { "id": "c", "text": "Yes, as long as NTP is enabled" },
+        { "id": "d", "text": "Only when W = 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tunable quorums have no single leader or ordered log; you still need version comparison and cannot enforce strict linearizable locks without consensus."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What determines the write latency of a quorum write waiting for W of N replicas?",
+      "options": [
+        { "id": "a", "text": "The W-th fastest replica acknowledgement (not the fastest, and not the slowest if W < N)" },
+        { "id": "b", "text": "Always the fastest single replica" },
+        { "id": "c", "text": "Always all N replicas" },
+        { "id": "d", "text": "The average of N replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "You wait until W replies arrive, so the W-th fastest replica sets the latency."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the N=3 latency simulation, how did waiting for all 3 replicas (3 of 3) compare to QUORUM (2 of 3) at p99?",
+      "options": [
+        { "id": "a", "text": "Waiting for all 3 roughly tripled p99 (29.79 ms vs. 9.50 ms)" },
+        { "id": "b", "text": "They had identical p99 latency" },
+        { "id": "c", "text": "Waiting for 3 was faster than waiting for 2" },
+        { "id": "d", "text": "QUORUM was 10x slower than ALL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting for the slowest tail replica (N of N) dramatically inflates p99 latency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a 'sloppy quorum'?",
+      "options": [
+        { "id": "a", "text": "Accepting writes on healthy stand-in nodes outside the home replica set (with a hint) when home replicas are unreachable" },
+        { "id": "b", "text": "Using W = 0 so writes return before hitting any disk" },
+        { "id": "c", "text": "Running Raft with 4 nodes" },
+        { "id": "d", "text": "Skipping version checks on read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sloppy quorums prioritize 'always writeable' availability by temporarily storing writes + hints on stand-in nodes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens to the R + W > N overlap guarantee while a sloppy quorum write's hint has not yet been handed back to the home replica?",
+      "options": [
+        { "id": "a", "text": "The overlap guarantee is temporarily voided, so reads querying home replicas can return stale data" },
+        { "id": "b", "text": "Overlap still holds 100% of the time" },
+        { "id": "c", "text": "Reads automatically block for 10 minutes" },
+        { "id": "d", "text": "Hints are deleted immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the stand-in node is outside the home set queried by reads, reads can miss the write until hinted handoff delivers it."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'hinted handoff'?",
+      "options": [
+        { "id": "a", "text": "A stand-in node stores a hint with the write and forwards it back to the home replica once the home replica recovers" },
+        { "id": "b", "text": "A client retrying a failed read on another region" },
+        { "id": "c", "text": "A Raft leader stepping down on a higher term" },
+        { "id": "d", "text": "Compressing SSTables during compaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hinted handoff reconciles temporary stand-in writes back to their proper home replicas after recovery."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does 'read repair' differ from 'anti-entropy'?",
+      "options": [
+        { "id": "a", "text": "Read repair lazily updates stale replicas when a read sees disagreeing versions; anti-entropy compares replicas in the background (via Merkle trees) to fix cold keys" },
+        { "id": "b", "text": "Read repair runs in the background; anti-entropy runs on every write" },
+        { "id": "c", "text": "Anti-entropy only works when W = 1" },
+        { "id": "d", "text": "They are two names for hinted handoff" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read repair only heals keys that are actively read, so background anti-entropy with Merkle trees is needed for cold data."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does anti-entropy use Merkle trees (hash trees)?",
+      "options": [
+        { "id": "a", "text": "To quickly identify which key ranges differ between two replicas without transferring the entire dataset over the network" },
+        { "id": "b", "text": "To encrypt data at rest" },
+        { "id": "c", "text": "To elect a Paxos leader" },
+        { "id": "d", "text": "To replace vector clocks on every write" }
+      ],
+      "answer": ["a"],
+      "explanation": "If two replicas' root hashes match, their entire range is identical; if not, they exchange child hashes to pinpoint only the differing keys."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should you tune (N, W, R) for a read-heavy product catalogue where writes are rare?",
+      "options": [
+        { "id": "a", "text": "R = 1, W = N (fast reads from any replica, slow writes that update all replicas)" },
+        { "id": "b", "text": "R = N, W = 1" },
+        { "id": "c", "text": "R = 1, W = 1" },
+        { "id": "d", "text": "W = 0, R = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting R=1, W=N keeps R+W > N while making reads ultra-fast (1 replica), at the cost of writes blocking if any replica is down."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do multi-datacenter Cassandra deployments often use `LOCAL_QUORUM` instead of global `QUORUM`?",
+      "options": [
+        { "id": "a", "text": "To avoid cross-region WAN round-trip latency on every read and write by forming the quorum within the local datacenter" },
+        { "id": "b", "text": "Because global QUORUM disables replication to other datacenters" },
+        { "id": "c", "text": "Because LOCAL_QUORUM guarantees global linearizability" },
+        { "id": "d", "text": "To reduce disk usage by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "LOCAL_QUORUM keeps synchronous quorum traffic inside one region while replicating asynchronously to remote datacenters."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: When a coordinator reads from R replicas and gets different values, it simply returns the first reply that arrived.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The coordinator waits for R replies, compares their versions (timestamps or vector clocks), returns the newest version (or siblings), and triggers read repair for stale replicas."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a large and growing 'hint backlog' metric indicate?",
+      "options": [
+        { "id": "a", "text": "Home replicas have been down or unreachable and stand-in nodes are accumulating undelivered writes" },
+        { "id": "b", "text": "All replicas are 100% synchronized" },
+        { "id": "c", "text": "Read repair is disabled" },
+        { "id": "d", "text": "W is set equal to N" }
+      ],
+      "answer": ["a"],
+      "explanation": "A rising hint backlog signals prolonged node outages or network partitions and elevated staleness risk."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: For distributed locks, unique username constraints, or financial ledger balances, Raft/Paxos consensus is a better fit than Dynamo-style tunable quorums.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Consensus provides a single totally ordered history and linearizable operations, whereas tunable quorums trade linearizability for availability and throughput."
+    }
+  ]
+}

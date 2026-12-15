@@ -1,12 +1,31 @@
 # Vector Clocks & Hybrid Logical Clocks: Detecting Conflicts
 
-> **Prerequisites:** [Lesson 05: Clock Skew](../05-clock-skew/README.md) · [Lesson 06: Lamport Clocks](../06-lamport-clocks-happens-before-explained-simply/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers building replicated stores, offline-first apps or multi-writer systems, and candidates asked "how do you detect concurrent updates?"  
-> **Free PDF Notes:** [Download SD-H-007.pdf](https://backendroadmap.com/notes/system-design/SD-H-007.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 7 of 22** · Prerequisites: [Lesson 05: Clock Skew](../05-clock-skew/README.md) · [Lesson 06: Lamport Clocks](../06-lamport-clocks-happens-before-explained-simply/README.md) · 22–26 min read
 
-> [!NOTE]
-> **In one line:** A vector clock keeps one counter per node, so comparing two versions tells you whether one came after the other or whether they were **concurrent** and conflict. A hybrid logical clock combines physical time with a counter to give timestamps close to real time that still respect causality.
+> [!sixty]
+> 1. **Vector clocks capture causality in both directions.** Unlike Lamport clocks, $a \to b \iff V(a) < V(b)$, so if neither vector dominates the other, the two versions are genuinely concurrent.
+> 2. **Detecting a conflict is not resolving it.** When siblings `{X:2}` and `{X:1, Y:1}` are surfaced, your application (or a CRDT) still needs a merge rule—and naive set union can resurrect deleted items.
+> 3. **Vector clocks cost $O(n)$ space.** Track replica IDs (few) rather than client IDs (many), prune old entries, or use dotted version vectors to keep metadata bounded.
+> 4. **Hybrid Logical Clocks (HLCs) combine wall time and causality.** Storing `(max_pt, counter)` in 8–12 bytes stays close to real time, never goes backwards, and orders causal events without atomic clocks.
+> 5. **Pick the right clock for the job.** Use vector clocks to *detect conflicts* in multi-writer AP stores, and HLCs to *order snapshots* and MVCC transactions near wall time.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-007.pdf](/notes/system-design/SD-H-007.pdf)
+
+## Roadmap
+
+Multi-leader and Dynamo-style systems let multiple nodes accept writes concurrently—which means they need a way to detect conflicts without losing user data.
+
+After this lecture you will be able to:
+- Compare two vector clocks to determine whether one dominates the other or whether they are concurrent siblings.
+- Explain why $a \to b \iff V(a) < V(b)$ holds for vector clocks, unlike Lamport clocks.
+- Design a client context + sibling merge flow and avoid pitfalls like resurrected deletes.
+- Bound vector clock growth using replica-scoped version vectors, pruning, or dotted version vectors.
+- Trace Hybrid Logical Clock (HLC) updates `(pt, c)` and explain why databases like CockroachDB bound maximum clock offset.
+
+> [!key]
+> A vector clock maintains one counter per writer node ($O(n)$ space) to detect exact causality and concurrent conflicts ($a \to b \iff V(a) < V(b)$), while a Hybrid Logical Clock pairs physical time with a logical counter `(pt, c)` in 8–12 bytes to provide causal, monotonic timestamps close to wall time.
 
 > [!TIP]
 > **The Golden Rule:** Lamport clocks *order*; vector clocks *detect conflicts*; hybrid logical clocks *order while staying near wall time*. Detecting a conflict is only half the job: you still need a merge rule.
@@ -89,6 +108,9 @@ On receiving $(pt_m, c_m)$, take $pt' = \max(pt, w, pt_m)$ and bump the counter 
 | **Vector** | $n$ integers | **Yes** | No | No |
 | **HLC** | 8–12 bytes | No | **Yes** (within clock error) | Loosely |
 
+> [!model]
+> **Vector vs. HLC Mental Model:** A vector clock is a *fingerprint of causal history*—it grows with the number of writers so it can tell you "these two edits didn't know about each other." An HLC is a *compact wall-clock-aligned Lamport clock*—it stays 8–12 bytes so it can stamp MVCC snapshots without detecting concurrency.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -151,6 +173,9 @@ sequenceDiagram
 The client passes the **context** (the vector it read) back on write. That is how the store knows which versions the new write *supersedes* and which it did not see.
 
 **Variants and fixes for the cost:** use version vectors per *replica* rather than per client, prune old entries (with the accuracy trade-off below), or use **dotted version vectors** (Riak) to avoid false conflicts. Many stores give up and use last-write-wins, which is fine only when losing a concurrent write is acceptable.
+
+> [!pitfall]
+> **Resurrecting deleted items with naive union merges:** If Replica X adds an item and Replica Y deletes it concurrently, a simple set union brings the deleted item back to life. Use tombstones carrying causal clocks or an OR-Set CRDT so deletes are tracked explicitly.
 
 ---
 
@@ -542,25 +567,81 @@ Rare: over 24 hours, 99.94% of requests saw exactly one version and about 0.001%
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you determine whether two vector clocks `{X:2, Y:1}` and `{X:1, Y:2}` are causally ordered or concurrent?**  
+> Compare entry by entry: `{X:2, Y:1}` is larger at `X` (2 > 1) while `{X:1, Y:2}` is larger at `Y` (2 > 1). Because neither dominates the other in all entries, they are **concurrent** and must be kept as siblings for application or CRDT merging.
+
+> [!interview]
+> **Why did Amazon Dynamo cap vector clock length, and what happens if you prune too aggressively?**  
+> Tracking per-client IDs can cause vector clocks to grow unboundedly. Dynamo truncated clocks past ~10 pairs by dropping the oldest entry, which bounds metadata size at the risk of losing causal history and creating occasional false conflicts (or tracking per-replica instead of per-client).
+
+> [!interview]
+> **Can you replace vector clocks with Hybrid Logical Clocks (HLCs) to detect concurrent writes?**  
+> No. Like Lamport clocks, an HLC is a scalar `(pt, c)` pair that gives a causality-respecting order close to wall time, but it cannot tell whether two events were concurrent. Use HLCs for ordered MVCC snapshots and TTLs, and vector clocks/version vectors for conflict detection.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Vector Clocks & HLC Quiz](/practice/quizzes/ds-vector-clocks-hybrid-logical-clocks/).
+
+<details>
+<summary><strong>1. Given $V_1 = \{X:2, Y:1\}$ and $V_2 = \{X:2, Y:3\}$, which version dominates?</strong></summary>
+
+$V_2$ dominates $V_1$ because every entry of $V_1$ is $\le V_2$ and $Y$ is strictly smaller ($1 < 3$). Keep $V_2$ and drop $V_1$.
+</details>
+
+<details>
+<summary><strong>2. What is the space complexity of a vector clock?</strong></summary>
+
+$O(n)$ integers per version, where $n$ is the number of writer nodes (or replicas).
+</details>
+
+<details>
+<summary><strong>3. Why must a client pass its read `context` (vector clock) back on a `put` in a Dynamo-style store?</strong></summary>
+
+So the coordinator knows which prior versions the new write supersedes and which concurrent versions it did not see.
+</details>
+
+<details>
+<summary><strong>4. In an HLC `(pt, c)`, what happens when a node's local wall time $w$ is greater than $pt$?</strong></summary>
+
+`pt` advances to $w$ and the logical counter `c` resets to `0`.
+</details>
+
+<details>
+<summary><strong>5. Why does CockroachDB crash a node whose clock is out of sync by 80% of the max offset?</strong></summary>
+
+A node with a wildly fast clock drags other nodes' `pt` forward, and exceeding the bounded clock-offset precondition can violate single-key linearizability.
+</details>
+
+<details>
+<summary><strong>6. In the 10,000-pair cart simulation, how many concurrent adds were lost under LWW vs. vector clock + union merge?</strong></summary>
+
+LWW lost 1,000 items per 1,000 concurrent pairs (one dropped every time), whereas vector clock + union merge lost 0.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    VECTOR CLOCKS & HLC — MASTER CHEAT SHEET                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 1. VECTOR CLOCK: one counter per node. Update: bump your own. Merge: element-wise max, then bump.       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. COMPARE: all <= and one < : before · all >= and one > : after · else CONCURRENT (keep siblings).     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. EXACT CAUSALITY: a -> b  iff  V(a) < V(b).  Lamport gives only one direction.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. DETECTING != RESOLVING: write a merge (union, max) or use a CRDT. Beware resurrected deletes.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. COST: O(n) per version. Track replicas not clients, prune, or dotted version vectors.                |
-+---------------------------------------------------------------------------------------------------------+
-| 6. HLC: (max physical time, counter). Near wall time, never backwards, causal. Bound clock offset.      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Vector Clocks & HLC — Master Cheat Sheet
+> ### 1. Vector Clocks (Exact Causality & Conflicts)
+> - **Rule:** Increment your own entry on write; on merge, take element-wise `max` then increment your entry.
+> - **Compare:** $V_1 \le V_2$ everywhere (one $<$) $\implies V_1 \to V_2$. Neither dominates $\implies$ **concurrent** (keep siblings).
+> - **Cost:** $O(n)$ space; scope to replicas (not clients), prune, or use dotted version vectors.
+>
+> ### 2. Hybrid Logical Clocks (HLC)
+> - **Format:** `(pt, c)` in 8–12 bytes (max physical time seen, logical counter).
+> - **Properties:** Near wall time, monotonic, causal ($a \to b \implies \text{HLC}(a) < \text{HLC}(b)$), does **not** detect concurrency.
+>
+> ### 3. Conflict Handling Checklist
+> - [ ] Pass the read `context` vector back on every write
+> - [ ] Define per-type merge logic (union, max, CRDT) — never silently LWW critical data
+> - [ ] Guard against resurrected deletes using tombstones or OR-Sets
+> - [ ] Bound max clock offset in HLC-based databases so fast clocks don't drag `pt`
 
 ---
 
@@ -575,7 +656,7 @@ Rare: over 24 hours, 99.94% of requests saw exactly one version and about 0.001%
 
 ## Free PDF Notes
 
-[SD-H-007.pdf](https://backendroadmap.com/notes/system-design/SD-H-007.pdf)
+[SD-H-007.pdf](/notes/system-design/SD-H-007.pdf)
 
 ---
 

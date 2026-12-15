@@ -1,15 +1,37 @@
 # Event-Driven Microservices: Choreography, Event Spaghetti & Tracing
 
-> **Prerequisites:** [Lesson 17: Schema Evolution & Schema Registry](../17-schema-evolution-schema-registry/README.md) · [Lesson 15: Transactional Outbox & CDC](../15-transactional-outbox-pattern/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend architects designing multi-service workflows, and candidates asked "when should you use choreography vs. orchestration, and how do you debug event-driven systems?"  
-> **Free PDF Notes:** [Download SD-I-018.pdf](https://backendroadmap.com/notes/system-design/SD-I-018.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 18 of 20** · Prerequisites: [Lesson 17: Schema Evolution & Schema Registry](../17-schema-evolution-schema-registry/README.md) · [Lesson 15: Transactional Outbox & CDC](../15-transactional-outbox-pattern/README.md)
 
-> [!NOTE]
-> **In one line:** **Event-driven microservices** coordinate via asynchronous domain events rather than synchronous RPCs—giving you loose coupling and independent scaling, at the risk of **"event spaghetti"** (implicit, untraceable control flow) unless you enforce **W3C distributed tracing**, **domain boundaries**, and **hybrid orchestration** for complex multi-step workflows.
+> [!sixty]
+> 1. **Hybrid beats pure choreography or pure orchestration.** Use an **Orchestrator** (Temporal, Step Functions) for multi-step Sagas with branching, timeouts, and compensations; use **Choreography** (domain events) for decoupled side effects like Email, Analytics, and Loyalty.
+> 2. **Cap choreography at 1–3 hops to prevent "event spaghetti."** Beyond 3–4 implicit hops, nobody can trace what happens after a user clicks Pay, and accidental cycles (`A -> B -> A`) can trigger infinite event storms.
+> 3. **Propagate W3C `traceparent`, `correlation_id`, and `causation_id` in every message.** Shared messaging middleware must inject and extract trace headers so Jaeger/Tempo renders one unified waterfall across async queues.
+> 4. **Use Span Links for batch consumers and tail-based sampling for rare errors.** Head-based 1% sampling captures only 1 in 50,000 bugs affecting 0.2% of async messages; tail-based sampling keeps 100% of error traces.
+> 5. **Guard against thin-event callback storms and infinite loops.** Thin events (`{ orderId }`) can trigger $N\times$ synchronous DB read amplification; Event-Carried State Transfer eliminates callbacks, while a `hop_count` header dead-letters runaway loops.
 
 > [!TIP]
-> **The Golden Rule:** Use **choreography** (events) for decoupled side effects *across* bounded contexts (`OrderPlaced` $\to$ Email, Analytics, Loyalty), and **orchestration** (a workflow engine or coordinator) for multi-step business transactions with complex branching, timeouts, and compensations *within* a process (Saga).
+> **Free PDF Notes:** [Download SD-I-018.pdf](/notes/system-design/SD-I-018.pdf)
+
+## Roadmap
+
+Decoupling microservices with asynchronous events scales team autonomy—until implicit multi-hop chains turn into untraceable "event spaghetti." Knowing where to draw the line between choreography and orchestration, and how to wire distributed tracing through brokers, separates resilient event architectures from debugging nightmares.
+
+After this lecture you will be able to:
+- Choose between **choreography**, **orchestration**, and a **hybrid** architecture for multi-service workflows and Sagas.
+- Distinguish **event notification** (thin events) from **event-carried state transfer** and avoid $N\times$ synchronous callback storms.
+- Propagate W3C `traceparent`, `correlation_id`, `causation_id`, and `hop_count` across Kafka/SQS headers.
+- Model batch consumers with OpenTelemetry **Span Links** and explain why **tail-based sampling** catches rare async failures.
+- Prevent cyclic event storms, zombie orders, and silent schema/contract drift using AsyncAPI catalogs and Pact tests.
+
+> [!key]
+> **Event-driven microservices** coordinate via asynchronous domain events for loose coupling and independent scaling, but require **hybrid orchestration** for complex Sagas, **1–3 hop choreography caps**, and **W3C trace context + causality headers** to prevent event spaghetti and blind debugging.
+
+> [!model]
+> **Dancers vs. Conductor (Hybrid Architecture):** Think of **Choreography** as dancers reacting to music independently—great for 1-hop side effects (`OrderCompleted` $\to$ Email, Analytics, Loyalty). Think of **Orchestration** as a conductor holding the score—essential when steps must happen in order with timeouts and compensations (`ReserveInventory` $\to$ `ChargeCard` $\to$ `Ship`, or `Refund` on failure).
+
+> [!pitfall]
+> **Thin-Event Callback Amplification:** Emitting `OrderPlaced { orderId }` looks clean, but if 10 downstream services immediately call `GET /orders/{id}`, every flash sale triggers a **10x synchronous read DDoS** on the Order DB. Either embed the needed snapshot in the event (Event-Carried State Transfer) or serve consumers from a read replica/cache.
 
 ---
 
@@ -615,25 +637,81 @@ Combine three layers: (1) **Schema Registry** (`FULL_TRANSITIVE`) for structural
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should you choose choreography vs. orchestration (or a hybrid) in an event-driven architecture?**  
+> Use **orchestration** (e.g., Temporal or AWS Step Functions) for multi-step business transactions (Sagas) that need strict ordering, timeouts, and compensating rollbacks (`ReserveStock` $\to$ `ChargeCard` $\to$ `CreateLabel`), because the state machine lives in one visible place. Use **choreography** for decoupled, 1-hop side effects across bounded contexts (`OrderCompleted` $\to$ Email, Analytics, Loyalty). In production, **hybrid** architectures combine both.
+
+> [!interview]
+> **How do you debug a failure that happened 4 async Kafka hops after an API request?**  
+> Shared messaging middleware must inject W3C `traceparent`, `correlation_id`, and `causation_id` into every message header on produce, and extract them on consume to create child spans (or **Span Links** for batch consumers). Pairing this with OpenTelemetry **tail-based sampling** ensures 100% of error traces are retained so searching by `correlation_id` renders the full cross-service waterfall.
+
+> [!interview]
+> **What is "event spaghetti" and how do you prevent infinite event loops between services?**  
+> Event spaghetti happens when services chain too many implicit event hops with no central visibility. Prevent it by capping choreography depth at 1–3 hops, maintaining an AsyncAPI event catalog, using an orchestrator for complex workflows, and adding a `hop_count` header in middleware that dead-letters and alerts when `hop_count > MAX_HOPS` (e.g., 10) alongside idempotent no-op guards.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Event-Driven Microservices Quiz](/practice/quizzes/msg-event-driven-microservices/).
+
+<details>
+<summary><strong>1. What is the difference between `correlation_id` and `causation_id`?</strong></summary>
+
+`correlation_id` is the root ID of the entire business transaction shared across all events; `causation_id` is the ID of the *immediate* parent event that triggered the current event.
+</details>
+
+<details>
+<summary><strong>2. When does "event notification" (thin events) cause a database outage during a flash sale?</strong></summary>
+
+When $N$ downstream consumers all receive `{ orderId }` and immediately call `GET /orders/{id}` simultaneously, creating an $N\times$ synchronous read-amplification storm against the producer's DB.
+</details>
+
+<details>
+<summary><strong>3. Why does OpenTelemetry recommend Span Links instead of single parent-child spans for a Kafka consumer polling a batch of 500 messages?</strong></summary>
+
+A single batch-processing span cannot cleanly have 500 parent traces in a standard tree; **Span Links** attach each message's `traceparent` to the batch span without merging 500 unrelated user traces into one giant unreadable trace.
+</details>
+
+<details>
+<summary><strong>4. If head-based sampling is 1% at the API gateway and a rare async bug hits 0.2% of messages, what fraction of those bugs get traced?</strong></summary>
+
+$0.01 \times 0.002 = 0.00002$ (only **1 in 50,000** bugs). Tail-based sampling fixes this by buffering spans and keeping 100% of traces that end in an error.
+</details>
+
+<details>
+<summary><strong>5. Why does a cyclic event loop (`A -> B -> A`) become catastrophic in Kafka?</strong></summary>
+
+Because the event amplification factor $r \ge 1$ causes $N_{\text{events}} \to \infty$, saturating partitions, consumer pools, and DB CPU until a `hop_count` circuit breaker or manual consumer pause stops it.
+</details>
+
+<details>
+<summary><strong>6. How do you keep an Orchestrator from turning into a "god service" full of domain logic?</strong></summary>
+
+Keep **only workflow state, retries, timeouts, and compensation sequencing** in the orchestrator; keep all business rules (tax calculation, fraud scoring, inventory locking) inside the domain services it invokes.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|              EVENT-DRIVEN MICROSERVICES & TRACING — MASTER CHEAT SHEET                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HYBRID RULE: Orchestration (Temporal/Step Functions) for complex Sagas & compensations;              |
-|                 Choreography (domain events) for decoupled side effects (Email, Analytics, Loyalty).    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. EVENT SPAGHETTI: Keep choreography <= 3 hops. Beyond that, implicit control flow becomes untraceable.|
-+---------------------------------------------------------------------------------------------------------+
-| 3. TRACING HEADERS: Every message MUST carry `traceparent` (W3C), `correlation_id`, `causation_id`,     |
-|    and `hop_count`. Use Span Links for batch consumers; tail-based sampling for rare async errors.      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. LOOP GUARD: Increment `hop_count` in middleware; dead-letter + alert if hop_count > MAX_HOPS (10).   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PAYLOADS: Thin events risk callback DDoS; Event-Carried State Transfer avoids callbacks (watch PII). |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Event-Driven Microservices & Tracing — Master Cheat Sheet
+> ### 1. Choreography vs. Orchestration
+> - **Hybrid Rule:** Use **Orchestration** (Temporal / Step Functions) for multi-step Sagas, timeouts, and compensations; use **Choreography** for decoupled 1-hop side effects (Email, Analytics, Loyalty).
+> - **Event Spaghetti Cap:** Keep choreography $\le 3$ hops; beyond that, implicit control flow becomes untraceable.
+>
+> ### 2. Distributed Tracing & Causality
+> - **Required Headers:** `traceparent` (W3C, 55 B), `correlation_id` (root request), `causation_id` (immediate parent), and `hop_count` (loop guard).
+> - **Batch Consumers:** Use OpenTelemetry **Span Links** when processing a batch of messages from multiple traces.
+> - **Sampling:** Combine low head-based sampling with **tail-based sampling** to capture 100% of async errors.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Guard against infinite loops with `hop_count > MAX_HOPS` (e.g., 10) $\to$ DLQ + alert
+> - [ ] Prevent thin-event callback storms with Event-Carried State Transfer (watch PII & staleness)
+> - [ ] Add workflow deadline sweepers / orchestrator timers so failed flows don't stay `PENDING` forever
+> - [ ] Maintain an **AsyncAPI** catalog + consumer-driven contract tests (Pact) in CI
 
 ---
 
@@ -648,7 +726,7 @@ Combine three layers: (1) **Schema Registry** (`FULL_TRANSITIVE`) for structural
 
 ## Free PDF Notes
 
-[SD-I-018.pdf](https://backendroadmap.com/notes/system-design/SD-I-018.pdf)
+[SD-I-018.pdf](/notes/system-design/SD-I-018.pdf)
 
 ---
 

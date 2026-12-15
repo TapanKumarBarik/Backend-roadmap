@@ -1,0 +1,213 @@
+{
+  "title": "CRDTs Explained: G-Counters, OR-Sets & Conflict-Free Merges",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/09-distributed-systems/19-crdts-explained/README.md",
+  "description": "Semilattice merge laws, G-Counters and PN-Counters, OR-Sets vs. naive sets, state-based vs. op-based CRDTs, and invariant limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three algebraic laws must a state-based CRDT merge function satisfy?",
+      "options": [
+        { "id": "a", "text": "Commutative, associative, and idempotent" },
+        { "id": "b", "text": "Linearizable, serializable, and synchronous" },
+        { "id": "c", "text": "Distributive, invertible, and blocking" },
+        { "id": "d", "text": "Strict, monotonic, and two-phase" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commutativity (order-free), associativity (grouping-free), and idempotence (duplicate-safe) ensure any replica receiving the same updates converges to the same state."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What guarantee do CRDTs provide?",
+      "options": [
+        { "id": "a", "text": "Strong eventual consistency (SEC): replicas that received the same updates are guaranteed to be in the exact same state without conflict resolution" },
+        { "id": "b", "text": "Linearizability across disconnected regions" },
+        { "id": "c", "text": "Strict serializability with zero metadata" },
+        { "id": "d", "text": "Automatic enforcement of non-negative inventory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strong eventual consistency means convergence is built into the data type's merge rather than requiring manual or LWW conflict resolution."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a G-Counter (grow-only counter) merge two replicas' states?",
+      "options": [
+        { "id": "a", "text": "Each replica increments only its own tally, merge takes the per-replica maximum, and value() sums all tallies" },
+        { "id": "b", "text": "Merge adds the two replicas' total integers together" },
+        { "id": "c", "text": "Merge takes the minimum across replicas" },
+        { "id": "d", "text": "Merge overwrites with whichever message arrived last" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-replica `max` is idempotent, commutative, and associative; adding totals together would double-count on repeated merges."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a PN-Counter support both increments and decrements?",
+      "options": [
+        { "id": "a", "text": "It maintains two G-Counters (P for increments and N for decrements) and returns P - N" },
+        { "id": "b", "text": "It uses a single integer with Two-Phase Commit" },
+        { "id": "c", "text": "It deletes the key whenever a decrement happens" },
+        { "id": "d", "text": "It locks all regions during decrements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Splitting increments and decrements into two monotonic G-Counters keeps every tally grow-only so `max` merge works cleanly."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does a naive set (remove deletes locally; merge = union) fail for a distributed shopping cart?",
+      "options": [
+        { "id": "a", "text": "If Replica A removes an item while Replica B still has it, merging by union resurrects the removed item" },
+        { "id": "b", "text": "Set union is not associative" },
+        { "id": "c", "text": "Set union is not idempotent" },
+        { "id": "d", "text": "Sets cannot store strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without tracking removals (tags or tombstones), a union cannot tell whether an element in B was added concurrently or just not yet deleted."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does an OR-Set (Observed-Remove Set) resolve a concurrent `add('book')` and `remove('book')`?",
+      "options": [
+        { "id": "a", "text": "Add wins: `remove` only tombstones the unique tags it had observed, so the concurrent `add`'s fresh tag survives the merge" },
+        { "id": "b", "text": "Remove wins: all tags for 'book' globally are deleted forever" },
+        { "id": "c", "text": "It throws a merge exception and asks the user" },
+        { "id": "d", "text": "It uses wall-clock timestamps to pick a winner" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each `add` creates a fresh UUID tag; `remove` only marks tags it has seen, so a concurrent `add` survives."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the 2,000-trial property test from the lesson, which merge law did a naive overwrite register fail 92% of the time (1,835 failures)?",
+      "options": [
+        { "id": "a", "text": "Commutativity (merge(A, B) != merge(B, A))" },
+        { "id": "b", "text": "Idempotence" },
+        { "id": "c", "text": "Associativity" },
+        { "id": "d", "text": "None — it passed all 6,000 checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Overwriting with the incoming value depends on which replica was passed second, violating commutativity and causing replicas to diverge."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does an LWW-Register make last-write-wins deterministic and commutative?",
+      "options": [
+        { "id": "a", "text": "It compares `(timestamp, replica_id)` pairs so every update has a total order regardless of arrival order" },
+        { "id": "b", "text": "It always keeps the value that arrived most recently over TCP" },
+        { "id": "c", "text": "It averages the two values" },
+        { "id": "d", "text": "It rejects ties by crashing the process" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `(timestamp, replica_id)` gives a strict total order, making `max` commutative, associative, and idempotent."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the main difference between State-based (CvRDT) and Operation-based (CmRDT) CRDTs?",
+      "options": [
+        { "id": "a", "text": "CvRDTs send states (or deltas) and tolerate loss/duplication/reordering; CmRDTs send small operations but require reliable, causal, non-duplicated delivery" },
+        { "id": "b", "text": "CvRDTs only work on single-node databases" },
+        { "id": "c", "text": "CmRDTs require 2PC on every operation" },
+        { "id": "d", "text": "CvRDTs cannot support counters" }
+      ],
+      "answer": ["a"],
+      "explanation": "State-based merges are idempotent joins so duplicate or out-of-order messages are harmless; op-based CRDTs need causal, exactly-once broadcast."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A PN-Counter CRDT can safely enforce the invariant 'inventory stock must never go below zero' across disconnected regions without any coordination.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Two disconnected regions can each decrement the last remaining unit before merging, driving the merged count to -1. Bounded invariants require coordination or pre-allocated escrow."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why shouldn't you key a G-Counter by `client_id` for millions of mobile users?",
+      "options": [
+        { "id": "a", "text": "The state vector grows linearly with the number of keys—key by region or server replica instead" },
+        { "id": "b", "text": "G-Counters only allow 3 keys maximum" },
+        { "id": "c", "text": "Mobile clients cannot generate integers" },
+        { "id": "d", "text": "It breaks associativity" }
+      ],
+      "answer": ["a"],
+      "explanation": "A G-Counter stores one integer per writer ID; keying by a small number of regions/nodes keeps metadata tiny."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the main operational challenge with OR-Sets over long periods?",
+      "options": [
+        { "id": "a", "text": "Tombstones (removed tags) accumulate and grow metadata unless compacted/garbage-collected after global observation" },
+        { "id": "b", "text": "OR-Sets cannot add more than 10 items" },
+        { "id": "c", "text": "OR-Sets lose items on network partitions" },
+        { "id": "d", "text": "OR-Sets require synchronous consensus on every `add`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tombstones must be retained until all replicas have observed the removal, requiring periodic compaction."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why did Figma's multiplayer architecture say it is 'inspired by CRDTs' rather than using 'true CRDTs'?",
+      "options": [
+        { "id": "a", "text": "Figma has an authoritative central server that defines event order, so it uses simpler per-property last-value-wins without decentralized CRDT overhead" },
+        { "id": "b", "text": "Figma does not support concurrent users" },
+        { "id": "c", "text": "Figma uses Two-Phase Commit on every mouse move" },
+        { "id": "d", "text": "Figma is purely peer-to-peer with no servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "True CRDTs pay metadata overhead to converge without a central authority; when a central server exists, server-ordered LWW per property is much simpler."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do Delta CRDTs reduce the bandwidth cost of state-based CRDTs?",
+      "options": [
+        { "id": "a", "text": "They gossip only the recent state changes (deltas) rather than the entire CRDT state" },
+        { "id": "b", "text": "They drop 90% of updates randomly" },
+        { "id": "c", "text": "They convert all sets into LWW integers" },
+        { "id": "d", "text": "They disable idempotence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delta-state CRDTs send compact state deltas that can still be merged with the same join function."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do CRDTs differ from Dynamo-style vector clocks with application-level merge?",
+      "options": [
+        { "id": "a", "text": "Vector clocks only detect concurrency and return siblings for the app to resolve; CRDTs bake automatic convergence into the data type itself" },
+        { "id": "b", "text": "Vector clocks cannot detect concurrent writes" },
+        { "id": "c", "text": "CRDTs require manual user conflict resolution on every read" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use CRDTs when a standard mergeable type (counter, set, register) fits; use vector clocks + custom logic for domain-specific merges."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "For collaborative rich-text editing, you should generally use a maintained library like Yjs or Automerge rather than hand-rolling a sequence CRDT.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sequence CRDTs (RGA, Logoot, Yjs) have subtle interleaving and tombstone edge cases that are notoriously error-prone to hand-roll."
+    }
+  ]
+}

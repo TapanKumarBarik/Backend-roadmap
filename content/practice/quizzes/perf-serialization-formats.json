@@ -1,0 +1,213 @@
+{
+  "title": "Serialization Formats",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/08-serialization-formats/README.md",
+  "description": "Comparing JSON, MessagePack, Protobuf, and Avro for size, parse CPU, schema registries, safe schema evolution, and CI compatibility gates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which serialization format is the best default for public REST APIs consumed by browsers and external developers?",
+      "options": [
+        { "id": "a", "text": "JSON" },
+        { "id": "b", "text": "Python pickle" },
+        { "id": "c", "text": "Raw Avro without a registry" },
+        { "id": "d", "text": "C structs" }
+      ],
+      "answer": ["a"],
+      "explanation": "JSON is universally readable at the public edge; pair it with fast encoders like orjson and HTTP compression."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which format is the standard choice for gRPC and typed service-to-service RPC?",
+      "options": [
+        { "id": "a", "text": "Protobuf (Protocol Buffers)" },
+        { "id": "b", "text": "CSV" },
+        { "id": "c", "text": "XML" },
+        { "id": "d", "text": "YAML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protobuf uses compact numeric field tags and generates fast, strongly typed RPC clients/servers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Avro with a Schema Registry especially popular for Kafka event streams and data lakes?",
+      "options": [
+        { "id": "a", "text": "It omits field names/tags from each message for the smallest wire size and enforces schema compatibility via the registry" },
+        { "id": "b", "text": "It is human-readable plain text" },
+        { "id": "c", "text": "It requires no schema at all" },
+        { "id": "d", "text": "It runs natively in browser DOM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Carrying only a schema ID + binary payload minimizes bytes/event and provides strong schema resolution rules."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At 100,000 events/sec, how does 60 B Avro compare to 220 B JSON in raw wire bandwidth?",
+      "options": [
+        { "id": "a", "text": "~6 MB/s for Avro vs ~22 MB/s for JSON (plus ~70% less parse CPU)" },
+        { "id": "b", "text": "~22 MB/s for Avro vs ~6 MB/s for JSON" },
+        { "id": "c", "text": "Both use 1 GB/s" },
+        { "id": "d", "text": "JSON is smaller than Avro" }
+      ],
+      "answer": ["a"],
+      "explanation": "100,000 * 220 B = 22 MB/s, whereas 100,000 * 60 B = 6 MB/s."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is MessagePack a good fit?",
+      "options": [
+        { "id": "a", "text": "Compact schemaless binary payloads for caches (e.g., Redis) or internal messages where JSON is too verbose" },
+        { "id": "b", "text": "Public browser REST APIs" },
+        { "id": "c", "text": "Executing remote Python code" },
+        { "id": "d", "text": "Replacing SQL databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "MessagePack is binary JSON—compact and fast for schemaless internal data and caches."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Python's pickle module is safe and recommended for passing messages between untrusted or polyglot microservices.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unpickling untrusted data can execute arbitrary code, and pickle is Python-specific and brittle across versions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you delete a Protobuf field (tag = 3) and later reuse tag = 3 for a new field?",
+      "options": [
+        { "id": "a", "text": "Old serialized messages with tag 3 will be decoded as the new field, causing silent data corruption" },
+        { "id": "b", "text": "Protobuf automatically migrates all historical data" },
+        { "id": "c", "text": "Nothing; Protobuf uses field names on the wire" },
+        { "id": "d", "text": "gRPC converts the message to JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wire data is keyed by field number; always mark deleted field numbers as `reserved`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you safely add a new field to an Avro or Protobuf schema without breaking older messages or consumers?",
+      "options": [
+        { "id": "a", "text": "Make the new field optional with a default value" },
+        { "id": "b", "text": "Make the new field strictly required with no default" },
+        { "id": "c", "text": "Reuse an existing field's number" },
+        { "id": "d", "text": "Delete all old messages from Kafka" }
+      ],
+      "answer": ["a"],
+      "explanation": "Optional fields with defaults preserve backward compatibility when reading older records."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A team wants to rename a field in a schemaless JSON event from `userId` to `user_id`. What is the safe way?",
+      "options": [
+        { "id": "a", "text": "Use a dual-write / dual-read transition window until all consumers have migrated before removing the old name" },
+        { "id": "b", "text": "Rename it in place in one deploy and hope consumers notice" },
+        { "id": "c", "text": "Switch to Python pickle" },
+        { "id": "d", "text": "Disable consumer error logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-place JSON renames cause silent null-field breakages in downstream consumers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where should schema compatibility (e.g., BACKWARD compatibility) be enforced?",
+      "options": [
+        { "id": "a", "text": "As an automated CI gate before merging schema changes" },
+        { "id": "b", "text": "Only manually once a year" },
+        { "id": "c", "text": "Only in browser dev tools" },
+        { "id": "d", "text": "Inside NGINX config" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compatibility is a CI gate, not a hope—failing CI prevents breaking production consumers."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a Schema Registry store and provide for Avro messages?",
+      "options": [
+        { "id": "a", "text": "Versioned schemas mapped to compact integer IDs plus compatibility validation" },
+        { "id": "b", "text": "The raw TLS private keys for every microservice" },
+        { "id": "c", "text": "A full copy of every Kafka message" },
+        { "id": "d", "text": "DNS A records" }
+      ],
+      "answer": ["a"],
+      "explanation": "Producers embed only the schema ID in each message, and consumers fetch the writer schema from the registry."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which observability metric helps detect silent schema drift in JSON consumers after a deploy?",
+      "options": [
+        { "id": "a", "text": "Unknown/null field rate and schema-compat CI fail rate" },
+        { "id": "b", "text": "Disk free space on the load balancer" },
+        { "id": "c", "text": "Number of TCP TIME_WAIT sockets" },
+        { "id": "d", "text": "HTTP 304 count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rising null rates on expected fields immediately expose uncoordinated field renames."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Moving from JSON to Avro or Protobuf can reduce both network bandwidth and serialization CPU at high QPS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Binary formats avoid repeating string keys and avoid expensive text parsing, cutting both wire bytes and CPU."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "At moderate QPS, what can make JSON fast enough without migrating to Protobuf?",
+      "options": [
+        { "id": "a", "text": "Using a fast native JSON library (like orjson) combined with HTTP compression" },
+        { "id": "b", "text": "Converting JSON to XML" },
+        { "id": "c", "text": "Disabling TLS" },
+        { "id": "d", "text": "Using Python pickle inside JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Measure first: orjson + compression often meets moderate-QPS budgets while preserving JSON's simplicity."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does Protobuf embed on the wire to identify each field?",
+      "options": [
+        { "id": "a", "text": "Numeric field tags (numbers) and wire types" },
+        { "id": "b", "text": "Full UTF-8 field name strings on every message" },
+        { "id": "c", "text": "The entire .proto file text" },
+        { "id": "d", "text": "SQL CREATE TABLE statements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compact integer tags replace verbose string keys on the wire."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why can Kafka broker 'messages/s' look healthy even while serialization is hurting your service?",
+      "options": [
+        { "id": "a", "text": "Producers and consumers may be burning high CPU on JSON encode/decode without showing broker-side lag yet" },
+        { "id": "b", "text": "Kafka deletes JSON messages automatically" },
+        { "id": "c", "text": "Serialization happens inside the network switch" },
+        { "id": "d", "text": "messages/s measures disk IOPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always measure serialize/deserialize CPU and encode/decode p99 alongside broker throughput."
+    }
+  ]
+}

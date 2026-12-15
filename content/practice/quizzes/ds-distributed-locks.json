@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Locks: Redlock, Leases & Fencing Tokens",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/13-distributed-locks/README.md",
+  "description": "Distinguishing efficiency vs. correctness locks, lease expiry during GC pauses, fencing tokens, Redis SET NX PX, and the Redlock debate.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the first question you should ask before choosing a distributed lock mechanism?",
+      "options": [
+        { "id": "a", "text": "Is this lock for efficiency (avoiding duplicate work) or correctness (preventing data corruption)?" },
+        { "id": "b", "text": "Which programming language has the fastest JSON parser?" },
+        { "id": "c", "text": "Can we set the TTL to infinity so it never expires?" },
+        { "id": "d", "text": "How many DNS records does the Redis cluster have?" }
+      ],
+      "answer": ["a"],
+      "explanation": "Efficiency locks tolerate rare overlaps (just wasted work), whereas correctness locks require resource-level fencing, consensus stores, or idempotency."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a TTL-based distributed lock alone unsafe for correctness?",
+      "options": [
+        { "id": "a", "text": "A holder can pause (e.g., GC or VM stall) past its lease TTL, wake up, and write while a second holder also holds the lock" },
+        { "id": "b", "text": "TTL locks cannot be stored in RAM" },
+        { "id": "c", "text": "A TTL lock automatically deletes the database table when it expires" },
+        { "id": "d", "text": "Redis does not support atomic key expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "A paused process cannot detect from inside that its lease expired, so it resumes and writes concurrently with the new lock holder."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Checking 'do I still hold the lock?' right before writing to the database makes a TTL lock safe for correctness.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The client check and the database write are not atomic: a GC pause or network delay can occur right after the check and before the write lands."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a fencing token protect a resource from a stale lock holder?",
+      "options": [
+        { "id": "a", "text": "The lock service issues an increasing token per grant, and the resource atomically rejects writes with tokens lower than the highest seen" },
+        { "id": "b", "text": "The client hashes its own IP address and stores it in a local dictionary" },
+        { "id": "c", "text": "The lock service sends an email to the operator whenever a pause occurs" },
+        { "id": "d", "text": "The resource accepts writes only if the token is smaller than the previous token" }
+      ],
+      "answer": ["a"],
+      "explanation": "In SQL, `UPDATE ... SET last_token = :t WHERE id = :id AND last_token < :t` atomically rejects writes from any older lock holder."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Redis command atomically acquires a lock with an expiration time?",
+      "options": [
+        { "id": "a", "text": "SET lock:payout <unique-token> NX PX 30000" },
+        { "id": "b", "text": "GET lock:payout followed by EXPIRE lock:payout 30" },
+        { "id": "c", "text": "DEL lock:payout NX" },
+        { "id": "d", "text": "MSET lock:payout 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "`NX` ensures the key is set only if it does not exist, and `PX 30000` sets a 30-second millisecond expiry atomically in one command."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must you release a Redis lock using a Lua compare-and-delete script instead of a plain `DEL`?",
+      "options": [
+        { "id": "a", "text": "A plain DEL could delete a lock that has since been acquired by another worker after your lease expired" },
+        { "id": "b", "text": "Redis does not allow `DEL` on keys with a TTL" },
+        { "id": "c", "text": "Lua scripts automatically generate monotonic fencing tokens" },
+        { "id": "d", "text": "A plain DEL replicates synchronously to all replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing `GET key == my_unique_token` before `DEL` in an atomic Lua script ensures a stalled worker never deletes another worker's lock."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is a single Redis primary with asynchronous replicas unsafe for a correctness lock?",
+      "options": [
+        { "id": "a", "text": "If the primary crashes after granting a lock but before replicating it, the promoted replica will grant the same lock to a second client" },
+        { "id": "b", "text": "Asynchronous replicas reject all `SET NX` commands" },
+        { "id": "c", "text": "Redis replicas double all TTL values" },
+        { "id": "d", "text": "Lua scripts cannot run on a Redis primary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asynchronous replication means a failover can lose recently granted lock keys, breaking mutual exclusion."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What was Martin Kleppmann's primary criticism of Redis Redlock?",
+      "options": [
+        { "id": "a", "text": "Redlock relies on bounded clock drift and pause assumptions and has no built-in mechanism for monotonic fencing tokens" },
+        { "id": "b", "text": "Redlock uses too much disk space on SSDs" },
+        { "id": "c", "text": "Redlock requires at least 100 Redis nodes to form a majority" },
+        { "id": "d", "text": "Redlock cannot set a TTL on keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kleppmann showed that clock jumps or GC pauses can violate mutual exclusion and that without fencing tokens at the resource, a stalled holder can still corrupt data."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Salvatore Sanfilippo's (antirez) response to the Redlock critique, what clock fix did he agree is essential?",
+      "options": [
+        { "id": "a", "text": "Using monotonic time APIs rather than wall-clock time for lease expiry arithmetic" },
+        { "id": "b", "text": "Disabling NTP across all Redis servers" },
+        { "id": "c", "text": "Replacing Redis with SQLite" },
+        { "id": "d", "text": "Removing all TTLs from Redlock keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic clocks measure elapsed intervals without jumping backward or forward due to NTP wall-clock adjustments."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the SQLite fencing experiment from the lesson, Worker 2 held token 34 and paid 100, then Worker 1 woke from a 40 s pause with token 33. What was the total amount paid with `WHERE batch_id = 1 AND last_token < :token`?",
+      "options": [
+        { "id": "a", "text": "100 (Worker 1's update matched 0 rows)" },
+        { "id": "b", "text": "200 (both workers updated the row)" },
+        { "id": "c", "text": "0 (both updates were rejected)" },
+        { "id": "d", "text": "33 (the token overwrote the amount)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Worker 2 set `last_token = 34`, so Worker 1's late update with `token = 33` failed the `last_token < 33` predicate and touched 0 rows."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which lock service naturally provides a monotonically increasing revision number that can serve as a fencing token?",
+      "options": [
+        { "id": "a", "text": "etcd (or ZooKeeper)" },
+        { "id": "b", "text": "Memcached" },
+        { "id": "c", "text": "DNS TXT records" },
+        { "id": "d", "text": "Local process mutexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consensus-backed stores like etcd (`mod_revision`) and ZooKeeper (`zxid`) assign strictly increasing revisions to lock acquisitions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can you often eliminate a distributed lock altogether for a 'run once per customer per day' payout job?",
+      "options": [
+        { "id": "a", "text": "Use an idempotency key (e.g., `(customer_id, date)`) backed by a database unique constraint" },
+        { "id": "b", "text": "Run the job on two servers with different timezones" },
+        { "id": "c", "text": "Sleep for 5 seconds before writing to the database" },
+        { "id": "d", "text": "Use `DEL` instead of `SET NX`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Idempotency keys and unique constraints enforce 'apply at most once' directly in the database without relying on lock timing."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should a correctness lock do if the lock service itself is unreachable?",
+      "options": [
+        { "id": "a", "text": "Fail safe (refuse to proceed with the protected operation)" },
+        { "id": "b", "text": "Proceed anyway without the lock to keep latency low" },
+        { "id": "c", "text": "Switch to a local Python dictionary lock" },
+        { "id": "d", "text": "Ignore fencing tokens for the next 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proceeding without a correctness lock risks data corruption or double payouts; fail closed when the lock service is unavailable."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "At what fraction of the lease TTL do watchdogs typically renew an active lock?",
+      "options": [
+        { "id": "a", "text": "Around one-third (TTL / 3)" },
+        { "id": "b", "text": "At 99% of the TTL" },
+        { "id": "c", "text": "Only after the TTL has expired" },
+        { "id": "d", "text": "Every 10x the TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Renewing at roughly TTL / 3 leaves margin for transient network retries before the lease expires."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A PostgreSQL advisory lock (`pg_advisory_lock`) protects resources across completely separate external third-party APIs even if those APIs never check the database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A database advisory lock only coordinates processes connected to that database; if a holder pauses after acquiring it, an external API without fencing or idempotency can still receive duplicate calls."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How can you test in staging whether your distributed lock protects against process pauses?",
+      "options": [
+        { "id": "a", "text": "Inject a pause with `kill -STOP` on the lock holder past its TTL, then `kill -CONT` and verify the resource rejects its late write" },
+        { "id": "b", "text": "Run `redis-cli PING` once per minute" },
+        { "id": "c", "text": "Set the TTL to 24 hours during load tests" },
+        { "id": "d", "text": "Disable garbage collection in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sending `SIGSTOP` (`kill -STOP`) simulates a long GC or VM pause deterministically so you can verify fencing rejects the resumed holder's writes."
+    }
+  ]
+}

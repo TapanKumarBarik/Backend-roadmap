@@ -1,0 +1,213 @@
+{
+  "title": "Transactional Outbox Pattern: Fixing the Dual-Write Problem",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/15-transactional-outbox-pattern/README.md",
+  "description": "Eliminating the dual-write problem with the Transactional Outbox, Polling (SKIP LOCKED) vs CDC (Debezium WAL tailing), partial indexes, and at-least-once relay guarantees.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Dual-Write Problem in microservices?",
+      "options": [
+        { "id": "a", "text": "Updating a database and publishing to a message broker in two separate calls without a shared atomic commit, risking lost or ghost events" },
+        { "id": "b", "text": "Writing to two partitions of the same Kafka topic" },
+        { "id": "c", "text": "Running two consumer groups on one topic" },
+        { "id": "d", "text": "Compressing a message twice" }
+      ],
+      "answer": ["a"],
+      "explanation": "A crash or rollback between two independent network calls leaves the database and broker out of sync."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What goes wrong if you call kafka.send() BEFORE committing the PostgreSQL transaction, and the DB commit then rolls back?",
+      "options": [
+        { "id": "a", "text": "Downstream consumers receive a 'ghost event' for an order that does not exist in PostgreSQL" },
+        { "id": "b", "text": "Kafka automatically rolls back the published message" },
+        { "id": "c", "text": "The event is silently lost" },
+        { "id": "d", "text": "PostgreSQL deletes the Kafka topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once published to Kafka, a message cannot be rolled back when the local DB transaction aborts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is calling kafka.send() synchronously INSIDE an open BEGIN ... COMMIT DB transaction an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It holds DB row locks and exhausts connection pools during broker latency spikes, and still emits ghost events if COMMIT fails" },
+        { "id": "b", "text": "PostgreSQL forbids TCP connections while a transaction is open" },
+        { "id": "c", "text": "Kafka rejects messages sent during a DB transaction" },
+        { "id": "d", "text": "It converts acks=all into acks=0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Holding DB transactions open across external network RPCs causes severe lock and pool exhaustion."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the Transactional Outbox Pattern solve the dual-write problem?",
+      "options": [
+        { "id": "a", "text": "It inserts the business row and an outbox event row inside the SAME local ACID transaction, then relays outbox rows asynchronously" },
+        { "id": "b", "text": "It uses UDP fire-and-forget for both DB and Kafka" },
+        { "id": "c", "text": "It removes the database entirely" },
+        { "id": "d", "text": "It disables consumer acknowledgments" }
+      ],
+      "answer": ["a"],
+      "explanation": "One local ACID commit ensures either both the business state and the outbox event persist, or neither does."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does a Polling Outbox Relay use SELECT ... WHERE published_at IS NULL LIMIT 100 FOR UPDATE SKIP LOCKED?",
+      "options": [
+        { "id": "a", "text": "So multiple relay workers can claim disjoint batches concurrently without blocking or double-locking each other" },
+        { "id": "b", "text": "To delete the table after every query" },
+        { "id": "c", "text": "To bypass PostgreSQL's WAL" },
+        { "id": "d", "text": "To guarantee exactly-once delivery without idempotent consumers" }
+      ],
+      "answer": ["a"],
+      "explanation": "SKIP LOCKED skips rows locked by sibling relay workers, enabling safe horizontal scaling of polling relays."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What are the main advantages of CDC Log Tailing (e.g., Debezium) over a Polling Outbox Relay?",
+      "options": [
+        { "id": "a", "text": "Lower latency (10-50 ms) and zero polling SELECT queries against the transactional DB" },
+        { "id": "b", "text": "Zero operational components to run" },
+        { "id": "c", "text": "No need for an outbox table or WAL" },
+        { "id": "d", "text": "Automatic GDPR encryption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Debezium streams inserts straight from the DB's WAL/binlog, avoiding polling overhead and reducing publish latency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What operational risk must you guard against when using a PostgreSQL replication slot for Debezium CDC?",
+      "options": [
+        { "id": "a", "text": "If Debezium or Kafka stalls, Postgres retains WAL segments indefinitely and can fill the primary disk (mitigate with max_slot_wal_keep_size)" },
+        { "id": "b", "text": "Postgres deletes all tables after 1 hour" },
+        { "id": "c", "text": "Kafka partitions shrink to 1" },
+        { "id": "d", "text": "Indexes stop working on the outbox table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inactive replication slots prevent WAL recycling; cap with max_slot_wal_keep_size and alert on slot lag."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is a partial index (CREATE INDEX ... ON outbox(created_at) WHERE published_at IS NULL) ideal for a Polling Relay?",
+      "options": [
+        { "id": "a", "text": "The index only contains unpublished rows, staying tiny and fast even if millions of historical rows remain in the table" },
+        { "id": "b", "text": "It automatically publishes rows to Kafka" },
+        { "id": "c", "text": "It disables ACID transactions" },
+        { "id": "d", "text": "It compresses JSON payloads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partial indexes exclude already-published rows, keeping index scans sub-millisecond."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is partitioning the outbox table by day and running DROP TABLE on old partitions better than running DELETE FROM outbox WHERE published_at < ...?",
+      "options": [
+        { "id": "a", "text": "DROP TABLE reclaims disk space instantly in O(1) without dead-tuple bloat or heavy VACUUM I/O" },
+        { "id": "b", "text": "DELETE is not supported in PostgreSQL" },
+        { "id": "c", "text": "DROP TABLE automatically replays events to Kafka" },
+        { "id": "d", "text": "Partitioning eliminates the need for a primary key" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-churn DELETEs create massive MVCC dead-tuple bloat and autovacuum pressure; dropping daily partitions is instant."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "The Transactional Outbox Pattern guarantees exactly-once delivery to Kafka, so downstream consumers do not need deduplication.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If the relay crashes after kafka.send() and before marking published_at (or committing its CDC offset), it replays the outbox row (at-least-once)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a Debezium Outbox Event Router setup, how can you avoid storing published outbox rows in Postgres at all while still using the Outbox pattern?",
+      "options": [
+        { "id": "a", "text": "Insert into outbox and immediately DELETE it in the same transaction (or right after)—Debezium reads the INSERT from the WAL anyway" },
+        { "id": "b", "text": "Skip the database transaction entirely" },
+        { "id": "c", "text": "Write to /dev/null" },
+        { "id": "d", "text": "Disable the WAL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since Debezium tails the WAL, an INSERT followed by DELETE in the same TX still emits the INSERT event to Kafka while keeping the table empty."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should the Outbox Relay handle a poison-pill row that exceeds Kafka's max.message.bytes?",
+      "options": [
+        { "id": "a", "text": "Track retry_count/status, mark non-retryable or exhausted rows as FAILED, and alert so other healthy outbox rows are not blocked" },
+        { "id": "b", "text": "Retry the oversized row forever in an infinite loop, stalling the entire outbox" },
+        { "id": "c", "text": "Truncate the payload silently in the relay" },
+        { "id": "d", "text": "Drop the entire outbox table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating failed outbox rows prevents head-of-line blocking of all subsequent domain events."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should the outbox table include an aggregate_id column?",
+      "options": [
+        { "id": "a", "text": "So the relay can use aggregate_id as the Kafka partition key, preserving per-entity ordering" },
+        { "id": "b", "text": "Because SQL tables cannot have a UUID primary key" },
+        { "id": "c", "text": "To disable Kafka partitioning" },
+        { "id": "d", "text": "To store the consumer's IP address" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using aggregate_id as the partition key routes all outbox events for the same entity to the same Kafka partition in order."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "At 1,000 requests/sec with a 0.05% dual-write failure probability, a service without an Outbox corrupts roughly 43,200 events per day.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "1,000 * 86,400 * 0.0005 = 43,200 corrupted events/day—demonstrating why 'rare' dual-write races are guaranteed daily incidents at scale."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which pattern pairs with the Transactional Outbox on the consumer side to achieve end-to-end effectively-once processing?",
+      "options": [
+        { "id": "a", "text": "The Inbox Pattern (transactional deduplication table)" },
+        { "id": "b", "text": "Auto-commit offsets" },
+        { "id": "c", "text": "acks=0" },
+        { "id": "d", "text": "Eager rebalancing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outbox (at-least-once publish) + At-Least-Once Broker + Inbox (idempotent consumer) = end-to-end effectively-once effects."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you use a Polling Outbox Relay with multiple replicas, what happens if you omit SKIP LOCKED (using plain SELECT ... LIMIT 100)?",
+      "options": [
+        { "id": "a", "text": "Multiple relay pods read and publish the same batch of outbox rows simultaneously, creating massive duplicate bursts" },
+        { "id": "b", "text": "Postgres automatically load-balances rows round-robin" },
+        { "id": "c", "text": "Kafka deduplicates them even with enable.idempotence=false" },
+        { "id": "d", "text": "Latency drops to 1 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without FOR UPDATE SKIP LOCKED, concurrent pollers read the exact same unpublished rows."
+    }
+  ]
+}

@@ -1,15 +1,37 @@
 # Delivery Semantics: At-Most-Once vs At-Least-Once (Offset Commits)
 
-> **Prerequisites:** [Lesson 07: Kafka Ordering Guarantees](../07-kafka-ordering-guarantees/README.md) · [Lesson 20: Idempotent Consumers](../../09-distributed-systems/20-idempotent-consumers/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers tuning Kafka/SQS/RabbitMQ consumers, and candidates asked "what is the difference between at-most-once, at-least-once, and exactly-once delivery?"  
-> **Free PDF Notes:** [Download SD-I-008.pdf](https://backendroadmap.com/notes/system-design/SD-I-008.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 8 of 20** · Prerequisites: [Lesson 07: Kafka Ordering Guarantees](../07-kafka-ordering-guarantees/README.md) · [Lesson 20: Idempotent Consumers](../../09-distributed-systems/20-idempotent-consumers/README.md)
 
-> [!NOTE]
-> **In one line:** In an asynchronous network with crashes, **you cannot prevent both message loss and duplicate processing purely at the transport layer**. **Commit before processing** gives **at-most-once** (possible loss, no duplicates); **commit after processing** gives **at-least-once** (no loss, possible duplicates). Production systems choose **at-least-once + idempotent consumers** ("effectively-once").
+> [!sixty]
+> 1. **Commit timing defines your guarantee.** Commit/ack *before* processing = **at-most-once** (possible loss, no duplicates); process *before* committing = **at-least-once** (no loss, possible duplicates).
+> 2. **Transport-level "exactly-once" across external DBs is a myth.** By the Two Generals' Problem, a crash between committing to Postgres and committing a Kafka offset always leaves an ambiguity window.
+> 3. **"Effectively-once" is the gold standard.** Combine **at-least-once** delivery (`acks=all`, `enable.auto.commit=false`) with an **idempotent consumer** (`inbox_events` PK in the same DB transaction).
+> 4. **Auto-commit causes BOTH loss and duplicates.** `enable.auto.commit=true` commits the highest *polled* offset on a 5-second timer—losing uncompleted tail records on crash.
+> 5. **Kafka EOS stops at Kafka's boundary.** `isolation.level=read_committed` + `sendOffsetsToTransaction` gives atomic read-process-write *only* when both source and sink are Kafka topics.
 
 > [!TIP]
-> **The Golden Rule:** Disable `enable.auto.commit=true` for any side-effecting consumer. Process the batch, durably commit the side effect, and **then** commit the offset synchronously/explicitly. Treat every message as if it will be delivered twice.
+> **Free PDF Notes:** [Download SD-I-008.pdf](/notes/system-design/SD-I-008.pdf)
+
+## Roadmap
+
+In an asynchronous network where pods crash and restart, choosing when to commit offsets determines whether you lose money, double-charge customers, or achieve effectively-once processing.
+
+After this lecture you will be able to:
+- Contrast at-most-once, at-least-once, and effectively-once delivery semantics by offset commit timing.
+- Explain why `enable.auto.commit=true` can both lose messages and produce duplicates on crash.
+- Implement effectively-once processing using an `inbox_events` deduplication table (or `(topic, partition, offset)` watermarks) inside the business DB transaction.
+- Prevent `CommitFailedException` replay loops by bounding `max.poll.records * p99_ms < max.poll.interval.ms` and committing in `onPartitionsRevoked`.
+- Explain what Kafka Transactions (EOS) cover—and why they cannot span an external PostgreSQL or Stripe API call.
+
+> [!key]
+> Because transport-level exactly-once delivery across a broker and an external database is impossible, production systems pair **at-least-once** delivery (`acks=all` + `enable.auto.commit=false` + commit-after-write) with an **idempotent consumer** to achieve **effectively-once** semantics.
+
+> [!model]
+> **Two-Step Crash Window:** Every consumer performs two separate writes: (1) side effect in Postgres/Redis, and (2) `OffsetCommit` in Kafka. Because those two systems don't share an ACID transaction, a crash between (1) and (2) replays the message. Making (1) idempotent turns that replay into a harmless no-op.
+
+> [!pitfall]
+> **Assuming `acks=all` + `enable.idempotence=true` Gives End-to-End Exactly-Once:** Producer idempotence only deduplicates *producer retries into Kafka*. It does nothing if your consumer crashes after charging a credit card and before committing its Kafka offset—you still need an idempotent consumer!
 
 ---
 
@@ -519,27 +541,82 @@ Yes—for single-topic consumers! If you store `(topic, partition, offset)` in a
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is true transport-level "exactly-once delivery" between Kafka and an external database impossible, and how do production systems achieve "effectively-once"?**  
+> By the Two Generals' Problem, a consumer cannot atomically commit a PostgreSQL transaction and a Kafka `__consumer_offsets` write across two independent systems without 2PC. If the pod crashes between them, either the DB write is lost or the offset isn't committed (causing replay). Production systems use **at-least-once** delivery (`enable.auto.commit=false`, commit offset *after* DB commit) plus an **idempotent consumer** (e.g., inserting `event_id` into an `inbox_events` primary-key table inside the same DB transaction).
+
+> [!interview]
+> **Why is `enable.auto.commit=true` dangerous even for consumers that want at-least-once delivery?**  
+> Auto-commit runs on a background timer (default 5 s) and commits the highest offset returned by the *last `poll()`*, even if the application is still halfway through processing that batch. If the pod crashes at record 200 of 500 after the timer fired, records 201–500 are silently skipped on restart.
+
+> [!interview]
+> **When does Kafka's built-in Exactly-Once Semantics (EOS) actually work, and where does it stop?**  
+> Kafka EOS (`enable.idempotence=true`, `transactional.id`, `sendOffsetsToTransaction`, and `isolation.level=read_committed`) works for **Kafka-to-Kafka** pipelines (like Kafka Streams), where input offsets and output records are committed atomically inside Kafka's transaction coordinator. It stops at Kafka's edge—it cannot include an external Postgres DB or HTTP payment gateway in the transaction.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Delivery Semantics Quiz](/practice/quizzes/msg-delivery-semantics/).
+
+<details>
+<summary><strong>1. When does a consumer achieve at-most-once vs. at-least-once delivery?</strong></summary>
+
+Committing offsets **before** processing gives at-most-once (fast, zero duplicates, can lose data on crash). Processing and persisting side effects **before** committing offsets gives at-least-once (zero data loss, can duplicate on crash).
+</details>
+
+<details>
+<summary><strong>2. Why doesn't setting `acks=all` on the producer guarantee at-least-once end-to-end?</strong></summary>
+
+`acks=all` only protects the producer-to-broker hop. If the consumer uses `enable.auto.commit=true` or commits before processing, messages can still be lost on the consumer side.
+</details>
+
+<details>
+<summary><strong>3. How does an `inbox_events` table guarantee effectively-once side effects in PostgreSQL?</strong></summary>
+
+Inside a single ACID transaction, the consumer executes `INSERT INTO inbox_events (event_id) VALUES (...) ON CONFLICT DO NOTHING`; if 0 rows are inserted, it skips the business update and still commits the Kafka offset.
+</details>
+
+<details>
+<summary><strong>4. What happens if a consumer uses `acks=1` on the producer and manual commit-after-write on the consumer?</strong></summary>
+
+Messages can still be lost if the partition leader crashes before followers replicate the `acks=1` write—the consumer never receives the lost message.
+</details>
+
+<details>
+<summary><strong>5. How does storing `(topic, partition, offset)` in your business Postgres transaction compare to storing `event_id`?</strong></summary>
+
+Storing `(topic, partition, offset)` with `WHERE last_offset < new_offset` is compact (1 row per partition), but breaks if the topic is recreated or repartitioned. A business `event_id` (UUID) survives replays across any topic or partition layout.
+</details>
+
+<details>
+<summary><strong>6. What causes a `CommitFailedException` infinite replay loop?</strong></summary>
+
+Taking longer than `max.poll.interval.ms` to process a batch causes the coordinator to rebalance the partition away. When the slow consumer finally finishes and calls `commitSync()`, it fails with `CommitFailedException`, and the new owner reprocesses the same batch.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DELIVERY SEMANTICS — MASTER CHEAT SHEET                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. AT-MOST-ONCE: Commit offset BEFORE processing -> fast, zero duplicates, CAN LOSE DATA on crash.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. AT-LEAST-ONCE: Process & commit DB BEFORE committing offset -> zero data loss, CAN DUPLICATE on crash.|
-+---------------------------------------------------------------------------------------------------------+
-| 3. EFFECTIVELY-ONCE (Gold Standard): At-least-once + Idempotent Consumer (inbox_events PK in same TX).  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. AUTO-COMMIT TRAP: enable.auto.commit=true commits highest POLLED offset on a 5s timer -> loses tail. |
-|    Always set enable.auto.commit=false for stateful consumers.                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. REBALANCE TRAP: batch_time > max.poll.interval.ms -> CommitFailedException + infinite replay loop.   |
-|    Keep max.poll.records * p99_ms < 50% of max.poll.interval.ms; commitSync() onPartitionsRevoked.      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. KAFKA EOS: Atomic Kafka-to-Kafka (sendOffsetsToTransaction + read_committed). Stops at Kafka's edge! |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Delivery Semantics — Master Cheat Sheet
+> ### 1. The Three Semantics
+> - **At-most-once:** Commit offset **before** processing $\to$ fast, zero duplicates, **can lose data** on crash.
+> - **At-least-once:** Process & commit DB **before** committing offset $\to$ zero data loss, **can duplicate** on crash.
+> - **Effectively-once (Gold Standard):** At-least-once + Idempotent Consumer (`inbox_events` PK in same DB TX).
+>
+> ### 2. Common Traps
+> - **Auto-commit trap:** `enable.auto.commit=true` commits highest *polled* offset on a 5 s timer $\to$ loses unprocessed tail!
+> - **Rebalance trap:** `batch_time > max.poll.interval.ms` $\to$ `CommitFailedException` + replay loop.
+> - **Kafka EOS boundary:** `sendOffsetsToTransaction` + `read_committed` is atomic only for **Kafka-to-Kafka** pipelines.
+>
+> ### 3. Production Checklist
+> - [ ] Disable `enable.auto.commit` for every stateful/side-effecting consumer
+> - [ ] Pair `acks=all` + `min.insync.replicas=2` (producer) with manual commit-after-write (consumer)
+> - [ ] Deduplicate with `inbox_events(event_id)` inside the same local ACID transaction
+> - [ ] Keep `max.poll.records * p99_ms < 50%` of `max.poll.interval.ms` and commit in `onPartitionsRevoked`
 
 ---
 
@@ -554,7 +631,7 @@ Yes—for single-topic consumers! If you store `(topic, partition, offset)` in a
 
 ## Free PDF Notes
 
-[SD-I-008.pdf](https://backendroadmap.com/notes/system-design/SD-I-008.pdf)
+[SD-I-008.pdf](/notes/system-design/SD-I-008.pdf)
 
 ---
 

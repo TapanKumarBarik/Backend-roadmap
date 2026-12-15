@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Transactions in Microservices: 2PC vs Sagas vs Outbox",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/15-distributed-transactions-in-microservices/README.md",
+  "description": "Choosing between service boundary consolidation, Two-Phase Commit (2PC), Sagas, and the Transactional Outbox across microservices.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should you evaluate first before implementing a distributed transaction across two microservices?",
+      "options": [
+        { "id": "a", "text": "Whether the data belongs in one service and one database because it shares a single consistency boundary" },
+        { "id": "b", "text": "Which NoSQL database has the fastest JSON serialization" },
+        { "id": "c", "text": "How to configure DNS round-robin across both services" },
+        { "id": "d", "text": "Whether to use XML or YAML for outbox rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed transactions are often a symptom of splitting one consistency boundary across services; merging tightly coupled data removes the need for cross-service transactions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If an order flow makes 3 sequential remote calls with failure rates 3% (card), 8% (stock), and 3% (shipment), roughly what percentage of orders fail AFTER the card was already charged?",
+      "options": [
+        { "id": "a", "text": "About 10.4% of all orders" },
+        { "id": "b", "text": "0%" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "0.001%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Total failure rate is 1 - (0.97 * 0.92 * 0.97) = 13.4%; subtracting the 3% that fail on the first step leaves ~10.4% failing after the charge."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Two-Phase Commit (2PC / XA) a poor fit across independent microservices and external payment APIs?",
+      "options": [
+        { "id": "a", "text": "It holds locks across network round trips, blocks if the coordinator crashes, and external APIs do not support XA" },
+        { "id": "b", "text": "2PC is eventually consistent and never guarantees atomicity" },
+        { "id": "c", "text": "2PC can only run inside a web browser" },
+        { "id": "d", "text": "2PC requires a gossip protocol to elect a leader on every write" }
+      ],
+      "answer": ["a"],
+      "explanation": "2PC couples availability across all participants, holds locks during network round trips, and cannot enlist external SaaS APIs like card processors."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the 'dual-write' bug when publishing domain events?",
+      "options": [
+        { "id": "a", "text": "Committing a database transaction and then publishing to a message broker separately, risking silent event loss if the process crashes in between" },
+        { "id": "b", "text": "Writing to two indexes in the same PostgreSQL table" },
+        { "id": "c", "text": "Using both Go and Python in the same repository" },
+        { "id": "d", "text": "Sending an HTTP response with status 200 OK" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because a database and a message broker do not share one local transaction, a crash between DB commit and broker publish permanently loses the event."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the Transactional Outbox pattern solve the dual-write problem?",
+      "options": [
+        { "id": "a", "text": "It writes the business change and the event row in the same local DB transaction, and a relay publishes unsent rows at-least-once" },
+        { "id": "b", "text": "It disables database transactions and writes only to Kafka" },
+        { "id": "c", "text": "It runs 2PC between PostgreSQL and every external webhook" },
+        { "id": "d", "text": "It stores events in local process RAM before committing to disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because both rows commit atomically in one local DB transaction, the event is never lost; the relay retries until acknowledged, requiring idempotent consumers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the 200,000-order simulation comparing dual-write vs. transactional outbox (0.1% crash rate), what trade-off did the outbox make?",
+      "options": [
+        { "id": "a", "text": "It reduced lost events from 199 to 0, at the cost of ~220 duplicate deliveries" },
+        { "id": "b", "text": "It eliminated both lost events and duplicate deliveries completely" },
+        { "id": "c", "text": "It doubled the number of lost events" },
+        { "id": "d", "text": "It prevented any consumer from ever seeing a retry" }
+      ],
+      "answer": ["a"],
+      "explanation": "The outbox swaps silent event loss (hard to recover) for duplicate deliveries (cheap to neutralize with idempotent consumers)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does a Saga give up compared to a single-database ACID transaction?",
+      "options": [
+        { "id": "a", "text": "Isolation — intermediate states (such as a PENDING order) are visible to other concurrent requests" },
+        { "id": "b", "text": "Durability of individual local commits" },
+        { "id": "c", "text": "The ability to run in separate services" },
+        { "id": "d", "text": "Eventual atomicity across the workflow" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because each step commits locally before the next begins, sagas lack isolation; designs use semantic locks (`PENDING`) and commutative updates to cope."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the 200,000-order saga simulation, what happened when refund compensations were tried only once (with a 5% refund failure rate)?",
+      "options": [
+        { "id": "a", "text": "1,045 customers remained charged for nothing, whereas retrying refunds brought it to 0" },
+        { "id": "b", "text": "Zero customers were charged for nothing" },
+        { "id": "c", "text": "All 200,000 orders failed" },
+        { "id": "d", "text": "The database rolled back all previous commits automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compensations can fail transiently just like forward steps; they must be idempotent and retried until they succeed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a 'semantic lock' in a saga?",
+      "options": [
+        { "id": "a", "text": "An explicit intermediate state (e.g., `PENDING` or `RESERVED`) on a record indicating a saga is still in progress" },
+        { "id": "b", "text": "A Redis `SET NX` key with a 1-millisecond TTL" },
+        { "id": "c", "text": "A PostgreSQL table-level `ACCESS EXCLUSIVE` lock held across services" },
+        { "id": "d", "text": "A TLS certificate pinned to a load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Semantic locks make mid-saga state visible in the domain data so concurrent flows know not to treat uncommitted saga state as final."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In choreography-based sagas, how do services coordinate?",
+      "options": [
+        { "id": "a", "text": "Each local transaction publishes domain events that trigger local transactions in other services, with no central coordinator" },
+        { "id": "b", "text": "A central orchestrator calls every service synchronously via 2PC" },
+        { "id": "c", "text": "All services share one monolithic PostgreSQL schema" },
+        { "id": "d", "text": "A cron job runs once per week to reconcile tables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Choreography has no central coordinator; services react to each other's events."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A saga guarantees that no user or concurrent request can ever observe an intermediate state between two steps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sagas commit each local transaction independently, so intermediate states are visible unless mitigated with application-level countermeasures."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must downstream consumers of a transactional outbox be idempotent?",
+      "options": [
+        { "id": "a", "text": "Because the outbox relay delivers at-least-once and may republish an event if it crashes before marking the row sent" },
+        { "id": "b", "text": "Because SQL databases cannot store primary keys" },
+        { "id": "c", "text": "Because Kafka deletes messages before consumers read them" },
+        { "id": "d", "text": "Because idempotent consumers prevent network partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the relay publishes an event and crashes before updating `sent = 1`, it will publish the same event again on restart."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which metric best alerts you that a saga workflow is hung mid-flight and needs attention?",
+      "options": [
+        { "id": "a", "text": "Stuck sagas (sagas not in a terminal state past their deadline)" },
+        { "id": "b", "text": "CPU temperature of the DNS server" },
+        { "id": "c", "text": "Total number of rows in the users table" },
+        { "id": "d", "text": "TCP handshake count per hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monitoring non-terminal sagas past their deadline catches hung compensations or lost replies before customers are impacted."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where in a saga should irreversible side effects (like shipping a physical package or sending a confirmation email) be placed?",
+      "options": [
+        { "id": "a", "text": "Last, after the steps that can fail and require compensation" },
+        { "id": "b", "text": "First, before checking stock or payment" },
+        { "id": "c", "text": "Inside the database trigger of the outbox table" },
+        { "id": "d", "text": "In a separate unretried fire-and-forget thread before the order row is created" }
+      ],
+      "answer": ["a"],
+      "explanation": "Irreversible steps cannot be compensated cleanly, so they belong after the pivot when the saga is committed to finish."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When IS Two-Phase Commit (2PC) a reasonable choice?",
+      "options": [
+        { "id": "a", "text": "Inside one distributed database cluster or a small set of cooperating XA-capable databases under your control" },
+        { "id": "b", "text": "Across 20 independent microservices and third-party payment gateways" },
+        { "id": "c", "text": "When you want zero locks and zero coordination" },
+        { "id": "d", "text": "To replace idempotency keys on public REST APIs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Within a tightly coupled, consensus-backed database cluster (like Spanner or CockroachDB) or cooperating XA databases, 2PC provides true atomicity and isolation."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Hector Garcia-Molina and Kenneth Salem originally introduced Sagas in 1987 to break up long-lived transactions inside a single database, not for microservices.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sagas were proposed in 1987 to avoid holding database locks for hours during long-lived transactions; microservices later adopted the pattern across service boundaries."
+    }
+  ]
+}

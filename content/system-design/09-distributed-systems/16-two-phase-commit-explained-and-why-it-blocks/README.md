@@ -1,15 +1,31 @@
 # Two-Phase Commit (2PC) Explained — and Why It Blocks
 
-> **Prerequisites:** [Lesson 09: Raft Consensus](../09-raft-consensus-explained/README.md) · [Lesson 15: Distributed Transactions in Microservices](../15-distributed-transactions-in-microservices/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers using XA, JTA or `PREPARE TRANSACTION`, and candidates asked "how does two-phase commit work, and what happens when the coordinator crashes?"  
-> **Free PDF Notes:** [Download SD-H-016.pdf](https://backendroadmap.com/notes/system-design/SD-H-016.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 16 of 22** · Prerequisites: [Lesson 09: Raft Consensus](../09-raft-consensus-explained/README.md) · [Lesson 15: Distributed Transactions in Microservices](../15-distributed-transactions-in-microservices/README.md)
 
-> [!NOTE]
-> **In one line:** In 2PC a coordinator asks every participant to **prepare** (do the work, write it durably, hold locks, vote yes or no), then tells all to **commit** only if everyone said yes. It is truly atomic, but participants that voted yes cannot decide alone if the coordinator disappears, so they **block** holding their locks.
+> [!sixty]
+> 1. **Two phases: prepare (vote), then commit/abort.** In Phase 1, participants do the work, log durably, **hold locks**, and vote YES/NO; in Phase 2, the coordinator logs its decision and sends `COMMIT` or `ABORT`.
+> 2. **Voting YES surrenders autonomy.** Once a participant votes YES, it is **in doubt** and cannot unilaterally commit or abort—it must wait for the coordinator's verdict while holding its locks.
+> 3. **A single-process coordinator causes blocking.** If the coordinator crashes after collecting YES votes, participants block indefinitely until it recovers, piling up contention on hot rows.
+> 4. **Latency and availability degrade with participant count.** 2PC pays two network round trips to the slowest participant plus multiple `fsync`s, and availability scales as $a^n$.
+> 5. **Replicating the coordinator with consensus fixes blocking.** Systems like Spanner and CockroachDB run 2PC over Paxos/Raft groups so a machine crash never leaves a transaction in doubt.
 
 > [!TIP]
-> **The Golden Rule:** Once a participant votes YES it has given up the right to decide: it must wait for the coordinator's verdict, however long that takes. Everything bad about 2PC follows from that one promise.
+> **Free PDF Notes:** [Download SD-H-016.pdf](/notes/system-design/SD-H-016.pdf)
+
+## Roadmap
+
+Two-phase commit is the textbook atomic commit protocol—and understanding *why* it blocks explains both why microservices avoid it and how databases like Spanner make it safe.
+
+After this lecture you will be able to:
+- Trace Phase 1 (`PREPARE`) and Phase 2 (`COMMIT`/`ABORT`) and pinpoint the coordinator's **decision point**.
+- Explain why a prepared participant that voted YES **blocks** if the coordinator crashes, and why 3PC does not solve this under partitions.
+- Model 2PC's tail latency ($\max$ over $n$ participants twice + `fsync`s) and availability ($a^n$).
+- Diagnose orphaned `pg_prepared_xacts` in PostgreSQL (lock contention and `VACUUM` / XID wraparound risk).
+- Explain how Spanner and Paxos Commit eliminate single-coordinator blocking by replicating participants and coordinators with consensus.
+
+> [!key]
+> In Two-Phase Commit (2PC), a coordinator asks participants to **prepare** (log durably, hold locks, vote YES/NO) and then **commit** only if all vote YES; it guarantees atomicity, but prepared participants **block holding locks** if a single coordinator disappears.
 
 ---
 
@@ -63,6 +79,12 @@ sequenceDiagram
 | **Committed / aborted** | Verdict applied | Done |
 
 The decision point is when the coordinator durably logs "commit": before it, the outcome can still be abort; after it, the transaction *will* commit, even across crashes.
+
+> [!model]
+> Think of 2PC like a wedding officiant: Phase 1 asks both partners "Do you?" (both say "I do" and are now bound/locked); Phase 2 is the officiant pronouncing them married. If the officiant faints right after both say "I do", neither partner can walk away or declare themselves married—they are stuck waiting at the altar.
+
+> [!pitfall]
+> **Leaving `PREPARE TRANSACTION` orphaned in PostgreSQL.** An in-doubt prepared transaction holds its row locks indefinitely and blocks `VACUUM` from reclaiming dead tuples, which in extreme cases can force a database shutdown to prevent transaction ID wraparound. Keep `max_prepared_transactions = 0` unless an active transaction manager cleans them up.
 
 > [!WARNING]
 > **The blocking window.** Between a participant's YES vote and the verdict, it holds its locks and cannot unilaterally commit (the others may have voted NO) or abort (the coordinator may have decided commit).
@@ -573,25 +595,82 @@ Not in the protocol, but operators can: a heuristic commit or abort on an in-dou
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Walk through Two-Phase Commit (2PC) and explain why it is a blocking protocol.**  
+> In Phase 1 (`PREPARE`), the coordinator asks each participant to execute the work, write it durably, hold locks, and vote YES or NO. In Phase 2, if all voted YES, the coordinator durably logs `commit` (the decision point) and sends `COMMIT`; otherwise it sends `ABORT`. It blocks because a participant that voted YES cannot safely commit (another participant might have voted NO) or abort (the coordinator might have logged `commit`) if the coordinator crashes—it must wait holding its locks.
+
+> [!interview]
+> **Why doesn't Three-Phase Commit (3PC) solve 2PC's blocking problem in practice?**  
+> 3PC adds a `pre-commit` phase to allow non-blocking recovery, but its safety depends on bounded network delays and no network partitions. Under real asynchronous network partitions, 3PC can violate atomicity (one side commits while the other aborts). Production systems instead make the coordinator fault-tolerant via Raft or Paxos (e.g., Paxos Commit, Spanner).
+
+> [!interview]
+> **If 2PC blocks on coordinator failure, why do Google Spanner and CockroachDB use it?**  
+> Because in Spanner, every participant and the transaction coordinator are themselves replicated **Paxos groups** (or Raft groups in CockroachDB). A single machine crash does not take down the coordinator or leave transactions in doubt—and single-group transactions skip 2PC entirely.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Two-Phase Commit Quiz](/practice/quizzes/ds-two-phase-commit-explained-and-why-it-blocks/).
+
+<details>
+<summary><strong>1. What is the "decision point" in Two-Phase Commit?</strong></summary>
+
+The moment the coordinator durably writes its `commit` (or `abort`) decision to its own log. Before that log write, coordinator recovery aborts; after it, recovery re-sends `COMMIT`.
+</details>
+
+<details>
+<summary><strong>2. Why can't a participant that voted YES unilaterally abort if the coordinator stops responding?</strong></summary>
+
+Because the coordinator may have already logged `commit` and sent `COMMIT` to other participants before crashing; aborting unilaterally would break atomicity.
+</details>
+
+<details>
+<summary><strong>3. What happens to 2PC availability as you add more participants (each with availability $a$)?</strong></summary>
+
+Every participant must be up to commit, so commit availability drops exponentially as $a^n$ (e.g., 10 participants at 99.9% each yields ~99.0% availability).
+</details>
+
+<details>
+<summary><strong>4. Why does PostgreSQL warn against leaving transactions in `pg_prepared_xacts` for long periods?</strong></summary>
+
+Prepared transactions continue holding their locks (blocking writers) and prevent `VACUUM` from reclaiming dead tuples, risking transaction ID wraparound.
+</details>
+
+<details>
+<summary><strong>5. Why is 2PC much slower than a single local database commit?</strong></summary>
+
+It pays two sequential network phases, waiting for the slowest participant in each phase, plus an `fsync` per participant per phase and one for the coordinator's decision log (~4x–5x slower even with 2 participants).
+</details>
+
+<details>
+<summary><strong>6. What happens if an operator performs a manual heuristic commit/abort on an in-doubt participant?</strong></summary>
+
+If the heuristic decision disagrees with the coordinator's logged verdict, the databases become permanently inconsistent—which is why heuristic actions must be avoided or carefully audited.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          TWO-PHASE COMMIT — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PREPARE: participants do the work, log it durably, HOLD LOCKS, vote YES/NO. YES = can't decide alone.|
-+---------------------------------------------------------------------------------------------------------+
-| 2. COMMIT: coordinator LOGS the decision (decision point), then sends COMMIT (all YES) or ABORT.        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. BLOCKS: coordinator dies after YES votes -> participants in doubt, locks held. Hot rows = outage.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. COSTS: 2 phases, slowest participant twice, fsync each. Availability = a^n. Locks throughout.        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WORKS WHEN the coordinator is replicated (Spanner, CockroachDB: 2PC over Paxos/Raft groups).         |
-+---------------------------------------------------------------------------------------------------------+
-| 6. MICROSERVICES: use saga + outbox. Postgres: leave max_prepared_transactions = 0 without a manager.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Two-Phase Commit (2PC) — Master Cheat Sheet
+> ### 1. The Two Phases
+> - **Phase 1 (Prepare):** Participants execute work, `fsync` to WAL, **hold locks**, and vote YES/NO.
+> - **Decision Point:** Coordinator durably logs `commit` or `abort` before sending Phase 2 messages.
+> - **Phase 2 (Commit/Abort):** Coordinator sends verdict; participants apply it and release locks.
+>
+> ### 2. Why It Blocks & Costs
+> - **Blocking Window:** After voting YES, participants are **in doubt** and cannot decide alone if the coordinator crashes.
+> - **Cost:** 2 round trips to the slowest participant + multiple `fsync`s; availability $= a^n$; hot rows queue behind locks.
+> - **Safe 2PC:** Replicate coordinator & participants via Paxos/Raft (Spanner, CockroachDB).
+>
+> ### 3. Operations Checklist
+> - [ ] Avoid 2PC across independent microservices or external APIs (use sagas + outbox instead)
+> - [ ] Keep participant counts small and avoid hot rows in multi-participant transactions
+> - [ ] Set prepare timeouts and alert on aged rows in `pg_prepared_xacts`
+> - [ ] Keep `max_prepared_transactions = 0` in Postgres unless a transaction manager is active
 
 ---
 
@@ -606,7 +685,7 @@ Not in the protocol, but operators can: a heuristic commit or abort on an in-dou
 
 ## Free PDF Notes
 
-[SD-H-016.pdf](https://backendroadmap.com/notes/system-design/SD-H-016.pdf)
+[SD-H-016.pdf](/notes/system-design/SD-H-016.pdf)
 
 ---
 

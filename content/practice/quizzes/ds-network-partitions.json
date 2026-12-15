@@ -1,0 +1,213 @@
+{
+  "title": "Network Partitions: CP vs AP, Split Brain & Reconciliation",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/03-network-partitions/README.md",
+  "description": "CAP and PACELC theorems, majority quorums, odd cluster sizes, asymmetric partitions, fencing, and AP reconciliation strategies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can't a node inside a distributed cluster reliably distinguish a network partition from a crashed peer?",
+      "options": [
+        { "id": "a", "text": "Both produce the exact same symptom: no messages arrive from the peer before the timeout" },
+        { "id": "b", "text": "TCP packets always return an explicit 'PARTITION' error code" },
+        { "id": "c", "text": "Crashed nodes continue sending heartbeats" },
+        { "id": "d", "text": "Partitions only happen across different cloud providers" }
+      ],
+      "answer": ["a"],
+      "explanation": "From a node's perspective, a dead peer and a severed network link both result in silence, so protocols must make safe decisions (like quorum) under either cause."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the quorum size q for a cluster of n = 5 nodes, and how many node failures can it survive?",
+      "options": [
+        { "id": "a", "text": "q = 3, survives 2 failures" },
+        { "id": "b", "text": "q = 2, survives 3 failures" },
+        { "id": "c", "text": "q = 4, survives 1 failure" },
+        { "id": "d", "text": "q = 5, survives 0 failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum is floor(5/2) + 1 = 3. The cluster can tolerate n - q = 5 - 3 = 2 failures."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do consensus clusters like etcd and ZooKeeper prefer 3 or 5 nodes instead of 4?",
+      "options": [
+        { "id": "a", "text": "4 nodes tolerate only 1 failure (same as 3) while introducing a 2/2 split where neither side has a majority" },
+        { "id": "b", "text": "Raft cannot run on an even number of CPU cores" },
+        { "id": "c", "text": "4 nodes require 4x more disk space than 5 nodes" },
+        { "id": "d", "text": "A 4-node cluster has quorum 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "For n = 4, quorum is floor(4/2) + 1 = 3, so it survives only 1 failure—the same as n = 3—while a 2/2 partition leaves both sides unable to write."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does requiring a majority quorum (floor(n/2) + 1) prevent two sides of a partition from both electing a CP leader?",
+      "options": [
+        { "id": "a", "text": "Any two majorities overlap in at least one node, so at most one side of a partition can hold a majority" },
+        { "id": "b", "text": "The minority side automatically shuts down its OS" },
+        { "id": "c", "text": "Quorums bypass the network completely" },
+        { "id": "d", "text": "DNS blocks the minority side from receiving traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "By the pigeonhole principle, two subsets each larger than n/2 cannot be disjoint, so only one partition side can ever form a quorum."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "During a 3/2 network partition in a 5-node CP database, what happens to writes arriving at the 2-node minority side?",
+      "options": [
+        { "id": "a", "text": "They are rejected with a 'no quorum' error so histories cannot diverge" },
+        { "id": "b", "text": "They are accepted locally and merged later with LWW" },
+        { "id": "c", "text": "They are silently dropped after returning 200 OK" },
+        { "id": "d", "text": "The 2-node side elects a new leader and commits them" }
+      ],
+      "answer": ["a"],
+      "explanation": "A CP system sacrifices availability on the minority side to guarantee consistency and zero conflicts upon healing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does the PACELC theorem state beyond CAP?",
+      "options": [
+        { "id": "a", "text": "Even when there is no partition (Else), a system must trade off Latency against Consistency" },
+        { "id": "b", "text": "Partitions only occur in multi-cloud deployments" },
+        { "id": "c", "text": "Availability and Consistency can both be 100% during a partition" },
+        { "id": "d", "text": "Eventual consistency guarantees zero stale reads" }
+      ],
+      "answer": ["a"],
+      "explanation": "PACELC: if there is a Partition (P), trade Availability vs Consistency; Else (E), trade Latency vs Consistency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is an asymmetric partition particularly dangerous for naive heartbeat monitors?",
+      "options": [
+        { "id": "a", "text": "If A can reach B but B cannot reach A, one-way heartbeats can trick one node into thinking the cluster is healthy while the other triggers failover" },
+        { "id": "b", "text": "Asymmetric partitions encrypt all packets" },
+        { "id": "c", "text": "Asymmetric partitions only affect UDP" },
+        { "id": "d", "text": "They cause CP databases to become AP automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "One-way connectivity creates disagreement about liveness; two-way checks and quorum-based decisions are required."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the primary risk of using Last-Write-Wins (LWW) to reconcile divergent AP writes after a partition heals?",
+      "options": [
+        { "id": "a", "text": "Silent data loss, compounded by clock skew across nodes" },
+        { "id": "b", "text": "The minority side cannot accept writes during the partition" },
+        { "id": "c", "text": "It requires synchronous two-phase commit on every read" },
+        { "id": "d", "text": "It doubles the cluster quorum size" }
+      ],
+      "answer": ["a"],
+      "explanation": "LWW discards competing writes silently, and unsynchronized wall clocks can let an older real-time write overwrite a newer one."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In an AP system, the minority side accepts 100 writes/sec during a 10-minute partition. Roughly how many writes may diverge and need reconciliation?",
+      "options": [
+        { "id": "a", "text": "Up to 60,000 writes" },
+        { "id": "b", "text": "1,000 writes" },
+        { "id": "c", "text": "100 writes" },
+        { "id": "d", "text": "0 writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Conflicts scale with minority write rate times partition duration: 100 writes/s × 600 s = 60,000 writes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which reconciliation approach embeds a conflict-free merge function directly into the data type (e.g., grow-only counters or PN-counters)?",
+      "options": [
+        { "id": "a", "text": "CRDTs (Conflict-free Replicated Data Types)" },
+        { "id": "b", "text": "STONITH" },
+        { "id": "c", "text": "Two-phase locking" },
+        { "id": "d", "text": "Sticky sessions" }
+      ],
+      "answer": ["a"],
+      "explanation": "CRDTs define commutative, associative, idempotent merge rules so replicas converge automatically without losing updates."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does storage-level fencing prevent a partitioned old leader from corrupting data?",
+      "options": [
+        { "id": "a", "text": "Storage rejects writes carrying a stale term or fencing token lower than the newest leader's token" },
+        { "id": "b", "text": "The old leader deletes its own binary" },
+        { "id": "c", "text": "Clients broadcast writes to all nodes without a leader" },
+        { "id": "d", "text": "It disables TCP keepalive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even if an isolated old leader still thinks it is primary, the storage layer rejects its writes once a higher fencing token/term is registered."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which set of features typically calls for CP rather than AP behavior during a partition?",
+      "options": [
+        { "id": "a", "text": "Payments, inventory reservations, and distributed locks" },
+        { "id": "b", "text": "Video view counters and user online presence" },
+        { "id": "c", "text": "Social media 'like' counts" },
+        { "id": "d", "text": "Static CSS asset delivery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Financial balances, inventory, and locks cannot tolerate conflicting writes (double-spending or double-locking), so they require CP."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: A long Garbage Collection (GC) pause on a single node can cause it to look like a network partition to the rest of the cluster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A stop-the-world GC pause stops heartbeats and request processing, making the node unreachable and indistinguishable from a partition or crash."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happened in the December 2012 GitHub incident when switches blocked traffic for ~90 seconds?",
+      "options": [
+        { "id": "a", "text": "Both nodes in fileserver pairs sent STONITH shoot-the-other-node messages to each other because neither could see its partner" },
+        { "id": "b", "text": "A 4-node Raft cluster had a 2/2 split" },
+        { "id": "c", "text": "All TLS keys were rotated simultaneously" },
+        { "id": "d", "text": "An AP cache expired after 90 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each fileserver treated the partition as a dead partner and tried to fence the other, requiring ~5 hours to recover."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a rising 'leader changes per hour' metric during normal traffic usually indicate?",
+      "options": [
+        { "id": "a", "text": "A flapping network link or election timeouts configured too aggressively" },
+        { "id": "b", "text": "Healthy CRDT merging" },
+        { "id": "c", "text": "Zero replication lag" },
+        { "id": "d", "text": "An AP database operating with LWW" }
+      ],
+      "answer": ["a"],
+      "explanation": "Frequent leader elections point to unstable connectivity (flapping) or timeouts that are too tight for normal tail latency or GC pauses."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: When a CP minority side reconnects after a partition heals, it must run complex application-level conflict resolution to merge divergent writes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because the CP minority refused writes during the partition, its history did not diverge—it simply catches up from the majority leader's log."
+    }
+  ]
+}

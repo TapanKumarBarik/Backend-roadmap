@@ -1,15 +1,37 @@
 # Kafka Topics, Partitions & Offsets (Retention + Log Compaction)
 
-> **Prerequisites:** [Lesson 03: Kafka Producers & Consumers](../03-kafka-producers-consumers/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing Kafka topic topologies, sizing partition counts, and choosing between time/size retention and log compaction.  
-> **Free PDF Notes:** [Download SD-I-004.pdf](https://backendroadmap.com/notes/system-design/SD-I-004.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 4 of 20** · Prerequisites: [Lesson 03: Kafka Producers & Consumers](../03-kafka-producers-consumers/README.md)
 
-> [!NOTE]
-> **In one line:** A Kafka **topic** is a logical feed split into **partitions**—each an ordered, immutable, append-only commit log split into disk **segments** where every record gets a monotonic **offset**. Topics expire old data either via **delete retention** (time/size) or **log compaction** (retaining only the latest value per key).
+> [!sixty]
+> 1. **Partitions are the unit of parallelism and order.** A topic splits into $P$ append-only partitions across brokers; offsets (`0, 1, 2, ...`) are strictly ordered *within* a partition, never globally.
+> 2. **Segments power O(log N) lookups and retention.** Each partition is a directory of `.log` segments plus sparse `mmap`-backed `.index` and `.timeindex` files for fast offset/timestamp seeks.
+> 3. **Active segments are untouchable.** Neither `cleanup.policy=delete` nor `cleanup.policy=compact` ever modifies the currently open active segment until it rolls (`segment.bytes` / `segment.ms`).
+> 4. **Delete vs. compact serves two different worlds.** Use `delete` (`retention.ms` / `retention.bytes`) for immutable event logs; use `compact` for key-value changelogs and CDC where the latest value per key must survive forever.
+> 5. **Tombstones expire after `delete.retention.ms`.** A `(key, null)` tombstone deletes a key during compaction; set `delete.retention.ms` longer than any consumer's max outage or offline consumers miss deletions.
 
 > [!TIP]
-> **The Golden Rule:** Use `cleanup.policy=delete` for *event logs* (orders, clicks, metrics) and `cleanup.policy=compact` for *state snapshots / changelogs* (user profiles, config tables, CDC) where you always need the latest value for every key. Never set partition counts arbitrarily high—each partition consumes file handles, memory, and leader-election time.
+> **Free PDF Notes:** [Download SD-I-004.pdf](/notes/system-design/SD-I-004.pdf)
+
+## Roadmap
+
+Partition count and cleanup policy are foundational Kafka design choices—and changing $P$ later on a keyed topic breaks key-to-partition ordering.
+
+After this lecture you will be able to:
+- Trace how a Kafka topic maps to partitions, disk segments, sparse `.index`/`.timeindex` files, and monotonic offsets.
+- Size partition counts $P$ using target throughput vs. single-producer and single-consumer rates with headroom.
+- Choose between `cleanup.policy=delete` and `cleanup.policy=compact` (or `compact,delete`).
+- Explain how tombstones (`key, null`) and `delete.retention.ms` propagate deletions in compacted topics.
+- Avoid operational traps like over-partitioning, active-segment retention surprises, and post-launch $P$ increases on keyed topics.
+
+> [!key]
+> A Kafka topic is a logical feed split into $P$ ordered, append-only partitions made of disk segments and sparse indexes, where every record has a monotonic 64-bit offset and data expires either by closed-segment deletion (`delete`) or per-key deduplication (`compact`).
+
+> [!model]
+> **Log Segments as Immutable Books:** Think of a partition as a shelf of numbered volumes (`.log` segments). You only append to the open volume on the end (the active segment); Kafka's retention and compaction cleaners only ever delete or rewrite *closed* volumes behind it.
+
+> [!pitfall]
+> **Increasing Partition Count on Keyed Topics:** Kafka lets you increase $P$, but `murmur2(key) % P` immediately shifts where new events for existing keys land. During the transition, events for the same `order_id` sit in two different partitions, breaking per-key ordering until old segments expire.
 
 ---
 
@@ -530,26 +552,81 @@ If compaction runs and purges the tombstones after 24 hours, the offline consume
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does Kafka locate a record by offset or timestamp in a 100 GB partition without scanning from byte 0?**  
+> Each segment maintains a memory-mapped sparse `.index` (offset $\to$ physical byte position, one entry every `index.interval.bytes`, default 4 KB) and `.timeindex` (timestamp $\to$ offset). Kafka binary-searches the sparse index in RAM in $O(\log N)$ and scans at most a few kilobytes sequentially in the `.log` file.
+
+> [!interview]
+> **When should you use `cleanup.policy=compact` instead of `cleanup.policy=delete`, and how do deletes work?**  
+> Use `compact` for state changelogs (user profiles, config tables, CDC, `__consumer_offsets`) where consumers need the latest value for every key regardless of age. To delete a key, produce a **tombstone** record `(key, value=null)`; compaction keeps the tombstone for `delete.retention.ms` (default 24 h) so consumers observe the deletion before purging it.
+
+> [!interview]
+> **Why shouldn't you set every Kafka topic to 1,000 partitions "just in case"?**  
+> Each partition requires open file handles (`.log`, `.index`, `.timeindex` per segment), producer/consumer buffer memory, replication fetch threads, and controller metadata. Thousands of partitions increase end-to-end latency, slow down broker failover/leader elections, and create tiny inefficient batches.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Topics, Partitions & Offsets Quiz](/practice/quizzes/msg-kafka-topics-partitions-offsets/).
+
+<details>
+<summary><strong>1. Why can't Kafka delete a single message immediately from the middle of a log segment?</strong></summary>
+
+Kafka segments are append-only sequential files optimized for zero-copy I/O. Deleting from the middle would require rewriting gigabytes of data; instead, Kafka deletes whole closed segments (`delete`) or rewrites closed segments asynchronously (`compact`).
+</details>
+
+<details>
+<summary><strong>2. Why does a low-traffic topic with `retention.ms=60000` (1 minute) sometimes keep messages for days?</strong></summary>
+
+Kafka never deletes the **active segment**. Until the active segment fills `segment.bytes` (default 1 GB) or ages past `segment.ms` (default 7 days), it does not roll—so retention cannot drop it.
+</details>
+
+<details>
+<summary><strong>3. What happens if you increase a keyed topic's partition count from 6 to 12 in production?</strong></summary>
+
+`hash(key) % 12` routes existing keys to different partitions than `hash(key) % 6`. New events for a key may be consumed before older events still sitting in the original partition, temporarily breaking per-key order.
+</details>
+
+<details>
+<summary><strong>4. How is `retention.bytes` applied—per topic or per partition?</strong></summary>
+
+Per partition! A topic with 10 partitions, `retention.bytes=10 GB`, and `RF=3` can consume up to `10 * 10 GB * 3 = 300 GB` across the cluster (plus one active segment per partition).
+</details>
+
+<details>
+<summary><strong>5. What is a Kafka tombstone, and what goes wrong if `delete.retention.ms` is too short?</strong></summary>
+
+A tombstone is a record with a non-null `key` and `null` value. If compaction purges the tombstone after `delete.retention.ms` (e.g., 24 h) while a consumer was offline for 3 days, that consumer never learns the key was deleted.
+</details>
+
+<details>
+<summary><strong>6. How do you size the partition count $P$ for a new topic?</strong></summary>
+
+Take $\max(\text{target throughput} / \text{single-partition producer rate},\; \text{target throughput} / \text{single-consumer rate})$ and multiply by 2–3x headroom, keeping total partitions per broker well within cluster limits.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               KAFKA TOPICS, PARTITIONS & OFFSETS — MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HIERARCHY: Topic -> P Partitions (distributed) -> Segments (.log + .index + .timeindex) -> Offsets.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SIZING P: max(target / producer_rate, target / consumer_rate) * 2-3x headroom.                       |
-|    Never increase P casually on keyed topics (breaks hash(key) % P ordering).                           |
-+---------------------------------------------------------------------------------------------------------+
-| 3. DELETE POLICY: Drops closed segments > retention.ms or retention.bytes (per-partition * RF!).        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. COMPACT POLICY: Keeps latest value per key. Tombstone (key, null) deletes after delete.retention.ms. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ACTIVE SEGMENT RULE: Current open segment is NEVER deleted or compacted until segment.bytes rolls.   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. LOOKUP: Sparse .index (every 4 KB) -> O(log N) binary search + tiny sequential scan.                 |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Kafka Topics, Partitions & Offsets — Master Cheat Sheet
+> ### 1. Storage Hierarchy
+> - **Hierarchy:** Topic $\to$ $P$ Partitions (distributed) $\to$ Segments (`.log` + `.index` + `.timeindex`) $\to$ 64-bit Offsets.
+> - **Lookup:** Sparse `mmap` indexes (every 4 KB) give $O(\log N)$ binary search + tiny sequential scan.
+> - **Active segment rule:** The open active segment is NEVER deleted or compacted until it rolls (`segment.bytes` or `segment.ms`).
+>
+> ### 2. Retention & Compaction Policies
+> - **`delete`:** Drops whole closed segments older than `retention.ms` or exceeding `retention.bytes` (per partition $\times$ RF).
+> - **`compact`:** Retains at least the latest value per key; tombstones `(key, null)` delete keys after `delete.retention.ms`.
+>
+> ### 3. Partition Sizing & Safety Checklist
+> - [ ] Size $P = \max(T / p,\; T / c) \times 2\text{–}3$ headroom; avoid arbitrary over-partitioning
+> - [ ] Never increase $P$ casually on keyed topics (breaks `hash(key) % P` ordering)
+> - [ ] Set `delete.retention.ms` longer than maximum consumer downtime on compacted topics
+> - [ ] Remember `retention.bytes` is **per partition**, not per topic
 
 ---
 
@@ -563,7 +640,7 @@ If compaction runs and purges the tombstones after 24 hours, the offline consume
 
 ## Free PDF Notes
 
-[SD-I-004.pdf](https://backendroadmap.com/notes/system-design/SD-I-004.pdf)
+[SD-I-004.pdf](/notes/system-design/SD-I-004.pdf)
 
 ---
 

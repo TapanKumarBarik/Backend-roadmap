@@ -1,0 +1,211 @@
+{
+  "title": "Kafka Topics, Partitions & Offsets (Retention + Log Compaction)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/04-kafka-topics-partitions-offsets/README.md",
+  "description": "Kafka topic anatomy, partition sizing, disk segments and sparse indexes, delete retention, and log compaction with tombstones.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the unit of ordering and parallelism in Apache Kafka?",
+      "options": [
+        { "id": "a", "text": "The partition" },
+        { "id": "b", "text": "The topic as a whole" },
+        { "id": "c", "text": "The broker node" },
+        { "id": "d", "text": "The individual log segment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka guarantees strict record ordering only within a single partition, and each partition can be consumed by at most one consumer per group."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Kafka find a message by offset in a multi-gigabyte partition without scanning from the start?",
+      "options": [
+        { "id": "a", "text": "Binary-searching the sparse memory-mapped .index file in O(log N), then scanning a few KB in .log" },
+        { "id": "b", "text": "Storing every single message in a B-Tree inside ZooKeeper" },
+        { "id": "c", "text": "Scanning the entire .log file linearly from offset 0" },
+        { "id": "d", "text": "Querying a relational metadata database on every poll()" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each segment has a sparse .index (offset -> byte position) mmap'd in RAM, enabling O(log N) binary search followed by a tiny sequential scan."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why might a low-traffic topic with retention.ms=3600000 (1 hour) still hold messages from 3 days ago?",
+      "options": [
+        { "id": "a", "text": "Kafka never deletes the active (open) segment until it rolls via segment.bytes or segment.ms" },
+        { "id": "b", "text": "retention.ms is measured in days, not milliseconds" },
+        { "id": "c", "text": "Consumers have not called commitSync() yet" },
+        { "id": "d", "text": "Kafka only deletes messages on broker restart" }
+      ],
+      "answer": ["a"],
+      "explanation": "The active segment is never eligible for deletion or compaction until it is closed by reaching segment.bytes (default 1 GB) or segment.ms (default 7 days)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You configure a topic with 10 partitions, retention.bytes=50 GB, and Replication Factor = 3. Roughly how much cluster disk can this topic use (excluding active segments)?",
+      "options": [
+        { "id": "a", "text": "1,500 GB (10 partitions * 50 GB * 3 replicas)" },
+        { "id": "b", "text": "50 GB total across the whole cluster" },
+        { "id": "c", "text": "150 GB (50 GB * 3 replicas)" },
+        { "id": "d", "text": "500 GB (10 partitions * 50 GB)" }
+      ],
+      "answer": ["a"],
+      "explanation": "retention.bytes applies per partition, and each partition is stored RF times across brokers: 10 * 50 GB * 3 = 1,500 GB."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which cleanup.policy should you choose for a CDC user-profiles topic where consumers must always be able to reconstruct the latest state for every user?",
+      "options": [
+        { "id": "a", "text": "cleanup.policy=compact" },
+        { "id": "b", "text": "cleanup.policy=delete with retention.ms=86400000" },
+        { "id": "c", "text": "cleanup.policy=truncate" },
+        { "id": "d", "text": "acks=0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Log compaction retains at least the latest value for every key indefinitely, even if a key hasn't been updated in months."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you delete a key from a compacted Kafka topic?",
+      "options": [
+        { "id": "a", "text": "Publish a tombstone record with that key and a null value" },
+        { "id": "b", "text": "Issue a SQL DELETE statement against the broker" },
+        { "id": "c", "text": "Overwrite the .log file on disk manually" },
+        { "id": "d", "text": "Reset the consumer offset to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "A record with (key, value=null) acts as a tombstone; compaction propagates it for delete.retention.ms before removing both the key and tombstone."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a consumer is offline for 3 days on a compacted topic where delete.retention.ms is 24 hours?",
+      "options": [
+        { "id": "a", "text": "Compaction may purge tombstones after 24 hours, so the consumer misses the deletion and retains stale keys" },
+        { "id": "b", "text": "The broker pauses compaction globally until all consumers reconnect" },
+        { "id": "c", "text": "The consumer automatically deletes its entire local database" },
+        { "id": "d", "text": "The producer blocks until the consumer comes back" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once delete.retention.ms elapses, the cleaner removes tombstones; offline consumers reconnecting afterward never see the delete marker."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Increasing the partition count P of an existing keyed topic preserves strict per-key ordering across old and new records.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Changing P changes hash(key) % P, routing new records for existing keys to different partitions while older records remain in the original partitions."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Kafka supports decreasing the partition count of an existing topic in-place.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Kafka does not support reducing partition counts in-place; you must create a new topic with fewer partitions and migrate."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is creating 10,000 partitions for a low-volume topic an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It consumes excessive file handles, memory buffers, and slows down controller metadata and leader elections" },
+        { "id": "b", "text": "Kafka refuses to store more than 100 messages per partition" },
+        { "id": "c", "text": "Consumers cannot read from more than 1 partition" },
+        { "id": "d", "text": "It disables log compaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each partition adds open file descriptors, page cache fragmentation, replication overhead, and failover latency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a Kafka .timeindex file map?",
+      "options": [
+        { "id": "a", "text": "Record timestamp to the corresponding offset in the segment" },
+        { "id": "b", "text": "Consumer group ID to IP address" },
+        { "id": "c", "text": "Partition key to broker ID" },
+        { "id": "d", "text": "Topic name to schema version" }
+      ],
+      "answer": ["a"],
+      "explanation": "The sparse .timeindex maps timestamps to offsets so consumers can seek to a specific point in time (offsetsForTimes)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a compacted topic, does log compaction guarantee that only ONE record per key ever exists in the topic at any instant?",
+      "options": [
+        { "id": "a", "text": "No—the active segment and uncompacted tail may still hold multiple updates for the same key" },
+        { "id": "b", "text": "Yes—the broker synchronously overwrites the previous record on every produce()" },
+        { "id": "c", "text": "Yes—producers block until compaction finishes on every write" },
+        { "id": "d", "text": "No—compaction only runs when the topic is deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compaction runs asynchronously in the background on closed segments; the active segment is never compacted until it rolls."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which formula gives a sound starting partition count P for a topic targeting throughput T, where a single producer writes at rate p and a single consumer reads at rate c?",
+      "options": [
+        { "id": "a", "text": "max(T / p, T / c) multiplied by 2-3x headroom" },
+        { "id": "b", "text": "min(T / p, T / c) divided by 10" },
+        { "id": "c", "text": "Always P = 1 for every topic" },
+        { "id": "d", "text": "Number of microservices * 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partition count must satisfy both producer and consumer parallelism bottlenecks, with 2-3x headroom for future growth without over-partitioning."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a Kafka offset?",
+      "options": [
+        { "id": "a", "text": "A monotonic 64-bit integer uniquely identifying a record's position within a specific partition" },
+        { "id": "b", "text": "A global UUID shared across all topics in the cluster" },
+        { "id": "c", "text": "The byte size of a compressed batch" },
+        { "id": "d", "text": "The number of brokers in the ISR" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offsets are per-partition sequential 64-bit integers assigned by the partition leader on append."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Kafka, combining cleanup.policy=compact,delete is valid when you want to deduplicate keys while still expiring very old data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Kafka supports compact,delete together so closed segments are compacted by key and also dropped once they exceed retention.ms/bytes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which internal Kafka topic itself uses cleanup.policy=compact?",
+      "options": [
+        { "id": "a", "text": "__consumer_offsets" },
+        { "id": "b", "text": "Every temporary DLQ topic" },
+        { "id": "c", "text": "Raw clickstream logs" },
+        { "id": "d", "text": "OS /var/log/syslog" }
+      ],
+      "answer": ["a"],
+      "explanation": "__consumer_offsets stores the latest committed offset per (group, topic, partition) key using log compaction."
+    }
+  ]
+}

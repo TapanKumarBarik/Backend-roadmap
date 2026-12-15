@@ -1,12 +1,31 @@
 # Partial Failures: Why a Slow Node Is Worse Than a Dead One
 
-> **Prerequisites:** [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md).  
-> **Estimated Reading Time:** 22–28 minutes  
-> **Target Audience:** Backend engineers who call other services and want their API to survive a slow dependency, and candidates preparing for resilience questions.  
-> **Free PDF Notes:** [Download SD-H-002.pdf](https://backendroadmap.com/notes/system-design/SD-H-002.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 2 of 22** · Prerequisites: [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md) · 22–28 min read
 
-> [!NOTE]
-> **In one line:** In a distributed system some parts fail while the rest keep running, and a caller often cannot tell a lost request from a slow or crashed service. Bound every call with a timeout, retry only what is safe, and isolate failures so one bad dependency cannot take everything down.
+> [!sixty]
+> 1. **Partial failure is the normal state at scale.** With hundreds or thousands of machines, some component is always degraded while the rest keep running.
+> 2. **Slowness spreads; death does not.** A crashed process refuses connections in microseconds, whereas a slow dependency holds caller threads, connections, and memory until the caller's pool is exhausted.
+> 3. **Little's Law predicts thread exhaustion.** In-flight concurrency equals arrival rate times latency ($L = \lambda \cdot W$); 20 req/s hitting a 30 s hang needs 600 threads and drains a 200-thread pool in 10 seconds.
+> 4. **Unbudgeted retries multiply outages.** Three service layers each retrying 3 times can turn 1 user click into $4^3 = 64$ database calls; cap retries with a ~10% retry budget, backoff, and jitter.
+> 5. **Health checks lie during gray failures.** A `/health` endpoint reading RAM stays green at 2 ms while real requests stall on disk or locks—always alert on caller-side latency and error rate.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-002.pdf](/notes/system-design/SD-H-002.pdf)
+
+## Roadmap
+
+In distributed systems interviews, "what happens when this dependency gets slow?" is far more common—and far more dangerous—than "what happens when it crashes?"
+
+After this lecture you will be able to:
+- Explain why a slow dependency causes cascading failures while a dead one fails fast.
+- Size worker pools and detect thread exhaustion using Little's Law ($L = \lambda \cdot W$).
+- Calculate retry amplification across layered services and enforce retry budgets.
+- Layer the core resilience defences in order: timeout, bulkhead, circuit breaker, retry with backoff/jitter, load shedding, and fallback.
+- Detect gray failures using caller-side percentiles rather than synthetic `/health` pings.
+
+> [!key]
+> In a distributed system, partial failure is constant and slowness is contagious: a hanging dependency exhausts caller thread pools ($L = \lambda W$) and spreads outages across unrelated endpoints unless bounded by timeouts, bulkheads, circuit breakers, and budgeted retries.
 
 > [!TIP]
 > **The Golden Rule:** A dead service fails *fast* and callers move on. A slow service holds every caller's thread, connection and memory while it thinks, and the caller dies too. **Slowness spreads; death does not.**
@@ -77,6 +96,9 @@ If a request holds a worker thread while it waits for a dependency, threads need
 
 A pool of 200 threads is exhausted once $\lambda_B W_B > 200$. At 20 calls per second to a dependency that now takes 30 s, the pool is gone in roughly $200/20 = 10$ seconds. Note what happens to everything else: the other 80% of requests never touch the dependency, yet they now wait for a thread too.
 
+> [!model]
+> **Little's Law as a Saturation Alarm:** Think of your thread or connection pool as a highway of fixed lanes ($N$). Arrival rate ($\lambda$) is cars entering per second, and dependency latency ($W$) is how long each car blocks a lane. When $W$ jumps $600\times$ (from 50 ms to 30 s), the highway jams completely even though traffic $\lambda$ never increased.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -107,6 +129,9 @@ $$\text{Load}_{\text{offered}} = \lambda\,(1 + r)$$
 | $1{,}000$/s (with 3 layers each retrying 3x) | $3\times3\times3$ | up to $64\times$ at the bottom layer |
 
 Layered retries multiply: if the client, the gateway and the service each retry three times, a single user action can become $4^3 = 64$ calls to the database. A **retry budget** (for example "retries may be at most 10% of requests") stops this.
+
+> [!pitfall]
+> **Infinite or unbudgeted retries across layers:** Retrying synchronously at the client, API gateway, and backend simultaneously turns a minor brownout into a $64\times$ self-inflicted DDoS, blocking recovery even after the underlying bug is fixed (as happened in the 2015 DynamoDB outage).
 
 ---
 
@@ -500,25 +525,81 @@ When tail latency matters and the operation is idempotent: send a second request
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is a slow dependency more dangerous to your API than a crashed one?**  
+> A crashed process immediately returns `ECONNREFUSED`, freeing the caller's thread in microseconds. A slow dependency holds the caller's thread and socket open until the timeout fires; by Little's Law ($L = \lambda W$), a latency spike exhausts the entire thread pool and takes down unrelated endpoints.
+
+> [!interview]
+> **Your API has 3 microservices in a chain, and each retries 3 times on timeout. What happens during a database slowdown?**  
+> Retries multiply across layers: $4 \times 4 \times 4 = 64$ database attempts per user request. You prevent this by enforcing a retry budget (e.g., max 10% retry ratio), retrying only at one layer (typically closest to the edge or with deadline propagation), and pairing retries with exponential backoff, jitter, and circuit breakers.
+
+> [!interview]
+> **A service's `/health` endpoint returns `200 OK` in 2 ms, yet users report 30-second timeouts. What is happening?**  
+> This is a gray failure: `/health` only checks in-memory process liveness, while real traffic stalls on a degraded disk, full connection pool, or lock contention. You must monitor and trip circuit breakers on caller-observed $p_{99}$ latency and error rates, not synthetic pings.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Partial Failures Quiz](/practice/quizzes/ds-partial-failures/).
+
+<details>
+<summary><strong>1. According to Little's Law ($L = \lambda W$), how many threads are held if a dependency receives 20 req/s and takes 30 seconds per call?</strong></summary>
+
+$20 \times 30 = 600$ concurrent threads, which exhausts a 200-thread pool in roughly 10 seconds.
+</details>
+
+<details>
+<summary><strong>2. What is a "gray failure"?</strong></summary>
+
+A degraded component (e.g., slow disk or stalled thread pool) that still passes shallow `/health` checks while real user traffic fails or times out.
+</details>
+
+<details>
+<summary><strong>3. If three service layers each perform 3 retries on failure, what is the maximum amplification factor at the bottom layer?</strong></summary>
+
+$(1 + 3)^3 = 64\times$ the original request rate.
+</details>
+
+<details>
+<summary><strong>4. How does a bulkhead protect unrelated endpoints when one dependency slows down?</strong></summary>
+
+It isolates each dependency into its own bounded thread or connection pool so one slow dependency can only exhaust its own slice, leaving other endpoints healthy.
+</details>
+
+<details>
+<summary><strong>5. What is a good rule of thumb for setting a client call timeout?</strong></summary>
+
+Roughly $2\text{–}3\times$ the callee's measured $p_{99}$ latency, and always shorter than the caller's own remaining deadline.
+</details>
+
+<details>
+<summary><strong>6. What is deadline propagation?</strong></summary>
+
+Passing the caller's remaining time budget downstream so backend services abort work immediately if the client's overall deadline has already expired.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          PARTIAL FAILURES — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NORMAL: something is always broken. Failure is partial, not all-or-nothing.                          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. TIMEOUT = unknown: lost · crashed · slow · done-but-reply-lost. Same symptom.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SLOW > DEAD: slow holds threads (threads = rate x duration), dead fails fast.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. DEFENCES (in order): timeout · bulkhead · breaker · retry+backoff+jitter+budget · shed · fallback.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MATH: L = lambda x W · retries multiply load (1+r), layered 4^3 = 64x · pool gone at lambda W > N.   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. GRAY FAILURE: health check green, work broken. Measure what callers see.                             |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Partial Failures — Master Cheat Sheet
+> ### 1. Core Principle
+> Something is always broken at scale. **Slowness spreads; death does not**—a dead node fails fast in microseconds, while a slow node holds threads until pools exhaust.
+>
+> ### 2. The Math
+> - **Little's Law:** $L = \lambda \cdot W$ (threads needed = arrival rate $\times$ dependency latency)
+> - **Retry amplification:** $\text{Load} = \lambda(1 + r)$; 3 layers $\times$ 3 retries = $4^3 = 64\times$ load
+> - **Timeout rule:** Set timeout to $\approx 2\text{–}3\times p_{99}$, always less than caller deadline
+>
+> ### 3. Resilience Checklist (In Order)
+> - [ ] **Timeouts** on every remote call + **deadline propagation** downstream
+> - [ ] **Bulkheads** (separate thread/connection pools per dependency)
+> - [ ] **Circuit breakers** (fail fast after threshold, cool down 5–30 s, then probe)
+> - [ ] **Budgeted retries** (~10% cap, idempotent only, exponential backoff + jitter)
+> - [ ] **Load shedding & fallbacks** + caller-side $p_{99}$ monitoring for gray failures
 
 ---
 
@@ -533,7 +614,7 @@ When tail latency matters and the operation is idempotent: send a second request
 
 ## Free PDF Notes
 
-[SD-H-002.pdf](https://backendroadmap.com/notes/system-design/SD-H-002.pdf)
+[SD-H-002.pdf](/notes/system-design/SD-H-002.pdf)
 
 ---
 

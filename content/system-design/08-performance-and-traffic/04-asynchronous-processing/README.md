@@ -1,15 +1,33 @@
 # Lesson 04: Asynchronous Processing
 
-> **Prerequisites:** [Lesson 01: Stateless Service Design](../01-stateless-service-design/README.md) · [Lesson 03: Database Bottlenecks](../03-database-bottlenecks/README.md).  
-> **Estimated Reading Time:** 28–34 minutes  
-> **Target Audience:** Backend engineers designing signup, reports, webhooks, and Celery/SQS worker fleets without blocking the request path.  
-> **Free PDF Notes:** [Download SD-J-004.pdf](https://backendroadmap.com/notes/system-design/SD-J-004.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 4 of 15** · Prerequisites: [Lesson 01: Stateless Service Design](../01-stateless-service-design/README.md) · [Lesson 03: Database Bottlenecks](../03-database-bottlenecks/README.md)
 
-> [!NOTE]
-> **In one line:** Keep the request path short—validate and save, then put slow, unreliable, or retryable work on a queue for background workers; return `202 Accepted` with a task ID for long jobs; make tasks idempotent with backoff, a DLQ, and worker autoscaling on queue age.
+> [!sixty]
+> 1. **Keep the synchronous request path minimal.** Validate input, persist the primary record, enqueue slow/unreliable/retryable work, and return `201` or `202 Accepted` with a `task_id` and status URL.
+> 2. **Queues absorb bursts and isolate third-party flakiness.** Instead of crashing the front door when email, webhooks, or PDF renders slow down, bursts buffer in the queue while workers retry independently.
+> 3. **At-least-once delivery means duplicates are your problem.** Pair `acks_late` with idempotent task handlers and a transactional outbox so DB commits and queue enqueues never split.
+> 4. **Every failed task needs backoff + jitter and a Dead-Letter Queue (DLQ).** Never retry infinitely in a tight loop; cap attempts and move poison tasks to a DLQ with alerting.
+> 5. **Autoscale workers on queue age, not just depth or API CPU.** Task age ($\approx \text{Depth}/\mu_{\text{out}}$) directly measures user-visible delay that raw queue depth or API $p_{99}$ can hide.
 
 > [!TIP]
-> **The Golden Rule of Async:** Do only what the user needs *now* on the request path. Queues give **at-least-once** delivery—duplicates are your problem—so idempotency + outbox + DLQ are mandatory, not optional polish.
+> **Free PDF Notes:** [Download SD-J-004.pdf](/notes/system-design/SD-J-004.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+
+## Roadmap
+
+Moving slow and unreliable work off the HTTP request thread is one of the highest-leverage latency wins in backend engineering.
+
+After this lecture you will be able to:
+- Separate work that must run synchronously (auth, inventory reservation) from work that belongs on a background queue (emails, thumbnails, reports, webhooks).
+- Design a `202 Accepted` + `task_id` + status/push UX for long-running user jobs.
+- Size worker fleets using Little's Law ($\text{Workers} \approx \lambda W / \rho$) and track queue age ($\text{Depth} / \mu_{\text{out}}$).
+- Guarantee reliable delivery without lost or duplicate side effects using transactional outbox, `acks_late`, idempotency keys, exponential backoff with jitter, and a DLQ.
+
+> [!key]
+> Keep the request path short—validate and save, then put slow, unreliable, or retryable work on a queue for background workers; return `202 Accepted` with a task ID for long jobs; make tasks idempotent with backoff, a DLQ, and worker autoscaling on queue age.
+
+> [!model]
+> **The Front-Door vs. Back-Room Split:** Treat the API server as a fast receptionist (validate, write durable intent, hand out a ticket) and the worker fleet as the kitchen (process at steady capacity, retry flaky suppliers, and alert on burned orders in the DLQ).
 
 ---
 
@@ -47,8 +65,8 @@ User → API (validate, save, enqueue) → 201/202
 | **Batchable** | Analytics events, notifications | Async |
 | **Needed to continue** | Auth token, inventory reservation confirmation | Sync |
 
-> [!WARNING]
-> **The Observability Gap:** API $p_{99}$ can look perfect while users wait minutes for emails. Monitor **queue depth and task age** (time since enqueue)—age is the user-visible delay depth alone can hide.
+> [!pitfall]
+> **Fire-and-Forget Silent Loss:** Enqueueing work without `acks_late`, idempotency, retries with backoff+jitter, or a Dead-Letter Queue turns visible HTTP errors into silent data loss. Also avoid passing large blobs in queue messages—pass IDs and let workers fetch from S3/DB.
 
 ---
 
@@ -430,23 +448,85 @@ Age reflects user-visible delay. Depth alone can look fine while a stuck partiti
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A user signs up and the endpoint takes 8 seconds because it creates the user, sends a welcome email, resizes their avatar, and syncs to a CRM. How do you redesign it?**  
+> Keep only user validation and DB insertion on the synchronous path, enqueue the email, thumbnail, and CRM sync tasks, and return `201 Created` in ~80 ms. Workers execute those tasks asynchronously with retries, backoff+jitter, and a DLQ.
+
+> [!interview]
+> **Your API commits a new order to Postgres, then crashes before publishing the `OrderCreated` message to SQS/RabbitMQ. How do you prevent lost background tasks?**  
+> Use the **Transactional Outbox** pattern: insert the outbox event row in the same ACID database transaction as the order row, and have a separate relay/CDC process publish outbox rows to the queue with at-least-once delivery.
+
+> [!interview]
+> **How do you monitor and autoscale a background worker fleet without being fooled by raw queue depth?**  
+> Track **oldest task age** alongside queue depth. Depth can look small while a stuck partition or slow task type breaches SLAs. Autoscale workers on queue age/depth, separate critical queues from bulk queues, and shed or defer low-priority tasks during spikes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Asynchronous Processing Quiz](/practice/quizzes/perf-asynchronous-processing/).
+
+<details>
+<summary><strong>1. Which HTTP status code should you return when accepting a long-running report generation job?</strong></summary>
+
+`202 Accepted`, along with a `task_id` and a status polling URL (or WebSocket/SSE notification channel).
+</details>
+
+<details>
+<summary><strong>2. Using Little's Law, roughly how many workers do you need for $\lambda = 100$ tasks/s, mean task time $W = 200\text{ ms}$, and target utilization $\rho = 0.7$?</strong></summary>
+
+$\text{Workers} \approx (100 \times 0.2) / 0.7 \approx 29$ workers.
+</details>
+
+<details>
+<summary><strong>3. Why is "exactly-once processing" usually implemented as "at-least-once delivery + idempotency"?</strong></summary>
+
+Network timeouts and worker crashes after executing a side effect mean brokers cannot guarantee zero redeliveries; making handlers idempotent produces effectively-once results safely.
+</details>
+
+<details>
+<summary><strong>4. What problem does a Dead-Letter Queue (DLQ) solve?</strong></summary>
+
+It isolates poison or persistently failing tasks after $N$ retries with exponential backoff + jitter so they don't block healthy tasks or loop forever, while preserving them for inspection and replay.
+</details>
+
+<details>
+<summary><strong>5. Why should you pass object/row IDs in queue messages rather than large binary blobs?</strong></summary>
+
+Message brokers have strict payload limits and degrade under large messages; passing an ID and letting the worker read from S3/Postgres keeps the queue fast and lean.
+</details>
+
+<details>
+<summary><strong>6. If a queue has 8,000 items and workers drain at $\mu_{\text{out}} = 20$/s, what is the approximate task age?</strong></summary>
+
+$\text{Age} \approx 8{,}000 / 20 = 400\text{ s}$ (nearly 7 minutes of user-visible delay).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                         ASYNCHRONOUS PROCESSING — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PATH: validate + save + enqueue → return. Queue slow/unreliable/retryable/batchable work.            |
-+---------------------------------------------------------------------------------------------------------+
-| 2. UX: 202 + task_id + status_url · poll or push notification.                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SAFETY: idempotent · acks_late · backoff+jitter · DLQ · transactional outbox.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. OPS: watch depth AND age · autoscale workers · pass IDs not blobs.                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MATH: workers ≈ λW/ρ · age ≈ depth/μ_out under backlog.                                              |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Asynchronous Processing — Master Cheat Sheet
+> ### 1. Request Path vs. Worker Path
+> - **Sync:** Validate, persist primary state, enqueue task IDs, return `201` / `202` (`task_id` + `status_url`)
+> - **Async:** Slow (video, reports, AI), unreliable (3rd-party APIs), retryable (emails, webhooks), batchable (analytics)
+>
+> ### 2. Reliability Guarantees
+> - **Transactional Outbox:** Write task row in the same DB transaction as business data
+> - **At-Least-Once + Idempotency:** Use `acks_late` and idempotency keys so retries are safe
+> - **Failure Handling:** Exponential backoff + jitter → Dead-Letter Queue (DLQ) + alerts
+>
+> ### 3. Sizing & Observability
+> - **Workers:** $\approx (\lambda \times W) / \rho$
+> - **Queue Age:** $\approx \text{Depth} / \mu_{\text{out}}$ (autoscale on age and depth, not API CPU)
+>
+> ### 4. Async Design Checklist
+> - [ ] Pass IDs (not large payloads) in queue messages
+> - [ ] Separate critical low-latency queues from slow bulk queues
+> - [ ] Verify idempotency on every worker handler before enabling `acks_late`
+> - [ ] Alert on DLQ non-empty and oldest task age breaching SLO
 
 ---
 
@@ -460,7 +540,7 @@ Age reflects user-visible delay. Depth alone can look fine while a stuck partiti
 
 ## Free PDF Notes
 
-[SD-J-004.pdf](https://backendroadmap.com/notes/system-design/SD-J-004.pdf)
+[SD-J-004.pdf](/notes/system-design/SD-J-004.pdf)
 
 ---
 

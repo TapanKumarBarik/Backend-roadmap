@@ -1,0 +1,213 @@
+{
+  "title": "Backpressure",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/15-backpressure/README.md",
+  "description": "Bounded queues sized via Little's Law, block vs reject vs drop, HTTP 429 vs 503 + Retry-After, end-to-end pushback, and protocol flow control.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of backpressure in a distributed system?",
+      "options": [
+        { "id": "a", "text": "Allow a slow consumer to signal producers to slow down so the system stays within capacity instead of OOMing" },
+        { "id": "b", "text": "Buffer unlimited requests in RAM until the server crashes" },
+        { "id": "c", "text": "Disable all HTTP timeouts" },
+        { "id": "d", "text": "Increase arrival rate during an outage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backpressure pushes overload signals back to the source before memory and latency explode."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is an unbounded in-memory queue a production time bomb?",
+      "options": [
+        { "id": "a", "text": "When arrival rate exceeds service rate, the queue grows without limit until OOM kills the process and accepted jobs wait hours" },
+        { "id": "b", "text": "Unbounded queues drop every message immediately" },
+        { "id": "c", "text": "Python does not support unbounded lists" },
+        { "id": "d", "text": "Unbounded queues reduce CPU to 0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a maxsize bound, spikes turn into memory exhaustion and expired-deadline backlogs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using Little's Law (L_max ≈ mu * W_max), how should you bound a queue whose workers drain at mu = 200 jobs/s if max acceptable wait is W_max = 5 s?",
+      "options": [
+        { "id": "a", "text": "L_max ≈ 1,000 jobs" },
+        { "id": "b", "text": "L_max ≈ 40 jobs" },
+        { "id": "c", "text": "L_max ≈ 1,000,000 jobs" },
+        { "id": "d", "text": "Unbounded" }
+      ],
+      "answer": ["a"],
+      "explanation": "200 jobs/s * 5 s = 1,000 jobs; beyond 1,000, new jobs would breach the 5s wait budget."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the three standard choices when a bounded queue is full?",
+      "options": [
+        { "id": "a", "text": "Block the producer, Reject with an error (429/503), or Drop items (e.g., telemetry)" },
+        { "id": "b", "text": "Reboot the database, ignore errors, or disable TLS" },
+        { "id": "c", "text": "Switch to XML, add sticky sessions, or use pickle" },
+        { "id": "d", "text": "Double the retry rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-process pipelines typically block; network boundaries reject with 429/503; telemetry pipelines drop oldest/sample."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do HTTP 429 and HTTP 503 differ?",
+      "options": [
+        { "id": "a", "text": "429 means a client exceeded its own rate-limit quota; 503 means the server itself is overloaded" },
+        { "id": "b", "text": "503 means the client sent invalid JSON; 429 means success" },
+        { "id": "c", "text": "They are identical status codes" },
+        { "id": "d", "text": "429 is only for PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate limiting enforces per-client fairness (429); backpressure protects live server capacity (503)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which HTTP response header tells a caller how long to wait before retrying after a 429 or 503?",
+      "options": [
+        { "id": "a", "text": "Retry-After" },
+        { "id": "b", "text": "Vary: Accept-Encoding" },
+        { "id": "c", "text": "Content-Encoding" },
+        { "id": "d", "text": "Idempotency-Key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retry-After gives clients an explicit backoff hint so they don't hammer the overloaded server."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When telemetry/metrics traffic floods a pipeline, what is usually the best full-queue policy?",
+      "options": [
+        { "id": "a", "text": "Drop oldest items or sample (and emit a drop counter) rather than crashing the pipeline or blocking the app" },
+        { "id": "b", "text": "Block all user checkout requests until metrics drain" },
+        { "id": "c", "text": "Buffer infinitely until OOM" },
+        { "id": "d", "text": "Silently drop with zero metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Losing some telemetry samples is far better than taking down the main application."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why must limits be enforced at EVERY hop (gateway, service, queue, worker pool)?",
+      "options": [
+        { "id": "a", "text": "A single 'helpful' unbounded middle buffer absorbs requests until OOM and prevents backpressure from reaching the source" },
+        { "id": "b", "text": "HTTP requires at least 5 proxies" },
+        { "id": "c", "text": "Because TCP has no flow control" },
+        { "id": "d", "text": "To maximize memory usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backpressure only works end-to-end when every hop propagates capacity limits upstream."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does TCP implement backpressure natively?",
+      "options": [
+        { "id": "a", "text": "The receiver advertises a receive window; when its buffer fills, the window shrinks to zero and the sender must pause" },
+        { "id": "b", "text": "TCP sends HTTP 429 frames" },
+        { "id": "c", "text": "TCP drops the connection immediately" },
+        { "id": "d", "text": "TCP uses Kafka consumer groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "TCP flow-control windows provide end-to-end byte-level backpressure."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do HTTP/2 and gRPC handle backpressure across multiplexed streams on one connection?",
+      "options": [
+        { "id": "a", "text": "Per-stream flow-control windows in addition to the connection-level window" },
+        { "id": "b", "text": "By opening 1,000 separate TCP sockets per request" },
+        { "id": "c", "text": "By disabling compression" },
+        { "id": "d", "text": "They have no flow control" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-stream windows let one slow RPC stream push back without stalling unrelated streams."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Blocking indefinitely on a full in-process queue while holding locks can cause deadlocks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Circular waits or threads blocking while holding locks cause deadlocks; always use bounded waits/timeouts."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do Kafka consumers apply backpressure, and what must you still monitor?",
+      "options": [
+        { "id": "a", "text": "Consumers pull at their own pace so the broker log buffers, but you must monitor consumer lag and bound app/producer memory" },
+        { "id": "b", "text": "Kafka consumers push messages back to producers over HTTP 503" },
+        { "id": "c", "text": "Kafka deletes unread messages every 100 ms" },
+        { "id": "d", "text": "Kafka requires no monitoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pull-based consumption protects consumer RAM, while consumer lag alerts you when workers fall behind."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should clients do when receiving a 503 + Retry-After?",
+      "options": [
+        { "id": "a", "text": "Wait at least Retry-After, apply exponential backoff + jitter, and respect a client retry budget" },
+        { "id": "b", "text": "Retry immediately in a tight while-true loop" },
+        { "id": "c", "text": "Open 10x more parallel connections" },
+        { "id": "d", "text": "Ignore the status code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immediate retries amplify lambda and deepen the outage; backoff, jitter, and retry budgets allow recovery."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which set of metrics accurately reflects backpressure health?",
+      "options": [
+        { "id": "a", "text": "Queue depth, 429/503 rejection rate, accepted request wait time, drop counters, and consumer lag" },
+        { "id": "b", "text": "Only CPU % on the worker nodes" },
+        { "id": "c", "text": "Only total disk size" },
+        { "id": "d", "text": "Only average HTTP 200 size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracking queue depth alongside rejections and accepted wait time shows both protection and user impact."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Rate limiting (429) and backpressure (503) solve different problems and production systems usually need both.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Rate limits enforce per-tenant fairness even when the cluster is idle; backpressure protects the cluster when total capacity is saturated."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Python asyncio, how do you create a bounded in-memory queue?",
+      "options": [
+        { "id": "a", "text": "asyncio.Queue(maxsize=1000)" },
+        { "id": "b", "text": "asyncio.Queue(maxsize=0)" },
+        { "id": "c", "text": "list()" },
+        { "id": "d", "text": "collections.deque()" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing a positive maxsize bounds the queue; maxsize=0 in asyncio.Queue means unbounded."
+    }
+  ]
+}

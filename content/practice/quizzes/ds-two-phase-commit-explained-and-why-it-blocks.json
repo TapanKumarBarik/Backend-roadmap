@@ -1,0 +1,215 @@
+{
+  "title": "Two-Phase Commit (2PC) Explained — and Why It Blocks",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/16-two-phase-commit-explained-and-why-it-blocks/README.md",
+  "description": "Phase 1 prepare and Phase 2 commit, the blocking window, latency and availability math, PostgreSQL prepared transactions, and Paxos-backed 2PC.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens during Phase 1 (Prepare) of Two-Phase Commit?",
+      "options": [
+        { "id": "a", "text": "Each participant executes the work, writes it durably to its log, holds its locks, and votes YES or NO" },
+        { "id": "b", "text": "Each participant commits and immediately releases all locks" },
+        { "id": "c", "text": "The coordinator deletes its transaction log" },
+        { "id": "d", "text": "Participants elect a new coordinator via gossip" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Phase 1, a YES vote is a durable promise that the participant can commit even after a crash, which requires holding locks and flushing to disk."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the 'decision point' in Two-Phase Commit?",
+      "options": [
+        { "id": "a", "text": "When the coordinator durably writes 'commit' (or 'abort') to its own log before sending Phase 2 messages" },
+        { "id": "b", "text": "When the client opens a TCP connection" },
+        { "id": "c", "text": "When the first participant receives `PREPARE`" },
+        { "id": "d", "text": "When `VACUUM` runs on PostgreSQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Before the coordinator logs its decision, recovery aborts; once the commit decision is durably logged, the transaction will commit even across crashes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does 2PC block if a single coordinator crashes after collecting YES votes?",
+      "options": [
+        { "id": "a", "text": "Prepared participants can neither safely commit (others may have voted NO) nor abort (the coordinator may have logged commit), so they wait holding locks" },
+        { "id": "b", "text": "Participants automatically roll back after 100 ms" },
+        { "id": "c", "text": "Participants drop all tables to stay consistent" },
+        { "id": "d", "text": "Network packets cannot flow between participants" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once a participant votes YES, it surrenders the right to decide unilaterally and stays 'in doubt' holding locks until the coordinator recovers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a participant crashes BEFORE voting in Phase 1, what does the coordinator do?",
+      "options": [
+        { "id": "a", "text": "Times out and aborts the transaction across all participants" },
+        { "id": "b", "text": "Commits the transaction anyway without that participant" },
+        { "id": "c", "text": "Blocks forever waiting for the dead participant" },
+        { "id": "d", "text": "Promotes the dead participant to coordinator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Before a participant votes YES, it has made no promise; a missing vote or timeout safely aborts the transaction."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If a coordinator crashes BEFORE logging its decision, what should it do upon restarting?",
+      "options": [
+        { "id": "a", "text": "Abort the transaction" },
+        { "id": "b", "text": "Commit the transaction" },
+        { "id": "c", "text": "Ask a random client what to do" },
+        { "id": "d", "text": "Delete all prepared rows from disk without notifying participants" }
+      ],
+      "answer": ["a"],
+      "explanation": "If no commit decision was durably logged, no participant could have received COMMIT, so aborting is always safe."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If each of 5 participants in a 2PC transaction has 99.9% availability independently, what is the transaction's commit availability?",
+      "options": [
+        { "id": "a", "text": "0.999^5 ≈ 99.501% (about 2,623 minutes of unavailability per year)" },
+        { "id": "b", "text": "99.999%" },
+        { "id": "c", "text": "99.9%" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because every participant must be available to vote YES and commit, availability multiplies as a^n."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the 2PC latency simulation, roughly how much slower was a 2-participant 2PC commit than a single local database commit?",
+      "options": [
+        { "id": "a", "text": "About 4x slower at the median (p50) and 5x slower at p99" },
+        { "id": "b", "text": "Identical latency (1x)" },
+        { "id": "c", "text": "100x faster" },
+        { "id": "d", "text": "100x slower at p50" }
+      ],
+      "answer": ["a"],
+      "explanation": "2PC waits for the slowest participant twice (prepare + commit) plus three fsyncs (participant prepare, coordinator decision, participant commit)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the blocking simulation, why did a 30-second coordinator crash on hot rows (50% of traffic on 10 rows) block 587 transactions instead of 2.4?",
+      "options": [
+        { "id": "a", "text": "Skewed traffic means hundreds of incoming transactions need the exact rows locked by the in-doubt transaction" },
+        { "id": "b", "text": "Hot rows disable fsync on SSDs" },
+        { "id": "c", "text": "The coordinator slept for 30 hours instead of 30 seconds" },
+        { "id": "d", "text": "Uniform traffic skips Phase 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queueing behind locked rows scales with lambda * R * P(touch locked row), which explodes under hot-row skew."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is Three-Phase Commit (3PC) rarely used in production despite being designed to avoid blocking?",
+      "options": [
+        { "id": "a", "text": "3PC relies on bounded network delays and can violate atomicity under real network partitions" },
+        { "id": "b", "text": "3PC requires 10 network round trips per row" },
+        { "id": "c", "text": "3PC is patented and illegal to implement" },
+        { "id": "d", "text": "3PC only works on SQLite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under asynchronous networks with partitions, 3PC can let one side commit while the other aborts. Consensus-replicated coordinators solve blocking safely."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do distributed databases like Google Spanner and CockroachDB avoid 2PC blocking?",
+      "options": [
+        { "id": "a", "text": "Both the coordinator and every participant are replicated Paxos or Raft groups, so a single machine crash does not stall the protocol" },
+        { "id": "b", "text": "They disable all locks during transactions" },
+        { "id": "c", "text": "They run 3PC over UDP" },
+        { "id": "d", "text": "They require operators to run `COMMIT PREPARED` manually" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replicating the coordinator and participants via consensus (Paxos Commit / 2PC over Paxos or Raft) keeps the coordinator available across node failures."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "According to the Spanner paper (Table 4), up to roughly how many participants did 2PC scale reasonably before latencies started rising noticeably?",
+      "options": [
+        { "id": "a", "text": "Reasonable up to 50 participants, rising noticeably at 100" },
+        { "id": "b", "text": "Maximum of 2 participants" },
+        { "id": "c", "text": "10,000 participants with zero overhead" },
+        { "id": "d", "text": "Spanner never uses 2PC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spanner's evaluation showed reasonable mean and p99 latency up to 50 participants, with noticeable increases at 100 participants."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is PostgreSQL's default value for `max_prepared_transactions`, and why?",
+      "options": [
+        { "id": "a", "text": "0 (disabled), because orphaned prepared transactions hold locks, block VACUUM, and risk XID wraparound" },
+        { "id": "b", "text": "10,000, enabled by default for all web apps" },
+        { "id": "c", "text": "1, for single-user mode only" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "Postgres disables `PREPARE TRANSACTION` by default (`0`) so applications don't accidentally leave prepared transactions orphaned."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which PostgreSQL system view lists currently in-doubt prepared transactions?",
+      "options": [
+        { "id": "a", "text": "pg_prepared_xacts" },
+        { "id": "b", "text": "pg_stat_ssl" },
+        { "id": "c", "text": "pg_gossip_ring" },
+        { "id": "d", "text": "pg_saga_log" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SELECT gid, prepared, owner FROM pg_prepared_xacts` shows all prepared transactions and their age."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In PostgreSQL, a prepared transaction sitting in `pg_prepared_xacts` for hours can interfere with `VACUUM` and even cause a shutdown to prevent transaction ID wraparound.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "PostgreSQL's documentation explicitly warns that long-lived prepared transactions hold locks, block `VACUUM`, and can force a shutdown to prevent XID wraparound."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can 2PC actually lose atomicity in production?",
+      "options": [
+        { "id": "a", "text": "If an operator issues a manual heuristic commit/abort on an in-doubt participant that disagrees with the coordinator's decision" },
+        { "id": "b", "text": "If a participant votes NO in Phase 1" },
+        { "id": "c", "text": "If the coordinator logs 'commit' before sending COMMIT" },
+        { "id": "d", "text": "If all participants are Raft groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "A heuristic decision forces a participant out of doubt without the coordinator's verdict, risking split outcomes if it contradicts the coordinator's log."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should a coordinator NEVER do when executing Phase 2?",
+      "options": [
+        { "id": "a", "text": "Send COMMIT or ABORT to participants before durably logging its decision" },
+        { "id": "b", "text": "Send PREPARE to participants in parallel" },
+        { "id": "c", "text": "Abort if any participant votes NO or times out" },
+        { "id": "d", "text": "Re-send COMMIT from its log after a restart" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the coordinator sends COMMIT and then crashes without logging it, on recovery it would see no decision and abort, violating atomicity."
+    }
+  ]
+}

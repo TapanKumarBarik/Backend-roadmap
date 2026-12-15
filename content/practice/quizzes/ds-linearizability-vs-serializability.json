@@ -1,0 +1,213 @@
+{
+  "title": "Linearizability vs Serializability (and Strict Serializability)",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/09-distributed-systems/22-linearizability-vs-serializability/README.md",
+  "description": "Single-object real-time recency (linearizability) vs. multi-object transaction isolation (serializability), write skew under Snapshot Isolation, and Spanner's strict serializability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does linearizability guarantee?",
+      "options": [
+        { "id": "a", "text": "Single-object operations appear to take effect atomically in real-time order: once a write completes, every later read sees it or something newer" },
+        { "id": "b", "text": "Multi-row SQL transactions execute in some serial order without any real-time guarantee" },
+        { "id": "c", "text": "Two concurrent doctors can both take themselves off call" },
+        { "id": "d", "text": "Asynchronous followers always have zero lag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Linearizability is a recency consistency model for single objects/registers across replicas, respecting real-time completion order."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does serializability guarantee?",
+      "options": [
+        { "id": "a", "text": "Concurrent multi-object transactions produce the same result as if executed one after another in SOME serial order (not necessarily real-time order)" },
+        { "id": "b", "text": "Every read from any replica always returns the latest wall-clock write" },
+        { "id": "c", "text": "Single-key operations only" },
+        { "id": "d", "text": "Zero transaction aborts ever occur" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serializability is a database isolation level over multi-object transactions; it prevents anomalies like write skew without promising real-time order."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is strict serializability (external consistency)?",
+      "options": [
+        { "id": "a", "text": "Serializability PLUS real-time order (linearizability + serializability combined)" },
+        { "id": "b", "text": "Snapshot isolation without conflict detection" },
+        { "id": "c", "text": "Eventual consistency with LWW" },
+        { "id": "d", "text": "Single-key compare-and-set without transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict serializability requires transactions to behave as if executed serially in an order that respects real-time completion."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A database that is 'serializable' is automatically guaranteed to never return stale reads on replicas.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Serializability has no real-time requirement: a read transaction on a lagging replica can be ordered before a recently committed write and still be serializable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is 'write skew'?",
+      "options": [
+        { "id": "a", "text": "Two concurrent transactions read overlapping data from the same snapshot and update DIFFERENT rows, breaking an invariant (e.g., two doctors both going off call)" },
+        { "id": "b", "text": "Two transactions updating the exact same row key" },
+        { "id": "c", "text": "Clock drift between two NTP servers" },
+        { "id": "d", "text": "A replica falling 100 ms behind the leader" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the two transactions modify disjoint rows, there is no write-write conflict, so Snapshot Isolation lets both commit and break the invariant."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In PostgreSQL, which isolation level is implemented as Snapshot Isolation and therefore allows write skew?",
+      "options": [
+        { "id": "a", "text": "`REPEATABLE READ`" },
+        { "id": "b", "text": "`SERIALIZABLE`" },
+        { "id": "c", "text": "Strict serializability" },
+        { "id": "d", "text": "Linearizable CAS" }
+      ],
+      "answer": ["a"],
+      "explanation": "PostgreSQL's `REPEATABLE READ` uses Snapshot Isolation, which prevents dirty/non-repeatable reads but allows serialization anomalies like write skew."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the 10,000-trial doctors-on-call simulation (30% overlap), how often did Snapshot Isolation leave zero doctors on call vs. Serializable?",
+      "options": [
+        { "id": "a", "text": "3,070 trials (30.7%) under Snapshot Isolation vs. 0 under Serializable" },
+        { "id": "b", "text": "0 under both" },
+        { "id": "c", "text": "50% under Serializable" },
+        { "id": "d", "text": "100% under both" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every time the two transactions overlapped under Snapshot Isolation, both read count=2 and took themselves off call."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When PostgreSQL `SERIALIZABLE` detects a read/write dependency cycle, what does it do and what must your application do?",
+      "options": [
+        { "id": "a", "text": "Postgres aborts one transaction with SQLSTATE `40001`, and the application must catch `40001` and retry the transaction" },
+        { "id": "b", "text": "Postgres merges both rows silently" },
+        { "id": "c", "text": "Postgres shuts down the cluster" },
+        { "id": "d", "text": "The application ignores the error and commits anyway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serializable Snapshot Isolation (SSI) aborts one conflicting transaction with `40001`; applications using `SERIALIZABLE` must implement retry loops."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the 2,000-history replica-read simulation, how often did reading from a random replica (leader + 2 lagging followers) violate linearizability?",
+      "options": [
+        { "id": "a", "text": "1,002 of 2,000 histories (50.1%), compared to 0 of 2,000 when reading always from the leader" },
+        { "id": "b", "text": "0 of 2,000" },
+        { "id": "c", "text": "100% of histories" },
+        { "id": "d", "text": "1% of histories" }
+      ],
+      "answer": ["a"],
+      "explanation": "Follower lag causes reads to return stale values after a write or after a newer read, breaking real-time linearizable order."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which systems provide linearizability for single-object operations?",
+      "options": [
+        { "id": "a", "text": "etcd, ZooKeeper (with `sync`+read), Raft leader reads (read-index/lease), and single-leader databases reading from the leader" },
+        { "id": "b", "text": "Asynchronous read replicas under random load balancing" },
+        { "id": "c", "text": "Gossip protocols" },
+        { "id": "d", "text": "Eventually consistent DynamoDB GSI reads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consensus-backed stores and confirmed leader reads enforce real-time single-copy semantics."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Google Spanner achieve strict serializability ('external consistency') across global data centers?",
+      "options": [
+        { "id": "a", "text": "2PC across Paxos groups, 2PL for isolation, and TrueTime timestamps with a ~2ε commit wait so timestamps match real-time order" },
+        { "id": "b", "text": "Gossiping every second with LWW" },
+        { "id": "c", "text": "Disabling multi-shard transactions" },
+        { "id": "d", "text": "Running all transactions on a single CPU thread in one zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spanner's TrueTime commit wait ensures that if T2 starts after T1 commits in real time, T2's timestamp is strictly greater than T1's."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the 'C' in CAP theorem stand for, and how does it differ from the 'C' in ACID?",
+      "options": [
+        { "id": "a", "text": "CAP's C is linearizability (atomic single-copy recency); ACID's C is application invariants (constraints, balances)" },
+        { "id": "b", "text": "Both mean Snapshot Isolation" },
+        { "id": "c", "text": "CAP's C is eventual consistency" },
+        { "id": "d", "text": "ACID's C is linearizability" }
+      ],
+      "answer": ["a"],
+      "explanation": "CAP's C is linearizability across replicas; ACID's C is domain invariants, while ACID's I is isolation (like serializability)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the simplest, most reliable way to enforce unique usernames in a web application?",
+      "options": [
+        { "id": "a", "text": "A database `UNIQUE` index enforced in one place (single leader or consensus store), not app-level check-then-insert" },
+        { "id": "b", "text": "A `SELECT` check followed by `INSERT` under `REPEATABLE READ`" },
+        { "id": "c", "text": "Gossiping usernames every second" },
+        { "id": "d", "text": "Checking uniqueness in browser JavaScript" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under Snapshot Isolation, two concurrent check-then-inserts both see 'not taken' and both insert; a unique index enforced at the leader/consensus layer is atomic."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A linearizable key-value store automatically gives you multi-key atomic transactions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Linearizability applies to individual operations on single objects; multi-object atomicity and isolation require transactions (serializability)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is per-key linearizability (without full multi-key serializability) sufficient?",
+      "options": [
+        { "id": "a", "text": "Single-row operations like compare-and-set, acquiring a lock, or enforcing a single unique key" },
+        { "id": "b", "text": "Transferring money between two separate rows/accounts atomically" },
+        { "id": "c", "text": "Preventing write skew across multiple doctors' rows" },
+        { "id": "d", "text": "Multi-table foreign-key invariants" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-object CAS and locks only need linearizability; multi-object invariants need serializability."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is checking arbitrary histories for linearizability expensive in theory?",
+      "options": [
+        { "id": "a", "text": "Checking linearizability of a general history is NP-complete" },
+        { "id": "b", "text": "It requires 100 TB of RAM per key" },
+        { "id": "c", "text": "It only works on 64-bit integers" },
+        { "id": "d", "text": "It requires disabling all network interfaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because concurrent operations can be linearized in many possible orders, verifying linearizability on arbitrary histories is NP-complete (which is why checkers like Jepsen/Knossos bound history sizes)."
+    }
+  ]
+}

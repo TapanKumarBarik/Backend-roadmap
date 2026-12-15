@@ -1,15 +1,39 @@
 # Kafka Consumer Groups & Rebalancing (Why More Consumers Don't Help)
 
-> **Prerequisites:** [Lesson 04: Kafka Topics, Partitions & Offsets](../04-kafka-topics-partitions-offsets/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers scaling Kafka consumers, debugging rebalance storms, and candidates asked "what happens when we add 20 more pods to a 6-partition Kafka topic?"  
-> **Free PDF Notes:** [Download SD-I-005.pdf](https://backendroadmap.com/notes/system-design/SD-I-005.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 5 of 20** · Prerequisites: [Lesson 04: Kafka Topics, Partitions & Offsets](../04-kafka-topics-partitions-offsets/README.md)
 
-> [!NOTE]
-> **In one line:** A **consumer group** distributes a topic's $P$ partitions across up to $P$ active consumer instances so each partition is owned by **at most one** consumer in that group; adding consumers beyond $P$ leaves them **idle**, and any membership change triggers a **rebalance** to reassign partition ownership.
+> [!sixty]
+> 1. **Parallelism caps at $P$ partitions.** A consumer group assigns each partition to at most one consumer; if you deploy $C > P$ pods, $(C - P)$ pods sit completely idle.
+> 2. **Group ID separates scaling from fan-out.** Same `group.id` splits partitions for load sharing; different `group.id`s read independent copies of the topic.
+> 3. **Two timers govern eviction.** `session.timeout.ms` watches the background heartbeat thread (dead pod); `max.poll.interval.ms` watches the `poll()` loop (stuck/slow processing).
+> 4. **Eager rebalances pause the world; CooperativeSticky does not.** `CooperativeStickyAssignor` revokes only the partitions that must move while other partitions keep processing.
+> 5. **Static membership & generation fencing stop storms.** `group.instance.id` prevents rebalances during brief restarts, and incrementing generation IDs fence zombie `OffsetCommit`s.
 
 > [!TIP]
-> **The Golden Rule:** To scale a Kafka consumer group, you need $C \le P$ consumers. Always use **Cooperative Sticky Assignor** (`CooperativeStickyAssignor`) + **Static Group Membership** (`group.instance.id`) in production to eliminate stop-the-world rebalance pauses during rolling deploys.
+> **Free PDF Notes:** [Download SD-I-005.pdf](/notes/system-design/SD-I-005.pdf)
+
+## Roadmap
+
+Adding more pods to a lagging Kafka consumer group often does nothing—or worse, triggers a rebalance storm that halts all consumption.
+
+After this lecture you will be able to:
+- Explain why active consumers in a group cannot exceed the topic's partition count $P$.
+- Distinguish the roles of the Group Coordinator, heartbeat thread (`session.timeout.ms`), and poll loop (`max.poll.interval.ms`).
+- Compare Eager rebalancing (`Range`, `RoundRobin`) against `CooperativeStickyAssignor` and KIP-848 broker-side rebalancing.
+- Use Static Group Membership (`group.instance.id`) to eliminate rolling-deploy rebalances.
+- Explain how generation IDs prevent split-brain zombie consumers from corrupting committed offsets.
+
+> [!key]
+> A Kafka consumer group distributes $P$ partitions across at most $P$ active consumers; scaling beyond $P$ leaves extra pods idle, and modern production groups use `CooperativeStickyAssignor` plus `group.instance.id` to avoid stop-the-world rebalance storms.
+
+<!-- play: kafka-partition-lag -->
+
+> [!model]
+> **Two Independent Health Checks:** The background heartbeat thread proves the *JVM/process is alive* (`session.timeout.ms`), while `poll()` proves the *processing loop isn't stuck* (`max.poll.interval.ms`). A healthy pod stuck in a 6-minute downstream HTTP timeout will pass heartbeats and still be evicted for missing `max.poll.interval.ms`.
+
+> [!pitfall]
+> **Autoscaling Consumers Past $P$:** Horizontal Pod Autoscalers (HPA) that scale a deployment from 6 to 20 pods on a 6-partition topic add zero throughput—14 pods sit idle—while triggering extra rebalances every time pods scale up or down. Always cap HPA `maxReplicas` at $P$ (or increase $P$ / offload slow work to a queue).
 
 ---
 
@@ -532,25 +556,82 @@ Faster failure detection on real crashes, but any brief GC pause or transient ne
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your Kafka consumer group is lagging, so your team scales from 6 pods to 20 pods on a 6-partition topic—yet lag doesn't drop. Why?**  
+> In Kafka, each partition is assigned to at most one consumer within a group. With $P = 6$ partitions, 6 pods own 1 partition each and the remaining 14 pods sit idle. To scale further, you must either speed up per-partition processing (e.g., async I/O or key-sharded local workers), offload slow tasks to a work queue, or create a new topic with more partitions.
+
+> [!interview]
+> **What is the difference between `session.timeout.ms` and `max.poll.interval.ms`?**  
+> `session.timeout.ms` is monitored via the background heartbeat thread (`heartbeat.interval.ms`) to detect crashed processes or network partitions. `max.poll.interval.ms` measures the wall-clock time between consecutive `poll()` calls on the main thread; if a batch takes too long to process, the consumer is evicted even though its heartbeat thread is still alive.
+
+> [!interview]
+> **How do you eliminate stop-the-world pauses during Kubernetes rolling deployments of Kafka consumers?**  
+> Use `CooperativeStickyAssignor` (so only partitions that must move are revoked, rather than pausing all consumers) and set a persistent `group.instance.id` (Static Group Membership) with an appropriate `session.timeout.ms` so brief pod restarts reclaim the same partitions without triggering a rebalance.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Consumer Groups & Rebalancing Quiz](/practice/quizzes/msg-kafka-consumer-groups-rebalancing/).
+
+<details>
+<summary><strong>1. Why can't two consumers in the same consumer group read from the same partition concurrently?</strong></summary>
+
+Kafka tracks a single `committed_offset` integer per `(group.id, partition)`. Concurrent reads from one partition would break per-partition ordering and allow a faster consumer to commit a higher offset while the slower consumer crashes on an earlier message.
+</details>
+
+<details>
+<summary><strong>2. What happens when two services subscribe to the same topic with *different* `group.id` values?</strong></summary>
+
+Each consumer group acts as an independent subscriber, receiving all messages and tracking its own offsets in `__consumer_offsets` without interfering with the other group.
+</details>
+
+<details>
+<summary><strong>3. How does `CooperativeStickyAssignor` improve upon `RangeAssignor`?</strong></summary>
+
+`RangeAssignor` performs an eager stop-the-world rebalance where every consumer revokes all partitions before reassignment. `CooperativeStickyAssignor` performs an incremental rebalance, revoking only the partitions that need to move while unaffected consumers keep processing.
+</details>
+
+<details>
+<summary><strong>4. How does Static Group Membership (`group.instance.id`) prevent rebalances during a pod restart?</strong></summary>
+
+When a consumer with a `group.instance.id` disconnects cleanly (without sending `LeaveGroup`) and restarts within `session.timeout.ms`, the Group Coordinator recognizes its static ID and hands back its previous partitions with zero rebalance.
+</details>
+
+<details>
+<summary><strong>5. How does Kafka prevent a "zombie" consumer (paused by GC) from committing stale offsets after a rebalance?</strong></summary>
+
+Every rebalance increments the group's **Generation ID**. When the zombie wakes up and sends an `OffsetCommit` with an old generation ID, the Group Coordinator rejects it with `ILLEGAL_GENERATION`.
+</details>
+
+<details>
+<summary><strong>6. What is the downside of setting `session.timeout.ms` too low (e.g., 2 seconds)?</strong></summary>
+
+While real crashes are detected faster, brief GC pauses or transient network blips trigger false-positive evictions and unnecessary rebalances. Production clusters typically use 15–45 seconds.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|              KAFKA CONSUMER GROUPS & REBALANCING — MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PARALLELISM CAP: Max active consumers in a group = P (partitions). If C > P, (C - P) sit IDLE.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. FAN-OUT: Different group.id = independent copy + offsets. Same group.id = shared partitions.         |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TWO TIMERS: session.timeout.ms (heartbeat thread, dead) vs max.poll.interval.ms (poll loop, stuck).  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. REBALANCES: Eager (stop-the-world) vs CooperativeSticky (incremental, only moved partitions pause).   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. STATIC MEMBERSHIP: group.instance.id avoids rebalances on brief pod restarts (< session.timeout.ms). |
-+---------------------------------------------------------------------------------------------------------+
-| 6. FENCING: Generation ID increments on every rebalance -> zombie OffsetCommit fails safely.            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Kafka Consumer Groups & Rebalancing — Master Cheat Sheet
+> ### 1. Group & Parallelism Rules
+> - **Parallelism cap:** Max active consumers per group $= P$ (partitions). If $C > P$, $(C - P)$ sit idle.
+> - **Fan-out vs. scaling:** Different `group.id` = independent fan-out; same `group.id` = shared partition work.
+> - **Fencing:** Generation ID increments on every rebalance; zombie `OffsetCommit`s are rejected.
+>
+> ### 2. Timers & Rebalance Protocols
+> - **`session.timeout.ms`:** Heartbeat thread liveness (detects dead process/host).
+> - **`max.poll.interval.ms`:** Main `poll()` loop liveness (detects stuck/slow batch processing).
+> - **Assignors:** Avoid eager (`Range`/`RoundRobin`); use `CooperativeStickyAssignor` (or KIP-848).
+>
+> ### 3. Production Checklist
+> - [ ] Cap consumer autoscaling `maxReplicas <= P`
+> - [ ] Enable `CooperativeStickyAssignor` to eliminate stop-the-world pauses
+> - [ ] Set `group.instance.id` (Static Membership) for StatefulSets / predictable rolling restarts
+> - [ ] Keep `max.poll.records * p99_proc` well below `max.poll.interval.ms`
 
 ---
 
@@ -564,7 +645,7 @@ Faster failure detection on real crashes, but any brief GC pause or transient ne
 
 ## Free PDF Notes
 
-[SD-I-005.pdf](https://backendroadmap.com/notes/system-design/SD-I-005.pdf)
+[SD-I-005.pdf](/notes/system-design/SD-I-005.pdf)
 
 ---
 

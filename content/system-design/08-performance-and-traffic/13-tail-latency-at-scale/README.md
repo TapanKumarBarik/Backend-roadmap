@@ -1,15 +1,33 @@
 # Lesson 13: Tail Latency at Scale — Fan-Out, p99 & Hedged Requests
 
-> **Prerequisites:** [Lesson 12: Queueing Theory](../12-queueing-theory/README.md).  
-> **Estimated Reading Time:** 32–35 minutes  
-> **Target Audience:** Backend engineers designing fan-out search/aggregation paths, hedging idempotent reads, and measuring user-facing p99 correctly.  
-> **Free PDF Notes:** [Download SD-J-013.pdf](https://backendroadmap.com/notes/system-design/SD-J-013.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 13 of 15** · Prerequisites: [Lesson 12: Queueing Theory](../12-queueing-theory/README.md)
 
-> [!NOTE]
-> **In one line:** a request that fans out to many calls waits for the slowest one, so a 1% tail becomes the norm. Fight it with **hedged** and **tied** requests, deadlines with **partial results**, and less variability at the source; measure **p99 / p99.9** at the user-facing level, and **merge histograms**—never average percentiles.
+> [!sixty]
+> 1. **Fan-out turns rare tail events into the common case.** Waiting for the slowest of $N$ parallel calls follows $P(\text{at least one slow}) = 1 - (1 - p)^N$: at $p = 1\%$ and $N = 100$ shards, **63%** of user requests hit a slow backend.
+> 2. **Fight fan-out tails with hedged and tied requests.** Send a duplicate request after ~p95 delay (~5% extra load) and cancel the loser as soon as the first responds—or use **tied requests** so replicas cancel each other cleanly.
+> 3. **Hedge only idempotent reads, and enforce a hedge budget.** Never blindly hedge non-idempotent writes, and throttle/disable hedging under overload so it doesn't double traffic during an incident.
+> 4. **Use deadline propagation and partial results.** Pass remaining time budgets downstream so late work stops early, and return 98/100 shards instead of failing the entire search.
+> 5. **Measure user-facing $p_{99}/p_{99.9}$ by merging histograms, never averaging percentiles.** Averaging per-pod $p_{99}$s (e.g., "180 ms fleet p99") hides a true merged $p_{99}$ of 420 ms—merge HDR/t-digest histograms instead.
 
 > [!TIP]
-> **The Golden Rule of Tail Latency:** $P(\text{at least one slow}) = 1 - 0.99^{N}$. Hedge only **idempotent reads**, after ~p95, with a **hedge budget** so outages do not double load. Cancel losers. Reduce GC pauses, noisy neighbors, and high-$\rho$ queueing at the source.
+> **Free PDF Notes:** [Download SD-J-013.pdf](/notes/system-design/SD-J-013.pdf)
+
+## Roadmap
+
+In distributed systems, per-service dashboards can look completely green while users experience 1.2-second searches because every fan-out request touches at least one backend mid-GC or mid-compaction.
+
+After this lecture you will be able to:
+- Calculate fan-out tail amplification ($1 - (1 - p)^N$) across parallel backend/shard calls.
+- Implement **hedged requests** (after ~p95, cancel loser, cap with a hedge budget) and **tied requests** safely for idempotent reads.
+- Apply deadline propagation and graceful partial results so one slow shard doesn't break the whole response.
+- Aggregate fleet-wide $p_{99}$ and $p_{99.9}$ accurately using HDR/t-digest histograms rather than averaging per-server percentiles.
+
+> [!key]
+> A request that fans out to many calls waits for the slowest one, turning a 1% tail into the norm ($1 - 0.99^N$); fight it with **hedged** and **tied** requests (idempotent reads only, with a budget), deadlines with **partial results**, lower source variance, and **merged histograms** for user-facing $p_{99}/p_{99.9}$.
+
+> [!model]
+> **The 100-Runner Relay:** If a single user request must wait for 100 parallel shard runners to cross the finish line, and each runner has a 1% chance of tripping, there is a **63% chance** the overall request trips. Hedging sends a backup runner after p95 so one trip doesn't stall the user.
 
 ---
 
@@ -51,14 +69,8 @@ flowchart TD
 
 *Figure 1. Hedged request timeline (~5% extra load).*
 
-### The Observability Gap
-
-| Vantage Point | Captures | Hides |
-| :--- | :--- | :--- |
-| **Per-service p99** | Each backend looks fine | User-facing fan-out p99 |
-| **Average of server p99s** | 180 ms “fleet p99” | True merged p99 420 ms |
-| **On-CPU only** | — | GC pauses / waits |
-| **Metrics to add** | User-facing HDR/t-digest histograms, hedge rate, cancel rate | Averaged percentiles across pods |
+> [!pitfall]
+> **Averaging Percentiles & Unbounded Hedging:** Averaging per-pod $p_{99}$s is mathematically invalid and hides severe user-facing tail latency—always merge HDR/t-digest histograms. Also never hedge without a budget or on non-idempotent writes, or an incident will double cluster load into a retry/hedge storm.
 
 ---
 
@@ -484,30 +496,92 @@ Yes at scale: with many calls per user request, “one in a thousand” becomes 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Every individual search shard reports a healthy 20 ms $p_{99}$, yet users see 1.2s searches on a 100-shard fan-out. Why, and how do you fix it?**  
+> By $1 - 0.99^{100} \approx 63\%$, most user requests hit at least one slow 1% tail shard (e.g., mid-GC, compaction, or noisy neighbor). Fix it by hedging idempotent shard reads after ~p95 (canceling the loser), setting a tight deadline with partial results (e.g., 98/100 shards), ejecting slow outliers, and reducing source variance (GC tuning, lower $\rho$).
+
+> [!interview]
+> **Why is hedging after the p95 latency threshold (~5% extra load) dangerous during an outage, and how do you make it safe?**  
+> During a cluster-wide slowdown, nearly all requests cross p95 and trigger hedges, multiplying traffic when the backend is already overloaded. Make hedging safe by hedging **only idempotent reads**, canceling losers immediately, enforcing a **hedge budget** (e.g., max 5% of requests), and automatically disabling hedging under overload.
+
+> [!interview]
+> **Why should you never compute a fleet-wide $p_{99}$ by averaging each server's $p_{99}$, and what should you do instead?**  
+> Percentiles are not additive—averaging per-pod $p_{99}$s can report 180 ms when the true fleet $p_{99}$ is 420 ms. Instead, emit HDR Histogram or t-digest sketches from each node and **merge** the histograms at aggregation time, measured at the user-facing gateway.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Tail Latency at Scale Quiz](/practice/quizzes/perf-tail-latency-at-scale/).
+
+<details>
+<summary><strong>1. If each backend shard is slow 1% of the time ($p = 0.01$) and a request fans out to $N = 100$ shards in parallel, roughly what percentage of user requests hit at least one slow shard?</strong></summary>
+
+$1 - 0.99^{100} \approx 63\%$. (At $N = 300$, it reaches $\approx 95\%$.)
+</details>
+
+<details>
+<summary><strong>2. What is the difference between a hedged request and a tied request?</strong></summary>
+
+A hedged request sends a backup request to another replica after a delay (~p95) and cancels the slower one when the first replies. A tied request informs two replicas of each other so whichever starts executing first immediately cancels the other, reducing wasted work.
+</details>
+
+<details>
+<summary><strong>3. If you hedge after the p95 latency threshold, roughly how much extra request load does hedging add in steady state?</strong></summary>
+
+About **5%** extra requests, in exchange for a large reduction in $p_{99}/p_{99.9}$ tail latency.
+</details>
+
+<details>
+<summary><strong>4. Why should you propagate request deadlines downstream?</strong></summary>
+
+So downstream services know the remaining time budget and abort work on requests whose caller has already timed out, freeing capacity for live traffic.
+</details>
+
+<details>
+<summary><strong>5. Can you safely hedge non-idempotent writes?</strong></summary>
+
+No—hedging a non-idempotent write can execute the mutation twice. Only hedge idempotent reads (or use tied requests with strict deduplication).
+</details>
+
+<details>
+<summary><strong>6. How should fleet-wide $p_{99}$ and $p_{99.9}$ be aggregated across multiple servers?</strong></summary>
+
+By merging **HDR Histograms** or **t-digests** at the user-facing level—never by averaging per-server percentiles.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         TAIL LATENCY AT SCALE  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Fan-out: 0.99^100≈37% all fast → 63% slow. Hedge/tie, deadlines, partials; merge histograms.
-
-MATH          P(≥1 slow)=1-(1-p)^N | N=100,p=1% → ~63% | hedge@p95 ≈ +5% load
-CAUSES        GC · noisy neighbor · queues (high ρ) · compaction · cache miss · retransmits
-TOOLS         Hedged + tied requests | tight timeouts | partial results | outlier ejection | less variance
-MEASURE       User-facing p99/p99.9 | NEVER average percentiles | merge HDR/t-digest
-SAFETY        Idempotent reads only | cancel losers | hedge budget | disable under overload
-
-ANTI-PATTERNS X avg latency  X avg of p99s  X hedge writes  X unlimited hedges  X no deadline
-NEXT          Make-it-faster strategy → [SD-J-014] Lesson 14
-====================================================================================================
-```
+> [!cheatsheet] Tail Latency at Scale — Master Cheat Sheet
+> ### 1. Fan-Out Math
+> - $P(\text{at least 1 slow}) = 1 - (1 - p)^N$
+> - At $p = 1\%$: $N=10 \to 10\%$, $N=100 \to 63\%$, $N=300 \to 95\%$
+>
+> ### 2. Mitigation Toolkit
+> - **Hedged requests:** Retry after ~p95 (~+5% load), cancel loser, idempotent reads only, enforce hedge budget
+> - **Tied requests:** Replicas aware of each other; starter cancels peer
+> - **Deadlines & Partials:** Propagate remaining deadline; return 98/100 shards instead of failing all
+> - **Fix Source Variance:** Reduce GC pauses, noisy neighbors, compaction stalls, and high-$\rho$ queueing; eject outliers
+>
+> ### 3. Measurement Rules
+> - Measure user-facing $p_{99}/p_{99.9}$
+> - **Never average percentiles**—merge HDR / t-digest histograms
+>
+> ### 4. Tail Latency Checklist
+> - [ ] Measure end-to-end user-facing $p_{99}$ via merged histograms
+> - [ ] Restrict hedging to idempotent reads with a strict hedge budget and overload shutoff
+> - [ ] Propagate deadlines downstream and support partial results on fan-out
+> - [ ] Cancel losing hedged/tied requests immediately
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the fan-out math, hedging timeline, and interview answers: [SD-J-013.pdf](https://backendroadmap.com/notes/system-design/SD-J-013.pdf).
+Download these notes as a printable PDF with the fan-out math, hedging timeline, and interview answers: [SD-J-013.pdf](/notes/system-design/SD-J-013.pdf).
 
 ---
 

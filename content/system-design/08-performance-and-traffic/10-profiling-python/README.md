@@ -1,15 +1,33 @@
 # Lesson 10: Profiling Python — py-spy, cProfile, Scalene & Flame Graphs
 
-> **Prerequisites:** [Lesson 09: The USE Method](../09-the-use-method/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers fixing CPU-bound Python services, reading flame graphs under real load, and separating “busy” from “waiting.”  
-> **Free PDF Notes:** [Download SD-J-010.pdf](https://backendroadmap.com/notes/system-design/SD-J-010.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 10 of 15** · Prerequisites: [Lesson 09: The USE Method](../09-the-use-method/README.md)
 
-> [!NOTE]
-> **In one line:** use a sampling profiler (`py-spy`) on a running process under real load, read the flame graph for the widest frames, fix the biggest one, and measure again. Profiles show what is **busy**; tracing shows what is **waiting**.
+> [!sixty]
+> 1. **Measure before optimizing—attach a sampling profiler under real load.** Use `py-spy` in production (low overhead, no restart required) rather than `cProfile` (which hooks every call and distorts fast functions).
+> 2. **Read flame graphs by width, not height or left-to-right order.** Width equals percentage of samples (where time goes); a tall narrow tower is deep, not expensive, and the x-axis is alphabetical/sorted, not elapsed time.
+> 3. **Fix the widest plateau first, then re-profile.** By Amdahl's Law, optimizing a 5% frame even to zero saves at most 5%; attack the widest frame (e.g., `json.dumps` at 40% → `orjson`) and verify with a before/after SVG.
+> 4. **Profiles show *busy*; tracing and wall-clock show *waiting*.** If latency is high while CPU is low, stop on-CPU profiling and use distributed tracing, off-CPU / wall-clock views, or `py-spy --idle`.
+> 5. **For `asyncio`, hunt event-loop blockers and track loop lag.** A blocking sync call or CPU loop stalls every coroutine on that worker; monitor event-loop lag continuously.
 
 > [!TIP]
-> **The Golden Rule of Profiling:** Never guess where time goes. Attach a **sampling** profiler in production (low overhead, no restart), fix the **widest** frame first, re-profile. If latency is high but CPU is low, stop CPU profiling—use tracing / off-CPU / wall-clock views for locks, I/O, and downstream waits.
+> **Free PDF Notes:** [Download SD-J-010.pdf](/notes/system-design/SD-J-010.pdf)
+
+## Roadmap
+
+Once the USE Method clears hardware and pool saturation, the bottleneck is inside your application code—and guessing where time goes almost always targets the wrong function.
+
+After this lecture you will be able to:
+- Choose between sampling profilers (`py-spy`, Scalene, Pyroscope) for production and deterministic profilers (`cProfile`) for isolated scripts.
+- Read flame graphs accurately (width = sample share, x-axis ≠ time, tall ≠ slow) to spot the widest plateaus.
+- Distinguish CPU-busy problems (on-CPU profiling) from lock/I/O-waiting problems (wall-clock / `--idle` / distributed tracing).
+- Apply Amdahl's Law to stop optimizing once target SLOs are met or remaining frames are negligible.
+
+> [!key]
+> Use a sampling profiler (`py-spy`) on a running process under real load, read the flame graph for the widest frames, fix the biggest one, and measure again—remembering that profiles show what is **busy**, while tracing and wall-clock views show what is **waiting**.
+
+> [!model]
+> **The Profiling Loop:** Reproduce realistic load → Capture a 30–60s sampling profile → Identify the widest plateau in the flame graph → Fix that single biggest hotspot → Re-profile to verify the win. Stop as soon as the SLO is met or Amdahl's Law shows diminishing returns.
 
 ---
 
@@ -65,15 +83,8 @@ flowchart TD
 - **Left to right is not time**—only sorted. A tall narrow tower is deep, not expensive.
 - Widest plateaus (often near the top of wide stacks) are where time goes.
 
-### The Observability Gap
-
-| Vantage Point | What It Captures | What It Hides |
-| :--- | :--- | :--- |
-| **On-CPU sample** | Functions burning CPU | Lock waits, I/O, downstream latency |
-| **cProfile in prod** | Exact call counts | Distorts fast functions; slows the service |
-| **Idle process profile** | Clean but useless graph | Wrong workload → wrong optimization |
-| **Per-service CPU** | Host looks busy | Which frame inside the worker |
-| **Metrics to add** | Continuous profiles, loop-lag (asyncio), before/after flame compare | “We optimized the DB” with no SVG |
+> [!pitfall]
+> **`cProfile` in Production & Idle Profiling:** Running deterministic `cProfile` in production hooks every Python call, inflating the apparent cost of small frequent functions and slowing the service. Equally useless is profiling an idle process—always profile under realistic traffic, and switch to `--idle`/tracing if CPU is low.
 
 ---
 
@@ -478,33 +489,93 @@ When the target is met or remaining frames are small relative to effort—Amdahl
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A Python API endpoint is CPU-bound in production. Why should you attach `py-spy` instead of `cProfile`?**  
+> `py-spy` is an out-of-process sampling profiler: it periodically reads stack traces with very low overhead and requires no code changes or service restart. `cProfile` is a deterministic profiler that hooks every function call, adding heavy overhead and inflating the apparent cost of tiny, frequently called functions.
+
+> [!interview]
+> **How do you read a flame graph, and what do people commonly misread?**  
+> Each box is a stack frame stacked on its caller; **width** is the percentage of samples (where time is spent). People often misread the x-axis as chronological time (it is actually sorted alphabetically) or chase tall, narrow stacks (which just mean deep call chains, not high cost). Always target the widest plateaus.
+
+> [!interview]
+> **Your Python service has 900 ms $p_{99}$ latency, but `py-spy` on-CPU shows 5% CPU and an empty-looking graph. What does that tell you?**  
+> The process is waiting, not computing. On-CPU sampling only captures threads actively running on CPU. Switch to wall-clock / `py-spy --idle` profiling, check lock contention, inspect event-loop lag (for `asyncio`), and use distributed tracing to find slow downstream I/O or DB queries.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Profiling Python Quiz](/practice/quizzes/perf-profiling-python/).
+
+<details>
+<summary><strong>1. What is the key difference between a sampling profiler (`py-spy`) and a deterministic profiler (`cProfile`)?</strong></summary>
+
+A sampling profiler periodically snapshots call stacks with low overhead (safe for production), whereas a deterministic profiler instruments every function entry/exit, adding high overhead and skewing small frequent calls.
+</details>
+
+<details>
+<summary><strong>2. In a flame graph, what does the width of a frame represent? What does the x-axis represent?</strong></summary>
+
+Width represents the proportion of samples containing that frame (where time is spent). The x-axis is sorted (usually alphabetically) to merge identical stacks—it does **not** represent chronological time.
+</details>
+
+<details>
+<summary><strong>3. If a frame represents $p = 5\%$ of total runtime, what is the maximum possible overall speedup from optimizing that frame to zero?</strong></summary>
+
+By Amdahl's Law, $1 / (1 - 0.05) \approx 1.053\times$ (at most a 5% improvement). Fix the widest frames first.
+</details>
+
+<details>
+<summary><strong>4. Which `py-spy` flag includes sleeping/waiting threads so you can see where an `asyncio` or I/O-bound worker is stalling?</strong></summary>
+
+`--idle` (wall-clock / including idle threads).
+</details>
+
+<details>
+<summary><strong>5. Which Python profiler tracks CPU, Python vs. native time, and per-line memory allocations (including GPU)?</strong></summary>
+
+**Scalene** (while `memray` is also specialized for deep native/Python memory profiling).
+</details>
+
+<details>
+<summary><strong>6. When should you stop optimizing a service after profiling?</strong></summary>
+
+When the latency/CPU target SLO is met or remaining hot frames are so small that Amdahl's Law yields negligible return for the engineering effort.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                      PERFORMANCE PROFILING  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Measure, never guess. Sampling + flame graph → fix widest → measure again.
-
-TOOLS         py-spy (prod) | cProfile (script) | Scalene (CPU/mem/GPU) | memray | Pyroscope
-FLAME GRAPH   width = sample share | L→R not time | tall ≠ expensive | widest plateau = hot
-LOOP          reproduce → profile 30–60s → fix biggest → re-profile → stop at target
-
-BUSY vs WAIT  Profiles show busy | Tracing / wall-clock / --idle show waiting
-ASYNC         Event loop dominates samples | hunt blockers | loop-lag metric
-AMDAHL        speedup = 1 / ((1-p) + p/s) | p=0.05 even s=∞ saves only 5%
-
-ANTI-PATTERNS X guess  X cProfile in prod  X idle workload  X x-axis as time
-              X CPU profile for waits  X fix tiny frames first  X no re-measure
-NEXT          Load / stress / soak / spike tests → [SD-J-011] Lesson 11
-====================================================================================================
-```
+> [!cheatsheet] Profiling Python — Master Cheat Sheet
+> ### 1. Core Loop
+> Reproduce realistic load → attach sampling profiler (`py-spy`) for 30–60s → fix widest flame-graph plateau → re-profile → stop at SLO.
+>
+> ### 2. Tool Selection
+> - **`py-spy`:** Production sampling profiler (no restart, low overhead; `--idle` for waits)
+> - **`cProfile`:** Deterministic local/script profiler (too much overhead for prod)
+> - **`Scalene` / `memray`:** Memory allocation + Python vs. native CPU breakdown
+> - **Pyroscope:** Continuous profiling in production
+>
+> ### 3. Flame Graph & Amdahl Rules
+> - **Width:** Sample share (fix widest plateaus first, e.g., `json.dumps` → `orjson`)
+> - **Height / X-axis:** Deep stack ≠ expensive; left-to-right ≠ time
+> - **Busy vs. Wait:** Profiles show *busy*; tracing / `--idle` / loop-lag show *waiting*
+> - **Amdahl:** $\text{Speedup} = 1 / ((1 - p) + p/s)$ — $p = 0.05$ saves at most $5\%$
+>
+> ### 4. Profiling Checklist
+> - [ ] Run USE Method first (Lesson 09) to confirm no infra/pool saturation
+> - [ ] Profile under realistic production or load-test traffic (never idle)
+> - [ ] Save before/after flame-graph SVGs to prove the fix worked
+> - [ ] Add continuous profiling + CI latency gates to catch regressions
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the flame-graph guide, tool grid, and interview answers: [SD-J-010.pdf](https://backendroadmap.com/notes/system-design/SD-J-010.pdf).
+Download these notes as a printable PDF with the flame-graph guide, tool grid, and interview answers: [SD-J-010.pdf](/notes/system-design/SD-J-010.pdf).
 
 ---
 

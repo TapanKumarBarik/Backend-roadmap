@@ -1,15 +1,37 @@
 # Retries & Delayed Messages: Retry Topics Without Blocking Kafka
 
-> **Prerequisites:** [Lesson 09: Dead-Letter Queues](../09-dead-letter-queues/README.md) · [Lesson 07: Kafka Ordering Guarantees](../07-kafka-ordering-guarantees/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing non-blocking Kafka retry pipelines, and candidates asked "how do you implement delayed retries in Kafka without blocking the partition?"  
-> **Free PDF Notes:** [Download SD-I-010.pdf](https://backendroadmap.com/notes/system-design/SD-I-010.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 10 of 20** · Prerequisites: [Lesson 09: Dead-Letter Queues](../09-dead-letter-queues/README.md) · [Lesson 07: Kafka Ordering Guarantees](../07-kafka-ordering-guarantees/README.md)
 
-> [!NOTE]
-> **In one line:** Blocking `Thread.sleep()` inside a Kafka consumer stalls the entire partition and triggers `max.poll.interval.ms` rebalances. Instead, publish failed transient messages to **tiered retry topics** (`orders.retry-10s`, `orders.retry-1m`, `orders.retry-10m`), commit the main offset immediately, and let dedicated retry consumers `pause()`/`resume()` partitions until each message's `execute_at` timestamp arrives—moving exhausted messages to a **DLQ**.
+> [!sixty]
+> 1. **Never `Thread.sleep()` inside a Kafka `poll()` loop.** Sleeping stalls the entire partition (head-of-line blocking) and breaches `max.poll.interval.ms`, triggering rebalance storms.
+> 2. **Use tiered non-blocking retry topics.** Route transient failures through `retry-10s` $\to$ `retry-1m` $\to$ `retry-10m` $\to$ `DLQ`, committing the main topic offset immediately so healthy traffic keeps moving.
+> 3. **Fixed tier delays preserve FIFO `execute_at` order.** Because every record in `retry-1m` shares the same 1-minute delay, timestamps are naturally sorted; the retry consumer uses `pause()`/`resume()` while `poll()` keeps heartbeats alive.
+> 4. **Add small jitter ($\pm 10\%\text{–}20\%$) and circuit breakers.** Small jitter smears thundering herds without causing large HoL delays, while a circuit breaker pauses main consumption during a 100% downstream outage.
+> 5. **Know the ordering trade-off.** Moving a failed keyed event to a retry topic lets newer events for that key pass it; use a per-key parking store if strict order is mandatory, and use a DB/Temporal scheduler for multi-hour/day delays.
 
 > [!TIP]
-> **The Golden Rule:** Never sleep for seconds or minutes inside a `poll()` loop. Use **tiered delay topics** (exponential backoff) for non-ordered events, or a **per-key parking store** if strict per-entity ordering must be preserved across retries.
+> **Free PDF Notes:** [Download SD-I-010.pdf](/notes/system-design/SD-I-010.pdf)
+
+## Roadmap
+
+Retrying a transient failure in Kafka without stalling an entire partition—or getting evicted from the consumer group—requires decoupling retry delay from the main `poll()` loop.
+
+After this lecture you will be able to:
+- Explain why in-process `sleep()` retries cause head-of-line blocking and `max.poll.interval.ms` rebalance evictions.
+- Design a tiered retry-topic topology (`main` $\to$ `retry-10s` $\to$ `retry-1m` $\to$ `retry-10m` $\to$ `DLQ`) using `pause()` and `resume()`.
+- Balance jitter ($\pm 10\%\text{–}20\%$) against head-of-line delay inside a fixed-tier retry partition.
+- Combine fast in-memory retries (50 ms, 150 ms) with tiered retry topics and circuit breakers to avoid retry amplification.
+- Choose between retry topics, per-key parking stores (for strict order), and DB/Temporal schedulers (for hour/day delays).
+
+> [!key]
+> Never sleep inside a Kafka `poll()` loop; route transient failures to fixed-delay tiered retry topics (`retry-10s`, `retry-1m`, `retry-10m`), commit the main offset immediately, and let retry consumers `pause()`/`resume()` partitions until `execute_at` arrives—escalating exhausted messages to a DLQ.
+
+> [!model]
+> **Fixed-Delay Tiers = Sorted Conveyor Belts:** If a single retry topic mixed 5-second and 30-minute delays, a 30-minute message at the head would block every 5-second message behind it. Giving each delay tier its own topic (`retry-10s`, `retry-1m`, `retry-10m`) guarantees every partition is naturally sorted by `execute_at`.
+
+> [!pitfall]
+> **Retrying Into a 100% Downstream Outage:** If Stripe or your DB is completely down, blindly forwarding 10,000 msg/s through `retry-10s` $\to$ `retry-1m` amplifies traffic 3x–5x and slams the recovering dependency with a thundering herd. Trip a circuit breaker to `pause()` the main consumer until a health probe succeeds.
 
 ---
 
@@ -514,29 +536,82 @@ Most transient network blips (a single TCP reset or leader election) resolve in 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can't you just `Thread.sleep(30_000)` inside a Kafka consumer when a downstream API returns 503?**  
+> Sleeping inside `poll()` blocks every other message in that partition (head-of-line blocking). Worse, if a batch of messages sleeps past `max.poll.interval.ms` (default 5 minutes), the Group Coordinator evicts the consumer, triggers a rebalance, and replays the entire uncommitted batch on another pod.
+
+> [!interview]
+> **How do tiered retry topics work in Kafka, and why do we use multiple fixed-delay topics instead of one?**  
+> When a transient failure occurs, the consumer publishes the record (with `attempt` and `execute_at` headers) to `retry-10s` and commits the main offset immediately. If it fails again, it moves to `retry-1m`, `retry-10m`, and finally the DLQ. Using separate fixed-delay topics ensures `execute_at` timestamps within each topic are monotonically ordered, so a 10-minute retry never blocks a 10-second retry behind it.
+
+> [!interview]
+> **How does a retry consumer wait for `execute_at` without getting kicked out of the consumer group?**  
+> When the retry consumer reads a record whose `execute_at > now`, it calls `consumer.pause(partition)` and continues calling `poll()` in its loop (which returns empty records while keeping heartbeats and `max.poll.interval.ms` alive). Once `now >= execute_at`, it calls `consumer.resume(partition)` and processes the record.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Retries & Delayed Messages Quiz](/practice/quizzes/msg-retries-delayed-messages/).
+
+<details>
+<summary><strong>1. What two problems happen when you sleep for 60 seconds inside a Kafka consumer's `poll()` loop?</strong></summary>
+
+1) Head-of-line blocking stalls all other messages in that partition; 2) exceeding `max.poll.interval.ms` causes the coordinator to evict the consumer and trigger a rebalance/replay.
+</details>
+
+<details>
+<summary><strong>2. Why do tiered retry topics (`retry-10s`, `retry-1m`, `retry-10m`) keep `execute_at` naturally sorted?</strong></summary>
+
+Because every message entering a given tier has the same fixed delay added to its arrival time, so partition offset order matches `execute_at` chronological order.
+</details>
+
+<details>
+<summary><strong>3. How does `consumer.pause(partition)` differ from `Thread.sleep()` during a retry delay?</strong></summary>
+
+`pause()` stops fetching new records from that partition while allowing the consumer's `poll()` loop to keep running and sending heartbeats—preventing group eviction.
+</details>
+
+<details>
+<summary><strong>4. Why should jitter on a tiered Kafka retry topic be small ($\pm 10\%\text{–}20\%$) rather than full jitter ($[0, \text{delay}]$)?</strong></summary>
+
+Full jitter inside a FIFO partition can place a `t + 12s` message ahead of a `t + 2s` message, causing the earlier message to stall the later one. Small jitter smears spikes without major HoL delay.
+</details>
+
+<details>
+<summary><strong>5. Why do teams often combine 1–2 fast in-memory retries (50 ms, 150 ms) with tiered retry topics?</strong></summary>
+
+Most transient network blips resolve in $< 200\text{ ms}$. Fast in-memory retries handle those immediately without an extra Kafka hop or breaking per-key order, while sustained outages spill to retry topics.
+</details>
+
+<details>
+<summary><strong>6. When should you avoid Kafka retry topics and use a DB/timer scheduler or Temporal instead?</strong></summary>
+
+For arbitrary long delays (hours, days, or months like trial expirations) or when strict per-key ordering must be preserved across retries (use a per-key parking store).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    RETRIES & DELAYED MESSAGES — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NEVER SLEEP IN POLL(): Thread.sleep() causes HoL blocking + exceeds max.poll.interval.ms -> rebalance|
-+---------------------------------------------------------------------------------------------------------+
-| 2. TIERED RETRY TOPICS: main -> retry-10s -> retry-1m -> retry-10m -> DLQ.                              |
-|    Fixed delay per tier = execute_at is naturally sorted in FIFO order!                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PAUSE / RESUME: Retry consumer calls pause(partition) until now >= execute_at, while poll() keeps    |
-|    heartbeats alive so the consumer is never evicted from the group.                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. JITTER & CIRCUIT BREAKER: Small jitter (+/-20%) prevents thundering herd. Pause main consumer on     |
-|    100% downstream outage instead of amplifying traffic through retry tiers.                            |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ORDERING CAVEAT: Retry topics break per-key order (newer events pass failed ones). Use per-key       |
-|    parking if strict order is required.                                                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 6. LONG DELAYS (hours/days): Use a DB/timer scheduler or Temporal, not Kafka retry topics.              |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Retries & Delayed Messages — Master Cheat Sheet
+> ### 1. Non-Blocking Retry Architecture
+> - **Never sleep in `poll()`:** `Thread.sleep()` causes HoL blocking + `max.poll.interval.ms` eviction.
+> - **Tiered topics:** `main` $\to$ `retry-10s` $\to$ `retry-1m` $\to$ `retry-10m` $\to$ `DLQ`.
+> - **Fixed delay per tier:** Keeps `execute_at` naturally sorted in FIFO partition order.
+>
+> ### 2. Consumer Mechanics & Guardrails
+> - **`pause()` / `resume()`:** Retry consumer pauses the partition until `now >= execute_at` while `poll()` keeps heartbeats alive.
+> - **Jitter & circuit breaker:** Small jitter ($\pm 20\%$) prevents thundering herds; circuit breaker pauses main consumer on 100% downstream outage.
+> - **Fast + slow combo:** 1–2 sub-200 ms in-memory retries absorb brief blips before spilling to retry topics.
+>
+> ### 3. Edge Cases & Checklist
+> - [ ] Use a **per-key parking store** if strict per-entity ordering must survive retries
+> - [ ] Use a **DB/timer scheduler or Temporal** for long delays (hours/days)
+> - [ ] Cap total retry attempts and route exhausted messages to a monitored DLQ
+> - [ ] Ensure consumers are idempotent—retrying after partial side effects must be safe
 
 ---
 
@@ -551,7 +626,7 @@ Most transient network blips (a single TCP reset or leader election) resolve in 
 
 ## Free PDF Notes
 
-[SD-I-010.pdf](https://backendroadmap.com/notes/system-design/SD-I-010.pdf)
+[SD-I-010.pdf](/notes/system-design/SD-I-010.pdf)
 
 ---
 

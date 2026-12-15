@@ -1,0 +1,213 @@
+{
+  "title": "Profiling Python",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/10-profiling-python/README.md",
+  "description": "Sampling vs deterministic profilers (py-spy, cProfile, Scalene, memray), reading flame graphs, Amdahl's Law on hot frames, and separating busy from waiting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a sampling profiler like py-spy preferred over cProfile in production?",
+      "options": [
+        { "id": "a", "text": "py-spy attaches out-of-process with low overhead and no restart, whereas cProfile hooks every call and distorts fast functions" },
+        { "id": "b", "text": "cProfile only works on Java programs" },
+        { "id": "c", "text": "py-spy automatically rewrites slow SQL queries" },
+        { "id": "d", "text": "cProfile cannot measure function calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sampling periodically snapshots stacks cheaply; deterministic profiling adds per-call overhead that skews production latency."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a CPU flame graph, what does the horizontal width of a box represent?",
+      "options": [
+        { "id": "a", "text": "The percentage of samples in which that function was on the stack (where CPU time is spent)" },
+        { "id": "b", "text": "The chronological start-to-end timestamp of the request" },
+        { "id": "c", "text": "The number of lines of code in that function" },
+        { "id": "d", "text": "The network bandwidth used by the function" }
+      ],
+      "answer": ["a"],
+      "explanation": "Width = sample share; the x-axis is sorted to merge identical stacks, not ordered by time."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "In a flame graph, a very tall, narrow stack tower is always more expensive than a short, wide plateau.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Height only shows call-stack depth; width shows sample share (cost). Always target the widest plateaus."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If an on-CPU flame graph shows json.dumps taking 40% of samples, what is the best next step?",
+      "options": [
+        { "id": "a", "text": "Fix that widest frame first (e.g., switch to orjson or serialize fewer fields), then re-profile to verify" },
+        { "id": "b", "text": "Rewrite a 1% helper function first" },
+        { "id": "c", "text": "Assume the database is the bottleneck" },
+        { "id": "d", "text": "Disable JSON responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always fix the widest plateau first and capture an after-profile to confirm the improvement."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "By Amdahl's Law, if a function accounts for p = 5% of total runtime, what is the maximum speedup from making it infinitely fast?",
+      "options": [
+        { "id": "a", "text": "Only ~5% (1 / 0.95 ≈ 1.053x)" },
+        { "id": "b", "text": "20x faster" },
+        { "id": "c", "text": "50% faster" },
+        { "id": "d", "text": "2x faster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Speedup = 1 / ((1 - p) + p/s). With p = 0.05 and s -> infinity, speedup is 1 / 0.95 ≈ 1.053x."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "API p99 latency is 900 ms, but CPU utilization is only 10%. Why won't an on-CPU profile show the cause?",
+      "options": [
+        { "id": "a", "text": "On-CPU profiling only samples running threads; when CPU is low, the service is waiting on I/O, locks, or downstream calls" },
+        { "id": "b", "text": "py-spy only works when CPU is 100%" },
+        { "id": "c", "text": "Python hides slow functions from profilers" },
+        { "id": "d", "text": "Flame graphs cannot render functions slower than 100 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Profiles show what is busy; use distributed tracing, wall-clock profiling, or py-spy --idle to see what is waiting."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which py-spy option lets you inspect sleeping/waiting threads in an I/O-bound or asyncio service?",
+      "options": [
+        { "id": "a", "text": "--idle" },
+        { "id": "b", "text": "--no-gil" },
+        { "id": "c", "text": "--cprofile" },
+        { "id": "d", "text": "--drop-frames" }
+      ],
+      "answer": ["a"],
+      "explanation": "py-spy record --idle includes idle/waiting stack samples alongside active CPU samples."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does profiling an idle process produce a misleading flame graph?",
+      "options": [
+        { "id": "a", "text": "It doesn't exercise the real production hot paths or concurrency contention" },
+        { "id": "b", "text": "Idle processes crash when sampled" },
+        { "id": "c", "text": "py-spy refuses to attach to idle PIDs" },
+        { "id": "d", "text": "Idle profiles delete memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always profile under realistic production or load-test traffic so sample shares reflect real bottlenecks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which tool is best suited for continuous, always-on production profiling across a fleet?",
+      "options": [
+        { "id": "a", "text": "Pyroscope (or similar continuous sampling profiler)" },
+        { "id": "b", "text": "Manual print(time.time()) statements" },
+        { "id": "c", "text": "Running cProfile on every HTTP request" },
+        { "id": "d", "text": "Checking df -h" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous profilers collect low-overhead samples over time so you can compare flame graphs before and after deploys."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Python profiler breaks down Python vs. native C CPU time as well as per-line memory allocations?",
+      "options": [
+        { "id": "a", "text": "Scalene" },
+        { "id": "b", "text": "iostat" },
+        { "id": "c", "text": "pg_stat_activity" },
+        { "id": "d", "text": "sar" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scalene profiles CPU (Python vs native), memory allocations, and even GPU usage at line granularity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which tool from Bloomberg specializes in tracking Python and native C/C++ memory allocations and leaks?",
+      "options": [
+        { "id": "a", "text": "memray" },
+        { "id": "b", "text": "Locust" },
+        { "id": "c", "text": "PgBouncer" },
+        { "id": "d", "text": "Brotli" }
+      ],
+      "answer": ["a"],
+      "explanation": "memray traces memory allocations across Python and native extensions to pinpoint leaks and high-water marks."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In a flame graph, the left-to-right x-axis order shows the exact chronological sequence in which functions were called.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard flame graphs sort sibling frames alphabetically to merge identical call stacks; left-to-right is not time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does cProfile distort the apparent cost of tiny, frequently called helper functions?",
+      "options": [
+        { "id": "a", "text": "Deterministic hook overhead is paid on every single function call, inflating small functions relative to native/larger calls" },
+        { "id": "b", "text": "cProfile skips functions shorter than 10 lines" },
+        { "id": "c", "text": "cProfile runs on a different server" },
+        { "id": "d", "text": "cProfile only samples every 10 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed per-call instrumentation overhead disproportionately inflates tight loops of small Python functions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the relationship between the USE Method (Lesson 09) and profiling?",
+      "options": [
+        { "id": "a", "text": "Run USE first to rule out saturated hardware/software pools; profile the code when USE shows no resource saturation" },
+        { "id": "b", "text": "Always profile code before checking if the disk or DB pool is saturated" },
+        { "id": "c", "text": "USE and profiling are mutually exclusive" },
+        { "id": "d", "text": "Profiling replaces monitoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "No amount of Python code optimization fixes a saturated disk or exhausted connection pool; USE checks infra/pools first."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you prevent performance regressions from sneaking back in after optimizing a hot path?",
+      "options": [
+        { "id": "a", "text": "Combine continuous profiling in production with CI performance benchmarks/tests enforcing latency thresholds" },
+        { "id": "b", "text": "Delete all unit tests" },
+        { "id": "c", "text": "Never deploy new code" },
+        { "id": "d", "text": "Turn off logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "CI latency gates plus continuous profiling catch regressions before or immediately after deploy."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When should you stop a profiling-and-optimization loop?",
+      "options": [
+        { "id": "a", "text": "When the latency/CPU SLO target is met or remaining frames are too small to justify the effort" },
+        { "id": "b", "text": "Only when CPU usage reaches 0.00%" },
+        { "id": "c", "text": "Before measuring the after-state" },
+        { "id": "d", "text": "After fixing only the smallest 0.5% frame" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stop when targets are met and Amdahl's Law shows diminishing returns."
+    }
+  ]
+}

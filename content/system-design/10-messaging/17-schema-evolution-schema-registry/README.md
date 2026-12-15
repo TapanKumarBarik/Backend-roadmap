@@ -1,15 +1,37 @@
 # Schema Evolution & Schema Registry: Backward vs Forward Compatibility
 
-> **Prerequisites:** [Lesson 16: Inbox Pattern & Deduplication](../16-inbox-pattern-deduplication/README.md) · [Lesson 02: Message Queues vs Event Streams](../02-message-queues-vs-event-streams/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and data engineers evolving event contracts across independent microservices, and candidates asked "how do you change an event schema without breaking consumers or losing old messages?"  
-> **Free PDF Notes:** [Download SD-I-017.pdf](https://backendroadmap.com/notes/system-design/SD-I-017.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 17 of 20** · Prerequisites: [Lesson 16: Inbox Pattern & Deduplication](../16-inbox-pattern-deduplication/README.md) · [Lesson 02: Message Queues vs Event Streams](../02-message-queues-vs-event-streams/README.md)
 
-> [!NOTE]
-> **In one line:** A **Schema Registry** is a versioned contract store that assigns an integer **schema ID** to every event shape and enforces **compatibility rules** (Backward, Forward, Full) at publish/registration time—so producers and consumers can deploy independently without deserialization crashes or shipping redundant JSON field names in every message.
+> [!sixty]
+> 1. **Never deploy breaking schema changes to a live topic.** Independent microservices deploy on separate schedules, and immutable event logs (Kafka, S3) cannot be rewritten in place—one unguarded rename poisons every consumer.
+> 2. **A 5-byte wire header replaces repeated JSON keys.** Prepending `0x00` + a 4-byte `schema_id` before Avro or Protobuf binary bytes cuts payload size by 60%–85%, saving broker disk, replication, and cross-AZ egress.
+> 3. **Compatibility direction dictates deploy order.** `BACKWARD` means new consumers read old data (upgrade consumers first); `FORWARD` means old consumers read new data (upgrade producers first); `FULL` allows any deploy order.
+> 4. **Always prefer `*_TRANSITIVE` modes.** Non-transitive `BACKWARD` only checks $V_n$ against $V_{n-1}$, letting field resurrections break historical log replays from $V_1$.
+> 5. **Rename or retype fields with Expand-and-Contract.** Add the new optional field with a default, dual-write both fields, migrate all consumers, and retire the old field—never rename in place.
 
 > [!TIP]
-> **The Golden Rule:** In event-driven systems, you cannot deploy all producers and consumers atomically, and you cannot rewrite immutable log history (Kafka topics, S3 archives). Default to **FULL_TRANSITIVE** compatibility for long-lived event streams, or **BACKWARD_TRANSITIVE** if you always upgrade consumers before producers.
+> **Free PDF Notes:** [Download SD-I-017.pdf](/notes/system-design/SD-I-017.pdf)
+
+## Roadmap
+
+In event-driven systems, producers and consumers evolve independently while immutable logs retain months of historical payloads. A Schema Registry enforces structural contracts at registration time so teams ship fast without breaking deserialization.
+
+After this lecture you will be able to:
+- Explain the 5-byte Schema Registry wire format (`0x00` + 4-byte ID) and why the Registry stays off the per-message hot path.
+- Choose between `BACKWARD`, `FORWARD`, `FULL`, and `*_TRANSITIVE` compatibility modes based on deployment order and replay needs.
+- Compare Avro, Protobuf, and JSON Schema trade-offs for wire size, field matching, and tag reservation.
+- Execute zero-downtime field renames and type changes using the **Expand-and-Contract** pattern.
+- Guard production pipelines against raw JSON poison pills, schema sprawl, and Registry cold-start outages.
+
+> [!key]
+> A **Schema Registry** is a versioned contract store that assigns an immutable integer **schema ID** to every event shape and enforces **compatibility rules** (`BACKWARD`, `FORWARD`, `FULL`, and `*_TRANSITIVE`) at publish/registration time—allowing producers and consumers to deploy independently while cutting wire payloads by 60%–85%.
+
+> [!model]
+> **Immutable ID Lookup, Not Hot-Path Proxy:** Producers register or look up a schema once to get a 4-byte integer ID, then emit `0x00 + ID + binary`. Consumers cache `ID -> Schema` in memory forever, so the Registry only sees HTTP traffic on cold starts or when a brand-new schema version first appears.
+
+> [!pitfall]
+> **Structural Compatibility ≠ Semantic Compatibility:** A Schema Registry passes a change from `amount: 12.50` (dollars) to `amount: 1250` (cents) if both are numeric—quietly overcharging customers 100x. Pair structural registry checks with clear unit suffixes (`amount_cents`) and consumer-driven contract tests, and set `auto.register.schemas=false` in production.
 
 ---
 
@@ -701,28 +723,84 @@ Use **crypto-shredding**: encrypt PII fields inside the schema using a per-user 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between BACKWARD, FORWARD, and FULL compatibility in a Schema Registry, and why does `_TRANSITIVE` matter?**  
+> **BACKWARD** means a new consumer ($V_2$) can read old producer data ($V_1$), so you upgrade consumers first (allowed: add optional field with default, delete any field). **FORWARD** means an old consumer ($V_1$) can read new producer data ($V_2$), so you upgrade producers first (allowed: add any field, delete optional field with default). **FULL** satisfies both, allowing arbitrary deploy order. Adding **`_TRANSITIVE`** validates $V_n$ against *all* prior versions ($V_1 \dots V_{n-1}$), preventing field-type resurrection bugs when replaying old Kafka events.
+
+> [!interview]
+> **How do you rename a field or change its type (e.g., `amount: float` to `total_cents: long`) on a live Kafka topic with zero downtime?**  
+> Never rename or retype in place—the Registry rejects it with `HTTP 409 Conflict`. Use **Expand-and-Contract**: (1) add `total_cents` as an optional field with a default (`null`), (2) update producers to dual-write both `amount` and `total_cents`, (3) migrate all consumers to read `total_cents` (falling back to `amount`), and (4) stop writing `amount` and optionally retire it in a future version.
+
+> [!interview]
+> **If the Schema Registry goes down for 15 minutes, does your Kafka cluster stop processing messages?**  
+> Existing running producers and consumers with warm in-memory `schema_id -> schema` caches continue operating normally as long as no brand-new schema ID appears. However, newly autoscaled pods with cold caches will fail to serialize/deserialize until the Registry recovers—so run the Registry HA (backed by a replicated `_schemas` topic) and disable `auto.register.schemas` in production.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Schema Evolution & Schema Registry Quiz](/practice/quizzes/msg-schema-evolution-schema-registry/).
+
+<details>
+<summary><strong>1. What is the 5-byte prefix that Confluent/Glue Schema Registry serializers prepend to every binary Kafka message?</strong></summary>
+
+`0x00` (1 magic byte identifying the wire format) followed by a 4-byte big-endian `uint32` schema ID.
+</details>
+
+<details>
+<summary><strong>2. In `BACKWARD` compatibility mode, which side must be deployed first when introducing a new schema version?</strong></summary>
+
+**Consumers first**—because new consumers ($V_2$) can read both old ($V_1$) and new ($V_2$) payloads, whereas old consumers ($V_1$) might fail on $V_2$ payloads.
+</details>
+
+<details>
+<summary><strong>3. Why does Avro require the exact writer schema to decode bytes, whereas Protobuf can skip unknown fields without it?</strong></summary>
+
+Avro writes zero field tags on the wire (matching fields strictly by position/name against the writer schema), while Protobuf encodes numeric field tags (`= 1`, `= 2`) and wire types directly in the payload.
+</details>
+
+<details>
+<summary><strong>4. Why should `auto.register.schemas` be set to `false` in production?</strong></summary>
+
+To prevent buggy or canary producers from registering unreviewed or incompatible schemas at runtime; schemas should be validated and pre-registered in CI/CD.
+</details>
+
+<details>
+<summary><strong>5. What happens when a consumer configured for Avro encounters a raw JSON message (`{...}`) on the topic?</strong></summary>
+
+Byte `0` is `0x7B` (`{`) instead of `0x00`, causing a `SerializationException`. The consumer must catch it, route the poison pill to a DLQ, commit the offset, and alert—otherwise the partition stalls in a crash loop.
+</details>
+
+<details>
+<summary><strong>6. Which subject naming strategy lets you store multiple distinct event types (`OrderPlaced`, `OrderCancelled`) in a single ordered `orders` topic?</strong></summary>
+
+`TopicRecordNameStrategy` (creating subjects like `orders-OrderPlaced` and `orders-OrderCancelled`), or a Protobuf `oneof` / Avro union envelope schema.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                  SCHEMA EVOLUTION & SCHEMA REGISTRY — MASTER CHEAT SHEET                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WIRE FORMAT: [0x00 magic byte (1B)] + [Schema ID (4B big-endian)] + [Compact Binary (Avro/Proto)].   |
-|    Cuts payload size 60%-85% vs JSON; Registry is NOT on the per-message hot path (cache IDs forever).  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. COMPATIBILITY:                                                                                       |
-|    - BACKWARD (consumers upgrade first): add optional w/ default, delete any field.                     |
-|    - FORWARD  (producers upgrade first): add any field, delete optional w/ default.                     |
-|    - FULL     (upgrade in any order):    add/delete ONLY optional fields w/ defaults.                   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TRANSITIVE TRAP: Always use *_TRANSITIVE (FULL_TRANSITIVE) so V3 is checked against V1..V2, not V2.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SAFE BREAKING CHANGE: Expand-and-Contract (Add new -> Dual-write -> Migrate readers -> Drop old).    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PROD CONTROLS: auto.register.schemas=false, CI/CD compatibility gate, DLQ for SerializationException,|
-|    Protobuf `reserved` tags, and never confuse structural compatibility with semantic changes (cents/$).  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Schema Evolution & Schema Registry — Master Cheat Sheet
+> ### 1. Wire Format & Hot Path
+> - **Wire Prefix:** `[0x00 magic byte (1B)] + [Schema ID (4B big-endian)] + [Binary Avro/Protobuf]`.
+> - **Payload Savings:** 60%–85% smaller than JSON (e.g., 90 B vs 420 B).
+> - **Cache:** Schema IDs are immutable—consumers cache `ID -> Schema` in memory forever (Registry is off the hot path).
+>
+> ### 2. Compatibility Modes
+> - **`BACKWARD` (Consumers first):** Add optional field with default; delete any field.
+> - **`FORWARD` (Producers first):** Add any field; delete optional field with default.
+> - **`FULL` (Any deploy order):** Add or delete *only* optional fields with defaults.
+> - **`*_TRANSITIVE`:** Validates against *all* prior versions ($V_1 \dots V_{n-1}$), protecting historical log replays.
+>
+> ### 3. Production & Evolution Checklist
+> - [ ] Use `FULL_TRANSITIVE` (or `BACKWARD_TRANSITIVE`) for long-lived event streams
+> - [ ] Rename/retype via **Expand-and-Contract** (Add new $\to$ Dual-write $\to$ Migrate readers $\to$ Drop old)
+> - [ ] Set `auto.register.schemas=false` in prod and gate schema compatibility in CI/CD
+> - [ ] Catch `SerializationException` on bad magic bytes and route poison pills to a DLQ
+> - [ ] Reserve deleted Protobuf field numbers (`reserved 4;`) and avoid semantic unit drift (`cents` vs `dollars`)
 
 ---
 
@@ -737,7 +815,7 @@ Use **crypto-shredding**: encrypt PII fields inside the schema using a per-user 
 
 ## Free PDF Notes
 
-[SD-I-017.pdf](https://backendroadmap.com/notes/system-design/SD-I-017.pdf)
+[SD-I-017.pdf](/notes/system-design/SD-I-017.pdf)
 
 ---
 

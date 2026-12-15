@@ -1,0 +1,211 @@
+{
+  "title": "Kafka Producers & Consumers: acks=all, Batching, Keys & Prefetch",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/03-kafka-producers-consumers/README.md",
+  "description": "Kafka producer batching, compression, acks durability levels, idempotent producers, partition keys, and consumer pull/offset commit tuning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does acks=all (-1) guarantee when a Kafka producer writes a batch?",
+      "options": [
+        { "id": "a", "text": "The partition leader and all replicas currently in the In-Sync Replicas (ISR) list have persisted the batch" },
+        { "id": "b", "text": "Every broker in the entire Kafka cluster—including offline ones—has a copy" },
+        { "id": "c", "text": "At least one consumer group has processed the batch" },
+        { "id": "d", "text": "The producer does not wait for any broker response" }
+      ],
+      "answer": ["a"],
+      "explanation": "acks=all waits for the leader and all currently in-sync replicas (ISR), governed by min.insync.replicas."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under what condition does a Kafka producer suffer silent data loss with acks=1?",
+      "options": [
+        { "id": "a", "text": "The leader writes to its local log and acks the producer, then crashes before followers replicate the batch" },
+        { "id": "b", "text": "A consumer calls commitSync() before processing" },
+        { "id": "c", "text": "linger.ms is set to 0" },
+        { "id": "d", "text": "compression.type is set to lz4" }
+      ],
+      "answer": ["a"],
+      "explanation": "With acks=1, the leader responds immediately after local append. If it dies before followers fetch the record and an unclean/new leader takes over, that record is lost."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do linger.ms and batch.size interact in a Kafka producer's RecordAccumulator?",
+      "options": [
+        { "id": "a", "text": "A batch is sent as soon as it reaches batch.size bytes OR lingers for linger.ms milliseconds, whichever comes first" },
+        { "id": "b", "text": "The producer always waits the full linger.ms even after batch.size is full" },
+        { "id": "c", "text": "They apply only to consumer poll() loops" },
+        { "id": "d", "text": "They disable compression when both are non-zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "linger.ms sets an upper bound on how long the Sender thread waits to coalesce records into a batch of up to batch.size bytes."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Setting acks=all alone guarantees durability across two brokers even if min.insync.replicas is left at 1.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If followers fall behind and the ISR shrinks to just the leader (size 1), acks=all with min.insync.replicas=1 succeeds after writing to only 1 broker. Use min.insync.replicas=2 with RF=3."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does enable.idempotence=true prevent duplicate records on producer retry?",
+      "options": [
+        { "id": "a", "text": "Each batch carries a (ProducerID, SequenceNumber) pair that the broker checks and deduplicates" },
+        { "id": "b", "text": "The producer hashes the JSON payload and drops duplicates in local RAM" },
+        { "id": "c", "text": "The broker pauses all other producers until retries finish" },
+        { "id": "d", "text": "It forces acks=0 so retries never happen" }
+      ],
+      "answer": ["a"],
+      "explanation": "The broker tracks the last SequenceNumber per (ProducerID, Partition) and acks retried batches without appending them a second time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does modern Kafka use a 'sticky partitioner' when a producer sends messages with key=null?",
+      "options": [
+        { "id": "a", "text": "To group consecutive null-key messages into one partition's batch for higher throughput before rotating" },
+        { "id": "b", "text": "To guarantee global strict ordering across all partitions" },
+        { "id": "c", "text": "To pin all null-key messages permanently to partition 0" },
+        { "id": "d", "text": "To bypass topic replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Round-robin per record creates many tiny batches; the sticky partitioner fills a batch on one partition before switching, boosting batch efficiency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which partition key choice is most likely to create a severe hot-partition bottleneck?",
+      "options": [
+        { "id": "a", "text": "country_code (e.g., 90% of traffic is 'US')" },
+        { "id": "b", "text": "order_id (UUID)" },
+        { "id": "c", "text": "user_id across 10 million active users" },
+        { "id": "d", "text": "session_id" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-cardinality or skewed keys like country_code route nearly all traffic to a single partition, overloading one broker and one consumer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why doesn't the Kafka broker decompress batches when a producer sends lz4- or zstd-compressed batches?",
+      "options": [
+        { "id": "a", "text": "End-to-end compression saves broker CPU, disk space, and replication bandwidth; consumers decompress on read" },
+        { "id": "b", "text": "Kafka brokers do not support lz4 or zstd" },
+        { "id": "c", "text": "Compression is only applied to compacted topics" },
+        { "id": "d", "text": "Brokers strip compression headers before writing to disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Brokers validate/append the compressed batch bytes directly and replicate them compressed, letting consumers decompress."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when a Kafka producer's in-memory RecordAccumulator (buffer.memory) is completely full?",
+      "options": [
+        { "id": "a", "text": "send() blocks up to max.block.ms and then throws TimeoutException" },
+        { "id": "b", "text": "Kafka silently drops the oldest unacknowledged messages" },
+        { "id": "c", "text": "The producer spawns a new Kafka broker" },
+        { "id": "d", "text": "The consumer group rebalances" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blocking up to max.block.ms (default 60s) and throwing TimeoutException is how Kafka applies backpressure to the producer application."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if a consumer takes longer than max.poll.interval.ms to process a single poll() batch?",
+      "options": [
+        { "id": "a", "text": "The coordinator evicts the consumer from the group and triggers a partition rebalance" },
+        { "id": "b", "text": "The broker automatically commits the consumer's offsets" },
+        { "id": "c", "text": "The partition is permanently deleted" },
+        { "id": "d", "text": "The producer slows down linger.ms automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing to call poll() within max.poll.interval.ms signals a livelocked consumer, causing eviction and redelivery to another consumer."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "With enable.auto.commit=true, a consumer can lose messages if it crashes halfway through processing a batch whose offsets were already auto-committed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Auto-commit commits the highest offset returned by the previous poll() on a timer, regardless of whether your application finished processing all records."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which consumer configuration lets a broker wait until enough bytes are available before returning a fetch response, reducing empty polling RPCs?",
+      "options": [
+        { "id": "a", "text": "fetch.min.bytes paired with fetch.max.wait.ms" },
+        { "id": "b", "text": "acks=0" },
+        { "id": "c", "text": "linger.ms" },
+        { "id": "d", "text": "min.insync.replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "fetch.min.bytes tells the broker to accumulate at least N bytes (up to fetch.max.wait.ms) before replying to a consumer fetch request."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With enable.idempotence=true, what is the maximum safe value for max.in.flight.requests.per.connection while still preserving per-partition order?",
+      "options": [
+        { "id": "a", "text": "5" },
+        { "id": "b", "text": "1 only" },
+        { "id": "c", "text": "100" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka's idempotent producer tracks up to 5 in-flight batches per connection using sequence numbers, preserving order without dropping to 1."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is acks=0 an acceptable trade-off?",
+      "options": [
+        { "id": "a", "text": "High-volume telemetry, metrics, or clickstreams where occasional message loss is acceptable for minimal latency" },
+        { "id": "b", "text": "Bank ledger transfers and payment settlements" },
+        { "id": "c", "text": "Order placement events" },
+        { "id": "d", "text": "User password reset tokens" }
+      ],
+      "answer": ["a"],
+      "explanation": "acks=0 offers fire-and-forget speed with no durability guarantee; only use it when losing a small fraction of events is harmless."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does a Kafka consumer avoid being overwhelmed by a high-throughput producer?",
+      "options": [
+        { "id": "a", "text": "Consumers use a pull model, fetching batches via poll() only when ready" },
+        { "id": "b", "text": "The broker pushes every message over raw UDP" },
+        { "id": "c", "text": "The broker pauses all producers whenever any consumer lags" },
+        { "id": "d", "text": "The consumer deletes messages from the producer's RAM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pull-based consumption lets each consumer control its own fetch rate and batch size (max.poll.records), preventing broker push overload."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Using murmur2(order_id) % P as the partition key guarantees that all events for the same order_id land in the same partition (as long as P does not change).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Deterministic key hashing routes every record with the same non-null key to the same partition while P remains constant."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Delivery Semantics: At-Most-Once vs At-Least-Once (Offset Commits)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/08-delivery-semantics/README.md",
+  "description": "At-most-once vs at-least-once offset commit timing, why auto-commit loses messages, effectively-once with idempotent consumers, and Kafka EOS boundaries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which offset commit order produces AT-MOST-ONCE delivery semantics?",
+      "options": [
+        { "id": "a", "text": "Commit the offset BEFORE processing the message" },
+        { "id": "b", "text": "Process the message and commit the DB write BEFORE committing the offset" },
+        { "id": "c", "text": "Never commit offsets at all" },
+        { "id": "d", "text": "Use acks=all on the producer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Committing before processing means a crash during processing skips the message on restart (zero duplicates, possible data loss)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which offset commit order produces AT-LEAST-ONCE delivery semantics?",
+      "options": [
+        { "id": "a", "text": "Process and durably persist the side effect BEFORE committing the offset" },
+        { "id": "b", "text": "Commit the offset immediately after poll() returns" },
+        { "id": "c", "text": "Use enable.auto.commit=true with a 100 ms interval" },
+        { "id": "d", "text": "Set acks=0 on the producer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Persisting the side effect first guarantees zero data loss; if the consumer crashes before committing the offset, the message is redelivered."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does 'effectively-once' processing mean in production systems?",
+      "options": [
+        { "id": "a", "text": "At-least-once delivery combined with an idempotent consumer so duplicate deliveries cause zero duplicate side effects" },
+        { "id": "b", "text": "Using UDP so messages are never retried" },
+        { "id": "c", "text": "Running a single consumer with enable.auto.commit=true" },
+        { "id": "d", "text": "Disabling broker replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since transport-level exactly-once across external DBs is impossible, at-least-once + idempotent consumers achieve effectively-once outcomes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is enable.auto.commit=true dangerous for stateful consumers?",
+      "options": [
+        { "id": "a", "text": "A background timer commits the highest polled offset even if the batch isn't finished yet, causing data loss on crash" },
+        { "id": "b", "text": "It prevents consumers from joining a consumer group" },
+        { "id": "c", "text": "It forces producers to use acks=0" },
+        { "id": "d", "text": "It deletes the topic after 5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-commit commits on a timer (default 5s) regardless of whether your processing loop finished the current batch."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Setting acks=all and enable.idempotence=true on the Kafka producer guarantees that a consumer writing to PostgreSQL will never process a message twice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Producer idempotence only deduplicates producer retries into Kafka; consumer crashes between Postgres commit and OffsetCommit still cause redelivery."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does an inbox_events table in PostgreSQL prevent duplicate side effects?",
+      "options": [
+        { "id": "a", "text": "Insert event_id as a primary key inside the same ACID transaction as the business update; if conflict, skip the update" },
+        { "id": "b", "text": "Store event_ids in a local Python set in container RAM" },
+        { "id": "c", "text": "Run a cron job once a day to delete duplicate rows" },
+        { "id": "d", "text": "Use SELECT before INSERT without a unique constraint" }
+      ],
+      "answer": ["a"],
+      "explanation": "A unique/PK constraint on event_id inside the same ACID transaction makes deduplication and state mutation atomic."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where does Kafka's built-in Exactly-Once Semantics (EOS) with sendOffsetsToTransaction and read_committed stop?",
+      "options": [
+        { "id": "a", "text": "At Kafka's boundary—it covers Kafka-to-Kafka pipelines, not external databases or third-party HTTP APIs" },
+        { "id": "b", "text": "It spans Kafka, PostgreSQL, Redis, and Stripe in a single 2PC transaction" },
+        { "id": "c", "text": "It only works with acks=0" },
+        { "id": "d", "text": "It only works on single-broker clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka's Transaction Coordinator can atomically commit output records and __consumer_offsets within Kafka, not external systems."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if a producer uses acks=1 while the consumer uses manual commit-after-processing?",
+      "options": [
+        { "id": "a", "text": "Messages can still be lost if the partition leader crashes before followers replicate an acks=1 write" },
+        { "id": "b", "text": "End-to-end at-least-once is fully guaranteed" },
+        { "id": "c", "text": "The consumer automatically switches to at-most-once" },
+        { "id": "d", "text": "Duplicates become impossible" }
+      ],
+      "answer": ["a"],
+      "explanation": "End-to-end at-least-once requires durability on BOTH sides: producer acks=all + min.insync.replicas >= 2 AND consumer commit-after-write."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What causes a CommitFailedException in a Kafka consumer?",
+      "options": [
+        { "id": "a", "text": "Processing exceeded max.poll.interval.ms so the coordinator rebalanced the partition away before commitSync() ran" },
+        { "id": "b", "text": "The message payload was larger than 1 KB" },
+        { "id": "c", "text": "The producer used lz4 compression" },
+        { "id": "d", "text": "The topic has more than 1 partition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once a rebalance evicts the consumer, its generation ID is stale and commitSync() fails with CommitFailedException."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the main drawback of deduplicating using (topic, partition, offset) in Postgres instead of a business event_id (UUID)?",
+      "options": [
+        { "id": "a", "text": "Offsets change if the topic is recreated or repartitioned, whereas a business event_id is invariant" },
+        { "id": "b", "text": "Offsets are floating-point numbers" },
+        { "id": "c", "text": "PostgreSQL cannot index integers" },
+        { "id": "d", "text": "Kafka offsets repeat every 1,000 messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "(topic, partition, offset) works for a stable single-topic consumer, but event_id survives topic migrations and multi-source replays."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does isolation.level=read_committed do on a Kafka consumer?",
+      "options": [
+        { "id": "a", "text": "Hides records from aborted or still-open Kafka transactions until they commit" },
+        { "id": "b", "text": "Commits offsets automatically every 100 ms" },
+        { "id": "c", "text": "Forces the consumer to read from follower replicas" },
+        { "id": "d", "text": "Deletes messages after reading" }
+      ],
+      "answer": ["a"],
+      "explanation": "read_committed ensures transactional consumers never see uncommitted or aborted transactional records."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "When using commitAsync() in the main poll loop for lower latency, you should still call commitSync() in a finally block and inside onPartitionsRevoked().",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "commitAsync() does not retry on transient failures (to avoid out-of-order commits); calling commitSync() on shutdown or rebalance ensures the final offsets are durably saved."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "For which use case is AT-MOST-ONCE delivery usually the best fit?",
+      "options": [
+        { "id": "a", "text": "High-volume telemetry or non-critical real-time metrics where dropping an occasional sample is cheaper than duplicate/retry overhead" },
+        { "id": "b", "text": "Bank wire transfers" },
+        { "id": "c", "text": "E-commerce order creation" },
+        { "id": "d", "text": "User billing invoices" }
+      ],
+      "answer": ["a"],
+      "explanation": "Telemetry and approximate dashboards prioritize low latency and simplicity over 100% completeness."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is SQS's DeleteMessage analogous to Kafka's commitSync()?",
+      "options": [
+        { "id": "a", "text": "Both signal to the broker that the consumer has finished processing, so calling them before work finishes risks data loss" },
+        { "id": "b", "text": "Both keep the message in the queue for 7 days for replay" },
+        { "id": "c", "text": "Both are called by the producer" },
+        { "id": "d", "text": "Both trigger a consumer group rebalance" }
+      ],
+      "answer": ["a"],
+      "explanation": "In both systems, acknowledging/committing only *after* durable processing is what provides at-least-once delivery."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should you keep max.poll.records * p99_processing_time well below 50% of max.poll.interval.ms?",
+      "options": [
+        { "id": "a", "text": "To leave headroom for GC pauses or downstream slowdowns without triggering rebalance evictions and CommitFailedException" },
+        { "id": "b", "text": "Because Kafka rejects batches larger than 10 records" },
+        { "id": "c", "text": "To disable consumer heartbeats" },
+        { "id": "d", "text": "To force log compaction on every poll" }
+      ],
+      "answer": ["a"],
+      "explanation": "Headroom prevents tail-latency spikes from breaching max.poll.interval.ms."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "According to the Two Generals' Problem, a crash right after a consumer commits to PostgreSQL and right before it commits the Kafka offset will result in a duplicate delivery on restart.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because the DB commit succeeded and the offset commit did not, the new consumer resumes from the previous offset and redelivers the message—which an idempotent consumer safely ignores."
+    }
+  ]
+}

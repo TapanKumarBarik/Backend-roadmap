@@ -1,15 +1,33 @@
 # Lesson 09: The USE Method — Find the Bottleneck (Utilization, Saturation, Errors)
 
-> **Prerequisites:** [Lesson 08: Serialization Formats](../08-serialization-formats/README.md) and [Track: Performance and Traffic](../README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers, SREs, and on-call responders who need a systematic checklist when latency is up and dashboards are noisy.  
-> **Free PDF Notes:** [Download SD-J-009.pdf](https://backendroadmap.com/notes/system-design/SD-J-009.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 9 of 15** · Prerequisites: [Lesson 08: Serialization Formats](../08-serialization-formats/README.md) · [Track: Performance and Traffic](../README.md)
 
-> [!NOTE]
-> **In one line:** the USE method (Brendan Gregg) finds bottlenecks systematically: for every resource check **Utilization**, **Saturation**, and **Errors**. Saturation (queues) is the key signal—averages can look healthy while a resource is saturated in bursts or on a single core.
+> [!sixty]
+> 1. **Ask three questions for every resource: Utilization, Saturation, Errors.** The USE Method (Brendan Gregg) replaces guesswork during incidents with a systematic walk of hardware and software resources.
+> 2. **Check Errors first, then Saturation, then Utilization.** Errors (`dmesg`, OOMs, dropped packets, pool timeouts) are fastest to spot; saturation (queues, run-queue `r`, disk `await`, pool waiters) is the key signal that latency is burning.
+> 3. **Include software resources, not just CPU and disk.** Connection pools, thread pools, event-loop queues, and file descriptors can saturate and stall the app while host CPU sits at 20%.
+> 4. **Averages lie—check per-core and burst queues.** Eight cores at 25% average CPU can hide one core pegged at 100%; a disk at 40% `%util` can still have `aqu-sz = 28` and `await = 51 ms`.
+> 5. **Pair USE with RED, and profile only after USE clears.** RED (Rate, Errors, Duration) detects the service symptom; USE locates the saturated resource. If nothing is saturated, the bottleneck is inside your code—profile it.
 
 > [!TIP]
-> **The Golden Rule of USE:** Start with **errors** (fastest to check), then **saturation** (queues, waiters, await), then **utilization**. Apply the three questions to *software* resources too—connection pools, thread pools, and file descriptors—not only CPU and disk. When no resource is saturated, the problem is inside the code: profile it ([Lesson 10](../10-profiling-python/README.md)).
+> **Free PDF Notes:** [Download SD-J-009.pdf](/notes/system-design/SD-J-009.pdf)
+
+## Roadmap
+
+When latency spikes and dashboards are noisy, guessing wastes hours of SEV-1 time. The USE Method gives you a repeatable checklist to isolate the exact bottleneck in minutes.
+
+After this lecture you will be able to:
+- Walk hardware (CPU, memory, disk, network) and software (DB/thread pools, FDs) resources using Utilization, Saturation, and Errors.
+- Triage incidents in optimal order (Errors → Saturation → Utilization) starting near the symptom.
+- Catch hidden bottlenecks masked by averages (single-core 100%, burst disk queues, pool waiter queues).
+- Combine RED (request-oriented SLIs) with USE (resource-oriented infra) and know when to hand off to code profiling.
+
+> [!key]
+> The USE Method (Brendan Gregg) finds bottlenecks systematically: for every hardware and software resource check **Utilization**, **Saturation**, and **Errors**—checking errors first, then saturation (queues), then utilization—because averages look healthy while a single core, burst queue, or connection pool is saturated.
+
+> [!model]
+> **RED Detects the Smoke; USE Finds the Fire:** Use **RED** (Rate, Errors, Duration) on your service endpoints to see *that* users are hurting ($p_{99}$ up). Then run a **USE** walk across CPU, memory, disk, network, and software pools to find *which* resource is queuing or erroring. If every resource is clean, zoom inside the process with a profiler.
 
 ---
 
@@ -62,15 +80,8 @@ flowchart TD
 | **Network** | Bandwidth used | Drops, retransmits, backlog | Interface errors |
 | **Pools** | Threads/connections in use | Waiters in the acquire queue | Timeouts / `PoolTimeout` |
 
-### The Observability Gap
-
-| Vantage Point | What It Captures | What It Hides |
-| :--- | :--- | :--- |
-| **Fleet-average CPU** | Machine looks “fine” at 25%. | One core at 100% starving a single-threaded process. |
-| **Memory used %** | Heap looks OK. | Swapping (`si`/`so`) or impending OOM. |
-| **Disk %util alone** | 40% busy looks healthy. | Burst queue length 28 and `await` 51 ms. |
-| **App latency only** | p99 is high. | Which resource is saturated—need USE walk. |
-| **Metrics to add** | Per-core CPU, run queue, `aqu-sz`/`await`, pool waiters, FD usage, error counters. | A single “CPU healthy” green tile. |
+> [!pitfall]
+> **The Fleet-Average Illusion:** A single "CPU 25% healthy" tile hides one core at 100% starving a single-threaded worker, just as "disk 40% `%util`" hides burst `await` spikes and "heap 60%" hides active swapping (`si`/`so`). Always inspect per-core CPU, run queues, disk `aqu-sz`/`await`, and pool waiter counts.
 
 **Operational rule:** check errors first, then saturation, then utilization—starting with resources closest to the symptom.
 
@@ -608,37 +619,93 @@ $L = \lambda W$: queue length grows with arrival rate and time in system. Satura
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **API $p_{99}$ latency spiked from 40 ms to 900 ms, yet host CPU is 25% and memory is 60% used. Walk through how you diagnose it with the USE Method.**  
+> Check Errors first (`dmesg`, OOM kills, interface drops, `PoolTimeout`), then Saturation across hardware and software resources: per-core CPU (`mpstat -P ALL 1`) for a single 100%-pegged core, disk `iostat -x 1` for `aqu-sz` and `await` (e.g., a log shipper saturating disk), network retransmits (`sar -n DEV 1`), and software connection/thread pool waiter queues.
+
+> [!interview]
+> **How do the USE Method and the RED Method complement each other?**  
+> RED (Rate, Errors, Duration) is request-oriented and measures service SLIs—it tells you *that* an endpoint's duration or error rate degraded. USE (Utilization, Saturation, Errors) is resource-oriented and inspects infrastructure and software pools—it tells you *which* underlying resource is causing the degradation.
+
+> [!interview]
+> **You complete a full USE walk across CPU, memory, disk, network, and connection pools, and nothing is saturated or erroring—yet a request still takes 2 seconds. What next?**  
+> USE has cleared the infrastructure and pool layers, meaning the latency is inside the application code or an external dependency call. Attach a profiler (`py-spy`, `cProfile`, flame graphs) or distributed trace to find the slow function or downstream RPC.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question USE Method Quiz](/practice/quizzes/perf-the-use-method/).
+
+<details>
+<summary><strong>1. What does USE stand for, and in what order should you check the three signals?</strong></summary>
+
+**Utilization**, **Saturation**, and **Errors**. Check **Errors** first (fastest to spot), then **Saturation** (queues/waiters), then **Utilization**.
+</details>
+
+<details>
+<summary><strong>2. Why is Saturation often a better bottleneck signal than Utilization?</strong></summary>
+
+Utilization averages can look moderate (e.g., 40% disk `%util` or 25% 8-core CPU) while work is actively queuing in bursts or on a single core; saturation directly measures queued, unserved work.
+</details>
+
+<details>
+<summary><strong>3. Give three examples of *software* resources you should include in a USE walk.</strong></summary>
+
+Database connection pools (in-use vs. waiters vs. `PoolTimeout`), worker thread/process pools, and OS file descriptors (FD limits).
+</details>
+
+<details>
+<summary><strong>4. Which Linux command shows per-core CPU utilization so a single 100%-pegged core isn't hidden by the host average?</strong></summary>
+
+`mpstat -P ALL 1`.
+</details>
+
+<details>
+<summary><strong>5. Which `iostat -x 1` columns reveal disk saturation even when `%util` looks moderate?</strong></summary>
+
+`aqu-sz` (average I/O queue length) and `await` (average I/O wait + service time in ms).
+</details>
+
+<details>
+<summary><strong>6. How does Little's Law ($L = \lambda W$) connect to USE saturation?</strong></summary>
+
+Growing queue depth $L$ (saturation) directly drives higher time in system $W$ (latency) for a given arrival rate $\lambda$.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         USE METHOD  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   For every resource: Utilization, Saturation, Errors. Saturation (queues) is the key.
-
-ORDER         Errors → Saturation → Utilization | start near the symptom | then software pools
-HARDWARE      CPU: per-core + run queue (r) | Mem: used + si/so/OOM | Disk: %util+await+aqu-sz
-              Net: bandwidth + drops/retransmits | always check dmesg for errors
-SOFTWARE      pools in-use/max, waiters, timeouts | FDs | lock wait — CPU can be 20% and still broken
-
-WHY AVERAGES LIE
-  8 cores @ 25% avg can hide 1 core @ 100% | disk 40% busy can still have await 50 ms + queue 28
-
-TOOLS         vmstat 1 | mpstat -P ALL 1 | iostat -x 1 | free -m | sar -n DEV 1 | ss -s | dmesg
-USE vs RED    USE = resources (infra) | RED = rate/errors/duration (requests) | use both
-LITTLE'S LAW  L = λW → growing queues ⇒ growing latency
-
-ANTI-PATTERNS X avg CPU only  X ignore queues  X skip software pools  X skip errors
-              X no baseline  X scale wrong tier  X profile before USE
-NEXT          If nothing saturated → profile ([SD-J-010] Lesson 10)
-====================================================================================================
-```
+> [!cheatsheet] The USE Method — Master Cheat Sheet
+> ### 1. Core Checklist & Order
+> For every hardware and software resource check **Errors → Saturation → Utilization** (start near the symptom).
+>
+> ### 2. Hardware & Software Matrix
+> - **CPU:** Per-core `%usr/%sys` (`mpstat -P ALL 1`), run queue `r` (`vmstat 1`), throttling
+> - **Memory:** Used/available (`free -m`), swap-in/out `si/so`, OOM kills (`dmesg`)
+> - **Disk:** `%util`, queue depth `aqu-sz`, wait `await` (`iostat -x 1`), device errors
+> - **Network:** Bandwidth, drops/retransmits (`sar -n DEV 1`, `ss -s`)
+> - **Software:** DB/thread pool in-use, waiter queue depth, `PoolTimeout`, FD usage
+>
+> ### 3. Key Relationships
+> - **USE vs. RED:** RED = request SLIs (Rate, Errors, Duration); USE = resource health
+> - **Averages Lie:** 8 cores @ 25% avg can hide 1 core @ 100%; disk @ 40% can hide `await` 50 ms
+> - **Next Step:** If USE finds zero saturation/errors → profile the code (Lesson 10)
+>
+> ### 4. Incident Triage Checklist
+> - [ ] Check `dmesg`, OOMs, and error counters first
+> - [ ] Inspect per-core CPU and run queue—never rely on host-average CPU alone
+> - [ ] Check `iostat -x` (`aqu-sz`, `await`) and `si/so` swap activity
+> - [ ] Check DB/HTTP connection pool waiter queues and file descriptor limits
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the USE checklist, Linux tool grid, and interview answers: [SD-J-009.pdf](https://backendroadmap.com/notes/system-design/SD-J-009.pdf).
+Download these notes as a printable PDF with the USE checklist, Linux tool grid, and interview answers: [SD-J-009.pdf](/notes/system-design/SD-J-009.pdf).
 
 ---
 

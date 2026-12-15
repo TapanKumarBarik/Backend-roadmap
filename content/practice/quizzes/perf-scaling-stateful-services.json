@@ -1,0 +1,213 @@
+{
+  "title": "Scaling Stateful Services",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/02-scaling-stateful-services/README.md",
+  "description": "Key-based partitioning, single-owner leases and fencing tokens, fixed partition counts, durable log/snapshot recovery, and hot-partition mitigation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When is a stateful service architecture justified over a purely stateless service backed by Redis?",
+      "options": [
+        { "id": "a", "text": "When hot state or OS sockets (WebSocket connections, game match loops, stream windows) must stay in RAM to avoid per-message network hops" },
+        { "id": "b", "text": "Whenever you want to avoid writing unit tests" },
+        { "id": "c", "text": "For static marketing pages and REST CRUD endpoints" },
+        { "id": "d", "text": "When you have only one user per day" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateful services keep working sets or open sockets in memory close to compute when external round-trips on every event are prohibitive."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should a partitioned stateful system use many fixed partitions (e.g., P = 256) rather than hashing keys modulo N nodes?",
+      "options": [
+        { "id": "a", "text": "Adding or removing a node only moves whole partitions (~P / (N(N+1))) instead of rehashing nearly every key" },
+        { "id": "b", "text": "Modulo N is unsupported in Go and Python" },
+        { "id": "c", "text": "Fixed partitions eliminate the need for any network routing" },
+        { "id": "d", "text": "256 is the maximum number of TCP ports on Linux" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling logical partitions from physical node count makes rebalancing predictable and limits data movement."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With P = 256 fixed partitions across N = 8 nodes, approximately how many partitions does each node own, and roughly how many move when adding a 9th node?",
+      "options": [
+        { "id": "a", "text": "32 partitions per node initially; ~28 partitions move to the 9th node" },
+        { "id": "b", "text": "8 partitions per node initially; all 256 move" },
+        { "id": "c", "text": "256 partitions per node initially; 0 move" },
+        { "id": "d", "text": "16 partitions per node initially; 128 move" }
+      ],
+      "answer": ["a"],
+      "explanation": "256 / 8 = 32, and 256 / 9 ≈ 28.4, so roughly 28 whole partitions are reassigned to the new node."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the role of a fencing token during stateful partition failover?",
+      "options": [
+        { "id": "a", "text": "It attaches a monotonically increasing epoch to writes so storage rejects stale writes from a zombie old owner" },
+        { "id": "b", "text": "It encrypts WebSocket frames with TLS 1.3" },
+        { "id": "c", "text": "It compresses snapshots before writing to S3" },
+        { "id": "d", "text": "It hashes user IDs into 256 buckets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fencing tokens enforce single ownership even when an old node pauses (e.g., GC pause) and tries to write after losing its lease."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "In a stateful service, in-memory partition state is durable on its own and does not need a backing log or snapshot.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Process RAM is volatile; memory must be backed by a durable WAL/log and snapshots (or client resync) so a new owner can rebuild after a crash."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a large WebSocket chat cluster deliver a message from User A on Gateway 1 to User B on Gateway 4?",
+      "options": [
+        { "id": "a", "text": "Gateway 1 looks up User B's gateway in a shared connection registry and publishes to Gateway 4's bus/RPC" },
+        { "id": "b", "text": "Gateway 1 broadcasts every message to all users on all gateways" },
+        { "id": "c", "text": "User A disconnects and reconnects to Gateway 4 directly" },
+        { "id": "d", "text": "Gateways share raw Linux socket file descriptors over HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shared registry (Redis/etcd) maps user_id -> owner node so messages route directly to the gateway holding B's socket."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a request for partition p7 arrives at Node A, but the partition map says Node B owns p7?",
+      "options": [
+        { "id": "a", "text": "Node A forwards the request via peer RPC to Node B (or the router sends it directly to Node B)" },
+        { "id": "b", "text": "Node A mutates its own local copy of p7 anyway" },
+        { "id": "c", "text": "Node A deletes p7 from the coordinator" },
+        { "id": "d", "text": "The request is dropped silently with HTTP 200" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only the designated owner may mutate a partition; non-owners forward or redirect to the owner."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the SEV-1 'Two Owners' war story, what caused game match scores to diverge for 20 seconds during a deploy?",
+      "options": [
+        { "id": "a", "text": "A partition moved to a new node without draining the old owner or enforcing fencing tokens on writes" },
+        { "id": "b", "text": "The database ran out of disk space" },
+        { "id": "c", "text": "The load balancer disabled TLS" },
+        { "id": "d", "text": "Players used different browsers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without drain-before-handoff and fencing tokens, both old and new owners accepted mutations simultaneously."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What metric best exposes a celebrity chat room overloading one node while cluster-average CPU looks normal?",
+      "options": [
+        { "id": "a", "text": "Partition skew: max(load_i) / avg(load)" },
+        { "id": "b", "text": "Total cluster disk capacity" },
+        { "id": "c", "text": "Average HTTP 200 count across all nodes" },
+        { "id": "d", "text": "DNS TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partition skew highlights hot partitions whose load far exceeds the fleet average."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you mitigate a single hot partition caused by a celebrity room or massive tenant?",
+      "options": [
+        { "id": "a", "text": "Split the hot partition, add read replicas for fan-out, or sub-shard the key (e.g., room_id#shard)" },
+        { "id": "b", "text": "Reduce the total number of partitions from 256 to 2" },
+        { "id": "c", "text": "Disable health checks on the owner node" },
+        { "id": "d", "text": "Turn off snapshots" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sub-sharding or splitting the hot key spreads its traffic across multiple partitions and owners."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What trade-off does a coordinator (etcd/ZooKeeper/Kafka group) have compared to pure consistent hashing?",
+      "options": [
+        { "id": "a", "text": "It gives explicit partition placement and controlled rebalancing protocols, at the cost of operating another coordination dependency" },
+        { "id": "b", "text": "It requires zero network communication between nodes" },
+        { "id": "c", "text": "It automatically eliminates all hot keys" },
+        { "id": "d", "text": "It only works with SQLite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Coordinators provide authoritative partition maps and coordinated handoffs, whereas consistent hashing avoids a central map."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is P >= 16N recommended as a sizing rule of thumb for fixed partitions?",
+      "options": [
+        { "id": "a", "text": "Many small partitions keep each failover unit small and fast to rebuild or transfer" },
+        { "id": "b", "text": "Every partition requires 16 CPU cores" },
+        { "id": "c", "text": "It forces every node to own at most 1 partition" },
+        { "id": "d", "text": "It prevents clients from reconnecting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Smaller partitions mean faster snapshots, shorter failover RTO, and smoother load distribution across N nodes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does Failover RTO measure in a stateful service?",
+      "options": [
+        { "id": "a", "text": "Time from heartbeat loss until the new owner has rebuilt state and is serving traffic" },
+        { "id": "b", "text": "Time to compile the Go binary in CI" },
+        { "id": "c", "text": "Average TCP round-trip time to DNS" },
+        { "id": "d", "text": "Number of rows in Postgres" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failover Recovery Time Objective tracks how long a partition is unavailable during node loss."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Sticky sessions with HTTP cookies are equivalent to partitioned stateful ownership with fencing and durable recovery.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sticky sessions lack explicit key-to-partition ownership maps, fencing tokens, and durable rebuild protocols."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should observability scrape the authoritative partition map (e.g., etcd revision) in addition to node-local metrics?",
+      "options": [
+        { "id": "a", "text": "Node-local beliefs can be stale during partitions; comparing against the coordinator detects ownership conflicts and split-brain" },
+        { "id": "b", "text": "Node-local metrics cannot measure CPU usage" },
+        { "id": "c", "text": "etcd stores all user passwords" },
+        { "id": "d", "text": "It replaces the need for application logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alerting on fencing rejections and map-revision mismatches catches dual-ownership before data corrupts."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which rebalance strategy minimizes downtime when moving a partition from a healthy old owner to a new owner?",
+      "options": [
+        { "id": "a", "text": "Drain/pause writes briefly, transfer snapshot + tail log (or hand off state), bump fencing epoch, then resume on the new owner" },
+        { "id": "b", "text": "Run both owners in parallel on the same partition without coordination" },
+        { "id": "c", "text": "Delete the partition data and start empty" },
+        { "id": "d", "text": "Reboot the entire cluster simultaneously" }
+      ],
+      "answer": ["a"],
+      "explanation": "Draining and transferring state with a new epoch ensures zero lost writes and zero dual-ownership."
+    }
+  ]
+}

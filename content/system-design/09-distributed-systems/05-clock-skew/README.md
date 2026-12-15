@@ -1,12 +1,31 @@
 # Clock Skew: Why You Can't Trust Timestamps (NTP, TrueTime)
 
-> **Prerequisites:** [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 04: Failure Detection](../04-failure-detection/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers who store timestamps, resolve conflicts with "latest wins", or set lease and lock expiries, and candidates asked "can you order events by timestamp?"  
-> **Free PDF Notes:** [Download SD-H-005.pdf](https://backendroadmap.com/notes/system-design/SD-H-005.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 5 of 22** · Prerequisites: [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 04: Failure Detection](../04-failure-detection/README.md) · 22–26 min read
 
-> [!NOTE]
-> **In one line:** Every machine's clock drifts and NTP keeps clocks only within milliseconds of each other, so timestamps from different servers cannot reliably order events. Use **monotonic** clocks for durations, and logical clocks, version numbers or bounded-uncertainty clocks when order matters.
+> [!sixty]
+> 1. **Physical clocks drift and jump.** Quartz crystals drift by tens of ppm (~4.3 s/day at 50 ppm), and NTP only keeps clocks within ~1 ms on a LAN or 10–50 ms over the internet—with no hard guarantee.
+> 2. **Use wall clocks for humans, monotonic clocks for durations.** `time.time()` can step backwards on NTP sync or leap seconds; always measure timeouts and elapsed time with `time.monotonic()`.
+> 3. **Last-write-wins (LWW) on timestamps silently drops newer writes.** With clock error $\sigma$ and gap $g$, the newer write loses with probability $\Phi(-g / (\sigma\sqrt{2}))$, approaching a 50% coin flip as $g \to 0$.
+> 4. **Order writes without relying on wall time.** Use a single leader, database sequence/log offset, version numbers with compare-and-set (CAS), or logical/hybrid clocks.
+> 5. **Real-time ordering requires bounded uncertainty.** Google Spanner's TrueTime returns an interval $[\text{earliest}, \text{latest}]$ ($\varepsilon \approx 1\text{–}7\text{ ms}$) and waits out $2\varepsilon$ before committing so timestamps reflect real time.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-005.pdf](/notes/system-design/SD-H-005.pdf)
+
+## Roadmap
+
+"Just order the writes by timestamp" is one of the most common—and most dangerous—mistakes in distributed system design interviews.
+
+After this lecture you will be able to:
+- Distinguish **clock drift**, **clock skew**, **wall clocks**, and **monotonic clocks**, and pick the right clock for each job.
+- Quantify how often LWW drops a newer write under normal clock error $\sigma$ and write gap $g$.
+- Explain how NTP corrections and leap seconds break naive timeout and lease-expiry logic.
+- Explain how Google Spanner's **TrueTime** uses bounded uncertainty intervals and commit wait ($2\varepsilon$) to achieve external consistency.
+- Replace timestamp-based ordering with CAS version numbers, single sequencers, fencing tokens, or logical clocks.
+
+> [!key]
+> Machine clocks drift and NTP only bounds skew loosely, so wall-clock timestamps from different servers cannot reliably order events. Use monotonic clocks for local durations, and use version numbers, sequencers, logical clocks, or bounded-uncertainty commit waits (TrueTime) when distributed order matters.
 
 > [!TIP]
 > **The Golden Rule:** Wall-clock time is for *showing a date to a human*. Never use it to decide which of two writes from different machines wins, and never to measure how long something took.
@@ -81,6 +100,9 @@ where $\Phi$ is the standard normal CDF. It is large when the gap $g$ is small c
 
 **Drift on its own.** At $d$ parts per million a clock gains or loses $d\times10^{-6}\times86{,}400$ seconds a day. At 50 ppm that is $4.32$ s per machine, and two machines drifting opposite ways differ by $8.64$ s per day if never corrected.
 
+> [!model]
+> **TrueTime's Interval Mental Model:** Every ordinary clock gives you a single lying number; TrueTime gives you an honest range $[\text{earliest}, \text{latest}]$. If Transaction A commits at $s_A = \text{latest}_A$ and waits until $\text{earliest} > s_A$ before releasing locks, any later Transaction B is guaranteed to pick $s_B > s_A$.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -107,6 +129,9 @@ A store resolves conflicts by LWW. A user fixes their address on server 1 (clock
 | Timeout measured with `time.time()` | An NTP step makes the elapsed time negative or huge | Monotonic clock |
 | Sorting logs from many hosts by local stamp | Effects appear before causes | Trace IDs and causal order, not clock order |
 | Token "valid from" and "valid until" | Early or late rejection near the edges | Allow a skew margin (for example 60 s) |
+
+> [!pitfall]
+> **Measuring elapsed time with wall-clock timestamps (`time.time()`):** If NTP steps the system clock backwards by 200 ms between `start` and `end`, `end - start` becomes negative—breaking rate limiters, cache TTLs, and timeout loops. Always use a monotonic clock (`time.monotonic()`).
 
 ---
 
@@ -459,25 +484,82 @@ Assume the wall clock can repeat or step back, use monotonic clocks for interval
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why shouldn't you use `DateTime.UtcNow` or `time.time()` to measure how long a database query took?**  
+> Wall clocks are adjusted by NTP and leap seconds, so they can jump forward or step backwards mid-request, producing negative or wildly inflated durations. Use a monotonic clock (`time.monotonic()`, `Stopwatch`, `performance.now()`) for all durations and timeouts on a single host.
+
+> [!interview]
+> **Two servers with NTP-synchronized clocks write to the same key 20 ms apart using Last-Write-Wins. Can the earlier write win?**  
+> Yes. NTP on a LAN still has ~1 ms+ jitter (and tens of ms over WAN or under load). If Server 1's clock is 50 ms ahead of Server 2's, Server 1's earlier write carries a larger timestamp and silently overwrites Server 2's newer write. Use CAS version numbers, a single leader/sequencer, or logical clocks instead.
+
+> [!interview]
+> **How does Google Spanner order global transactions by real time without trusting raw NTP?**  
+> Spanner's TrueTime uses GPS receivers and atomic clocks to return a bounded uncertainty interval `[earliest, latest]` with typical half-width $\varepsilon \approx 4\text{ ms}$ (1–7 ms). A transaction commits at `latest` and waits out $2\varepsilon$ until `TT.now().earliest > commit_ts` before releasing locks, guaranteeing timestamp order matches real-time order.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Clock Skew Quiz](/practice/quizzes/ds-clock-skew/).
+
+<details>
+<summary><strong>1. What is the difference between clock drift and clock skew?</strong></summary>
+
+Clock drift is the rate at which a single clock runs fast or slow (e.g., 50 ppm = 4.32 s/day), while clock skew is the instantaneous difference between two clocks at a given moment.
+</details>
+
+<details>
+<summary><strong>2. As the true time gap $g$ between two concurrent writes approaches 0, what is the probability that LWW drops the newer write?</strong></summary>
+
+50% ($\Phi(0) = 0.5$): when two writes are nearly simultaneous, LWW becomes a coin flip.
+</details>
+
+<details>
+<summary><strong>3. Why is a monotonic clock useless for ordering events across two different servers?</strong></summary>
+
+A monotonic clock only measures elapsed ticks since an arbitrary local point (like machine boot) on one host; its values cannot be compared across machines.
+</details>
+
+<details>
+<summary><strong>4. In Google Spanner, how long is the typical TrueTime commit wait when $\varepsilon = 4\text{ ms}$?</strong></summary>
+
+About $2\varepsilon \approx 8\text{ ms}$ (up to ~14 ms at the 7 ms sawtooth peak).
+</details>
+
+<details>
+<summary><strong>5. How do you protect a distributed lock lease against a holder whose local clock runs slow?</strong></summary>
+
+Keep leases much longer than max skew + GC pauses, and require monotonically increasing fencing tokens on every write to the underlying storage.
+</details>
+
+<details>
+<summary><strong>6. What happens during a leap second if a host does not smear time?</strong></summary>
+
+The wall clock can repeat a second or step backwards by 1 second, which can crash software that assumes wall-clock timestamps never decrease (as happened to Cloudflare DNS in 2017).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          CLOCK SKEW — MASTER CHEAT SHEET                                                |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CLOCKS LIE: drift (50 ppm = 4.3 s/day) and skew. NTP: ~1 ms LAN, tens of ms internet. No guarantee.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. WALL vs MONOTONIC: wall = show dates (can jump). Monotonic = durations on ONE machine.               |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LWW ON TIMESTAMPS: newer write loses with probability Phi(-g / (sigma sqrt 2)); 50% as gap -> 0.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ORDER SOMEWHERE ELSE: leader, sequence, log offset, version + CAS, logical / hybrid clocks.          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. REAL TIME NEEDED: TrueTime interval + commit wait (~2 epsilon, epsilon ~4 ms).                       |
-+---------------------------------------------------------------------------------------------------------+
-| 6. OPERATE: monitor NTP offset, leases with margin + fencing tokens, UTC everywhere.                    |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Clock Skew — Master Cheat Sheet
+> ### 1. Wall Clock vs. Monotonic Clock
+> - **Wall clock (`time.time()`):** For human dates and UTC storage; can jump backwards on NTP steps or leap seconds.
+> - **Monotonic clock (`time.monotonic()`):** For timeouts and durations on **one** machine; never goes backwards, meaningless across hosts.
+>
+> ### 2. The Math & Numbers
+> - **Quartz drift:** ~50 ppm = 4.32 s/day per host (8.64 s/day divergence between two opposite-drifting hosts).
+> - **NTP accuracy:** ~1 ms on a good LAN, 10–50 ms over the internet (no hard bound).
+> - **LWW error:** $P(\text{newer loses}) = \Phi(-g / (\sigma\sqrt{2})) \to 50\%$ as $g \to 0$.
+> - **TrueTime:** Interval $[\text{earliest}, \text{latest}]$, $\varepsilon \approx 1\text{–}7\text{ ms}$ (4 ms typical), commit wait $\approx 2\varepsilon$.
+>
+> ### 3. Ordering & Operations Checklist
+> - [ ] Never use wall-clock timestamps to order cross-machine writes or measure durations
+> - [ ] Order writes via a single leader, DB sequence, CAS version number, or logical/hybrid clocks
+> - [ ] Pair distributed leases with fencing tokens and a skew margin
+> - [ ] Monitor NTP offset, jitter, and clock step events across all hosts; store UTC everywhere
 
 ---
 
@@ -492,7 +574,7 @@ Assume the wall clock can repeat or step back, use monotonic clocks for interval
 
 ## Free PDF Notes
 
-[SD-H-005.pdf](https://backendroadmap.com/notes/system-design/SD-H-005.pdf)
+[SD-H-005.pdf](/notes/system-design/SD-H-005.pdf)
 
 ---
 

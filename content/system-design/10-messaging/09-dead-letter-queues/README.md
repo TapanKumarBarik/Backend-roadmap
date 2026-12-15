@@ -1,15 +1,37 @@
 # Dead-Letter Queues: Handling Poison Messages (Retry Limits & Redrive)
 
-> **Prerequisites:** [Lesson 08: Delivery Semantics](../08-delivery-semantics/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building resilient queue/stream consumers, and candidates asked "how do you handle poison messages without blocking the queue or losing data?"  
-> **Free PDF Notes:** [Download SD-I-009.pdf](https://backendroadmap.com/notes/system-design/SD-I-009.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 9 of 20** · Prerequisites: [Lesson 08: Delivery Semantics](../08-delivery-semantics/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md)
 
-> [!NOTE]
-> **In one line:** A **poison message** is a record that fails processing deterministically on every attempt. Without a **Dead-Letter Queue (DLQ)** and a bounded **`maxReceiveCount`**, it triggers an infinite crash/redelivery loop that starves healthy traffic. Route exhausted messages to a DLQ with rich diagnostic headers, alert immediately, and **redrive** only after fixing the root cause.
+> [!sixty]
+> 1. **Poison messages cause infinite crash loops.** A deterministic failure (malformed JSON, schema error, bug) without a Dead-Letter Queue (DLQ) and `maxReceiveCount` burns 100% CPU and blocks healthy traffic.
+> 2. **Classify transient vs. permanent errors.** Retry transient errors (503, DB deadlock, timeout) $N=3\text{–}5$ times with backoff; route permanent errors (`JsonParseException`, `400`) straight to the DLQ with 0 retries.
+> 3. **Write to the DLQ before committing the main offset.** Produce to the DLQ with `acks=all`, wait for broker confirmation, and *then* commit the main topic offset so no poison message is ever lost.
+> 4. **Attach full forensic headers.** Include `x-dlq-original-topic`, `partition`, `offset`, `error`, `trace-id`, and `timestamp` so engineers can diagnose and fix root causes quickly.
+> 5. **Fix first, then rate-limited redrive.** Set DLQ retention (14–30 days) longer than the main queue, alert on `dlq_ingress > 0`, and redrive only after deploying the fix and verifying consumer idempotency.
 
 > [!TIP]
-> **The Golden Rule:** Separate **transient errors** (network timeouts, 503s $\rightarrow$ retry with backoff) from **permanent/poison errors** (malformed JSON, schema violation, `NullPointerException` $\rightarrow$ send straight to DLQ without wasting retries). Never auto-redrive a DLQ in a blind loop.
+> **Free PDF Notes:** [Download SD-I-009.pdf](/notes/system-design/SD-I-009.pdf)
+
+## Roadmap
+
+Every production queue or stream eventually receives a malformed payload or triggers an unhandled exception—how you isolate, inspect, and redrive it separates resilient pipelines from 3 a.m. outages.
+
+After this lecture you will be able to:
+- Distinguish transient infrastructure failures from permanent poison messages and route each appropriately.
+- Configure bounded retry limits (`maxReceiveCount` in SQS, `x-delivery-limit` in RabbitMQ Quorum Queues, or Kafka retry/DLQ pipelines).
+- Implement atomic DLQ handoff (write DLQ with `acks=all` before committing the main offset) with forensic headers.
+- Explain the ordering trade-off when parking a failing keyed message in a Kafka DLQ.
+- Execute safe, rate-limited DLQ redrives after fixing the root cause and handling schema evolution.
+
+> [!key]
+> A Dead-Letter Queue (DLQ) isolates deterministic poison messages after a bounded retry limit (`maxReceiveCount`) so healthy traffic keeps flowing, preserving forensic metadata for root-cause fixes and safe, rate-limited redrive.
+
+> [!model]
+> **Quarantine Ward, Not a Trash Can:** A DLQ is a quarantine ward for messages that failed all bounded retries. Every message entering it must carry full diagnostic headers (`original-topic`, `offset`, `error`, `trace-id`), trigger an alert, and stay retained (14–30 days) until an engineer fixes the bug and redrives it.
+
+> [!pitfall]
+> **The Auto-Redrive Boomerang Cron:** Scheduling a cron job to automatically redrive the DLQ every 15 minutes creates an infinite boomerang loop for permanent/bug-induced poison messages—wasting compute, resetting message ages, and hiding real bugs. Use exponential-backoff retry topics (Lesson 10) for transient retries, and redrive the DLQ only after a fix.
 
 ---
 
@@ -539,27 +561,82 @@ Maintain backward-compatible schemas in a Schema Registry (Avro/Protobuf/JSON Sc
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What happens if a poison message enters a Kafka partition or SQS queue without a Dead-Letter Queue?**  
+> In Kafka, the consumer either crashes or refuses to commit the offset, causing head-of-line blocking—every valid message behind it in that partition stalls indefinitely. In SQS, the message reappears after every visibility timeout in an infinite redelivery loop, burning 100% of worker CPU and starving healthy messages.
+
+> [!interview]
+> **How do you route a poison message to a Kafka DLQ without risking data loss or duplicate side effects?**  
+> First, classify permanent errors (`JsonParseException`, schema errors) to go straight to the DLQ, and transient errors (`503`, timeouts) to exhaust $N$ retries first. Produce the failed record to `<topic>.dlq` with `acks=all` and diagnostic headers (`x-dlq-original-topic`, `partition`, `offset`, `error`, `trace-id`), wait for the broker's ack, and **only then** commit the main topic offset.
+
+> [!interview]
+> **What is the hidden ordering danger of sending a single failed event to a Kafka DLQ, and how do you handle it?**  
+> Sending `OrderCreated` (for `ord-42`) to the DLQ allows `OrderUpdated` or `OrderCancelled` (also for `ord-42`) right behind it in the same partition to be processed out of order. If strict per-key order is mandatory, you must also park subsequent events for `ord-42` in a per-key retry/parking store until `OrderCreated` succeeds, or reject out-of-order updates via `entity_version`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Dead-Letter Queues Quiz](/practice/quizzes/msg-dead-letter-queues/).
+
+<details>
+<summary><strong>1. What is a poison message, and how does it differ from a transient failure?</strong></summary>
+
+A poison message fails deterministically on every attempt (corrupt JSON, missing required field, code bug) and belongs in a DLQ immediately. A transient failure (HTTP 503, DB deadlock, network timeout) is temporary and should be retried with backoff.
+</details>
+
+<details>
+<summary><strong>2. In what order must you perform a DLQ write and a main-topic offset commit in Kafka?</strong></summary>
+
+Write to the DLQ topic with `acks=all`, **wait for the broker ack**, and *then* commit the main topic offset. Committing the main offset first risks losing the message if the DLQ produce fails.
+</details>
+
+<details>
+<summary><strong>3. What diagnostic headers should every DLQ message carry?</strong></summary>
+
+Original topic/queue, partition, offset, failure reason/exception class, stack trace or error message, `trace-id`, retry count, and failure timestamp.
+</details>
+
+<details>
+<summary><strong>4. Why should a DLQ's retention period (e.g., 14–30 days) be longer than the main topic's retention?</strong></summary>
+
+Engineering teams may need days to investigate, deploy a bug fix, and schedule a controlled redrive—if DLQ retention is too short, failed business events expire before recovery.
+</details>
+
+<details>
+<summary><strong>5. Why is a blind 15-minute cron job that auto-redrives the DLQ an anti-pattern?</strong></summary>
+
+Permanent poison messages just fail again in an endless boomerang loop, wasting compute and spamming alerts. Scheduled transient retries belong in retry topics, while DLQs await a real fix.
+</details>
+
+<details>
+<summary><strong>6. How do you safely redrive 50,000 messages from a DLQ back into production?</strong></summary>
+
+Deploy and verify the fix first, confirm consumers are idempotent, filter out unrecoverable records, and rate-limit the redrive so the replay burst doesn't overwhelm production consumers or downstream databases.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DEAD-LETTER QUEUES (DLQ) — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. POISON MESSAGE: Deterministic failure on every retry -> causes Kafka HoL blocking / worker starvation|
-+---------------------------------------------------------------------------------------------------------+
-| 2. CLASSIFY ERRORS:                                                                                     |
-|    - Permanent (JSON parse, 400, schema): 0 retries -> IMMEDIATE DLQ.                                   |
-|    - Transient (503, timeout, deadlock): N=3..5 retries with backoff -> then DLQ.                       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ATOMICITY: Write to DLQ (acks=all) -> WAIT FOR ACK -> THEN commit main offset. Never lose messages!  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. METADATA: Always attach x-dlq-original-topic, partition, offset, error, stack/trace-id, timestamp.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RETENTION & ALERTS: DLQ retention (14-30d) > main queue. Alert on DLQ ingress > 0!                   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. REDRIVE: Fix bug first -> verify idempotency -> filter & rate-limit replay. Never blind-loop!        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Dead-Letter Queues (DLQ) — Master Cheat Sheet
+> ### 1. Error Classification
+> - **Permanent (JSON parse, 400, schema violation):** 0 retries $\to$ **immediate DLQ**.
+> - **Transient (503, timeout, deadlock):** $N=3\text{–}5$ retries with backoff $\to$ then DLQ.
+> - **Bound retries:** Use SQS `maxReceiveCount`, RabbitMQ Quorum `x-delivery-limit`, or Kafka retry headers.
+>
+> ### 2. Atomic DLQ Handoff & Forensics
+> - **Commit order:** Produce to DLQ (`acks=all`) $\to$ **wait for ack** $\to$ commit main offset.
+> - **Mandatory headers:** `x-dlq-original-topic`, `partition`, `offset`, `error`, `trace-id`, `timestamp`.
+> - **Retention:** Keep DLQ retention (14–30 days) longer than the main topic.
+>
+> ### 3. Operations & Redrive Checklist
+> - [ ] Alert on `dlq_ingress > 0`—an unmonitored DLQ is silent data loss
+> - [ ] Fix the bug and verify consumer idempotency before redriving
+> - [ ] Rate-limit redrive replay so it doesn't DoS production consumers/DBs
+> - [ ] Never run a blind auto-redrive cron loop on a DLQ
 
 ---
 
@@ -574,7 +651,7 @@ Maintain backward-compatible schemas in a Schema Registry (Avro/Protobuf/JSON Sc
 
 ## Free PDF Notes
 
-[SD-I-009.pdf](https://backendroadmap.com/notes/system-design/SD-I-009.pdf)
+[SD-I-009.pdf](/notes/system-design/SD-I-009.pdf)
 
 ---
 

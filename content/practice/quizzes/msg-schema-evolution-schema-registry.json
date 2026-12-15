@@ -1,0 +1,213 @@
+{
+  "title": "Schema Evolution & Schema Registry: Backward vs Forward Compatibility",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/17-schema-evolution-schema-registry/README.md",
+  "description": "Schema Registry wire format, Backward/Forward/Full/Transitive compatibility modes, Avro vs Protobuf evolution, Expand-and-Contract, and production safeguards.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What 5-byte prefix does a Schema Registry serializer prepend to every binary Kafka message?",
+      "options": [
+        { "id": "a", "text": "1 magic byte (0x00) + 4-byte big-endian integer schema ID" },
+        { "id": "b", "text": "A 5-character UTF-8 version string like 'v1.00'" },
+        { "id": "c", "text": "4-byte CRC32 checksum + 1-byte partition ID" },
+        { "id": "d", "text": "The full Avro JSON schema header compressed with gzip" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 5-byte header consists of 0x00 (magic byte) plus a 4-byte schema ID, allowing consumers to look up and cache the exact writer schema."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does BACKWARD compatibility guarantee in a Schema Registry?",
+      "options": [
+        { "id": "a", "text": "A new consumer (V2) can read data produced by an old producer (V1)" },
+        { "id": "b", "text": "An old consumer (V1) can read data produced by a new producer (V2)" },
+        { "id": "c", "text": "Producers and consumers must always deploy in lockstep" },
+        { "id": "d", "text": "Semantic units like dollars vs. cents are automatically converted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backward compatibility means newer readers can decode older data, so you upgrade consumers before producers."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "If you use FORWARD compatibility, which side must be upgraded first when rolling out schema V2?",
+      "options": [
+        { "id": "a", "text": "Producers first (because old V1 consumers can still read V2 data)" },
+        { "id": "b", "text": "Consumers first (because new V2 consumers can read V1 data)" },
+        { "id": "c", "text": "Kafka brokers must be restarted first" },
+        { "id": "d", "text": "Neither side can deploy without draining the topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forward compatibility guarantees old consumers (V1) can read new producer payloads (V2), so producers can safely deploy first."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which schema change is allowed under FULL compatibility (both backward and forward)?",
+      "options": [
+        { "id": "a", "text": "Adding or deleting an optional field that has a default value" },
+        { "id": "b", "text": "Adding a new required field without a default value" },
+        { "id": "c", "text": "Renaming an existing field in place" },
+        { "id": "d", "text": "Changing a field's type from string to integer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only adding or removing optional fields with defaults preserves both backward (new reads old using default) and forward (old ignores new or uses default) compatibility."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can non-transitive BACKWARD compatibility still break a historical Kafka replay?",
+      "options": [
+        { "id": "a", "text": "It only checks V3 against V2; if V2 deleted field x (int) and V3 re-added x (string), V3 fails when replaying V1" },
+        { "id": "b", "text": "Non-transitive mode disables the 0x00 magic byte" },
+        { "id": "c", "text": "Kafka deletes V1 messages whenever V2 is registered" },
+        { "id": "d", "text": "Consumers ignore schema IDs during replays" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-transitive modes only compare Vn against Vn-1. Using BACKWARD_TRANSITIVE or FULL_TRANSITIVE validates Vn against all prior versions."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Consumers must make a synchronous HTTP call to the Schema Registry for every single Kafka message they deserialize.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Schema IDs are immutable, so consumers cache schema_id -> schema in memory indefinitely; HTTP lookups only occur once per new schema ID."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How much smaller are Avro/Protobuf + Schema Registry payloads typically compared to self-describing JSON?",
+      "options": [
+        { "id": "a", "text": "60%–85% smaller" },
+        { "id": "b", "text": "5%–10% smaller" },
+        { "id": "c", "text": "2x larger due to the 5-byte header" },
+        { "id": "d", "text": "Identical size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stripping repeated JSON field names and using compact binary encoding typically cuts wire size by 60%–85%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the safe zero-downtime way to rename 'amount' (float) to 'total_cents' (long) on a live Kafka topic?",
+      "options": [
+        { "id": "a", "text": "Expand-and-Contract: add total_cents as optional, dual-write both, migrate consumers, then retire amount" },
+        { "id": "b", "text": "Rename amount to total_cents in Avro and force-register with NONE compatibility" },
+        { "id": "c", "text": "Edit historical Kafka segments in place on broker disks" },
+        { "id": "d", "text": "Delete the topic and recreate it during peak traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expand-and-Contract avoids breaking active consumers and historical log replays by overlapping both fields across deployments."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Protocol Buffers (Proto3), what must you do when deleting field number 4 from a message?",
+      "options": [
+        { "id": "a", "text": "Mark tag 4 as 'reserved 4;' so future developers never reuse that wire tag for a different type" },
+        { "id": "b", "text": "Renumber tags 5, 6, 7 down to 4, 5, 6" },
+        { "id": "c", "text": "Always reuse tag 4 immediately to save wire bytes" },
+        { "id": "d", "text": "Change the magic byte from 0x00 to 0x04" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protobuf matches fields by numeric tag; reusing a deleted tag corrupts old payloads, and renumbering shifts every subsequent field."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does Avro require the exact writer schema to decode a payload, whereas Protobuf can skip unknown fields without it?",
+      "options": [
+        { "id": "a", "text": "Avro omits field tags on the wire and decodes positionally, while Protobuf embeds field tags and wire types in the payload" },
+        { "id": "b", "text": "Avro encrypts every field with the Registry's private key" },
+        { "id": "c", "text": "Protobuf embeds the full .proto text in every message" },
+        { "id": "d", "text": "Avro only supports JSON text encoding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Avro achieves maximum compactness by writing zero field tags, which requires the writer schema to know field boundaries."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A developer changes 'amount' from dollars (12.50) to cents (1250) while keeping the field name and numeric type compatible. What happens at the Schema Registry?",
+      "options": [
+        { "id": "a", "text": "The Registry accepts it, causing silent semantic drift (100x overcharging) downstream" },
+        { "id": "b", "text": "The Registry rejects it with HTTP 409 SEMANTIC_UNIT_MISMATCH" },
+        { "id": "c", "text": "Kafka automatically divides incoming values by 100" },
+        { "id": "d", "text": "Consumers automatically detect the unit change from the 0x00 magic byte" }
+      ],
+      "answer": ["a"],
+      "explanation": "Schema Registries validate structural compatibility (types/defaults), not business semantics—requiring unit-explicit names like amount_cents and contract tests."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a buggy script writes raw JSON ('{...}') into an Avro-encoded Kafka topic?",
+      "options": [
+        { "id": "a", "text": "Consumers see byte 0x7B instead of 0x00, throw SerializationException, and must route it to a DLQ to avoid stalling the partition" },
+        { "id": "b", "text": "The Avro deserializer automatically parses JSON as a fallback" },
+        { "id": "c", "text": "The Kafka broker rejects the message at produce time" },
+        { "id": "d", "text": "The Schema Registry converts JSON to Avro on the fly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without the 0x00 magic byte, deserializers throw SerializationException; an uncaught exception crash-loops the consumer on that offset."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "You should set auto.register.schemas=true in production producers so new schemas are always registered automatically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In production, set auto.register.schemas=false and pre-register schemas in CI/CD so unreviewed or incompatible shapes cannot pollute subjects at runtime."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Schema Registry subject naming strategy allows multiple distinct event types (OrderPlaced, OrderCancelled) in a single Kafka topic?",
+      "options": [
+        { "id": "a", "text": "TopicRecordNameStrategy (e.g., orders-OrderPlaced, orders-OrderCancelled)" },
+        { "id": "b", "text": "TopicNameStrategy (default, one schema per topic-value)" },
+        { "id": "c", "text": "PartitionKeyStrategy" },
+        { "id": "d", "text": "ConsumerGroupNameStrategy" }
+      ],
+      "answer": ["a"],
+      "explanation": "TopicRecordNameStrategy scopes subjects by topic AND record name, enabling multi-event topics without losing per-key ordering."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "During a 15-minute Schema Registry outage, what happens to already-running consumers vs. newly autoscaled pods?",
+      "options": [
+        { "id": "a", "text": "Running consumers with warm caches keep working for known IDs; newly autoscaled pods with cold caches fail until Registry recovers" },
+        { "id": "b", "text": "All running consumers immediately crash within 1 second" },
+        { "id": "c", "text": "Newly autoscaled pods automatically pull schemas from the Kafka topic headers" },
+        { "id": "d", "text": "Producers and consumers both switch to raw JSON automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warm in-memory caches isolate running pods for known schema IDs, while cold-starting pods cannot resolve IDs without an HA Registry or bundled/Redis cache."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you satisfy GDPR 'right to be forgotten' PII deletion on immutable Avro/Protobuf events in Kafka or S3?",
+      "options": [
+        { "id": "a", "text": "Crypto-shredding: encrypt PII fields with a per-user key and delete the key on erasure request (or store only pseudonymized user_id)" },
+        { "id": "b", "text": "Use Schema Registry DELETE /subjects/{id} to erase the bytes inside Kafka segments" },
+        { "id": "c", "text": "Update the schema compatibility mode to NONE" },
+        { "id": "d", "text": "Send a tombstone message and expect S3 archives to rewrite themselves" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting the per-user encryption key renders historical PII bytes unreadable while keeping the Avro/Protobuf event structure valid and replayable."
+    }
+  ]
+}

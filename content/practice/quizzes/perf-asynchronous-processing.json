@@ -1,0 +1,213 @@
+{
+  "title": "Asynchronous Processing",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/04-asynchronous-processing/README.md",
+  "description": "Keeping request paths short with 202 Accepted, sizing workers with Little's Law, transactional outbox, idempotency, backoff with jitter, and DLQs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which work belongs on the synchronous request path rather than an asynchronous background queue?",
+      "options": [
+        { "id": "a", "text": "Authentication token validation and inventory reservation confirmation needed to continue" },
+        { "id": "b", "text": "Video transcoding and large PDF report generation" },
+        { "id": "c", "text": "Sending welcome emails and syncing to a third-party CRM" },
+        { "id": "d", "text": "Resizing uploaded avatars into five thumbnail dimensions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Do only what the user needs immediately to continue on the synchronous path; offload slow, unreliable, or retryable work."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which HTTP status code is standard when an API accepts a long-running job that will finish asynchronously?",
+      "options": [
+        { "id": "a", "text": "202 Accepted (with a task_id and status URL)" },
+        { "id": "b", "text": "200 OK with an empty body and no tracking ID" },
+        { "id": "c", "text": "504 Gateway Timeout" },
+        { "id": "d", "text": "301 Moved Permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "202 Accepted tells the client the request was accepted for processing and provides a handle to poll or subscribe for completion."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using Little's Law (Workers ≈ lambda * W / rho), roughly how many workers are needed for 100 tasks/sec, mean task duration 200 ms, and target utilization rho = 0.7?",
+      "options": [
+        { "id": "a", "text": "About 29 workers" },
+        { "id": "b", "text": "About 5 workers" },
+        { "id": "c", "text": "About 140 workers" },
+        { "id": "d", "text": "1 worker" }
+      ],
+      "answer": ["a"],
+      "explanation": "(100 * 0.2 s) / 0.7 = 20 / 0.7 ≈ 28.6, so ~29 workers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If a queue has a depth of 8,000 tasks and workers drain at 20 tasks/sec, what is the approximate task age?",
+      "options": [
+        { "id": "a", "text": "400 seconds" },
+        { "id": "b", "text": "4 seconds" },
+        { "id": "c", "text": "160 seconds" },
+        { "id": "d", "text": "8,000 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Age ≈ Depth / mu_out = 8,000 / 20 = 400 seconds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is monitoring queue task age critical in addition to API p99 latency?",
+      "options": [
+        { "id": "a", "text": "API p99 can look healthy while users wait minutes for queued emails or reports; age reflects true user-visible delay" },
+        { "id": "b", "text": "Queue age measures Postgres index size" },
+        { "id": "c", "text": "Task age automatically retries failed webhooks" },
+        { "id": "d", "text": "Queue depth is always zero in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "Moving work off the API thread hides worker backlogs from HTTP latency metrics unless you monitor task age."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prevent a task from being lost if the API crashes right after committing to Postgres but before enqueueing to SQS/RabbitMQ?",
+      "options": [
+        { "id": "a", "text": "Use the Transactional Outbox pattern: write the task row in the same DB transaction and relay it to the queue" },
+        { "id": "b", "text": "Enqueue before validating the request" },
+        { "id": "c", "text": "Store the task in a local Python list" },
+        { "id": "d", "text": "Disable database transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "The transactional outbox makes the business write and event intent atomic in one DB commit."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Because message queues provide at-least-once delivery, worker task handlers must be idempotent.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "At-least-once delivery means duplicates can happen on retries or worker crashes; idempotency ensures effectively-once outcomes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the purpose of a Dead-Letter Queue (DLQ)?",
+      "options": [
+        { "id": "a", "text": "To isolate tasks that keep failing after N retries so they don't block the main queue and can be inspected/replayed" },
+        { "id": "b", "text": "To speed up DNS resolution for workers" },
+        { "id": "c", "text": "To store expired JWTs" },
+        { "id": "d", "text": "To permanently delete failed jobs with no trace" }
+      ],
+      "answer": ["a"],
+      "explanation": "A DLQ prevents poison messages from looping forever and gives engineers visibility to fix and replay them."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should worker retries use exponential backoff with jitter instead of immediate fixed retries?",
+      "options": [
+        { "id": "a", "text": "Immediate retries hammer a struggling downstream service in lockstep (thundering herd); backoff + jitter spreads recovery load" },
+        { "id": "b", "text": "Jitter encrypts the message payload" },
+        { "id": "c", "text": "Exponential backoff guarantees zero failures" },
+        { "id": "d", "text": "Fixed retries are illegal in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Backoff gives failing dependencies time to recover, and jitter desynchronizes synchronized worker retries."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should you put inside a queue message for a 20 MB uploaded video?",
+      "options": [
+        { "id": "a", "text": "The video ID / S3 object key, letting the worker stream from object storage" },
+        { "id": "b", "text": "The raw 20 MB base64-encoded video bytes" },
+        { "id": "c", "text": "The entire Postgres table dump" },
+        { "id": "d", "text": "The user's plaintext password" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pass small IDs/references in queue payloads rather than large blobs to keep broker memory and network fast."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does acks_late (acknowledging after task completion) prevent?",
+      "options": [
+        { "id": "a", "text": "Silent task loss if a worker crashes mid-execution after popping the message" },
+        { "id": "b", "text": "Duplicate message delivery" },
+        { "id": "c", "text": "Slow SQL queries" },
+        { "id": "d", "text": "High S3 storage costs" }
+      ],
+      "answer": ["a"],
+      "explanation": "With acks_late, if a worker dies before finishing, the broker redelivers the unacknowledged message to another worker."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is wrong with 'fire-and-forget' background tasks (no status tracking, no retries, no DLQ)?",
+      "options": [
+        { "id": "a", "text": "When workers crash or third parties time out, jobs are silently lost with no visibility or recovery" },
+        { "id": "b", "text": "It uses too many 202 Accepted responses" },
+        { "id": "c", "text": "It forces synchronous execution" },
+        { "id": "d", "text": "It doubles Postgres index speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fire-and-forget trades reliability for convenience and leads to silent data inconsistency."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "During a massive marketing campaign, low-priority analytics tasks are delaying password-reset emails in the same queue. What is the fix?",
+      "options": [
+        { "id": "a", "text": "Separate critical queues from bulk queues (priority/isolated worker pools) and autoscale or shed bulk work" },
+        { "id": "b", "text": "Move password-reset emails back onto the synchronous HTTP thread" },
+        { "id": "c", "text": "Disable retries on password-reset emails" },
+        { "id": "d", "text": "Increase the HTTP timeout to 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queue isolation prevents bulk backlogs from starving latency-sensitive user notifications."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Autoscaling background workers solely on API server CPU is effective when a queue backlog builds up.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "API CPU can stay low while workers fall behind; autoscale workers on queue depth and oldest task age."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which notification pattern avoids client polling for a 30-second async report?",
+      "options": [
+        { "id": "a", "text": "Push completion via WebSocket, Server-Sent Events (SSE), or email/webhook" },
+        { "id": "b", "text": "Holding the initial HTTP POST open for 30 seconds" },
+        { "id": "c", "text": "Returning HTTP 500 until the report is ready" },
+        { "id": "d", "text": "Writing the report to the API pod's /tmp directory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Return 202 immediately and notify the client via SSE/WebSocket/email when the worker finishes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the primary trade-off of moving an operation from synchronous to asynchronous?",
+      "options": [
+        { "id": "a", "text": "Lower API latency and better burst absorption, at the cost of eventual consistency, added queue infrastructure, and UX complexity" },
+        { "id": "b", "text": "Higher API latency and zero fault tolerance" },
+        { "id": "c", "text": "Elimination of all databases" },
+        { "id": "d", "text": "Automatic elimination of duplicate messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Async decouples and smooths bursts but introduces propagation delay, status tracking, and idempotency requirements."
+    }
+  ]
+}

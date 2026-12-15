@@ -1,0 +1,211 @@
+{
+  "title": "Kafka Consumer Groups & Rebalancing (Why More Consumers Don't Help)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/05-kafka-consumer-groups-rebalancing/README.md",
+  "description": "Kafka consumer group partition ownership, why scaling past P partitions leaves pods idle, eager vs cooperative rebalancing, static membership, and fencing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A topic has 6 partitions. You run 10 consumer instances with the same group.id. How many instances actively receive messages?",
+      "options": [
+        { "id": "a", "text": "6 instances (4 sit idle)" },
+        { "id": "b", "text": "10 instances" },
+        { "id": "c", "text": "1 instance" },
+        { "id": "d", "text": "0 instances until partitions are increased to 10" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each partition is assigned to at most one consumer per group, so C > P leaves C - P consumers idle."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can't two consumers in the same group process messages from the same partition simultaneously?",
+      "options": [
+        { "id": "a", "text": "Kafka commits a single offset integer per (group.id, partition), so concurrent processing would corrupt offsets and break ordering" },
+        { "id": "b", "text": "Kafka brokers only allow one TCP socket per topic" },
+        { "id": "c", "text": "Partitions are encrypted with a single consumer's private key" },
+        { "id": "d", "text": "ZooKeeper forbids more than one consumer per cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single sequential committed_offset per (group.id, partition) requires one owner at a time to preserve order and avoid skipping uncommitted offsets."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when two services subscribe to the same topic with DIFFERENT group.id values?",
+      "options": [
+        { "id": "a", "text": "Both groups independently receive every message and track their own offsets" },
+        { "id": "b", "text": "They split the partitions 50/50 so each gets half the messages" },
+        { "id": "c", "text": "The second group fails with GroupAuthorizationException" },
+        { "id": "d", "text": "The first group's offsets are overwritten" }
+      ],
+      "answer": ["a"],
+      "explanation": "Different group.ids represent independent logical subscribers (fan-out)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Kafka broker role manages group membership, heartbeats, and offset commits for a given group.id?",
+      "options": [
+        { "id": "a", "text": "The Group Coordinator (the broker hosting the __consumer_offsets partition for hash(group.id))" },
+        { "id": "b", "text": "The producer's RecordAccumulator" },
+        { "id": "c", "text": "Any follower replica chosen at random" },
+        { "id": "d", "text": "The DNS server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka hashes group.id to a partition of __consumer_offsets; the leader of that partition is the Group Coordinator."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the key advantage of CooperativeStickyAssignor over Eager (Range/RoundRobin) assignors?",
+      "options": [
+        { "id": "a", "text": "Only partitions that must move are revoked during a rebalance; unaffected partitions keep processing uninterrupted" },
+        { "id": "b", "text": "It allows 10 consumers to read 1 partition concurrently" },
+        { "id": "c", "text": "It disables offset commits completely" },
+        { "id": "d", "text": "It deletes uncommitted records on rebalance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cooperative incremental rebalancing eliminates stop-the-world pauses for partitions that stay on the same consumer."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which configuration enables Static Group Membership so brief pod restarts do not trigger a rebalance?",
+      "options": [
+        { "id": "a", "text": "group.instance.id" },
+        { "id": "b", "text": "acks=all" },
+        { "id": "c", "text": "linger.ms=0" },
+        { "id": "d", "text": "auto.offset.reset=latest" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting a persistent group.instance.id lets a restarted consumer rejoin and reclaim its exact partitions if it returns within session.timeout.ms."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A consumer's background heartbeat thread is healthy, but its main thread spends 7 minutes processing a batch when max.poll.interval.ms is 5 minutes. What happens?",
+      "options": [
+        { "id": "a", "text": "The consumer is evicted from the group and a rebalance is triggered" },
+        { "id": "b", "text": "Nothing—heartbeats alone keep the consumer in the group forever" },
+        { "id": "c", "text": "The broker pauses the producer until the batch finishes" },
+        { "id": "d", "text": "The partition is permanently compacted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Missing max.poll.interval.ms signals a livelocked processing loop, causing eviction even if heartbeats are still arriving."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Kafka prevent a GC-paused 'zombie' consumer from committing stale offsets after its partitions were reassigned?",
+      "options": [
+        { "id": "a", "text": "The Group Coordinator increments the Generation ID on every rebalance and rejects commits with an old generation" },
+        { "id": "b", "text": "The broker reboots the zombie pod over SSH" },
+        { "id": "c", "text": "Kafka uses acks=0 for offset commits" },
+        { "id": "d", "text": "The consumer deletes __consumer_offsets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generation ID fencing ensures stale OffsetCommit requests fail with ILLEGAL_GENERATION."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What problem does KIP-848 solve in modern Kafka rebalancing?",
+      "options": [
+        { "id": "a", "text": "Moves assignment calculation to the Group Coordinator on the broker and removes global client sync barriers" },
+        { "id": "b", "text": "Removes partitions from Kafka topics" },
+        { "id": "c", "text": "Replaces TCP with UDP for consumer polling" },
+        { "id": "d", "text": "Eliminates the need for group.id" }
+      ],
+      "answer": ["a"],
+      "explanation": "KIP-848 shifts rebalance coordination to the broker side without global JoinGroup/SyncGroup stop-the-world barriers."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Setting session.timeout.ms to 1 second in production is always better because crashes are detected immediately.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Very low session.timeout.ms causes false-positive evictions and rebalance storms on minor GC pauses or network blips. Typical values are 15-45s."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens during an Eager (stop-the-world) rebalance when 1 new consumer joins a 10-consumer group?",
+      "options": [
+        { "id": "a", "text": "All 10 consumers revoke all their partitions and pause processing until SyncGroup completes" },
+        { "id": "b", "text": "Only 1 partition pauses while the other 9 keep processing" },
+        { "id": "c", "text": "The new consumer is permanently rejected" },
+        { "id": "d", "text": "All committed offsets are reset to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eager assignors revoke every partition across the whole group before reassigning, causing a group-wide pause."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If you have a 4-partition topic and each message requires a slow 2-second external API call, how can you scale throughput past 4 concurrent calls without changing P?",
+      "options": [
+        { "id": "a", "text": "Use async I/O or a key-sharded local worker pool (or bridge tasks to SQS), while committing offsets carefully" },
+        { "id": "b", "text": "Deploy 40 pods in the same Kafka consumer group" },
+        { "id": "c", "text": "Set enable.auto.commit=true" },
+        { "id": "d", "text": "Lower session.timeout.ms to 500 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deploying 40 pods leaves 36 idle. Async/key-sharded concurrency or bridging to a task queue scales past P."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Static Group Membership, if a pod sends an explicit LeaveGroup request on graceful shutdown, it still avoids triggering a rebalance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sending LeaveGroup immediately triggers a rebalance; static members should skip LeaveGroup on rolling restarts (internal.leave.group.on.close=false) so the coordinator waits session.timeout.ms."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which metric spikes during a rebalance storm?",
+      "options": [
+        { "id": "a", "text": "rebalance-rate-per-hour and consumer lag across all partitions" },
+        { "id": "b", "text": "Producer compression ratio" },
+        { "id": "c", "text": "Topic segment.bytes" },
+        { "id": "d", "text": "TLS handshake count on DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Repeated rebalances pause or churn partition ownership, spiking rebalance-rate and causing consumer lag to climb."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where does Kafka store committed offsets for consumer groups?",
+      "options": [
+        { "id": "a", "text": "The internal compacted __consumer_offsets topic" },
+        { "id": "b", "text": "Each consumer pod's local /tmp directory" },
+        { "id": "c", "text": "A public S3 bucket" },
+        { "id": "d", "text": "Inside the producer's RecordAccumulator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Committed offsets are stored durably in the replicated, log-compacted __consumer_offsets topic."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "You should set heartbeat.interval.ms higher than session.timeout.ms so fewer heartbeats are sent.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "heartbeat.interval.ms must be much smaller than session.timeout.ms (typically 1/3 of session.timeout.ms, e.g., 3s vs 10-30s) so multiple heartbeats fit inside one timeout window."
+    }
+  ]
+}

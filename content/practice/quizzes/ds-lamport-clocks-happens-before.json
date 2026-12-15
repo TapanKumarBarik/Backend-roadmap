@@ -1,0 +1,213 @@
+{
+  "title": "Lamport Clocks & Happens-Before, Explained Simply",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/06-lamport-clocks-happens-before-explained-simply/README.md",
+  "description": "The happens-before relation, Lamport's three counter rules, one-way clock condition, total order tie-breaking, and Raft terms.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three rules define Lamport's happens-before relation (a → b)?",
+      "options": [
+        { "id": "a", "text": "Same-process order, message send before receive, and transitivity" },
+        { "id": "b", "text": "Smaller NTP timestamp, smaller IP address, and larger payload" },
+        { "id": "c", "text": "Broadcast order, TCP port order, and DNS TTL" },
+        { "id": "d", "text": "Wall-clock time within 1 ms on a LAN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Events are causally ordered if they occur sequentially on one process, across a send-receive pair, or via a transitive chain of such steps."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does it mean when two events a and b are 'concurrent' (a ∥ b)?",
+      "options": [
+        { "id": "a", "text": "Neither a → b nor b → a; neither event could have known about or caused the other" },
+        { "id": "b", "text": "They occurred at the exact same physical nanosecond" },
+        { "id": "c", "text": "They ran on the same CPU core" },
+        { "id": "d", "text": "They have identical Lamport timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Concurrency in distributed systems is defined causally, not by physical simultaneity: no causal path connects a and b."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Process P2 has Lamport clock L = 3 and receives a message carrying timestamp M = 7. What is P2's updated Lamport clock for the receive event?",
+      "options": [
+        { "id": "a", "text": "8" },
+        { "id": "b", "text": "4" },
+        { "id": "c", "text": "7" },
+        { "id": "d", "text": "10" }
+      ],
+      "answer": ["a"],
+      "explanation": "On receive, the rule is L ← max(L, M) + 1 = max(3, 7) + 1 = 8."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a process do to its Lamport clock L when sending a message?",
+      "options": [
+        { "id": "a", "text": "Increments L ← L + 1 and attaches the new L to the outgoing message" },
+        { "id": "b", "text": "Resets L to 0" },
+        { "id": "c", "text": "Attaches wall-clock time instead of L" },
+        { "id": "d", "text": "Leaves L unchanged" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both local events and sends increment L by 1, and sends attach L so the receiver can advance past it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If event a has Lamport timestamp 5 and event b has Lamport timestamp 9, what can you conclude?",
+      "options": [
+        { "id": "a", "text": "b definitely did NOT happen before a, but a may or may not have caused b (they could be concurrent)" },
+        { "id": "b", "text": "a definitely caused b" },
+        { "id": "c", "text": "a and b occurred on the same machine" },
+        { "id": "d", "text": "4 milliseconds elapsed between a and b" }
+      ],
+      "answer": ["a"],
+      "explanation": "The clock condition is one-way: a → b ⇒ L(a) < L(b). By contrapositive, L(b) ≥ L(a) means b did not cause a, but L(a) < L(b) does not prove causality."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the 5-process simulation from the lesson, roughly what percentage of concurrent pairs had different Lamport timestamps (making them look ordered)?",
+      "options": [
+        { "id": "a", "text": "~96.7%" },
+        { "id": "b", "text": "~1%" },
+        { "id": "c", "text": "0%" },
+        { "id": "d", "text": "50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "20,170 out of 20,849 concurrent pairs had unequal Lamport values, illustrating why Lamport clocks cannot detect concurrency."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you build a deterministic total order across all replicas using Lamport timestamps?",
+      "options": [
+        { "id": "a", "text": "Sort by the pair (L, process_id) lexicographically" },
+        { "id": "b", "text": "Sort by wall-clock timestamp first, then L" },
+        { "id": "c", "text": "Break ties randomly on each replica" },
+        { "id": "d", "text": "Drop any events with equal L" }
+      ],
+      "answer": ["a"],
+      "explanation": "Breaking ties with a unique process/node ID gives every replica the exact same total order while respecting causality."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if a node crashes, restarts with L = 0, and immediately sends messages?",
+      "options": [
+        { "id": "a", "text": "Its new events can receive smaller timestamps than events it previously caused, violating the clock condition" },
+        { "id": "b", "text": "The cluster automatically switches to vector clocks" },
+        { "id": "c", "text": "Nothing breaks because L = 0 is always valid" },
+        { "id": "d", "text": "NTP restores L automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must persist L on disk or recover it above the maximum timestamp seen before sending new messages."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why isn't Lamport's total-order queue algorithm fault-tolerant on its own?",
+      "options": [
+        { "id": "a", "text": "A node cannot act on the head of its queue until it hears a higher timestamp from every other node, so one silent node stalls everyone" },
+        { "id": "b", "text": "Lamport timestamps overflow 64-bit integers in 1 second" },
+        { "id": "c", "text": "It requires GPS receivers" },
+        { "id": "d", "text": "It only works for 2 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting for every peer makes progress impossible when a node crashes or is partitioned; fault-tolerant ordering requires consensus (Raft/Paxos)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How are Raft 'terms' related to Lamport clocks?",
+      "options": [
+        { "id": "a", "text": "Raft terms act as a logical clock: servers exchange terms on RPCs and adopt any higher term, forcing stale leaders to step down" },
+        { "id": "b", "text": "Raft terms are measured in NTP milliseconds" },
+        { "id": "c", "text": "Raft terms are O(n) vector clocks" },
+        { "id": "d", "text": "Raft terms only increment on client reads" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Raft paper explicitly notes that terms act as a logical clock to detect obsolete leaders and stale information."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the message overhead of a Lamport timestamp?",
+      "options": [
+        { "id": "a", "text": "One integer (e.g., 8 bytes), independent of cluster size" },
+        { "id": "b", "text": "O(n) integers, growing with cluster size" },
+        { "id": "c", "text": "O(n^2) bytes" },
+        { "id": "d", "text": "1 KB per message" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Lamport clock is a single scalar integer, whereas a vector clock is O(n) integers."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: If two events occur on different nodes and neither sends a message to the other, they can still be causally ordered if a third node relays a message between them.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "By transitivity of happens-before (a → c and c → b implies a → b), an intermediate node relaying a message creates a causal chain."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: A Lamport clock can answer 'what happened at 3:00 PM UTC?'",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Lamport clocks track causal ordering, not physical wall-clock time."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When should you choose a vector clock instead of a Lamport clock?",
+      "options": [
+        { "id": "a", "text": "When you need to detect whether two updates were concurrent (e.g., multi-writer conflict detection)" },
+        { "id": "b", "text": "When you want a smaller 8-byte timestamp" },
+        { "id": "c", "text": "When you need exact wall-clock time" },
+        { "id": "d", "text": "When you only have 1 node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lamport clocks order events; vector clocks detect concurrency and conflicts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a sudden, massive jump in a single node's Lamport counter gap relative to peers usually indicate?",
+      "options": [
+        { "id": "a", "text": "A bug, runaway loop, or a corrupted/malicious large timestamp received in a message" },
+        { "id": "b", "text": "Normal NTP synchronization" },
+        { "id": "c", "text": "A leap second" },
+        { "id": "d", "text": "Healthy CRDT merging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because receive sets L ← max(L, M) + 1, one huge or corrupted M drags the cluster's logical clock forward."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Lamport's 1978 paper, what problem did he originally use Lamport clocks and total ordering to solve?",
+      "options": [
+        { "id": "a", "text": "Distributed mutual exclusion using a shared request queue" },
+        { "id": "b", "text": "HTTP/2 header compression" },
+        { "id": "c", "text": "BGP routing" },
+        { "id": "d", "text": "TLS certificate revocation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lamport demonstrated a distributed mutual-exclusion lock where every process maintains a totally ordered queue of requests."
+    }
+  ]
+}

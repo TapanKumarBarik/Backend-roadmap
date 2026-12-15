@@ -1,0 +1,211 @@
+{
+  "title": "CQRS Explained: Separate Read and Write Models (and When Not To)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/14-cqrs-explained/README.md",
+  "description": "Command Query Responsibility Segregation: logical vs polyglot CQRS, write/read optimization, read-your-own-writes with minVersion, and when to stick to CRUD.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does CQRS (Command Query Responsibility Segregation) fundamentally separate?",
+      "options": [
+        { "id": "a", "text": "The model that updates state (Commands) from the model that reads state (Queries)" },
+        { "id": "b", "text": "Frontend JavaScript from backend Python" },
+        { "id": "c", "text": "TCP from UDP" },
+        { "id": "d", "text": "Unit tests from integration tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "CQRS splits the write/command path from the read/query path so each can be modeled, indexed, and scaled independently."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "Using CQRS requires adopting Event Sourcing and an Event Store.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CQRS works cleanly with standard CRUD tables (e.g., Postgres Write DB + Transactional Outbox/CDC -> Redis/Elasticsearch Read DB)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does separating the Write DB from the Read DB speed up writes?",
+      "options": [
+        { "id": "a", "text": "The Write DB can drop query-only secondary indexes (e.g., 10 down to 2), cutting index write amplification" },
+        { "id": "b", "text": "The Write DB disables ACID transactions" },
+        { "id": "c", "text": "The Write DB stores data in browser cookies" },
+        { "id": "d", "text": "Writes skip disk persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fewer secondary indexes on the write table mean faster INSERTs/UPDATEs and less lock contention."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the 'Read-Your-Own-Writes' problem in Polyglot CQRS?",
+      "options": [
+        { "id": "a", "text": "A user updates data on the Write DB and immediately queries the Read DB before async sync finishes, seeing stale data" },
+        { "id": "b", "text": "A user cannot log in with their password" },
+        { "id": "c", "text": "The Read DB deletes rows after every SELECT" },
+        { "id": "d", "text": "The Write DB rejects all SQL JOINs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asynchronous sync lag (CDC + broker + projector + search refresh) creates a window where the Read DB lags behind the Write DB."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the minVersion pattern fix Read-Your-Own-Writes in CQRS?",
+      "options": [
+        { "id": "a", "text": "Command returns {id, version}; Query passes ?minVersion=V and falls back to the Write DB if Read DB version < V" },
+        { "id": "b", "text": "Command blocks for 10 seconds before returning" },
+        { "id": "c", "text": "Query deletes the Read DB and forces a full rebuild" },
+        { "id": "d", "text": "Both sides share a single global mutex" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking minVersion gives causal consistency for the writer without slowing down 99.9% of normal reads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can Elasticsearch still miss a newly written document for ~1 second even if Kafka + your projector took only 25 ms?",
+      "options": [
+        { "id": "a", "text": "Elasticsearch's default refresh_interval buffers newly indexed documents for 1,000 ms before making them searchable" },
+        { "id": "b", "text": "Elasticsearch deletes documents younger than 1 second" },
+        { "id": "c", "text": "Kafka holds all messages for 1 second by default" },
+        { "id": "d", "text": "TCP takes 1,000 ms to connect" }
+      ],
+      "answer": ["a"],
+      "explanation": "Near-real-time search refresh intervals add to total CQRS visibility lag unless ?refresh=wait_for or Write-DB fallback is used."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is 'Same-DB Logical CQRS'?",
+      "options": [
+        { "id": "a", "text": "Separating Command and Query models/DTOs in code while using one database (e.g., normalized tables for writes, views/projections for reads)" },
+        { "id": "b", "text": "Running Postgres and MongoDB in different AWS regions" },
+        { "id": "c", "text": "Using a single giant ORM class for both reads and writes" },
+        { "id": "d", "text": "Disabling all SQL views" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logical CQRS captures code-level separation and view optimization without operating a second database or CDC pipeline."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Polyglot CQRS isolate blast radius between user-facing reads and heavy analytics queries?",
+      "options": [
+        { "id": "a", "text": "Each Read Model has its own consumer group/projector and storage engine, so slow analytics never block user-facing Redis/ES reads" },
+        { "id": "b", "text": "It runs analytics queries directly on the Write DB primary" },
+        { "id": "c", "text": "It puts all projectors in one single-threaded process" },
+        { "id": "d", "text": "It disables consumer group offsets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent consumer groups and read stores prevent noisy-neighbor analytics lag from affecting transactional writes or fast UI reads."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In CQRS, Command handlers should return the full denormalized Read DTO so the client doesn't have to make a Query.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Command handlers validate invariants and return minimal acks like {id, version}; returning full read DTOs couples the write model back to UI query shapes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is CQRS clearly NOT worth the added complexity?",
+      "options": [
+        { "id": "a", "text": "Simple CRUD services with low/moderate traffic where one normalized database easily meets read and write SLOs" },
+        { "id": "b", "text": "A 100:1 read/write e-commerce catalog needing full-text search and faceted filtering" },
+        { "id": "c", "text": "An Event Sourced ledger needing cross-account dashboard queries" },
+        { "id": "d", "text": "A high-write IoT ingestion pipeline paired with heavy reporting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding a second DB, outbox/CDC, and eventual consistency for simple CRUD creates unnecessary operational overhead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you keep a Polyglot CQRS Read DB (e.g., Elasticsearch) in sync with a PostgreSQL Write DB without dual-write data loss?",
+      "options": [
+        { "id": "a", "text": "Use Transactional Outbox or CDC (Debezium) -> Kafka -> idempotent Projector" },
+        { "id": "b", "text": "Call elasticsearch.index() over HTTP right after postgres.commit()" },
+        { "id": "c", "text": "Use acks=0 without an outbox" },
+        { "id": "d", "text": "Manually export CSVs once a month" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outbox or CDC guarantees every committed write eventually reaches the Read DB."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a CQRS Projector receives events out of order (e.g., v5 then v4) while updating a denormalized Read table?",
+      "options": [
+        { "id": "a", "text": "Without an optimistic version guard (WHERE version < new_version), v4 overwrites v5 with stale state" },
+        { "id": "b", "text": "Elasticsearch automatically rejects older JSON" },
+        { "id": "c", "text": "Kafka rolls back the Write DB" },
+        { "id": "d", "text": "Nothing—SQL UPDATE ignores older values automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always include entity_version in the read model and guard updates with WHERE version < new_version."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do Read Models in CQRS store pre-joined, denormalized flat DTOs?",
+      "options": [
+        { "id": "a", "text": "To eliminate expensive multi-table JOINs at query time, achieving 2-15 ms p99 reads" },
+        { "id": "b", "text": "To save disk space compared to 3NF" },
+        { "id": "c", "text": "Because SQL databases do not support JOINs" },
+        { "id": "d", "text": "To enforce foreign-key constraints on reads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-joining at projection time trades extra storage and write-async work for ultra-fast single-lookup reads."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "You can rebuild a corrupted or newly redesigned CQRS Read Model from scratch if you have an Event Store or full CDC snapshot.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Read models are disposable derived views; replaying from offset 0 or snapshotting the Write DB rebuilds them cleanly."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which components sum together to form CQRS synchronization lag?",
+      "options": [
+        { "id": "a", "text": "t_cdc/outbox + t_broker + t_projector + t_search_refresh" },
+        { "id": "b", "text": "Only DNS lookup time" },
+        { "id": "c", "text": "Only TLS handshake time" },
+        { "id": "d", "text": "t_retention + t_compaction" }
+      ],
+      "answer": ["a"],
+      "explanation": "Total lag is the end-to-end sum from Write DB commit through relay, broker, projector write, and index refresh."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which storage engine is most commonly paired as a CQRS Read Model for full-text search and complex faceted filtering?",
+      "options": [
+        { "id": "a", "text": "Elasticsearch / OpenSearch" },
+        { "id": "b", "text": "ZooKeeper" },
+        { "id": "c", "text": "DNS TXT records" },
+        { "id": "d", "text": "Append-only tape" }
+      ],
+      "answer": ["a"],
+      "explanation": "Elasticsearch/OpenSearch excels at inverted-index full-text search and aggregations, complementing a transactional PostgreSQL Write DB."
+    }
+  ]
+}

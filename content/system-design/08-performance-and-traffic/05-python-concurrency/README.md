@@ -1,15 +1,34 @@
 # Lesson 05: Python Concurrency Models
 
-> **Prerequisites:** [Lesson 04: Asynchronous Processing](../04-asynchronous-processing/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Python backend engineers running FastAPI/Django/Flask under load and choosing asyncio, threads, or processes correctly.  
-> **Free PDF Notes:** [Download SD-J-005.pdf](https://backendroadmap.com/notes/system-design/SD-J-005.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 5 of 15** · Prerequisites: [Lesson 04: Asynchronous Processing](../04-asynchronous-processing/README.md)
 
-> [!NOTE]
-> **In one line:** Use asyncio or threads for I/O-bound work and processes for CPU-bound Python; one blocking call freezes an event loop, so offload CPU work to a process pool; scale across cores with multiple worker processes and across connections with asyncio inside each.
+> [!sixty]
+> 1. **Match the concurrency model to the bottleneck.** Use `asyncio` or threads for I/O-bound work (DB, HTTP, S3) and `ProcessPoolExecutor` / multiple worker processes for CPU-bound Python (PDF parsing, compression, image resizing).
+> 2. **The GIL serializes Python bytecode within a single process.** Four Python threads on 4 cores still take ~40s for 8 × 5s pure-Python CPU jobs; 4 processes finish in ~11s.
+> 3. **Never block the `asyncio` event loop.** One synchronous `requests.get()`, `time.sleep()`, or CPU loop freezes every coroutine on that worker—use `await`, `asyncio.to_thread` for sync I/O, and `run_in_executor(ProcessPoolExecutor)` for CPU.
+> 4. **Combine Gunicorn processes with Uvicorn `asyncio` workers in production.** Processes scale across CPU cores; `asyncio` handles thousands of concurrent sockets inside each core with tiny per-connection RAM.
+> 5. **Instrument event-loop lag, not just host CPU.** Low CPU with exploding $p_{99}$ almost always means a blocked event loop or I/O wait, where CPU-based autoscaling will not help.
 
 > [!TIP]
-> **The Golden Rule of Python Concurrency:** Pick by the *kind of work*, not by fashion. Never block the event loop—`await` I/O, `asyncio.to_thread` for blocking libraries, `run_in_executor(ProcessPoolExecutor)` for CPU. Measure **loop lag**; low CPU with high latency is often a blocked loop.
+> **Free PDF Notes:** [Download SD-J-005.pdf](/notes/system-design/SD-J-005.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+
+## Roadmap
+
+Choosing the wrong Python concurrency model can freeze an entire FastAPI or Django service even when host CPU looks idle.
+
+After this lecture you will be able to:
+- Classify workloads as I/O-bound vs. CPU-bound and predict how the GIL affects threads vs. processes.
+- Keep `asyncio` event loops responsive using `await`, `asyncio.to_thread`, and `ProcessPoolExecutor`.
+- Size Gunicorn + Uvicorn worker processes safely within memory and database connection limits.
+- Explain when native C/NumPy extensions release the GIL and when free-threaded Python (PEP 703) applies.
+- Diagnose a blocked event loop using event-loop lag metrics when CPU is low and $p_{99}$ is high.
+
+> [!key]
+> Use `asyncio` or threads for I/O-bound work and processes for CPU-bound Python; one blocking call freezes an event loop, so offload CPU work to a process pool; scale across cores with multiple worker processes and across connections with `asyncio` inside each.
+
+> [!model]
+> **Two-Level Concurrency (Processes × Coroutines):** Think of Gunicorn worker processes as separate kitchens (one per core, each with its own GIL) and `asyncio` inside each worker as a single fast chef juggling thousands of simmering pots (network I/O). Never ask that chef to hand-chop a mountain of CPU work without handing it off to a `ProcessPoolExecutor` or background queue.
 
 ---
 
@@ -47,8 +66,8 @@ Time for 8 CPU-bound jobs on 4 cores (illustrative)
 4 processes  █████ 11s
 ```
 
-> [!WARNING]
-> **The Observability Gap:** Host CPU can look *low* while $p_{99}$ explodes—the loop is blocked waiting, not computing. Instrument **event-loop lag** (callback delay) and dependency wait time; don't autoscale only on CPU.
+> [!pitfall]
+> **Low CPU + High $p_{99}$ Trap:** Host CPU can look idle while $p_{99}$ explodes because a single blocking call (`requests`, `time.sleep`, sync DB driver) or CPU loop froze the `asyncio` event loop. Instrument **event-loop lag** and dependency wait time—CPU autoscaling won't unfreeze a blocked loop.
 
 ---
 
@@ -451,23 +470,86 @@ To bound memory growth from leaks (`max_requests` / max lifetime).
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your FastAPI service handles 1,000 RPS cleanly, then you add a PDF-parsing endpoint and even `/health` times out. What happened and how do you fix it?**  
+> PDF parsing is CPU-bound (or uses blocking I/O) and ran directly on the `asyncio` event loop, freezing every coroutine on that worker. Offload it via `loop.run_in_executor(ProcessPoolExecutor, ...)` or move PDF parsing to a dedicated Celery/SQS worker queue, and instrument event-loop lag.
+
+> [!interview]
+> **Why did spinning up 4 Python threads for 8 CPU-bound tasks on a 4-core machine take ~41s instead of ~10s?**  
+> The Global Interpreter Lock (GIL) allows only one thread per process to execute Python bytecode at a time, so CPU-bound threads serialize on a single core. Switching to 4 processes (`ProcessPoolExecutor` or worker processes) bypasses the per-process GIL and finishes in ~11s.
+
+> [!interview]
+> **How do you configure Gunicorn + Uvicorn workers for a production FastAPI service, and what bounds the worker count?**  
+> Run Gunicorn with `UvicornWorker` processes (~1–2 per CPU core for async services) so processes scale across cores while `asyncio` multiplexes thousands of I/O connections inside each. Bound worker count by available RAM and max database connections (or use PgBouncer), and configure `max_requests` to recycle workers against memory leaks.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Python Concurrency Quiz](/practice/quizzes/perf-python-concurrency/).
+
+<details>
+<summary><strong>1. Which Python concurrency primitive is best for pure-Python CPU-bound work?</strong></summary>
+
+Multiple processes (`ProcessPoolExecutor` or separate worker processes), because each process has its own GIL and can run on a separate CPU core.
+</details>
+
+<details>
+<summary><strong>2. What happens if an `async def` FastAPI endpoint calls `requests.get()` or `time.sleep()`?</strong></summary>
+
+It blocks the entire `asyncio` event loop thread, stalling all other concurrent coroutines on that worker process until the call returns.
+</details>
+
+<details>
+<summary><strong>3. How should you call a synchronous, blocking I/O library from inside an `async def` handler?</strong></summary>
+
+Offload it to a worker thread with `await asyncio.to_thread(...)` (or replace it with an async client like `httpx.AsyncClient`).
+</details>
+
+<details>
+<summary><strong>4. Why can Python threads actually speed up NumPy or native C extensions?</strong></summary>
+
+Many C/NumPy numeric kernels explicitly release the GIL while executing native loops, allowing threads to run in parallel across cores.
+</details>
+
+<details>
+<summary><strong>5. Why is host CPU often low when an `asyncio` service has terrible $p_{99}$ latency?</strong></summary>
+
+The event loop is blocked waiting on synchronous I/O rather than computing, so CPU sits idle while coroutines pile up. Event-loop lag exposes this immediately.
+</details>
+
+<details>
+<summary><strong>6. Why do production Gunicorn/Uvicorn deployments set `max_requests`?</strong></summary>
+
+To periodically recycle worker processes and bound gradual memory growth from leaks or heap fragmentation.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                         PYTHON CONCURRENCY — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. I/O-bound → asyncio or threads · CPU-bound Python → processes.                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. GIL serializes bytecode per process · native/NumPy often releases GIL.                               |
-+---------------------------------------------------------------------------------------------------------+
-| 3. NEVER block the loop · to_thread for sync I/O · ProcessPool for CPU.                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 4. Prod: Gunicorn processes + Uvicorn asyncio · recycle max_requests · watch loop lag.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. Heavy/long jobs → task queue (SD-J-004), not web workers.                                            |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Python Concurrency — Master Cheat Sheet
+> ### 1. Model Selection
+> - **I/O-bound:** `asyncio` (thousands of sockets, tiny RAM) or threads (`asyncio.to_thread` for sync libs)
+> - **CPU-bound Python:** `ProcessPoolExecutor` or dedicated task queue (Celery/SQS) — never threads
+> - **Native/NumPy:** Often releases the GIL, so threads can parallelize native kernels
+>
+> ### 2. The GIL & Event Loop Rules
+> - **GIL:** 1 thread runs Python bytecode at a time per process ($T_{\text{threads}} \approx T_1$)
+> - **Event Loop:** Single-threaded cooperative scheduler—never block it with `time.sleep` or `requests`
+> - **Processes:** $T_{\text{processes}} \approx T_1 / \min(P, C) + T_{\text{overhead}}$
+>
+> ### 3. Production Deployment
+> - **Stack:** Gunicorn processes (across cores) + Uvicorn `asyncio` (across connections)
+> - **Limits:** Bound worker count by RAM and DB connection pool size; set `max_requests` to recycle leaks
+>
+> ### 4. Concurrency Audit Checklist
+> - [ ] Instrument event-loop lag $p_{99}$ (don't autoscale solely on CPU)
+> - [ ] Replace sync HTTP/DB drivers in `async def` routes or wrap in `asyncio.to_thread`
+> - [ ] Offload CPU-heavy work to `ProcessPoolExecutor` or async background workers
+> - [ ] Cap `ProcessPoolExecutor` and Gunicorn worker counts to fit container memory
 
 ---
 
@@ -481,7 +563,7 @@ To bound memory growth from leaks (`max_requests` / max lifetime).
 
 ## Free PDF Notes
 
-[SD-J-005.pdf](https://backendroadmap.com/notes/system-design/SD-J-005.pdf)
+[SD-J-005.pdf](/notes/system-design/SD-J-005.pdf)
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Compression",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/07-compression/README.md",
+  "description": "Trading CPU for bytes with gzip, Brotli, zstd, and LZ4/Snappy, precompressing static assets, HTTP Vary headers, and avoiding CPU cliffs and BREACH.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does HTTP or storage compression deliver the biggest end-to-end win?",
+      "options": [
+        { "id": "a", "text": "When the network or disk is the bottleneck and the payload is repetitive text/data (JSON, HTML, logs, CSV)" },
+        { "id": "b", "text": "When serving 4K MP4 video files over a 10 Gbps local link" },
+        { "id": "c", "text": "When origin CPU is already at 95% utilization" },
+        { "id": "d", "text": "When payloads are 100 bytes long" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compression trades CPU for fewer bytes; it shines on repetitive data over bandwidth- or I/O-constrained paths."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Brotli compare to gzip for HTTP text assets (HTML, CSS, JS, JSON)?",
+      "options": [
+        { "id": "a", "text": "Brotli typically produces 15-20% smaller payloads than gzip" },
+        { "id": "b", "text": "Brotli is 5x larger than gzip" },
+        { "id": "c", "text": "Brotli only works on JPEG images" },
+        { "id": "d", "text": "Browsers do not support Brotli" }
+      ],
+      "answer": ["a"],
+      "explanation": "Brotli achieves ~15-20% better compression ratios on web text than gzip."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which codec is generally best suited for logs, backups, and high-throughput internal RPC traffic?",
+      "options": [
+        { "id": "a", "text": "zstd (Zstandard)" },
+        { "id": "b", "text": "Uncompressed XML" },
+        { "id": "c", "text": "Brotli level 11 on every RPC" },
+        { "id": "d", "text": "Base64" }
+      ],
+      "answer": ["a"],
+      "explanation": "zstd provides a high compression ratio with very fast encode/decode speeds, making it ideal for storage and internal traffic."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When CPU is extremely scarce on a hot path and you only need modest size reduction, which codecs are preferred?",
+      "options": [
+        { "id": "a", "text": "LZ4 or Snappy" },
+        { "id": "b", "text": "Brotli level 11" },
+        { "id": "c", "text": "gzip level 9" },
+        { "id": "d", "text": "bzip2" }
+      ],
+      "answer": ["a"],
+      "explanation": "LZ4 and Snappy trade some compression ratio for ultra-low CPU overhead."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "You should enable gzip or Brotli compression on JPEG, PNG, MP4, and zip responses to save bandwidth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Media and archives are already compressed; re-compressing them wastes CPU for negligible or negative size savings."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should you skip compressing very small responses (e.g., under ~500 bytes)?",
+      "options": [
+        { "id": "a", "text": "Codec framing and header overhead can make the compressed output larger than the original payload" },
+        { "id": "b", "text": "HTTP does not allow Content-Encoding on small responses" },
+        { "id": "c", "text": "Small payloads always trigger BREACH" },
+        { "id": "d", "text": "Browsers crash on small compressed bodies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed codec metadata outweighs savings on tiny bodies while still costing CPU."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should static JS and CSS bundles be compressed for production delivery?",
+      "options": [
+        { "id": "a", "text": "Precompress once at build time with Brotli level 11 and gzip, then serve from the CDN" },
+        { "id": "b", "text": "Compress dynamically at Brotli level 11 on every single user request" },
+        { "id": "c", "text": "Never compress static JS/CSS" },
+        { "id": "d", "text": "Convert them to PNG images" }
+      ],
+      "answer": ["a"],
+      "explanation": "Build-time precompression achieves maximum ratio at zero runtime CPU cost."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if you crank dynamic API gzip/Brotli to maximum level and push origin CPU from 40% to 85%?",
+      "options": [
+        { "id": "a", "text": "Queueing delay (1 / (1 - rho)) spikes, which can worsen p99 latency and erase the network byte savings" },
+        { "id": "b", "text": "Origin latency drops to 0 ms" },
+        { "id": "c", "text": "The CDN automatically upgrades your CPU cores" },
+        { "id": "d", "text": "Network bandwidth doubles" }
+      ],
+      "answer": ["a"],
+      "explanation": "High compression levels yield diminishing byte savings while steeply increasing CPU time and queueing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is the HTTP response header `Vary: Accept-Encoding` essential when serving compressed responses?",
+      "options": [
+        { "id": "a", "text": "It tells shared caches and CDNs to cache separate variants per client encoding support (br vs gzip vs plain)" },
+        { "id": "b", "text": "It forces the browser to use zstd" },
+        { "id": "c", "text": "It disables TLS encryption" },
+        { "id": "d", "text": "It increases the compression ratio by 20%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without Vary: Accept-Encoding, a cache could serve a Brotli payload to a client that only understands gzip or uncompressed text."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the BREACH vulnerability related to HTTP compression?",
+      "options": [
+        { "id": "a", "text": "An attack that infers secrets (like CSRF tokens) over TLS by measuring compressed response sizes when attacker input is reflected" },
+        { "id": "b", "text": "A SQL injection bug in PostgreSQL zstd WAL compression" },
+        { "id": "c", "text": "A buffer overflow in PNG headers" },
+        { "id": "d", "text": "A DNS cache poisoning attack" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because compression shrinks repeated strings, reflecting attacker guesses alongside a secret leaks length clues even over TLS."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On a 1 MB/s mobile link, compressing a 2 MB JSON payload with ratio R = 8 saves roughly how much transfer time?",
+      "options": [
+        { "id": "a", "text": "1.75 seconds (2.0s down to 0.25s)" },
+        { "id": "b", "text": "0.01 milliseconds" },
+        { "id": "c", "text": "16 seconds" },
+        { "id": "d", "text": "0 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "2 MB / 1 MB/s = 2.0s; 0.25 MB / 1 MB/s = 0.25s, saving 1.75s of network transfer time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What dynamic compression level range is recommended as a practical sweet spot for online APIs?",
+      "options": [
+        { "id": "a", "text": "Moderate levels around 4 to 6" },
+        { "id": "b", "text": "Maximum level 11 for Brotli and 9 for gzip" },
+        { "id": "c", "text": "Level 0 (no compression)" },
+        { "id": "d", "text": "Level 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "Levels ~4-6 capture most of the compression ratio at a fraction of the CPU cost of maximum levels."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Compressing data stored on disk can actually speed up disk reads because reading fewer bytes plus fast decompression beats slow disk I/O.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "With fast codecs like zstd or LZ4, CPU decompression is often much faster than reading the extra uncompressed blocks from disk."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which pair of HTTP headers performs compression negotiation?",
+      "options": [
+        { "id": "a", "text": "Client sends Accept-Encoding; server replies with Content-Encoding" },
+        { "id": "b", "text": "Client sends Content-Length; server replies with User-Agent" },
+        { "id": "c", "text": "Client sends ETag; server replies with Host" },
+        { "id": "d", "text": "Client sends Cookie; server replies with Set-Cookie" }
+      ],
+      "answer": ["a"],
+      "explanation": "The client advertises supported codecs in Accept-Encoding, and the server declares the chosen codec in Content-Encoding."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If outbound bytes per response dropped by 80% after enabling compression, but API p99 latency increased, what should you check first?",
+      "options": [
+        { "id": "a", "text": "Origin CPU utilization and compression time per request" },
+        { "id": "b", "text": "Whether the CDN is caching CSS files" },
+        { "id": "c", "text": "DNS TTL values" },
+        { "id": "d", "text": "Postgres table partitioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rising p99 despite smaller payloads signals that compression CPU cost or queueing is outweighing network savings."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which storage format pairs well with zstd compression for analytical log queries?",
+      "options": [
+        { "id": "a", "text": "Columnar formats like Apache Parquet" },
+        { "id": "b", "text": "Uncompressed BMP images" },
+        { "id": "c", "text": "Python pickle files" },
+        { "id": "d", "text": "Raw HTTP cookies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Columnar Parquet groups similar values together, dramatically improving zstd compression ratios and scan speed."
+    }
+  ]
+}

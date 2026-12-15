@@ -1,0 +1,213 @@
+{
+  "title": "Failure Detection: Heartbeats, Timeouts & Phi Accrual",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/04-failure-detection/README.md",
+  "description": "Completeness vs. accuracy, push/pull/gossip liveness, Phi Accrual failure detection, SWIM indirect probing, and Lifeguard.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In failure detector theory, what do 'completeness' and 'accuracy' mean?",
+      "options": [
+        { "id": "a", "text": "Completeness: every crashed node is eventually suspected; Accuracy: healthy nodes are not falsely suspected" },
+        { "id": "b", "text": "Completeness: zero packets are dropped; Accuracy: NTP offset is zero" },
+        { "id": "c", "text": "Completeness: all nodes have equal CPU; Accuracy: all queries hit cache" },
+        { "id": "d", "text": "Completeness: every read is linearizable; Accuracy: every write is async" }
+      ],
+      "answer": ["a"],
+      "explanation": "In an asynchronous network, you cannot guarantee both 100% completeness and 100% accuracy simultaneously—tightening timeouts improves detection speed at the cost of false alarms."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a failure detector described as a 'smoke alarm, not a fact'?",
+      "options": [
+        { "id": "a", "text": "Silence can come from a dead node, a slow GC pause, or a network partition, so follow-up actions must be safe even if the node is still alive" },
+        { "id": "b", "text": "Failure detectors only run in staging environments" },
+        { "id": "c", "text": "Heartbeats use UDP which is always encrypted" },
+        { "id": "d", "text": "Smoke alarms only trigger on disk full events" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because detectors can produce false positives, failovers and rebalances must be guarded by quorums, fencing tokens, and rate limits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With a fixed timeout T = 3 s and a heartbeat interval of 1 s, what happens when a healthy node has a 4-second GC pause?",
+      "options": [
+        { "id": "a", "text": "It is falsely convicted as dead (a false positive)" },
+        { "id": "b", "text": "The timeout automatically doubles to 8 s" },
+        { "id": "c", "text": "The GC pause is cancelled by the monitor" },
+        { "id": "d", "text": "It enters SWIM's suspect state for 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any healthy pause longer than a fixed timeout T causes a false alarm."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Phi Accrual improve over a fixed binary timeout?",
+      "options": [
+        { "id": "a", "text": "It outputs a continuous suspicion score φ(t) based on how long silence has lasted relative to that peer's observed heartbeat history" },
+        { "id": "b", "text": "It replaces heartbeats with atomic clocks" },
+        { "id": "c", "text": "It eliminates all false positives on every WAN link" },
+        { "id": "d", "text": "It sends heartbeats over the same congested TCP socket as bulk data" }
+      ],
+      "answer": ["a"],
+      "explanation": "Phi Accrual adapts to each peer's normal arrival distribution: noisy links require a longer silence to reach the same φ threshold."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Using Cassandra's exponential approximation φ(t) ≈ 0.434 × (t / Δ̄) and default phi_convict_threshold = 8, roughly how many mean intervals of silence convict a node?",
+      "options": [
+        { "id": "a", "text": "~18.4 mean intervals" },
+        { "id": "b", "text": "~3.5 mean intervals" },
+        { "id": "c", "text": "~8.0 mean intervals" },
+        { "id": "d", "text": "~100 mean intervals" }
+      ],
+      "answer": ["a"],
+      "explanation": "8 / 0.434 ≈ 18.4 mean intervals. On a 1 s link that is ~18.4 s; on a 3 s link that adapts to ~55 s."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why shouldn't heartbeats share the same congested network queue or connection as bulk data traffic?",
+      "options": [
+        { "id": "a", "text": "Under heavy load, heartbeats queue behind data packets, causing busy-but-healthy nodes to look dead" },
+        { "id": "b", "text": "Heartbeats are too large for TCP" },
+        { "id": "c", "text": "Bulk data traffic cannot use TLS" },
+        { "id": "d", "text": "OS kernels drop UDP packets if TCP is open" }
+      ],
+      "answer": ["a"],
+      "explanation": "Congestion-induced heartbeat delays turn high load into false-positive node evictions, worsening the load on survivors."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the SWIM membership protocol, what does node A do immediately when a direct ping to B receives no acknowledgment?",
+      "options": [
+        { "id": "a", "text": "Asks k other peers to send indirect ping-req(B) probes before marking B as suspect" },
+        { "id": "b", "text": "Immediately removes B from the cluster and re-replicates all of B's data" },
+        { "id": "c", "text": "Reboots itself" },
+        { "id": "d", "text": "Broadcasts a STONITH command to B" }
+      ],
+      "answer": ["a"],
+      "explanation": "Indirect probing rules out a localized network glitch between A and B before even entering the suspect state."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a healthy node B refute a false 'suspect' accusation in SWIM?",
+      "options": [
+        { "id": "a", "text": "It broadcasts an 'alive' message with an incremented incarnation number during the suspicion grace period" },
+        { "id": "b", "text": "It waits 24 hours for gossip to expire" },
+        { "id": "c", "text": "It deletes its local state and rejoins as a new node" },
+        { "id": "d", "text": "It lowers its φ threshold to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Incarnation numbers let a suspected node override stale suspicion messages across the gossip mesh."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What improvement does Lifeguard add to SWIM?",
+      "options": [
+        { "id": "a", "text": "Local health awareness: a node that is itself CPU-starved or backlogged becomes more patient instead of accusing healthy peers" },
+        { "id": "b", "text": "Replacing gossip with a single centralized monitor" },
+        { "id": "c", "text": "Using TrueTime atomic clocks for heartbeats" },
+        { "id": "d", "text": "Disabling indirect probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lifeguard prevents a slow observer from blaming healthy peers for its own packet-processing backlog."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can a single false positive cascade into a cluster-wide outage?",
+      "options": [
+        { "id": "a", "text": "Convicting a healthy node triggers data re-replication onto survivors, overloading them so they miss heartbeats too" },
+        { "id": "b", "text": "False positives clear all DNS caches" },
+        { "id": "c", "text": "Survivors immediately stop accepting reads" },
+        { "id": "d", "text": "Phi accrual sets φ to negative infinity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aggressive re-replication amplifies load on the remaining nodes, causing more pauses and more false convictions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the main weak spot of a centralized 'pull' health checker (like a single monitor polling every node)?",
+      "options": [
+        { "id": "a", "text": "Monitor load grows with cluster size, and a monitor-side network issue looks like every node died" },
+        { "id": "b", "text": "Nodes cannot run HTTP servers" },
+        { "id": "c", "text": "Pull checks cannot measure response time" },
+        { "id": "d", "text": "Pull checks require gossip counters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Centralized polling scales poorly to thousands of nodes and creates a single vantage point."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the difference between a 'liveness' probe and a 'readiness' probe?",
+      "options": [
+        { "id": "a", "text": "Liveness checks if the process is running (restart if stuck); readiness checks if it should receive traffic (e.g., cache warmed)" },
+        { "id": "b", "text": "Liveness uses HTTP and readiness uses UDP" },
+        { "id": "c", "text": "Readiness restarts the container on failure" },
+        { "id": "d", "text": "They are identical in Kubernetes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing readiness removes a pod from the load balancer without killing it; failing liveness restarts the container."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: In a Phi Accrual detector, a φ value of 8 under the exponential model means roughly a 10^-8 probability that the node is merely late.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "φ(t) = -log10(P_later(t)), so φ = 8 corresponds to P_later = 10^-8 under the model."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which mitigation keeps a false positive from triggering expensive terabyte data copies immediately?",
+      "options": [
+        { "id": "a", "text": "Use reversible actions first (stop routing, hinted handoff) and rate-limit full re-replication" },
+        { "id": "b", "text": "Lower the fixed timeout to 50 ms" },
+        { "id": "c", "text": "Disable the suspicion phase" },
+        { "id": "d", "text": "Use an even cluster size of 4" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stopping traffic is cheap and reversible; moving terabytes of data is expensive and should wait for a grace period and rate limits."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a high 'flap rate' metric indicate in a cluster?",
+      "options": [
+        { "id": "a", "text": "Nodes repeatedly transitioning between dead and alive due to tight thresholds or an unstable network" },
+        { "id": "b", "text": "Zero network packet loss" },
+        { "id": "c", "text": "All nodes are idle" },
+        { "id": "d", "text": "Optimal Phi Accrual tuning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flapping wastes cluster capacity on repeated membership updates and rebalances."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Kubernetes liveness probes typically use timeouts of tens of seconds rather than sub-second timeouts to avoid unnecessary container restart loops.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Slow liveness probes prevent transient GC pauses or CPU spikes from triggering destructive restart loops."
+    }
+  ]
+}

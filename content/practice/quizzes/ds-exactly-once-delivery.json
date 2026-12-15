@@ -1,0 +1,213 @@
+{
+  "title": "Exactly-Once Delivery: Myth vs Reality & Kafka EOS",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/21-exactly-once-delivery/README.md",
+  "description": "Two Generals impossibility, at-least-once delivery + idempotent processing, stream offset commit ordering, and Kafka Exactly-Once Semantics (EOS).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is true 'exactly-once delivery' impossible over an unreliable network in general?",
+      "options": [
+        { "id": "a", "text": "By the Two Generals problem, when an acknowledgment is lost, the sender cannot tell whether the message was lost or applied" },
+        { "id": "b", "text": "TCP packets do not have checksums" },
+        { "id": "c", "text": "Message brokers cannot store messages on disk" },
+        { "id": "d", "text": "JSON payloads cannot contain unique IDs" }
+      ],
+      "answer": ["a"],
+      "explanation": "If an ack is lost, not retrying risks message loss (at-most-once) while retrying risks duplicate delivery (at-least-once). No finite number of acks eliminates that final ambiguity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do distributed systems achieve an 'exactly-once effect' in practice?",
+      "options": [
+        { "id": "a", "text": "Pair at-least-once delivery (retries with acks) with idempotent or transactional processing on the receiver" },
+        { "id": "b", "text": "Disable all network retries and use UDP" },
+        { "id": "c", "text": "Send 100 nested acknowledgments for every message" },
+        { "id": "d", "text": "Commit consumer offsets before reading any messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Duplicates may arrive on the wire, but idempotent deduplication ensures the business side effect happens exactly once."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which delivery guarantee may lose messages on failure, but never delivers a message twice?",
+      "options": [
+        { "id": "a", "text": "At-most-once" },
+        { "id": "b", "text": "At-least-once" },
+        { "id": "c", "text": "Exactly-once effect" },
+        { "id": "d", "text": "Transactional outbox" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fire-and-forget or committing offsets before processing gives at-most-once: no duplicates, but crashes or packet loss drop messages."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the lossy-link simulation (10% message loss, 10% ack loss, up to 5 tries), what did 'retry + receiver dedup by ID' achieve?",
+      "options": [
+        { "id": "a", "text": "199,997 of 200,000 applied once and 0 applied twice, though 52 still ended with the sender unsure whether the message arrived" },
+        { "id": "b", "text": "20,091 applied more than once" },
+        { "id": "c", "text": "20,238 messages lost" },
+        { "id": "d", "text": "Zero unknown outcomes for the sender" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retries + dedup eliminated duplicates and almost all loss, while the 52 unknown outcomes reflect the unavoidable Two Generals residue."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a stream job (read input, write output, commit offset), what happens if you commit the input offset BEFORE writing the output?",
+      "options": [
+        { "id": "a", "text": "At-most-once: a crash after committing the offset and before writing output permanently skips the record (1,014 missing in simulation)" },
+        { "id": "b", "text": "At-least-once: duplicates occur" },
+        { "id": "c", "text": "Exactly-once: zero missing and zero duplicates" },
+        { "id": "d", "text": "The broker automatically rolls back the offset" }
+      ],
+      "answer": ["a"],
+      "explanation": "On restart, the consumer resumes from the committed offset and never re-reads the record whose output was never written."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the same stream job, what happens if you write the output BEFORE committing the input offset?",
+      "options": [
+        { "id": "a", "text": "At-least-once: a crash before committing the offset replays the record and duplicates the output (1,024 duplicates in simulation)" },
+        { "id": "b", "text": "At-most-once: records are lost" },
+        { "id": "c", "text": "Exactly-once: zero duplicates" },
+        { "id": "d", "text": "Kafka deletes the output topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without an atomic commit or idempotent sink, restarting from the old offset re-processes the record."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Kafka's idempotent producer (`enable.idempotence=true`) prevent duplicate log entries from producer retries?",
+      "options": [
+        { "id": "a", "text": "The broker assigns each producer a Producer ID (PID) and deduplicates retries using a per-message sequence number" },
+        { "id": "b", "text": "It disables all producer retries" },
+        { "id": "c", "text": "It runs 2PC with every downstream PostgreSQL database" },
+        { "id": "d", "text": "It compresses messages with gzip" }
+      ],
+      "answer": ["a"],
+      "explanation": "Introduced in Kafka 0.11.0.0, PID + sequence number lets brokers discard retried writes that already landed in the partition log."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the scope/boundary of Kafka's Exactly-Once Semantics (EOS)?",
+      "options": [
+        { "id": "a", "text": "Read-process-write pipelines within Kafka (between Kafka topics), when using transactions and `read_committed` consumers" },
+        { "id": "b", "text": "All external HTTP webhooks, emails, and SQL databases automatically" },
+        { "id": "c", "text": "Only single-partition topics with `acks=0`" },
+        { "id": "d", "text": "UDP datagrams across the public internet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka transactions atomically commit output topic records and consumer offsets inside Kafka; external sinks require their own dedup or offset storage."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What consumer setting is required so a consumer does not read uncommitted or aborted records from a transactional Kafka producer?",
+      "options": [
+        { "id": "a", "text": "`isolation.level=read_committed`" },
+        { "id": "b", "text": "`isolation.level=read_uncommitted`" },
+        { "id": "c", "text": "`acks=0`" },
+        { "id": "d", "text": "`enable.auto.commit=true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`read_committed` filters out records belonging to aborted or in-flight transactions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is Kafka's default delivery guarantee out of the box?",
+      "options": [
+        { "id": "a", "text": "At-least-once" },
+        { "id": "b", "text": "At-most-once" },
+        { "id": "c", "text": "End-to-end exactly-once across all external APIs" },
+        { "id": "d", "text": "Best-effort UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka defaults to at-least-once delivery; transactions and `read_committed` are opt-in for Kafka-to-Kafka EOS."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does Kafka's documentation recommend storing consumer offsets in the external sink alongside output rather than using 2PC?",
+      "options": [
+        { "id": "a", "text": "Most external sinks do not support 2PC/XA, whereas storing offset + output in the same sink transaction moves data and position together" },
+        { "id": "b", "text": "2PC is faster than local writes" },
+        { "id": "c", "text": "Kafka brokers do not have offsets" },
+        { "id": "d", "text": "External sinks never crash" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing the consumer offset in the same database/storage transaction as the output achieves an exactly-once effect without 2PC."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If you use `enable.idempotence=true` on your Kafka producer, your PostgreSQL consumer can safely skip deduplication.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Producer idempotence only prevents duplicates in the Kafka log; consumer crashes before offset commit still cause redelivery to Postgres."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When a sender retries a message after a lost ack, what is the approximate duplicate rate at the receiver?",
+      "options": [
+        { "id": "a", "text": "On the order of the ack-loss rate q (every lost ack triggers a retry of an already-delivered message)" },
+        { "id": "b", "text": "Always 0%" },
+        { "id": "c", "text": "Always 100%" },
+        { "id": "d", "text": "q^10" }
+      ],
+      "answer": ["a"],
+      "explanation": "In the simulation with 10% ack loss, 10.0% of messages (20,091 of 200,000) were applied more than once under naive at-least-once."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why must a sender generate a message's unique ID BEFORE entering its retry loop?",
+      "options": [
+        { "id": "a", "text": "If each retry generated a new ID, the receiver's dedup table could not recognize them as the same logical message" },
+        { "id": "b", "text": "UUID generation is too slow inside loops" },
+        { "id": "c", "text": "Kafka rejects messages whose ID stays the same" },
+        { "id": "d", "text": "It reduces TCP packet size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retries must carry the exact same stable message ID so the receiver deduplicates them."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Kafka CLI command shows a consumer group's committed offsets and lag (where at-least-once replays begin)?",
+      "options": [
+        { "id": "a", "text": "kafka-consumer-groups.sh --describe --group <g>" },
+        { "id": "b", "text": "nodetool gossipinfo" },
+        { "id": "c", "text": "etcdctl lock" },
+        { "id": "d", "text": "patronictl list" }
+      ],
+      "answer": ["a"],
+      "explanation": "`kafka-consumer-groups.sh --describe` reports current offset, log-end-offset, and lag per partition."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Because 'sender got no ack' means 'the receiver definitely did not process the message', it is always safe to show 'Payment Failed' without checking.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A missing ack means the outcome is UNKNOWN—the receiver may have processed the request right before the ack was lost."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Kafka Replication & Durability: ISR, min.insync.replicas, acks=all",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/06-kafka-replication-durability/README.md",
+  "description": "Kafka partition replication, In-Sync Replicas (ISR), High Watermark, min.insync.replicas, unclean leader election, Leader Epoch, and rack awareness.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended production durability triad for critical Kafka topics?",
+      "options": [
+        { "id": "a", "text": "RF=3, min.insync.replicas=2, acks=all, unclean.leader.election.enable=false" },
+        { "id": "b", "text": "RF=1, min.insync.replicas=1, acks=1, unclean.leader.election.enable=true" },
+        { "id": "c", "text": "RF=3, min.insync.replicas=3, acks=0, unclean.leader.election.enable=false" },
+        { "id": "d", "text": "RF=2, min.insync.replicas=1, acks=all, unclean.leader.election.enable=true" }
+      ],
+      "answer": ["a"],
+      "explanation": "RF=3, min.insync.replicas=2, acks=all, and unclean.leader.election.enable=false survives 1 broker loss with zero data loss and zero downtime."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With RF=3 and min.insync.replicas=2, what happens when 2 of the 3 brokers go down and a producer sends with acks=all?",
+      "options": [
+        { "id": "a", "text": "The leader rejects the write with NotEnoughReplicasException" },
+        { "id": "b", "text": "The leader writes locally and returns success anyway" },
+        { "id": "c", "text": "Kafka automatically lowers min.insync.replicas to 1" },
+        { "id": "d", "text": "The consumer deletes the partition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only 1 replica is in the ISR, which is below min.insync.replicas=2, so acks=all writes are rejected to protect durability."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is setting min.insync.replicas equal to RF (e.g., RF=3, min.insync.replicas=3) an operational anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Even a single planned broker reboot halts all acks=all writes" },
+        { "id": "b", "text": "It disables log compaction" },
+        { "id": "c", "text": "It doubles the partition count automatically" },
+        { "id": "d", "text": "It forces consumers to use enable.auto.commit=true" }
+      ],
+      "answer": ["a"],
+      "explanation": "Write availability tolerance is RF - min.isr; when they are equal, tolerance is 0."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does the High Watermark (HW) represent in a Kafka partition?",
+      "options": [
+        { "id": "a", "text": "The highest offset replicated to all replicas currently in the ISR; consumers cannot read past HW" },
+        { "id": "b", "text": "The maximum disk size of a log segment" },
+        { "id": "c", "text": "The highest offset produced by any client even if unreplicated" },
+        { "id": "d", "text": "The number of consumer groups subscribed to the topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "HW is the minimum LEO across all ISR members; only records <= HW are exposed to consumers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When does a follower replica get dropped from the ISR?",
+      "options": [
+        { "id": "a", "text": "When it has not caught up or sent fetch requests within replica.lag.time.max.ms" },
+        { "id": "b", "text": "Whenever a consumer group rebalances" },
+        { "id": "c", "text": "After every 1,000 messages" },
+        { "id": "d", "text": "When linger.ms > 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a follower stops fetching or lags behind the leader's LEO for longer than replica.lag.time.max.ms (default 30s), the leader removes it from the ISR."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Setting unclean.leader.election.enable=true prioritizes Availability (AP) over Consistency/Durability (CP) when all ISR brokers are down.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unclean election allows an out-of-sync replica to become leader so writes can resume, at the cost of losing any committed records that replica hadn't fetched."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What problem does Leader Epoch (KIP-101) solve during broker failovers?",
+      "options": [
+        { "id": "a", "text": "Prevents log divergence and accidental truncation of committed records during rapid failover races" },
+        { "id": "b", "text": "Compresses batches with zstd" },
+        { "id": "c", "text": "Increases partition count without moving keys" },
+        { "id": "d", "text": "Allows consumers to read uncommitted records" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tagging log segments with (LeaderEpoch, StartOffset) lets recovering followers query OffsetsForLeaderEpoch instead of relying on potentially stale HW."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where does Kafka's primary write durability come from without calling fsync() on every single message?",
+      "options": [
+        { "id": "a", "text": "Replicating records to multiple independent brokers' OS page caches across failure domains" },
+        { "id": "b", "text": "Storing every record in ZooKeeper RAM" },
+        { "id": "c", "text": "Writing directly to S3 synchronously on every send()" },
+        { "id": "d", "text": "Caching records in the consumer's JVM heap" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-message fsync kills throughput; instead, Kafka replicates to multiple brokers in separate racks/AZs so a single host power loss doesn't lose data."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does KIP-392 (follower fetching with client.rack) optimize in multi-AZ Kafka clusters?",
+      "options": [
+        { "id": "a", "text": "Allows consumers to read from the closest same-AZ follower replica, cutting cross-AZ network egress costs" },
+        { "id": "b", "text": "Allows producers to write directly to follower replicas" },
+        { "id": "c", "text": "Eliminates the need for replication" },
+        { "id": "d", "text": "Forces all brokers into a single availability zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "By matching client.rack to broker.rack, consumers can fetch from a local-AZ follower rather than paying cross-AZ transfer fees to the leader."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "During a rolling upgrade of a 3-broker Kafka cluster, what metric must return to 0 before you reboot the next broker?",
+      "options": [
+        { "id": "a", "text": "UnderReplicatedPartitions" },
+        { "id": "b", "text": "BytesInPerSec" },
+        { "id": "c", "text": "ConsumerGroupCount" },
+        { "id": "d", "text": "LogCompactionRatio" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting for UnderReplicatedPartitions == 0 guarantees every partition is back to RF=3 before taking another broker offline."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With RF=5 and min.insync.replicas=3, how many broker failures can occur without losing committed acks=all data?",
+      "options": [
+        { "id": "a", "text": "2 broker failures (min.isr - 1)" },
+        { "id": "b", "text": "5 broker failures" },
+        { "id": "c", "text": "0 broker failures" },
+        { "id": "d", "text": "4 broker failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every committed write is on at least min.isr=3 replicas, so up to min.isr - 1 = 2 brokers can fail permanently without losing that record."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In KRaft mode (KIP-500), Kafka removes ZooKeeper by using a Raft quorum for cluster metadata while keeping ISR replication for partition data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "KRaft uses Raft for the metadata controller quorum, while topic partitions continue using Kafka's high-throughput ISR replication protocol."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is Log End Offset (LEO)?",
+      "options": [
+        { "id": "a", "text": "The offset of the next record to be written to a replica's local log" },
+        { "id": "b", "text": "The oldest retained offset in a partition" },
+        { "id": "c", "text": "The consumer group's committed offset" },
+        { "id": "d", "text": "The timestamp of the last rebalance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each replica tracks its own LEO; the leader's LEO may be ahead of followers' LEOs until followers fetch and catch up."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if broker.rack is NOT configured on a multi-AZ Kafka cluster?",
+      "options": [
+        { "id": "a", "text": "Kafka may place all 3 replicas of a partition in the same AZ, causing a single-AZ outage to take down the partition" },
+        { "id": "b", "text": "Kafka refuses to start" },
+        { "id": "c", "text": "Producers cannot use acks=all" },
+        { "id": "d", "text": "Topics are limited to 1 partition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rack awareness ensures replicas are spread across distinct failure domains (AZs/racks)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If a producer uses acks=1 on a topic with RF=3 and min.insync.replicas=2, data loss is still possible if the leader crashes before followers replicate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "min.insync.replicas is only enforced when acks=all (-1). With acks=1, the leader acks before replication."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric immediately alerts you that a partition has NO active leader and cannot serve reads or writes?",
+      "options": [
+        { "id": "a", "text": "OfflinePartitionsCount > 0" },
+        { "id": "b", "text": "MessagesInPerSec > 1000" },
+        { "id": "c", "text": "LogFlushRate > 0" },
+        { "id": "d", "text": "RequestQueueSize == 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "OfflinePartitionsCount > 0 means one or more partitions have lost all ISR replicas (with unclean election disabled) and are unavailable."
+    }
+  ]
+}

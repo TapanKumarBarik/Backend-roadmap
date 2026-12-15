@@ -1,12 +1,33 @@
 # Quorums Explained: W + R Exceeds N, Sloppy Quorums & Hinted Handoff
 
-> **Prerequisites:** [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 07: Vector Clocks](../07-vector-clocks-hybrid-logical-clocks/README.md) · [Lesson 09: Raft](../09-raft-consensus-explained/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers using Cassandra, DynamoDB-style stores, Riak or any replicated database with tunable consistency, and candidates asked "what does QUORUM actually guarantee?"  
-> **Free PDF Notes:** [Download SD-H-011.pdf](https://backendroadmap.com/notes/system-design/SD-H-011.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 11 of 22** · Prerequisites: [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 07: Vector Clocks](../07-vector-clocks-hybrid-logical-clocks/README.md) · [Lesson 09: Raft](../09-raft-consensus-explained/README.md) · 22–26 min read
 
-> [!NOTE]
-> **In one line:** With $N$ replicas, a write waits for $W$ acknowledgements and a read asks $R$ replicas. If $R+W>N$, every read set overlaps the latest write set, so tuning $W$ and $R$ trades latency and availability against consistency, and repair mechanisms bring stale replicas back up to date.
+> [!sixty]
+> 1. **Tunable quorums trade latency and availability against consistency.** With $N$ replicas, a write waits for $W$ acks and a read queries $R$ replicas; if $R + W > N$, read and write sets overlap.
+> 2. **$R + W > N$ guarantees overlap, not linearizability.** You still need timestamps or vector clocks to pick the newest reply, and concurrent writes or partial failures can still produce stale reads.
+> 3. **Latency is governed by the $W$-th or $R$-th slowest replica.** Waiting for `ALL` ($3/3$) roughly triples $p_{99}$ compared to `QUORUM` ($2/3$), while `LOCAL_QUORUM` avoids cross-DC round trips.
+> 4. **Sloppy quorums + hinted handoff keep writes available at the cost of staleness.** Writing to stand-in nodes outside the home set voids $R + W > N$ overlap until hints are delivered back.
+> 5. **Background repair heals lagging replicas.** Use **read repair** on hot keys and **anti-entropy (Merkle trees)** for cold keys nobody reads.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-011.pdf](/notes/system-design/SD-H-011.pdf)
+
+## Roadmap
+
+Dynamo-style databases (Cassandra, DynamoDB, Riak) expose $N$, $W$, and $R$ directly—and interviewers love probing what `QUORUM` does and does *not* guarantee.
+
+After this lecture you will be able to:
+- Calculate overlap and miss probability $\binom{N-W}{R} / \binom{N}{R}$ for any $(N, W, R)$ configuration.
+- Tune $(N, W, R)$ for read-heavy, write-heavy, and balanced workloads (e.g., Cassandra `QUORUM` and `LOCAL_QUORUM`).
+- Explain why waiting for $W$ or $R$ replicas follows order-statistic tail latency.
+- Trace **sloppy quorums** and **hinted handoff**, and explain why they void strict overlap until hints replay.
+- Distinguish **read repair** from **anti-entropy (Merkle trees)** and know when to choose Raft/Paxos over tunable quorums.
+
+> [!key]
+> In a Dynamo-style store with $N$ replicas, waiting for $W$ write acks and $R$ read replies guarantees overlap whenever $R + W > N$. While this tolerates $N-W$ write failures and $N-R$ read failures, it is not linearizable consensus—and sloppy quorums with hinted handoff trade temporary staleness for always-writeable availability.
+
+<!-- play: quorum-rw-calculator -->
 
 > [!TIP]
 > **The Golden Rule:** $R+W>N$ gives *overlap*, not linearizability. Overlap means a read will *contain* the latest acknowledged write; you still need versions to know which reply is newest, and sloppy quorums can void the guarantee until hinted data arrives.
@@ -89,6 +110,9 @@ $$P(\text{miss}) = \frac{\binom{N-W}{R}}{\binom{N}{R}}$$
 
 Fault tolerance: writes survive $N-W$ failures and reads survive $N-R$. With $N=3$, $W=R=2$ both survive one.
 
+> [!model]
+> **Quorum Overlap vs. Consensus:** Dynamo's $R + W > N$ ensures at least one replica in the read set saw the latest write, but there is no single leader ordering concurrent writes. For unique constraints, locks, or strict linearizability, you still need consensus (Raft/Paxos).
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -129,6 +153,9 @@ Waiting for all replicas roughly triples the p99 compared with waiting for a quo
 | Sloppy | 50 | 100% | 3.27% |
 
 That is the trade in one table: sloppy quorums buy write **availability** (100% vs 90%) and pay with **staleness** while hints are undelivered. Even with $R+W>N$, the overlap guarantee does not hold during that window, because the write set contains a replica outside the home set. (A model; later full writes overwrite earlier staleness, which caps the stale rate.)
+
+> [!pitfall]
+> **Assuming `QUORUM` ($R+W>N$) prevents stale reads under sloppy quorums:** When home replicas are unreachable and a sloppy quorum writes to a stand-in node with a hint, a subsequent `QUORUM` read querying the remaining home replicas will miss the stand-in completely until hinted handoff completes.
 
 ---
 
@@ -571,25 +598,82 @@ When you need a single ordered history and linearizable operations: locks, uniqu
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Does setting $N=3, W=2, R=2$ ($R+W>N$) give you linearizable (strongly consistent) reads and writes?**  
+> No. It guarantees that the read set and latest write set overlap on at least one replica, so you will see the newest version *if* you compare versions (timestamps/vector clocks). However, without a leader or consensus, concurrent writes, partial writes (where $< W$ replicas got the write before a timeout), or sloppy quorums can still expose stale or out-of-order reads.
+
+> [!interview]
+> **How do sloppy quorums and hinted handoff affect consistency in Dynamo-style stores?**  
+> When home replicas are down, a sloppy quorum accepts the write on healthy stand-in nodes with a hint to forward it later. This keeps writes available (100% vs. failing), but because the stand-in is outside the home replica set, $R+W>N$ overlap is temporarily voided and reads can return stale data until hinted handoff completes.
+
+> [!interview]
+> **Why do Dynamo-style databases need both read repair and anti-entropy (Merkle trees)?**  
+> Read repair fixes stale replicas lazily when a key is read, which leaves cold or rarely read keys out of sync. Anti-entropy runs in the background using Merkle trees to compare replica ranges efficiently and repair cold data.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Quorums Quiz](/practice/quizzes/ds-quorums-explained/).
+
+<details>
+<summary><strong>1. With $N=3, W=1, R=1$, what is the probability a read misses the latest write if replicas are chosen uniformly?</strong></summary>
+
+$\binom{2}{1} / \binom{3}{1} = 2/3 \approx 66.67\%$.
+</details>
+
+<details>
+<summary><strong>2. With $N=5, W=3, R=3$, how many node failures can reads and writes each survive?</strong></summary>
+
+Writes survive $N - W = 2$ failures, and reads survive $N - R = 2$ failures, while $R + W = 6 > 5$ guarantees overlap.
+</details>
+
+<details>
+<summary><strong>3. Why does Cassandra offer `LOCAL_QUORUM` in multi-datacenter deployments?</strong></summary>
+
+It waits for a quorum within the local datacenter only, avoiding slow cross-region WAN round trips on the critical path.
+</details>
+
+<details>
+<summary><strong>4. In the latency simulation ($N=3$), how did waiting for `3 of 3` compare to `2 of 3` (`QUORUM`) at $p_{99}$?</strong></summary>
+
+Waiting for all 3 roughly tripled $p_{99}$ (29.79 ms vs. 9.50 ms for 2 of 3).
+</details>
+
+<details>
+<summary><strong>5. What data structure does anti-entropy use to find out-of-sync key ranges without transferring entire datasets?</strong></summary>
+
+**Merkle trees** (hash trees), which let two replicas compare root hashes and drill down only into differing subtrees.
+</details>
+
+<details>
+<summary><strong>6. When should you pick Raft/Paxos over tunable $(N, W, R)$ quorums?</strong></summary>
+
+When you need a single ordered history and linearizability (locks, unique constraints, balances, cluster config), rather than high-throughput key-value availability.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          QUORUMS — MASTER CHEAT SHEET                                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. N replicas · write waits for W acks · read asks R replicas · newest version wins.                    |
-+---------------------------------------------------------------------------------------------------------+
-| 2. R + W > N  =>  read set overlaps the latest write set. Miss chance = C(N-W, R) / C(N, R).            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. COMMON: N=3,W=2,R=2 (Cassandra QUORUM, Dynamo default). Catalogue: R=1, W=N. LOCAL_QUORUM cross-DC.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. REPAIR: read repair · anti-entropy (Merkle trees) · hinted handoff.                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SLOPPY QUORUM: always writeable, but overlap is void until hints are delivered.                      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. NOT LINEARIZABLE. Latency = slowest of W or R. Use consensus for locks and uniqueness.               |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Quorums Explained — Master Cheat Sheet
+> ### 1. Core Formula & Overlap
+> - **$N$** replicas, **$W$** write acks, **$R$** read queries.
+> - **Overlap:** $R + W > N \implies P(\text{miss}) = 0$. Otherwise $P(\text{miss}) = \binom{N-W}{R} / \binom{N}{R}$.
+> - **Fault tolerance:** Writes survive $N - W$ failures; reads survive $N - R$ failures.
+>
+> ### 2. Common Tunings & Repair
+> - **Balanced:** $N=3, W=2, R=2$ (Cassandra `QUORUM`, Dynamo default); `LOCAL_QUORUM` for multi-DC.
+> - **Read-heavy:** $R=1, W=N$. **Always-writeable:** $W=1$.
+> - **Repair:** Read repair (hot keys on read), anti-entropy with Merkle trees (cold keys in background), hinted handoff (stand-ins).
+>
+> ### 3. Caveats & Design Checklist
+> - [ ] Compare versions (vector clocks / timestamps) across the $R$ replies to pick the newest
+> - [ ] Remember $R + W > N$ is **not** linearizable; use Raft/Paxos for locks and uniqueness
+> - [ ] Expect temporary stale reads when sloppy quorums + hinted handoff are active
+> - [ ] Monitor hint backlog and read-repair rate as early signs of lagging or down replicas
 
 ---
 
@@ -604,7 +688,7 @@ When you need a single ordered history and linearizable operations: locks, uniqu
 
 ## Free PDF Notes
 
-[SD-H-011.pdf](https://backendroadmap.com/notes/system-design/SD-H-011.pdf)
+[SD-H-011.pdf](/notes/system-design/SD-H-011.pdf)
 
 ---
 

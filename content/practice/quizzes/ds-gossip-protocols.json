@@ -1,0 +1,213 @@
+{
+  "title": "Gossip Protocols: Merkle Trees & SWIM",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/14-gossip-protocols/README.md",
+  "description": "Epidemic gossip convergence in O(log n) rounds, push vs. pull vs. push-pull, SWIM failure detection, and Merkle-tree anti-entropy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many rounds does push gossip take to inform nearly all n nodes in a cluster?",
+      "options": [
+        { "id": "a", "text": "O(log n) rounds (approximately log2(n) + ln(n))" },
+        { "id": "b", "text": "O(n) rounds" },
+        { "id": "c", "text": "O(n^2) rounds" },
+        { "id": "d", "text": "Always exactly 1 round" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because informed nodes roughly double each round while few know, push gossip spreads exponentially and reaches all nodes in O(log n) rounds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the per-node message work per round in a gossip protocol?",
+      "options": [
+        { "id": "a", "text": "Constant O(1) — each node contacts a fixed small number (1 to 3) of random peers" },
+        { "id": "b", "text": "Linear O(n) — each node broadcasts to all other nodes" },
+        { "id": "c", "text": "Quadratic O(n^2)" },
+        { "id": "d", "text": "O(n log n)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every node sends a constant number of messages per round regardless of cluster size, avoiding central coordinator bottlenecks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which gossip exchange style converges fastest overall (both start and tail)?",
+      "options": [
+        { "id": "a", "text": "Push-pull" },
+        { "id": "b", "text": "Pure push" },
+        { "id": "c", "text": "Pure pull" },
+        { "id": "d", "text": "Single-seed broadcast" }
+      ],
+      "answer": ["a"],
+      "explanation": "Push spreads fast initially but has a slow tail; pull has a slow start but fast tail. Push-pull combines both and roughly halves convergence rounds."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What types of data should a cluster gossip about?",
+      "options": [
+        { "id": "a", "text": "Small, slowly changing metadata: membership, heartbeat counters, token ranges, and schema versions" },
+        { "id": "b", "text": "Multi-terabyte bulk table snapshots" },
+        { "id": "c", "text": "High-frequency financial ledger transactions requiring linearizability" },
+        { "id": "d", "text": "Full video files uploaded by users" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gossip payloads must stay small because bandwidth scales with state size; bulk data uses normal replication and consensus decisions use Raft/Paxos."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Gossip protocols alone can safely elect a single primary leader without any risk of split brain.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Gossip provides eventual consistency, meaning two nodes can hold different views for several seconds. Leader election requires consensus (Raft/Paxos)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In SWIM, what happens when Node A pings Node B and receives no acknowledgment?",
+      "options": [
+        { "id": "a", "text": "Node A asks k random peers to send indirect ping-req probes to B before marking B as suspect" },
+        { "id": "b", "text": "Node A immediately declares Node B permanently dead" },
+        { "id": "c", "text": "Node A shuts down the entire cluster" },
+        { "id": "d", "text": "Node A rebuilds all Merkle trees" }
+      ],
+      "answer": ["a"],
+      "explanation": "Indirect probing rules out one-way link glitches between A and B, and the suspect state gives B a chance to refute before being marked dead."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does SWIM disseminate membership updates without sending extra broadcast messages?",
+      "options": [
+        { "id": "a", "text": "It piggybacks membership updates onto regular ping and ack messages" },
+        { "id": "b", "text": "It writes updates to a central MySQL table" },
+        { "id": "c", "text": "It sends an email to all nodes" },
+        { "id": "d", "text": "It pauses all traffic for 10 seconds every round" }
+      ],
+      "answer": ["a"],
+      "explanation": "Piggybacking attaches small state deltas to existing protocol ping/ack packets, keeping per-node message counts constant."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What problem does a Merkle tree solve in distributed databases like Dynamo and Cassandra?",
+      "options": [
+        { "id": "a", "text": "Anti-entropy: finding which keys differ between two replicas without transferring or comparing every key" },
+        { "id": "b", "text": "Encrypting TLS traffic between clients and load balancers" },
+        { "id": "c", "text": "Electing a leader in 1 millisecond" },
+        { "id": "d", "text": "Compressing JSON logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replicas exchange root hashes; if they match, data is identical. Otherwise they descend only into mismatching subtrees."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the approximate number of hash comparisons needed by a binary Merkle tree to locate k differing keys among n keys?",
+      "options": [
+        { "id": "a", "text": "O(k log n)" },
+        { "id": "b", "text": "O(n)" },
+        { "id": "c", "text": "O(n^2)" },
+        { "id": "d", "text": "O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "For 1 differing key among 2^20 (1,048,576) keys, a binary Merkle tree needed only 41 hash comparisons (~2 log2 n + 1)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a major operational cost of Merkle trees noted in the Dynamo paper?",
+      "options": [
+        { "id": "a", "text": "When a node joins or leaves, many key ranges change and the Merkle trees must be recalculated" },
+        { "id": "b", "text": "Merkle trees can only hash integer keys" },
+        { "id": "c", "text": "Merkle trees require a central coordinator to store all hashes" },
+        { "id": "d", "text": "Merkle trees cannot detect 1-byte differences" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because each Merkle tree covers a specific key range owned by a node, membership changes that shift key ranges require rebuilding the trees."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What are seed nodes in a Cassandra cluster?",
+      "options": [
+        { "id": "a", "text": "Well-known contact points that help new nodes bootstrap into the gossip ring, not central authorities" },
+        { "id": "b", "text": "The only nodes allowed to accept write queries" },
+        { "id": "c", "text": "Nodes that store the entire cluster's data as a single point of failure" },
+        { "id": "d", "text": "External load balancers running NGINX" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once a joining node contacts a seed and enters the ring, it learns full membership through peer-to-peer gossip."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the 1,000-node push gossip simulation, how did 30% message loss affect convergence?",
+      "options": [
+        { "id": "a", "text": "It only added about one-third more rounds (from ~18.2 to ~24.3 rounds), showing strong resilience" },
+        { "id": "b", "text": "The cluster never converged" },
+        { "id": "c", "text": "Convergence became 10x slower (180+ rounds)" },
+        { "id": "d", "text": "Message loss had zero effect (still 18.2 rounds)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because gossip repeatedly picks random peers each second, dropped messages are naturally repaired by subsequent rounds."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When two nodes exchange gossip digests, how do they decide which entry wins?",
+      "options": [
+        { "id": "a", "text": "Each side keeps the entry with the higher version / heartbeat counter" },
+        { "id": "b", "text": "The node with the higher IP address always overwrites everything" },
+        { "id": "c", "text": "The older version always wins" },
+        { "id": "d", "text": "Both entries are deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entries are tagged with monotonically increasing heartbeat/version numbers so newer state always supersedes older state."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Because gossip runs every second, it automatically repairs all stale or missing user data rows without needing anti-entropy or read repair.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Gossip carries cluster metadata (membership, heartbeats, schema), not bulk row data. Data repair relies on Merkle-tree anti-entropy, read repair, and hinted handoff."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command inspects the gossip view (state, load, schema version, tokens) on a Cassandra node?",
+      "options": [
+        { "id": "a", "text": "nodetool gossipinfo" },
+        { "id": "b", "text": "etcdctl lock" },
+        { "id": "c", "text": "patronictl list" },
+        { "id": "d", "text": "redis-cli PTTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "`nodetool gossipinfo` prints each node's gossip state, generation, heartbeat, schema version, and status."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you deploy multiple seed nodes across separate availability zones?",
+      "options": [
+        { "id": "a", "text": "If the only seed node is down or in a failed zone, new nodes cannot bootstrap into the cluster" },
+        { "id": "b", "text": "Seed nodes must hold a majority quorum for every SQL query" },
+        { "id": "c", "text": "To double the size of every gossip digest" },
+        { "id": "d", "text": "Because Cassandra requires at least 100 seed nodes per rack" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-seed nodes need at least one reachable seed to join the ring, so placing seeds in multiple zones prevents a single zone outage from blocking joins."
+    }
+  ]
+}

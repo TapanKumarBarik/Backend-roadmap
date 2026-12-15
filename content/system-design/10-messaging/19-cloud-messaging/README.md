@@ -1,15 +1,37 @@
 # Cloud Messaging: SQS, SNS, Service Bus, Event Hubs, Pub/Sub vs Kafka
 
-> **Prerequisites:** [Lesson 18: Event-Driven Microservices](../18-event-driven-microservices/README.md) · [Lesson 02: Message Queues vs Event Streams](../02-message-queues-vs-event-streams/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend and cloud architects choosing managed messaging primitives on AWS, Azure, and GCP, and candidates asked "why pick SQS/SNS or Google Pub/Sub instead of running Kafka?"  
-> **Free PDF Notes:** [Download SD-I-019.pdf](https://backendroadmap.com/notes/system-design/SD-I-019.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 19 of 20** · Prerequisites: [Lesson 18: Event-Driven Microservices](../18-event-driven-microservices/README.md) · [Lesson 02: Message Queues vs Event Streams](../02-message-queues-vs-event-streams/README.md)
 
-> [!NOTE]
-> **In one line:** Managed cloud messaging splits into three distinct families—**serverless queues** (SQS, Service Bus Queues), **push/fan-out pub-sub** (SNS, GCP Pub/Sub), and **partitioned event streams** (Kinesis, Azure Event Hubs, Managed Kafka)—each trading off **replayability, strict ordering, operational overhead, and per-message vs. provisioned-shard billing**.
+> [!sixty]
+> 1. **Match the cloud primitive to the workload.** Serverless **Work Queues** (SQS, Service Bus Queues) delete messages on ack and scale workers freely; **Cloud Pub/Sub** (SNS, GCP Pub/Sub) fans out to filtered subscriptions; **Partitioned Streams** (Kafka/MSK, Kinesis, Event Hubs) give log replay and strict partition ordering.
+> 2. **Know the cost crossover cliff.** Pay-per-request (SQS at ~\$0.40/M) is near-free at 100 msg/s (~\$124/mo vs. ~\$550/mo for MSK), but provisioned streams become **5x–19x cheaper** above 15k–50k sustained msg/s.
+> 3. **Size SQS VisibilityTimeout and use Long Polling.** Set `WaitTimeSeconds=20` and batch up to 10 messages to cut SQS bills by 10x, and keep `VisibilityTimeout` $\ge 6\times p_{99}$ processing time (or extend via heartbeats) to avoid duplicate deliveries.
+> 4. **Respect hard service limits.** SQS/SNS/Service Bus Std cap payloads at **256 KB** (use S3/Blob Claim-Check above that); Kinesis/Event Hubs cap each shard/TU at **1 MB/s** write (avoid hot keys like `country="US"`).
+> 5. **Watch SQS FIFO head-of-line blocking.** A single poison message in a `MessageGroupId` blocks every subsequent message in that group—always attach a FIFO DLQ with `maxReceiveCount` 3–5.
 
 > [!TIP]
-> **The Golden Rule:** Don't deploy Kafka just to pass background jobs between two services. Use **SQS** (or Service Bus / Pub/Sub) when you want zero cluster ops, per-message billing, and competing consumers; choose **Kafka / Event Hubs / Kinesis** only when you need **log replay**, **strict partition ordering at high throughput**, or **stream processing** (Flink/ksqlDB).
+> **Free PDF Notes:** [Download SD-I-019.pdf](/notes/system-design/SD-I-019.pdf)
+
+## Roadmap
+
+Every major cloud offers competing messaging services—queues, pub/sub topics, and partitioned streams—with very different replay guarantees, ordering semantics, and billing cliffs. Choosing the wrong one either saddles your team with unnecessary Kafka ops or traps you in a queue that cannot replay history.
+
+After this lecture you will be able to:
+- Classify **AWS, Azure, and GCP** messaging services into **Work Queues**, **Cloud Pub/Sub**, and **Partitioned Event Streams**.
+- Calculate the **cost crossover** between per-request serverless queues (SQS/Pub/Sub) and provisioned clusters (MSK/Kinesis/Event Hubs).
+- Tune **SQS Long Polling**, **batching**, and **VisibilityTimeout** heartbeats without triggering premature DLQ exiles.
+- Prevent **hot-shard throttling** in Kinesis/Event Hubs, **head-of-line blocking** in SQS FIFO, and **256 KB payload rejections** via Claim-Check.
+- Decide when **GCP Pub/Sub Seek/Snapshot** or **SNS $\to$ S3 Firehose** bridges the replay gap without operating Kafka.
+
+> [!key]
+> Managed cloud messaging splits into **serverless queues** (SQS, Service Bus Queues), **fan-out pub/sub** (SNS, GCP Pub/Sub), and **partitioned event streams** (Kinesis, Event Hubs, MSK)—each trading off **replayability, strict per-key ordering, operational overhead, and per-request vs. provisioned-capacity billing**.
+
+> [!model]
+> **Leased Mailbox vs. Append-Only Log:** In SQS/Service Bus, a message is **leased** (`VisibilityTimeout`) to one worker and **deleted** on `ack`—any number of workers can pull concurrently without repartitioning, but deleted messages are gone forever. In Kafka/Kinesis/Event Hubs, messages stay in an **append-only partitioned log** for the retention period, letting independent consumer groups replay from any offset.
+
+> [!pitfall]
+> **Short Polling & Unbatched SQS at Scale:** Leaving `WaitTimeSeconds=0` (short polling) across 100 idle workers burns millions of empty `ReceiveMessage` API calls per day, and `MaxNumberOfMessages=1` triples request volume. Always enable Long Polling (`WaitTimeSeconds=20`) and batch receives/deletes up to 10 messages.
 
 ---
 
@@ -547,27 +569,83 @@ SQS bills per request ($\sim\$0.40/\text{M}$). At 100 msg/s, SQS costs $\sim\$30
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When should you choose AWS SQS/SNS or GCP Pub/Sub instead of Managed Kafka (MSK)?**  
+> Choose **SQS/SNS** or **Pub/Sub** when you want zero cluster operations, automatic worker scaling without partition limits, and pay-per-request pricing at low-to-medium or bursty volume ($< 5\text{k–15k msg/s}$). Choose **Kafka/MSK** (or Kinesis/Event Hubs) when you need multi-day **log replay**, **stream processing** (Flink/ksqlDB), strict partition ordering at high sustained throughput ($> 20\text{k–50k msg/s}$), or 5x–19x lower cost at high sustained volume.
+
+> [!interview]
+> **Your Kinesis stream has 10 shards (10 MB/s total capacity), average traffic is 2 MB/s, yet producers get `ProvisionedThroughputExceededException`. Why and how do you fix it?**  
+> You have a **hot shard**. Each individual Kinesis shard is hard-capped at **1 MB/s** (or 1,000 records/s) write throughput. A skewed partition key (e.g., `country="US"`) sends $> 1\text{ MB/s}$ to a single shard while the other 9 sit mostly idle. Fix it by switching to a high-cardinality partition key (`order_id`) or salting hot keys (`tenant#0..N`).
+
+> [!interview]
+> **How do you send a 5 MB PDF invoice through AWS SQS when SQS has a 256 KB message limit?**  
+> Use the **Claim-Check pattern** (such as the AWS SQS Extended Client Library): upload the 5 MB PDF to S3, compute its SHA-256 checksum, and publish a small JSON pointer (`{ "bucket": "...", "key": "...", "sha256": "..." }`) to SQS. Consumers fetch the PDF from S3 and clean it up via delete or S3 lifecycle rules.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cloud Messaging Quiz](/practice/quizzes/msg-cloud-messaging/).
+
+<details>
+<summary><strong>1. Why does adding more stateless workers to SQS Standard scale throughput immediately, whereas Kafka/Kinesis/Event Hubs require adding partitions first?</strong></summary>
+
+In partitioned streams, at most **one consumer per consumer group** can read a partition at a time to preserve offset ordering, capping parallelism at partition count $P$. SQS Standard has no partitions or strict ordering, so any number of workers can pull concurrently.
+</details>
+
+<details>
+<summary><strong>2. What happens when a single poison-pill message fails repeatedly in an SQS FIFO queue?</strong></summary>
+
+It **head-of-line blocks** every subsequent message with the same `MessageGroupId` until `maxReceiveCount` moves it to a FIFO DLQ.
+</details>
+
+<details>
+<summary><strong>3. What is the maximum payload size for AWS SQS, SNS, and Azure Service Bus Standard vs. GCP Pub/Sub?</strong></summary>
+
+**256 KB** for SQS/SNS/Service Bus Standard (requiring S3/Blob Claim-Check above 256 KB), versus **10 MB** natively for GCP Pub/Sub.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent SQS from redelivering a valid 45-second job while the worker is still processing it on a 30-second VisibilityTimeout?</strong></summary>
+
+Set `VisibilityTimeout` $\ge 6\times p_{99}$ processing time, or send periodic `ChangeMessageVisibility` heartbeats to extend the lease before it expires.
+</details>
+
+<details>
+<summary><strong>5. How does Azure Service Bus differ from Azure Event Hubs?</strong></summary>
+
+**Service Bus** is an enterprise message broker (queues + pub/sub topics, AMQP, DLQs, FIFO sessions, transactions)—analogous to RabbitMQ/SQS+SNS. **Event Hubs** is a high-throughput, partitioned, replayable append-only event stream—analogous to Apache Kafka/Kinesis.
+</details>
+
+<details>
+<summary><strong>6. Which cloud service natively combines serverless pub/sub fan-out with 7–31 day log replay via Seek/Snapshot?</strong></summary>
+
+**Google Cloud Pub/Sub** (retaining acknowledged/unacknowledged messages for Seek/Snapshot replay without managing Kafka brokers).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CLOUD MESSAGING (AWS / AZURE / GCP vs KAFKA) — MASTER CHEAT SHEET                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. THREE FAMILIES:                                                                                      |
-|    - Work Queues (SQS, Service Bus): Zero ops, ack=delete, scale workers freely (no replay).            |
-|    - Cloud Pub/Sub (SNS, GCP Pub/Sub): Topic fan-out + filters (GCP Pub/Sub adds Seek/Snapshot replay). |
-|    - Event Streams (Kafka/MSK, Event Hubs, Kinesis): Partitioned log, offsets, replay, stream analytics.|
-+---------------------------------------------------------------------------------------------------------+
-| 2. COST CROSSOVER: Serverless (SQS/PubSub) wins < 5k msg/s (near $0 idle);                              |
-|    Provisioned Streams (Kafka/MSK) win > 20k-50k sustained msg/s (5x-15x cheaper).                      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CLOUD GOTCHAS:                                                                                       |
-|    - SQS: Always use Long Polling (WaitTime=20s), Batch(10), and VisibilityTimeout >= 6x p99 handler.   |
-|    - SQS FIFO: One poison pill blocks its entire MessageGroupId -> always attach a FIFO DLQ.             |
-|    - Streams: 1 shard = 1 MB/s (Kinesis/EH). Avoid hot keys; keep retention >= 7x max outage.           |
-|    - Payloads > 256 KB: Use Claim-Check (S3/Blob) on SQS/SNS/Service Bus Std.                           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Cloud Messaging (AWS / Azure / GCP vs. Kafka) — Master Cheat Sheet
+> ### 1. The Three Cloud Families
+> - **Work Queues (SQS, Service Bus Queues):** Zero ops, `ack = delete`, scale workers freely (no replay).
+> - **Cloud Pub/Sub (SNS, GCP Pub/Sub):** Topic fan-out + filter policies (GCP Pub/Sub adds Seek/Snapshot replay).
+> - **Event Streams (Kafka/MSK, Event Hubs, Kinesis):** Partitioned append-only log, offsets, replay, stream analytics.
+>
+> ### 2. Cost Crossover & Limits
+> - **Cost Crossover:** Serverless (SQS/Pub/Sub) wins $< 5\text{k msg/s}$ (near \$0 idle); Provisioned Streams (Kafka/MSK) win $> 20\text{k–50k}$ sustained msg/s (**5x–19x cheaper**).
+> - **Payload Caps:** **256 KB** on SQS/SNS/Service Bus Std (use S3/Blob **Claim-Check**); **10 MB** on GCP Pub/Sub.
+> - **Stream Shard Cap:** **1 MB/s** or **1,000 rec/s** write per Kinesis shard / Event Hubs TU (2 MB/s read; use Enhanced Fan-Out for $> 2$ consumers).
+>
+> ### 3. Production Gotchas Checklist
+> - [ ] Enable SQS **Long Polling** (`WaitTimeSeconds=20`) and **Batching** (`MaxNumberOfMessages=10`)
+> - [ ] Set `VisibilityTimeout >= 6x p99` handler time (or extend via `ChangeMessageVisibility` heartbeats)
+> - [ ] Always attach a **FIFO DLQ** (`maxReceiveCount=3–5`) to SQS FIFO to prevent `MessageGroupId` head-of-line blocking
+> - [ ] Use high-cardinality partition keys (`order_id`) or key salting to avoid hot-shard throttling
+> - [ ] Monitor `IteratorAgeMilliseconds` (Streams) and `ApproximateAgeOfOldestMessage` (SQS) against retention limits
 
 ---
 
@@ -582,7 +660,7 @@ SQS bills per request ($\sim\$0.40/\text{M}$). At 100 msg/s, SQS costs $\sim\$30
 
 ## Free PDF Notes
 
-[SD-I-019.pdf](https://backendroadmap.com/notes/system-design/SD-I-019.pdf)
+[SD-I-019.pdf](/notes/system-design/SD-I-019.pdf)
 
 ---
 

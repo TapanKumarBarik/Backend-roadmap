@@ -1,15 +1,33 @@
 # Lesson 06: Batching
 
-> **Prerequisites:** [Lesson 03: Database Bottlenecks](../03-database-bottlenecks/README.md) · [Lesson 04: Asynchronous Processing](../04-asynchronous-processing/README.md).  
-> **Estimated Reading Time:** 28–32 minutes  
-> **Target Audience:** Backend engineers optimizing inserts, Redis pipelines, Kafka producers, and GPU inference with micro-batching.  
-> **Free PDF Notes:** [Download SD-J-006.pdf](https://backendroadmap.com/notes/system-design/SD-J-006.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 6 of 15** · Prerequisites: [Lesson 03: Database Bottlenecks](../03-database-bottlenecks/README.md) · [Lesson 04: Asynchronous Processing](../04-asynchronous-processing/README.md)
 
-> [!NOTE]
-> **In one line:** Every operation has a fixed overhead (round trip, commit, syscall, kernel launch)—batching groups many items into one operation so that overhead is amortized; the cost is added latency, so cap both batch size and wait time (micro-batching).
+> [!sixty]
+> 1. **Amortize fixed per-operation overhead.** Every network round-trip, DB commit, syscall, or GPU kernel launch has a fixed cost $F$; grouping $B$ items drops per-item time to $F/B + c$.
+> 2. **Flush on *either* max size *or* max wait.** Micro-batching caps both batch size $B$ (protecting locks, WAL, and memory) and timer `max_wait` (bounding tail latency under light traffic).
+> 3. **Avoid nightly mega-batches.** Multi-million-row single transactions hold locks for hours and bloat WAL; small frequent micro-batches (100s of ms) deliver high throughput with low staleness.
+> 4. **Put durable data on a queue before RAM buffers, and flush on `SIGTERM`.** In-memory buffers lose items on crashes unless backed by a durable log or flushed cleanly during shutdown.
+> 5. **Isolate poison rows instead of failing the whole batch.** Bisect/split failed batches to commit valid rows and quarantine bad items into an error table or DLQ.
 
 > [!TIP]
-> **The Golden Rule of Batching:** Flush when **either** max size **or** max wait hits. Bound batches for safety (locks, WAL, memory). Put durable data on a queue before an in-memory buffer if loss is unacceptable—and always flush on SIGTERM.
+> **Free PDF Notes:** [Download SD-J-006.pdf](/notes/system-design/SD-J-006.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+
+## Roadmap
+
+Batching appears everywhere—SQL `COPY`, Redis pipelines, Kafka `linger.ms`, HTTP bulk endpoints, and GPU dynamic batching—and knowing how to tune the throughput-latency knee is essential.
+
+After this lecture you will be able to:
+- Quantify batching gains using the amortization formula ($\text{Time/item} = F/B + c$) and find the knee of the curve.
+- Implement a dual-trigger micro-batcher that flushes on `size >= MaxSize` or `wait >= MaxWait`.
+- Handle partial batch failures (poison rows), backpressure, and `SIGTERM` buffer draining safely.
+- Instrument batching systems with `items/s`, flush reason (size vs. timer), buffer depth, and $p_{99}$ item delay.
+
+> [!key]
+> Every operation has a fixed overhead (round trip, commit, syscall, kernel launch)—batching groups many items into one operation so that overhead is amortized; the cost is added latency, so cap both batch size and wait time (micro-batching).
+
+> [!model]
+> **The Airport Shuttle Bus:** Sending one taxi per passenger (B=1) pays the full highway toll and driver overhead every trip. A shuttle bus that leaves **either** when all seats are full (`MaxSize`) **or** every 5 minutes (`MaxWait`) amortizes the trip cost without stranding an early passenger in an empty bus.
 
 ---
 
@@ -43,8 +61,8 @@ item → buffer → (size ≥ Max) OR (wait ≥ MaxWait) → flush → one bulk 
 | HTTP APIs | Batch endpoints accepting lists |
 | ML inference | Dynamic batching on GPU |
 
-> [!WARNING]
-> **The Observability Gap:** DB QPS dropping looks like “less load” while **bytes/rows per second** soar. Track **items/s**, **batches/s**, **flush reason (size vs timer)**, **buffer depth**, and **$p_{99}$ item delay** (enqueue→durable), not only statement rate.
+> [!pitfall]
+> **Size-Only Batching Starves Low Traffic:** If you only flush at `B = 1,000` with no `max_wait` timer, the first event during quiet nighttime traffic can sit stuck in RAM for hours. Conversely, DB QPS dropping after batching can look like "less load" while **rows/s** soar—always track **items/s**, **flush reason**, **buffer depth**, and **$p_{99}$ item delay**.
 
 ---
 
@@ -465,23 +483,85 @@ Under light traffic a size limit alone would delay the first items indefinitely.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your analytics ingestion service sends 2,000 individual `INSERT` statements/sec to Postgres and saturates it. How do you fix it without sharding?**  
+> Buffer events and flush in micro-batches using multi-row `INSERT` or `COPY` whenever either 1,000 rows accumulate or 500 ms elapses. This cuts round-trips and commits from ~2,000/s to ~2/s under load. If events cannot be lost on pod crash, read batches from a durable queue (Kafka/SQS) and flush on `SIGTERM`.
+
+> [!interview]
+> **In a batched database writer, one malformed ("poison") row causes the entire 500-row batch `INSERT` to fail. How do you handle it?**  
+> Retry by bisecting/splitting the failed batch (or falling back to per-row inserts for that failed batch only) so all 499 valid rows commit, and quarantine the poison row into an error table or Dead-Letter Queue for inspection.
+
+> [!interview]
+> **How do you choose the optimal batch size $B$ and `max_wait` for an ML inference server or Kafka producer?**  
+> Plot throughput against $p_{99}$ item latency and memory/lock footprint. Pick the knee of the amortization curve ($F/B + c$) where marginal gains flatten out, and set `max_wait` strictly within the endpoint's latency SLO budget.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Batching Quiz](/practice/quizzes/perf-batching/).
+
+<details>
+<summary><strong>1. In the amortization formula $\text{Time/item} = F/B + c$, what do $F$, $B$, and $c$ represent?</strong></summary>
+
+$F$ is the fixed per-batch overhead (network RTT, commit, kernel launch), $B$ is the batch size, and $c$ is the marginal cost per item.
+</details>
+
+<details>
+<summary><strong>2. If $F = 50\text{ ms}$ and $c = 0.01\text{ ms}$, how much does time per item improve going from $B = 1$ to $B = 100$?</strong></summary>
+
+From $50.01\text{ ms}$ per item down to $50/100 + 0.01 = 0.51\text{ ms}$ per item (~100x faster).
+</details>
+
+<details>
+<summary><strong>3. Why must a micro-batcher flush on *both* a size limit and a timer (`max_wait`)?</strong></summary>
+
+The size limit bounds memory, lock duration, and WAL spikes under heavy load, while the timer bounds item delay ($W_{\text{item}} \le \max\_wait$) during light traffic.
+</details>
+
+<details>
+<summary><strong>4. Why are multi-million-row nightly mega-transactions usually an anti-pattern?</strong></summary>
+
+They hold locks for long periods, bloat WAL/undo logs, risk OOMs, and delay data freshness for hours compared to micro-batching.
+</details>
+
+<details>
+<summary><strong>5. What happens to items sitting in an in-memory batch buffer if the pod receives `SIGTERM`?</strong></summary>
+
+Without an explicit `SIGTERM` flush handler (or reading from a durable queue before batching), buffered items are lost when the process exits.
+</details>
+
+<details>
+<summary><strong>6. Name three common backend technologies with built-in batching mechanisms.</strong></summary>
+
+PostgreSQL (`COPY` / multi-row `INSERT`), Redis (`MGET` / pipelining), Kafka (`linger.ms` / `batch.size`), and Triton/vLLM (dynamic batching).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                                  BATCHING — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. time/item = F/B + c · Cap B and max_wait · Flush on either.                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 2. Micro-batch for freshness · Avoid multi-million-row mega-txns.                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. Durable queue before RAM if loss matters · Flush on SIGTERM · Quarantine poison rows.                |
-+---------------------------------------------------------------------------------------------------------+
-| 4. Tools: COPY, pipelining, Kafka linger, GPU dynamic batching.                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 5. Measure items/s, item delay p99, flush reason—not only QPS.                                          |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Batching — Master Cheat Sheet
+> ### 1. Amortization Math
+> - **Formula:** $\text{Time/item} = \frac{F}{B} + c$ (pick the knee of the curve, not infinite $B$)
+> - **Latency Tax:** $W_{\text{item}} \le \max\_wait$ under light load
+>
+> ### 2. Micro-Batcher Rules
+> - **Dual Trigger:** Flush when `(size >= MaxSize) OR (wait >= MaxWait)`
+> - **Where Used:** SQL `COPY`/multi-row `INSERT`, Redis `MGET`/pipeline, Kafka `linger.ms` + `batch.size`, HTTP bulk APIs, GPU dynamic batching
+>
+> ### 3. Safety & Failure Handling
+> - **Durability:** Put events on a durable queue before RAM buffering if loss is unacceptable; always flush on `SIGTERM`
+> - **Poison Rows:** Bisect/split failed batches to commit good rows and quarantine bad rows
+> - **Avoid Mega-Batches:** Bound $B$ to prevent long locks, WAL spikes, and OOMs
+>
+> ### 4. Batching Checklist
+> - [ ] Flush on both max size and max wait timer
+> - [ ] Measure `items/s`, flush reason (size vs. timer), buffer depth, and $p_{99}$ item delay
+> - [ ] Drain and flush in-memory buffers cleanly on `SIGTERM`
+> - [ ] Quarantine poison rows instead of letting one bad item block the batch
 
 ---
 
@@ -495,7 +575,7 @@ Under light traffic a size limit alone would delay the first items indefinitely.
 
 ## Free PDF Notes
 
-[SD-J-006.pdf](https://backendroadmap.com/notes/system-design/SD-J-006.pdf)
+[SD-J-006.pdf](/notes/system-design/SD-J-006.pdf)
 
 ---
 

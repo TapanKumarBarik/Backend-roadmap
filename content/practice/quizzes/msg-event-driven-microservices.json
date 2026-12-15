@@ -1,0 +1,213 @@
+{
+  "title": "Event-Driven Microservices: Choreography, Event Spaghetti & Tracing",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/18-event-driven-microservices/README.md",
+  "description": "Choreography vs orchestration, hybrid sagas, event spaghetti, W3C traceparent, correlation vs causation IDs, Span Links, and infinite loop guards.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary difference between choreography and orchestration in event-driven microservices?",
+      "options": [
+        { "id": "a", "text": "Choreography has no central coordinator (services react to events independently), whereas orchestration uses a central workflow engine to command each step" },
+        { "id": "b", "text": "Choreography uses HTTP REST while orchestration only uses Kafka" },
+        { "id": "c", "text": "Orchestration forbids retries and timeouts" },
+        { "id": "d", "text": "Choreography guarantees strict global ACID transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Choreography is decentralized (like dancers), while orchestration centralizes workflow state, ordering, timeouts, and compensations (like a conductor)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For an e-commerce checkout (Reserve Inventory -> Charge Card -> Arrange Shipping -> Send Email & Analytics), what architecture works best?",
+      "options": [
+        { "id": "a", "text": "Hybrid: an Orchestrator for the core Saga (with compensations), emitting one OrderCompleted event for choreographed side effects" },
+        { "id": "b", "text": "8-hop pure choreography with no timeouts" },
+        { "id": "c", "text": "Synchronous REST calls from the browser to every microservice" },
+        { "id": "d", "text": "Storing all workflow steps in a single browser cookie" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hybrid architectures keep complex Saga ordering and rollbacks explicit in an orchestrator while keeping side effects like Email and Analytics decoupled."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the recommended maximum choreography depth before switching to an explicit orchestrator?",
+      "options": [
+        { "id": "a", "text": "1–3 hops" },
+        { "id": "b", "text": "15–20 hops" },
+        { "id": "c", "text": "50 hops" },
+        { "id": "d", "text": "Unlimited, as long as Kafka has enough partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Beyond 3–4 implicit event hops, control flow becomes untraceable ('event spaghetti') and tail latencies compound across every hop."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do correlation_id and causation_id differ in event headers?",
+      "options": [
+        { "id": "a", "text": "correlation_id identifies the root business transaction; causation_id identifies the immediate parent event that triggered this event" },
+        { "id": "b", "text": "correlation_id changes on every hop; causation_id stays constant" },
+        { "id": "c", "text": "Both are identical aliases for the Kafka partition offset" },
+        { "id": "d", "text": "causation_id is only used for synchronous HTTP GET requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "correlation_id groups the entire workflow, while causation_id reconstructs the exact parent-child causal tree."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What standard header carries W3C distributed trace context across Kafka or SQS message headers?",
+      "options": [
+        { "id": "a", "text": "traceparent (55 bytes)" },
+        { "id": "b", "text": "X-Forwarded-For" },
+        { "id": "c", "text": "Content-Encoding" },
+        { "id": "d", "text": "ETag" }
+      ],
+      "answer": ["a"],
+      "explanation": "W3C traceparent propagates trace-id, parent-span-id, and sampling flags across async messaging boundaries."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If you use 1% head-based trace sampling at the API gateway and a rare async bug affects 0.2% of messages 4 hops later, what fraction of those bugs are traced?",
+      "options": [
+        { "id": "a", "text": "0.002% (1 in 50,000 bugs)" },
+        { "id": "b", "text": "100% of bugs" },
+        { "id": "c", "text": "20% of bugs" },
+        { "id": "d", "text": "1% of bugs" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.01 * 0.002 = 0.00002 (1 in 50,000). Tail-based sampling solves this by buffering spans and keeping 100% of error traces."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does OpenTelemetry model a Kafka consumer that processes a batch of 500 messages from different user traces at once?",
+      "options": [
+        { "id": "a", "text": "Using Span Links on the batch-processing span, attaching each message's extracted traceparent" },
+        { "id": "b", "text": "Discarding all 500 traceparent headers and starting an unlinked root span" },
+        { "id": "c", "text": "Merging all 500 user traces into one single trace_id" },
+        { "id": "d", "text": "Disabling OpenTelemetry for batch consumers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Span Links preserve causal links to all 500 upstream producer spans without collapsing 500 independent traces into one."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When we switched to thin events (OrderPlaced { orderId }), our Order DB CPU spiked to 100% during a flash sale. Why?",
+      "options": [
+        { "id": "a", "text": "Every downstream consumer simultaneously called GET /orders/{id}, creating an N-times synchronous read-amplification storm" },
+        { "id": "b", "text": "Thin events consume 10x more Kafka disk space than fat events" },
+        { "id": "c", "text": "Kafka brokers execute SQL queries against the Order DB on every publish" },
+        { "id": "d", "text": "Thin events bypass Schema Registry caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Event notification forces callbacks; Event-Carried State Transfer embeds needed snapshot fields in the event to eliminate callback storms."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the trade-off of Event-Carried State Transfer compared to thin event notifications?",
+      "options": [
+        { "id": "a", "text": "Eliminates synchronous callbacks and DB read amplification, at the cost of larger payloads, potential staleness, and PII exposure" },
+        { "id": "b", "text": "Requires consumers to poll the producer's database every 50 ms" },
+        { "id": "c", "text": "Eliminates the need for a message broker" },
+        { "id": "d", "text": "Prevents schema evolution" }
+      ],
+      "answer": ["a"],
+      "explanation": "Embedding state snapshots decouples availability and reads, but payloads are larger and snapshots can be stale or contain sensitive data."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Two microservices accidentally entered an infinite event loop (A -> B -> A). What middleware safeguard prevents this from saturating the cluster?",
+      "options": [
+        { "id": "a", "text": "Propagate and increment a hop_count header in shared middleware, dead-lettering and alerting if hop_count > MAX_HOPS" },
+        { "id": "b", "text": "Set Kafka acks=0 on all producers" },
+        { "id": "c", "text": "Increase partition count from 6 to 60" },
+        { "id": "d", "text": "Disable consumer group rebalancing" }
+      ],
+      "answer": ["a"],
+      "explanation": "A hop_count TTL circuit breaker combined with idempotent no-op state checks stops runaway amplification cycles."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If each of 5 sequential async event hops has a p99 latency of 250 ms, the end-to-end p99 latency of the chain is still ~250 ms.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sequential hop latencies add and tail latencies compound—5 hops at 250 ms approaches 1,250 ms plus any queue backlog."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can tail-based trace sampling be tricky to operate in async messaging systems?",
+      "options": [
+        { "id": "a", "text": "Messages can sit in a queue backlog longer than the collector's 30–60s memory buffer, causing early trace decisions" },
+        { "id": "b", "text": "Tail-based sampling cannot inspect HTTP status codes" },
+        { "id": "c", "text": "Kafka strips all headers after 5 seconds" },
+        { "id": "d", "text": "Tail-based sampling only works with synchronous gRPC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Collectors buffer spans in memory for a bounded window; long queue delays require consistent trace-ID routing or error-triggered debug flags."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you prevent an Orchestrator from becoming a 'god service'?",
+      "options": [
+        { "id": "a", "text": "Keep only workflow state, retries, timeouts, and compensation sequencing in the orchestrator; keep domain business logic in the services" },
+        { "id": "b", "text": "Move all SQL tables from every microservice into the orchestrator's database" },
+        { "id": "c", "text": "Hardcode tax and fraud rules inside the orchestrator" },
+        { "id": "d", "text": "Replace all microservices with a single cron job" }
+      ],
+      "answer": ["a"],
+      "explanation": "An orchestrator should coordinate steps and handle failures without absorbing domain calculations or owning other services' data."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What causes a 'zombie order' stuck in PENDING state forever in an event-driven workflow?",
+      "options": [
+        { "id": "a", "text": "A dual-write crash (DB committed, event lost before broker publish) or missing saga timeout/orphan sweeper" },
+        { "id": "b", "text": "Using W3C traceparent headers" },
+        { "id": "c", "text": "Setting retention to 7 days in Kafka" },
+        { "id": "d", "text": "Using Avro instead of JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without Transactional Outbox and a deadline sweeper/orchestrator timer, a lost event leaves the workflow hanging indefinitely."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which combination of tools best validates that changing an event won't silently break downstream consumers?",
+      "options": [
+        { "id": "a", "text": "Schema Registry (structural compatibility) + Consumer-Driven Contract Tests (Pact) + AsyncAPI event catalog" },
+        { "id": "b", "text": "Manual Slack messages before every deploy" },
+        { "id": "c", "text": "Disabling CI tests on producer repositories" },
+        { "id": "d", "text": "Using untyped raw strings for all event payloads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Schema Registry enforces structural rules, Pact verifies consumer expectations in CI, and AsyncAPI documents active subscribers."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If a consumer creates a brand-new root trace instead of extracting traceparent from Kafka headers, the cross-service waterfall breaks into disconnected fragments.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Breaking traceparent propagation severs parent-child span linkage, making end-to-end latency and error debugging across async hops nearly impossible."
+    }
+  ]
+}

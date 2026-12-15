@@ -1,15 +1,34 @@
 # Lesson 01: Stateless Service Design
 
-> **Prerequisites:** [Lesson 19: Stateless vs. Stateful Architecture](../../01-core-fundamentals/19-stateless-vs-stateful/README.md) · [Lesson 07: Horizontal Scaling](../../01-core-fundamentals/07-horizontal-scaling/README.md).  
-> **Estimated Reading Time:** 28–32 minutes  
-> **Target Audience:** Backend engineers, platform SREs, and system designers making Kubernetes pods, FastAPI/Go services, and autoscaling fleets truly disposable.  
-> **Free PDF Notes:** [Download SD-J-001.pdf](https://backendroadmap.com/notes/system-design/SD-J-001.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 1 of 15** · Prerequisites: [Lesson 19: Stateless vs. Stateful Architecture](../../01-core-fundamentals/19-stateless-vs-stateful/README.md) · [Lesson 07: Horizontal Scaling](../../01-core-fundamentals/07-horizontal-scaling/README.md)
 
-> [!NOTE]
-> **In one line:** A stateless service keeps no client or request state in its own memory or disk between requests—state lives in external stores (Redis, S3, databases, queues)—so any instance can serve any request and instances are disposable.
+> [!sixty]
+> 1. **Stateless means externalized state, not zero state.** Keep client sessions in Redis or signed JWTs, uploaded blobs in S3/GCS, durable records in Postgres, and background jobs in queues—never in pod RAM or local disk.
+> 2. **Killing any instance must lose nothing.** If autoscaling scale-in, a rolling deploy, or a spot termination drops a user's upload or logs them out, the service was never stateless.
+> 3. **Sticky sessions shrink effective capacity.** Pinning clients to one pod creates hot-pod utilization skew ($\rho_{\text{hot}}$) and triggers a tail-latency cliff long before fleet-average CPU looks high.
+> 4. **Stateless routing needs idempotency keys.** When a client retries a timed-out request and the load balancer sends it to a sibling pod, a unique `Idempotency-Key` in Postgres prevents double charges.
+> 5. **Drain gracefully on `SIGTERM`.** Fail the readiness probe first so the load balancer stops sending new traffic, finish in-flight requests within the grace period (e.g., $\le 25\text{ s}$ of a $30\text{ s}$ budget), then exit cleanly.
 
 > [!TIP]
-> **The Golden Rule of Stateless Design:** If killing an instance loses data a user still needs, it was never stateless. List every piece of data the process keeps between requests, move each to a shared home, keep only disposable caches in memory, and prove it by terminating pods mid-flow in staging.
+> **Free PDF Notes:** [Download SD-J-001.pdf](/notes/system-design/SD-J-001.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+
+## Roadmap
+
+Horizontal scaling, zero-downtime deploys, and spot-instance savings all depend on making every API replica disposable.
+
+After this lecture you will be able to:
+- Audit a service's in-process state (sessions, `/tmp` uploads, local caches, counters, background threads) and move each to its proper external store.
+- Explain mathematically why sticky sessions cause tail-latency cliffs even when fleet-average CPU is low.
+- Design presigned S3/GCS upload flows so large binary payloads bypass API pod memory and disk.
+- Pair stateless horizontal routing with database-backed `Idempotency-Key` constraints to make retries safe.
+- Implement a clean `SIGTERM` readiness-fail-then-drain shutdown sequence for Kubernetes and load balancers.
+
+> [!key]
+> A stateless service keeps no client or request state in its own memory or disk between requests—state lives in external stores (Redis, S3, databases, queues)—so any instance can serve any request and instances are disposable.
+
+> [!model]
+> **The Disposable Pod Test:** Treat every application container as if Kubernetes could `SIGTERM` it at any random millisecond. Only data already committed to Redis, S3, Postgres, or a message queue survives. Local RAM is strictly for ephemeral, rebuildable optimizations.
 
 ---
 
@@ -62,8 +81,8 @@ Statelessness does **not** mean there is no state. It means the state lives some
 
 *Figure 1. Disposable processes over shared state. Pods are identical; all durable state is external.*
 
-> [!WARNING]
-> **The Observability Gap:** A pod-local metric of “disk used in `/tmp`” or “in-memory session count” looks healthy until the autoscaler scales in. Always measure **external** store health (Redis hit rate, S3 PUT success, Postgres connections) and verify that **killing any pod mid-request** still lets the user finish on another instance.
+> [!pitfall]
+> **Sticky-Session Masking:** Enabling cookie affinity on the load balancer hides stateful bugs during small tests, but breaks rolling deploys, creates hot-pod utilization skew, and leaves users stranded whenever a pod terminates.
 
 ---
 
@@ -532,30 +551,87 @@ Statelessness lets any instance serve any request. Idempotency makes repeats saf
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your autoscaler scales in overnight and users report that avatars uploaded during the day now return `404`. What went wrong and how do you fix it?**  
+> The API pods wrote uploaded files to local container disk (`/var/data` or `/tmp`), which was destroyed when the pods terminated. Fix it by issuing presigned S3/GCS URLs so clients upload directly to object storage, storing only the object key in Postgres, and adding CI/chaos checks that kill pods mid-flow.
+
+> [!interview]
+> **A payment endpoint is stateless, yet client retries after a 504 timeout cause double charges. Why, and what is missing?**  
+> Statelessness lets any replica handle a retry, which means a retried request can land on a different pod with no memory of the first attempt. Pair stateless routing with an `Idempotency-Key` header persisted in the database under a unique constraint so any replica returns the original result instead of re-charging.
+
+> [!interview]
+> **How do you drain a stateless Kubernetes pod during a rolling deploy without dropping active requests?**  
+> On `SIGTERM`, immediately fail the readiness probe so the load balancer removes the pod from rotation, stop accepting new connections, wait for in-flight requests to finish within a drain budget (e.g., $\le 25\text{ s}$ inside a $30\text{ s}$ `terminationGracePeriodSeconds`), and exit `0` before `SIGKILL`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Stateless Service Design Quiz](/practice/quizzes/perf-stateless-service-design/).
+
+<details>
+<summary><strong>1. Does "stateless service" mean the application has no state anywhere?</strong></summary>
+
+No. It means no client or request state is kept in the service process's own RAM or local disk between requests; all durable and shared state lives in external backing stores (Postgres, Redis, S3, queues).
+</details>
+
+<details>
+<summary><strong>2. Why do sticky sessions reduce effective fleet capacity?</strong></summary>
+
+Uneven client traffic pins heavy users to specific pods, driving hot-pod utilization ($\rho_{\text{hot}}$) toward $1.0$ and causing a $1/(1-\rho)$ latency cliff on that pod while other pods sit underutilized.
+</details>
+
+<details>
+<summary><strong>3. Where should user-uploaded images and documents go in a stateless architecture?</strong></summary>
+
+Directly to object storage (S3/GCS) via a presigned upload URL generated by the API, with only the resulting object key and metadata stored in the database.
+</details>
+
+<details>
+<summary><strong>4. When is an in-process memory cache acceptable in a stateless service?</strong></summary>
+
+Only as a disposable, short-TTL read optimization where losing the cache on restart or having replicas briefly disagree is harmless and the authoritative copy lives in a shared store.
+</details>
+
+<details>
+<summary><strong>5. Are JWTs completely stateless?</strong></summary>
+
+Token validation is stateless because the server stores no session body, but immediate revocation (logout, compromised token) still requires a shared denylist, short expiry, or versioned token counter in Redis/DB.
+</details>
+
+<details>
+<summary><strong>6. What happens if a pod exits immediately on `SIGTERM` without failing readiness first?</strong></summary>
+
+The load balancer continues routing new requests to the terminating pod until health checks notice it is gone, causing `502`/`504` errors and dropped in-flight requests.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                           STATELESS SERVICE DESIGN — MASTER CHEAT SHEET                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 1. CORE RULE:                                                                                           |
-|    No client state in process memory/disk between requests. State → Redis / S3 / DB / queues.           |
-|    Test: kill any instance mid-flow; the user must continue on another.                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 2. TWELVE-FACTOR BASICS:                                                                                |
-|    Stateless processes · Config from env · Attached backing services · Disposable (SIGTERM drain).      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. STATE HOMES:                                                                                         |
-|    Sessions → Redis/JWT · Files → S3 (presigned) · Caches → shared · Jobs → queue · Counters → Redis.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RETRIES:                                                                                             |
-|    Idempotency keys in DB. Stateless routing + retries without keys = duplicate side effects.           |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PAYOFF:                                                                                              |
-|    Easy H-scale, rolling deploys, spot instances, any LB algorithm, cheap failure.                      |
-|    Anti-patterns: local disk uploads, sticky correctness, no drain, cache-as-truth.                     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Stateless Service Design — Master Cheat Sheet
+> ### 1. Core Rule
+> No client or request state in process memory or local disk between requests—externalize state to Redis, S3, databases, and queues so every replica is disposable.
+>
+> ### 2. State Homes
+> - **Sessions:** Shared Redis or short-lived signed JWTs (with denylist/versioning for revocation)
+> - **Uploads / Blobs:** Object storage (S3/GCS) via presigned URLs; store only object keys in DB
+> - **Rate Limits & Counters:** Shared Redis atomic counters (fleet-wide accuracy)
+> - **Background Work:** Durable message queue + worker fleet (never in-process threads)
+> - **Local Cache:** Disposable optimization only—never the source of truth
+>
+> ### 3. Reliability & Lifecycle
+> - **Retries:** Require `Idempotency-Key` with a DB unique constraint so any replica returns the same result
+> - **Graceful Drain:** On `SIGTERM`, fail readiness → drain in-flight ($\le 25\text{ s}$) → close listeners → exit before `SIGKILL`
+> - **Sticky Sessions:** Avoid for correctness; pin skew creates hot-pod $\rho \to 1$ latency cliffs
+>
+> ### 4. Stateless Verification Checklist
+> - [ ] Inventory every in-memory map, counter, and `/tmp` write in the codebase
+> - [ ] Verify load balancer operates cleanly without sticky sessions
+> - [ ] Enforce idempotency keys on all non-idempotent mutating endpoints
+> - [ ] Chaos-test killing random pods mid-flow in staging without user-visible loss
 
 ---
 
@@ -564,13 +640,13 @@ Statelessness lets any instance serve any request. Idempotency makes repeats saf
 - The Twelve-Factor App — Processes & Disposability.
 - Kubernetes documentation — Pod lifecycle & termination grace periods.
 - AWS documentation — Presigned URLs.
-- [SD-J-002 Scaling Stateful Services](https://backendroadmap.com/notes/system-design/SD-J-002.pdf) — when state must stay in memory.
+- [SD-J-002 Scaling Stateful Services](/notes/system-design/SD-J-002.pdf) — when state must stay in memory.
 
 ---
 
 ## Free PDF Notes
 
-Download these notes as a printable PDF: [SD-J-001.pdf](https://backendroadmap.com/notes/system-design/SD-J-001.pdf).
+Download these notes as a printable PDF: [SD-J-001.pdf](/notes/system-design/SD-J-001.pdf).
 
 ---
 

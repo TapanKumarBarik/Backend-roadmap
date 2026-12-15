@@ -1,12 +1,31 @@
 # Paxos Explained: Prepare, Promise, Accept — and vs Raft
 
-> **Prerequisites:** [Lesson 09: Raft Consensus Explained](../09-raft-consensus-explained/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers who keep seeing "Paxos" in papers and interviews (Chubby, Spanner, Cassandra's lightweight transactions) and want the core idea without the mystique.  
-> **Free PDF Notes:** [Download SD-H-010.pdf](https://backendroadmap.com/notes/system-design/SD-H-010.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 10 of 22** · Prerequisites: [Lesson 09: Raft Consensus Explained](../09-raft-consensus-explained/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** Paxos makes a majority of **acceptors** agree on one value in two phases (**prepare/promise**, then **accept/accepted**) using increasing proposal numbers, and a proposer **must adopt any value already accepted**. Multi-Paxos runs it per log slot with a stable leader, which is what Raft spelled out and simplified.
+> [!sixty]
+> 1. **Basic Paxos agrees on one value in two phases.** Phase 1 (`prepare` / `promise`) learns if a value was already accepted; Phase 2 (`accept` / `accepted`) commits a value to a majority.
+> 2. **The adoption rule is the heart of Paxos safety.** If any acceptor in the Phase 1 quorum reports an already-accepted value, the proposer *must* adopt the highest-numbered one rather than proposing its own.
+> 3. **Dueling proposers can livelock, never violate safety.** Two proposers pre-empting each other with higher proposal numbers stall progress (FLP impossibility) unless stabilized by a leader + backoff.
+> 4. **Multi-Paxos amortizes Phase 1 across a log.** A stable leader runs `prepare` once for all future log slots, reducing steady-state writes to 1 round trip—matching Raft's steady state.
+> 5. **Acceptors must `fsync` `promised` and `accepted`.** Forgetting a promise across a crash allows an acceptor to accept a lower-numbered proposal and break safety.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-010.pdf](/notes/system-design/SD-H-010.pdf)
+
+## Roadmap
+
+Paxos underpins Google's Chubby, Spanner, and Megastore, as well as Cassandra's lightweight transactions—and comparing Paxos vs. Raft is a classic senior interview question.
+
+After this lecture you will be able to:
+- Walk through Basic Paxos Phase 1 (`prepare`/`promise`) and Phase 2 (`accept`/`accepted`) with proposal numbers.
+- Explain why **quorum overlap** + **monotone promises** + **value adoption** guarantee a chosen value never changes.
+- Explain how **dueling proposers** cause livelock and how **Multi-Paxos** fixes it with a stable leader.
+- Compare **Paxos vs. Raft** on log gaps, leadership, specification completeness, and real-world systems.
+- Identify why acceptor state (`promised`, `accepted`) must be durably `fsync`ed before replying.
+
+> [!key]
+> Paxos reaches majority consensus on a value in two phases—`prepare`/`promise` then `accept`/`accepted`—using unique increasing proposal numbers and a mandatory adoption rule so a chosen value can never be overwritten. Multi-Paxos runs one instance per log slot with a stable leader, achieving the same guarantees and 1-RTT steady state as Raft.
 
 > [!TIP]
 > **The Golden Rule:** Once a value *could* have been chosen, no later proposer can change it. The prepare phase exists to find out whether that happened, and the adoption rule forces the new proposer to re-propose the old value.
@@ -84,6 +103,9 @@ Suppose $v$ was chosen at number $n_1$ (accepted by a majority $M_1$). A later p
 
 **Why it might not finish.** Two proposers can keep pre-empting each other with higher numbers: P1 prepares $n=1$, P2 prepares $n=2$ (invalidating P1's accept), P1 retries with $n=3$, and so on. Safe, but no progress (**livelock**). A distinguished proposer (leader) and randomised backoff break the cycle. The FLP impossibility result means no deterministic asynchronous protocol can guarantee both safety and termination, so Paxos gives up guaranteed termination, not safety.
 
+> [!model]
+> **Prepare = Lock Out Old Numbers + Discover Existing Commitments:** Think of `prepare(n)` as doing two things at once: it raises a barrier on a majority of acceptors so no proposal $< n$ can ever be accepted, and it reads back the highest-numbered value already accepted behind that barrier so the proposer must carry it forward.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -113,6 +135,9 @@ A simulation of single-decree Paxos: 5 acceptors, 3 competing proposers, 25% of 
 | Both rules removed | 100% | 19,901 |
 
 Safety needs both rules. Note that all variants *reach a decision*; the broken ones decide **wrongly**. That is why consensus proofs matter: a protocol that "works" in testing can still be unsafe.
+
+> [!pitfall]
+> **Skipping `fsync` on `promised` or `accepted`:** If an acceptor keeps `promised` only in RAM, crashes, and restarts, it forgets its promise and can accept an older proposal number—causing two different values to be chosen by separate majorities. Always persist both fields before replying.
 
 ---
 
@@ -556,25 +581,80 @@ It means no deterministic asynchronous protocol can guarantee *termination* if e
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why must a Paxos proposer adopt the highest-numbered accepted value returned in Phase 1 instead of proposing its own?**  
+> Because a majority of acceptors may already have accepted that value (making it chosen), even if the original proposer crashed before notifying anyone. Ignoring it would let a second majority choose a different value, violating consensus safety.
+
+> [!interview]
+> **How does Multi-Paxos reduce steady-state write latency from 2 round trips to 1 round trip?**  
+> A stable leader runs Phase 1 (`prepare`) once for all future log slots. As long as no other proposer pre-empts it, each new client command only needs Phase 2 (`accept`/`accepted`)—1 round trip to a majority, just like Raft's `AppendEntries`.
+
+> [!interview]
+> **What are the main practical differences between Paxos and Raft?**  
+> Both offer the same fault tolerance ($2f+1$ survives $f$) and 1-RTT steady-state cost. Basic Paxos decides one value without a built-in leader and Multi-Paxos allows log gaps; Raft bakes in a single leader per term, requires contiguous logs, and specifies membership changes and log compaction in one complete algorithm.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Paxos Quiz](/practice/quizzes/ds-paxos-explained/).
+
+<details>
+<summary><strong>1. What are the three roles in Basic Paxos?</strong></summary>
+
+**Proposer** (suggests values with proposal numbers), **Acceptor** (votes/promises; a majority decides), and **Learner** (learns the chosen value).
+</details>
+
+<details>
+<summary><strong>2. What two fields must each Paxos acceptor store on durable disk before replying?</strong></summary>
+
+`promised` (highest proposal number $n$ promised) and `accepted = (n, v)` (highest-numbered proposal accepted so far).
+</details>
+
+<details>
+<summary><strong>3. What happens if two proposers keep sending `prepare` with ever-higher numbers before the other finishes Phase 2?</strong></summary>
+
+**Livelock** (dueling proposers): safety is preserved (neither chooses a conflicting value), but neither can finish. A stable leader + randomized backoff resolves it.
+</details>
+
+<details>
+<summary><strong>4. In the 20,000-run simulation, how many safety violations occurred when proposers ignored previously accepted values?</strong></summary>
+
+19,442 out of 20,000 runs chose two different values (vs. 0 in full Paxos).
+</details>
+
+<details>
+<summary><strong>5. How does the FLP impossibility theorem relate to Paxos and Raft?</strong></summary>
+
+FLP proves no deterministic asynchronous protocol can guarantee both safety and termination if even one node may crash. Paxos and Raft always preserve safety and rely on timeouts/leaders for liveness in practice.
+</details>
+
+<details>
+<summary><strong>6. Name two production systems built on Paxos vs. two built on Raft.</strong></summary>
+
+Paxos: Google Chubby, Spanner, Megastore (and Cassandra LWT). Raft: etcd, Consul, CockroachDB, TiKV, Kafka KRaft.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          PAXOS — MASTER CHEAT SHEET                                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. ROLES: proposer · acceptor (majority decides) · learner. Unique increasing proposal number n.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. PHASE 1: prepare(n) -> promise(n) + highest accepted value. Acceptor ignores anything below n.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PHASE 2: accept(n, v). v = highest accepted value reported, ELSE own. Majority accepts = chosen.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SAFE: majorities overlap + monotone promises -> a chosen value never changes.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 5. NOT LIVE ALWAYS: dueling proposers livelock. Fix: one leader + backoff (Multi-Paxos).                |
-+---------------------------------------------------------------------------------------------------------+
-| 6. REAL WORLD: persist promised/accepted, handle disk loss, leases, membership. Use etcd/ZooKeeper.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Paxos — Master Cheat Sheet
+> ### 1. Roles & Two Phases
+> - **Roles:** Proposer, Acceptor (majority decides), Learner. Unique increasing $n = (\text{round}, \text{node id})$.
+> - **Phase 1 (`prepare(n)`):** Acceptor promises not to accept $< n$ and returns highest `accepted = (n_a, v_a)`.
+> - **Phase 2 (`accept(n, v)`):** Proposer **must** set $v$ to the highest-numbered `v_a` returned (else its own). Majority accepts = **chosen**.
+>
+> ### 2. Safety & Liveness
+> - **Safety:** Majorities overlap + monotone promises + mandatory adoption $\implies$ chosen value never changes.
+> - **Liveness:** Dueling proposers livelock (FLP); fix with a stable leader + backoff (**Multi-Paxos** = 1 RTT steady state).
+>
+> ### 3. Paxos vs. Raft Checklist
+> - [ ] Persist (`fsync`) both `promised` and `accepted` on every acceptor before replying
+> - [ ] Use Multi-Paxos (stable leader, 1 RTT) for replicated logs
+> - [ ] Prefer battle-tested implementations (etcd/ZooKeeper/Chubby) over hand-rolling Paxos membership & recovery
 
 ---
 
@@ -589,7 +669,7 @@ It means no deterministic asynchronous protocol can guarantee *termination* if e
 
 ## Free PDF Notes
 
-[SD-H-010.pdf](https://backendroadmap.com/notes/system-design/SD-H-010.pdf)
+[SD-H-010.pdf](/notes/system-design/SD-H-010.pdf)
 
 ---
 

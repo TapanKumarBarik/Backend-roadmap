@@ -1,0 +1,211 @@
+{
+  "title": "Event Types: Notifications vs State Transfer vs Commands, Thin vs Fat",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/12-event-types/README.md",
+  "description": "Commands vs domain events, thin event notifications and callback storms, fat Event-Carried State Transfer (ECST), delta events, and the Claim Check pattern.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does a Command differ from a Domain Event?",
+      "options": [
+        { "id": "a", "text": "A Command is an imperative 1-to-1 request that can be rejected; a Domain Event is a past-tense immutable fact broadcast 1-to-many" },
+        { "id": "b", "text": "Commands are always JSON and Events are always XML" },
+        { "id": "c", "text": "Domain Events can be rejected by consumers" },
+        { "id": "d", "text": "Commands cannot be sent over a message broker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commands express intent directed at one owner (ReserveInventory); Events record facts that already occurred (OrderPlaced)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Order Service emits 5,000 thin OrderPlaced notifications/s ({orderId}). 8 independent consumer services each make 1 GET /orders/{id} callback. What is the callback load on Order Service?",
+      "options": [
+        { "id": "a", "text": "40,000 GET requests/sec" },
+        { "id": "b", "text": "5,000 GET requests/sec" },
+        { "id": "c", "text": "625 GET requests/sec" },
+        { "id": "d", "text": "0 GET requests/sec" }
+      ],
+      "answer": ["a"],
+      "explanation": "Callback storm amplification is lambda * N_consumers * k = 5,000 * 8 * 1 = 40,000 GET/s."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the primary benefit of Event-Carried State Transfer (Fat ECST) over Thin Notifications?",
+      "options": [
+        { "id": "a", "text": "Consumers receive the state they need in the event itself, avoiding callback storms and staying available if the producer is down" },
+        { "id": "b", "text": "It reduces broker disk and network usage by 20x" },
+        { "id": "c", "text": "It eliminates all schema evolution concerns" },
+        { "id": "d", "text": "It removes the need for partitioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fat ECST trades higher broker payload size for consumer autonomy and zero synchronous callbacks."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should a Fat ECST consumer enforce a monotonic version check (e.g., WHERE version < new_version) when updating its local read store?",
+      "options": [
+        { "id": "a", "text": "To prevent an older, delayed or retried event (v4) from overwriting newer state (v5)" },
+        { "id": "b", "text": "To compress the payload with zstd" },
+        { "id": "c", "text": "To trigger a Kafka rebalance" },
+        { "id": "d", "text": "To convert the event into a Command" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic entity_version checks protect materialized state against out-of-order arrivals."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is the Claim Check pattern the right choice?",
+      "options": [
+        { "id": "a", "text": "When message payloads exceed ~64-256 KB (e.g., PDFs, images, large exports); store the blob in S3/GCS and publish {id, uri, sha256}" },
+        { "id": "b", "text": "When every event is 100 bytes" },
+        { "id": "c", "text": "When you want to avoid using object storage" },
+        { "id": "d", "text": "When you need synchronous HTTP request-reply" }
+      ],
+      "answer": ["a"],
+      "explanation": "Message brokers are optimized for small records; Claim Check keeps large binaries in S3/GCS while passing a lightweight pointer."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Publishing sensitive PII (like SSNs or raw card data) in a Fat ECST event on a shared Kafka topic can create compliance and access-control sprawl.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Shared event logs are replicated and retained across teams; Thin Notifications + authorized APIs or tokenization keep PII tightly scoped."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the 'Passive-Aggressive Event' anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Disguising a point-to-point Command as a past-tense Event while secretly expecting a specific service to act and reply" },
+        { "id": "b", "text": "Using zstd compression on small events" },
+        { "id": "c", "text": "Partitioning a topic by order_id" },
+        { "id": "d", "text": "Sending a tombstone to a compacted topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "It hides tight 1-to-1 orchestration coupling behind event-driven pub/sub terminology."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a Delta / Patch Event?",
+      "options": [
+        { "id": "a", "text": "An event carrying only the fields that changed (e.g., before/after status) rather than the entire entity snapshot" },
+        { "id": "b", "text": "An event that deletes a Kafka topic" },
+        { "id": "c", "text": "A command with no payload" },
+        { "id": "d", "text": "A message routed to a Dead-Letter Queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delta events reduce payload size compared to full ECST snapshots, though consumers must apply them in order."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can a Thin Notification cause a 'stale read' paradox if a consumer calls GET /orders/{id} 500 ms after OrderPlaced was emitted?",
+      "options": [
+        { "id": "a", "text": "By the time the consumer calls GET, the order may already have transitioned to Shipped or Cancelled, so the consumer misses the intermediate state" },
+        { "id": "b", "text": "Kafka deletes the order from PostgreSQL" },
+        { "id": "c", "text": "HTTP GET always returns cached 2020 data" },
+        { "id": "d", "text": "Thin notifications have no timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calling back reads *current* mutable state, not the state at the moment the event occurred."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the '80/20 Hybrid' event payload strategy?",
+      "options": [
+        { "id": "a", "text": "Embed core immutable fields + entity_version + compression in the event, while keeping sensitive PII or huge blobs behind an API or Claim Check URI" },
+        { "id": "b", "text": "Drop 20% of events randomly to save bandwidth" },
+        { "id": "c", "text": "Send 80% of events to Kafka and 20% to email" },
+        { "id": "d", "text": "Use 80 partitions and 20 brokers" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 80/20 hybrid eliminates most callback storms without bloating the broker with PII or megabyte blobs."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "With Fat ECST, a downstream search or recommendation service can continue serving slightly stale local data even if the upstream Order Service is temporarily offline.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because ECST consumers materialize their own local state from the event stream, they don't need synchronous callbacks to the producer."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which message name clearly represents a Domain Event rather than a Command?",
+      "options": [
+        { "id": "a", "text": "PaymentCaptured" },
+        { "id": "b", "text": "CapturePayment" },
+        { "id": "c", "text": "PleaseCapturePayment" },
+        { "id": "d", "text": "CapturePaymentRequest" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain Events use past-tense verbs (PaymentCaptured); Commands use imperative verbs (CapturePayment)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When using Claim Check with S3/GCS, what happens if the producer deletes the S3 object too early (e.g., 1-hour lifecycle rule) while Kafka retention is 7 days?",
+      "options": [
+        { "id": "a", "text": "Replaying or lagging consumers fail with 404 Not Found when dereferencing the blobUri" },
+        { "id": "b", "text": "Kafka automatically restores the S3 object" },
+        { "id": "c", "text": "Nothing—the full blob is cached inside Kafka's .index file" },
+        { "id": "d", "text": "The event becomes a tombstone" }
+      ],
+      "answer": ["a"],
+      "explanation": "S3/GCS blob retention must be >= the broker/DLQ retention so lagging or replaying consumers never hit dangling URIs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does Fat ECST make schema evolution more critical than Thin Notifications?",
+      "options": [
+        { "id": "a", "text": "Fat events carry many business fields across multiple consumers, so breaking changes break downstream deserializers unless governed by a Schema Registry" },
+        { "id": "b", "text": "Thin notifications cannot carry JSON" },
+        { "id": "c", "text": "Fat ECST disables Kafka partitions" },
+        { "id": "d", "text": "Schema Registries only support Commands" }
+      ],
+      "answer": ["a"],
+      "explanation": "More embedded fields mean a wider public contract; Schema Registry compatibility rules protect producers and consumers."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Compressing Fat ECST payloads with zstd or lz4 at the producer helps offset the 10x-20x size increase over thin notifications.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "JSON/Avro batch compression dramatically shrinks repeated field names and structures over the wire and on broker disks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If you need strict immediate rejection semantics (e.g., 'reject order if inventory is 0 right now'), what should you use?",
+      "options": [
+        { "id": "a", "text": "A synchronous RPC/HTTP call or explicit Command, not a fire-and-forget Domain Event" },
+        { "id": "b", "text": "A Fat ECST event" },
+        { "id": "c", "text": "A Claim Check event" },
+        { "id": "d", "text": "A compacted Kafka topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain Events cannot be rejected by subscribers; immediate validation/rejection belongs in synchronous calls or explicit Commands."
+    }
+  ]
+}

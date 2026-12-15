@@ -103,4 +103,7 @@ npm run dev
 - [x] **Track 05: `05-estimation-and-numbers` (14 / 14 modules complete)** — `boe-capacity-calculator` (`01`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 14 new 16-question `est-*.json` quiz sets.
 - [x] **Track 06: `06-load-balancing` (14 / 14 modules complete)** — `sd-consistent-hashing` (`05`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 14 new 16-question `lb-*.json` quiz sets.
 - [x] **Track 07: `07-caching` (19 / 19 modules complete)** — `cache-eviction-lab` (`07`) and `cache-stampede-guard` (`10`) interactive widgets, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 19 new 16-question `cache-*.json` quiz sets.
-- [ ] **Track 08: `08-performance-and-traffic` (0 / 15 modules)** — Next up.
+- [x] **Track 08: `08-performance-and-traffic` (15 / 15 modules complete)** — `queueing-utilization` (`12`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 15 new 16-question `perf-*.json` quiz sets.
+- [x] **Track 09: `09-distributed-systems` (22 / 22 modules complete)** — `quorum-rw-calculator` (`11`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 22 new 16-question `ds-*.json` quiz sets.
+- [x] **Track 10: `10-messaging` (20 / 20 modules complete)** — `kafka-partition-lag` (`05`) interactive widget, `[!cheatsheet]` notebook cards, `## Interview questions`, `## Quiz`, and 20 new 16-question `msg-*.json` quiz sets.
+- [ ] **Track 11: `11-reliability-and-sre` (0 / 18 modules)** — Next up.

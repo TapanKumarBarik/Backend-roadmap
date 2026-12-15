@@ -1,15 +1,31 @@
 # Distributed Transactions in Microservices: 2PC vs Sagas vs Outbox
 
-> **Prerequisites:** [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md) · [Lesson 02: Partial Failures](../02-partial-failures/README.md) · [Lesson 13: Distributed Locks](../13-distributed-locks/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers splitting a monolith into services, and candidates asked "how do you keep an order, a payment and a stock reservation consistent across services?"  
-> **Free PDF Notes:** [Download SD-H-015.pdf](https://backendroadmap.com/notes/system-design/SD-H-015.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 15 of 22** · Prerequisites: [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md) · [Lesson 02: Partial Failures](../02-partial-failures/README.md) · [Lesson 13: Distributed Locks](../13-distributed-locks/README.md)
 
-> [!NOTE]
-> **In one line:** Once data lives in several databases there is no single transaction across them. You either coordinate a vote (**two-phase commit**: atomic, blocking, coupled), run **local transactions with compensating undo steps** (a **saga**: eventually consistent), make each step reliable with a **transactional outbox**, or **redesign** so data that must change together stays together.
+> [!sixty]
+> 1. **Check service boundaries first.** Distributed transactions are often a symptom of splitting one consistency boundary across separate databases; merging tightly coupled data avoids cross-service transactions altogether.
+> 2. **Sequential RPCs leak partial failures.** Calling payment then inventory without coordination leaves ~10% of failing orders charged for nothing when a later step fails.
+> 3. **2PC gives atomicity and isolation, at a blocking cost.** Locks are held across network round trips, and a coordinator crash after `PREPARE` leaves participants blocked—making it a poor fit for independent microservices or external APIs.
+> 4. **Sagas trade isolation for availability.** Each service commits a local ACID transaction and runs retried, idempotent **compensations** in reverse on failure, using `PENDING` states as semantic locks.
+> 5. **The transactional outbox eliminates dual writes.** Writing the domain row and outbox event in one local DB transaction swaps silent event loss for harmless duplicates handled by idempotent consumers.
 
 > [!TIP]
-> **The Golden Rule:** Before reaching for any distributed transaction, ask whether the data really belongs in different services. Distributed transactions are often a sign that a service boundary cuts through one consistency boundary.
+> **Free PDF Notes:** [Download SD-H-015.pdf](/notes/system-design/SD-H-015.pdf)
+
+## Roadmap
+
+Splitting a monolith into microservices splits a single ACID transaction into separate databases; this lesson compares your three real options—redesigning boundaries, Two-Phase Commit (2PC), and Sagas with a Transactional Outbox.
+
+After this lecture you will be able to:
+- Quantify why naive sequential RPCs across services inevitably produce partial states and stranded charges.
+- Compare **2PC/XA**, **Sagas**, and **service boundary consolidation** across atomicity, isolation, coupling, and failure modes.
+- Eliminate the **dual-write bug** using a **transactional outbox** table and relay with at-least-once delivery.
+- Choose between **choreography** and **orchestration** and apply semantic locks (`PENDING`) to mitigate missing isolation.
+- Design reliable, idempotent **compensating transactions** with deadlines and stuck-saga alerting.
+
+> [!key]
+> Once data lives in separate databases, there is no single ACID transaction across them: either keep coupled data together, coordinate a blocking vote (**2PC**), or run **sagas** backed by a **transactional outbox** and **idempotent consumers**.
 
 ---
 
@@ -55,6 +71,12 @@ flowchart TD
 | **2PC / XA** | Yes | Yes (locks held) | Tight, blocking | Locks across network round trips; coordinator failure blocks |
 | **Saga** | Eventually | No | Loose | Compensations, idempotency, brief inconsistency |
 | **Outbox + events** | Per service | n/a | Loose | Relay, duplicates, idempotent consumers |
+
+> [!model]
+> Think of a **saga** like booking a multi-leg trip yourself: you book the flight, hotel, and rental car as separate local reservations. If the car agency is sold out, you don't roll back time—you call the airline and hotel to cancel (compensate), accepting that for a few moments your itinerary was half-booked.
+
+> [!pitfall]
+> **The dual-write trap (DB commit followed by broker publish).** Committing an order to PostgreSQL and then calling `kafka.send(OrderCreated)` fails whenever the process crashes or the broker times out in between. Always write the event to an `outbox` table in the *same* local database transaction.
 
 > [!WARNING]
 > **Two-phase commit is a poor fit for independent microservices and external APIs** such as a card processor: locks are held across round trips, a coordinator failure can leave participants blocked, and every participant must support XA. It is reasonable *inside* one database cluster or a few cooperating databases.
@@ -527,25 +549,82 @@ Make each compensation idempotent (a refund keyed by the original payment ID), r
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you maintain consistency across Order, Payment, and Inventory microservices without 2PC?**  
+> Use a **saga** with a **transactional outbox** and **idempotent consumers**: Order creates a `PENDING` row and an `OrderCreated` outbox event in one local ACID transaction; a relay publishes it; Payment charges with an idempotency key; Inventory reserves stock. If Inventory fails, Payment runs an idempotent refund compensation and Order marks the order `CANCELLED`.
+
+> [!interview]
+> **Why is writing to a database and then publishing to Kafka ("dual write") unsafe, and how does the transactional outbox fix it?**  
+> A crash or network timeout between the DB commit and the Kafka publish permanently loses the event (or leaves uncommitted data published if reversed). The transactional outbox writes the event row into the same local DB transaction as the business change; a relay polls or tails the WAL to publish at-least-once, turning lost events into safe duplicates.
+
+> [!interview]
+> **What does a saga give up compared to a single-database ACID transaction?**  
+> It gives up **isolation**: intermediate states (such as a `PENDING` order or a charged card before stock is reserved) are visible to concurrent requests. You mitigate this with explicit semantic-lock states (`PENDING`, `RESERVED`), commutative updates, and ordering reversible steps before costly ones.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Transactions Quiz](/practice/quizzes/ds-distributed-transactions-in-microservices/).
+
+<details>
+<summary><strong>1. What should you check before implementing 2PC or a saga across two services?</strong></summary>
+
+Whether the data truly belongs in separate services—keeping data that must change atomically in one service and one database eliminates distributed transactions entirely.
+</details>
+
+<details>
+<summary><strong>2. Why is Two-Phase Commit (2PC) rarely used across independent microservices or external APIs?</strong></summary>
+
+2PC holds database locks across network round trips, blocks participants if the coordinator fails after `PREPARE`, requires every participant to support XA, and cannot include external APIs like Stripe.
+</details>
+
+<details>
+<summary><strong>3. What trade-off does the transactional outbox make?</strong></summary>
+
+It eliminates **lost events** (zero data loss between DB commit and broker publish) by guaranteeing **at-least-once delivery**, which means downstream consumers must be **idempotent** to handle occasional duplicates.
+</details>
+
+<details>
+<summary><strong>4. Why must saga compensations be retried until they succeed?</strong></summary>
+
+If a refund compensation is tried only once and fails transiently, the customer remains charged for a cancelled order. Retrying idempotent compensations with backoff (and alerting on stuck sagas) drives double-charges to zero.
+</details>
+
+<details>
+<summary><strong>5. How do choreography and orchestration differ in a saga?</strong></summary>
+
+In choreography, services react to domain events with no central coordinator (simple for 2–3 steps, hard to trace at scale). In orchestration, a central orchestrator commands participants and tracks saga state (better visibility, timeouts, and branching).
+</details>
+
+<details>
+<summary><strong>6. What is a semantic lock in a saga?</strong></summary>
+
+An explicit intermediate state flag (like `PENDING` or `RESERVED`) stored in the database record so concurrent flows know a saga is in progress and do not treat half-done work as final.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    DISTRIBUTED TRANSACTIONS — MASTER CHEAT SHEET                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 1. PROBLEM: one DB per service = no transaction across them. Charge ok + stock fail = paid for nothing. |
-+---------------------------------------------------------------------------------------------------------+
-| 2. FIRST: redesign. Keep data that must change together in one service.                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. 2PC/XA: atomic + isolated, but blocking, tightly coupled. One cluster only, never external APIs.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SAGA: local txns + compensations (retried, idempotent). Choreography or orchestration. No isolation. |
-+---------------------------------------------------------------------------------------------------------+
-| 5. OUTBOX: event row in the same local txn, relay publishes. Dual write loses events; outbox dupes them.|
-+---------------------------------------------------------------------------------------------------------+
-| 6. ALWAYS: idempotency keys, idempotent consumers, saga deadlines, stuck-saga alerts.                   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Distributed Transactions in Microservices — Master Cheat Sheet
+> ### 1. Core Options
+> - **Redesign First:** Merge services if data must change atomically in one consistency boundary.
+> - **2PC / XA:** Atomic + isolated, but blocks on coordinator failure and holds locks over the network. Use only inside one cooperating cluster.
+> - **Saga:** Sequence of local ACID transactions + idempotent, retried **compensations**. Eventually atomic, no cross-service isolation.
+>
+> ### 2. Reliable Messaging & Safety
+> - **Transactional Outbox:** Persist business state + outbox event in one local DB transaction; relay publishes at-least-once.
+> - **Idempotent Consumers:** Deduplicate redelivered events via unique keys or `processed_events` table.
+> - **Semantic Locks:** Expose `PENDING` / `RESERVED` states to handle missing isolation.
+>
+> ### 3. Production Checklist
+> - [ ] Never dual-write to a database and a message broker outside one transaction
+> - [ ] Make every saga step and compensation idempotent and retriable
+> - [ ] Set a saga deadline and alert on stuck sagas
+> - [ ] Put irreversible side effects (shipping, emails) after the pivot step
 
 ---
 
@@ -560,7 +639,7 @@ Make each compensation idempotent (a refund keyed by the original payment ID), r
 
 ## Free PDF Notes
 
-[SD-H-015.pdf](https://backendroadmap.com/notes/system-design/SD-H-015.pdf)
+[SD-H-015.pdf](/notes/system-design/SD-H-015.pdf)
 
 ---
 

@@ -1,15 +1,37 @@
 # Pub/Sub & Fan-Out: One Event, Many Services (SNS → SQS, Filters, Redis)
 
-> **Prerequisites:** [Lesson 19: Cloud Messaging](../19-cloud-messaging/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building one-to-many event distribution pipelines, and candidates asked "how do you fan out one event to 10 services reliably without wasting compute or coupling them?"  
-> **Free PDF Notes:** [Download SD-I-020.pdf](https://backendroadmap.com/notes/system-design/SD-I-020.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 20 of 20** · Prerequisites: [Lesson 19: Cloud Messaging](../19-cloud-messaging/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md)
 
-> [!NOTE]
-> **In one line:** **Pub/Sub Fan-Out** delivers a single published event to $N$ independent subscribers simultaneously—using **durable Topic-to-Queue wiring** (SNS $\to$ SQS, RabbitMQ Fanout/Topic Exchange, Kafka Consumer Groups) for reliable background work, **broker-side filter policies** to avoid waking irrelevant consumers, and **ephemeral Pub/Sub** (Redis) *only* for real-time fire-and-forget signals like WebSocket broadcasts.
+> [!sixty]
+> 1. **Buffer every durable subscriber behind its own queue.** Never share one SQS queue across two distinct services (that makes them competing consumers, each getting ~50% of events) and never fan out directly to HTTP endpoints without a queue buffer.
+> 2. **Filter at the broker to cut fan-out waste.** Broker-side filter policies (`SNS FilterPolicy`) drop non-matching events before delivery—saving up to 76%+ of SQS deliveries, network egress, and downstream Lambda/worker CPU.
+> 3. **Keep Redis Pub/Sub strictly ephemeral.** Redis Pub/Sub delivers in $< 1\text{ ms}$ with zero persistence—offline subscribers lose messages, and slow subscribers get disconnected at `client-output-buffer-limit` (32 MB). Use it only for live WebSocket/UI hints backed by a durable DB.
+> 4. **Use hybrid fan-out for celebrity feeds.** Push (fan-out-on-write) for normal users ($< 10{,}000$ followers) and pull (fan-out-on-read) for celebrities ($\ge 10{,}000$ followers) so a 20M-follower post doesn't stall everyone else's queue.
+> 5. **Watch `FilterPolicyScope` and `RawMessageDelivery`.** SNS filters inspect `MessageAttributes` by default unless `FilterPolicyScope: MessageBody` is set, and `RawMessageDelivery=true` strips the outer SNS JSON envelope so consumers stay broker-agnostic.
 
 > [!TIP]
-> **The Golden Rule:** Never fan out directly to HTTP endpoints or use Redis Pub/Sub for business-critical work—if a subscriber is down or restarting, messages vanish. Always buffer each durable subscriber behind its own **dedicated queue** (the **SNS $\to$ SQS** pattern) so one slow or crashed service never blocks or drops events for the others.
+> **Free PDF Notes:** [Download SD-I-020.pdf](/notes/system-design/SD-I-020.pdf)
+
+## Roadmap
+
+When one business event (`OrderPlaced`, `PostCreated`) must trigger five or fifty independent downstream actions, naive point-to-point wiring couples producers to every consumer. Pub/Sub fan-out decouples publishers from subscribers while isolating each consumer's failures and backpressure.
+
+After this lecture you will be able to:
+- Wire durable **Topic-to-Queue fan-out** (`SNS -> SQS`, RabbitMQ Exchanges, Kafka Consumer Groups) with per-service fault isolation.
+- Design **broker-side filter policies** (`MessageAttributes` vs. `MessageBody`) and monitor `NumberOfNotificationsFilteredOut`.
+- Choose between **Redis Pub/Sub** (ephemeral $< 1\text{ ms}$), **Redis Streams**, and **SNS $\to$ SQS** based on durability and slow-consumer behavior.
+- Solve the **celebrity fan-out problem** using a hybrid push/pull threshold.
+- Debug silent fan-out failures (missing IAM `QueuePolicy`, `PendingConfirmation`, `RawMessageDelivery` mismatches).
+
+> [!key]
+> **Pub/Sub Fan-Out** delivers a single published event to $N$ independent subscribers simultaneously—using **durable Topic-to-Queue wiring** (`SNS -> SQS`, RabbitMQ Fanout/Topic Exchange, Kafka Consumer Groups) for reliable background work, **broker-side filter policies** to avoid waking irrelevant consumers, and **ephemeral Pub/Sub** (Redis) *only* for real-time fire-and-forget signals like WebSocket broadcasts.
+
+> [!model]
+> **Dedicated Mailbox per Subscriber (`SNS -> SQS`):** Think of an SNS Topic as a mailroom copier and each SQS queue as a separate department's inbox. Email, Fraud, and Analytics each get their own copy in their own queue—so a 2-hour Analytics outage only fills `analytics-q` while Email and Fraud keep running at full speed.
+
+> [!pitfall]
+> **The Silent 100% Filter-Out Trap:** By default, SNS `FilterPolicy` inspects `MessageAttributes`, *not* the JSON message body. Deploying `{"country": ["US"]}` when `"country"` is only in the JSON body (without setting `FilterPolicyScope: MessageBody`) silently filters out **100%** of messages to that queue—always alert when `NumberOfNotificationsFilteredOut` spikes to 100%!
 
 ---
 
@@ -593,26 +615,85 @@ Never edit a live production filter policy blindly. Create a shadow/canary SQS q
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why should you use the SNS → SQS (Topic-to-Queue) pattern instead of subscribing HTTP endpoints directly to SNS or sharing one SQS queue across services?**  
+> If two services share one SQS queue, they become **competing consumers**—each service only sees ~50% of the events. If SNS pushes directly to HTTP endpoints, a 2-hour service outage drops events after retries exhaust. Giving each service its own SQS queue behind the SNS topic gives **100% fan-out delivery**, **fault and backpressure isolation**, and **independent worker scaling**.
+
+> [!interview]
+> **How do you design a social media feed where normal users have 200 followers and celebrities have 30 million followers?**  
+> Use **hybrid fan-out**. For normal users ($< 10{,}000$ followers), use **fan-out-on-write** (push `post_id` asynchronously into followers' Redis timeline caches for $O(1)$ reads). For celebrities ($\ge 10{,}000$ followers), skip the 30M-write queue storm and use **fan-out-on-read**: write once to the celebrity's outbox and merge their recent posts dynamically when a follower opens their feed.
+
+> [!interview]
+> **Why does Redis Pub/Sub disconnect slow subscribers, and when is Redis Pub/Sub still the right choice?**  
+> Redis Pub/Sub buffers unread messages in a per-client RAM output buffer; if a subscriber stalls and hits `client-output-buffer-limit pubsub` (default 32 MB hard / 8 MB for 60s), Redis kills the socket to avoid OOM. Redis Pub/Sub is still ideal for **ephemeral, sub-millisecond WebSocket/SSE routing** across gateway nodes—as long as messages are persisted to a DB/Kafka first so reconnecting clients can catch up.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pub/Sub & Fan-Out Quiz](/practice/quizzes/msg-pub-sub-fan-out/).
+
+<details>
+<summary><strong>1. What happens if two distinct microservices (`email` and `analytics`) subscribe to the same SQS queue?</strong></summary>
+
+They act as **competing consumers**: whichever service pulls a message deletes it, so each service receives only a fraction (~50%) of the events instead of full fan-out.
+</details>
+
+<details>
+<summary><strong>2. Why do broker-side SNS filter policies save both money and compute?</strong></summary>
+
+SNS evaluates attributes/body predicates at the broker *before* delivery, dropping irrelevant messages so you don't pay for SQS deliveries or wake up downstream workers/Lambdas only to discard them.
+</details>
+
+<details>
+<summary><strong>3. You added a new SQS subscription to an SNS topic and it receives zero messages while other queues work. What are the first two things to check?</strong></summary>
+
+(1) Does the new SQS queue's **IAM `QueuePolicy`** allow `sns:SendMessage` from the Topic ARN? (2) Check `NumberOfNotificationsFilteredOut` for a `FilterPolicy` typo or missing `FilterPolicyScope: MessageBody`.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between `RawMessageDelivery = true` and `false` on an SNS → SQS subscription?</strong></summary>
+
+With `false` (default), SNS wraps your payload in an outer JSON envelope (`{"Type":"Notification","Message":"..."}`), forcing double-parsing and coupling consumers to SNS. With `true`, SQS receives the exact raw payload bytes.
+</details>
+
+<details>
+<summary><strong>5. How does Redis Streams (`XADD`/`XREADGROUP`) fix Redis Pub/Sub's slow-subscriber problem?</strong></summary>
+
+Redis Streams persists messages in a bounded radix-tree log and tracks consumer group offsets, allowing slow or disconnected consumers to catch up without hitting `client-output-buffer-limit` disconnects.
+</details>
+
+<details>
+<summary><strong>6. In an SNS FIFO → SQS FIFO fan-out, is strict ordering guaranteed across two different subscriber services?</strong></summary>
+
+No—each individual SQS FIFO queue preserves per-`MessageGroupId` ordering independently, but Service A and Service B consume at different speeds with no cross-service synchronization barrier.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    PUB/SUB & FAN-OUT (SNS -> SQS, FILTERS, REDIS) — MASTER CHEAT SHEET                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DURABLE FAN-OUT (SNS -> SQS / Kafka Consumer Groups):                                                |
-|    1 Topic -> N dedicated per-service queues. Fault isolation + independent scaling + zero coupling.    |
-|    NEVER share 1 SQS queue across 2 different services (that makes them competing consumers!).           |
-+---------------------------------------------------------------------------------------------------------+
-| 2. FILTER POLICIES: Filter at the broker (SNS FilterPolicy) to drop irrelevant events before delivery.  |
-|    Watch `FilterPolicyScope` (MessageAttributes vs MessageBody) and alert on 100% FilteredOut!          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. REDIS PUB/SUB: Ephemeral, <1 ms, at-most-once. Drops msgs on disconnect/slow-client OOM protection.  |
-|    Use ONLY for live WebSocket/UI hints backed by DB; use Redis Streams or SNS->SQS for durable work.   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CELEBRITY FAN-OUT: Hybrid threshold (e.g., 10k followers). Push for normal users; Pull at read time  |
-|    for celebrities to avoid 20M-write queue storms.                                                     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Pub/Sub & Fan-Out (SNS → SQS, Filters, Redis) — Master Cheat Sheet
+> ### 1. Durable Fan-Out (`SNS -> SQS` / Kafka Consumer Groups)
+> - **Rule:** 1 Topic $\to$ $N$ dedicated per-service queues (fault isolation + independent scaling + zero coupling).
+> - **Anti-Pattern:** Never share 1 SQS queue across 2 different services (that makes them competing consumers!).
+> - **`RawMessageDelivery = true`:** Strips SNS's outer JSON wrapper so consumers stay broker-agnostic.
+>
+> ### 2. Broker-Side Filter Policies
+> - **Savings:** Drops irrelevant events before delivery (can cut deliveries & Lambda CPU by 75%+).
+> - **Gotcha:** Watch `FilterPolicyScope` (`MessageAttributes` default vs. `MessageBody`) and alert on 100% `NumberOfNotificationsFilteredOut`.
+>
+> ### 3. Ephemeral Pub/Sub & Celebrity Feeds
+> - **Redis Pub/Sub:** $< 1\text{ ms}$, at-most-once, drops offline clients and disconnects slow clients at 32 MB buffer—use only for live WebSocket/UI hints backed by a DB (or use **Redis Streams** for durability).
+> - **Celebrity Fan-Out:** Hybrid threshold (~10k followers): **push** (fan-out-on-write) for normal users; **pull** (fan-out-on-read) for celebrities.
+>
+> ### 4. Operations Checklist
+> - [ ] Verify IAM `QueuePolicy` (`sns:SendMessage`) and `SubscriptionConfirmation` on every new SQS target
+> - [ ] Test new SNS filter policies on a shadow/canary SQS queue before updating prod
+> - [ ] Set per-service worker concurrency caps so $N$-way fan-out doesn't DDoS a shared read DB
+> - [ ] Attach a Subscription DLQ to catch failed deliveries
 
 ---
 
@@ -627,7 +708,7 @@ Never edit a live production filter policy blindly. Create a shadow/canary SQS q
 
 ## Free PDF Notes
 
-[SD-I-020.pdf](https://backendroadmap.com/notes/system-design/SD-I-020.pdf)
+[SD-I-020.pdf](/notes/system-design/SD-I-020.pdf)
 
 ---
 

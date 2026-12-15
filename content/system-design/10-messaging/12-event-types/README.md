@@ -1,15 +1,37 @@
 # Event Types: Notifications vs State Transfer vs Commands, Thin vs Fat
 
-> **Prerequisites:** [Lesson 11: Backpressure in Messaging](../11-backpressure-in-messaging/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing service contracts and event schemas, and candidates asked "should this event carry just the ID or the full payload?"  
-> **Free PDF Notes:** [Download SD-I-012.pdf](https://backendroadmap.com/notes/system-design/SD-I-012.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 12 of 20** · Prerequisites: [Lesson 11: Backpressure in Messaging](../11-backpressure-in-messaging/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md)
 
-> [!NOTE]
-> **In one line:** Not every message is an event, and not every event carries the same payload. **Commands** ask a specific service to do work; **Event Notifications** (thin) announce a fact and force consumers to fetch state; **Event-Carried State Transfer (ECST)** (fat) embeds the changed state so consumers stay autonomous without callback storms.
+> [!sixty]
+> 1. **Commands vs. Events differ in intent and coupling.** A **Command** (`ReserveInventory`) is an imperative 1-to-1 request that can be rejected; a **Domain Event** (`OrderPlaced`) is an immutable past-tense fact broadcast 1-to-many.
+> 2. **Thin Notifications stay small but risk callback storms.** Sending only `{orderId}` keeps payloads tiny and PII out of the broker, but $N$ consumers calling back creates $\lambda \times N \times k$ `GET` requests/sec.
+> 3. **Fat ECST decouples availability at a bandwidth cost.** Event-Carried State Transfer embeds the state consumers need so they work even if the producer is down, at 10x–20x broker traffic and requiring `version` checks.
+> 4. **Use Claim Check for payloads $> 64\text{–}256\text{ KB}$.** Store large blobs (PDFs, images) in S3/GCS and publish only `{id, uri, sha256}` on the broker.
+> 5. **The 80/20 hybrid wins in practice.** Embed core immutable fields + `version` + `zstd`/`lz4` compression in the event, while keeping sensitive PII or huge blobs behind an API or Claim Check URI.
 
 > [!TIP]
-> **The Golden Rule:** Use **Commands** for point-to-point intent, **Thin Notifications** when security, freshness, or payload size forbids embedding state, and **Fat State Transfer (ECST)** when you want consumers to remain available even if the producer is down.
+> **Free PDF Notes:** [Download SD-I-012.pdf](/notes/system-design/SD-I-012.pdf)
+
+## Roadmap
+
+Choosing between a thin ID notification and a fat state-transfer event shapes your system's coupling, broker bandwidth, PII surface area, and resilience to producer outages.
+
+After this lecture you will be able to:
+- Distinguish **Commands**, **Thin Event Notifications**, **Fat ECST**, **Delta Events**, and **Claim Check** messages.
+- Calculate callback-storm amplification ($\lambda \times N_{\text{consumers}} \times k$) caused by thin notifications.
+- Design autonomous consumers using Fat ECST with monotonic `version` guards against out-of-order overwrites.
+- Apply the Claim Check pattern when payloads exceed broker sweet spots ($64\text{–}256\text{ KB}$).
+- Avoid the "Passive-Aggressive Event" anti-pattern (disguising point-to-point commands as domain events).
+
+> [!key]
+> Use **Commands** for 1-to-1 imperative requests, **Thin Event Notifications** when freshness, PII, or size forbids embedding state, and **Fat Event-Carried State Transfer (ECST)** when consumers must stay autonomous during producer outages—switching to **Claim Check** for blobs $> 64\text{–}256\text{ KB}$.
+
+> [!model]
+> **Callback Storm vs. State Replication:** Thin events turn every broadcast into a synchronous read fan-out ($\lambda \times N$ `GET`s hitting the producer). Fat ECST pays that cost once at publish time on the broker, replicating a local read cache to every consumer so the producer can go down without breaking downstream services.
+
+> [!pitfall]
+> **The Passive-Aggressive Event:** Naming a message `InventoryShouldBeReserved` and publishing it on a pub/sub topic while secretly expecting `InventoryService` to reply with `InventoryReserved` hides tight 1-to-1 orchestration behind fake event terminology. If the sender expects a specific receiver to act and can reject/fail the step, call it a **Command** and route it explicitly.
 
 ---
 
@@ -559,31 +581,82 @@ Disguising a synchronous-intent **Command** as an **Event**—for example, `Orde
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Should an `OrderPlaced` event contain only `orderId` (thin) or the full order JSON (fat ECST)?**  
+> It depends on the trade-off between **availability/callbacks** and **bandwidth/freshness/PII**. A thin notification (`{orderId}`) keeps the broker lean and avoids leaking PII, but at 5,000 orders/s with 8 consumers it triggers 40,000 `GET /orders/{id}` callbacks/s—coupling consumer availability to the Order Service. Fat ECST embeds the core fields so consumers remain autonomous even if Order Service is down, at the cost of larger payloads and needing monotonic `version` checks.
+
+> [!interview]
+> **How do you send a 15 MB PDF invoice or video asset through an event-driven architecture without blowing up Kafka?**  
+> Use the **Claim Check** pattern: upload the 15 MB binary to object storage (S3/GCS), and publish a small event on Kafka containing `{invoiceId, blobUri, sha256, contentType}`. Brokers stay fast (sub-MB sweet spot), and consumers fetch the blob from S3 only if needed.
+
+> [!interview]
+> **What is the difference between a Command and a Domain Event, and why does mixing them up hurt architecture?**  
+> A Command (`ReserveInventory`) is imperative, targeted at one owner, and can be rejected. A Domain Event (`OrderPlaced`) is a past-tense immutable fact broadcast to zero or more subscribers. Disguising a command as an event ("Passive-Aggressive Event") creates hidden coupling where the producer assumes a specific consumer will act and reply.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Event Types Quiz](/practice/quizzes/msg-event-types/).
+
+<details>
+<summary><strong>1. What is the fundamental semantic difference between a Command and a Domain Event?</strong></summary>
+
+A Command is an imperative request directed at one receiver that can be rejected (`ReserveInventory`); a Domain Event is a past-tense immutable fact broadcast to any interested subscribers (`OrderPlaced`).
+</details>
+
+<details>
+<summary><strong>2. What is a "callback storm" in Thin Event Notification architectures?</strong></summary>
+
+When $\lambda$ events/sec trigger $N$ independent consumers to each call back to the producer's API (`GET /orders/{id}`), amplifying read load to $\lambda \times N \times k$ requests/s and tightly coupling consumer uptime to the producer.
+</details>
+
+<details>
+<summary><strong>3. Why do Fat ECST consumers need a monotonic `version` check when updating their local materialized cache?</strong></summary>
+
+If `v5` and `v4` arrive out of order (due to retries or repartitioning), applying `v4` blindly overwrites `v5` with stale data. Enforcing `WHERE version < new_version` drops stale updates safely.
+</details>
+
+<details>
+<summary><strong>4. When should you switch from Fat ECST to the Claim Check pattern?</strong></summary>
+
+When payloads exceed ~64–256 KB (e.g., PDFs, images, huge batch exports); store the blob in S3/GCS and publish only `{id, uri, sha256}` on the broker.
+</details>
+
+<details>
+<summary><strong>5. Why might Thin Notifications still be preferred over Fat ECST for sensitive PII or financial balances?</strong></summary>
+
+Embedding PII in a multi-consumer Kafka topic replicates sensitive data across many teams and long retention logs; a thin ID forces consumers to call an authorized, audited API that returns only what they are permitted to see.
+</details>
+
+<details>
+<summary><strong>6. What is the "Passive-Aggressive Event" anti-pattern?</strong></summary>
+
+Publishing a message disguised as a past-tense event while secretly expecting a specific downstream service to perform an action and reply, hiding point-to-point orchestration behind pub/sub.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    EVENT TYPES: COMMANDS vs THIN vs FAT ECST — MASTER CHEAT SHEET                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. COMMAND vs EVENT:                                                                                    |
-|    Command = imperative, 1-to-1, can be rejected (ReserveInventory).                                    |
-|    Event   = past-tense fact, 1-to-many, immutable (OrderPlaced).                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THIN NOTIFICATION:                                                                                   |
-|    Tiny payload (IDs only). Safe for PII, always latest state on GET.                                   |
-|    DANGER: Callback storm = lambda * N_consumers * k. At 5k/s x 8 consumers = 40,000 GET/s!             |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FAT ECST (Event-Carried State Transfer):                                                             |
-|    Embeds state snapshot. Zero callbacks, autonomous consumers.                                         |
-|    COST: 10-20x broker bandwidth/disk; requires monotonic `version` check against out-of-order writes.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CLAIM CHECK:                                                                                         |
-|    Payload > 64-256 KB? Store blob in S3/GCS, publish {id, uri, sha256} on the broker.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 5. HYBRID (80/20 RULE):                                                                                 |
-|    Embed core fields + version + compression (zstd/lz4); keep sensitive/huge fields behind URI/API.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Event Types: Commands vs. Thin vs. Fat ECST — Master Cheat Sheet
+> ### 1. Message Taxonomy
+> - **Command:** Imperative, 1-to-1, can be rejected (`ReserveInventory`).
+> - **Domain Event:** Past-tense fact, 1-to-many, immutable (`OrderPlaced`).
+> - **Delta / Patch Event:** Carries only changed fields (`before`/`after`), keeping payloads compact.
+>
+> ### 2. Thin Notification vs. Fat ECST vs. Claim Check
+> - **Thin Notification:** IDs only $\to$ lean broker & PII-safe, but triggers callback storm ($\lambda \times N \times k$ `GET`s/s).
+> - **Fat ECST:** Embeds state snapshot $\to$ autonomous consumers, zero callbacks, 10x–20x broker traffic + needs `version` check.
+> - **Claim Check:** Payload $> 64\text{–}256\text{ KB}$ $\to$ store blob in S3/GCS, publish `{id, uri, sha256}`.
+>
+> ### 3. Contract Design Checklist
+> - [ ] Name commands imperatively (`ChargeCard`) and events in past tense (`CardCharged`)
+> - [ ] Use the **80/20 hybrid**: core fields + `version` + `zstd`/`lz4`; keep PII/huge blobs behind API or Claim Check
+> - [ ] Partition ECST streams by `entity_id` and guard consumer writes with `WHERE version < new_version`
+> - [ ] Never disguise a synchronous-intent Command as a "Passive-Aggressive Event"
 
 ---
 
@@ -598,7 +671,7 @@ Disguising a synchronous-intent **Command** as an **Event**—for example, `Orde
 
 ## Free PDF Notes
 
-[SD-I-012.pdf](https://backendroadmap.com/notes/system-design/SD-I-012.pdf)
+[SD-I-012.pdf](/notes/system-design/SD-I-012.pdf)
 
 ---
 

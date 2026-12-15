@@ -1,0 +1,211 @@
+{
+  "title": "Python Concurrency Models",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/05-python-concurrency/README.md",
+  "description": "Choosing between asyncio, threads, and processes in Python, understanding the GIL, preventing event-loop blocking, and sizing Gunicorn + Uvicorn.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do 4 Python threads fail to speed up 8 pure-Python CPU-bound tasks on a 4-core machine?",
+      "options": [
+        { "id": "a", "text": "The Global Interpreter Lock (GIL) allows only one thread per process to execute Python bytecode at a time" },
+        { "id": "b", "text": "Python threads cannot access CPU caches" },
+        { "id": "c", "text": "Linux restricts processes to 1 thread" },
+        { "id": "d", "text": "Threads only run on GPU cores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under the GIL, pure-Python CPU threads take turns on one core, yielding ~1x speedup."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which concurrency model is best for pure-Python CPU-bound work like PDF parsing or custom compression?",
+      "options": [
+        { "id": "a", "text": "Multiple processes (ProcessPoolExecutor or separate worker processes)" },
+        { "id": "b", "text": "A single asyncio event loop" },
+        { "id": "c", "text": "threading.Thread" },
+        { "id": "d", "text": "Increasing Uvicorn keep-alive timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separate processes each have their own GIL and can execute Python bytecode in parallel across CPU cores."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when an async def FastAPI endpoint calls a synchronous blocking function like requests.get() or time.sleep()?",
+      "options": [
+        { "id": "a", "text": "It blocks the entire event loop, freezing all other concurrent requests on that worker process" },
+        { "id": "b", "text": "Python automatically converts it into an awaitable coroutine" },
+        { "id": "c", "text": "Only that single request slows down; all others run at full speed" },
+        { "id": "d", "text": "Gunicorn spawns a new container automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "asyncio is cooperative multitasking on one thread; a blocking call prevents the loop from switching to other coroutines."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should you safely call a legacy synchronous I/O library inside an asyncio coroutine?",
+      "options": [
+        { "id": "a", "text": "Offload it to the thread pool via await asyncio.to_thread(...)" },
+        { "id": "b", "text": "Call it directly and ignore the warning" },
+        { "id": "c", "text": "Wrap it in a try/except block" },
+        { "id": "d", "text": "Run it inside a for-loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "asyncio.to_thread runs blocking I/O on a background thread so the event loop remains free."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can asyncio handle 10,000 concurrent WebSocket connections much more efficiently than 10,000 OS threads?",
+      "options": [
+        { "id": "a", "text": "Coroutines have tiny memory overhead per connection and avoid OS thread context-switching" },
+        { "id": "b", "text": "asyncio disables TCP" },
+        { "id": "c", "text": "OS threads cannot open sockets" },
+        { "id": "d", "text": "asyncio runs directly in browser JavaScript" }
+      ],
+      "answer": ["a"],
+      "explanation": "When I/O wait W dominates, asyncio multiplexes thousands of connections in one process with minimal RAM."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Host CPU is at 15%, yet p99 latency on your async Python API has jumped to 12 seconds. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "A blocked event loop waiting on synchronous I/O or a slow dependency" },
+        { "id": "b", "text": "Too many CPU cores on the server" },
+        { "id": "c", "text": "NumPy releasing the GIL" },
+        { "id": "d", "text": "Worker recycling via max_requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "A blocked event loop consumes very little CPU while stalling all coroutines; measure event-loop lag."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "CPU-based autoscaling will immediately fix high latency caused by a blocked asyncio event loop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because a blocked loop often leaves CPU utilization low, CPU autoscaling won't even trigger—and new pods would still block."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do Gunicorn and Uvicorn work together in a typical production FastAPI deployment?",
+      "options": [
+        { "id": "a", "text": "Gunicorn manages multiple worker processes across CPU cores, and each runs a Uvicorn asyncio event loop" },
+        { "id": "b", "text": "Uvicorn compiles Python to Go" },
+        { "id": "c", "text": "Gunicorn replaces PostgreSQL" },
+        { "id": "d", "text": "They run inside the client's browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiple processes parallelize across cores while asyncio handles high connection concurrency within each process."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Native C extensions like NumPy can often run in parallel across Python threads because they release the GIL during computation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "C/Rust/NumPy routines that don't touch Python objects can release the GIL and utilize multiple cores via threads."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What metric directly measures whether your asyncio event loop is being starved by blocking calls or CPU work?",
+      "options": [
+        { "id": "a", "text": "Event-loop lag (delay between when a callback is scheduled and when it executes)" },
+        { "id": "b", "text": "Total disk space used in /var/log" },
+        { "id": "c", "text": "DNS cache hit rate" },
+        { "id": "d", "text": "Number of Python files in the repo" }
+      ],
+      "answer": ["a"],
+      "explanation": "High event-loop lag p99 proves callbacks are waiting behind blocking or CPU-heavy code."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What constrains how many Gunicorn worker processes you should run on a single host?",
+      "options": [
+        { "id": "a", "text": "CPU cores, available container RAM, and total database connections opened across workers" },
+        { "id": "b", "text": "The number of HTTP status codes" },
+        { "id": "c", "text": "The length of the README" },
+        { "id": "d", "text": "Only the network card speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each worker process duplicates interpreter/app memory and opens its own DB connection pool."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is max_requests (worker recycling) configured on Gunicorn workers in production?",
+      "options": [
+        { "id": "a", "text": "To gracefully restart workers after N requests and bound memory growth from leaks or fragmentation" },
+        { "id": "b", "text": "To rate-limit clients to 429 Too Many Requests" },
+        { "id": "c", "text": "To disable the GIL" },
+        { "id": "d", "text": "To flush PostgreSQL WAL logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recycling workers after a max request count (with jitter) prevents slow memory leaks from causing OOM kills."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is it better to send CPU-heavy work to Celery/SQS rather than ProcessPoolExecutor inside the API pod?",
+      "options": [
+        { "id": "a", "text": "When jobs are long-running, retryable, or shouldn't compete with latency-sensitive API traffic for CPU/RAM" },
+        { "id": "b", "text": "When the job takes 50 microseconds" },
+        { "id": "c", "text": "When you have no network" },
+        { "id": "d", "text": "Never; ProcessPoolExecutor is always better" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dedicated background workers isolate heavy/long jobs from the API tier's latency SLO."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the status of free-threaded Python (PEP 703, optional GIL)?",
+      "options": [
+        { "id": "a", "text": "Experimental in Python 3.13 while the ecosystem adapts; production systems should still design with the GIL in mind" },
+        { "id": "b", "text": "Mandatory and enabled by default in Python 3.8" },
+        { "id": "c", "text": "A JavaScript runtime" },
+        { "id": "d", "text": "Deprecated in 2015" }
+      ],
+      "answer": ["a"],
+      "explanation": "PEP 703 introduces experimental free-threading in 3.13, but most production libraries still assume the GIL."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which formula estimates in-flight concurrent I/O operations for an asyncio server?",
+      "options": [
+        { "id": "a", "text": "In-flight ≈ lambda * W (Little's Law)" },
+        { "id": "b", "text": "In-flight ≈ F / B + c" },
+        { "id": "c", "text": "In-flight ≈ P / N" },
+        { "id": "d", "text": "In-flight ≈ 1 / (1 - rho)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Little's Law (L = lambda * W) gives the concurrent in-flight requests for arrival rate lambda and wait time W."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Running 8 CPU-bound Python processes on a 4-core machine will make them finish twice as fast as 4 processes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Parallel speedup is capped by min(P, C) physical cores (4 cores), plus extra context-switching/IPC overhead."
+    }
+  ]
+}

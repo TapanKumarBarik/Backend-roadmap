@@ -1,0 +1,211 @@
+{
+  "title": "Why Use a Message Broker? Decoupling, Load Levelling & the Costs",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/10-messaging/01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md",
+  "description": "Decoupling in space and time, queue-based load levelling math, latency and availability chains, and the operational trade-offs of message brokers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a synchronous checkout flow calling Email (800 ms), Analytics (120 ms), and Inventory (60 ms) sequentially, what is the minimum latency added by those three calls?",
+      "options": [
+        { "id": "a", "text": "980 ms (the sum of the sequential latencies)" },
+        { "id": "b", "text": "800 ms (only the slowest call counts)" },
+        { "id": "c", "text": "327 ms (the average of the three calls)" },
+        { "id": "d", "text": "60 ms (the fastest call sets the pace)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sequential synchronous calls add their latencies together: T_sync = 800 + 120 + 60 = 980 ms."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If checkout synchronously requires 3 downstream services, each with 99.9% availability, what is the combined availability of the chain?",
+      "options": [
+        { "id": "a", "text": "99.70% (0.999^3)" },
+        { "id": "b", "text": "99.90% (equal to the weakest link)" },
+        { "id": "c", "text": "99.99% (redundancy improves availability)" },
+        { "id": "d", "text": "97.00% (0.99^3)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Independent required dependencies multiply their availabilities: 0.999 * 0.999 * 0.999 = 0.997002999 (~99.70%)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does 'decoupling in space' mean when using a message broker?",
+      "options": [
+        { "id": "a", "text": "The producer does not know or need to know which consumers subscribe to its events" },
+        { "id": "b", "text": "The producer and consumer must run in different AWS regions" },
+        { "id": "c", "text": "Messages are automatically compressed to save disk space" },
+        { "id": "d", "text": "The consumer can be offline while the producer keeps publishing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling in space means producers and consumers have no direct network or service-discovery coupling; new consumers can be added without modifying the producer. Offline tolerance is decoupling in time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does 'decoupling in time' mean in messaging?",
+      "options": [
+        { "id": "a", "text": "The consumer can be slow or temporarily down while the producer continues without failing" },
+        { "id": "b", "text": "Messages are delivered before the producer commits to its database" },
+        { "id": "c", "text": "All clocks across brokers are synchronized via NTP" },
+        { "id": "d", "text": "The broker automatically deletes messages after 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling in time means producer and consumer do not need to be online or running at the same speed simultaneously."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A burst sends 1,000 msg/s for 60 seconds to a queue. Consumers process 150 msg/s, and baseline traffic after the burst is 100 msg/s. How long after the burst ends will the backlog finish draining?",
+      "options": [
+        { "id": "a", "text": "1,020 seconds (51,000 queued / 50 msg/s spare capacity)" },
+        { "id": "b", "text": "340 seconds (51,000 queued / 150 msg/s)" },
+        { "id": "c", "text": "60 seconds (same duration as the burst)" },
+        { "id": "d", "text": "It will never drain" }
+      ],
+      "answer": ["a"],
+      "explanation": "During the 60s burst, backlog grows by (1,000 - 150) * 60 = 51,000. Afterward, spare capacity is mu - lambda_base = 150 - 100 = 50 msg/s, so drain time is 51,000 / 50 = 1,020 s."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Adding a message queue eliminates sustained overload even when the average arrival rate permanently exceeds the maximum consumer rate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A queue only buffers temporary spikes (load levelling). If average arrivals exceed consumer capacity, spare capacity is negative and the backlog grows without bound."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which operation should stay SYNCHRONOUS rather than moving behind a message broker?",
+      "options": [
+        { "id": "a", "text": "Authorizing a customer's credit card during checkout" },
+        { "id": "b", "text": "Sending an order confirmation email" },
+        { "id": "c", "text": "Updating an analytics warehouse" },
+        { "id": "d", "text": "Generating a PDF invoice for download later" }
+      ],
+      "answer": ["a"],
+      "explanation": "Payment authorization is required immediately to know whether the order succeeded. Emails, analytics, and async PDF generation can happen after the response."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which of the following is a direct operational COST introduced by adding a message broker?",
+      "options": [
+        { "id": "a", "text": "Eventual consistency, duplicate deliveries, and harder cross-service debugging" },
+        { "id": "b", "text": "Higher synchronous latency on the checkout endpoint" },
+        { "id": "c", "text": "Inability to add new downstream consumers later" },
+        { "id": "d", "text": "Elimination of database storage needs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Brokers reduce synchronous checkout latency and simplify fan-out, but introduce eventual consistency, at-least-once duplicates, ordering nuances, broker ops, and distributed tracing needs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is autoscaling consumers without limits dangerous when a backlog builds up?",
+      "options": [
+        { "id": "a", "text": "It can shift the overload onto a shared downstream database, exhausting connections and causing contention" },
+        { "id": "b", "text": "It causes the producer to stop writing to its own database" },
+        { "id": "c", "text": "It converts at-least-once delivery into at-most-once delivery" },
+        { "id": "d", "text": "Message brokers forbid more than 2 consumers per queue" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded consumer autoscaling defeats load levelling by slamming shared downstream databases or third-party APIs; always bound aggregate consumer concurrency."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which two metrics give the earliest warning that consumers are falling behind?",
+      "options": [
+        { "id": "a", "text": "Queue depth (or consumer lag) and oldest message age (p99)" },
+        { "id": "b", "text": "Producer CPU temperature and DNS lookup count" },
+        { "id": "c", "text": "Total lifetime messages published" },
+        { "id": "d", "text": "TLS certificate expiry date" }
+      ],
+      "answer": ["a"],
+      "explanation": "Queue depth/lag shows how many messages are waiting, and oldest message age shows whether freshness SLOs are being breached."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent 'lost events' if a service commits an order to its database and then crashes before publishing OrderPlaced?",
+      "options": [
+        { "id": "a", "text": "Use the Transactional Outbox pattern: write the event in the same local DB transaction and relay it asynchronously" },
+        { "id": "b", "text": "Publish to the broker first, then write to the database" },
+        { "id": "c", "text": "Use fire-and-forget UDP packets for lower latency" },
+        { "id": "d", "text": "Disable broker disk persistence" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing the outbox row inside the same ACID transaction guarantees atomicity; a relay then publishes to the broker with retries."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Because most production brokers default to at-least-once delivery, consumers must be designed to be idempotent.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Network timeouts or crashes before ack cause redelivery. Idempotent consumers safely absorb duplicate deliveries without double-charging or double-sending."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you occasionally need a response back from an asynchronous worker over a message broker, which pattern is used?",
+      "options": [
+        { "id": "a", "text": "Correlation ID plus a Reply-To queue/topic" },
+        { "id": "b", "text": "Dead-Letter Queue polling" },
+        { "id": "c", "text": "Log compaction with tombstones" },
+        { "id": "d", "text": "Round-robin DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "The request carries a correlation_id and reply_to address; the worker publishes the response there and the caller matches by correlation_id."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a 'poison message' in a message broker?",
+      "options": [
+        { "id": "a", "text": "A malformed or unprocessable message that repeatedly fails and blocks or loops in retries until moved to a DLQ" },
+        { "id": "b", "text": "A message larger than 1 KB" },
+        { "id": "c", "text": "Any message encrypted with TLS" },
+        { "id": "d", "text": "A message with a null partition key" }
+      ],
+      "answer": ["a"],
+      "explanation": "A poison message causes consumer crashes or repeated failures on every attempt; bounded retries and a Dead-Letter Queue (DLQ) isolate it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the 10x traffic burst simulation (1,000 req/s for 60 s, 150 req/s capacity), what did putting a queue in front of the worker achieve?",
+      "options": [
+        { "id": "a", "text": "Converted a 60.7% request failure rate into 0% failures with a bounded processing delay" },
+        { "id": "b", "text": "Increased consumer throughput from 150 req/s to 1,000 req/s" },
+        { "id": "c", "text": "Eliminated the need for any consumer scaling" },
+        { "id": "d", "text": "Made every email arrive within 10 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "A queue does not speed up consumers; it buffers excess arrivals so zero requests fail, trading immediate failure for a temporary processing delay."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "With a message broker in the path, adding a new Fraud Detection service that reacts to OrderPlaced requires modifying the Order Service's publish code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because of decoupling in space (fan-out), the Order Service publishes OrderPlaced once; the new Fraud Detection service simply subscribes independently."
+    }
+  ]
+}

@@ -1,15 +1,37 @@
 # Transactional Outbox Pattern: Fixing the Dual-Write Problem
 
-> **Prerequisites:** [Lesson 14: CQRS Explained](../14-cqrs-explained/README.md) · [Lesson 06: Delivery Semantics](../08-delivery-semantics/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building reliable microservices, and candidates asked "how do you update the database and publish an event atomically?"  
-> **Free PDF Notes:** [Download SD-I-015.pdf](https://backendroadmap.com/notes/system-design/SD-I-015.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 15 of 20** · Prerequisites: [Lesson 14: CQRS Explained](../14-cqrs-explained/README.md) · [Lesson 08: Delivery Semantics](../08-delivery-semantics/README.md)
 
-> [!NOTE]
-> **In one line:** You cannot atomically commit to a database and publish to a message broker in two separate network calls (**the dual-write problem**). The **Transactional Outbox Pattern** fixes this by writing the business row and an `outbox` event row inside the **same local ACID transaction**, then having an asynchronous relay (Polling or CDC) publish the event to the broker with **at-least-once** guarantees.
+> [!sixty]
+> 1. **Dual writes always fail at scale.** Updating a database and publishing to a broker in two separate network calls causes lost events (crash after DB commit) or ghost events (DB rollback after publish)—43,200 corrupted events/day at 1,000 req/s and $p=0.05\%$.
+> 2. **Reduce two distributed writes to one local ACID commit.** `INSERT` the business row and an `outbox` event row inside the **same local database transaction**, guaranteeing zero lost or ghost events.
+> 3. **Pick the right relay: Polling vs. CDC.** Polling (`FOR UPDATE SKIP LOCKED` every 50–500 ms) is simple at moderate scale; CDC log tailing (Debezium reading Postgres WAL/binlog) gives 10–50 ms latency with zero polling load.
+> 4. **Keep the outbox table lean.** Use a partial index (`WHERE published_at IS NULL`) and time-partition by day (`DROP TABLE` instead of heavy `DELETE` + `VACUUM`), and cap CDC replication slot WAL size.
+> 5. **Outbox guarantees at-least-once publishing.** Because a relay can crash after `kafka.send()` and before marking `published_at`, pair Outbox with the **Inbox Pattern** (Lesson 16) at consumers.
 
 > [!TIP]
-> **The Golden Rule:** Never call `broker.publish()` inside or right after a database transaction without an Outbox. Use **Polling** (`FOR UPDATE SKIP LOCKED`) for simplicity at moderate scale, and **CDC Log Tailing** (Debezium) for low latency and zero polling load at high scale.
+> **Free PDF Notes:** [Download SD-I-015.pdf](/notes/system-design/SD-I-015.pdf)
+
+## Roadmap
+
+"We saved the order in Postgres, then our pod OOM-killed before calling `kafka.send()`" is one of the most common production bugs in event-driven backends—and the Transactional Outbox eliminates it cleanly.
+
+After this lecture you will be able to:
+- Explain all three dual-write failure modes (DB-first lost events, broker-first ghost events, and inside-TX connection pool exhaustion).
+- Design an `outbox` table schema with partial indexes and daily partition drops for zero-bloat cleanup.
+- Compare **Polling Publisher** (`FOR UPDATE SKIP LOCKED`) vs. **CDC Log Tailing** (Debezium WAL/binlog) across latency, DB load, and ops complexity.
+- Handle poison-pill outbox rows (`max.message.bytes`) without blocking healthy outbox events.
+- Pair Transactional Outbox (at-least-once publish) with the Inbox Pattern for end-to-end effectively-once effects.
+
+> [!key]
+> The Transactional Outbox Pattern eliminates the dual-write problem by writing the business state change and the outbound event into the same local ACID database transaction, then relaying outbox rows asynchronously via Polling (`SKIP LOCKED`) or CDC (Debezium) with at-least-once delivery.
+
+> [!model]
+> **One Local Commit, One Async Relay:** Never span two independent systems (Postgres + Kafka) with a single network call. Instead, make Postgres the temporary staging area inside your ACID transaction; once committed, the event is durable and the relay can retry publishing indefinitely until Kafka acks.
+
+> [!pitfall]
+> **Unbounded Debezium Replication Slot WAL Retention:** When using CDC log tailing on PostgreSQL, if Debezium or Kafka goes down for hours, Postgres refuses to recycle WAL segments needed by the replication slot—eventually filling the primary DB disk! Always configure `max_slot_wal_keep_size` and alert on replication slot lag.
 
 ---
 
@@ -611,29 +633,81 @@ Track `retry_count` and `status` (`PENDING`, `FAILED`) on the outbox row. If a r
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can't you just wrap `db.save(order)` and `kafka.send(OrderPlaced)` inside a single `BEGIN ... COMMIT` transaction?**  
+> Putting a network call (`kafka.send()`) inside an open DB transaction holds row locks and exhausts database connection pools whenever Kafka is slow. Worse, if `kafka.send()` succeeds and `DB COMMIT` then fails (due to a serialization conflict or deadlock), Kafka already received a **ghost event** for a rolled-back order.
+
+> [!interview]
+> **Compare Polling Publisher (`FOR UPDATE SKIP LOCKED`) vs. CDC Log Tailing (Debezium) for relaying the outbox table.**  
+> **Polling** runs `SELECT ... WHERE published_at IS NULL LIMIT 100 FOR UPDATE SKIP LOCKED` every 50–500 ms; it needs zero extra infra (no Kafka Connect/Debezium) and works at moderate scale, though polling adds DB read load and 50–500 ms latency. **CDC (Debezium)** tails the DB's WAL/binlog with 10–50 ms latency and zero polling queries, at the cost of running Debezium/Connect and monitoring replication slot WAL retention.
+
+> [!interview]
+> **Does the Transactional Outbox guarantee exactly-once publishing to Kafka?**  
+> No—it guarantees **at-least-once** publishing. If the Polling relay publishes to Kafka and crashes before updating `published_at` (or Debezium restarts before committing its offset), it will republish the same `outbox.id`. Downstream consumers must use the **Inbox Pattern** (Lesson 16) to deduplicate.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Transactional Outbox Quiz](/practice/quizzes/msg-transactional-outbox/).
+
+<details>
+<summary><strong>1. What are the two classic failure modes of the Dual-Write Problem?</strong></summary>
+
+1) **Lost event:** DB commits first, then the pod crashes or broker times out before publishing. 2) **Ghost event:** Broker publish succeeds first, then the DB transaction rolls back.
+</details>
+
+<details>
+<summary><strong>2. Why does `SELECT ... FOR UPDATE SKIP LOCKED` allow multiple Polling Relay pods to run concurrently?</strong></summary>
+
+`SKIP LOCKED` lets each relay worker lock and claim a disjoint batch of unpublished rows without blocking or double-claiming rows already locked by a sibling worker.
+</details>
+
+<details>
+<summary><strong>3. Why should you use a partial index (`WHERE published_at IS NULL`) and daily table partitions on an `outbox` table?</strong></summary>
+
+A partial index stays tiny (only indexing unpublished rows), and dropping yesterday's partition (`DROP TABLE outbox_2026_12_14`) reclaims disk instantly without expensive `DELETE` + `VACUUM` bloat.
+</details>
+
+<details>
+<summary><strong>4. What happens if a Debezium CDC connector stalls for 8 hours on PostgreSQL without `max_slot_wal_keep_size`?</strong></summary>
+
+Postgres retains all WAL segments since the slot's last confirmed LSN, risking filling the primary database disk and crashing Postgres.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a single oversized outbox row (`> max.message.bytes`) from blocking the entire Polling Relay?</strong></summary>
+
+Track `retry_count` and `status` (`PENDING`, `FAILED`). After non-retryable broker errors or exceeding `max_retries`, mark the row `FAILED` and alert so healthy rows keep flowing.
+</details>
+
+<details>
+<summary><strong>6. Why does the Transactional Outbox still require idempotent consumers downstream?</strong></summary>
+
+Because the relay can crash after `kafka.send()` succeeds and before marking `published_at` (or committing its CDC offset), causing the same event to be published twice (at-least-once).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    TRANSACTIONAL OUTBOX PATTERN — MASTER CHEAT SHEET                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DUAL-WRITE PROBLEM:                                                                                  |
-|    DB commit + Broker publish in 2 calls = lost events (crash after commit) or ghost events (rollback). |
-|    At 1,000/s and p=0.05% failure -> 43,200 corrupted events/day!                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE FIX (OUTBOX):                                                                                    |
-|    BEGIN TX -> INSERT domain_row -> INSERT outbox(id, aggregate_id, payload) -> COMMIT TX.              |
-|    One local ACID transaction = zero lost events, zero ghost events.                                    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. TWO RELAYS:                                                                                          |
-|    - Polling: SELECT ... WHERE published_at IS NULL LIMIT 100 FOR UPDATE SKIP LOCKED (50-500 ms).       |
-|    - CDC (Debezium): Tails DB WAL/binlog -> Kafka (10-50 ms, zero polling load; cap slot WAL size!).    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. HYGIENE & GUARANTEES:                                                                                |
-|    Partial index (WHERE published_at IS NULL) + daily partition DROP for cleanup.                       |
-|    Guarantees AT-LEAST-ONCE publishing -> pair with Inbox Pattern (Lesson 16) at the consumer.          |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Transactional Outbox Pattern — Master Cheat Sheet
+> ### 1. Dual-Write Problem vs. Outbox Fix
+> - **Dual-write failure:** 2 network calls (`DB` + `Broker`) $\to$ lost events (crash after commit) or ghost events (rollback after publish).
+> - **Outbox fix:** `BEGIN TX` $\to$ `INSERT domain_row` $\to$ `INSERT outbox(id, aggregate_id, payload)` $\to$ `COMMIT TX`.
+> - **Guarantee:** Zero lost events, zero ghost events, **at-least-once** relay publishing.
+>
+> ### 2. Two Relay Architectures
+> - **Polling (`FOR UPDATE SKIP LOCKED`):** 50–500 ms latency, simple to operate, works well at moderate scale.
+> - **CDC (Debezium WAL/binlog):** 10–50 ms latency, zero DB polling queries, requires Kafka Connect + `max_slot_wal_keep_size`.
+>
+> ### 3. Table Hygiene & Production Checklist
+> - [ ] Add partial index `WHERE published_at IS NULL` so relay queries stay fast
+> - [ ] Partition `outbox` by day and `DROP` old partitions (avoid `DELETE` + `VACUUM` bloat)
+> - [ ] Mark poison outbox rows `FAILED` after `max_retries` so they don't HoL-block the relay
+> - [ ] Pair Outbox (producer) with the **Inbox Pattern** (consumer) for effectively-once effects
 
 ---
 
@@ -648,7 +722,7 @@ Track `retry_count` and `status` (`PENDING`, `FAILED`) on the outbox row. If a r
 
 ## Free PDF Notes
 
-[SD-I-015.pdf](https://backendroadmap.com/notes/system-design/SD-I-015.pdf)
+[SD-I-015.pdf](/notes/system-design/SD-I-015.pdf)
 
 ---
 

@@ -1,15 +1,37 @@
 # Message Queues vs Event Streams: RabbitMQ/SQS vs Kafka
 
-> **Prerequisites:** [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers choosing between RabbitMQ, SQS, and Kafka, and candidates asked "would you use a queue or an event stream here, and why?"  
-> **Free PDF Notes:** [Download SD-I-002.pdf](https://backendroadmap.com/notes/system-design/SD-I-002.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 2 of 20** · Prerequisites: [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md)
 
-> [!NOTE]
-> **In one line:** A **message queue** (RabbitMQ, SQS) is a destructive, per-message work buffer that deletes messages once acknowledged and scales competing workers effortlessly; an **event stream** (Kafka, Pulsar, Kinesis) is an append-only, partitioned commit log that retains events by time/size so multiple independent consumer groups can read, replay, and rewind at their own pace.
+> [!sixty]
+> 1. **Queues delete; logs retain.** A message queue (RabbitMQ, SQS) deletes messages upon `ack`; an event stream (Kafka, Pulsar, Kinesis) appends immutable records to a partitioned log retained by time or size.
+> 2. **Competing workers vs. consumer groups.** Queues scale to $N$ workers regardless of partition count; Kafka caps active consumers per group at $P$ (the partition count).
+> 3. **Fan-out cost differs by an order of magnitude.** In SQS/RabbitMQ, $G$ subscribers require $G$ queue copies ($O(G)$ writes); in Kafka, the producer writes once and $G$ consumer groups read the same log ($O(R)$ writes).
+> 4. **Kafka enables replay; queues do not.** Any new service or bug-fix backfill can rewind a Kafka consumer group offset to `0` (or a timestamp) and reprocess history.
+> 5. **Hybrid architectures win in production.** Use Kafka as the immutable domain event backbone and bridge action jobs into SQS/RabbitMQ when you need per-job retries, priority queues, or worker pools $> P$.
 
 > [!TIP]
-> **The Golden Rule:** Choose a **queue** when messages are *tasks* to be processed once and forgotten (invoices, emails, background jobs) with per-message routing or variable job durations. Choose an **event stream** when messages are *facts* that multiple services need independently, in partition order, or with replayability (orders, clickstreams, CDC, event sourcing).
+> **Free PDF Notes:** [Download SD-I-002.pdf](/notes/system-design/SD-I-002.pdf)
+
+## Roadmap
+
+"Should we use RabbitMQ/SQS or Kafka here?" is one of the most frequent system design interview questions—and the right answer depends on the underlying storage model, not hype.
+
+After this lecture you will be able to:
+- Contrast a destructive per-message queue with a non-destructive append-only commit log.
+- Compare fan-out write amplification ($O(G)$ vs $O(R)$) and parallelism limits ($N$ workers vs $P$ partitions).
+- Explain when replayability, offset tracking, and multi-subscriber independence justify an event stream.
+- Identify failure modes unique to each model: visibility timeout collisions in queues vs. head-of-line blocking and rebalance storms in streams.
+- Combine Kafka and SQS/RabbitMQ in a hybrid pipeline when a workload needs both event replay and elastic task execution.
+
+> [!key]
+> A message queue (RabbitMQ, SQS) is a destructive, per-message work buffer built for tasks that are processed once and deleted; an event stream (Kafka) is an append-only, partitioned commit log built for immutable facts that multiple independent consumer groups read, replay, and rewind.
+
+> [!model]
+> **Tasks vs. Facts:** Choose a **queue** when messages are *tasks* to be done once and forgotten (sending emails, resizing videos, variable-duration jobs). Choose an **event stream** when messages are *facts* that multiple services need independently, in partition order, or with replayability (orders, clickstreams, CDC, event sourcing).
+
+> [!pitfall]
+> **Using Kafka as a Slow-Job Task Queue:** Because Kafka assigns each partition to at most one consumer in a group and commits offsets sequentially, a single 30-second PDF-rendering job stalls every subsequent message in that partition (head-of-line blocking), and spinning up 50 workers on a 6-partition topic leaves 44 workers idle.
 
 ---
 
@@ -598,25 +620,81 @@ Yes—it is a common production pattern. Use Kafka as the central event backbone
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **When would you choose RabbitMQ or Amazon SQS over Apache Kafka?**  
+> Choose a classic queue when messages represent discrete *tasks* (send email, transcode video) that are deleted once processed, when job durations vary widely and you want competing workers to scale past partition counts without head-of-line blocking, or when you need per-message routing, priority queues, or per-message TTL/delays natively.
+
+> [!interview]
+> **How does fan-out differ between SNS+SQS and Kafka?**  
+> With SNS fanning out to $G$ SQS queues, each published event is copied $G$ times ($O(G)$ write amplification) and each queue manages its own storage and deletion. In Kafka, the producer writes once to the topic ($O(R)$ for replication factor $R$), and $G$ independent consumer groups read the same log segments at their own offsets.
+
+> [!interview]
+> **What happens if a consumer group in Kafka replays events from 7 days ago while real-time consumers are running?**  
+> Real-time tail consumers normally hit the OS page cache (zero disk reads). A 7-day replay reads cold segments from disk, which can saturate disk IOPS and evict hot tail pages from the page cache unless mitigated with follower fetching, tiered storage, or broker read quotas.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Queues vs Event Streams Quiz](/practice/quizzes/msg-queues-vs-event-streams/).
+
+<details>
+<summary><strong>1. What is the fundamental difference between a destructive read and a non-destructive read?</strong></summary>
+
+In a destructive read (RabbitMQ `basic.ack`, SQS `DeleteMessage`), acknowledging a message removes it from the broker. In a non-destructive read (Kafka `poll()` + `commitSync()`), reading only advances a consumer group's offset pointer while the record stays in the log until retention expires.
+</details>
+
+<details>
+<summary><strong>2. If a Kafka topic has 6 partitions and you run 12 consumers in the same consumer group, how many consumers receive messages?</strong></summary>
+
+At most 6 consumers receive messages; the remaining 6 sit idle as standbys because a partition can only be assigned to one consumer per group.
+</details>
+
+<details>
+<summary><strong>3. Why does Kafka handle 10 independent subscriber services more cheaply on writes than 10 separate SQS queues behind SNS?</strong></summary>
+
+Kafka writes each event once (plus replication factor $R$) and lets 10 consumer groups read the same immutable log, whereas SNS+SQS duplicates and stores 10 separate copies of every message.
+</details>
+
+<details>
+<summary><strong>4. Why does a slow message in a Kafka partition cause head-of-line blocking, whereas SQS handles it gracefully?</strong></summary>
+
+Kafka commits a single sequential offset per partition, so a stalled message blocks committing later offsets on that consumer. SQS tracks visibility timeouts per individual message, so other workers keep pulling and acking later messages.
+</details>
+
+<details>
+<summary><strong>5. How can a new ML service backfill 30 days of historical `OrderPlaced` events in Kafka?</strong></summary>
+
+Start a new consumer group with `auto.offset.reset=earliest` (provided topic retention is $\ge 30$ days) and it reads from `offset 0` without affecting existing production consumer groups.
+</details>
+
+<details>
+<summary><strong>6. When should you combine Kafka and SQS/RabbitMQ in the same system?</strong></summary>
+
+Use Kafka as the durable domain-event backbone for replay and fan-out, and have a bridge consumer push specific action jobs into SQS/RabbitMQ when you need elastic worker pools $> P$ or per-job delayed retries.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               MESSAGE QUEUES (RABBITMQ / SQS) VS EVENT STREAMS (KAFKA) — CHEAT SHEET                    |
-+---------------------------------------------------------------------------------------------------------+
-| 1. QUEUE = DESTRUCTIVE BUFFER: per-message ack -> deleted. Great for tasks, priorities, variable jobs.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. STREAM = APPEND-ONLY LOG: retained by time/size; consumers track offsets. Great for facts & replay.  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PARALLELISM: Queue scales to N workers freely. Kafka caps at P (partitions) per consumer group.      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. FAN-OUT: Queue = O(G) copies (SNS->SQS). Stream = O(R) writes; G groups read the same log.           |
-+---------------------------------------------------------------------------------------------------------+
-| 5. FAILURE MODES: Queue = visibility timeout / memory pressure. Stream = HoL blocking & rebalance storm.|
-+---------------------------------------------------------------------------------------------------------+
-| 6. HYBRID RULE: Kafka for immutable domain backbone; SQS/RabbitMQ for flaky/slow per-job execution.     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Message Queues vs. Event Streams — Master Cheat Sheet
+> ### 1. Storage & Read Semantics
+> - **Message Queue (RabbitMQ, SQS):** Destructive buffer; `ack` deletes the message. Built for *tasks*.
+> - **Event Stream (Kafka, Pulsar):** Append-only partitioned log; `commit` moves an offset pointer. Built for *facts* & replay.
+>
+> ### 2. Scaling & Fan-Out Comparison
+> - **Worker parallelism:** Queue scales to $N$ competing workers; Kafka caps active consumers per group at $P$ (partitions).
+> - **Fan-out writes:** Queue = $O(G)$ copies (e.g., SNS $\to G$ SQS queues); Stream = $O(R)$ writes, $G$ groups share the log.
+> - **Failure modes:** Queue = visibility timeout expiry / memory pressure; Stream = head-of-line blocking / rebalance storms.
+>
+> ### 3. Architecture Decision Checklist
+> - [ ] Pick a **queue** for variable-duration jobs, priority routing, or $> P$ elastic worker scaling
+> - [ ] Pick an **event stream** for multi-consumer fan-out, per-key ordering, or historical replay/backfills
+> - [ ] Isolate historical Kafka replays (tiered storage / read quotas) so cold reads don't evict hot page cache
+> - [ ] Consider the **hybrid pattern**: Kafka backbone $\to$ lightweight bridge $\to$ SQS/RabbitMQ for flaky jobs
 
 ---
 
@@ -631,7 +709,7 @@ Yes—it is a common production pattern. Use Kafka as the central event backbone
 
 ## Free PDF Notes
 
-[SD-I-002.pdf](https://backendroadmap.com/notes/system-design/SD-I-002.pdf)
+[SD-I-002.pdf](/notes/system-design/SD-I-002.pdf)
 
 ---
 

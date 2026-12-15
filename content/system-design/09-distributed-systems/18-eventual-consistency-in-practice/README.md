@@ -1,15 +1,31 @@
 # Eventual Consistency in Practice: Conflicts, Guarantees & UX
 
-> **Prerequisites:** [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 07: Vector Clocks](../07-vector-clocks-hybrid-logical-clocks/README.md) · [Lesson 11: Quorums](../11-quorums-explained/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend and full-stack engineers building feeds, carts, counters and multi-region apps, and candidates asked "what does eventual consistency mean for the user?"  
-> **Free PDF Notes:** [Download SD-H-018.pdf](https://backendroadmap.com/notes/system-design/SD-H-018.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 18 of 22** · Prerequisites: [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 07: Vector Clocks](../07-vector-clocks-hybrid-logical-clocks/README.md) · [Lesson 11: Quorums](../11-quorums-explained/README.md)
 
-> [!NOTE]
-> **In one line:** Eventual consistency means that if no new updates arrive, all replicas eventually return the same value. Make it feel consistent with cheap **session guarantees** (read-your-writes, monotonic reads, consistent prefix, causal), handle conflicts with merges or CRDTs rather than last-write-wins, and keep **strong consistency** for the few things that truly need it.
+> [!sixty]
+> 1. **Eventual consistency means convergence when writes stop.** Replicas accept writes locally for speed and availability, trading a short staleness window (typically milliseconds to a second, with a tail) for zero cross-region coordination.
+> 2. **Session guarantees fix 90% of user complaints.** Users notice inconsistency mostly with their *own* actions; **read-your-writes** (sticky sessions, leader reads, or version tokens) and **monotonic reads** prevent likes from flipping back or posts from disappearing.
+> 3. **Last-write-wins (LWW) silently drops concurrent updates.** Never use LWW on counters or shopping carts; use explicit merge functions or CRDTs (like per-region counter tallies) instead.
+> 4. **Choose consistency per feature, not per company.** Keep like counts eventually consistent, user actions read-your-writes, comment threads causal, and money or uniqueness strongly consistent.
+> 5. **Design for the staleness tail, not the median.** Even when median lag is 20 ms, ~0.12% of reads can still be stale at 200 ms—and secondary indexes like DynamoDB GSIs are *always* eventually consistent.
 
 > [!TIP]
-> **The Golden Rule:** Users notice inconsistency mostly with *their own actions*. Read-your-writes alone fixes the most common complaint. The design question is always: which data may be briefly stale, and what does the user see while it converges?
+> **Free PDF Notes:** [Download SD-H-018.pdf](/notes/system-design/SD-H-018.pdf)
+
+## Roadmap
+
+"Eventual consistency" is not a single behavior—it is a design space of staleness bounds, session guarantees, conflict policies, and UX patterns; this lesson shows how to ship it without confusing users or losing updates.
+
+After this lecture you will be able to:
+- Define **eventual consistency** and layer **read-your-writes**, **monotonic reads**, **consistent prefix**, and **causal consistency** on top of it.
+- Implement **read-your-writes** using sticky sessions, leader reads, or replication **version tokens**.
+- Model staleness decay over time ($P(\text{stale at } t)$) and design for the tail rather than the median.
+- Choose conflict resolution policies (LWW, custom merge functions, CRDTs, single-leader) per feature.
+- Explain DynamoDB's eventually vs. strongly consistent read modes and why GSIs/streams are always eventually consistent.
+
+> [!key]
+> Eventual consistency guarantees that replicas converge once writes stop; pair it with cheap **session guarantees** (especially read-your-writes), explicit conflict merges or **CRDTs**, and **strong consistency** for money and uniqueness.
 
 ---
 
@@ -61,6 +77,12 @@ sequenceDiagram
 | **Causal consistency** | Effects never precede causes | Vector or hybrid clocks (lesson 07) |
 
 **Implementing read-your-writes.** After a user writes, (a) route them to the same replica (**sticky sessions**), (b) read from the **leader** for a few seconds, or (c) return a **version token** (the log position of their write) and have any replica **wait until it has reached that position** before answering.
+
+> [!model]
+> Think of **read-your-writes with a version token** like a restaurant receipt number: you don't care which kitchen counter serves your order, as long as that counter has already cooked ticket `#402` (your write's log position) before handing you the plate.
+
+> [!pitfall]
+> **Reading from a Global Secondary Index (GSI) right after a write.** Even in databases that offer strong consistency on the primary table (like DynamoDB `ConsistentRead=true`), GSIs and change streams are updated asynchronously and are *always* eventually consistent. Route read-after-write flows to the base table or carry a version token.
 
 > [!WARNING]
 > **Eventual consistency does not say how long "eventually" is, or what happens to concurrent writes.** You must decide the conflict policy (merge, CRDT, reject) explicitly; defaulting to last-write-wins silently loses data (lesson 05).
@@ -547,26 +569,81 @@ Update the UI optimistically from the local write (the count goes to 100 immedia
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A user posts a comment, refreshes the page, and the comment vanishes. How do you fix this without making the entire database strongly consistent?**  
+> Guarantee **read-your-writes**: route that user's reads to the primary/leader for a short window after a write, pin their session to the replica they wrote to (sticky routing), or return a **version token** (log position) from the write and have any replica wait until it has applied up to that position before serving the read.
+
+> [!interview]
+> **Why shouldn't you use Last-Write-Wins (LWW) for a multi-region like counter or shopping cart?**  
+> Under LWW, two concurrent updates in different regions overwrite each other instead of combining—in our 10,000-like simulation, overwrite-sync lost two-thirds of all likes (3,396 vs. 10,000). Use a counter CRDT (per-region tallies merged by max/sum) for likes and an OR-Set or vector-clock union for shopping carts.
+
+> [!interview]
+> **How do you decide which features get eventual consistency vs. strong consistency?**  
+> Choose **per feature, not per company**: likes, view counts, and feeds tolerate eventual consistency; a user's own profile edits need read-your-writes; comment threads need consistent prefix / causal order; and account balances, inventory caps, and unique usernames require strong consistency.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Eventual Consistency Quiz](/practice/quizzes/ds-eventual-consistency-in-practice/).
+
+<details>
+<summary><strong>1. What is the difference between read-your-writes and monotonic reads?</strong></summary>
+
+**Read-your-writes** guarantees you always see your own latest updates; **monotonic reads** guarantees you never see data go backwards in time (e.g., seeing a newer post and then refreshing into an older replica where it disappears).
+</details>
+
+<details>
+<summary><strong>2. How does a version token implement read-your-writes across multiple replicas?</strong></summary>
+
+The write returns the leader's log position (token). When the client reads from any replica, it passes the token, and the replica waits until its `applied >= token` (or falls back to the leader) before answering.
+</details>
+
+<details>
+<summary><strong>3. What does Probabilistically Bounded Staleness (PBS) tell us about real quorum stores?</strong></summary>
+
+Even without strict real-time guarantees, Dynamo-style eventually consistent stores frequently return fresh data within tens of milliseconds—though a small tail remains stale for longer under load or failures.
+</details>
+
+<details>
+<summary><strong>4. Why are DynamoDB Global Secondary Index (GSI) reads never strongly consistent?</strong></summary>
+
+GSIs are maintained asynchronously from the base table's writes, so they always lag behind the base table; `ConsistentRead=true` is only supported on the base table and local secondary indexes.
+</details>
+
+<details>
+<summary><strong>5. How should the frontend UI behave during the short convergence window after a user's action?</strong></summary>
+
+Update the UI **optimistically** for the acting user immediately, pair it with read-your-writes on the backend so refreshes don't revert it, and reconcile only if the server rejects the request.
+</details>
+
+<details>
+<summary><strong>6. In the 3-replica simulation (median 20 ms lag), why were 33.27% of own-reads stale when hitting a random replica 20 ms after a write?</strong></summary>
+
+Because the leader (1 of 3 replicas) is always fresh, while each of the 2 followers has a 50% chance of still lagging past its 20 ms median delay: $(2/3) \times 0.50 \approx 33.3\%$.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    EVENTUAL CONSISTENCY — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DEFINITION: no new updates -> all replicas converge. Window of staleness, with a tail.               |
-+---------------------------------------------------------------------------------------------------------+
-| 2. WHY: no cross-region coordination -> fast, available. COST: stale reads, conflicts.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. SESSION GUARANTEES: read-your-writes · monotonic reads · consistent prefix · causal.                 |
-|    GET THEM: sticky routing, leader reads after a write, version token.                                 |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CONFLICTS: LWW (loses data) < merge functions < CRDTs; or single leader per key; or ask the user.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. PER FEATURE: likes = eventual · own actions = read-your-writes · money/uniqueness = strong.          |
-+---------------------------------------------------------------------------------------------------------+
-| 6. MEASURE: replication lag p99, stale-read rate, convergence p99.9. Design for the tail.               |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Eventual Consistency in Practice — Master Cheat Sheet
+> ### 1. Core Guarantees
+> - **Eventual Consistency:** When writes stop, all replicas converge; fast and available, with a staleness tail.
+> - **Session Guarantees:** Read-your-writes, monotonic reads, consistent prefix, causal consistency.
+> - **Implementation:** Sticky routing, brief leader reads after write, or replication **version tokens**.
+>
+> ### 2. Conflicts & Per-Feature Tiering
+> - **Conflict Resolution:** CRDTs / merge functions (counters, carts) > LWW (loses concurrent writes) > single leader.
+> - **Per-Feature Choices:** Likes/views = eventual · own edits = read-your-writes · comments = causal · money/uniqueness = strong.
+>
+> ### 3. Operations Checklist
+> - [ ] Set an explicit staleness budget per feature and monitor replication lag $p_{99}$ / $p_{99.9}$
+> - [ ] Guarantee read-your-writes so users never see their own changes vanish
+> - [ ] Never use LWW for counters or sets; use CRDTs or explicit merge functions
+> - [ ] Never rely on async secondary indexes (e.g., DynamoDB GSIs) for read-after-write flows
 
 ---
 
@@ -581,7 +658,7 @@ Update the UI optimistically from the local write (the count goes to 100 immedia
 
 ## Free PDF Notes
 
-[SD-H-018.pdf](https://backendroadmap.com/notes/system-design/SD-H-018.pdf)
+[SD-H-018.pdf](/notes/system-design/SD-H-018.pdf)
 
 ---
 

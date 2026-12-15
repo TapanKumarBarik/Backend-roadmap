@@ -1,15 +1,33 @@
 # Lesson 07: Compression
 
-> **Prerequisites:** [Lesson 08: Latency](../../01-core-fundamentals/08-latency/README.md) · [Lesson 06: Batching](../06-batching/README.md).  
-> **Estimated Reading Time:** 28–32 minutes  
-> **Target Audience:** Backend and edge engineers choosing gzip/Brotli/zstd for HTTP, CDN, logs, and storage without torching CPU.  
-> **Free PDF Notes:** [Download SD-J-007.pdf](https://backendroadmap.com/notes/system-design/SD-J-007.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 7 of 15** · Prerequisites: [Lesson 08: Latency](../../01-core-fundamentals/08-latency/README.md) · [Lesson 06: Batching](../06-batching/README.md)
 
-> [!NOTE]
-> **In one line:** Compression spends CPU to shrink data—it wins when the network or disk is the bottleneck and the data is repetitive (JSON, HTML, logs, CSV); use Brotli or gzip for HTTP text, precompress static files, zstd for storage/internal traffic; skip already-compressed data and tiny payloads.
+> [!sixty]
+> 1. **Compression is a CPU-for-bytes trade.** It wins when the network or disk is the bottleneck and payloads are repetitive (JSON, HTML, logs, CSV); it loses when origin CPU is scarce or payloads are already compressed.
+> 2. **Pick the codec for the job.** Use Brotli (15–20% smaller than gzip on text) or gzip for HTTP responses, zstd for storage/logs/internal RPC, and LZ4/Snappy on ultra-hot paths where CPU is tight.
+> 3. **Precompress static assets; keep dynamic compression moderate.** Build-time Brotli level 11 + gzip at the CDN costs zero runtime CPU; dynamic API compression should stay at level ~4–5.
+> 4. **Skip incompressible media and tiny bodies.** Never re-compress JPEG, PNG, MP4, or zip, and skip tiny payloads (<~500 B) where framing overhead makes them larger.
+> 5. **Watch CPU utilization alongside bytes saved.** Pushing CPU from 40% to 85% creates a $1/(1-\rho)$ queueing cliff that can erase all network transfer savings—and always set `Vary: Accept-Encoding` and beware BREACH over TLS.
 
 > [!TIP]
-> **The Golden Rule of Compression:** It is a **CPU-for-bytes** trade. Prefer CDN/edge and build-time precompression for static assets; keep dynamic levels moderate (≈4–6); never compress JPEG/PNG/MP4/zip; set `Vary: Accept-Encoding`; measure CPU, bytes, and $p_{99}$ together.
+> **Free PDF Notes:** [Download SD-J-007.pdf](/notes/system-design/SD-J-007.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+
+## Roadmap
+
+Compressing HTTP responses, logs, and storage blocks can cut egress and transfer time by 5–10x—or torch origin CPU and worsen $p_{99}$ if applied blindly.
+
+After this lecture you will be able to:
+- Calculate whether compression breaks even using link bandwidth $B$, compression ratio $R$, and CPU encode/decode cost.
+- Choose between gzip, Brotli, zstd, and LZ4/Snappy for web APIs, static assets, logs, and internal RPC.
+- Configure HTTP content negotiation (`Accept-Encoding`, `Content-Encoding`, `Vary: Accept-Encoding`) and CDN/edge offloading.
+- Avoid common compression traps: double-compressing media, inflating tiny payloads, hitting CPU saturation cliffs, and BREACH side-channel leaks.
+
+> [!key]
+> Compression spends CPU to shrink data—it wins when the network or disk is the bottleneck and the data is repetitive (JSON, HTML, logs, CSV); use Brotli or gzip for HTTP text, precompress static files, zstd for storage/internal traffic; skip already-compressed data and tiny payloads.
+
+> [!model]
+> **The Break-Even Equation:** Compression only helps end-to-end latency when network time saved $\frac{S}{B}(1 - 1/R)$ exceeds the extra encode + decode CPU time. On a 1 MB/s mobile link, shrinking a 2 MB JSON payload 8x saves 1.75s—on a 1 GB/s datacenter link, it saves only 1.75 ms, so high compression levels can easily cost more CPU than they save.
 
 ---
 
@@ -44,8 +62,8 @@ Fewer bytes cut transfer time and egress cost; on slow links this dominates. On 
 
 HTTP: client sends `Accept-Encoding: br, gzip`; server replies `Content-Encoding`.
 
-> [!WARNING]
-> **The Observability Gap:** “Bytes out” falling while $p_{99}$ rises means you are on the wrong side of the trade (CPU). Track **origin CPU**, **compression time**, **encoded bytes**, and **TTFB/transfer**—plus exclude incompressible `Content-Type`s from dashboards averages.
+> [!pitfall]
+> **Bytes Down, $p_{99}$ Up:** If outbound bytes drop while $p_{99}$ latency climbs, you are on the wrong side of the CPU-for-bytes trade—maxing out gzip/Brotli levels can push origin CPU into a $1/(1-\rho)$ queueing cliff. Track **origin CPU**, **compression time**, **encoded bytes**, and **TTFB/transfer**, and exclude incompressible `Content-Type`s.
 
 ---
 
@@ -408,23 +426,86 @@ Yes—fewer bytes read from disk; decompression is often faster than the I/O sav
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Mobile users complain a 2 MB JSON product-list endpoint takes seconds to load, but enabling gzip level 9 on the API servers spiked origin CPU to 85% and worsened $p_{99}$. How do you fix it?**  
+> Lower dynamic compression to a moderate level (Brotli/gzip level 4–5), offload compression to the CDN/edge where possible, skip payloads below ~1 KB, and shrink the payload itself via pagination and field selection.
+
+> [!interview]
+> **How should you serve static JS/CSS bundles versus application logs and backups?**  
+> Precompress static JS/CSS once at build time with Brotli level 11 and gzip, serving them from the CDN with `Content-Encoding` and `Vary: Accept-Encoding` at zero runtime CPU. For logs, backups, and internal RPC, use `zstd` (level 3–6) for high speed and strong compression ratios (plus Parquet for columnar analytics).
+
+> [!interview]
+> **What is the BREACH attack, and how does it affect HTTP compression?**  
+> BREACH is a side-channel attack over TLS where an attacker who can inject reflected input into a compressed response alongside a secret (e.g., a CSRF token) can infer the secret byte-by-byte by observing changes in the compressed payload length. Mitigate it by disabling HTTP compression on responses that reflect untrusted input alongside secrets, or by masking/randomizing tokens per request.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Compression Quiz](/practice/quizzes/perf-compression/).
+
+<details>
+<summary><strong>1. Which HTTP compression codec typically produces 15–20% smaller text responses than gzip?</strong></summary>
+
+Brotli (`br`).
+</details>
+
+<details>
+<summary><strong>2. Why should you never enable HTTP compression on JPEG, PNG, MP4, or zip responses?</strong></summary>
+
+They are already compressed (high entropy), so running gzip/Brotli wastes origin CPU while achieving virtually zero size reduction—or even slightly expanding the payload.
+</details>
+
+<details>
+<summary><strong>3. What HTTP header must be included when a server or CDN serves compressed variants based on `Accept-Encoding`?</strong></summary>
+
+`Vary: Accept-Encoding`, so shared caches do not serve a Brotli-compressed body to a client that only supports gzip or uncompressed responses.
+</details>
+
+<details>
+<summary><strong>4. Why can compressing a 200-byte JSON response actually make it larger?</strong></summary>
+
+Codec headers, framing, and dictionary metadata add fixed byte overhead that can exceed the bytes saved on tiny payloads.
+</details>
+
+<details>
+<summary><strong>5. Which codec is preferred for logs, backups, and high-throughput internal RPC?</strong></summary>
+
+`zstd` (Zstandard) at moderate levels (3–6), or `LZ4`/`Snappy` when CPU is extremely scarce.
+</details>
+
+<details>
+<summary><strong>6. How can compression speed up disk reads?</strong></summary>
+
+Fewer compressed bytes are read from disk/storage, and fast decompression (e.g., zstd/LZ4) in RAM is often much faster than the disk I/O time saved.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                               COMPRESSION — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. Trade CPU for bytes · Wins when network/disk bound + repetitive data.                                |
-+---------------------------------------------------------------------------------------------------------+
-| 2. gzip universal · Brotli best web text · zstd storage/internal · LZ4/Snappy when CPU scarce.          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. Dynamic level ~4–5 · Static precompress max · Skip media/tiny · Vary: Accept-Encoding.               |
-+---------------------------------------------------------------------------------------------------------+
-| 4. Prefer CDN/edge · Measure CPU + bytes + p99 · Beware BREACH.                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MATH: save S/B*(1-1/R) must beat extra CPU; high ρ from compress can erase the win.                  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Compression — Master Cheat Sheet
+> ### 1. Core Trade-Off
+> Spend CPU to shrink bytes; wins when $\frac{S}{B}(1 - 1/R) > T_{\text{cpu,comp}} + T_{\text{cpu,decomp}}$ on repetitive data (JSON, HTML, CSS, logs, CSV).
+>
+> ### 2. Codec Guide
+> - **gzip:** Universal HTTP default (dynamic level ~4–5)
+> - **Brotli (`br`):** 15–20% smaller than gzip on web text; precompress static assets at level 11
+> - **zstd:** Fast + high ratio for storage, logs, backups, and internal RPC (level 3–6)
+> - **LZ4 / Snappy:** Ultra-fast when CPU is scarce on hot paths
+>
+> ### 3. Guardrails & Headers
+> - **Skip:** JPEG/PNG/MP4/zip (already compressed) and tiny bodies (<~500 B–1 KB)
+> - **Headers:** Negotiate `Accept-Encoding` → `Content-Encoding` + `Vary: Accept-Encoding`
+> - **Security:** Beware **BREACH** when compressing TLS responses with reflected input + secrets
+>
+> ### 4. Compression Checklist
+> - [ ] Offload HTTP compression to CDN/edge and precompress static assets at build time
+> - [ ] Cap dynamic compression at moderate levels (~4–5) so CPU doesn't hit a $1/(1-\rho)$ cliff
+> - [ ] Exclude incompressible MIME types and tiny payloads
+> - [ ] Monitor origin CPU, compression time, bytes out, and $p_{99}$ together
 
 ---
 
@@ -438,7 +519,7 @@ Yes—fewer bytes read from disk; decompression is often faster than the I/O sav
 
 ## Free PDF Notes
 
-[SD-J-007.pdf](https://backendroadmap.com/notes/system-design/SD-J-007.pdf)
+[SD-J-007.pdf](/notes/system-design/SD-J-007.pdf)
 
 ---
 

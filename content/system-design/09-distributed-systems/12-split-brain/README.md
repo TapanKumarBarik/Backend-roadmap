@@ -1,15 +1,31 @@
 # Split Brain: Two Leaders, and How Quorums, Witnesses & STONITH Stop It
 
-> **Prerequisites:** [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 08: Leader Election](../08-leader-election/README.md) · [Lesson 11: Quorums](../11-quorums-explained/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend and platform engineers running primary/replica databases, HA pairs and clustered services, and candidates asked "how do you prevent two primaries?"  
-> **Free PDF Notes:** [Download SD-H-012.pdf](https://backendroadmap.com/notes/system-design/SD-H-012.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 12 of 22** · Prerequisites: [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 08: Leader Election](../08-leader-election/README.md) · [Lesson 11: Quorums](../11-quorums-explained/README.md)
 
-> [!NOTE]
-> **In one line:** Split brain happens when a cluster splits and **both sides act as leader**, accepting conflicting writes. Prevent it with **majority quorums**, an **odd number of voters (or a witness)**, and **fencing** that stops the old leader, because "it stopped answering" never proves it stopped working.
+> [!sixty]
+> 1. **Dead and unreachable look identical.** Split brain happens when a cluster partitions and both sides act as leader, accepting conflicting writes that silently corrupt data.
+> 2. **Majority quorums prevent two leaders mathematically.** If a node may lead only when it reaches $> n/2$ voters, two disjoint sides can never both hold a majority.
+> 3. **Odd voter counts or a witness preserve availability.** Two-node clusters halt on any split under majority rules; adding a lightweight witness in a third zone restores 90%+ availability.
+> 4. **Quorum decides; fencing enforces.** A paused or isolated old primary will keep writing unless fenced via storage tokens, STONITH, or revoked access, and must demote itself when its lease expires.
+> 5. **Automate voting configuration.** Never leave quorum counts to manual operator config (the Elasticsearch 6.x `minimum_master_nodes` lesson); let the cluster derive voting sets automatically.
 
 > [!TIP]
-> **The Golden Rule:** A promotion decision is only as safe as the guarantee that the *old* leader has stopped. Quorum decides who *may* lead; fencing makes sure the loser *cannot*. Use both.
+> **Free PDF Notes:** [Download SD-H-012.pdf](/notes/system-design/SD-H-012.pdf)
+
+## Roadmap
+
+A promotion decision is only as safe as the guarantee that the old leader has stopped; this lesson shows how majority quorums, witnesses, self-demotion, and fencing work together to prevent dual primaries.
+
+After this lecture you will be able to:
+- Explain why health checks alone cannot distinguish a dead primary from a partitioned one.
+- Prove why a majority quorum ($> n/2$) rules out two simultaneous leaders and explain its availability trade-off on even-sized clusters.
+- Design a 2-data-node + 1-witness topology across failure domains to prevent split brain without doubling storage cost.
+- Pair consensus-backed leases (like Patroni + etcd) with resource-level fencing tokens or STONITH.
+- Avoid manual quorum misconfigurations by letting the cluster manage its voting configuration.
+
+> [!key]
+> Split brain happens when a cluster splits and both sides act as leader, accepting conflicting writes. Prevent it with **majority quorums**, an **odd number of voters (or a witness)**, and **fencing** that stops the old leader before promotion.
 
 ---
 
@@ -49,7 +65,15 @@ sequenceDiagram
     Note over P,R: two primaries, diverging data
 ```
 
-The monitor cannot tell "dead" from "unreachable" (lessons 03 and 04). **Why it happens:**
+The monitor cannot tell "dead" from "unreachable" (lessons 03 and 04).
+
+> [!model]
+> Think of **quorum** as the election board that revokes the old mayor's badge, and **fencing** as changing the locks on City Hall. Without changing the locks, an old mayor who never heard the election result can still walk in and sign orders.
+
+> [!pitfall]
+> **Promoting on three missed health checks.** A single partitioned monitor cannot tell whether the primary crashed or the link between them dropped. Promoting a replica while app servers in another zone still write to the old primary creates silent data divergence that takes hours or days to reconcile.
+
+**Why it happens:**
 - Failover decided by **one observer** that is itself partitioned.
 - **Two-node clusters**: after a split each side is exactly half, and a naive rule lets both win.
 - A leader **paused** by GC or a frozen VM wakes up still believing it leads (lesson 08).
@@ -486,26 +510,85 @@ Stop writes to both sides, pick the authoritative history (usually the side with
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How do you prevent split brain in a primary-replica database?**  
+> Require a majority quorum ($> n/2$) in a consensus-backed store (such as etcd or ZooKeeper) before promoting a replica, use an odd number of voters (3 or 5, or 2 data nodes plus a witness in a third zone), make the primary demote itself when it cannot renew its lease, and fence the old primary (storage fencing tokens, STONITH, or network isolation) before the new primary accepts writes.
+
+> [!interview]
+> **Why is a two-node cluster unsafe for automatic failover?**  
+> When the link between two nodes breaks, each side has 1 of 2 votes. A naive rule ("promote if you cannot see the peer") causes both sides to promote (split brain in ~50% of random partitions). A strict majority rule ($> 1$, i.e., 2 of 2) prevents split brain but leaves both sides unable to lead. Adding a lightweight witness in a third zone gives 3 voters so one side can always hold a 2-of-3 majority.
+
+> [!interview]
+> **Is majority quorum alone enough to prevent stale writes from an old primary?**  
+> No. Quorum decides who *may* lead, but a paused or partitioned old primary may not know it lost the election and may keep accepting writes from nearby clients. You must pair quorum with fencing (for example, monotonically increasing fencing tokens checked by storage, or STONITH) and lease-based self-demotion.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Split Brain Quiz](/practice/quizzes/ds-split-brain/).
+
+<details>
+<summary><strong>1. Why can two disjoint sides of a cluster never both hold a majority quorum?</strong></summary>
+
+If side A has $a > n/2$ voters and side B has $b > n/2$ voters, then $a + b > n$, which is impossible because two disjoint sides satisfy $a + b \le n$.
+</details>
+
+<details>
+<summary><strong>2. What problem does a witness (arbiter) node solve in a 2-node database setup?</strong></summary>
+
+A witness adds a third, lightweight voter in a third failure domain without storing full data, turning 2 voters into 3 so one side of a clean split can reach a 2-of-3 majority instead of halting or splitting.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between quorum and fencing?</strong></summary>
+
+Quorum decides which side is allowed to lead; fencing makes it physically or logically impossible for the old leader to write (via storage fencing tokens, STONITH power-off, or revoked network/storage access).
+</details>
+
+<details>
+<summary><strong>4. How does Patroni prevent a partitioned PostgreSQL primary from continuing to accept writes?</strong></summary>
+
+Patroni stores a lease-backed leader key in a consensus store (like etcd); if the primary fails to renew its lease before the TTL expires, it demotes itself to read-only.
+</details>
+
+<details>
+<summary><strong>5. Why did Elasticsearch 7.0 remove the operator-configured `minimum_master_nodes` setting?</strong></summary>
+
+Operators frequently misconfigured it or forgot to update it as nodes were added/removed, causing split-brain clusters. Elasticsearch 7.0+ automatically manages its voting configuration from the cluster membership.
+</details>
+
+<details>
+<summary><strong>6. Why is updating DNS alone insufficient to stop writes to a demoted primary?</strong></summary>
+
+Clients and connection pools cache DNS records and keep existing TCP connections open, so they continue sending writes to the old primary long after DNS is updated.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          SPLIT BRAIN — MASTER CHEAT SHEET                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHAT: two leaders accept writes, data diverges. Cause: dead vs unreachable can't be told apart.      |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CAUSES: single observer · 2-node clusters · paused leaders · hasty manual failover.                  |
-+---------------------------------------------------------------------------------------------------------+
-| 3. QUORUM: lead only with > n/2 voters. Two sides can't both. Costs availability on even splits.        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. WITNESS: tiny third voter in a third zone turns 2 data nodes into 3 voters.                          |
-+---------------------------------------------------------------------------------------------------------+
-| 5. FENCING: tokens at storage, STONITH, revoked access. Fence BEFORE promote. Leader demotes on lost    |
-|    lease.                                                                                               |
-+---------------------------------------------------------------------------------------------------------+
-| 6. SIM: naive 2-node failover = split brain in ~50% of partitions; majority rule = 0%.                  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Split Brain — Master Cheat Sheet
+> ### 1. Core Definition
+> Split brain occurs when a cluster partitions and two nodes both believe they are the leader, accepting conflicting writes and silently diverging data.
+>
+> ### 2. Quorum & Topology Rules
+> - **Majority Rule:** Lead only with $> n/2$ voters; two disjoint sides cannot both hold a majority.
+> - **Odd Voters / Witness:** Use 3 or 5 voters across failure domains, or 2 data nodes + 1 witness in a third zone.
+> - **Availability Trade-off:** Even voter counts (2 or 4) halt on a 50/50 split under majority rules.
+>
+> ### 3. Fencing & Self-Demotion
+> - **Fencing:** Storage fencing tokens (`token >= high`), STONITH (power off), or revoked network/storage access *before* promotion.
+> - **Self-Demotion:** Leaders hold a consensus-backed lease (e.g., Patroni + etcd) and demote when renewal fails.
+>
+> ### 4. Production Checklist
+> - [ ] Never fail over based on a single unpartitioned observer's health checks
+> - [ ] Use an odd number of voters (or add a witness in a third zone)
+> - [ ] Fence the old primary before promoting the new primary
+> - [ ] Derive voting configurations automatically rather than hand-maintaining quorum counts
+> - [ ] Rehearse network partitions with game days or Jepsen-style fault injection
 
 ---
 
@@ -520,7 +603,7 @@ Stop writes to both sides, pick the authoritative history (usually the side with
 
 ## Free PDF Notes
 
-[SD-H-012.pdf](https://backendroadmap.com/notes/system-design/SD-H-012.pdf)
+[SD-H-012.pdf](/notes/system-design/SD-H-012.pdf)
 
 ---
 

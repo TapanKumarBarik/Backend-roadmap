@@ -1,0 +1,213 @@
+{
+  "title": "Tail Latency at Scale",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/13-tail-latency-at-scale/README.md",
+  "description": "Fan-out tail amplification (1 - (1-p)^N), hedged and tied requests, hedge budgets, deadline propagation, partial results, and merging HDR/t-digest histograms.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "If each backend shard is slow 1% of the time (p = 0.01) and a user request fans out to N = 100 shards in parallel, what is the approximate probability that at least one shard is slow?",
+      "options": [
+        { "id": "a", "text": "About 63% (1 - 0.99^100)" },
+        { "id": "b", "text": "1%" },
+        { "id": "c", "text": "10%" },
+        { "id": "d", "text": "0.01%" }
+      ],
+      "answer": ["a"],
+      "explanation": "P(all fast) = 0.99^100 ≈ 0.366, so ~63.4% of fan-out requests experience a slow shard."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With p = 0.01 per shard and N = 300 parallel calls, roughly what percentage of requests hit at least one slow call?",
+      "options": [
+        { "id": "a", "text": "About 95%" },
+        { "id": "b", "text": "About 3%" },
+        { "id": "c", "text": "About 30%" },
+        { "id": "d", "text": "1%" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 - 0.99^300 ≈ 0.951 (95%), making the 1% tail the normal user experience."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a hedged request?",
+      "options": [
+        { "id": "a", "text": "Sending a duplicate read to another replica after a short delay (e.g., p95) and canceling the loser when the first responds" },
+        { "id": "b", "text": "Retrying a failed POST request 10 times with no delay" },
+        { "id": "c", "text": "Routing all traffic to a single primary node" },
+        { "id": "d", "text": "Compressing HTTP headers with Brotli" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hedging after p95 trims the tail while adding only ~5% extra load when losers are canceled."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a tied request improve upon a naive hedged request?",
+      "options": [
+        { "id": "a", "text": "Two replicas know about each other; whichever begins executing first immediately cancels the other's queued work" },
+        { "id": "b", "text": "It never sends a second request under any circumstances" },
+        { "id": "c", "text": "It disables timeouts" },
+        { "id": "d", "text": "It averages p99 across pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tied requests reduce wasted server work when the first replica simply had a brief queue delay."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Hedged requests are safe to enable blindly on non-idempotent write endpoints.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Hedging non-idempotent writes can cause duplicate mutations; restrict hedging to idempotent reads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must hedged requests have a hedge budget and an overload shutoff?",
+      "options": [
+        { "id": "a", "text": "During an incident when most requests exceed p95, unlimited hedging doubles traffic and amplifies the outage" },
+        { "id": "b", "text": "Hedging costs 500% extra load even when healthy" },
+        { "id": "c", "text": "Browsers reject hedged responses" },
+        { "id": "d", "text": "Budgets increase GC pauses" }
+      ],
+      "answer": ["a"],
+      "explanation": "A hedge budget (e.g., max 5% extra requests) prevents hedging from turning a slowdown into a meltdown."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Roughly how much extra load does hedging after the p95 latency threshold add in steady state?",
+      "options": [
+        { "id": "a", "text": "About 5%" },
+        { "id": "b", "text": "100% (double load)" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only the slowest 5% of requests cross p95 and trigger a hedge."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you NEVER compute fleet-wide p99 by averaging each server's p99?",
+      "options": [
+        { "id": "a", "text": "Percentiles are not additive; averaging per-pod p99s hides extreme outliers and misreports true fleet p99" },
+        { "id": "b", "text": "Servers cannot compute p99 locally" },
+        { "id": "c", "text": "Averaging p99s always overestimates latency by 10x" },
+        { "id": "d", "text": "JSON does not support floating-point numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Merge HDR Histograms or t-digest sketches instead of averaging percentiles."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which data structures allow mathematically valid merging of latency percentiles across a fleet of pods?",
+      "options": [
+        { "id": "a", "text": "HDR Histograms or t-digest" },
+        { "id": "b", "text": "Arithmetic mean of pod p99s" },
+        { "id": "c", "text": "Median of pod p50s" },
+        { "id": "d", "text": "Single max() counter" }
+      ],
+      "answer": ["a"],
+      "explanation": "HDR Histograms and t-digests preserve distribution buckets/centroids so merged fleet percentiles stay accurate."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does deadline propagation reduce tail latency and wasted capacity?",
+      "options": [
+        { "id": "a", "text": "Downstream calls see the remaining caller budget and abort work that is already too late, freeing capacity for live requests" },
+        { "id": "b", "text": "It extends every client timeout to infinity" },
+        { "id": "c", "text": "It disables garbage collection" },
+        { "id": "d", "text": "It doubles the fan-out factor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stopping expired work early prevents zombie requests from saturating downstream queues."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a 100-shard search, 98 shards respond in 30 ms and 2 shards are stuck at 2 seconds. What graceful degradation pattern helps?",
+      "options": [
+        { "id": "a", "text": "Set a tight deadline and return partial results (98/100 shards) instead of failing or blocking the whole search" },
+        { "id": "b", "text": "Wait 30 seconds for the last 2 shards" },
+        { "id": "c", "text": "Return HTTP 500 to all users" },
+        { "id": "d", "text": "Retry all 100 shards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partial results bound user-facing latency while preserving nearly complete search quality."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of the following is a primary root cause of tail latency spikes at the source?",
+      "options": [
+        { "id": "a", "text": "GC pauses, noisy neighbors, compaction stalls, high-rho queueing, and TCP retransmits" },
+        { "id": "b", "text": "Low utilization (rho = 0.2)" },
+        { "id": "c", "text": "Using HTTP/2 header compression" },
+        { "id": "d", "text": "Setting a hedge budget" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reducing source variance (tuning GC, isolating noisy neighbors, keeping headroom) shrinks the tail before hedging is even needed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does 'outlier ejection' (passive health checking) do in a load balancer or service mesh?",
+      "options": [
+        { "id": "a", "text": "Temporarily removes a slow or erroring replica from the pool so fan-out requests stop hitting a degraded node" },
+        { "id": "b", "text": "Deletes the database table" },
+        { "id": "c", "text": "Averages p99 across pods" },
+        { "id": "d", "text": "Disables TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ejecting degraded replicas prevents a single sick host from poisoning fan-out p99."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Tracking p99.9 is worthwhile at scale because when a single user page triggers 50-100 backend calls, 1-in-1,000 events happen frequently.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "High fan-out amplifies rare per-call tails into frequent user-visible slowness."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should you cancel the losing request as soon as the first hedged response arrives?",
+      "options": [
+        { "id": "a", "text": "To avoid wasting backend CPU/IO on a response that will be discarded" },
+        { "id": "b", "text": "To corrupt the TCP stream" },
+        { "id": "c", "text": "To double the cache hit rate" },
+        { "id": "d", "text": "To force a GC pause" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canceling the loser keeps hedging's resource overhead minimal."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where should tail latency SLOs (p99/p99.9) be measured to reflect real user experience?",
+      "options": [
+        { "id": "a", "text": "At the user-facing edge/gateway (end-to-end), not only inside individual leaf services" },
+        { "id": "b", "text": "Only on an idle test VM" },
+        { "id": "c", "text": "By averaging CPU % across pods" },
+        { "id": "d", "text": "Only on p50 median" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaf services can each look green at p99 while the aggregated user-facing p99 breaches the SLO."
+    }
+  ]
+}

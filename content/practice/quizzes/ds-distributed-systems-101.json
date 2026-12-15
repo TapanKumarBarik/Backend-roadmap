@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Systems 101: Why Distribute & the 8 Fallacies",
+  "topic": "system-design",
+  "difficulty": "beginner",
+  "module": "system-design/09-distributed-systems/01-distributed-systems-101/README.md",
+  "description": "What defines a distributed system, the Eight Fallacies, serial vs. parallel availability math, fan-out tail latency, and idempotent retries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What fundamentally distinguishes a distributed system from a multi-threaded server on a single machine?",
+      "options": [
+        { "id": "a", "text": "Independent nodes share no memory or clock and communicate only via messages over an unreliable network" },
+        { "id": "b", "text": "A distributed system always uses Kubernetes and Kafka" },
+        { "id": "c", "text": "Multi-threaded servers cannot experience race conditions" },
+        { "id": "d", "text": "Distributed systems have zero network latency inside a data center" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a shared-nothing distributed system, nodes have separate CPUs, memory, and disks and interact only over a network that can drop, delay, or reorder messages."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which two of the Eight Fallacies of Distributed Computing cause the vast majority of production outages?",
+      "options": [
+        { "id": "a", "text": "The network is reliable, and latency is zero" },
+        { "id": "b", "text": "The network is homogeneous, and there is one administrator" },
+        { "id": "c", "text": "Transport cost is zero, and bandwidth is infinite" },
+        { "id": "d", "text": "Topology doesn't change, and the network is secure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Assuming the network is reliable and latency is zero leads to missing timeouts, retry storms, and duplicate side effects."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A synchronous request chain passes through 20 microservices in series, each with 99.9% availability. What is the approximate end-to-end availability?",
+      "options": [
+        { "id": "a", "text": "98.0% (roughly 7 days of downtime per year)" },
+        { "id": "b", "text": "99.9% (unchanged from a single service)" },
+        { "id": "c", "text": "99.99%" },
+        { "id": "d", "text": "90.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serial availability multiplies: 0.999^20 ≈ 0.9802 (98.0%), which equals about 7.3 days of downtime per year."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Two redundant replicas each have 99.9% availability, and a request succeeds if either one responds. Under what condition is their combined availability 1 - (1 - 0.999)^2 = 99.9999%?",
+      "options": [
+        { "id": "a", "text": "Their failures are genuinely independent (e.g., separate racks, power, and zones)" },
+        { "id": "b", "text": "They run on the same physical host to reduce network latency" },
+        { "id": "c", "text": "They share the same top-of-rack switch" },
+        { "id": "d", "text": "They use synchronous replication without timeouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "The parallel availability formula 1 - (1 - a)^k only holds when failures are uncorrelated across independent failure domains."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A web page makes 10 parallel backend calls, each with a p99 latency of 100 ms. Roughly how often will the page take longer than 100 ms?",
+      "options": [
+        { "id": "a", "text": "About 1 in 10 requests (~9.6%)" },
+        { "id": "b", "text": "1 in 100 requests (1%)" },
+        { "id": "c", "text": "1 in 1,000 requests (0.1%)" },
+        { "id": "d", "text": "Never, because parallel calls run at the same time" }
+      ],
+      "answer": ["a"],
+      "explanation": "The page waits for the slowest of the 10 calls. The chance all 10 finish within 100 ms is 0.99^10 ≈ 90.4%, so ~9.6% (nearly 1 in 10) hit the tail."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A client sends POST /charge and its request times out. What does the timeout tell the client?",
+      "options": [
+        { "id": "a", "text": "The outcome is unknown: the request may have been lost, stalled, or committed with a lost reply" },
+        { "id": "b", "text": "The server definitely did not execute the charge" },
+        { "id": "c", "text": "The server crashed before reading the request" },
+        { "id": "d", "text": "It is always safe to retry without an idempotency key" }
+      ],
+      "answer": ["a"],
+      "explanation": "A timeout is ambiguous: the server might have committed the charge to the ledger and crashed or lost the response packet on the way back."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you make retrying a mutating call like POST /charge safe after a timeout?",
+      "options": [
+        { "id": "a", "text": "Attach a unique idempotency key on the client and have the server store and replay the result under that key" },
+        { "id": "b", "text": "Increase the client timeout to 5 minutes" },
+        { "id": "c", "text": "Retry immediately in a tight loop without backoff" },
+        { "id": "d", "text": "Switch from POST to GET" }
+      ],
+      "answer": ["a"],
+      "explanation": "An idempotency key lets the server recognize a retried attempt and return the saved response instead of executing the side effect a second time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Roughly how much slower is a same-datacenter network round trip (~0.5 ms) compared to a main-memory reference (~100 ns)?",
+      "options": [
+        { "id": "a", "text": "~5,000x slower" },
+        { "id": "b", "text": "~5x slower" },
+        { "id": "c", "text": "~50x slower" },
+        { "id": "d", "text": "About the same speed" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.5 ms is 500,000 ns, which is 5,000 times slower than a 100 ns main-memory access."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a typical round-trip latency across an ocean (e.g., US East to Europe)?",
+      "options": [
+        { "id": "a", "text": "~150 ms" },
+        { "id": "b", "text": "~0.5 ms" },
+        { "id": "c", "text": "~2 ms" },
+        { "id": "d", "text": "~5 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transoceanic round trips are bounded by the speed of light in fiber and typically take ~150 ms, making synchronous cross-ocean calls unsuitable for tight latency budgets."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: You should always start a new backend system as a distributed microservices cluster so you never have to refactor later.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every added node introduces network latency, partial failures, and consistency complexity. Stay on one well-tuned machine until measured scale, availability, or latency demands distribution."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Fallacy of Distributed Computing is violated when a developer hard-codes database IP addresses in application config?",
+      "options": [
+        { "id": "a", "text": "Topology doesn't change (Fallacy 5)" },
+        { "id": "b", "text": "Bandwidth is infinite (Fallacy 3)" },
+        { "id": "c", "text": "Transport cost is zero (Fallacy 7)" },
+        { "id": "d", "text": "The network is homogeneous (Fallacy 8)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nodes autoscale, fail over, and move IPs constantly; hard-coding IPs assumes a static topology instead of using service discovery."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the October 2018 GitHub incident, what turned a 43-second optical link cut into 24 hours of degradation?",
+      "options": [
+        { "id": "a", "text": "Automated MySQL failover promoted West Coast replicas while East Coast primaries had writes, causing divergent histories" },
+        { "id": "b", "text": "A developer accidentally ran DROP TABLE on production" },
+        { "id": "c", "text": "DNS TTLs were set to 30 days" },
+        { "id": "d", "text": "TLS certificates expired across all load balancers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Orchestrator treated the 43-second unreachable East Coast primaries as dead and promoted West Coast replicas; both sides held unique writes, making failback unsafe."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does 'shared-nothing' architecture mean?",
+      "options": [
+        { "id": "a", "text": "Each node owns its own CPU, memory, and disk, and nodes interact only by sending messages over the network" },
+        { "id": "b", "text": "All nodes mount the exact same local RAM stick" },
+        { "id": "c", "text": "Services cannot share a public API" },
+        { "id": "d", "text": "Databases are forbidden from using indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shared-nothing nodes have no shared memory or storage bus; all coordination happens via network messages."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should a client's call timeout relate to the callee's p99 latency and the caller's own deadline?",
+      "options": [
+        { "id": "a", "text": "Longer than the callee's p99, but shorter than the caller's own deadline" },
+        { "id": "b", "text": "Shorter than the callee's p50 latency" },
+        { "id": "c", "text": "Equal to 10x the caller's deadline" },
+        { "id": "d", "text": "Unbounded (no timeout)" }
+      ],
+      "answer": ["a"],
+      "explanation": "A timeout below p99 cuts off healthy slow requests, while a timeout exceeding the caller's deadline wastes resources after the caller has already given up."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does 'replication lag' measure?",
+      "options": [
+        { "id": "a", "text": "The age of the oldest write that a replica has not yet applied" },
+        { "id": "b", "text": "The time it takes to compile a binary" },
+        { "id": "c", "text": "The number of CPU cores on the primary" },
+        { "id": "d", "text": "The size of the TLS handshake" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replication lag indicates how far behind the primary a replica is, which determines how stale a read from that replica can be."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: In a distributed system, you should choose one global consistency level (e.g., strong consistency) for every feature in the application.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Choose consistency per feature: use strong consistency for balances, inventory, or locks, and eventual consistency for view counters or activity feeds."
+    }
+  ]
+}

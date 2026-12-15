@@ -1,15 +1,30 @@
 # Idempotent Consumers: Dedup Tables, Upserts & Idempotency Keys
 
-> **Prerequisites:** [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md) · [Lesson 15: Distributed Transactions in Microservices](../15-distributed-transactions-in-microservices/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers writing queue consumers, webhooks and payment APIs, and candidates asked "how do you handle duplicate messages?"  
-> **Free PDF Notes:** [Download SD-H-020.pdf](https://backendroadmap.com/notes/system-design/SD-H-020.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 20 of 22** · Prerequisites: [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md) · [Lesson 15: Distributed Transactions in Microservices](../15-distributed-transactions-in-microservices/README.md)
 
-> [!NOTE]
-> **In one line:** Messaging and networks give you **at-least-once** delivery, so duplicates are normal. An **idempotent consumer** makes processing a message twice have the same effect as once, using a **dedup table** written *in the same transaction as the effect*, an **upsert** or absolute write, or an **idempotency key**.
+> [!sixty]
+> 1. **Duplicates are normal under at-least-once delivery.** Crashes before `ack`, broker retries, and HTTP timeouts mean every consumer and API will receive the same request more than once.
+> 2. **Dedup and business effect must commit atomically.** Inserting into a `processed` table and updating the domain row in **one local transaction** (`ON CONFLICT DO NOTHING`) gives an exact zero-error count.
+> 3. **Separate check-then-act or mark-first steps fail in opposite ways.** Check-then-act over-applies (+1.9% in simulation) when crashing before marking; mark-first loses effects (−1.9%) when crashing before acting.
+> 4. **Natural idempotency beats dedup tables.** Modeling operations as absolute state transitions or upserts (`SET status = 'SHIPPED'`) makes repeats harmless with zero extra table overhead.
+> 5. **HTTP APIs use client-supplied `Idempotency-Key` headers.** Store the key, a payload hash, and the first response; replay on matching retries, return `409` while in-progress, and reject mismatched payloads.
 
 > [!TIP]
-> **The Golden Rule:** The dedup record and the business effect must commit **atomically**. Check-then-act in separate steps leaves a crash window that either duplicates or *loses* the effect.
+> **Free PDF Notes:** [Download SD-H-020.pdf](/notes/system-design/SD-H-020.pdf)
+
+## Roadmap
+
+Every retry mechanism—queues, outboxes, webhooks, and HTTP clients—creates duplicate deliveries; this lesson shows how to turn at-least-once delivery into an **exactly-once effect** using natural idempotency, atomic dedup tables, and API idempotency keys.
+
+After this lecture you will be able to:
+- Explain why at-least-once delivery + idempotent processing achieves an **exactly-once effect**.
+- Implement an atomic dedup consumer (`INSERT ... ON CONFLICT DO NOTHING` + effect in one DB transaction) and explain why separate check/mark steps fail.
+- Design request-level HTTP **idempotency keys** (following Stripe's contract: saved responses, in-flight locking, payload-mismatch rejection, and retention).
+- Choose stable producer-assigned message IDs (never broker offsets) and size dedup retention windows safely.
+
+> [!key]
+> Networks and queues deliver **at least once**, so an **idempotent consumer** makes duplicate deliveries harmless—by using naturally idempotent writes, an **atomic** dedup-table insert + effect in one transaction, or a stored **idempotency key**.
 
 ---
 
@@ -55,6 +70,12 @@ sequenceDiagram
     C->>DB: INSERT msg_id m-17 (conflict, skip)
     C-->>B: ack (no second effect)
 ```
+
+> [!model]
+> Think of an atomic dedup table like a **check with a unique check number**: the bank deposits the check and records the check number in the cleared-checks ledger inside one vault transaction. If a copy of the same check arrives later, the ledger's primary key rejects it before a cent moves.
+
+> [!pitfall]
+> **Using an in-memory set or Redis cache without persistence as your only dedup guard.** If the consumer restarts or Redis evicts the key before the broker's retry/DLQ window ends, duplicate messages will silently double-credit accounts or re-trigger side effects.
 
 > [!WARNING]
 > **Order matters inside the transaction boundary, not outside it.** "Check, then act, then mark" as three separate steps can leave the effect applied and the mark missing (a redelivery repeats the effect). "Mark, then act" can leave the mark present and the effect missing (the effect is lost forever). Only one local transaction covering both is safe.
@@ -561,25 +582,82 @@ No. It deduplicates producer retries into the log, but a consumer can still repr
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is "check if message ID exists, apply effect, then insert message ID" unsafe in a queue consumer?**  
+> Because the check, effect, and mark are not atomic. If the consumer crashes after applying the effect and before inserting the message ID, the broker redelivers the message and the effect runs twice (+1.9% over-apply in simulation). Conversely, inserting the ID first and crashing before the effect loses the message forever (−1.9%). Both must be inside **one local transaction** using `INSERT ... ON CONFLICT DO NOTHING`.
+
+> [!interview]
+> **How do you design an HTTP `Idempotency-Key` layer like Stripe's?**  
+> The client generates a high-entropy key (e.g., UUIDv4) per logical operation. The server hashes the request payload and atomically claims the key: if completed with a matching payload hash, replay the saved status and body; if still in progress, return `409 Conflict`; if the payload hash differs, reject with `400`/`422` (client bug). Prune keys only after the client retry window (e.g., 24 hours).
+
+> [!interview]
+> **Does enabling Kafka's idempotent producer mean your consumers don't need idempotency?**  
+> No. Kafka's idempotent producer only deduplicates retries between the producer and the broker log. A consumer can still crash after updating its database and before committing its Kafka offset, causing redelivery—so consumers must still be idempotent.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Idempotent Consumers Quiz](/practice/quizzes/ds-idempotent-consumers/).
+
+<details>
+<summary><strong>1. What is the difference between "exactly-once delivery" and "exactly-once effect"?</strong></summary>
+
+Networks and queues generally cannot prevent duplicate deliveries on retries, so delivery is **at-least-once**. Pairing at-least-once delivery with an **idempotent consumer** ensures each message's business side effect happens **exactly once**.
+</details>
+
+<details>
+<summary><strong>2. In the SQLite simulation, why did `atomic_dedup` achieve 0 error while `check_then_act` and `mark_first` both failed?</strong></summary>
+
+`atomic_dedup` wrapped `INSERT OR IGNORE INTO processed` and the balance `UPDATE` in a single `BEGIN ... COMMIT` transaction, so a crash rolled back both together instead of leaving one without the other.
+</details>
+
+<details>
+<summary><strong>3. What should an API return if a client reuses the same `Idempotency-Key` with a DIFFERENT request body?</strong></summary>
+
+Reject the request with a client error (`400` / `422`): reusing an idempotency key with different parameters is a client bug, not a safe retry.
+</details>
+
+<details>
+<summary><strong>4. Why shouldn't you use a Kafka offset as the deduplication ID in a downstream consumer's dedup table?</strong></summary>
+
+If messages are replayed, compacted, or re-published to a new topic/partition, broker offsets change—whereas a producer-assigned business event ID remains stable across replays.
+</details>
+
+<details>
+<summary><strong>5. How do you make an external third-party API call (like sending an email or charging Stripe) idempotent when it sits outside your local DB transaction?</strong></summary>
+
+Derive a deterministic idempotency key from your message/order ID and pass it to the external provider's API so the provider deduplicates retries, while recording the intent and outcome locally.
+</details>
+
+<details>
+<summary><strong>6. How long must you retain records in your dedup table?</strong></summary>
+
+Longer than the maximum possible redelivery, retry, and dead-letter-queue (DLQ) replay window, plus a safety margin—otherwise an old retried message can slip through after pruning.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    IDEMPOTENT CONSUMERS — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHY: at-least-once delivery + retries = duplicates. Goal: exactly-once EFFECT.                       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NATURAL: set, don't increment · upsert by key · "mark shipped".                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. DEDUP TABLE: INSERT msg_id (PK) + effect in ONE transaction. Conflict = duplicate, skip, ack.        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. NEVER: check-then-act or mark-then-act in separate steps (over-apply / lose the effect).             |
-+---------------------------------------------------------------------------------------------------------+
-| 5. API KEYS: client key + payload hash + saved response; replay, 409 in-progress, reject mismatch.      |
-+---------------------------------------------------------------------------------------------------------+
-| 6. OPERATE: retention > redelivery window · propagate keys downstream · reconcile totals.               |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Idempotent Consumers — Master Cheat Sheet
+> ### 1. Core Techniques
+> - **Natural Idempotency:** Model state transitions as absolute sets/upserts (`SET status = 'SHIPPED'`) rather than blind increments.
+> - **Atomic Dedup Table:** `INSERT INTO processed (msg_id) ON CONFLICT DO NOTHING` + domain update in **one local transaction**.
+> - **API Idempotency Keys:** Store `(key, payload_hash, saved_response)`; replay on match, `409` if in-progress, reject payload mismatches.
+>
+> ### 2. Crash-Window Trap
+> - **Check $\rightarrow$ Act $\rightarrow$ Mark:** Over-applies on crash before mark.
+> - **Mark $\rightarrow$ Act:** Loses effects on crash before act.
+> - **Single Transaction:** Only `BEGIN ... INSERT dedup + UPDATE effect ... COMMIT` is exact.
+>
+> ### 3. Operations Checklist
+> - [ ] Use producer-assigned business IDs (never broker offsets) for deduplication
+> - [ ] Keep dedup retention longer than the max retry + DLQ replay window
+> - [ ] Propagate idempotency keys downstream to payment and email providers
+> - [ ] Run daily source-vs-sink reconciliation jobs to verify zero drift
 
 ---
 
@@ -594,7 +672,7 @@ No. It deduplicates producer retries into the log, but a consumer can still repr
 
 ## Free PDF Notes
 
-[SD-H-020.pdf](https://backendroadmap.com/notes/system-design/SD-H-020.pdf)
+[SD-H-020.pdf](/notes/system-design/SD-H-020.pdf)
 
 ---
 

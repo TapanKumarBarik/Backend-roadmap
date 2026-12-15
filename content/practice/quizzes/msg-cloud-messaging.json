@@ -1,0 +1,213 @@
+{
+  "title": "Cloud Messaging: SQS, SNS, Service Bus, Event Hubs, Pub/Sub vs Kafka",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/19-cloud-messaging/README.md",
+  "description": "Choosing between serverless queues (SQS, Service Bus), cloud pub/sub (SNS, GCP Pub/Sub), and partitioned streams (Kafka/MSK, Kinesis, Event Hubs), cost crossover, and cloud limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens to a message in AWS SQS Standard after a worker finishes processing it and calls DeleteMessage?",
+      "options": [
+        { "id": "a", "text": "It is permanently deleted from the queue and cannot be replayed" },
+        { "id": "b", "text": "It remains in the queue for 7 days for other consumer groups to replay" },
+        { "id": "c", "text": "It is automatically copied to Amazon S3 Glacier" },
+        { "id": "d", "text": "Its offset is committed in ZooKeeper" }
+      ],
+      "answer": ["a"],
+      "explanation": "Work queues like SQS and Service Bus Queues delete messages on acknowledgement—unlike Kafka/Kinesis/Event Hubs which retain an append-only log."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "At what sustained throughput does a provisioned Managed Kafka (MSK) cluster typically become cheaper than pay-per-request AWS SQS?",
+      "options": [
+        { "id": "a", "text": "Around 5,000–15,000+ sustained msg/s (and 5x–19x cheaper at 50k+ msg/s)" },
+        { "id": "b", "text": "At 10 msg/s" },
+        { "id": "c", "text": "SQS is always cheaper at any volume" },
+        { "id": "d", "text": "Only above 100 million msg/s" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 100 msg/s SQS costs ~$124/mo vs ~$550/mo for MSK; at 50k sustained msg/s, per-request SQS billing overtakes provisioned MSK compute by 5x–19x."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Your Kinesis stream has 10 shards (10 MB/s total), average traffic is 2 MB/s, yet producers get ProvisionedThroughputExceededException. Why?",
+      "options": [
+        { "id": "a", "text": "A skewed partition key (e.g., country='US') creates a hot shard exceeding the 1 MB/s per-shard write cap" },
+        { "id": "b", "text": "Kinesis limits total stream throughput to 1 MB/s regardless of shard count" },
+        { "id": "c", "text": "Producers are using Long Polling" },
+        { "id": "d", "text": "Kinesis rejects payloads smaller than 256 KB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each shard is hard-capped at 1 MB/s (or 1,000 records/s) write. Fix hot shards with high-cardinality partition keys or key salting."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the maximum payload size for AWS SQS, SNS, and Azure Service Bus Standard?",
+      "options": [
+        { "id": "a", "text": "256 KB" },
+        { "id": "b", "text": "10 MB" },
+        { "id": "c", "text": "64 MB" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "SQS, SNS, and Service Bus Standard cap messages at 256 KB; larger payloads (e.g., 5 MB PDFs) require the S3/Blob Claim-Check pattern."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you send a 5 MB PDF invoice through AWS SQS?",
+      "options": [
+        { "id": "a", "text": "Use the Claim-Check pattern: upload the PDF to S3, send the S3 pointer + SHA-256 in SQS, and download from S3 in the consumer" },
+        { "id": "b", "text": "Enable SQS JumboFrames=true" },
+        { "id": "c", "text": "Split the PDF into 25 random SQS Standard messages without ordering" },
+        { "id": "d", "text": "Increase VisibilityTimeout to 12 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Claim-Check pattern (e.g., AWS SQS Extended Client Library) keeps the SQS message tiny while storing the 5 MB blob durably in S3."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A startup's SQS bill jumped 10x after scaling to 100 workers even though message volume didn't change. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Workers are using short polling (WaitTimeSeconds=0) on empty queues or polling without batching (MaxNumberOfMessages=1)" },
+        { "id": "b", "text": "Workers enabled Long Polling (WaitTimeSeconds=20)" },
+        { "id": "c", "text": "SQS automatically switches to FIFO billing above 50 workers" },
+        { "id": "d", "text": "Workers are using S3 Claim-Check" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short polling fires tight loops of empty ReceiveMessage API calls; Long Polling (20s) + batching (10) cuts request costs dramatically."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A worker polls an SQS queue with VisibilityTimeout=30s, but a job takes 45s. What happens?",
+      "options": [
+        { "id": "a", "text": "At t=30s SQS redelivers the message to another worker, causing duplicate execution and potentially premature DLQ exile" },
+        { "id": "b", "text": "SQS automatically pauses the worker process at 30s" },
+        { "id": "c", "text": "SQS doubles VisibilityTimeout automatically on slow jobs" },
+        { "id": "d", "text": "The message is deleted at t=30s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Set VisibilityTimeout >= 6x p99 processing time or extend the lease dynamically with ChangeMessageVisibility heartbeats."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens when a single poison-pill message fails repeatedly in an AWS SQS FIFO queue?",
+      "options": [
+        { "id": "a", "text": "It head-of-line blocks all subsequent messages with the same MessageGroupId until maxReceiveCount moves it to a FIFO DLQ" },
+        { "id": "b", "text": "SQS FIFO automatically skips it and delivers newer messages in the same group" },
+        { "id": "c", "text": "All other MessageGroupIds are also frozen" },
+        { "id": "d", "text": "SQS converts the queue to Standard mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strict per-MessageGroupId ordering prevents skipping a failing message; always attach a FIFO DLQ with maxReceiveCount 3–5."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does adding more workers to SQS Standard scale throughput immediately, whereas Kafka/Kinesis/Event Hubs require more partitions?",
+      "options": [
+        { "id": "a", "text": "Partitioned logs allow at most one consumer per partition per consumer group, whereas SQS Standard lets any number of stateless workers pull concurrently" },
+        { "id": "b", "text": "SQS Standard uses UDP multicast" },
+        { "id": "c", "text": "Kafka only supports 1 consumer per cluster" },
+        { "id": "d", "text": "Kinesis shards cannot be read in parallel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consumer parallelism in partitioned streams is bounded by partition/shard count P; SQS Standard has no partition lock."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Azure Service Bus differ from Azure Event Hubs?",
+      "options": [
+        { "id": "a", "text": "Service Bus is an enterprise message broker (queues/topics, AMQP, DLQs, FIFO sessions); Event Hubs is a partitioned, replayable event stream like Kafka" },
+        { "id": "b", "text": "Event Hubs only supports 256 KB work queues with ack=delete" },
+        { "id": "c", "text": "Service Bus is a managed Apache Kafka cluster" },
+        { "id": "d", "text": "They are identical products with different pricing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Service Bus maps to RabbitMQ/SQS+SNS enterprise messaging, while Event Hubs maps to Kafka/Kinesis append-only event streaming."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the native maximum message size in Google Cloud Pub/Sub?",
+      "options": [
+        { "id": "a", "text": "10 MB" },
+        { "id": "b", "text": "256 KB" },
+        { "id": "c", "text": "64 KB" },
+        { "id": "d", "text": "1 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "GCP Pub/Sub supports payloads up to 10 MB natively, whereas SQS/SNS/Service Bus Standard cap at 256 KB."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which GCP Pub/Sub feature lets a subscriber replay messages from the past 7 days without running a Kafka cluster?",
+      "options": [
+        { "id": "a", "text": "Topic retention with Seek / Snapshot" },
+        { "id": "b", "text": "Short polling" },
+        { "id": "c", "text": "VisibilityTimeout=0" },
+        { "id": "d", "text": "MessageGroupId" }
+      ],
+      "answer": ["a"],
+      "explanation": "GCP Pub/Sub supports 7–31 day message retention plus Seek/Snapshot to rewind a subscription to a past timestamp or snapshot."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the in-flight message limit for SQS Standard vs. SQS FIFO?",
+      "options": [
+        { "id": "a", "text": "120,000 for Standard and 20,000 for FIFO" },
+        { "id": "b", "text": "1,000 for both" },
+        { "id": "c", "text": "Unlimited for FIFO and 20,000 for Standard" },
+        { "id": "d", "text": "10 for Standard and 120,000 for FIFO" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exceeding 120,000 (Standard) or 20,000 (FIFO) in-flight messages triggers OverLimit errors; monitor ApproximateNumberOfMessagesNotVisible."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In AWS Kinesis, if 5 independent consumer applications read from the same standard shard (2 MB/s read limit), each consumer gets its own dedicated 2 MB/s.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard Kinesis consumers share the 2 MB/s per-shard read pool. With >2 consumers, you must enable Enhanced Fan-Out for dedicated 2 MB/s per consumer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if a Kinesis consumer has a 26-hour outage on a stream configured with the default 24-hour retention?",
+      "options": [
+        { "id": "a", "text": "Permanent data loss for the oldest 2 hours of records as they age out" },
+        { "id": "b", "text": "Kinesis automatically extends retention to 30 days for free" },
+        { "id": "c", "text": "Kinesis moves expired records to an SQS DLQ" },
+        { "id": "d", "text": "Producers are blocked until the consumer catches up" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always monitor IteratorAgeMilliseconds against stream retention and set retention >= 7x your maximum expected outage."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Batching 10 messages per SQS Send/Receive/Delete call can reduce SQS API request costs by up to 10x.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "SQS bills per API request (up to 10 messages or 256 KB per batch), so batching cuts request count—and bill—by up to 10x."
+    }
+  ]
+}

@@ -1,15 +1,37 @@
 # CQRS Explained: Separate Read and Write Models (and When Not To)
 
-> **Prerequisites:** [Lesson 13: Event Sourcing Explained](../13-event-sourcing-explained/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md).  
-> **Estimated Reading Time:** 23–27 minutes  
-> **Target Audience:** Backend engineers scaling read-heavy or search-heavy workloads, and candidates asked "when do you split read and write models?"  
-> **Free PDF Notes:** [Download SD-I-014.pdf](https://backendroadmap.com/notes/system-design/SD-I-014.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 14 of 20** · Prerequisites: [Lesson 13: Event Sourcing Explained](../13-event-sourcing-explained/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md)
 
-> [!NOTE]
-> **In one line:** **CQRS (Command Query Responsibility Segregation)** separates the model that **updates** state (Commands) from the model that **reads** state (Queries). This lets you optimize each side independently—normalized ACID tables for writes, denormalized caches or search indexes for reads—at the cost of **eventual consistency** and **synchronization complexity**.
+> [!sixty]
+> 1. **Split updates from queries.** CQRS separates the **Command (Write) Model** (validates invariants, mutates normalized state) from the **Query (Read) Model** (pre-joined, denormalized DTOs with zero business logic).
+> 2. **CQRS does NOT require Event Sourcing.** You can run logical CQRS inside one PostgreSQL database (tables + views) or polyglot CQRS (Postgres Write $\to$ Outbox/CDC $\to$ Redis/Elasticsearch Read) on standard CRUD tables.
+> 3. **Independent indexing unlocks huge speedups.** Dropping secondary indexes from the write DB (e.g., 10 $\to$ 2) makes writes ~3x faster, while flat read DTOs deliver 2–15 ms p99 reads with zero `JOIN`s.
+> 4. **Read-your-own-writes is the #1 trap.** Sync lag ($\Delta t = t_{\text{cdc}} + t_{\text{broker}} + t_{\text{proj}} + t_{\text{refresh}}$) means users can refresh and see stale data unless you pass `?minVersion=V` and fall back to the write DB when lagging.
+> 5. **Start with CRUD.** Do not pay the synchronization and eventual-consistency tax of polyglot CQRS unless read/write shapes, scaling ratios (e.g., 100:1), or search needs truly diverge.
 
 > [!TIP]
-> **The Golden Rule:** Start with a single CRUD model. Introduce CQRS only when read and write shapes, latencies, or scaling ratios diverge sharply (e.g., 100:1 read/write with complex joins or full-text search), and **never** assume CQRS requires Event Sourcing.
+> **Free PDF Notes:** [Download SD-I-014.pdf](/notes/system-design/SD-I-014.pdf)
+
+## Roadmap
+
+Separating read and write models lets you scale and index each side independently—but introducing a second database without a read-your-own-writes strategy creates subtle UX bugs.
+
+After this lecture you will be able to:
+- Distinguish **Single CRUD**, **Same-DB Logical CQRS**, and **Polyglot Physical CQRS** on the complexity spectrum.
+- Quantify write-index overhead and read-join elimination when splitting Command and Query models.
+- Solve the **read-your-own-writes** problem using monotonic `minVersion` tokens with write-DB fallback (or session stickiness).
+- Account for search engine refresh delays (such as Elasticsearch's 1,000 ms `refresh_interval`).
+- Decide when CQRS is overkill and when it is essential.
+
+> [!key]
+> CQRS separates the Command (Write) model from the Query (Read) model so each can use an optimal schema, index set, or storage engine independently—trading synchronous read consistency for write throughput, read latency, and blast-radius isolation.
+
+> [!model]
+> **The CQRS Spectrum:** You don't jump straight from 1 CRUD table to Kafka + Elasticsearch. Climb the ladder only as needed: **Level 0:** Single CRUD model $\to$ **Level 1:** Logical CQRS (separate classes/DTOs in one DB) $\to$ **Level 2:** Read Replicas / Materialized Views $\to$ **Level 3:** Polyglot CQRS (Postgres Write + Outbox/CDC + Redis/ES Read).
+
+> [!pitfall]
+> **Thinking CQRS = Event Sourcing (or Microservices):** Many teams reject CQRS because they assume it forces an Event Store and 10 microservices, or vice versa. CQRS is just a pattern for separating read and write models—you can apply it cleanly inside a single modular monolith backed by standard PostgreSQL tables.
 
 ---
 
@@ -595,30 +617,81 @@ By default, Elasticsearch buffers writes for 1,000 ms before making them searcha
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is CQRS, and why does it improve both write throughput and read latency?**  
+> CQRS separates the Command (write) model from the Query (read) model. The write DB stays 3NF-normalized with minimal indexes (e.g., 2 instead of 10), speeding up `INSERT`/`UPDATE`s by ~3x, while the read DB (Redis, Elasticsearch, or denormalized SQL) stores pre-joined flat DTOs for 2–15 ms p99 reads with zero `JOIN`s.
+
+> [!interview]
+> **A user updates their shipping address in a Polyglot CQRS system (`Postgres -> Kafka -> Elasticsearch`), immediately refreshes the page, and still sees the old address. How do you fix this?**  
+> This is the **read-your-own-writes** lag problem ($\Delta t_{\text{lag}} = t_{\text{cdc}} + t_{\text{broker}} + t_{\text{proj}} + t_{\text{refresh}}$). Have the Command return `{id, version}` (e.g., `version: 7`). The client passes `?minVersion=7` on its immediate `GET`; if the Read DB's `version < 7`, the Query service falls back to the Write DB (or waits briefly) so the user never sees stale state.
+
+> [!interview]
+> **Does CQRS require Event Sourcing, and when should you NOT use CQRS?**  
+> No—you can use CQRS with standard CRUD tables via Transactional Outbox or CDC. Avoid CQRS for simple CRUD apps, low traffic, or screens requiring strict global linearizability without eventual consistency, because maintaining two models and handling sync lag adds real complexity.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CQRS Quiz](/practice/quizzes/msg-cqrs/).
+
+<details>
+<summary><strong>1. What is the difference between Same-DB Logical CQRS and Polyglot Physical CQRS?</strong></summary>
+
+Same-DB CQRS separates Command and Query code paths/DTOs inside one database (e.g., normalized tables for writes, materialized views for reads). Polyglot CQRS uses distinct physical engines (e.g., Postgres for writes, Elasticsearch/Redis for reads) synced via Outbox or CDC.
+</details>
+
+<details>
+<summary><strong>2. Why does dropping secondary indexes from the Write DB in CQRS speed up writes?</strong></summary>
+
+Every `INSERT` or `UPDATE` must update every B-tree/GIN index on the table. Moving query-only indexes to the Read DB eliminates write amplification on the primary transactional store.
+</details>
+
+<details>
+<summary><strong>3. How does `minVersion` solve the read-your-own-writes race in Polyglot CQRS?</strong></summary>
+
+The Command returns the new entity `version`. The immediate `GET` passes `?minVersion=V`; if the Read DB hasn't caught up to `V`, the API falls back to reading from the Write DB.
+</details>
+
+<details>
+<summary><strong>4. Why can Elasticsearch still return stale data for 1 second even if Kafka + your projector took only 30 ms?</strong></summary>
+
+Elasticsearch's default `refresh_interval` buffers indexed documents for 1,000 ms before making them searchable. Use `?refresh=wait_for` on critical updates or fall back via `minVersion`.
+</details>
+
+<details>
+<summary><strong>5. How does CQRS isolate blast radius when an analytics dashboard query gets slow?</strong></summary>
+
+Because the analytics Read Model has its own independent database and projector consumer group, slow analytics queries or lag never lock rows or slow down the transactional Write DB or user-facing Redis/ES reads.
+</details>
+
+<details>
+<summary><strong>6. When is CQRS an unnecessary over-engineering mistake?</strong></summary>
+
+When a single normalized database with standard indexes already meets your latency and throughput SLOs (simple CRUD, low/moderate read-write ratio, or strict synchronous consistency requirements).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    CQRS EXPLAINED — MASTER CHEAT SHEET                                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DEFINITION:                                                                                          |
-|    Separate Command (Write) model from Query (Read) model. Does NOT require Event Sourcing!             |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SPECTRUM:                                                                                            |
-|    CRUD (1 model) -> Logical CQRS (same DB, views) -> Polyglot CQRS (Postgres Write + ES/Redis Read).   |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PERFORMANCE WIN:                                                                                     |
-|    Write DB drops secondary indexes (10 -> 2): 3x faster writes.                                        |
-|    Read DB stores pre-joined flat DTOs: 0 JOINs, 2-15 ms p99 reads.                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. THE #1 TRAP (READ-YOUR-OWN-WRITES):                                                                  |
-|    Lag = t_cdc + t_broker + t_proj + t_refresh (~100-1,000 ms).                                         |
-|    Fix: Command returns {id, version}; Query passes ?minVersion=V -> fallback to Write DB if lagging.   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. WHEN NOT TO USE:                                                                                     |
-|    Simple CRUD, low traffic, or strict global linearizability. Don't add a second DB without a reason.   |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] CQRS Explained — Master Cheat Sheet
+> ### 1. Core Concept & Spectrum
+> - **Definition:** Separate Command (Write) model from Query (Read) model—does **not** require Event Sourcing.
+> - **Spectrum:** Single CRUD $\to$ Logical CQRS (same DB, views) $\to$ Polyglot CQRS (Postgres Write + ES/Redis Read).
+>
+> ### 2. Performance & Read-Your-Own-Writes
+> - **Performance win:** Write DB drops secondary indexes (10 $\to$ 2) for ~3x faster writes; Read DB stores flat DTOs (0 `JOIN`s, 2–15 ms p99).
+> - **Sync lag:** $\Delta t_{\text{lag}} = t_{\text{cdc}} + t_{\text{broker}} + t_{\text{proj}} + t_{\text{refresh}}$ (~100–1,000 ms).
+> - **RYOW fix:** Command returns `{id, version}`; Query passes `?minVersion=V` $\to$ fallback to Write DB if Read DB `< V`.
+>
+> ### 3. Decision Checklist
+> - [ ] Start with simple CRUD; adopt CQRS only when read/write shapes or scaling ratios diverge sharply
+> - [ ] Keep Command handlers returning `{id, version}`, not full read DTOs
+> - [ ] Isolate each Read Model with its own projector consumer group and lag alert
+> - [ ] Account for Elasticsearch's 1,000 ms `refresh_interval` in read-your-own-writes flows
 
 ---
 
@@ -633,7 +706,7 @@ By default, Elasticsearch buffers writes for 1,000 ms before making them searcha
 
 ## Free PDF Notes
 
-[SD-I-014.pdf](https://backendroadmap.com/notes/system-design/SD-I-014.pdf)
+[SD-I-014.pdf](/notes/system-design/SD-I-014.pdf)
 
 ---
 

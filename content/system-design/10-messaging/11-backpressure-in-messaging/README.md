@@ -1,15 +1,37 @@
 # Backpressure in Messaging: Consumer Lag, Bounded Queues & Autoscaling
 
-> **Prerequisites:** [Lesson 10: Retries & Delayed Messages](../10-retries-delayed-messages/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers scaling event-driven systems, and candidates asked "how do you handle consumer lag, backpressure, and autoscaling without crashing downstream databases?"  
-> **Free PDF Notes:** [Download SD-I-011.pdf](https://backendroadmap.com/notes/system-design/SD-I-011.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 11 of 20** · Prerequisites: [Lesson 10: Retries & Delayed Messages](../10-retries-delayed-messages/README.md) · [Lesson 01: Why Use a Message Broker?](../01-why-use-a-message-broker-decoupling-load-levelling-the-costs/README.md)
 
-> [!NOTE]
-> **In one line:** **Backpressure** is the feedback signal that slows or bounds producers when consumers (or their downstream dependencies) cannot keep up. Because message brokers **decouple** producers from consumers, they hide backpressure by turning excess load into **consumer lag**—so you must manage **bounded in-memory buffers**, **pull-based `pause()`/`resume()`**, **partition-bounded autoscaling (KEDA)**, and **upstream load shedding** before broker disk fills or retention expires.
+> [!sixty]
+> 1. **Brokers hide backpressure as consumer lag.** Unlike HTTP `429`/`503`, Kafka accepts bursts while lag grows until disk fills or `retention.ms` expires—watch **oldest uncommitted message age**, not just count.
+> 2. **Bound internal consumer buffers.** Put a fixed-size queue between `poll()` and worker threads; call `pause()` at 80% full and `resume()` at 50% (and always set `basic.qos(prefetch_count)` in RabbitMQ).
+> 3. **Scale on lag/age, never CPU—and respect two ceilings.** Cap KEDA `maxReplicas <= min(partitions, DB_max_conns / conns_per_pod)` so you neither leave pods idle nor DDoS your own database.
+> 4. **Stabilize rebalances during autoscaling.** Pair `CooperativeStickyAssignor` with a generous scale-down cooldown (e.g., 300 s) so flapping pods don't cause rebalance storms.
+> 5. **Isolate critical vs. bulk priority lanes.** Separate `events.critical` from `events.bulk` so under overload you can shed or pause bulk traffic without starving payments.
 
 > [!TIP]
-> **The Golden Rule:** In Kafka, **you cannot autoscale consumer pods beyond the number of partitions**, and **scaling consumers without bounding downstream DB/API concurrency just moves the crash downstream**. Always scale on **lag + message age** up to `min(partitions, downstream_safe_concurrency)`, and shed or degrade at the producer when lag breaches SLO.
+> **Free PDF Notes:** [Download SD-I-011.pdf](/notes/system-design/SD-I-011.pdf)
+
+## Roadmap
+
+Message brokers absorb traffic spikes gracefully, but if you ignore backpressure, unbounded consumer lag, OOMing prefetch buffers, and runaway autoscaling will take down your downstream databases.
+
+After this lecture you will be able to:
+- Contrast pull-based backpressure (Kafka/SQS) against push-based backpressure (RabbitMQ `basic.qos` prefetch).
+- Implement bounded in-memory worker queues with `pause()`/`resume()` high/low watermarks.
+- Calculate burst peak lag and drain time ($\text{Peak lag} / (\mu - \lambda_{\text{base}})$) to size capacity and alerts.
+- Configure KEDA autoscaling on consumer lag/age bounded by `min(partitions, downstream_safe_concurrency)`.
+- Protect critical flows using priority-lane topics and upstream load shedding (`429`).
+
+> [!key]
+> Backpressure in messaging prevents slow consumers or downstream databases from collapsing under hidden lag by bounding in-memory buffers (`pause()`/`resume()`, `prefetch_count`), scaling consumers via lag/age within partition and DB limits, separating priority lanes, and shedding overload upstream before retention expires.
+
+> [!model]
+> **Two Ceilings on Consumer Autoscaling:** Scaling Kafka consumers hits two hard walls: the **Broker Ceiling** ($P$ partitions—pod #13 on a 12-partition topic does zero work) and the **Downstream Ceiling** ($\text{DB max connections} / \text{conns per pod}$). Your HPA/KEDA `maxReplicas` must be $\le \min(P, \text{Downstream Ceiling})$.
+
+> [!pitfall]
+> **Autoscaling Consumers on CPU Utilization:** I/O-bound consumers waiting on Postgres or external HTTP APIs often sit at 15% CPU even while consumer lag climbs into the millions. CPU-based HPA never scales up in time—always autoscale on **consumer lag** and **oldest message age** (KEDA).
 
 ---
 
@@ -527,28 +549,82 @@ Never mix critical and non-critical events in the same topic/queue. Separate the
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your Kafka consumer lag hits 5 million messages during a flash sale, so KEDA scales your deployment from 12 pods to 48 pods on a 12-partition topic. What happens?**  
+> 36 of the 48 pods sit completely idle because Kafka caps active consumers per group at $P = 12$. Meanwhile, the scale-up triggers unnecessary rebalances, and if the 12 active pods were already bottlenecked by a downstream database, adding pods wouldn't help even with more partitions. Always cap `maxReplicas <= min(partitions, DB_safe_pods)`.
+
+> [!interview]
+> **How do you prevent a RabbitMQ consumer or a multi-threaded Kafka consumer from OOMing when a downstream database slows down?**  
+> In RabbitMQ (push-based), always set `basic.qos(prefetch_count=10..100)` so the broker stops pushing unacked messages once the consumer's prefetch window is full. In Kafka (pull-based with internal worker threads), place a **bounded** in-memory queue between `poll()` and the workers; call `consumer.pause()` at 80% capacity and `consumer.resume()` at 50%, while still calling `poll()` to keep heartbeats alive.
+
+> [!interview]
+> **Why should you alert on `oldest_uncommitted_age` in addition to `consumer_lag` count?**  
+> A lag of 100,000 messages might drain in 2 seconds on a 50,000 msg/s topic, or take 10 hours on a 3 msg/s topic—or silently expire if `retention.ms` is approaching. Alerting when `oldest_uncommitted_age > 50%` of `retention.ms` warns you before data is permanently dropped.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Backpressure in Messaging Quiz](/practice/quizzes/msg-backpressure-in-messaging/).
+
+<details>
+<summary><strong>1. Why does a message broker make backpressure harder to notice than synchronous HTTP?</strong></summary>
+
+Synchronous HTTP returns `429`/`503` immediately when overloaded. A broker accepts incoming writes and silently accumulates excess load as **consumer lag** until disk fills or `retention.ms` drops old records.
+</details>
+
+<details>
+<summary><strong>2. What happens in RabbitMQ if you leave `prefetch_count` unlimited (`0`) on a slow consumer?</strong></summary>
+
+The broker pushes all queued messages over TCP into the consumer's memory as fast as possible, causing the consumer process to OOM-crash and requeue everything.
+</details>
+
+<details>
+<summary><strong>3. How do `pause()` and `resume()` implement backpressure for a Kafka consumer with an internal bounded worker queue?</strong></summary>
+
+When the bounded queue reaches its high watermark (e.g., 80%), the consumer calls `pause(partitions)` so `poll()` stops fetching new records while keeping group heartbeats alive; when the queue drains to 50%, it calls `resume(partitions)`.
+</details>
+
+<details>
+<summary><strong>4. A burst sends 18,000 msg/s for 5 minutes (300 s). Consumers process at most 16,000 msg/s, and base traffic afterward is 4,000 msg/s. What is the peak lag and drain time?</strong></summary>
+
+Peak lag is `(18,000 - 16,000) * 300 = 600,000` messages. Spare drain capacity afterward is `16,000 - 4,000 = 12,000 msg/s`, so drain time is `600,000 / 12,000 = 50 seconds`.
+</details>
+
+<details>
+<summary><strong>5. Why should you separate `events.critical` (payments) and `events.bulk` (analytics) into different topics?</strong></summary>
+
+Priority lanes prevent bulk traffic spikes from starving critical events; under overload, you can pause, throttle, or shed `events.bulk` while `events.critical` keeps full DB and consumer capacity.
+</details>
+
+<details>
+<summary><strong>6. Why should KEDA scale-down have a generous cooldown (e.g., 300 seconds) on Kafka consumer groups?</strong></summary>
+
+Rapid scale-up/scale-down flapping triggers repeated consumer group rebalances, pausing partitions and worsening lag.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    BACKPRESSURE IN MESSAGING — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. BROKERS HIDE BACKPRESSURE: Excess arrivals become consumer lag until disk or retention.ms expires.   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. CONSUMER BUFFERING: Bound internal queues! Use pause() at 80% / resume() at 50% while poll() runs.  |
-|    RabbitMQ: ALWAYS set basic.qos(prefetch_count=10..100).                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 3. AUTOSCALING BOUNDS: Scale on lag/age (KEDA), NEVER CPU.                                              |
-|    maxReplicas <= min(partitions, DB_max_conns / conns_per_pod).                                        |
-+---------------------------------------------------------------------------------------------------------+
-| 4. REBALANCE STABILITY: Use CooperativeStickyAssignor + 300s scale-down cooldown.                       |
-+---------------------------------------------------------------------------------------------------------+
-| 5. DRAIN MATH: Peak lag = (burst - mu)*T; Drain time = Peak lag / (mu - base).                          |
-|    Alert when oldest_uncommitted_age > 50% of retention.ms!                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 6. PRIORITY & SHEDDING: Separate critical vs bulk topics; shed bulk or return 429 during crisis.        |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Backpressure in Messaging — Master Cheat Sheet
+> ### 1. Brokers & Consumer Buffering
+> - **Hidden backpressure:** Brokers convert excess load into consumer lag until disk or `retention.ms` expires.
+> - **Kafka bounded buffer:** Put a bounded queue between `poll()` and workers; `pause()` at 80%, `resume()` at 50% while `poll()` keeps heartbeats alive.
+> - **RabbitMQ push control:** Always set `basic.qos(prefetch_count=10..100)` to prevent consumer OOMs.
+>
+> ### 2. Autoscaling & Drain Math
+> - **Scale signal:** Scale on **consumer lag & oldest message age** (KEDA), NEVER CPU alone.
+> - **Hard ceiling:** `maxReplicas <= min(partitions, DB_max_conns / conns_per_pod)`.
+> - **Drain math:** $\text{Peak lag} = (\lambda_{\text{burst}} - \mu) T$; $T_{\text{drain}} = \text{Peak lag} / (\mu - \lambda_{\text{base}})$.
+>
+> ### 3. Stability & Shedding Checklist
+> - [ ] Pair KEDA with `CooperativeStickyAssignor` and a $\ge 300\text{ s}$ scale-down cooldown
+> - [ ] Alert when `oldest_uncommitted_age > 50%` of `retention.ms`
+> - [ ] Isolate `events.critical` vs. `events.bulk` into separate priority-lane topics
+> - [ ] Shed bulk load or return `429` at the edge when lag breaches SLO
 
 ---
 
@@ -563,7 +639,7 @@ Never mix critical and non-critical events in the same topic/queue. Separate the
 
 ## Free PDF Notes
 
-[SD-I-011.pdf](https://backendroadmap.com/notes/system-design/SD-I-011.pdf)
+[SD-I-011.pdf](/notes/system-design/SD-I-011.pdf)
 
 ---
 

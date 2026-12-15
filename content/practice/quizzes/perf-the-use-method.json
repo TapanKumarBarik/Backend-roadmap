@@ -1,0 +1,213 @@
+{
+  "title": "The USE Method",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/09-the-use-method/README.md",
+  "description": "Systematic bottleneck discovery with Brendan Gregg's USE Method (Utilization, Saturation, Errors) across hardware and software resources.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do the letters in the USE Method stand for?",
+      "options": [
+        { "id": "a", "text": "Utilization, Saturation, Errors" },
+        { "id": "b", "text": "Uptime, Scalability, Efficiency" },
+        { "id": "c", "text": "Users, Sessions, Endpoints" },
+        { "id": "d", "text": "Units, Shards, Events" }
+      ],
+      "answer": ["a"],
+      "explanation": "Brendan Gregg's USE Method checks Utilization, Saturation, and Errors for every resource."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In what order should you check USE signals during an incident?",
+      "options": [
+        { "id": "a", "text": "Errors first, then Saturation, then Utilization" },
+        { "id": "b", "text": "Utilization only, ignoring errors and queues" },
+        { "id": "c", "text": "Always profile Python code before checking hardware" },
+        { "id": "d", "text": "Alphabetical order of hostnames" }
+      ],
+      "answer": ["a"],
+      "explanation": "Errors are fastest to check and often explain outages immediately; saturation (queues) reveals bottlenecks hidden by averages."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does 'Saturation' measure in the USE Method?",
+      "options": [
+        { "id": "a", "text": "Extra work that cannot be served immediately and must wait in a queue" },
+        { "id": "b", "text": "Total disk capacity in terabytes" },
+        { "id": "c", "text": "Average HTTP 200 response size" },
+        { "id": "d", "text": "Number of deployed Kubernetes pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Saturation is queued work (CPU run queue, disk I/O queue, DB pool waiters)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do the USE Method and the RED Method differ?",
+      "options": [
+        { "id": "a", "text": "USE is resource-oriented (infrastructure/pools); RED (Rate, Errors, Duration) is request-oriented (service SLIs)" },
+        { "id": "b", "text": "RED is only for databases; USE is only for browsers" },
+        { "id": "c", "text": "They are identical names for the same checklist" },
+        { "id": "d", "text": "USE replaces all application logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use RED to detect user-facing service symptoms and USE to pinpoint the underlying resource bottleneck."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An 8-core server reports 25% average CPU, yet requests are stalling on a single-threaded worker. Which command exposes the pegged core?",
+      "options": [
+        { "id": "a", "text": "mpstat -P ALL 1" },
+        { "id": "b", "text": "df -h" },
+        { "id": "c", "text": "cat /etc/hosts" },
+        { "id": "d", "text": "uptime only" }
+      ],
+      "answer": ["a"],
+      "explanation": "mpstat -P ALL 1 prints per-core utilization so one core at 100% isn't masked by 7 idle cores."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which `iostat -x 1` metrics show disk saturation even when `%util` is only 40%?",
+      "options": [
+        { "id": "a", "text": "aqu-sz (queue depth) and await (wait + service latency)" },
+        { "id": "b", "text": "Only the device name" },
+        { "id": "c", "text": "Total free gigabytes" },
+        { "id": "d", "text": "CPU cache size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Burst I/O can produce deep queues (aqu-sz) and high await even when average %util looks moderate."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `vmstat 1` columns indicate active memory swapping saturation?",
+      "options": [
+        { "id": "a", "text": "si (swap-in) and so (swap-out)" },
+        { "id": "b", "text": "id (idle CPU)" },
+        { "id": "c", "text": "rxpck/s" },
+        { "id": "d", "text": "HTTP status" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-zero si/so means the kernel is actively paging memory to/from disk, destroying latency."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "The USE Method should only be applied to hardware resources (CPU, RAM, disk, network) and never to software resources like connection pools.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Software resources—DB connection pools, thread pools, locks, and file descriptors—frequently saturate while hardware CPU sits at 20%."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For a database connection pool, what represents Utilization, Saturation, and Errors?",
+      "options": [
+        { "id": "a", "text": "In-use/max connections (Utilization), waiters in acquire queue (Saturation), PoolTimeout (Errors)" },
+        { "id": "b", "text": "Disk size (Utilization), DNS TTL (Saturation), HTTP 200 (Errors)" },
+        { "id": "c", "text": "CPU cores (Utilization), RAM free (Saturation), TLS version (Errors)" },
+        { "id": "d", "text": "Row count (Utilization), index count (Saturation), schema version (Errors)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every pool has an active count, a waiter queue, and timeout/acquire errors."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "You check CPU, memory, disk, network, and all software pools with the USE Method, and none are saturated or erroring. What is the next step?",
+      "options": [
+        { "id": "a", "text": "Profile the application code and trace downstream dependencies—the bottleneck is inside the process" },
+        { "id": "b", "text": "Double the number of disks anyway" },
+        { "id": "c", "text": "Ignore the high latency" },
+        { "id": "d", "text": "Reboot the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "When USE clears infrastructure and software pools, the delay is algorithmic or inside an external call—profile it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which tool quickly reveals kernel OOM kills or hardware/disk I/O errors?",
+      "options": [
+        { "id": "a", "text": "dmesg" },
+        { "id": "b", "text": "ping" },
+        { "id": "c", "text": "ls -la" },
+        { "id": "d", "text": "echo" }
+      ],
+      "answer": ["a"],
+      "explanation": "dmesg logs kernel-level OOM killer events, hardware faults, and disk/interface errors."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does `sar -n DEV 1` help during a USE walk?",
+      "options": [
+        { "id": "a", "text": "It reports per-interface network bandwidth, packet rates, and drops/errors" },
+        { "id": "b", "text": "It profiles Python asyncio coroutines" },
+        { "id": "c", "text": "It runs SQL EXPLAIN plans" },
+        { "id": "d", "text": "It compresses HTTP responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "sar -n DEV 1 checks network interface utilization and packet errors/drops."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "100% utilization of a resource is always an emergency even if queue depth and wait time are zero.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Trouble begins when work queues (saturation); a busy resource with no queue and low wait time can be fine, whereas 70% busy with a deep queue is broken."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Little's Law (L = lambda * W) relate to USE saturation?",
+      "options": [
+        { "id": "a", "text": "Growing queue length L (saturation) directly manifests as rising time in system W (latency)" },
+        { "id": "b", "text": "It only applies to compression ratios" },
+        { "id": "c", "text": "It proves saturation never affects latency" },
+        { "id": "d", "text": "It calculates disk sector size" }
+      ],
+      "answer": ["a"],
+      "explanation": "USE watches queue length L so you catch saturation before latency SLOs burn."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `vmstat 1`, what does a `r` (runnable) value of 24 on a 4-core machine indicate?",
+      "options": [
+        { "id": "a", "text": "CPU saturation: 24 threads are runnable and competing for 4 cores" },
+        { "id": "b", "text": "24 GB of free RAM" },
+        { "id": "c", "text": "24% disk utilization" },
+        { "id": "d", "text": "24 dropped TCP packets" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the CPU run queue r consistently exceeds the core count, threads are queuing for CPU time."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is checking Errors first recommended in the USE Method?",
+      "options": [
+        { "id": "a", "text": "Error counters and dmesg are fast to check and can explain the outage directly without hours of utilization analysis" },
+        { "id": "b", "text": "Utilization metrics are always encrypted" },
+        { "id": "c", "text": "Errors automatically fix themselves when read" },
+        { "id": "d", "text": "Saturation only happens on Mondays" }
+      ],
+      "answer": ["a"],
+      "explanation": "A failing disk, OOM kill, or exhausted FD limit explains symptoms immediately."
+    }
+  ]
+}

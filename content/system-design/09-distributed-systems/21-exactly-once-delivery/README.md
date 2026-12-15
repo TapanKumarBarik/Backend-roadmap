@@ -1,15 +1,30 @@
 # Exactly-Once Delivery: Myth vs Reality (and What Kafka EOS Really Means)
 
-> **Prerequisites:** [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md) · [Lesson 16: Two-Phase Commit](../16-two-phase-commit-explained-and-why-it-blocks/README.md) · [Lesson 20: Idempotent Consumers](../20-idempotent-consumers/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers using Kafka, SQS, RabbitMQ or webhooks, and candidates asked "does your system guarantee exactly-once?"  
-> **Free PDF Notes:** [Download SD-H-021.pdf](https://backendroadmap.com/notes/system-design/SD-H-021.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 21 of 22** · Prerequisites: [Lesson 01: Distributed Systems 101](../01-distributed-systems-101/README.md) · [Lesson 16: Two-Phase Commit](../16-two-phase-commit-explained-and-why-it-blocks/README.md) · [Lesson 20: Idempotent Consumers](../20-idempotent-consumers/README.md)
 
-> [!NOTE]
-> **In one line:** Exactly-once **delivery** over an unreliable network is impossible in general: when an acknowledgement is lost, the sender cannot know whether the message arrived. What you can build is **at-least-once delivery plus idempotent (or transactional) processing**, which gives an exactly-once **effect**. Kafka's "exactly-once semantics" is exactly that, within Kafka.
+> [!sixty]
+> 1. **Exactly-once delivery over a lossy network is impossible.** By the Two Generals problem, if an acknowledgment is lost, the sender can never tell whether the message was lost or applied—there is always a non-zero unknown-outcome residue.
+> 2. **Aim for an exactly-once *effect*, not delivery.** Pair **at-least-once delivery** (retries + acks) with **idempotent processing** or atomic offset-and-output commits so duplicates cause zero duplicate side effects.
+> 3. **Commit order determines your failure mode.** Committing the offset *before* writing output yields at-most-once (missing outputs); writing output *before* committing the offset yields at-least-once (duplicates); committing both atomically gives 0 missing and 0 duplicates.
+> 4. **Kafka EOS is strictly Kafka-to-Kafka.** Kafka's idempotent producer (`enable.idempotence=true`), transactions (`transactional.id`), and `isolation.level=read_committed` cover read-process-write between Kafka topics.
+> 5. **External sinks still require cooperation.** Once a Kafka consumer writes to PostgreSQL, Stripe, or an email API, you must store the offset alongside the output or deduplicate by a stable key.
 
 > [!TIP]
-> **The Golden Rule:** When a vendor says "exactly-once", ask three questions: *Where is the boundary* (inside one system or end to end)? *What happens when the consumer, producer or an external sink crashes?* *What must my code still do?*
+> **Free PDF Notes:** [Download SD-H-021.pdf](/notes/system-design/SD-H-021.pdf)
+
+## Roadmap
+
+"Exactly-once" is one of the most overloaded marketing claims in distributed systems; this lesson separates network impossibility from practical architecture and explains what Kafka's Exactly-Once Semantics (EOS) actually guarantees.
+
+After this lecture you will be able to:
+- Explain why **exactly-once delivery** is impossible over an unreliable network (the Two Generals problem) and how **at-least-once + idempotency** achieves an **exactly-once effect**.
+- Contrast **at-most-once** (commit offset first), **at-least-once** (process first), and **atomic offset + output** commit ordering.
+- Explain the three layers of **Kafka EOS** (idempotent producer, transactions, and `read_committed` consumers) and its Kafka-to-Kafka boundary.
+- Design end-to-end exactly-once effects when writing from a queue to an external database or third-party API.
+
+> [!key]
+> Exactly-once **delivery** over an unreliable network is impossible in general; what you build in practice is **at-least-once delivery plus idempotent or transactional processing** to achieve an **exactly-once effect** within a clearly defined boundary.
 
 ---
 
@@ -57,6 +72,12 @@ So "exactly-once" is achieved one level up: **at-least-once delivery** plus **de
 | Never lose a message | Retries with acknowledgements (at-least-once) |
 | Never apply twice | Idempotent consumer, dedup table, or atomic offset-and-output commit (lesson 20) |
 | Both, end to end | Both of the above plus a unique message ID that survives retries |
+
+> [!model]
+> Think of **at-least-once + idempotency** like registered mail with a unique invoice number: the courier may knock twice if your signature receipt got lost in the rain, but because you check the invoice number in your ledger before paying, you only ever pay the invoice once.
+
+> [!pitfall]
+> **Assuming Kafka's `enable.idempotence=true` or EOS protects your PostgreSQL or Stripe writes.** Kafka transactions only commit output records and consumer offsets *within Kafka*. If your consumer writes to an external database and crashes before committing its offset, Kafka will replay the record—your sink must still deduplicate or store offsets atomically with the output.
 
 > [!WARNING]
 > **"Exactly-once" is always bounded by a system boundary.** Inside one transactional system (Kafka topics, one database) it can be real. The moment an effect crosses to an external system (an email, a payment API, an HTTP call), it is at-least-once unless that system also deduplicates.
@@ -548,26 +569,81 @@ No. It prevents duplicate log entries from producer retries, but consumers can s
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why is true "exactly-once delivery" impossible over an unreliable network?**  
+> Because of the **Two Generals problem**: when a sender receives no acknowledgment, it cannot distinguish a lost message from a lost `ack` or a slow receiver. Not retrying loses messages (at-most-once); retrying causes duplicates (at-least-once). No finite number of extra acknowledgments removes the ambiguity on the final `ack`.
+
+> [!interview]
+> **What does Kafka's Exactly-Once Semantics (EOS) actually do, and where does it stop?**  
+> Kafka EOS combines three pieces: (1) an **idempotent producer** (broker deduplicates retries via producer ID + sequence number), (2) **Kafka transactions** (atomically committing output records and consumer offsets), and (3) `isolation.level=read_committed` so consumers skip aborted transactions. It guarantees an exactly-once effect **within Kafka** (read-process-write between topics); external sinks still need idempotency or offset-with-output commits.
+
+> [!interview]
+> **How do you achieve an end-to-end exactly-once effect from Kafka into PostgreSQL?**  
+> Either store the Kafka partition/offset in PostgreSQL inside the **same local transaction** as the business update (and seek on restart), or give every event a stable producer-assigned ID and insert it into a `processed_events` dedup table (`ON CONFLICT DO NOTHING`) in the same transaction as the business update.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Exactly-Once Delivery Quiz](/practice/quizzes/ds-exactly-once-delivery/).
+
+<details>
+<summary><strong>1. What is the difference between at-most-once, at-least-once, and an exactly-once effect?</strong></summary>
+
+**At-most-once** may lose messages on failure but never duplicates; **at-least-once** retries until acknowledged so nothing is lost but duplicates occur; **exactly-once effect** pairs at-least-once delivery with idempotent/transactional processing so each message's effect happens once.
+</details>
+
+<details>
+<summary><strong>2. In a stream consumer, what happens if you commit the offset BEFORE writing the output?</strong></summary>
+
+If the process crashes after committing the offset and before writing the output, the record is skipped on restart—producing **at-most-once** behavior with missing outputs (1,014 missing in the simulation).
+</details>
+
+<details>
+<summary><strong>3. What happens if you write the output BEFORE committing the offset?</strong></summary>
+
+If the process crashes after writing the output and before committing the offset, the record is re-read on restart—producing **at-least-once** behavior with duplicate outputs (1,024 duplicates in the simulation).
+</details>
+
+<details>
+<summary><strong>4. What happens if a consumer reads from a transactional Kafka topic with the default `read_uncommitted` isolation level?</strong></summary>
+
+It will read records from transactions that were later **aborted**, breaking exactly-once guarantees. Transactional consumers must set `isolation.level=read_committed`.
+</details>
+
+<details>
+<summary><strong>5. Why does Kafka recommend storing consumer offsets alongside output in external sinks rather than using 2PC?</strong></summary>
+
+Most external sinks (like HDFS, S3, or SaaS APIs) do not support XA/2PC; storing the offset in the same local transaction/store as the output moves data and position together without blocking.
+</details>
+
+<details>
+<summary><strong>6. What three questions should you ask whenever a vendor claims "exactly-once delivery"?</strong></summary>
+
+1. Where is the system boundary? 2. What happens when a producer, consumer, or external sink crashes? 3. What deduplication or idempotency must my own code still implement?
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    EXACTLY-ONCE DELIVERY — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. MYTH: exactly-once DELIVERY over a lossy network. Lost ack = sender can't know (Two Generals).       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. REALITY: at-least-once delivery + idempotent processing = exactly-once EFFECT.                       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. ORDER: commit offset first = at-most-once (loses). Process first = at-least-once (dupes).            |
-|    Output + offset in ONE transaction = exactly-once.                                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. KAFKA: idempotent producer (PID + sequence) + transactions + read_committed. Kafka-to-Kafka only.    |
-+---------------------------------------------------------------------------------------------------------+
-| 5. EXTERNAL SINKS: store offset with output or dedup by key. Default Kafka = at-least-once.             |
-+---------------------------------------------------------------------------------------------------------+
-| 6. ASK: what boundary? what crashes? what must my code still do? Reconcile totals.                      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Exactly-Once Delivery — Master Cheat Sheet
+> ### 1. Myth vs. Reality
+> - **Network Impossibility:** Lost `ack` $\rightarrow$ sender cannot know if message arrived (Two Generals).
+> - **Practical Reality:** At-least-once delivery + idempotent/transactional processing = **exactly-once effect**.
+>
+> ### 2. Stream Commit Ordering & Kafka EOS
+> - **Commit $\rightarrow$ Process:** At-most-once (loses records on crash).
+> - **Process $\rightarrow$ Commit:** At-least-once (duplicates on crash).
+> - **Atomic Output + Offset:** Kafka EOS = `enable.idempotence=true` + `transactional.id` + `isolation.level=read_committed` (Kafka-to-Kafka only).
+>
+> ### 3. End-to-End Checklist
+> - [ ] Assign every message a stable producer ID before the retry loop
+> - [ ] Use `read_committed` when consuming from transactional Kafka topics
+> - [ ] Deduplicate or store offsets atomically with output in external databases
+> - [ ] Reconcile source and sink totals regularly to catch silent drift
 
 ---
 
@@ -582,7 +658,7 @@ No. It prevents duplicate log entries from producer retries, but consumers can s
 
 ## Free PDF Notes
 
-[SD-H-021.pdf](https://backendroadmap.com/notes/system-design/SD-H-021.pdf)
+[SD-H-021.pdf](/notes/system-design/SD-H-021.pdf)
 
 ---
 

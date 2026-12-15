@@ -1,0 +1,211 @@
+{
+  "title": "Retries & Delayed Messages: Retry Topics Without Blocking Kafka",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/10-retries-delayed-messages/README.md",
+  "description": "Non-blocking Kafka retry topics, pause/resume delay scheduling, jitter vs head-of-line blocking, circuit breakers, and per-key parking stores.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is calling Thread.sleep(60000) inside a Kafka consumer poll() loop an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It blocks the entire partition (HoL blocking) and risks exceeding max.poll.interval.ms, triggering rebalances" },
+        { "id": "b", "text": "Kafka forbids sleeping in Java or Python" },
+        { "id": "c", "text": "It automatically deletes the topic" },
+        { "id": "d", "text": "It switches the producer to acks=0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sleeping in poll() stalls all other keys in that partition and triggers consumer eviction once max.poll.interval.ms is breached."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do tiered retry topics (retry-10s -> retry-1m -> retry-10m) avoid blocking the main Kafka topic?",
+      "options": [
+        { "id": "a", "text": "Failed messages are published to a retry topic and the main topic offset is committed immediately" },
+        { "id": "b", "text": "The main topic spawns 1,000 extra partitions dynamically" },
+        { "id": "c", "text": "The broker holds the message in RAM for 10 minutes before appending" },
+        { "id": "d", "text": "Consumers disable offset commits permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Offloading failed records to separate retry topics lets the main consumer commit and keep processing healthy messages."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do we create separate fixed-delay topics (retry-10s, retry-1m, retry-10m) instead of one shared retry topic with variable delays?",
+      "options": [
+        { "id": "a", "text": "Fixed delay per topic guarantees execute_at is naturally sorted in FIFO order, so long delays never block short delays" },
+        { "id": "b", "text": "Kafka only allows one partition per retry topic" },
+        { "id": "c", "text": "Headers cannot store timestamps in Kafka" },
+        { "id": "d", "text": "Multiple topics use less disk than one topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a single variable-delay topic, a 10-minute message at the front of the partition would block a 10-second message behind it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a retry-topic consumer wait until a record's execute_at timestamp without getting evicted from its consumer group?",
+      "options": [
+        { "id": "a", "text": "It calls consumer.pause(partition) and keeps calling poll() for heartbeats, then calls resume(partition) when now >= execute_at" },
+        { "id": "b", "text": "It closes the TCP connection and reconnects 10 minutes later" },
+        { "id": "c", "text": "It sets session.timeout.ms to 24 hours" },
+        { "id": "d", "text": "It commits offsets before execute_at arrives" }
+      ],
+      "answer": ["a"],
+      "explanation": "pause() stops fetching from the paused partition while poll() continues sending group heartbeats and keeping max.poll.interval.ms satisfied."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Routing a failed keyed message (e.g., key=ord-42) to a non-blocking retry topic preserves strict per-key ordering with newer ord-42 events on the main topic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because the main topic commits and moves on, newer ord-42 events on the main topic are processed before the retried event finishes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If strict per-entity ordering MUST be preserved during retries without blocking other entities, what pattern should you use?",
+      "options": [
+        { "id": "a", "text": "A per-key parking store (DB/Redis) that parks the failed key and any subsequent events for that key until it succeeds" },
+        { "id": "b", "text": "acks=0 on the producer" },
+        { "id": "c", "text": "enable.auto.commit=true" },
+        { "id": "d", "text": "Thread.sleep(60000) in poll()" }
+      ],
+      "answer": ["a"],
+      "explanation": "A per-key parking store blocks only the affected entity key while letting all other keys in the partition proceed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should jitter on a tiered Kafka retry topic be small (e.g., +/-10-20%) rather than full jitter [0, delay]?",
+      "options": [
+        { "id": "a", "text": "Large jitter inside a FIFO partition lets an earlier message with a longer delay stall a later message with a shorter delay" },
+        { "id": "b", "text": "Kafka crashes if timestamps differ by more than 50%" },
+        { "id": "c", "text": "Small jitter disables exponential backoff" },
+        { "id": "d", "text": "Full jitter increases network bandwidth by 100x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Small jitter spreads out a thundering herd across a narrow window without introducing large head-of-line delays."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if a downstream payment API is 100% down and you do NOT use a circuit breaker on your retry pipeline?",
+      "options": [
+        { "id": "a", "text": "Retry amplification multiplies traffic across retry tiers and slams the recovering API with a thundering herd" },
+        { "id": "b", "text": "Kafka automatically fixes the payment API" },
+        { "id": "c", "text": "Messages are automatically converted to commands" },
+        { "id": "d", "text": "Consumer lag drops to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tripping a circuit breaker to pause() main consumption during a 100% outage prevents pointless retry amplification."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why do many teams run 1-2 fast in-memory retries (e.g., 50 ms, 150 ms) before publishing to a tiered retry topic?",
+      "options": [
+        { "id": "a", "text": "Most transient network blips resolve in <200 ms, avoiding an extra Kafka hop and preserving order for 95% of blips" },
+        { "id": "b", "text": "Kafka forbids publishing to retry topics on the first failure" },
+        { "id": "c", "text": "In-memory retries guarantee exactly-once delivery" },
+        { "id": "d", "text": "It eliminates the need for a DLQ" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sub-second in-memory retries absorb brief TCP resets or leader elections cleanly, spilling only sustained failures to retry topics."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which tool is best suited for scheduling a message 7 days in the future (e.g., trial expiration reminder)?",
+      "options": [
+        { "id": "a", "text": "A database/timer scheduler or workflow engine like Temporal, rather than Kafka retry topics" },
+        { "id": "b", "text": "Thread.sleep(604800000) in a Kafka consumer" },
+        { "id": "c", "text": "A Kafka topic with retention.ms=1000" },
+        { "id": "d", "text": "RabbitMQ basic.nack(requeue=true)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka is a streaming log, not a long-term timer wheel; hours-to-months delays belong in DB/timer schedulers or Temporal."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Amazon SQS, how can you implement a 10-minute delayed retry natively without separate delay queues?",
+      "options": [
+        { "id": "a", "text": "Use ChangeMessageVisibility (or DelaySeconds up to 15 minutes) per message" },
+        { "id": "b", "text": "Call consumer.pause() on SQS partitions" },
+        { "id": "c", "text": "Enable log compaction on SQS" },
+        { "id": "d", "text": "Set maxReceiveCount=0" }
+      ],
+      "answer": ["a"],
+      "explanation": "SQS supports per-message DelaySeconds and ChangeMessageVisibility up to 15 minutes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Once a message exhausts all tiered retry topics (e.g., retry-10s, retry-1m, retry-10m), it should be routed to a Dead-Letter Queue (DLQ).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bounding total retry attempts and escalating to a DLQ prevents infinite retry loops."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if you try to pause a partition in Kafka and then stop calling poll() in your loop?",
+      "options": [
+        { "id": "a", "text": "The consumer still breaches max.poll.interval.ms and gets evicted from the group" },
+        { "id": "b", "text": "The consumer stays in the group forever" },
+        { "id": "c", "text": "The partition is deleted" },
+        { "id": "d", "text": "The broker automatically resumes the partition" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must continue calling poll() regularly even while partitions are paused so max.poll.interval.ms doesn't expire."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which headers should a message carry as it moves through retry-10s -> retry-1m -> retry-10m?",
+      "options": [
+        { "id": "a", "text": "attempt_count, execute_at timestamp, original_topic, and last_error" },
+        { "id": "b", "text": "Only the consumer's hostname" },
+        { "id": "c", "text": "Only the broker's IP address" },
+        { "id": "d", "text": "No headers are needed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tracking attempt_count, execute_at, and original_topic lets retry consumers know when to execute and when to escalate to the DLQ."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why can't RabbitMQ's per-queue TTL + Dead-Letter Exchange (DLX) easily handle mixed delays in a single queue?",
+      "options": [
+        { "id": "a", "text": "RabbitMQ only expires messages at the head of a queue, so a 10-minute message blocks a 10-second message behind it" },
+        { "id": "b", "text": "RabbitMQ does not have TTL" },
+        { "id": "c", "text": "DLX deletes messages instead of forwarding them" },
+        { "id": "d", "text": "RabbitMQ limits queues to 10 messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-message TTL in RabbitMQ suffers head-of-line expiration blocking unless you use separate fixed-TTL queues or the delayed-message-exchange plugin."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Spring for Apache Kafka, @RetryableTopic automates tiered non-blocking retry topics and DLQ routing out of the box.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Spring Kafka's @RetryableTopic creates and manages tiered retry topics and the final DLT automatically."
+    }
+  ]
+}

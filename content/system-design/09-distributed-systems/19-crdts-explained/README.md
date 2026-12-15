@@ -1,15 +1,30 @@
 # CRDTs Explained: G-Counters, OR-Sets & Conflict-Free Merges
 
-> **Prerequisites:** [Lesson 07: Vector Clocks](../07-vector-clocks-hybrid-logical-clocks/README.md) · [Lesson 18: Eventual Consistency in Practice](../18-eventual-consistency-in-practice/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building multi-region counters, collaborative features and offline-first apps, and candidates asked "how do you merge concurrent updates without coordination?"  
-> **Free PDF Notes:** [Download SD-H-019.pdf](https://backendroadmap.com/notes/system-design/SD-H-019.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 19 of 22** · Prerequisites: [Lesson 07: Vector Clocks](../07-vector-clocks-hybrid-logical-clocks/README.md) · [Lesson 18: Eventual Consistency in Practice](../18-eventual-consistency-in-practice/README.md)
 
-> [!NOTE]
-> **In one line:** A CRDT (conflict-free replicated data type) is a data type whose **merge** is commutative, associative and idempotent, so replicas can apply updates in any order, with duplicates, and still converge to the same state, with no coordination and no lost updates.
+> [!sixty]
+> 1. **Three merge laws guarantee convergence.** If a data type's merge is **commutative**, **associative**, and **idempotent**, replicas can apply updates in any order with duplicates and still reach the exact same state (**strong eventual consistency**).
+> 2. **G-Counters and PN-Counters merge by per-replica max.** Each replica increments only its own tally; taking the per-replica `max` and summing prevents lost increments across regions.
+> 3. **OR-Sets solve the "resurrected item" bug.** A delete-on-remove set merged by union resurrects deleted items; an Observed-Remove Set tags each add and removes only observed tags, giving clean **add-wins** semantics.
+> 4. **CRDTs cannot enforce global invariants.** Non-negative stock (`>= 0`) or unique usernames cannot be guaranteed by a plain CRDT because two offline replicas can each spend the last unit; keep coordination for those.
+> 5. **Budget metadata and consider simpler alternatives.** Tombstones and per-replica vectors grow over time; if you already have an authoritative central server (like Figma), server-ordered LWW per property is far cheaper.
 
 > [!TIP]
-> **The Golden Rule:** The magic is in the *merge function*, not the data. If merge is **order-independent** (commutative), **grouping-independent** (associative) and **repeat-safe** (idempotent), replicas converge. Design the type so that every operation fits that shape, and test the three laws.
+> **Free PDF Notes:** [Download SD-H-019.pdf](/notes/system-design/SD-H-019.pdf)
+
+## Roadmap
+
+When multiple regions or offline clients write concurrently without coordination, naive merges drop updates or resurrect deleted items; this lesson shows how CRDTs guarantee conflict-free convergence and where their limits lie.
+
+After this lecture you will be able to:
+- State the three semilattice merge laws (**commutativity**, **associativity**, **idempotence**) and property-test any merge function against them.
+- Implement **G-Counters**, **PN-Counters**, **LWW-Registers**, and **OR-Sets** and explain why OR-Sets prevent resurrected removals.
+- Compare **state-based (CvRDT)** and **operation-based (CmRDT)** replication across network assumptions and message size.
+- Identify invariants CRDTs cannot enforce (bounded counters, uniqueness) and when a central server (Figma's approach) is simpler.
+
+> [!key]
+> A CRDT (Conflict-Free Replicated Data Type) is a replicated data structure whose **merge** function is commutative, associative, and idempotent, guaranteeing **strong eventual consistency** without coordination—at the cost of metadata growth and no global invariants.
 
 ---
 
@@ -59,6 +74,12 @@ The classic types:
 | **G-Set** | A set | Add | Union | The set |
 | **LWW-Register** | (value, timestamp, replica id) | Write with a new stamp | Keep the larger stamp | The value |
 | **OR-Set** (observed-remove) | Elements with unique tags, plus removed tags | Add a fresh tag; remove the tags you *have seen* | Union of tags and removals | Elements with a live tag |
+
+> [!model]
+> Think of a **G-Counter** as a scorecard with one column per player (region): each player only writes in their own column, and when two copies of the scorecard meet, they take the higher score in each column. Because nobody ever edits someone else's column, merging never overwrites another region's increments.
+
+> [!pitfall]
+> **Using a plain `Set` with union-on-merge for a shopping cart.** If Replica A deletes `"book"` while Replica B still has `"book"`, merging by plain set union brings `"book"` back from the dead. Always use an **OR-Set** (or tombstones) so removals propagate.
 
 > [!WARNING]
 > **A merge that is "just a union" is not automatically right.** A plain set that deletes on remove and merges by union brings removed elements back from any replica that still has them (see section 5). Removal needs its own record (tags or tombstones).
@@ -695,25 +716,82 @@ Vector clocks only *detect* concurrency and leave siblings for the application t
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What makes a data type a CRDT, and why does it guarantee convergence without coordination?**  
+> Its merge function is **commutative** ($a \sqcup b = b \sqcup a$), **associative** ($(a \sqcup b) \sqcup c = a \sqcup (b \sqcup c)$), and **idempotent** ($a \sqcup a = a$). Because merge is a least-upper-bound join on a semilattice, any two replicas that receive the same updates—in any order and with arbitrary duplicates—converge to the exact same state (**strong eventual consistency**).
+
+> [!interview]
+> **How does an OR-Set (Observed-Remove Set) handle a concurrent add and remove of the same cart item?**  
+> Each `add(x)` generates a fresh unique tag. `remove(x)` only tombstones the tags that the removing replica has *observed*. If another replica concurrently adds `x`, that add creates a brand-new tag not in the remover's tombstone set, so after merging, `x` remains in the set (**add wins**).
+
+> [!interview]
+> **Can you use a PN-Counter CRDT to enforce "inventory stock must never go below zero"?**  
+> No. CRDTs allow uncoordinated writes on separate replicas, so two regions can each decrement the last remaining item before merging, driving the merged count below zero. Enforcing global bounds or uniqueness requires coordination (a single leader, consensus, or pre-allocated regional escrow quotas).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CRDTs Quiz](/practice/quizzes/ds-crdts-explained/).
+
+<details>
+<summary><strong>1. What are the three algebraic laws a state-based CRDT merge function must satisfy?</strong></summary>
+
+**Commutativity** (order doesn't matter), **associativity** (grouping doesn't matter), and **idempotence** (duplicates don't matter).
+</details>
+
+<details>
+<summary><strong>2. Why does a G-Counter merge by taking the per-replica `max` rather than summing two replicas' totals?</strong></summary>
+
+Summing two replicas' maps would double-count increments on every repeated merge (violating idempotence). Because each replica only increments its own entry monotonically, `max` is idempotent, commutative, and associative.
+</details>
+
+<details>
+<summary><strong>3. What failed in the property test when using a naive overwrite register?</strong></summary>
+
+**Commutativity** failed in 1,835 of 2,000 random trials (~92%): merging A into B produced a different value than merging B into A, causing replicas to diverge.
+</details>
+
+<details>
+<summary><strong>4. How do state-based (CvRDT) and operation-based (CmRDT) CRDTs differ in network requirements?</strong></summary>
+
+State-based CRDTs tolerate message loss, duplication, and reordering (eventual delivery is enough), at the cost of larger payloads; operation-based CRDTs send tiny operations but require reliable, causal, non-duplicated delivery.
+</details>
+
+<details>
+<summary><strong>5. Why did Figma choose a server-ordered LWW-per-property design instead of true decentralized CRDTs?</strong></summary>
+
+Figma already has an authoritative central server that defines event order, so it avoids the metadata and complexity overhead that decentralized CRDTs pay when there is no central authority.
+</details>
+
+<details>
+<summary><strong>6. What is the main operational downside of OR-Sets and tombstones over long lifetimes?</strong></summary>
+
+Tombstoned tags accumulate and grow object metadata size unboundedly unless compacted or garbage-collected once all replicas have observed the removals.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          CRDTs — MASTER CHEAT SHEET                                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. IDEA: merge is commutative + associative + idempotent -> any order, duplicates OK -> converge.       |
-+---------------------------------------------------------------------------------------------------------+
-| 2. G-COUNTER: tally per replica, inc own, merge = per-replica max, value = sum. PN = two G-Counters.    |
-+---------------------------------------------------------------------------------------------------------+
-| 3. OR-SET: unique tag per add; remove kills only SEEN tags; concurrent add wins. Plain union loses removes.|
-+---------------------------------------------------------------------------------------------------------+
-| 4. REGISTERS: LWW with (timestamp, replica id). Naive overwrite is NOT commutative.                     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. LIMITS: no invariants (>= 0, unique). Metadata grows (tombstones). Use libraries for text.           |
-+---------------------------------------------------------------------------------------------------------+
-| 6. TEST THE LAWS with random states. With a central server, LWW per property may be enough (Figma).     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] CRDTs Explained — Master Cheat Sheet
+> ### 1. The Three Merge Laws
+> - **Commutative:** $a \sqcup b = b \sqcup a$ (order-independent)
+> - **Associative:** $(a \sqcup b) \sqcup c = a \sqcup (b \sqcup c)$ (grouping-independent)
+> - **Idempotent:** $a \sqcup a = a$ (duplicate-safe)
+>
+> ### 2. Core CRDT Types
+> - **G-Counter / PN-Counter:** Per-replica tallies merged by `max`; value is $\sum$ (or $P - N$).
+> - **OR-Set:** Fresh tag per `add`; `remove` tombstones only *seen* tags (add-wins; no resurrected deletes).
+> - **LWW-Register:** `(timestamp, replica_id)` tie-breaker; naive overwrite breaks commutativity.
+>
+> ### 3. Limits & Engineering Checklist
+> - [ ] Property-test all custom merge functions for commutativity, associativity, and idempotence
+> - [ ] Never use plain CRDTs for global invariants (`stock >= 0`, unique usernames)
+> - [ ] Key counters by region/node (not per-client) and compact tombstones to bound metadata
+> - [ ] Use maintained libraries (Yjs, Automerge, Riak/Redis CRDTs) rather than hand-rolling sequence CRDTs
 
 ---
 
@@ -728,7 +806,7 @@ Vector clocks only *detect* concurrency and leave siblings for the application t
 
 ## Free PDF Notes
 
-[SD-H-019.pdf](https://backendroadmap.com/notes/system-design/SD-H-019.pdf)
+[SD-H-019.pdf](/notes/system-design/SD-H-019.pdf)
 
 ---
 

@@ -1,0 +1,211 @@
+{
+  "title": "Dead-Letter Queues: Handling Poison Messages (Retry Limits & Redrive)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/10-messaging/09-dead-letter-queues/README.md",
+  "description": "Isolating poison messages with Dead-Letter Queues, transient vs permanent error classification, bounded retries, forensic headers, and safe redrive.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a 'poison message' in a messaging system?",
+      "options": [
+        { "id": "a", "text": "A message that fails deterministically on every processing attempt due to bad data or a consumer bug" },
+        { "id": "b", "text": "Any message delayed by more than 100 ms" },
+        { "id": "c", "text": "A message encrypted with TLS" },
+        { "id": "d", "text": "A tombstone record in a compacted topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Poison messages cannot succeed regardless of how many times they are retried and will block partitions or starve workers if not isolated."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should a consumer handle a permanent error such as JsonParseException or a schema validation failure?",
+      "options": [
+        { "id": "a", "text": "Route it straight to the Dead-Letter Queue with 0 retries" },
+        { "id": "b", "text": "Retry 50 times with exponential backoff" },
+        { "id": "c", "text": "Crash the consumer pod so Kubernetes restarts it" },
+        { "id": "d", "text": "Silently drop it without logging" }
+      ],
+      "answer": ["a"],
+      "explanation": "Permanent/deterministic failures will fail 100% of retries; wasting retries delays isolation and burns CPU."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Kafka, what is the correct order of operations when moving a failed message to a DLQ?",
+      "options": [
+        { "id": "a", "text": "Produce to the DLQ with acks=all, wait for broker ack, and THEN commit the main topic offset" },
+        { "id": "b", "text": "Commit the main topic offset first, then asynchronously fire-and-forget to the DLQ" },
+        { "id": "c", "text": "Write to the DLQ with acks=0 and never commit the main offset" },
+        { "id": "d", "text": "Delete the main topic partition" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting for the DLQ ack before committing the main offset guarantees the message is never lost if the DLQ write fails."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Amazon SQS, which setting bounds how many times a message is delivered before moving to the DLQ?",
+      "options": [
+        { "id": "a", "text": "maxReceiveCount in the RedrivePolicy" },
+        { "id": "b", "text": "enable.idempotence" },
+        { "id": "c", "text": "linger.ms" },
+        { "id": "d", "text": "min.insync.replicas" }
+      ],
+      "answer": ["a"],
+      "explanation": "SQS increments ApproximateReceiveCount on each delivery; once it exceeds maxReceiveCount, SQS moves the message to the configured DLQ."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do classic RabbitMQ queues risk infinite redelivery loops on poison messages if you only use basic.nack(requeue=true)?",
+      "options": [
+        { "id": "a", "text": "Classic queues don't cap requeues by default; Quorum Queues add x-delivery-limit to route to a DLX after N attempts" },
+        { "id": "b", "text": "RabbitMQ deletes the queue after 1 nack" },
+        { "id": "c", "text": "basic.nack blocks all producers globally" },
+        { "id": "d", "text": "RabbitMQ does not support Dead-Letter Exchanges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requeueing without a delivery counter loops forever; Quorum Queues track x-delivery-limit and dead-letter once exceeded."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Setting up an automated cron job that redrives all DLQ messages back to the main queue every 15 minutes is a recommended best practice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Blind auto-redrive creates an infinite boomerang loop for permanent poison messages. Use retry topics for transient errors and redrive DLQs only after fixing the root cause."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which set of headers is essential to attach when publishing a message to a DLQ?",
+      "options": [
+        { "id": "a", "text": "Original topic/partition/offset, error class & message, stack/trace-id, retry count, and failure timestamp" },
+        { "id": "b", "text": "Only the producer's MAC address" },
+        { "id": "c", "text": "Only the HTTP User-Agent string" },
+        { "id": "d", "text": "No headers—keep only the raw bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forensic headers let engineers pinpoint the exact failing code path, trace ID, and source offset without guessing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should a DLQ's retention period (e.g., 14-30 days) be significantly longer than the main topic's retention?",
+      "options": [
+        { "id": "a", "text": "To give engineers enough time to investigate, ship a fix, and redrive failed events before they expire" },
+        { "id": "b", "text": "Because Kafka requires DLQs to have 10x more partitions" },
+        { "id": "c", "text": "To make log compaction run faster" },
+        { "id": "d", "text": "Because SQS charges less for longer retention" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a bug happens over a weekend or takes days to patch, short DLQ retention would permanently expire the quarantined events."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What ordering side effect occurs when a Kafka consumer routes a failing OrderCreated event to a DLQ and commits its offset?",
+      "options": [
+        { "id": "a", "text": "Subsequent events for the same order_id (e.g., OrderUpdated) in that partition are processed ahead of OrderCreated" },
+        { "id": "b", "text": "Kafka automatically pauses all other topics in the cluster" },
+        { "id": "c", "text": "The DLQ automatically merges back into the main partition in order" },
+        { "id": "d", "text": "Partition count drops to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping a message to a DLQ unblocks the partition—which breaks strict per-key ordering for later events on that key."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Before redriving 100,000 messages from a DLQ back into production, what must you verify?",
+      "options": [
+        { "id": "a", "text": "The root-cause bug is fixed, consumers are idempotent, unrecoverable records are filtered, and the redrive is rate-limited" },
+        { "id": "b", "text": "All production consumers are shut down" },
+        { "id": "c", "text": "enable.auto.commit is turned on" },
+        { "id": "d", "text": "acks=0 is enabled on the main topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unthrottled redrives can DoS production consumers/DBs, and non-idempotent consumers can duplicate side effects."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If a DLQ has 0 alerts configured and nobody monitors dlq_ingress, a DLQ becomes a silent data-loss black hole.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "DLQs only prevent pipeline stalls; without alerting and an operational redrive runbook, failed business events are silently forgotten."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can you safely redrive DLQ messages when the main topic's event schema has evolved since they failed?",
+      "options": [
+        { "id": "a", "text": "Rely on backward-compatible schemas in Schema Registry or run a migration script during redrive to upgrade payloads" },
+        { "id": "b", "text": "Delete the Schema Registry" },
+        { "id": "c", "text": "Send the old payloads with acks=0" },
+        { "id": "d", "text": "Truncate the main topic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Either consumers remain backward-compatible with old schema versions, or the redrive job transforms the old payload to the new schema."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which error is a TRANSIENT failure that should be retried before going to a DLQ?",
+      "options": [
+        { "id": "a", "text": "HTTP 503 Service Unavailable or PostgreSQL serialization deadlock" },
+        { "id": "b", "text": "Malformed UTF-8 / invalid JSON syntax" },
+        { "id": "c", "text": "HTTP 400 Bad Request due to negative order quantity" },
+        { "id": "d", "text": "Missing required field in an immutable Avro record" }
+      ],
+      "answer": ["a"],
+      "explanation": "503s and transient DB deadlocks often succeed on retry; malformed JSON and 400s fail deterministically."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens in Kafka if a consumer simply catches an exception, logs it, and does NOT send to a DLQ (or commits anyway)?",
+      "options": [
+        { "id": "a", "text": "Silent data loss—the message is skipped and never processed" },
+        { "id": "b", "text": "The broker automatically creates a DLQ topic" },
+        { "id": "c", "text": "The producer retries the message" },
+        { "id": "d", "text": "The consumer group rebalances" }
+      ],
+      "answer": ["a"],
+      "explanation": "Swallowing exceptions and committing the offset silently drops the failed event."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a DLQ, what is the risk of storing sensitive PII (like raw credit card numbers) in plaintext forensic headers or payloads?",
+      "options": [
+        { "id": "a", "text": "DLQs often have broader engineering access and longer retention, creating a compliance/security exposure" },
+        { "id": "b", "text": "Kafka refuses to store strings longer than 10 characters in headers" },
+        { "id": "c", "text": "PII causes murmur2 hashing to fail" },
+        { "id": "d", "text": "SQS automatically deletes messages containing numbers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Redact/tokenize PII or enforce strict ACLs and encryption on DLQs because engineers inspect DLQ payloads during debugging."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In SQS, redriving messages from a DLQ back to the source queue can be done natively with StartMessageMoveTask.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "AWS SQS provides native DLQ redrive (StartMessageMoveTask) with configurable maxNumberOfMessagesPerSecond rate limiting."
+    }
+  ]
+}

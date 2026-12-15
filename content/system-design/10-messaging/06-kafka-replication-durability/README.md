@@ -1,15 +1,37 @@
 # Kafka Replication & Durability: ISR, min.insync.replicas, acks=all
 
-> **Prerequisites:** [Lesson 05: Kafka Consumer Groups & Rebalancing](../05-kafka-consumer-groups-rebalancing/README.md).  
-> **Estimated Reading Time:** 25–28 minutes  
-> **Target Audience:** Backend and platform engineers designing zero-data-loss Kafka clusters, and candidates asked "how does Kafka guarantee durability when a broker dies—and when can it still lose data?"  
-> **Free PDF Notes:** [Download SD-I-006.pdf](https://backendroadmap.com/notes/system-design/SD-I-006.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 6 of 20** · Prerequisites: [Lesson 05: Kafka Consumer Groups & Rebalancing](../05-kafka-consumer-groups-rebalancing/README.md)
 
-> [!NOTE]
-> **In one line:** Kafka achieves durability by replicating each partition across $RF$ brokers (1 **Leader**, $RF - 1$ **Followers**), tracking which followers are caught up in the **In-Sync Replicas (ISR)** set, advancing the **High Watermark (HW)** only once all ISR members persist a record, and gating `acks=all` writes on **`min.insync.replicas`**—explicitly choosing **CP (consistency/durability)** over **AP (availability)** when `unclean.leader.election.enable=false`.
+> [!sixty]
+> 1. **The production durability triad.** Set `replication.factor=3`, `min.insync.replicas=2`, `acks=all`, and `unclean.leader.election.enable=false` to survive 1 broker failure with zero data loss and zero downtime.
+> 2. **High Watermark (HW) gates visibility.** Consumers can only read up to the High Watermark—the lowest Log End Offset (LEO) across all In-Sync Replicas (ISR).
+> 3. **Availability vs. durability math.** Write availability tolerates $RF - \text{min.isr}$ broker failures; durability tolerates $\text{min.isr} - 1$ failures. Setting $\text{min.isr} = RF$ leaves zero tolerance for rolling reboots.
+> 4. **Kafka chooses CP over AP on total ISR loss.** With `unclean.leader.election.enable=false`, if all ISR brokers die, the partition halts rather than promoting an out-of-sync replica and losing committed records.
+> 5. **Leader Epoch prevents truncation races.** Tagging records with `(LeaderEpoch, StartOffset)` stops followers from truncating committed data during rapid multi-broker failovers.
 
 > [!TIP]
-> **The Golden Rule:** The production durability triad is **`replication.factor = 3`**, **`min.insync.replicas = 2`**, **`acks = all`**, and **`unclean.leader.election.enable = false`**. That survives **1** broker failure with zero data loss and zero downtime, and halts writes rather than losing or diverging data if **2** brokers fail simultaneously.
+> **Free PDF Notes:** [Download SD-I-006.pdf](/notes/system-design/SD-I-006.pdf)
+
+## Roadmap
+
+Understanding Kafka's ISR replication model is essential for designing zero-data-loss pipelines and knowing exactly what happens during broker crashes and rolling upgrades.
+
+After this lecture you will be able to:
+- Trace how Leaders, Followers, Log End Offset (LEO), and High Watermark (HW) coordinate replication.
+- Calculate fault-tolerance budgets for write availability ($RF - \text{min.isr}$) and durability ($\text{min.isr} - 1$).
+- Explain why Kafka uses ISR-based replication for partition data and Raft (KRaft) for cluster metadata.
+- Explain how Leader Epoch (KIP-101) prevents log divergence during failover races.
+- Configure rack awareness (`broker.rack`, `client.rack`) and safe rolling-upgrade checks (`UnderReplicatedPartitions == 0`).
+
+> [!key]
+> Kafka achieves durability by replicating each partition across $RF$ brokers, tracking caught-up followers in the ISR, advancing the High Watermark only once all ISR members persist a record, and gating `acks=all` writes on `min.insync.replicas`—choosing CP over AP when `unclean.leader.election.enable=false`.
+
+> [!model]
+> **Page Cache Replication Over Per-Write `fsync`:** Kafka's durability comes from replicating writes across multiple independent brokers' OS page caches (different machines/AZs) rather than calling `fsync()` on every single message—giving both SSD-beating throughput and hardware-crash durability.
+
+> [!pitfall]
+> **Setting `min.insync.replicas = RF`:** If `RF=3` and `min.insync.replicas=3`, every single `acks=all` write requires all 3 brokers to be online. A single planned rolling reboot or unexpected broker crash immediately stalls all producers with `NotEnoughReplicasException`. Always leave headroom ($RF=3$, `min.isr=2`).
 
 ---
 
@@ -493,26 +515,82 @@ With `RF=3`, both `min.insync.replicas=2` and Raft need 2 replicas. However, ISR
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **What is the difference between `acks=all` with `min.insync.replicas=1` vs. `min.insync.replicas=2` on an `RF=3` topic?**  
+> With `min.insync.replicas=1`, if both followers fall out of the ISR, the leader becomes the sole ISR member and `acks=all` succeeds after writing to only 1 broker—losing data if that broker's disk dies. `min.insync.replicas=2` rejects writes (`NotEnoughReplicasException`) whenever fewer than 2 replicas are in sync, guaranteeing at least 2 copies exist.
+
+> [!interview]
+> **How does Kafka prevent consumers from reading uncommitted records that only exist on the leader?**  
+> Consumers can only read up to the **High Watermark (HW)**, which is the minimum Log End Offset (LEO) across all replicas in the ISR. Records between HW and the leader's LEO are invisible to consumers until followers fetch them and the leader advances HW.
+
+> [!interview]
+> **What happens if all ISR brokers for a partition go offline simultaneously?**  
+> With `unclean.leader.election.enable=false` (the safe default), Kafka chooses Consistency (CP) over Availability (AP): the partition stays offline (`OfflinePartitionsCount > 0`) until an ISR broker returns, rather than electing a lagging non-ISR replica that would lose committed messages.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Replication & Durability Quiz](/practice/quizzes/msg-kafka-replication-durability/).
+
+<details>
+<summary><strong>1. With `RF=3` and `min.insync.replicas=2`, how many broker failures can a partition tolerate while still accepting `acks=all` writes?</strong></summary>
+
+`RF - min.isr = 3 - 2 = 1` broker failure. If 2 brokers fail simultaneously, `acks=all` producers receive `NotEnoughReplicasException`.
+</details>
+
+<details>
+<summary><strong>2. Why is setting `min.insync.replicas = RF` (e.g., 3 and 3) dangerous in production?</strong></summary>
+
+It leaves `3 - 3 = 0` failure tolerance: even a single broker reboot during maintenance halts all `acks=all` writes.
+</details>
+
+<details>
+<summary><strong>3. What is the High Watermark (HW) in a Kafka partition?</strong></summary>
+
+The highest offset replicated to **every** replica currently in the ISR. Consumers are not allowed to read beyond HW.
+</details>
+
+<details>
+<summary><strong>4. When does a follower get removed from the ISR?</strong></summary>
+
+When it fails to fetch from the leader (or hasn't caught up to the leader's LEO) within `replica.lag.time.max.ms` (default 30 seconds).
+</details>
+
+<details>
+<summary><strong>5. Why did Kafka introduce Leader Epoch (KIP-101) instead of relying solely on High Watermark for follower truncation?</strong></summary>
+
+Under HW-only recovery, rapid sequential leader failovers could cause followers to truncate committed records or diverge. `(LeaderEpoch, StartOffset)` lets brokers query `OffsetsForLeaderEpoch` and truncate only genuinely uncommitted records.
+</details>
+
+<details>
+<summary><strong>6. What must you verify before rebooting the next broker during a rolling Kafka cluster upgrade?</strong></summary>
+
+Verify `UnderReplicatedPartitions == 0` (and `OfflinePartitionsCount == 0`) so all partitions are fully replicated across `RF` brokers before taking the next broker down.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|               KAFKA REPLICATION & DURABILITY — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. GOLDEN TRIAD: RF=3 + min.insync.replicas=2 + acks=all + unclean.leader.election.enable=false.        |
-+---------------------------------------------------------------------------------------------------------+
-| 2. QUORUM MATH: Write availability = (RF - min.isr) failures. Durability = (min.isr - 1) failures.      |
-|    Never set min.insync.replicas = RF (0 tolerance for rolling reboots!).                               |
-+---------------------------------------------------------------------------------------------------------+
-| 3. HIGH WATERMARK (HW): Lowest LEO across all ISR members. Consumers only read <= HW.                   |
-+---------------------------------------------------------------------------------------------------------+
-| 4. DURABILITY SOURCE: Replication to multiple independent brokers' page caches (not per-write fsync).   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. RACK AWARENESS: Set broker.rack=<az> on all brokers; use KIP-392 client.rack to cut cross-AZ egress. |
-+---------------------------------------------------------------------------------------------------------+
-| 6. UPGRADES: Always wait for UnderReplicatedPartitions == 0 before rebooting the next broker.           |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Kafka Replication & Durability — Master Cheat Sheet
+> ### 1. Production Durability Triad
+> - **Settings:** `replication.factor=3` + `min.insync.replicas=2` + `acks=all` + `unclean.leader.election.enable=false`.
+> - **Failure math:** Write availability $= RF - \text{min.isr}$ failures; durability $= \text{min.isr} - 1$ failures.
+> - **Never:** Set `min.insync.replicas = RF` (zero tolerance for rolling reboots!).
+>
+> ### 2. Replication Mechanics
+> - **LEO (Log End Offset):** Next offset to be written on a replica.
+> - **HW (High Watermark):** Lowest LEO across all ISR members; consumers only read $\le \text{HW}$.
+> - **Leader Epoch:** Prevents log divergence and committed-data truncation during rapid failovers.
+>
+> ### 3. Operations & Cost Checklist
+> - [ ] Set `broker.rack=<az>` across 3 AZs and use KIP-392 `client.rack` to cut cross-AZ egress
+> - [ ] Wait for `UnderReplicatedPartitions == 0` before rebooting the next broker in rolling upgrades
+> - [ ] Keep `unclean.leader.election.enable=false` on all financial/stateful topics
+> - [ ] Alert on `OfflinePartitionsCount > 0` and sustained `UnderReplicatedPartitions > 0`
 
 ---
 
@@ -527,7 +605,7 @@ With `RF=3`, both `min.insync.replicas=2` and Raft need 2 replicas. However, ISR
 
 ## Free PDF Notes
 
-[SD-I-006.pdf](https://backendroadmap.com/notes/system-design/SD-I-006.pdf)
+[SD-I-006.pdf](/notes/system-design/SD-I-006.pdf)
 
 ---
 

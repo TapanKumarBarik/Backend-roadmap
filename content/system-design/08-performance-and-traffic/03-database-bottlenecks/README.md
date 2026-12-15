@@ -1,15 +1,34 @@
 # Lesson 03: Database Bottlenecks
 
-> **Prerequisites:** [Lesson 01: Stateless Service Design](../01-stateless-service-design/README.md) · [Lesson 29: Database Connection Pooling](../../04-databases/29-database-connection-pooling/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers and DBAs diagnosing saturated Postgres/MySQL fleets and climbing the scale ladder without jumping straight to sharding.  
-> **Free PDF Notes:** [Download SD-J-003.pdf](https://backendroadmap.com/notes/system-design/SD-J-003.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](https://backendroadmap.com/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 3 of 15** · Prerequisites: [Lesson 01: Stateless Service Design](../01-stateless-service-design/README.md) · [Lesson 29: Database Connection Pooling](../../04-databases/29-database-connection-pooling/README.md)
 
-> [!NOTE]
-> **In one line:** Find what the database has run out of (connections, CPU, IOPS, or locks), then climb the ladder in order—optimize queries, add indexes, pool connections, cache, read replicas, partition, and only then shard—measuring after each step.
+> [!sixty]
+> 1. **Diagnose what the database actually ran out of before touching architecture.** Every DB bottleneck falls into one of four buckets: connections, CPU, disk IOPS, or lock contention—each has a different fix.
+> 2. **Adding app pods can make a saturated DB worse.** More stateless pods open more connections and pile more lock waiters onto the primary, amplifying tail latency.
+> 3. **Climb the 7-rung database scaling ladder in order.** Optimize queries (`EXPLAIN`), add composite indexes, pool connections (PgBouncer), cache hot reads (Redis), add read replicas, partition large tables, and shard only as a last resort.
+> 4. **Hot rows ignore hardware upgrades.** Updating one global counter row serializes all writers at $\lambda_{\max} \approx 1/S$; break hot rows with $K$ sharded counters, Redis `INCR` buffers, or async batching.
+> 5. **Watch `wait_event_type` when CPU is low and latency is high.** Idle DB CPU with rising $p_{99}$ almost always signals lock contention, not slow SQL computation.
 
 > [!TIP]
-> **The Golden Rule of Database Scale:** Diagnose before you design. A missing composite index or PgBouncer often beats a six-month sharding project. Never add app servers that open more connections until you know which resource is saturated.
+> **Free PDF Notes:** [Download SD-J-003.pdf](/notes/system-design/SD-J-003.pdf) · [Phase 3, Caching Scaling & Traffic (PDF)](/notes/system-design/Phase3_Caching_Scaling_Traffic_Notes.pdf)
+
+## Roadmap
+
+The database is the most common bottleneck in both production outages and system design interviews—and jumping straight to sharding is the most common mistake.
+
+After this lecture you will be able to:
+- Triage a slow database into connections, CPU, disk IOPS, or lock contention using `pg_stat_activity` and `pg_stat_statements`.
+- Walk the 7-rung database scaling ladder in cost-effective order and measure after each step.
+- Calculate hot-row serialization limits ($\lambda_{\max} \approx 1/S$) and eliminate contention via sharded counters or write buffering.
+- Size PgBouncer transaction pooling so thousands of app connections multiplex onto dozens of server connections.
+- Handle read-replica replication lag safely on read-your-writes paths.
+
+> [!key]
+> Find what the database has run out of (connections, CPU, IOPS, or locks), then climb the scaling ladder in order—queries, indexes, connection pooling, caching, read replicas, partitioning, and only then sharding—measuring after each step.
+
+> [!model]
+> **The 7-Rung Database Ladder:** Treat sharding as a one-way door at the top of a 7-step staircase. Most production bottlenecks are solved on rungs 1–4 (fixing a missing index, adding PgBouncer, or caching hot reads in Redis) in hours rather than months.
 
 ---
 
@@ -52,8 +71,8 @@ FROM pg_stat_statements
 ORDER BY total_exec_time DESC LIMIT 10;
 ```
 
-> [!WARNING]
-> **The Observability Gap:** App $p_{99}$ rising while DB CPU looks idle often means **lock waits**, not “slow SQL.” Always join latency with `wait_event_type` / lock graphs. Conversely, high CPU with healthy locks points to plans and indexes—not sharding.
+> [!pitfall]
+> **Low CPU ≠ Healthy Database:** Application $p_{99}$ spiking while DB CPU looks idle often means **lock waits** (`pg_locks` / `wait_event_type`), not "slow SQL." Conversely, high CPU with healthy locks points to missing indexes or bad query plans—not sharding.
 
 ---
 
@@ -441,23 +460,85 @@ Partitioning splits a table within one database. Sharding spreads data across mu
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **You double the number of stateless API pods during a traffic spike, but overall throughput drops and DB latency spikes. Why?**  
+> The database is the bottleneck. Adding API pods opened more database connections (consuming Postgres memory/context-switching) and piled more concurrent writers onto locks. Fix it by adding a transaction-mode connection pooler (PgBouncer) and identifying the saturated resource via `pg_stat_activity` and `pg_stat_statements`.
+
+> [!interview]
+> **A single `page_views` counter row receives 5,000 updates/sec and causes transactions to time out even on a massive primary DB. How do you fix it?**  
+> A single row serializes writers at $\lambda_{\max} \approx 1/S$ (e.g., 1,000/s for $S=1\text{ ms}$); a bigger box won't remove row-lock serialization. Break the hot row by sharding it into $K$ counter rows (e.g., 64 shards updated randomly and summed on read) or buffering increments in Redis `INCR` and flushing asynchronously.
+
+> [!interview]
+> **Why shouldn't you jump straight to sharding when Postgres hits 90% CPU?**  
+> Sharding is the highest-complexity, least-reversible rung—introducing cross-shard joins, distributed transactions, and resharding pain. Most 90% CPU incidents are caused by a missing composite index, N+1 queries, or uncached hot reads, which are orders of magnitude cheaper to fix first.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Database Bottlenecks Quiz](/practice/quizzes/perf-database-bottlenecks/).
+
+<details>
+<summary><strong>1. What are the four primary resources a database runs out of?</strong></summary>
+
+Connections, CPU, disk IOPS, and lock contention.
+</details>
+
+<details>
+<summary><strong>2. If updating a single hot row takes $S = 1\text{ ms}$ while holding the lock, what is the theoretical maximum update rate on that row?</strong></summary>
+
+$\lambda_{\max} \approx 1 / 0.001\text{ s} = 1{,}000\text{ updates/sec}$. Beyond that, $\rho > 1$ and queues grow unbounded regardless of CPU cores.
+</details>
+
+<details>
+<summary><strong>3. What does PgBouncer in `transaction` pool mode do?</strong></summary>
+
+It multiplexes thousands of client app connections onto a small fixed pool (e.g., 40) of real backend Postgres connections, assigning a server connection only for the duration of a transaction.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between partitioning and sharding?</strong></summary>
+
+Partitioning splits a large table into smaller physical segments within a single database instance; sharding distributes data across multiple independent database servers.
+</details>
+
+<details>
+<summary><strong>5. Why can routing reads to an async read replica break user expectations right after a write?</strong></summary>
+
+Async replication has lag; a user who just updated their profile and immediately reloads may hit a lagging replica and see stale data unless read-your-writes paths route to the primary.
+</details>
+
+<details>
+<summary><strong>6. What is the cost of adding too many indexes to a write-heavy table?</strong></summary>
+
+Every `INSERT`, `UPDATE`, and `DELETE` must update all indexes on the table, increasing write latency, WAL volume, and storage usage.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                           DATABASE BOTTLENECKS — MASTER CHEAT SHEET                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 1. DIAGNOSE: connections · CPU · IOPS · locks (wait events). Don't guess.                               |
-+---------------------------------------------------------------------------------------------------------+
-| 2. HOT ROW: λ_max ≈ 1/S · shard counters · Redis buffer · queue+batch. Bigger box ≠ fix.              |
-+---------------------------------------------------------------------------------------------------------+
-| 3. LADDER: queries → indexes → pooler → cache → replicas → partitions → shards. Measure each step.      |
-+---------------------------------------------------------------------------------------------------------+
-| 4. MATH: more pods × pool size = client conns; pooler keeps server conns ~dozens.                       |
-+---------------------------------------------------------------------------------------------------------+
-| 5. ANTI-PATTERNS: shard-first · ignore EXPLAIN · replica for strong reads · index sprawl.               |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Database Bottlenecks — Master Cheat Sheet
+> ### 1. Four Bottleneck Buckets
+> - **Connections:** Too many pod sessions → use PgBouncer (`pool_mode = transaction`, ~20–100 server conns)
+> - **CPU:** Sequential scans / bad joins → `pg_stat_statements` + `EXPLAIN` + composite indexes
+> - **Disk IOPS:** Random reads missing buffer cache / heavy WAL → tune queries, cache, faster storage
+> - **Locks:** Low CPU + high $p_{99}$ → `pg_stat_activity` `wait_event` + break hot rows
+>
+> ### 2. The 7-Rung Scaling Ladder
+> 1. Optimize queries (`EXPLAIN`) → 2. Add right indexes → 3. Connection pooler (PgBouncer) → 4. Cache hot reads (Redis) → 5. Read replicas (watch lag) → 6. Table partitioning → 7. Sharding (last resort)
+>
+> ### 3. Hot-Row Relief
+> - **Limit:** $\lambda_{\max} \approx 1/S$; at $\rho = 0.95$, queue delay is $20\times$
+> - **Fixes:** $K$ sharded counter rows ($\lambda / K$), Redis `INCR` + periodic flush, or queue + batch aggregate
+>
+> ### 4. Database Triage Checklist
+> - [ ] Inspect `pg_stat_activity` (`wait_event`) and `pg_stat_statements` before changing architecture
+> - [ ] Keep primary peak CPU $\le 70\%$ and hot-row $\rho \le 0.5$
+> - [ ] Route read-your-writes paths to primary when using async read replicas
+> - [ ] Measure latency and resource usage after every single ladder rung
 
 ---
 
@@ -472,7 +553,7 @@ Partitioning splits a table within one database. Sharding spreads data across mu
 
 ## Free PDF Notes
 
-[SD-J-003.pdf](https://backendroadmap.com/notes/system-design/SD-J-003.pdf)
+[SD-J-003.pdf](/notes/system-design/SD-J-003.pdf)
 
 ---
 

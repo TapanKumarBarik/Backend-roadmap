@@ -1,0 +1,213 @@
+{
+  "title": "Clock Skew: Why You Can't Trust Timestamps (NTP, TrueTime)",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/05-clock-skew/README.md",
+  "description": "Quartz drift, NTP skew, wall vs. monotonic clocks, LWW error math, leap seconds, and Google Spanner's TrueTime commit wait.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the difference between clock drift and clock skew?",
+      "options": [
+        { "id": "a", "text": "Drift is the rate a clock runs fast or slow (e.g., 50 ppm); skew is the difference between two clocks at the same instant" },
+        { "id": "b", "text": "Drift only happens in atomic clocks; skew only happens in Python" },
+        { "id": "c", "text": "Skew is always 0 ms on a LAN" },
+        { "id": "d", "text": "They are identical terms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quartz crystals drift over time (e.g., 50 ppm ≈ 4.32 s/day), creating instantaneous skew between machines."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which clock should you use to measure request duration or timeout elapsed time on a single server?",
+      "options": [
+        { "id": "a", "text": "A monotonic clock (e.g., time.monotonic(), Stopwatch, performance.now())" },
+        { "id": "b", "text": "A wall clock (e.g., time.time(), DateTime.UtcNow)" },
+        { "id": "c", "text": "NTP server polling timestamps" },
+        { "id": "d", "text": "A client's browser clock" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic clocks only move forward and are immune to NTP steps or leap-second jumps backwards."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why shouldn't you use a monotonic clock to order events across two different servers?",
+      "options": [
+        { "id": "a", "text": "Each host's monotonic counter starts from an arbitrary local point (like boot time) and has no meaning on other hosts" },
+        { "id": "b", "text": "Monotonic clocks step backwards during leap seconds" },
+        { "id": "c", "text": "Monotonic clocks only have 1-second resolution" },
+        { "id": "d", "text": "Monotonic clocks require GPS hardware" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic clocks are strictly local to one machine; comparing their raw values across servers is meaningless."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is typical NTP clock accuracy on a healthy data-center LAN vs. over the public internet?",
+      "options": [
+        { "id": "a", "text": "~1 ms on a good LAN, ~10–50 ms over the internet (with no hard guarantee)" },
+        { "id": "b", "text": "~1 nanosecond on a LAN, ~1 microsecond on the internet" },
+        { "id": "c", "text": "Guaranteed 0.00 ms everywhere" },
+        { "id": "d", "text": "~10 seconds on a LAN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Network asymmetry and jitter limit NTP to ~1 ms on a LAN and tens of milliseconds over the internet."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With independent normal clock errors of standard deviation σ and a true time gap g between two writes, what does P(newer write loses under LWW) approach as g → 0?",
+      "options": [
+        { "id": "a", "text": "50% (a coin flip)" },
+        { "id": "b", "text": "0%" },
+        { "id": "c", "text": "100%" },
+        { "id": "d", "text": "1%" }
+      ],
+      "answer": ["a"],
+      "explanation": "P(newer loses) = Φ(-g / (σ√2)). At g = 0, Φ(0) = 0.50 (50%)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If two unsynchronized servers have quartz crystals drifting 50 ppm in opposite directions, how far apart can their clocks drift in one day?",
+      "options": [
+        { "id": "a", "text": "~8.64 seconds per day" },
+        { "id": "b", "text": "~4.32 milliseconds per day" },
+        { "id": "c", "text": "~50 microseconds per day" },
+        { "id": "d", "text": "~1 hour per day" }
+      ],
+      "answer": ["a"],
+      "explanation": "50 ppm × 86,400 s/day = 4.32 s/day per clock; drifting in opposite directions gives 8.64 s/day."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does Google Spanner's TrueTime API `TT.now()` return?",
+      "options": [
+        { "id": "a", "text": "A bounded time interval [earliest, latest] guaranteed to contain the true physical time" },
+        { "id": "b", "text": "A single exact nanosecond integer with zero error" },
+        { "id": "c", "text": "A Lamport logical counter" },
+        { "id": "d", "text": "A vector clock per shard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using GPS receivers and atomic clocks, TrueTime exposes its uncertainty ε as an interval [earliest, latest]."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Google Spanner, how does 'commit wait' guarantee external consistency (real-time commit order)?",
+      "options": [
+        { "id": "a", "text": "A transaction picks commit timestamp s = latest and waits until TT.now().earliest > s (~2ε) before releasing locks" },
+        { "id": "b", "text": "Every transaction sleeps for 10 seconds" },
+        { "id": "c", "text": "It disables all replication across data centers" },
+        { "id": "d", "text": "It uses Last-Write-Wins on client browser timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting until earliest > s ensures any subsequent transaction that starts after locks are released will observe a strictly greater timestamp."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the typical TrueTime uncertainty ε and resulting commit wait in Spanner?",
+      "options": [
+        { "id": "a", "text": "ε ≈ 4 ms most of the time (1–7 ms sawtooth), giving a commit wait of ~8 ms (up to ~14 ms)" },
+        { "id": "b", "text": "ε ≈ 500 ms, giving a 1-second commit wait" },
+        { "id": "c", "text": "ε = 0 ms, zero commit wait" },
+        { "id": "d", "text": "ε ≈ 60 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commit wait is roughly 2ε, so ~4 ms uncertainty costs ~8 ms per write transaction."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Without specialized GPS/atomic hardware, how should you order writes in a distributed database?",
+      "options": [
+        { "id": "a", "text": "Use a single leader/sequencer, database sequences, CAS version numbers, or logical/hybrid clocks" },
+        { "id": "b", "text": "Order by client wall-clock timestamps" },
+        { "id": "c", "text": "Use random UUIDs sorted alphabetically" },
+        { "id": "d", "text": "Poll NTP before every SQL INSERT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correctness should not depend on wall-clock synchronization; order writes at a single authority or via causal/versioned primitives."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can a distributed lock lease 'expires at T' fail when clocks are skewed?",
+      "options": [
+        { "id": "a", "text": "A holder with a slow clock may believe its lease is still valid after the lock server has already expired it and granted it to another client" },
+        { "id": "b", "text": "Leases always expire in 0 ms" },
+        { "id": "c", "text": "Monotonic clocks cannot measure 30 seconds" },
+        { "id": "d", "text": "NTP automatically revokes all locks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combine leases (with generous skew/GC margin) and monotonically increasing fencing tokens verified by storage."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What risk does an un-smeared leap second pose to backend services?",
+      "options": [
+        { "id": "a", "text": "The wall clock can repeat a second or step backwards by 1 second, breaking code that assumes time never decreases" },
+        { "id": "b", "text": "All SSDs lose their partitions" },
+        { "id": "c", "text": "TCP port numbers overflow" },
+        { "id": "d", "text": "Monotonic clocks jump backwards by 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "In January 2017, a negative delta from a leap second caused a panic in Cloudflare's DNS service; many providers now smear leap seconds over hours."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: If two servers are both 'synchronized by NTP,' their wall clocks are guaranteed to be within 1 millisecond of each other at all times.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "NTP provides best-effort synchronization with no hard upper bound; network congestion or misconfigured time sources can introduce tens or hundreds of milliseconds of skew."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is sorting distributed logs from multiple hosts by local wall-clock timestamp often misleading during debugging?",
+      "options": [
+        { "id": "a", "text": "Clock skew can make an effect appear with an earlier timestamp than its cause; use trace IDs and causal order instead" },
+        { "id": "b", "text": "JSON logs cannot store timestamps" },
+        { "id": "c", "text": "UTC cannot represent milliseconds" },
+        { "id": "d", "text": "Monotonic clocks are always included in HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed tracing relies on shared Trace/Span IDs and parent-child links rather than raw host wall clocks."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which metric should you alert on across production hosts to catch clock trouble early?",
+      "options": [
+        { "id": "a", "text": "NTP offset, NTP jitter/dispersion, and any sudden clock step events" },
+        { "id": "b", "text": "Number of CPU threads" },
+        { "id": "c", "text": "Total HTTP 404 responses" },
+        { "id": "d", "text": "Local timezone name" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rising NTP offset, jitter, or clock steps warn that hosts are drifting or stepping."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Storing all timestamps in UTC in the database and converting to local timezones only at the edge/UI prevents timezone-offset bugs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Using UTC everywhere internally avoids DST and timezone conversion bugs across distributed services."
+    }
+  ]
+}

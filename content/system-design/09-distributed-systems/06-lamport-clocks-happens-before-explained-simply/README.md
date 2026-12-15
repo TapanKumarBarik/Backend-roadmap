@@ -1,12 +1,31 @@
 # Lamport Clocks & Happens-Before, Explained Simply
 
-> **Prerequisites:** [Lesson 05: Clock Skew](../05-clock-skew/README.md).  
-> **Estimated Reading Time:** 20–24 minutes  
-> **Target Audience:** Backend engineers who need to order events across machines without trusting wall clocks, and candidates asked "how do you order events in a distributed system?"  
-> **Free PDF Notes:** [Download SD-H-006.pdf](https://backendroadmap.com/notes/system-design/SD-H-006.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 6 of 22** · Prerequisites: [Lesson 05: Clock Skew](../05-clock-skew/README.md) · 20–24 min read
 
-> [!NOTE]
-> **In one line:** A Lamport clock is a counter on each node, incremented on every event and carried on every message, so that if event *a* could have caused *b* then *a*'s timestamp is smaller. Ties broken by node ID give a total order every replica agrees on, but the timestamps alone cannot tell you whether two events were concurrent.
+> [!sixty]
+> 1. **Causality replaces wall time.** Lamport's happens-before relation ($a \to b$) captures which events could have influenced which—using local order, message send/receive, and transitivity—with zero clock synchronization.
+> 2. **Three rules run the whole algorithm.** Increment $L$ on every local event and send, attach $L$ to every message, and on receive set $L \leftarrow \max(L, M) + 1$.
+> 3. **The clock condition works in one direction only.** If $a \to b$, then $L(a) < L(b)$; however, $L(a) < L(b)$ does **not** prove $a$ caused $b$ (~97% of concurrent pairs in a simulation had different Lamport values).
+> 4. **Tie-breaking by node ID gives a deterministic total order.** Sorting by $(L, \text{process id})$ ensures every replica agrees on the same order of events, even for concurrent ones.
+> 5. **Lamport clocks are not consensus.** Total order without waiting for every silent node requires consensus (Raft/Paxos), and detecting concurrency requires vector clocks.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-006.pdf](/notes/system-design/SD-H-006.pdf)
+
+## Roadmap
+
+When physical clocks cannot be trusted across machines, logical clocks let distributed nodes agree on causal order without GPS or atomic clocks.
+
+After this lecture you will be able to:
+- Define the **happens-before** ($a \to b$) partial order and distinguish causal chains from concurrent events ($a \parallel b$).
+- Trace Lamport's three counter rules across local events, sends, and receives.
+- Explain why $a \to b \implies L(a) < L(b)$ holds, while the converse fails for concurrent events.
+- Construct a deterministic total order across replicas using $(L, \text{node id})$ pairs.
+- Recognize where Lamport clocks appear in real systems (Raft terms, sequence IDs) and when to upgrade to vector clocks or consensus.
+
+> [!key]
+> A Lamport clock is a single integer counter per node updated on every local event, send, and receive ($\max(L, M) + 1$) so that causes always receive smaller numbers than their effects ($a \to b \implies L(a) < L(b)$). Tie-breaking by node ID yields a deterministic total order, though Lamport timestamps alone cannot detect whether two events were concurrent.
 
 > [!TIP]
 > **The Golden Rule:** If I send you a letter and you reply, my letter happened before your reply, whatever any watch says. A Lamport clock turns that into a counter: causes always get smaller numbers than their effects. The reverse does **not** hold.
@@ -81,6 +100,9 @@ To get a *total* order, break ties with the process ID. Compare the pair $(L, p)
 
 $$(L_a, p_a) < (L_b, p_b) \iff L_a < L_b \ \text{ or }\ (L_a = L_b \text{ and } p_a < p_b)$$
 
+> [!model]
+> **One-Way Implication ($a \to b \implies L(a) < L(b)$):** Think of $L$ as a topological sort number along causal arrows, not a wall clock. You can use the contrapositive safely: if $L(a) \ge L(b)$, then $a$ definitely did *not* cause $b$. But if $L(a) < L(b)$, they might be either causal or completely concurrent.
+
 | Question | Lamport clock answers | Why |
 | :--- | :--- | :--- |
 | Order causally related events? | **Yes** | The clock condition |
@@ -115,6 +137,9 @@ Timestamps look like an order even for events that are not related. A simulation
 | **Concurrent** | 20,849 | Looks ordered in **20,170** of them (96.7%); tied in 679 |
 
 So the one-way guarantee holds perfectly, and yet **about 97% of concurrent pairs would be misread as "one happened first"** if you treated a smaller timestamp as causality. That is the practical reason vector clocks exist.
+
+> [!pitfall]
+> **Resetting a Lamport counter to 0 on node restart:** If a node crashes, restarts with $L = 0$, and sends new messages, those new events can receive smaller timestamps than events it previously caused—breaking the clock condition. Persist $L$ or recover it above the max timestamp seen before sending.
 
 ---
 
@@ -513,25 +538,81 @@ Never for causally related pairs, but for concurrent pairs it looks like an orde
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **If event A has Lamport timestamp 4 and event B has Lamport timestamp 9, did A happen before B?**  
+> Not necessarily. The Lamport clock condition only guarantees one direction: $A \to B \implies L(A) < L(B)$. Events A and B could be completely concurrent on different nodes whose counters happened to be at 4 and 9. To detect concurrency, you need vector clocks.
+
+> [!interview]
+> **How do you turn Lamport timestamps into a total order that all replicas agree on?**  
+> Attach the creating node's unique ID and sort pairs lexicographically by `(L, node_id)`. When two concurrent events share the same `L`, the deterministic `node_id` tie-breaker ensures every replica applies them in the exact same order.
+
+> [!interview]
+> **Why isn't a Lamport-clock total-order queue enough for fault-tolerant replication?**  
+> A node can only safely execute the head of its `(L, node_id)` queue once it has received a higher-timestamped message from *every* other node. If one node crashes or is partitioned, the entire cluster stalls—which is why fault-tolerant systems use consensus (Raft/Paxos) instead.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Lamport Clocks Quiz](/practice/quizzes/ds-lamport-clocks-happens-before/).
+
+<details>
+<summary><strong>1. Node P2 has local Lamport clock $L = 2$ and receives a message stamped $M = 5$. What is P2's new $L$?</strong></summary>
+
+$L \leftarrow \max(2, 5) + 1 = 6$.
+</details>
+
+<details>
+<summary><strong>2. What are the three rules defining the happens-before relation ($a \to b$)?</strong></summary>
+
+(1) $a$ precedes $b$ on the same process; (2) $a$ is sending a message and $b$ is receiving it; or (3) transitivity ($a \to c$ and $c \to b \implies a \to b$).
+</details>
+
+<details>
+<summary><strong>3. What can you safely conclude if $L(a) \ge L(b)$?</strong></summary>
+
+By the contrapositive of the clock condition, $a$ definitely did **not** happen before $b$ ($a$ could not have caused $b$).
+</details>
+
+<details>
+<summary><strong>4. How much space does a Lamport timestamp take per message?</strong></summary>
+
+One integer (typically 8 bytes), regardless of the number of nodes in the cluster.
+</details>
+
+<details>
+<summary><strong>5. How does Raft use the Lamport clock idea?</strong></summary>
+
+Raft's **term** numbers act as a logical clock: servers exchange terms on every RPC and immediately adopt any higher term, forcing stale leaders to step down.
+</details>
+
+<details>
+<summary><strong>6. In the 5-process simulation, roughly what percentage of concurrent event pairs had different Lamport timestamps (and thus looked ordered)?</strong></summary>
+
+About 96.7% (20,170 out of 20,849 concurrent pairs).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          LAMPORT CLOCKS — MASTER CHEAT SHEET                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HAPPENS-BEFORE: same-process order · send before receive · transitive. Else concurrent.              |
-+---------------------------------------------------------------------------------------------------------+
-| 2. RULES: local/send: L = L + 1 · receive(M): L = max(L, M) + 1 · attach L to every message.            |
-+---------------------------------------------------------------------------------------------------------+
-| 3. GUARANTEE: a -> b implies L(a) < L(b).   NOT the reverse.                                            |
-+---------------------------------------------------------------------------------------------------------+
-| 4. TOTAL ORDER: sort by (L, node id). Same everywhere; concurrent events ordered arbitrarily.           |
-+---------------------------------------------------------------------------------------------------------+
-| 5. LIMITS: cannot detect concurrency (vector clocks) · no real time · needs consensus for fault tolerance. |
-+---------------------------------------------------------------------------------------------------------+
-| 6. IN PRACTICE: Raft terms, logical sequence numbers, ordering replicated logs.                         |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Lamport Clocks — Master Cheat Sheet
+> ### 1. Happens-Before ($a \to b$)
+> Same-process order, message send before receive, and transitivity. If neither $a \to b$ nor $b \to a$, the events are **concurrent** ($a \parallel b$).
+>
+> ### 2. The Three Rules & Guarantee
+> - **Local / Send:** $L \leftarrow L + 1$ (attach $L$ to outgoing message)
+> - **Receive($M$):** $L \leftarrow \max(L, M) + 1$
+> - **Clock condition:** $a \to b \implies L(a) < L(b)$ (one direction only! Contrapositive: $L(a) \ge L(b) \implies a \not\to b$)
+> - **Total order:** Sort by $(L, \text{node id})$
+>
+> ### 3. Limits & Usage Checklist
+> - [ ] Use Lamport clocks (8 bytes) for causal ordering, Raft terms, and sequence IDs—not for real time
+> - [ ] Never infer causality from $L(a) < L(b)$; use vector clocks to detect concurrency
+> - [ ] Persist $L$ (or recover max seen) across restarts so counters never reset to 0
+> - [ ] Use consensus (Raft/Paxos), not Lamport queues, when you must tolerate silent/crashed nodes
 
 ---
 
@@ -545,7 +626,7 @@ Never for causally related pairs, but for concurrent pairs it looks like an orde
 
 ## Free PDF Notes
 
-[SD-H-006.pdf](https://backendroadmap.com/notes/system-design/SD-H-006.pdf)
+[SD-H-006.pdf](/notes/system-design/SD-H-006.pdf)
 
 ---
 

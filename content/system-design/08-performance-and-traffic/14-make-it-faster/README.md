@@ -1,15 +1,33 @@
 # Lesson 14: Make It Faster — A Performance Optimization Strategy (2 s → 400 ms)
 
-> **Prerequisites:** [Lesson 10: Profiling](../10-profiling-python/README.md), [Lesson 11: Load Testing](../11-load-testing-vs-stress-soak-spike-tests/README.md), [Lesson 13: Tail Latency](../13-tail-latency-at-scale/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers given a vague “make it faster” mandate who need a repeatable measure–fix–verify loop grounded in Amdahl's Law.  
-> **Free PDF Notes:** [Download SD-J-014.pdf](https://backendroadmap.com/notes/system-design/SD-J-014.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 14 of 15** · Prerequisites: [Lesson 10: Profiling](../10-profiling-python/README.md) · [Lesson 11: Load Testing](../11-load-testing-vs-stress-soak-spike-tests/README.md) · [Lesson 13: Tail Latency](../13-tail-latency-at-scale/README.md)
 
-> [!NOTE]
-> **In one line:** set a measurable target, **trace and profile before touching code**, optimize the biggest part of the **critical path** first (Amdahl's Law), win on round trips, caching, and less data, then verify under realistic load and keep the measurement in place.
+> [!sixty]
+> 1. **Set a measurable target before touching code.** Define the exact goal (e.g., "$p_{95} \le 500\text{ ms}$ at 2,000 RPS") rather than chasing a vague "make it faster" mandate.
+> 2. **Trace and profile the critical path first.** Distributed tracing shows which span is waiting; profiling shows what is hot inside a span—most backend slowness is **waiting and round trips**, not language speed.
+> 3. **Attack the biggest critical-path span (Amdahl's Law).** Optimizing a 5% step by 10x saves only ~4.5% overall; cutting four sequential 400 ms calls into parallel `gather`/`WhenAll` drops 1,600 ms → 400 ms.
+> 4. **Exhaust cheap architectural wins before a rewrite.** Parallelize independent calls, kill N+1 queries, batch, cache/precompute, add indexes, trim payloads, and compress—months-long language rewrites rarely beat fixing round trips.
+> 5. **Change *one* thing, verify under realistic load, and lock in CI guards.** Keep dashboards and CI latency thresholds in place so regressions don't creep back.
 
 > [!TIP]
-> **The Golden Rule of Performance Strategy:** Measure → change **one** thing on the critical path → measure again. Most slowness is **waiting and round trips**, not language choice. Prefer parallel independent calls, kill N+1, cache/precompute, index, trim payloads—*before* a rewrite.
+> **Free PDF Notes:** [Download SD-J-014.pdf](/notes/system-design/SD-J-014.pdf)
+
+## Roadmap
+
+Six-month language rewrites that gain 8% while a two-day index and parallelization fix cuts 60% are classic strategy failures. A repeatable optimization loop prevents wasted engineering months.
+
+After this lecture you will be able to:
+- Execute the 6-step optimization loop: Target → Trace → Profile → Fix biggest critical-path span → Verify under load → Monitor.
+- Compute expected end-to-end gains with Amdahl's Law before investing engineering time.
+- Spot and collapse sequential independent spans (e.g., 4 × 400 ms → parallel 400 ms + cache) while capping concurrency to protect pools.
+- Decide objectively when a runtime/language rewrite is actually justified versus exhausting N+1, indexing, caching, and payload wins first.
+
+> [!key]
+> Set a measurable target, **trace and profile before touching code**, optimize the biggest part of the **critical path** first (Amdahl's Law), win on round trips, caching, and less data, then verify under realistic load and keep regression monitoring in place.
+
+> [!model]
+> **The Critical-Path Scissors:** Look at your distributed trace waterfall like a Gantt chart. Any work *off* the longest dependent chain gives zero end-to-end speedup. Either shorten the widest bar on the critical path, or stack independent sequential bars vertically in parallel (`asyncio.gather` / goroutines)—just cap concurrency so you don't overwhelm DB/HTTP pools.
 
 ---
 
@@ -65,14 +83,8 @@ flowchart TD
 
 Sequential → ~1,600 ms + render. Parallel → wait for max(400) + render.
 
-### The Observability Gap
-
-| Vantage Point | Captures | Hides |
-| :--- | :--- | :--- |
-| **Guess / rewrite itch** | Activity | Real waiting spans |
-| **Single local curl** | One sample | p95/p99 under load |
-| **Off-critical-path micro-opt** | Local win | Zero end-to-end change |
-| **Metrics to add** | Trace coverage, p50/p95/p99, error rate, cost | “Feels faster” anecdotes |
+> [!pitfall]
+> **Off-Critical-Path Micro-Optimizing & Rewrite-First Bias:** Optimizing a non-critical-path function or rewriting Python to Go without tracing first yields tiny gains. Equally, testing with a single local `curl` hides $p_{95}/p_{99}$ and pool saturation—and parallelizing calls without capping concurrency can exhaust downstream connection pools.
 
 ---
 
@@ -470,34 +482,89 @@ Performance tests in CI, dashboards, and alerts on the target metrics.
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A product page takes 2,000 ms to load: four independent service calls (`recommendations`, `reviews`, `product`, `user`, 400 ms each) run sequentially, followed by 400 ms rendering. How do you get it under 500 ms?**  
+> First trace the waterfall to confirm the critical path. Run the four independent calls in parallel (`asyncio.gather` / `errgroup`), dropping 1,600 ms → ~400 ms. Then cache or precompute `recommendations` and trim/optimize rendering so total $p_{95}$ drops from ~2,000 ms to ~400 ms—without rewriting any service.
+
+> [!interview]
+> **A teammate wants to spend a week optimizing a helper function that accounts for 5% of request latency, claiming they can make it 10x faster. Should you prioritize it?**  
+> No. By Amdahl's Law, speeding up $p = 0.05$ by $s = 10$ gives $1 / (0.95 + 0.05/10) \approx 1.047$—less than a 5% overall improvement. Attack the largest span on the critical path instead.
+
+> [!interview]
+> **When is a language or runtime rewrite actually justified for performance?**  
+> Only *after* tracing, profiling, and load testing prove that the language runtime itself is the dominant bottleneck on the critical path and cheaper wins (killing N+1s, batching, indexing, caching, parallelizing I/O, payload trimming) are exhausted.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Make It Faster Strategy Quiz](/practice/quizzes/perf-make-it-faster/).
+
+<details>
+<summary><strong>1. What is the "critical path" in a distributed trace?</strong></summary>
+
+The longest chain of dependent spans from request start to response end—any optimization off the critical path does not improve end-to-end latency.
+</details>
+
+<details>
+<summary><strong>2. Using Amdahl's Law, what is the overall speedup if you make a 5% step 10x faster?</strong></summary>
+
+$1 / (0.95 + 0.05 / 10) = 1 / 0.955 \approx 1.047$ (~4.7% overall speedup).
+</details>
+
+<details>
+<summary><strong>3. What is the most common source of backend slowness before language CPU speed?</strong></summary>
+
+Waiting and network/DB round trips (sequential independent calls, N+1 queries, missing indexes, uncached reads).
+</details>
+
+<details>
+<summary><strong>4. What risk do you introduce when you parallelize 20 independent backend calls per request?</strong></summary>
+
+Higher instantaneous concurrency against downstream services and connection pools—you must cap concurrency (e.g., semaphore) and size pools with Little's Law.
+</details>
+
+<details>
+<summary><strong>5. Why should you change only *one* thing per measurement iteration?</strong></summary>
+
+Changing multiple variables at once makes it impossible to know which change helped, which hurt, or which introduced a regression.
+</details>
+
+<details>
+<summary><strong>6. How do you prevent performance from regressing after an optimization sprint?</strong></summary>
+
+Keep trace/percentile dashboards, alert on target SLOs, and run critical-path performance tests with hard thresholds in CI.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                    PERFORMANCE OPTIMIZATION STRATEGY  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Target → trace → profile → fix biggest critical-path win → verify → keep monitoring.
-
-LOOP          measure · change ONE thing · measure again | stop at target
-AMDAHL        speedup=1/((1-p)+p/s) | tiny p ⇒ tiny overall gain | attack largest span first
-CRITICAL PATH longest dependent chain | parallelize independent spans (gather/WhenAll)
-USUAL WINS    kill N+1 · batch · parallel · cache/precompute · index · trim/paginate · compress
-VERIFY        realistic load · p50/p95/p99 · errors · cost | CI + dashboards against regressions
-
-WORKED        4×400ms seq=1600 → parallel≈400 → +cache recs ≈400ms page (2s→0.4s class)
-REWRITE LAST  after proof runtime is the bottleneck; waiting/round-trips usually dominate
-
-ANTI-PATTERNS X no target  X off critical path  X sequential independents  X N+1
-              X cache-first guess  X no regression watch  X rewrite-first
-NEXT          Backpressure → [SD-J-015] Lesson 15
-====================================================================================================
-```
+> [!cheatsheet] Make It Faster — Master Cheat Sheet
+> ### 1. The 6-Step Optimization Loop
+> 1. Set measurable target ($p_{95}/p_{99}$ @ RPS) → 2. Trace critical path → 3. Profile hot spans → 4. Fix **one** biggest critical-path win → 5. Verify under realistic load → 6. Keep CI/dashboard guards.
+>
+> ### 2. Amdahl & Critical Path
+> - **Amdahl's Law:** $\text{Speedup} = 1 / ((1 - p) + p/s)$ — tiny $p$ yields tiny overall gain
+> - **Critical Path:** Longest dependent chain; parallelize independent calls (`gather`/`WhenAll`) with concurrency caps
+>
+> ### 3. High-Leverage Wins (Before Any Rewrite)
+> - Parallelize independent RPCs · Kill N+1 queries · Batch · Cache/precompute · Add DB indexes · Trim/paginate payloads · Compress
+> - **Worked Example:** $4 \times 400\text{ ms}$ seq ($1600\text{ ms}$) → parallel ($\sim 400\text{ ms}$) + cache recs → $\sim 400\text{ ms}$ total
+>
+> ### 4. Optimization Strategy Checklist
+> - [ ] Define a numeric SLO target before changing any code
+> - [ ] Trace first to locate waiting spans on the critical path
+> - [ ] Cap concurrency when parallelizing calls to protect connection pools
+> - [ ] Stop optimizing once the target is met and lock in CI regression tests
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the optimization loop, Amdahl examples, and interview answers: [SD-J-014.pdf](https://backendroadmap.com/notes/system-design/SD-J-014.pdf).
+Download these notes as a printable PDF with the optimization loop, Amdahl examples, and interview answers: [SD-J-014.pdf](/notes/system-design/SD-J-014.pdf).
 
 ---
 

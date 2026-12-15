@@ -1,15 +1,35 @@
 # Lesson 12: Queueing Theory — Little's Law & Why Not to Run at 95% CPU
 
-> **Prerequisites:** [Lesson 09: The USE Method](../09-the-use-method/README.md), [Lesson 11: Load Testing](../11-load-testing-vs-stress-soak-spike-tests/README.md).  
-> **Estimated Reading Time:** 32–35 minutes  
-> **Target Audience:** Backend engineers sizing pools, setting utilization targets, and explaining why latency triples from 70% → 90% CPU.  
-> **Free PDF Notes:** [Download SD-J-012.pdf](https://backendroadmap.com/notes/system-design/SD-J-012.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 12 of 15** · Prerequisites: [Lesson 09: The USE Method](../09-the-use-method/README.md) · [Lesson 11: Load Testing](../11-load-testing-vs-stress-soak-spike-tests/README.md)
 
-> [!NOTE]
-> **In one line:** Little's Law ($L = \lambda W$) relates items in the system, arrival rate, and time. In the basic $M/M/1$ model, time in system is $\frac{\text{service time}}{1 - \rho}$, so latency shoots up as utilization nears 100%. Keep headroom: **60–80%** for interactive systems.
+> [!sixty]
+> 1. **Little's Law ($L = \lambda W$) holds for any stable system.** Average in-flight items $L$ equal arrival rate $\lambda$ times average time in system $W$—use it to size worker/connection pools: $\text{workers} \approx (\lambda \times S) / \rho_{\text{target}}$.
+> 2. **Latency explodes nonlinearly as utilization $\rho$ approaches 1.** In an $M/M/1$ queue, $W = \frac{S}{1 - \rho}$: 50% CPU gives $2\times$ service time, 70% gives $3.3\times$, 90% gives $10\times$, and 95% gives $20\times$.
+> 3. **Headroom is not waste—it buys latency stability.** Interactive services should target **60–80% utilization** and autoscale *before* the knee (~60–70%), never at 90%+.
+> 4. **One shared queue beats separate per-server queues.** Separate queues let one line pile up while another server sits idle; a shared queue lets the next free worker take the next task.
+> 5. **Variance and retries push systems over the knee.** High service-time variance (Pollaczek–Khinchine) lengthens waits for fast requests (isolate slow work), and retries raise $\lambda$—potentially pushing $\rho > 1$ into collapse.
 
 > [!TIP]
-> **The Golden Rule of Queues:** Headroom is not waste—it stabilizes latency. Autoscale **before** the knee (~60–70%), alert on **queue length / saturation**, prefer **one shared queue** over per-server queues, and remember **retries raise $\lambda$**. Variance in service time lengthens waits (Pollaczek–Khinchine)—isolate slow work.
+> **Free PDF Notes:** [Download SD-J-012.pdf](/notes/system-design/SD-J-012.pdf)
+
+## Roadmap
+
+Running a fleet at 92% CPU "to save money" turns a 6% traffic bump into timeouts, retry storms, and a SEV-1 outage—even when nothing in the code is broken.
+
+After this lecture you will be able to:
+- Apply Little's Law ($L = \lambda W$) to compute in-flight concurrency and size worker/DB pools cleanly.
+- Predict the nonlinear $M/M/1$ latency cliff ($W = S / (1 - \rho)$) and justify 60–80% headroom targets.
+- Explain why one shared queue outperforms separate per-server queues at the same average utilization.
+- Account for service-time variance (Pollaczek–Khinchine) and retry amplification ($\lambda$ growth) before they cause cascading collapse.
+
+> [!key]
+> Little's Law ($L = \lambda W$) relates items in the system, arrival rate, and time, while in an $M/M/1$ queue time in system is $\frac{S}{1 - \rho}$—so latency shoots up nonlinearly as utilization nears 100%; keep **60–80%** headroom for interactive systems.
+
+<!-- play: queueing-utilization -->
+
+> [!model]
+> **The Highway Merge:** At 50% road capacity, cars cruise at speed. At 95% capacity, a single driver tapping the brakes triggers a mile-long phantom traffic jam. Nothing on the road "broke"—the system simply crossed the queueing knee where $1/(1-\rho)$ dominates.
 
 ---
 
@@ -54,14 +74,8 @@ flowchart TD
 | **Separate queue per server** | One line long while another idle | Worse |
 | **One shared queue** | Next free server takes next work | Much better |
 
-### The Observability Gap
-
-| Vantage Point | Captures | Hides |
-| :--- | :--- | :--- |
-| **CPU %** | Busy look | Queue length driving latency |
-| **Average latency** | Mild rise | Tail explosion near knee |
-| **Per-instance queues** | Local view | Imbalance across separate queues |
-| **Metrics to add** | Queue depth, wait time, $\rho$, in-flight $L$ | “CPU 90% is efficient” without latency |
+> [!pitfall]
+> **"90% CPU Is Efficient" Fallacy:** Looking only at CPU % or average latency hides the queue length driving tail latency right at the knee—and per-instance queue metrics hide imbalance across separate queues. Always track **queue depth**, **wait time**, **$\rho$**, and **in-flight $L$**.
 
 ---
 
@@ -462,33 +476,89 @@ Yes—they increase arrival rate and can push the system over the knee into coll
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **A service has a 10 ms service time ($S$). At 70% CPU utilization latency is ~33 ms, and at 90% CPU it jumps to ~100 ms—tripling even though CPU only rose 20 points. Explain why.**  
+> By the $M/M/1$ queueing formula $W = S / (1 - \rho)$, at $\rho = 0.70$, $W = 10 / 0.30 \approx 33\text{ ms}$; at $\rho = 0.90$, $W = 10 / 0.10 = 100\text{ ms}$ (and at $\rho = 0.95$, $200\text{ ms}$). The code isn't slower—requests are spending most of their time waiting in a queue.
+
+> [!interview]
+> **Size a worker pool for 400 req/s with an average 50 ms processing time, keeping healthy headroom.**  
+> By Little's Law, average in-flight concurrency is $L = \lambda W = 400 \times 0.05 = 20$ concurrent tasks. Dividing by a target utilization of $\rho = 0.70$ gives $20 / 0.70 \approx 29$ workers so bursts don't push the pool over the knee.
+
+> [!interview]
+> **Why does one shared queue outperform $N$ separate per-server queues at the exact same total arrival rate and server count?**  
+> With separate queues (e.g., round-robin into per-worker queues), one worker can get stuck behind a slow request with a growing local queue while a sibling worker sits idle. One shared queue (or least-connections / work-stealing) ensures any free server immediately takes the next waiting item, cutting tail wait times.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Queueing Theory Quiz](/practice/quizzes/perf-queueing-theory/).
+
+<details>
+<summary><strong>1. Does Little's Law ($L = \lambda W$) require Poisson/exponential arrivals to be valid?</strong></summary>
+
+No. Little's Law holds for **any** stable system (where average arrival rate equals departure rate) regardless of arrival or service-time distributions.
+</details>
+
+<details>
+<summary><strong>2. In an $M/M/1$ queue, what is the latency multiplier $1 / (1 - \rho)$ at 50%, 70%, 90%, and 95% utilization?</strong></summary>
+
+$2\times$ at 50%, $3.3\times$ at 70%, $10\times$ at 90%, and $20\times$ at 95%.
+</details>
+
+<details>
+<summary><strong>3. At what utilization should you trigger autoscaling for an interactive service?</strong></summary>
+
+Before the knee—typically around **60–70%** utilization (or on rising queue depth), not after $p_{99}$ has already exploded at 90%+.
+</details>
+
+<details>
+<summary><strong>4. Why does high variance in request service times hurt fast requests (Pollaczek–Khinchine)?</strong></summary>
+
+Queue wait time grows with service-time variance; mixing slow heavy requests with fast requests forces fast requests to wait behind long ones. Isolate slow work into separate pools/queues.
+</details>
+
+<details>
+<summary><strong>5. What happens when arrival rate $\lambda$ exceeds service capacity $\mu$ ($\rho > 1$)?</strong></summary>
+
+The system is unstable: the queue grows without bound and latency climbs until requests time out or are shed.
+</details>
+
+<details>
+<summary><strong>6. How can client retries turn a small traffic bump into a full outage?</strong></summary>
+
+Retries increase the effective arrival rate $\lambda$, pushing $\rho$ past $1.0$ into a positive-feedback retry storm unless bounded by retry budgets and backpressure.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                         QUEUEING THEORY  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   L=λW; W≈S/(1-ρ); keep 60–80%; headroom stabilizes latency; shared queues win.
-
-LITTLE'S LAW  L = λ W | W = L/λ | size pools: inflight=λS then ÷ target ρ
-UTILIZATION   ρ = λ/μ | stable only if ρ < 1 | interactive target 60–80%
-M/M/1         W = S/(1-ρ) | 50%→2× 70%→3.3× 90%→10× 95%→20× 99%→100×
-
-KNEE          small Δλ near 90%+ → huge ΔW | autoscale at 60–70% | alert on queue length
-VARIANCE      PK: more variance → longer waits | isolate slow endpoints
-RETRIES       raise λ → can push ρ>1 → meltdown | retry budgets
-QUEUES        one shared queue ≫ per-server queues at same average ρ
-
-ANTI-PATTERNS X target 95%  X CPU without queues  X separate queues  X ignore variance/retries
-NEXT          Tail latency + hedging → [SD-J-013] Lesson 13
-====================================================================================================
-```
+> [!cheatsheet] Queueing Theory — Master Cheat Sheet
+> ### 1. Core Equations
+> - **Little's Law:** $L = \lambda W$ (holds for any stable system) → pool size $\approx (\lambda S) / \rho_{\text{target}}$
+> - **Utilization:** $\rho = \lambda / \mu$ (must keep $\rho < 1$; target **60–80%** interactive)
+> - **$M/M/1$ Latency:** $W = \frac{S}{1 - \rho}$ ($50\% \to 2\times$, $70\% \to 3.3\times$, $90\% \to 10\times$, $95\% \to 20\times$)
+>
+> ### 2. Operational Rules
+> - **Headroom:** Autoscale *before* the knee (~60–70%) and alert on queue depth/saturation
+> - **Shared Queue:** One shared queue beats separate per-server queues at the same $\rho$
+> - **Variance (PK):** High service-time variance lengthens queues—isolate slow endpoints
+> - **Retries:** Retries raise $\lambda$ and can push $\rho > 1$—enforce retry budgets
+>
+> ### 3. Queueing Checklist
+> - [ ] Size worker/DB pools using Little's Law with $\rho \le 0.7$ headroom
+> - [ ] Set autoscaling triggers at 60–70% CPU or rising queue depth, never 90%
+> - [ ] Isolate slow/heavy jobs from fast interactive endpoints
+> - [ ] Cap retries with retry budgets so $\lambda$ cannot spiral past $\mu$
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the utilization curve, shared-queue diagram, and interview answers: [SD-J-012.pdf](https://backendroadmap.com/notes/system-design/SD-J-012.pdf).
+Download these notes as a printable PDF with the utilization curve, shared-queue diagram, and interview answers: [SD-J-012.pdf](/notes/system-design/SD-J-012.pdf).
 
 ---
 

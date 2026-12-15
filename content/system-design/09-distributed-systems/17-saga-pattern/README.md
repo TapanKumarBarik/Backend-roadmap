@@ -1,15 +1,31 @@
 # Saga Pattern: Choreography vs Orchestration & Compensations
 
-> **Prerequisites:** [Lesson 15: Distributed Transactions in Microservices](../15-distributed-transactions-in-microservices/README.md) · [Lesson 16: Two-Phase Commit](../16-two-phase-commit-explained-and-why-it-blocks/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing multi-service workflows (orders, bookings, onboarding), and candidates asked "design the order flow across payment, inventory and shipping."  
-> **Free PDF Notes:** [Download SD-H-017.pdf](https://backendroadmap.com/notes/system-design/SD-H-017.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 17 of 22** · Prerequisites: [Lesson 15: Distributed Transactions in Microservices](../15-distributed-transactions-in-microservices/README.md) · [Lesson 16: Two-Phase Commit](../16-two-phase-commit-explained-and-why-it-blocks/README.md)
 
-> [!NOTE]
-> **In one line:** A saga is a sequence of local transactions where each step has a **compensation** (a business-level undo). It is coordinated by **choreography** (services react to each other's events) or **orchestration** (a coordinator tells each service what to do), and it ends *fully done* or *fully compensated*, never silently half-way.
+> [!sixty]
+> 1. **Order steps by reversibility.** Put cheap-to-undo **compensatable** steps first, the **pivot** (point of no return) in the middle, and **retriable** steps after it—reserving stock before charging a card eliminates thousands of costly refunds.
+> 2. **Compensations are new transactions, not DB rollbacks.** Refunds and stock releases are visible to users and carry real fees; every step and compensation must be idempotent and retried until it succeeds.
+> 3. **Persist the saga log.** An in-memory orchestrator that crashes mid-flight leaves sagas abandoned half-done (~3.6% in simulation); a durable saga log lets it resume cleanly.
+> 4. **Choreography vs. orchestration.** Choreography (event reaction) suits 2–3 step flows; orchestration (central state machine) makes complex branching, timeouts, and observability manageable.
+> 5. **Guard against missing isolation.** Sagas expose intermediate states, so use semantic locks (`PENDING`, `RESERVED`), commutative updates, and deadlines with stuck-saga alerts.
 
 > [!TIP]
-> **The Golden Rule:** Order the steps so the ones that are **easy to undo come first**, the **pivot** (the point of no return) comes next, and the steps after it are **retried until they succeed**. A saga with a durable log can always resume; a saga held only in memory can be abandoned half done.
+> **Free PDF Notes:** [Download SD-H-017.pdf](/notes/system-design/SD-H-017.pdf)
+
+## Roadmap
+
+Lesson 15 introduced sagas as the alternative to 2PC; this lesson covers the engineering mechanics that keep a production saga from leaking money—step ordering, pivot transactions, durable state, and choreography vs. orchestration.
+
+After this lecture you will be able to:
+- Classify saga steps into **compensatable**, **pivot**, and **retriable** transactions and order them to minimize undo cost.
+- Prove mathematically why putting cheap-to-undo steps (stock reservation) before costly ones (card charge) eliminates unnecessary refunds.
+- Build a crash-resumable **orchestrator** backed by a durable saga log and idempotent steps/compensations.
+- Choose between **choreography** and **orchestration** based on flow complexity, cyclic dependency risk, and timeout needs.
+- Apply isolation countermeasures (`PENDING` semantic locks, commutative updates, re-reads) to handle concurrent sagas.
+
+> [!key]
+> A saga coordinates local ACID transactions with business-level **compensations**—ordering **compensatable** steps before the **pivot** and **retriable** steps after it, backed by a durable saga log and idempotent retries.
 
 ---
 
@@ -56,6 +72,12 @@ flowchart TD
 | **Retriable** (after the pivot) | Confirm order, send email | Retry until success; never roll back |
 
 **Compensations are not rollbacks.** A refund is a *new* transaction, visible to the customer and carrying fees. Put the step most likely to fail, and costliest to undo, as late as possible before the pivot.
+
+> [!model]
+> Think of the **pivot transaction** as a plane's takeoff decision speed ($V_1$): before $V_1$ (compensatable steps), you can abort and taxi back to the gate; once you pass $V_1$ (the pivot), you are committed to flying and must complete the remaining steps (retriable) to land safely.
+
+> [!pitfall]
+> **Putting the card charge before stock reservation.** Both orders have the exact same completion rate, but charging first and then discovering an 8% out-of-stock rate triggers ~7,800 paid-and-refunded orders per 100,000 checkouts—burning payment fees and customer trust for nothing.
 
 ---
 
@@ -578,25 +600,81 @@ It is difficult to debug and its complexity grows with the number of services, a
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How should you order the steps of an e-commerce order saga (order, stock, payment, email), and why?**  
+> Order by reversibility: (1) create order `PENDING` (compensatable), (2) reserve stock (compensatable, free to release), (3) charge the card (the **pivot** transaction, costly to refund), (4) confirm order and send email (**retriable** steps, retried until they succeed). Reserving stock before charging prevents unnecessary refunds when items are out of stock.
+
+> [!interview]
+> **When should you choose choreography vs. orchestration for a saga?**  
+> Choose **choreography** for short, linear 2–3 step flows where loose coupling matters and no central state is needed. Choose **orchestration** (or a workflow engine like Temporal, Camunda, or AWS Step Functions) for 4+ steps, branching compensations, per-step timeouts, and central visibility—remembering that the orchestrator itself must persist durable state.
+
+> [!interview]
+> **How do you prevent an orchestrator crash from leaving a saga half-finished?**  
+> Persist every step completion (`do:<step>`) and compensation (`undo:<step>`) in a durable saga log before advancing, and make every step and compensation idempotent. On restart, the orchestrator reads the log, skips completed steps, and resumes from the last unrecorded step.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Saga Pattern Quiz](/practice/quizzes/ds-saga-pattern/).
+
+<details>
+<summary><strong>1. What are the three types of transactions in a saga?</strong></summary>
+
+**Compensatable** (before the pivot, can be undone), **pivot** (the go/no-go step), and **retriable** (after the pivot, guaranteed to eventually succeed via retries).
+</details>
+
+<details>
+<summary><strong>2. Why is a compensating transaction not equivalent to a database `ROLLBACK`?</strong></summary>
+
+Earlier local transactions have already committed and are visible to other services and customers. A compensation is a brand-new forward transaction (like issuing a refund) that semantically undoes the effect and may incur fees.
+</details>
+
+<details>
+<summary><strong>3. In the 100,000-saga simulation, why did `reserve_first` issue 0 refunds while `charge_first` issued 7,793?</strong></summary>
+
+When stock fails (8%) after a card charge, a refund is required; when stock is reserved first and fails, nothing was charged yet, and if the card later declines (3%), releasing stock is free.
+</details>
+
+<details>
+<summary><strong>4. What happens when an orchestrator keeps saga state only in memory and crashes?</strong></summary>
+
+In-flight sagas are abandoned half-done (~3.6% in the simulation), potentially leaving customers charged with no order or reserved inventory leaked forever.
+</details>
+
+<details>
+<summary><strong>5. How do you mitigate the lack of ACID isolation between concurrent sagas?</strong></summary>
+
+Use explicit semantic-lock states (`PENDING`, `RESERVED`), prefer commutative updates (like `+delta`/`-delta` adjustments), and re-read records before acting on them.
+</details>
+
+<details>
+<summary><strong>6. What should happen if a retried compensation still fails after max attempts?</strong></summary>
+
+Never drop it silently—escalate immediately to a high-priority alert and a dead-letter / manual-intervention queue with the full saga log so an operator can resolve it.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          SAGA PATTERN — MASTER CHEAT SHEET                                              |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SAGA = local transactions + compensations. Ends fully done or fully compensated.                     |
-+---------------------------------------------------------------------------------------------------------+
-| 2. STEP ORDER: compensatable (cheap to undo) -> PIVOT -> retriable (retried until done).                |
-+---------------------------------------------------------------------------------------------------------+
-| 3. CHOREOGRAPHY: events, no coordinator, short flows. ORCHESTRATION: coordinator, visible, testable.    |
-+---------------------------------------------------------------------------------------------------------+
-| 4. DURABLE LOG: resume after a crash. No log = abandoned half-done sagas (3.6% in the simulation).      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. IDEMPOTENT steps and compensations, retried; deadlines; alert on stuck sagas.                        |
-+---------------------------------------------------------------------------------------------------------+
-| 6. NO ISOLATION: explicit PENDING states, semantic locks, commutative updates.                          |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Saga Pattern — Master Cheat Sheet
+> ### 1. Step Anatomy & Ordering
+> - **Compensatable $\rightarrow$ Pivot $\rightarrow$ Retriable:** Put cheap-to-undo steps first, the point of no return in the middle, and guaranteed-to-retry steps last.
+> - **Expected Undo Cost:** Order steps to minimize $(1 - f_A) f_B u_A$ (e.g., reserve stock before charging card).
+>
+> ### 2. Coordination & Durability
+> - **Choreography:** Event-driven, no coordinator; best for 2–3 simple steps.
+> - **Orchestration:** Central state machine (Temporal, Step Functions, DB table); best for 4+ steps, timeouts, and observability.
+> - **Durable Saga Log:** Persist `do:<step>` and `undo:<step>` so crashes resume instead of abandoning work.
+>
+> ### 3. Production Checklist
+> - [ ] Make every forward step and every compensation idempotent
+> - [ ] Retry compensations with backoff and escalate stuck sagas to humans
+> - [ ] Use explicit `PENDING` / `RESERVED` semantic locks for isolation
+> - [ ] Set per-step timeouts and an overall saga deadline
 
 ---
 
@@ -611,7 +689,7 @@ It is difficult to debug and its complexity grows with the number of services, a
 
 ## Free PDF Notes
 
-[SD-H-017.pdf](https://backendroadmap.com/notes/system-design/SD-H-017.pdf)
+[SD-H-017.pdf](/notes/system-design/SD-H-017.pdf)
 
 ---
 

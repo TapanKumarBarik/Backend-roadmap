@@ -1,0 +1,213 @@
+{
+  "title": "Batching",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/06-batching/README.md",
+  "description": "Amortizing fixed per-operation costs with micro-batching, dual size/timer flushes, durability on SIGTERM, poison-row isolation, and SQL/Redis/Kafka/GPU batching.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does batching dramatically increase throughput for database inserts or network calls?",
+      "options": [
+        { "id": "a", "text": "It amortizes fixed per-operation overhead (round trips, commits, syscalls) across B items: Time/item = F/B + c" },
+        { "id": "b", "text": "It eliminates TCP headers completely" },
+        { "id": "c", "text": "It makes each individual item's disk write faster in isolation" },
+        { "id": "d", "text": "It disables database durability" }
+      ],
+      "answer": ["a"],
+      "explanation": "Paying the fixed cost F once per B items instead of once per item slashes per-item overhead."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If fixed batch cost F = 50 ms and marginal item cost c = 0.01 ms, what is the time per item at batch size B = 100?",
+      "options": [
+        { "id": "a", "text": "0.51 ms" },
+        { "id": "b", "text": "50.01 ms" },
+        { "id": "c", "text": "5.01 ms" },
+        { "id": "d", "text": "0.06 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "50 / 100 + 0.01 = 0.51 ms per item (~100x faster than B = 1)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must a micro-batcher flush on EITHER max batch size OR max wait timer?",
+      "options": [
+        { "id": "a", "text": "Max size bounds memory/locks under heavy load, while max wait bounds item latency during light traffic" },
+        { "id": "b", "text": "Because timers cannot fire in Python" },
+        { "id": "c", "text": "To ensure every batch is exactly 1 item" },
+        { "id": "d", "text": "To avoid using Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a timer, light traffic stalls waiting to fill MaxSize; without MaxSize, bursts cause huge locks and OOMs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Under light traffic, what bounds the waiting delay of an item in a properly configured micro-batcher?",
+      "options": [
+        { "id": "a", "text": "W_item <= max_wait" },
+        { "id": "b", "text": "W_item <= F * B" },
+        { "id": "c", "text": "Infinite wait" },
+        { "id": "d", "text": "24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "The max_wait timer guarantees that even a single arriving item flushes within max_wait."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why are multi-million-row nightly mega-batches usually worse than micro-batching?",
+      "options": [
+        { "id": "a", "text": "They hold database locks for hours, bloat WAL logs, risk memory exhaustion, and delay freshness" },
+        { "id": "b", "text": "Postgres COPY cannot insert more than 10 rows" },
+        { "id": "c", "text": "Mega-batches increase network round trips" },
+        { "id": "d", "text": "Micro-batching requires no memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Diminishing returns kick in after B ~ 100-1000, while mega-transactions create severe lock and WAL contention."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you handle a 'poison row' that causes a 500-row batch INSERT to fail?",
+      "options": [
+        { "id": "a", "text": "Bisect/split the failed batch to commit valid rows and quarantine the bad row into an error table or DLQ" },
+        { "id": "b", "text": "Drop all 500 rows silently" },
+        { "id": "c", "text": "Retry the exact same 500-row batch forever" },
+        { "id": "d", "text": "Disable database constraints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bisecting isolates the single bad record without losing or stalling the 499 valid rows."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If buffered events must NEVER be lost if a pod crashes, what should you do?",
+      "options": [
+        { "id": "a", "text": "Write events to a durable queue/log first, then batch-consume from the queue into the database" },
+        { "id": "b", "text": "Keep them only in a Python list and increase RAM" },
+        { "id": "c", "text": "Set max_wait to 10 minutes" },
+        { "id": "d", "text": "Disable SIGTERM" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-memory buffers lose data on sudden crashes (SIGKILL/OOM); a durable queue preserves events before batching."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A service using an in-memory micro-batch buffer should flush any remaining buffered items when it receives SIGTERM.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Flushing on SIGTERM prevents dropping the partial batch sitting in memory during deploys or scale-in."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which PostgreSQL feature is typically the fastest for bulk-loading 1,000+ rows?",
+      "options": [
+        { "id": "a", "text": "COPY" },
+        { "id": "b", "text": "1,000 separate auto-commit INSERTs" },
+        { "id": "c", "text": "SELECT * FROM ..." },
+        { "id": "d", "text": "VACUUM FULL" }
+      ],
+      "answer": ["a"],
+      "explanation": "COPY minimizes protocol and WAL overhead, often loading 1,000 rows in ~25 ms vs ~1,000 ms for individual inserts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Kafka producer settings implement micro-batching?",
+      "options": [
+        { "id": "a", "text": "linger.ms and batch.size" },
+        { "id": "b", "text": "acks=0 and compression=none" },
+        { "id": "c", "text": "replication.factor and partitions" },
+        { "id": "d", "text": "auto.offset.reset" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kafka producers wait up to linger.ms or until batch.size bytes accumulate before sending a batch."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does Redis support batching to reduce network round trips?",
+      "options": [
+        { "id": "a", "text": "MGET/MSET and command pipelining" },
+        { "id": "b", "text": "Disabling RDB snapshots" },
+        { "id": "c", "text": "Using a single global key" },
+        { "id": "d", "text": "Running SQL COPY" }
+      ],
+      "answer": ["a"],
+      "explanation": "MGET and pipelining send many Redis commands in one network round trip."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can monitoring only 'DB QPS' mislead you after deploying batching?",
+      "options": [
+        { "id": "a", "text": "Statement QPS drops sharply while actual items/rows per second and payload bytes soar" },
+        { "id": "b", "text": "DB QPS always increases 10x with batching" },
+        { "id": "c", "text": "QPS measures disk temperature" },
+        { "id": "d", "text": "Batching eliminates all database queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Track items/s, batches/s, flush reason (size vs timer), buffer depth, and p99 item delay."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should you choose the batch size B in production?",
+      "options": [
+        { "id": "a", "text": "Measure throughput vs. p99 latency and memory, and pick the knee of the curve" },
+        { "id": "b", "text": "Always set B = 1,000,000" },
+        { "id": "c", "text": "Always set B = 1" },
+        { "id": "d", "text": "Pick a random prime number" }
+      ],
+      "answer": ["a"],
+      "explanation": "Beyond the knee of F/B + c, larger batches add latency and memory/lock risk for negligible throughput gain."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which ML serving pattern uses micro-batching to maximize GPU utilization?",
+      "options": [
+        { "id": "a", "text": "Dynamic batching (e.g., Triton / vLLM) bounded by max batch size and latency SLO wait" },
+        { "id": "b", "text": "Running one inference request per HTTP pod restart" },
+        { "id": "c", "text": "Storing tensors in localStorage" },
+        { "id": "d", "text": "Disabling CUDA" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dynamic batching groups concurrent inference requests into one GPU kernel launch."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Batching only hides load cosmetically without actually improving real system capacity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Batching genuinely eliminates per-item network round trips, syscalls, and transaction commits, increasing real capacity."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is tracking 'flush reason (size vs. timer)' useful for tuning a micro-batcher?",
+      "options": [
+        { "id": "a", "text": "It reveals whether traffic is saturating batch size or mostly flushing early on the timer" },
+        { "id": "b", "text": "It automatically deletes poison rows" },
+        { "id": "c", "text": "It replaces the need for p99 latency metrics" },
+        { "id": "d", "text": "It encrypts the batch payload" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flush-reason histograms show if MaxSize or MaxWait is driving your latency and batch efficiency."
+    }
+  ]
+}

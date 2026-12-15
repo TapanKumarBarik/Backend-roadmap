@@ -1,15 +1,37 @@
 # Inbox Pattern & Deduplication: Never Process a Message Twice
 
-> **Prerequisites:** [Lesson 15: Transactional Outbox Pattern](../15-transactional-outbox-pattern/README.md) · [Lesson 06: Delivery Semantics](../08-delivery-semantics/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers building payment, inventory, or ledger consumers, and candidates asked "how do you achieve effectively-once processing on an at-least-once broker?"  
-> **Free PDF Notes:** [Download SD-I-016.pdf](https://backendroadmap.com/notes/system-design/SD-I-016.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 16 of 20** · Prerequisites: [Lesson 15: Transactional Outbox Pattern](../15-transactional-outbox-pattern/README.md) · [Lesson 08: Delivery Semantics](../08-delivery-semantics/README.md)
 
-> [!NOTE]
-> **In one line:** Most brokers and Outbox relays deliver **at-least-once**, meaning duplicates *will* happen during retries, consumer crashes, or rebalances. The **Inbox Pattern** achieves **effectively-once state transitions** by recording each `message_id` in an `inbox` table inside the **exact same local ACID transaction** as the business update—making duplicate deliveries a safe no-op.
+> [!sixty]
+> 1. **Duplicates are a certainty, not an edge case.** At 2,000 msg/s with just a 0.15% duplicate rate (crashes before ack, visibility timeouts, Outbox retries), you get ~259,200 duplicate deliveries per day.
+> 2. **Deduplicate inside the same ACID transaction.** `BEGIN TX` $\to$ `INSERT INTO inbox(message_id) ON CONFLICT DO NOTHING`: if `rowcount == 1`, apply the business update and `COMMIT`, then `ack`; if `0`, `ROLLBACK` and `ack` as a no-op.
+> 3. **Never check Redis or `SELECT` before `INSERT`.** `SELECT` then `INSERT` has a TOCTOU race condition, and Redis `SETNX` before Postgres is a split-brain dual-write race.
+> 4. **Close the end-to-end loop: Outbox + Broker + Inbox.** Combining Transactional Outbox (producer) + At-Least-Once Broker + Transactional Inbox (consumer) gives **effectively-once** state transitions.
+> 5. **Keep the `inbox` table fast and bounded.** Use time-sorted `UUIDv7` keys or daily partitions so `DROP TABLE` cleans up old entries—and keep inbox retention longer than Broker TTL + max DLQ replay age.
 
 > [!TIP]
-> **The Golden Rule:** Never check Redis for deduplication before committing to Postgres—that's just a reverse dual-write race. Put `INSERT INTO inbox (message_id) ON CONFLICT DO NOTHING` inside the **same database transaction** as your business mutation, and only `ack` the broker after `COMMIT`.
+> **Free PDF Notes:** [Download SD-I-016.pdf](/notes/system-design/SD-I-016.pdf)
+
+## Roadmap
+
+At-least-once brokers and Transactional Outbox relays guarantee your consumer will eventually see every message—and almost certainly see some of them twice. The Inbox Pattern turns those duplicates into safe, atomic no-ops.
+
+After this lecture you will be able to:
+- Distinguish **natural idempotency** (`SET status = 'PAID'`) from **non-idempotent mutations** (`balance += 50`, `sendEmail()`).
+- Implement the atomic **Inbox Pattern** (`INSERT ... ON CONFLICT DO NOTHING` inside the business DB transaction).
+- Explain why `SELECT`-then-`INSERT`, Redis `SETNX` before Postgres, and Bloom-filter-only checks fail under concurrency or money workloads.
+- Combine Inbox + Business Mutation + Outbox in a **single local ACID transaction** for Saga participants.
+- Size and prune the `inbox` table safely using daily partitions and retention $>$ Broker TTL + DLQ replay age.
+
+> [!key]
+> The Inbox Pattern achieves effectively-once state transitions on at-least-once brokers by inserting each incoming `message_id` into a primary-keyed `inbox` table inside the exact same local ACID transaction as the business mutation, making duplicate deliveries a guaranteed no-op.
+
+> [!model]
+> **Atomic Gatekeeper:** Treat `INSERT INTO inbox(message_id) ON CONFLICT DO NOTHING` as a database-enforced turnstile inside your transaction. Two concurrent pods racing on the same `message_id` serialize at that primary key—only the winner gets `rowcount == 1` and mutates `balance`, while the loser gets `rowcount == 0` and exits cleanly.
+
+> [!pitfall]
+> **Checking Redis `SETNX` Before Postgres:** Using Redis to deduplicate before writing to Postgres recreates a dual-write race: if Redis `SETNX` succeeds and Postgres rolls back, the message is permanently skipped on retry! If Postgres commits and Redis crashes/evicts, the message runs twice. Always keep the `inbox` table in the **same database** as the business state.
 
 ---
 
@@ -581,31 +603,84 @@ In a **single local ACID transaction**, the Saga participant: (1) inserts `incom
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why isn't `if (!redis.exists(msgId)) { db.addBalance(50); redis.set(msgId); }` safe for deduplicating payment messages?**  
+> It suffers from two classic race/failure windows: (1) Two concurrent pods can both pass `exists == false` before either calls `set` (TOCTOU race) and double-credit the account; (2) If `db.addBalance(50)` commits and the pod crashes before `redis.set(msgId)`, a redelivery credits `$50` a second time. Putting `INSERT INTO inbox(message_id) ON CONFLICT DO NOTHING` inside the **same Postgres transaction** as `addBalance` eliminates both races atomically.
+
+> [!interview]
+> **Can you use a Bloom filter instead of an `inbox` table to save database space on financial transactions?**  
+> No—a Bloom filter has **false positives** (it can claim an unseen `message_id` was already processed), which would silently drop valid payments! While a Bloom filter has zero false negatives, every "maybe seen" hit still requires checking the `inbox` table anyway, so it cannot replace durable deduplication for money.
+
+> [!interview]
+> **How does a Saga participant combine the Inbox and Outbox patterns in a single step?**  
+> Inside one local ACID transaction: (1) `INSERT INTO inbox(incoming_msg_id) ON CONFLICT DO NOTHING`, (2) mutate the domain state (e.g., `reserve_inventory`), and (3) `INSERT INTO outbox(InventoryReserved)`. Either all three commit atomically or none do—eliminating both duplicate processing and lost downstream events.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Inbox Pattern & Deduplication Quiz](/practice/quizzes/msg-inbox-pattern-deduplication/).
+
+<details>
+<summary><strong>1. Why is `UPDATE orders SET status = 'PAID'` naturally idempotent while `UPDATE accounts SET balance = balance + 50` is not?</strong></summary>
+
+Setting an absolute state (`status = 'PAID'`) yields the exact same result whether run once or ten times. Relative increments (`+= 50`) mutate state cumulatively on every execution and require an Inbox guard.
+</details>
+
+<details>
+<summary><strong>2. In the atomic Inbox Pattern, what should the consumer do when `INSERT INTO inbox(message_id) ON CONFLICT DO NOTHING` returns `rowcount == 0`?</strong></summary>
+
+Skip the business mutation, `ROLLBACK` (or end the empty transaction), and **acknowledge/commit** the message on the broker so it isn't redelivered endlessly.
+</details>
+
+<details>
+<summary><strong>3. Why is `SELECT` followed by `INSERT` inside application code broken for deduplication?</strong></summary>
+
+Under concurrency (Time-Of-Check to Time-Of-Use race), two consumer pods can both run `SELECT` -> "not found" simultaneously and both proceed to apply the business mutation.
+</details>
+
+<details>
+<summary><strong>4. Why must you NEVER make an external HTTP call (e.g., `stripe.charge()`) inside the `BEGIN ... COMMIT` Inbox transaction?</strong></summary>
+
+Holding a DB transaction open during an external HTTP call exhausts DB connection pools—and if the HTTP call succeeds but `COMMIT` fails afterward, the `inbox` row rolls back while Stripe already charged the card. Use an idempotency key on the external API and/or Outbox choreography.
+</details>
+
+<details>
+<summary><strong>5. How long must you retain rows in the `inbox` table before pruning them?</strong></summary>
+
+Longer than the **Broker retention/TTL + maximum DLQ redrive age** (e.g., if Kafka retains 7 days and DLQs retain 30 days, keep `inbox` partitions > 30 days) so delayed replays never bypass deduplication.
+</details>
+
+<details>
+<summary><strong>6. What is the end-to-end "Effectively-Once" triad?</strong></summary>
+
+**Transactional Outbox** (producer) + **At-Least-Once Broker** (Kafka/SQS/RabbitMQ) + **Transactional Inbox** (consumer).
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    INBOX PATTERN & DEDUPLICATION — MASTER CHEAT SHEET                                   |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHY DUPLICATES HAPPEN:                                                                               |
-|    Outbox retries + Broker at-least-once + Crash before ACK + Visibility timeout > T_proc.              |
-|    At 2,000 msg/s and 0.15% dup rate -> 259,200 duplicate deliveries/day!                               |
-+---------------------------------------------------------------------------------------------------------+
-| 2. THE ATOMIC INBOX PATTERN:                                                                            |
-|    BEGIN TX -> INSERT INTO inbox(message_id) ON CONFLICT DO NOTHING                                     |
-|      - If rowcount == 1: apply state mutation (+ optional outbox insert) -> COMMIT -> ACK Broker.        |
-|      - If rowcount == 0: duplicate! ROLLBACK -> ACK Broker.                                             |
-+---------------------------------------------------------------------------------------------------------+
-| 3. NEVER DO:                                                                                            |
-|    - SELECT then INSERT (TOCTOU race)         - Redis SETNX before Postgres (split-brain race)          |
-|    - ACK Broker before DB COMMIT (data loss)  - External HTTP calls inside DB transaction               |
-|    - Bloom filter alone for money (false positives drop valid payments!)                                |
-+---------------------------------------------------------------------------------------------------------+
-| 4. END-TO-END EFFECTIVELY-ONCE:                                                                         |
-|    Transactional Outbox (Producer) + At-Least-Once Broker + Transactional Inbox (Consumer).             |
-|    Partition `inbox` by day (UUIDv7) and keep retention > Broker TTL + max DLQ replay age.              |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Inbox Pattern & Deduplication — Master Cheat Sheet
+> ### 1. The Atomic Inbox Flow
+> - **Begin TX:** `INSERT INTO inbox(message_id) ON CONFLICT DO NOTHING`.
+> - **`rowcount == 1`:** Apply state mutation (+ optional `outbox` insert) $\to$ `COMMIT` $\to$ `ACK` broker.
+> - **`rowcount == 0`:** Duplicate! `ROLLBACK` $\to$ `ACK` broker.
+>
+> ### 2. Anti-Patterns to Avoid
+> - **`SELECT` then `INSERT`:** TOCTOU race under concurrent consumers.
+> - **Redis `SETNX` before Postgres:** Reverse dual-write split-brain race.
+> - **`ACK` before `COMMIT`:** Silent data loss on crash.
+> - **External HTTP inside TX:** Exhausts DB pools and breaks atomicity.
+> - **Bloom filter alone for money:** False positives drop valid payments!
+>
+> ### 3. Operations & Checklist
+> - [ ] Pair **Transactional Outbox** + **At-Least-Once Broker** + **Transactional Inbox** for end-to-end effectively-once
+> - [ ] Partition `inbox` by day (with `UUIDv7` keys) and `DROP` old partitions cleanly
+> - [ ] Keep `inbox` retention $>$ Broker TTL + max DLQ replay age
+> - [ ] Combine Inbox + Domain Update + Outbox in 1 ACID TX for Saga participants
 
 ---
 
@@ -620,7 +695,7 @@ In a **single local ACID transaction**, the Saga participant: (1) inserts `incom
 
 ## Free PDF Notes
 
-[SD-I-016.pdf](https://backendroadmap.com/notes/system-design/SD-I-016.pdf)
+[SD-I-016.pdf](/notes/system-design/SD-I-016.pdf)
 
 ---
 

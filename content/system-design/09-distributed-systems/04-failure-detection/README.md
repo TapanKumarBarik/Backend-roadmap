@@ -1,12 +1,31 @@
 # Failure Detection: Heartbeats, Timeouts & Phi Accrual
 
-> **Prerequisites:** [Lesson 02: Partial Failures](../02-partial-failures/README.md) · [Lesson 03: Network Partitions](../03-network-partitions/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers building or operating clusters, load balancers and health checks, and candidates asked "how does the cluster know a node died?"  
-> **Free PDF Notes:** [Download SD-H-004.pdf](https://backendroadmap.com/notes/system-design/SD-H-004.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 4 of 22** · Prerequisites: [Lesson 02: Partial Failures](../02-partial-failures/README.md) · [Lesson 03: Network Partitions](../03-network-partitions/README.md) · 22–26 min read
 
-> [!NOTE]
-> **In one line:** Nodes send periodic heartbeats, and a node that stays silent past a timeout is *suspected* dead. There is no perfect detector, so you trade detection speed against false alarms, often with an adaptive detector such as phi accrual and a suspicion phase before acting.
+> [!sixty]
+> 1. **A failure detector is a smoke alarm, not a fact.** In an asynchronous network, a dead node, a slow node, and a partitioned node look identical—so every failover action must be safe even when the detector is wrong.
+> 2. **Fixed timeouts trade speed for false alarms.** Detection takes roughly $T$; any healthy GC pause longer than $T$ triggers a false positive that can cascade into rebalance storms.
+> 3. **Phi accrual ($\varphi$) adapts to real network jitter.** Instead of a hard cutoff, $\varphi(t) \approx 0.434\, t / \bar{\Delta}$ scores suspicion against each peer's observed heartbeat history (Cassandra convicts at $\varphi = 8$, ~18.4 mean gaps).
+> 4. **SWIM asks peers before accusing.** A failed direct ping triggers $k$ indirect `ping-req` probes and a reversible **suspect** state with an incarnation-based grace period.
+> 5. **Isolate heartbeats and rate-limit rebalances.** Never send heartbeats down the same congested queue as data traffic, and use hinted handoff or leases + fencing before moving terabytes.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-004.pdf](/notes/system-design/SD-H-004.pdf)
+
+## Roadmap
+
+Every automated failover, shard rebalance, and load-balancer pool removal starts with a failure detector—and false positives are a leading cause of self-inflicted outages.
+
+After this lecture you will be able to:
+- Explain the fundamental trade-off between **completeness** (catching real crashes) and **accuracy** (avoiding false alarms).
+- Compare push heartbeats, pull health checks, and gossip membership protocols.
+- Compute and tune fixed timeouts vs. adaptive **phi accrual** ($\varphi$) thresholds.
+- Walk through SWIM's indirect probing (`ping-req`), suspicion grace period, and Lifeguard local health awareness.
+- Prevent false-positive cascades using separate heartbeat paths, rate-limited rebalances, and fencing tokens.
+
+> [!key]
+> Failure detectors use heartbeats and timeouts (or adaptive suspicion scores like phi accrual and indirect probing like SWIM) to guess when a node has died. Because no detector is perfect in an asynchronous network, downstream actions—failover, rebalancing, fencing—must remain safe even on a false alarm.
 
 > [!TIP]
 > **The Golden Rule:** A failure detector is a smoke alarm, not a fact. Whatever it says, the action that follows (failover, re-replication, killing the node) must be **safe even when the detector is wrong**.
@@ -92,6 +111,9 @@ $\varphi=8$ means the chance that the node is merely late is about $10^{-8}$ und
 
 The same 18.4 s of silence on a link whose mean interval is 3 s gives $\varphi\approx 2.7$, so the node is **not** convicted: the detector adapted. The price: on that link a real crash takes about 55 s to convict.
 
+> [!model]
+> **Continuous Suspicion vs. Binary Cliff:** A fixed timeout jumps from "100% alive" to "100% dead" at $T$. Phi accrual outputs a continuous suspicion score $\varphi(t)$ calibrated to each peer's recent arrival distribution—letting cheap actions (stop routing) happen at a lower $\varphi$ while expensive actions (re-replication) wait for a higher $\varphi$.
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -126,6 +148,9 @@ flowchart TD
 | 2 | It is convicted | A **suspicion** state before conviction |
 | 3 | Data moves | Treat "dead" as reversible until data actually must move; rate-limit rebalancing |
 | 4 | Load rises, more nodes slow down | Hinted handoff instead of full re-replication |
+
+> [!pitfall]
+> **Triggering immediate data re-replication on a single missed heartbeat:** When a healthy node pauses for GC and is prematurely declared dead, copying its shards onto survivors spikes cluster CPU and network load—causing *other* healthy nodes to miss heartbeats in a positive-feedback outage loop.
 
 ---
 
@@ -525,25 +550,80 @@ Local health awareness: a node that is itself slow, because of CPU starvation or
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why can't a failure detector ever be both 100% fast and 100% accurate?**  
+> In an asynchronous network with arbitrary delays and GC pauses, a dead node and a very slow node produce identical silence. Tightening the timeout catches crashes faster but increases false positives; lengthening it reduces false alarms but routes traffic to dead nodes longer.
+
+> [!interview]
+> **How does Cassandra's Phi Accrual failure detector improve on a fixed timeout?**  
+> Instead of a hardcoded cutoff, Phi Accrual tracks the recent distribution of heartbeat arrival intervals per peer and computes $\varphi(t) = -\log_{10} P_{\text{later}}(t)$. On a jittery WAN link with a 3 s average gap, 18.4 s of silence yields $\varphi \approx 2.7$ (not convicted), whereas on a 1 s LAN link it yields $\varphi \approx 8.0$ (convicted).
+
+> [!interview]
+> **How does SWIM avoid convicting a healthy node over a single congested link?**  
+> If A's direct ping to B times out, A sends `ping-req(B)` to $k$ random peers. Only if all indirect probes fail does A mark B as `suspect`, giving B a grace period to refute the suspicion with a higher incarnation number before being declared dead.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Failure Detection Quiz](/practice/quizzes/ds-failure-detection/).
+
+<details>
+<summary><strong>1. What is the difference between completeness and accuracy in a failure detector?</strong></summary>
+
+Completeness means every crashed node is eventually suspected; accuracy means healthy nodes are not falsely suspected.
+</details>
+
+<details>
+<summary><strong>2. In Cassandra's exponential approximation ($\varphi(t) \approx 0.434\, t / \bar{\Delta}$), roughly how many mean heartbeat intervals of silence trigger conviction at `phi_convict_threshold = 8`?</strong></summary>
+
+$8 / 0.434 \approx 18.4$ mean intervals of silence.
+</details>
+
+<details>
+<summary><strong>3. Why should heartbeats never share the same congested queue or socket as bulk data traffic?</strong></summary>
+
+Under heavy load, heartbeats queue behind data packets and arrive late, causing busy-but-healthy nodes to be falsely declared dead.
+</details>
+
+<details>
+<summary><strong>4. What does SWIM's `suspect` state accomplish?</strong></summary>
+
+It introduces a reversible grace period after failed direct and indirect probes, allowing a falsely accused node to broadcast an `alive` message with a bumped incarnation number before it is evicted.
+</details>
+
+<details>
+<summary><strong>5. What problem does Lifeguard add to SWIM to fix?</strong></summary>
+
+Local health awareness: a node suffering its own CPU starvation or packet backlog detects its local degradation and becomes more patient instead of falsely accusing healthy peers.
+</details>
+
+<details>
+<summary><strong>6. What does a high "flap rate" metric indicate?</strong></summary>
+
+Nodes repeatedly oscillating between dead and alive, usually caused by an overly aggressive timeout, GC pauses, or an unstable network link.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          FAILURE DETECTION — MASTER CHEAT SHEET                                         |
-+---------------------------------------------------------------------------------------------------------+
-| 1. HEARTBEAT + TIMEOUT: silence past T = suspected. Detection ~ T. False alarm if pause > T.            |
-+---------------------------------------------------------------------------------------------------------+
-| 2. NO PERFECT DETECTOR: completeness vs accuracy. Dead, slow and cut off look the same.                 |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PHI ACCRUAL: phi = 0.434 x silence / mean gap. Convict at 8 (~18 mean gaps). Adapts, but slower.     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. SWIM: indirect probes (ping-req), suspect -> dead after a grace period, refute with incarnation.     |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SAFETY: cheap reversible verdicts, rate-limit rebalances, leases + fencing for leaders.              |
-+---------------------------------------------------------------------------------------------------------+
-| 6. WATCH: flap rate; heartbeat path separate from data; the detector's own health.                      |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Failure Detection — Master Cheat Sheet
+> ### 1. Core Trade-Off
+> Silence past timeout $T$ means *suspected*, never *proven dead*. Shorter $T$ = faster detection, more false alarms; longer $T$ = fewer false alarms, longer blackhole window.
+>
+> ### 2. Adaptive & Gossip Detectors
+> - **Phi Accrual:** $\varphi(t) \approx 0.434\, t / \bar{\Delta}$; Cassandra default $\varphi = 8$ ($\approx 18.4$ mean gaps). Adapts to link jitter.
+> - **SWIM:** Direct `ping` $\rightarrow$ $k$ indirect `ping-req` $\rightarrow$ `suspect` grace period $\rightarrow$ `dead` (refutable via incarnation number).
+> - **Lifeguard:** Adds local health awareness so a slow observer doesn't accuse healthy peers.
+>
+> ### 3. Production Safety Checklist
+> - [ ] Separate heartbeat traffic from congested data paths
+> - [ ] Keep verdicts reversible first (stop routing) before expensive actions (re-replicate)
+> - [ ] Rate-limit rebalances and use hinted handoff to prevent false-positive storms
+> - [ ] Pair leader failover with quorum + fencing tokens so a false alarm cannot cause split brain
 
 ---
 
@@ -558,7 +638,7 @@ Local health awareness: a node that is itself slow, because of CPU starvation or
 
 ## Free PDF Notes
 
-[SD-H-004.pdf](https://backendroadmap.com/notes/system-design/SD-H-004.pdf)
+[SD-H-004.pdf](/notes/system-design/SD-H-004.pdf)
 
 ---
 

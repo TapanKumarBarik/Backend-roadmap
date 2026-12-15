@@ -1,0 +1,213 @@
+{
+  "title": "Split Brain: Quorums, Witnesses & STONITH",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/12-split-brain/README.md",
+  "description": "Preventing dual-primary split brain with majority quorums, witnesses, lease self-demotion, fencing tokens, and STONITH.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is split brain in a distributed system?",
+      "options": [
+        { "id": "a", "text": "A cluster partitions and two or more nodes both believe they are leader and accept conflicting writes" },
+        { "id": "b", "text": "A replica lags behind the primary by 50 milliseconds on read queries" },
+        { "id": "c", "text": "A single primary crashes and a replica is promoted after the old primary is powered off" },
+        { "id": "d", "text": "A database table is sharded horizontally across two availability zones" }
+      ],
+      "answer": ["a"],
+      "explanation": "Split brain happens when a network partition or faulty failover leaves two active leaders accepting writes simultaneously, causing silent data divergence."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does a majority quorum rule (node may lead only if it reaches > n/2 voters) prevent two simultaneous leaders?",
+      "options": [
+        { "id": "a", "text": "Two disjoint partitions cannot both contain strictly more than half of all n voters" },
+        { "id": "b", "text": "It forces all clients to route through a single DNS A-record" },
+        { "id": "c", "text": "It guarantees that network partitions can never occur between zones" },
+        { "id": "d", "text": "It automatically merges conflicting rows from both sides after healing" }
+      ],
+      "answer": ["a"],
+      "explanation": "If side A has a > n/2 voters and side B has b > n/2 voters, then a + b > n, contradicting a + b <= n for disjoint sides."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a 2-node database cluster with a strict majority rule (must reach > 1 voter, i.e., 2 of 2), what happens when the link between the two nodes breaks?",
+      "options": [
+        { "id": "a", "text": "Neither side has a majority, so neither node can lead (an outage, but no split brain)" },
+        { "id": "b", "text": "Both nodes promote themselves to primary" },
+        { "id": "c", "text": "The node with the lower IP address automatically takes over" },
+        { "id": "d", "text": "Reads continue normally on both nodes as primaries" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 2 voters, a 1/1 split leaves neither side with > 1 vote. Majority prevents corruption at the cost of availability unless a third voter (witness) is added."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the purpose of a witness (arbiter) node in a 2-data-node database cluster?",
+      "options": [
+        { "id": "a", "text": "It acts as a lightweight third voter in a third failure domain so one side can achieve a 2-of-3 majority" },
+        { "id": "b", "text": "It stores a full synchronous copy of all user tables and serves read traffic" },
+        { "id": "c", "text": "It replaces the load balancer for client SQL connections" },
+        { "id": "d", "text": "It merges divergent rows after a split-brain event" }
+      ],
+      "answer": ["a"],
+      "explanation": "A witness stores no bulk data and sits in a third zone, turning 2 data nodes into 3 voters so clean splits leave one side with 2 of 3 votes."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "If a database primary fails three consecutive health checks from a single monitor, the monitor can safely conclude the primary process is dead and promote a replica.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Health checks cannot distinguish a dead primary from an unreachable one. If the primary is merely partitioned from the monitor, app servers in its zone may still be writing to it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does STONITH stand for in high-availability clustering?",
+      "options": [
+        { "id": "a", "text": "Shoot The Other Node In The Head — forcibly powering off or isolating the presumed-dead node" },
+        { "id": "b", "text": "Synchronize Transactions Over Network In Two Hops" },
+        { "id": "c", "text": "Stateful Token Ordering Node In Three Hosts" },
+        { "id": "d", "text": "Single-Thread Observer Node In The Hierarchy" }
+      ],
+      "answer": ["a"],
+      "explanation": "STONITH forcibly powers off or disconnects the old primary before promoting a replica, ensuring the old primary cannot keep writing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do you need BOTH quorum and fencing?",
+      "options": [
+        { "id": "a", "text": "Quorum decides who may lead, while fencing ensures a paused or isolated old leader cannot keep writing" },
+        { "id": "b", "text": "Quorum handles read scaling while fencing handles SQL query planning" },
+        { "id": "c", "text": "Fencing replaces the need for an odd number of voters" },
+        { "id": "d", "text": "Quorum is only for backups while fencing is for client authentication" }
+      ],
+      "answer": ["a"],
+      "explanation": "A paused or partitioned old primary does not immediately know it lost a quorum election. Fencing stops it from harming data regardless of what it believes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Patroni prevent a partitioned PostgreSQL primary from continuing to accept writes?",
+      "options": [
+        { "id": "a", "text": "The primary holds a TTL-backed leader key in etcd/Consul/ZooKeeper and demotes itself if it cannot renew the lease" },
+        { "id": "b", "text": "Patroni rewrites DNS records every 100 ms" },
+        { "id": "c", "text": "Patroni runs an in-memory Python dictionary on each app server" },
+        { "id": "d", "text": "Patroni disables WAL shipping during partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the primary loses connectivity to the consensus store and fails to renew its leader lease before the TTL expires, Patroni demotes Postgres to read-only."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does storage-level fencing using a fencing token work?",
+      "options": [
+        { "id": "a", "text": "Storage tracks the highest token seen and rejects any write carrying a lower token from a stale leader" },
+        { "id": "b", "text": "Storage accepts writes from whichever leader has the lower latency" },
+        { "id": "c", "text": "The client verifies the token locally before opening a TCP socket" },
+        { "id": "d", "text": "Tokens expire after 1 second and reset to zero on every query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because tokens increase monotonically with each leadership term, checking token >= high at the storage layer atomically blocks writes from any fenced ex-leader."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is updating DNS alone an unreliable way to prevent split brain during a failover?",
+      "options": [
+        { "id": "a", "text": "DNS caches and persistent client connection pools keep routing writes to the old primary" },
+        { "id": "b", "text": "DNS does not support IPv4 addresses for database servers" },
+        { "id": "c", "text": "DNS queries always take longer than 30 seconds" },
+        { "id": "d", "text": "DNS automatically triggers STONITH on the new replica" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clients cache DNS entries and reuse open TCP connections, so they continue writing to the old primary unless the old primary is fenced or demoted."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the 100,000-trial random partition simulation from the lesson, what happened with 2 data nodes under a naive 'promote if you cannot see the peer' rule?",
+      "options": [
+        { "id": "a", "text": "Split brain (two leaders) occurred in ~49.9% of partitions" },
+        { "id": "b", "text": "Split brain occurred in 0.0% of partitions" },
+        { "id": "c", "text": "No leader was available in 90.1% of partitions" },
+        { "id": "d", "text": "Exactly one leader existed in 100% of partitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Whenever the two nodes were placed on opposite sides of a partition, the naive rule caused both to promote themselves (~49.9% of trials)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why did Elasticsearch 7.0 remove the operator-configured `minimum_master_nodes` setting?",
+      "options": [
+        { "id": "a", "text": "Manual quorum settings were easy to misconfigure and could not be validated by the system, leading to split-brain clusters" },
+        { "id": "b", "text": "Elasticsearch 7.0 switched to a single-node architecture" },
+        { "id": "c", "text": "Elasticsearch 7.0 allowed two masters to merge conflicting indices automatically" },
+        { "id": "d", "text": "Quorums were replaced by round-robin DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Elasticsearch 7.0 replaced manual `minimum_master_nodes` with cluster-managed voting configurations so the system derives and enforces majority quorums safely."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "You have 2 database nodes in DC1 and 2 database nodes in DC2. What is the cleanest way to avoid both split brain and an automatic outage if the DC1-DC2 link fails?",
+      "options": [
+        { "id": "a", "text": "Add a lightweight witness node in a third location (DC3) to make 5 total voters" },
+        { "id": "b", "text": "Lower `minimum_master_nodes` to 2 so both DCs can keep working" },
+        { "id": "c", "text": "Remove one node from DC2 and leave 3 nodes in DC1/DC2 without fencing" },
+        { "id": "d", "text": "Use a single monitoring script in DC1 to decide failovers" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 2+2 nodes, a DC split is 2 vs 2 (no majority). A witness in DC3 creates 5 voters so whichever DC can reach DC3 holds 3 of 5 votes."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A leader's lease TTL should be shorter than the longest expected garbage collection or VM pause so it fails over faster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The lease TTL should be longer than normal process pauses to avoid false demotions, while still short enough to meet your failover availability budget."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a non-zero 'Fenced writes rejected' metric indicate in production?",
+      "options": [
+        { "id": "a", "text": "A stale (zombie) old leader tried to write and was successfully blocked by fencing" },
+        { "id": "b", "text": "The cluster has zero replication lag" },
+        { "id": "c", "text": "No failovers have occurred in the last 30 days" },
+        { "id": "d", "text": "All witnesses are currently offline" }
+      ],
+      "answer": ["a"],
+      "explanation": "A non-zero fenced-write count means a stale leader attempted a write after losing leadership and the fencing guard caught and rejected it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If split brain actually occurs in production and two primaries accept divergent writes, what is the first step?",
+      "options": [
+        { "id": "a", "text": "Stop writes to both sides, pick the authoritative history, fence the other node, and then reconcile divergent writes" },
+        { "id": "b", "text": "Restart both nodes simultaneously and let DNS round-robin handle it" },
+        { "id": "c", "text": "Delete the witness node so the cluster has an even number of voters" },
+        { "id": "d", "text": "Increase the lease TTL to 1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "First halt further divergence by stopping writes and fencing one side, then choose the authoritative primary and manually/programmatically reconcile conflicting rows."
+    }
+  ]
+}

@@ -1,12 +1,31 @@
 # Distributed Systems 101: Why Distribute & the 8 Fallacies
 
-> **Prerequisites:** [Lesson 12: Scalability](../../01-core-fundamentals/12-scalability/README.md) · [Stateless Service Design (Performance and Traffic)](../../08-performance-and-traffic/01-stateless-service-design/README.md).  
-> **Estimated Reading Time:** 20–25 minutes  
-> **Target Audience:** Backend engineers moving from "one app, one database" to several services, replicas and regions, and candidates preparing for the distributed-systems round.  
-> **Free PDF Notes:** [Download SD-H-001.pdf](https://backendroadmap.com/notes/system-design/SD-H-001.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 1 of 22** · Prerequisites: [Lesson 12: Scalability](../../01-core-fundamentals/12-scalability/README.md) · [Stateless Service Design (Performance and Traffic)](../../08-performance-and-traffic/01-stateless-service-design/README.md) · 20–25 min read
 
-> [!NOTE]
-> **In one line:** A distributed system is several computers that cooperate over a network to look like one. You build one to scale, to survive failures and to be close to users, and you pay with partial failures, an unreliable network, clocks that disagree and a harder consistency story.
+> [!sixty]
+> 1. **A distributed system is many nodes, one network, one user illusion.** Nodes share nothing except network messages, so every function call across machines can be lost, delayed, or duplicated.
+> 2. **Distribute only when one box genuinely cannot cope.** You distribute for scale, availability, low latency near users, or isolation—and you pay with partial failures, clock disagreement, and harder consistency.
+> 3. **Two fallacies cause most outages.** Assuming the network is reliable and latency is zero leads to missing timeouts, retry storms, and duplicate side effects.
+> 4. **A timeout means "unknown," never "failed."** The server may have committed the work and lost the reply, so retries require exponential backoff with jitter plus an idempotency key.
+> 5. **Chain availability multiplies down; parallel availability compounds up.** Twenty 99.9% services in series yield ~98% end-to-end availability, and a 10-way fan-out hits p99 on roughly 1 in 10 requests.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-001.pdf](/notes/system-design/SD-H-001.pdf)
+
+## Roadmap
+
+Every large backend system is distributed, so every architecture interview tests whether you can reason about unreliable networks, tail latency, and ambiguous failures.
+
+After this lecture you will be able to:
+- Distinguish a true distributed system (shared-nothing nodes over a network) from multi-threaded concurrency on one machine.
+- Compute end-to-end availability for serial call chains ($a^n$) and parallel redundancy ($1 - (1 - a)^k$).
+- Explain why fan-out amplifies tail latency ($p_{99}$) even when individual services look fast.
+- Identify the Eight Fallacies of Distributed Computing and design around the first two (unreliable network, non-zero latency).
+- Make remote writes safe to retry using idempotency keys, timeouts, and backoff with jitter.
+
+> [!key]
+> A distributed system is multiple shared-nothing computers cooperating over a network to behave like one system. You distribute for scale, availability, geographic latency, or isolation—and you pay with partial failures, unreliable networks, clock skew, and consistency trade-offs.
 
 > [!TIP]
 > **The Golden Rule:** For every arrow in your diagram ask three questions: *what if this call is slow, what if it fails, and what if it succeeds twice?* Timeouts, retries with backoff, idempotency and replication are the everyday answers. And distribute only when one machine genuinely cannot do the job.
@@ -83,6 +102,9 @@ $$A_{\text{parallel}} = 1-(1-a)^{k}$$
 
 Two replicas at $99.9\%$ each give $1-(0.001)^2 = 99.9999\%$, **if** their failures really are independent. Two replicas in the same rack, behind the same switch, are not.
 
+> [!model]
+> **Serial vs. Parallel Availability:** Every synchronous hop you add in series *shrinks* availability ($a^n$), whereas independent replicas in parallel *boost* it ($1 - (1-a)^k$). Keep synchronous call chains short and place replicas in separate failure domains (zones or racks).
+
 ---
 
 ## 4. Metrics & Percentiles
@@ -155,6 +177,9 @@ sequenceDiagram
 ```
 
 The fix is to make the retry **safe**: the client sends a unique **idempotency key** with the first attempt and every retry, and the server stores the answer under that key.
+
+> [!pitfall]
+> **Retrying non-idempotent writes without a key:** When a `POST /charge` times out because the response packet was dropped, an automatic client retry charges the customer twice. Never retry a mutating call unless the server deduplicates by idempotency key.
 
 ```mermaid
 sequenceDiagram
@@ -510,26 +535,81 @@ Both. Independent replicas raise availability ($1-(1-a)^k$), but they add lag, f
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Why would you choose *not* to distribute a system at the start?**  
+> Every network hop adds ~0.5 ms+ latency, partial failures, clock disagreement, and operational complexity. If a single well-tuned machine and database can meet your QPS, storage, and availability targets, staying on one box avoids distributed failure modes entirely.
+
+> [!interview]
+> **A payment call times out after 2 seconds. Should your service automatically retry it?**  
+> Only if the payment endpoint is idempotent (e.g., accepts a client-generated `Idempotency-Key` stored atomically with the ledger insert) and you retry with exponential backoff, jitter, and a retry cap. A timeout is ambiguous—the charge may already have succeeded.
+
+> [!interview]
+> **Your API fans out in parallel to 10 microservices, each with $p_{99} = 100\text{ ms}$. Why do users see >100 ms far more than 1% of the time?**  
+> Because the caller waits for the slowest of the 10 calls. The probability all 10 finish within 100 ms is $0.99^{10} \approx 90.4\%$, meaning roughly 1 in 10 requests hits the tail.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Systems 101 Quiz](/practice/quizzes/ds-distributed-systems-101/).
+
+<details>
+<summary><strong>1. What distinguishes a distributed system from a multi-threaded server on one machine?</strong></summary>
+
+In a distributed system, independent nodes share no memory or clock and communicate only by sending messages over an unreliable network, creating partial failures.
+</details>
+
+<details>
+<summary><strong>2. If 20 services in a synchronous call chain each have 99.9% availability, what is the approximate end-to-end availability?</strong></summary>
+
+$0.999^{20} \approx 98.0\%$, which corresponds to roughly 7 days of downtime per year.
+</details>
+
+<details>
+<summary><strong>3. Which two of the Eight Fallacies of Distributed Computing cause the majority of production outages?</strong></summary>
+
+Fallacy 1 ("The network is reliable") and Fallacy 2 ("Latency is zero").
+</details>
+
+<details>
+<summary><strong>4. Why is a client timeout described as "ambiguous"?</strong></summary>
+
+The caller cannot distinguish between a lost request, a crashed server before execution, a slow server still working, or a completed operation whose reply was lost.
+</details>
+
+<details>
+<summary><strong>5. Why does putting two database replicas in the same rack fail to achieve $1 - (1-a)^2$ availability?</strong></summary>
+
+The parallel availability formula assumes independent failures. Two replicas sharing a rack, power supply, or top-of-rack switch have correlated failures.
+</details>
+
+<details>
+<summary><strong>6. In the 2018 GitHub incident, what turned a 43-second network cut into 24 hours of degradation?</strong></summary>
+
+Automated failover (Orchestrator) promoted West Coast replicas while East Coast primaries were still accepting writes, creating divergent histories that could not be failed back without data loss.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                       DISTRIBUTED SYSTEMS 101 — MASTER CHEAT SHEET                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 1. WHAT: many nodes, only a network between them, one system to the user.                               |
-+---------------------------------------------------------------------------------------------------------+
-| 2. WHY: scale · availability · latency · isolation.  COST: partial failure, lag, clocks, agreement.     |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FALLACIES: reliable · zero latency · infinite bandwidth · secure · static topology · one admin ·     |
-|    free transport · homogeneous.  The first two cause most outages.                                     |
-+---------------------------------------------------------------------------------------------------------+
-| 4. RULE: timeout = UNKNOWN, not failed. Retry with backoff + jitter AND an idempotency key.             |
-+---------------------------------------------------------------------------------------------------------+
-| 5. MATH: chain = a^n (20 x 99.9% = 98%) · parallel = 1-(1-a)^k · fan-out of 10 hits p99 one time in 10. |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DEFAULT: stay on one well-tuned machine until it truly cannot cope.                                  |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Distributed Systems 101 — Master Cheat Sheet
+> ### 1. Core Definition
+> Many shared-nothing nodes connected only by a network that cooperate to look like one system. Distribute for scale, availability, geographic latency, or isolation—never by default.
+>
+> ### 2. The Math & Fallacies
+> - **Chain availability:** $A_{\text{chain}} = a^n$ (20 nodes at 99.9% = ~98.0%)
+> - **Parallel availability:** $A_{\text{parallel}} = 1 - (1-a)^k$ (requires independent failure domains)
+> - **Fan-out tail:** 10 parallel calls at $p_{99}$ hit the tail on $1 - 0.99^{10} \approx 10\%$ of requests
+> - **Top 2 Fallacies:** (1) The network is reliable, (2) Latency is zero
+>
+> ### 3. Safe Remote Call Checklist
+> - [ ] Set explicit timeouts on every network call (timeout = *unknown*, not failed)
+> - [ ] Retry only idempotent operations, using an idempotency key + backoff + jitter
+> - [ ] Keep synchronous call chains short; replicate across independent failure domains
+> - [ ] Stay on one well-tuned machine until measured numbers force distribution
 
 ---
 
@@ -543,7 +623,7 @@ Both. Independent replicas raise availability ($1-(1-a)^k$), but they add lag, f
 
 ## Free PDF Notes
 
-[SD-H-001.pdf](https://backendroadmap.com/notes/system-design/SD-H-001.pdf)
+[SD-H-001.pdf](/notes/system-design/SD-H-001.pdf)
 
 ---
 

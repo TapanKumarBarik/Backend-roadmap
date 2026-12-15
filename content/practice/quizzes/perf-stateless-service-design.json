@@ -1,0 +1,211 @@
+{
+  "title": "Stateless Service Design",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/01-stateless-service-design/README.md",
+  "description": "Externalizing sessions, uploads, caches, and background work so API replicas are disposable, idempotent under retries, and drain cleanly on SIGTERM.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does it mean for a backend service to be stateless?",
+      "options": [
+        { "id": "a", "text": "It keeps no client or request state in local process RAM or disk between requests, storing durable state externally" },
+        { "id": "b", "text": "The application has no database, cache, or persistent data anywhere" },
+        { "id": "c", "text": "All requests from a user are permanently pinned to one VM" },
+        { "id": "d", "text": "The service only supports HTTP GET endpoints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless services externalize state to Redis, S3, databases, and queues so any replica can serve any request."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the Golden Rule test for verifying a service is truly stateless?",
+      "options": [
+        { "id": "a", "text": "Terminating any pod mid-flow must not lose data a user still needs" },
+        { "id": "b", "text": "Average CPU stays below 50% during peak traffic" },
+        { "id": "c", "text": "The Docker image size is under 100 MB" },
+        { "id": "d", "text": "Sticky sessions are enabled on the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "If killing an instance loses uploads, sessions, or job state a user relies on, the service was never stateless."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should user-uploaded avatars or documents be stored in a stateless web service?",
+      "options": [
+        { "id": "a", "text": "Directly in object storage (S3/GCS) via presigned URLs, with only the object key saved in the database" },
+        { "id": "b", "text": "In `/var/data/avatars` on the pod's local filesystem" },
+        { "id": "c", "text": "In `/tmp` with a cron job that copies files every hour" },
+        { "id": "d", "text": "Inside an in-memory Python dictionary on each worker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Presigned URLs offload binary bytes straight to durable object storage so pod reschedules never delete user uploads."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do sticky sessions hurt effective fleet capacity?",
+      "options": [
+        { "id": "a", "text": "Uneven client pinning drives hot-pod utilization toward 100%, triggering a 1/(1-rho) latency cliff while other pods idle" },
+        { "id": "b", "text": "Cookies cannot be sent over HTTPS connections" },
+        { "id": "c", "text": "Sticky sessions force Postgres to disable all indexes" },
+        { "id": "d", "text": "Load balancers cannot perform TLS termination when stickiness is off" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 60% fleet-average utilization, a 2x sticky skew pushes the hot pod to ~95% utilization and a ~20x latency multiplier."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With sticky-session skew pushing a hot pod to rho = 0.80, what is the approximate queueing response multiplier 1 / (1 - rho)?",
+      "options": [
+        { "id": "a", "text": "5.0x" },
+        { "id": "b", "text": "1.2x" },
+        { "id": "c", "text": "2.0x" },
+        { "id": "d", "text": "20.0x" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 / (1 - 0.80) = 1 / 0.20 = 5.0x baseline service time."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Keeping rate-limit counters in an in-memory variable per pod enforces an accurate fleet-wide rate limit.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With N replicas, each pod only sees 1/N of a client's traffic; rate-limit counters must live in a shared store like Redis."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A client retries a timed-out POST /charge request, and the load balancer routes the retry to a different stateless pod. How do you prevent double charging?",
+      "options": [
+        { "id": "a", "text": "Require an Idempotency-Key persisted with a unique constraint in the database so any pod returns the original result" },
+        { "id": "b", "text": "Store recent request IDs in a local Python set on each pod" },
+        { "id": "c", "text": "Enable sticky sessions so retries always hit the same pod" },
+        { "id": "d", "text": "Disable HTTP timeouts on the client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless routing sends retries to arbitrary replicas; a database-backed Idempotency-Key guarantees at-most-once side effects."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the correct order of actions when a stateless Kubernetes pod receives SIGTERM?",
+      "options": [
+        { "id": "a", "text": "Fail readiness probe, stop accepting new connections, drain in-flight requests within the grace budget, then exit 0" },
+        { "id": "b", "text": "Immediately call os._exit(0) to minimize shutdown time" },
+        { "id": "c", "text": "Flush local `/tmp` uploads to other pods over HTTP" },
+        { "id": "d", "text": "Ignore SIGTERM and wait for SIGKILL after 30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing readiness first removes the pod from the load balancer before draining in-flight requests."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If Kubernetes sets terminationGracePeriodSeconds to 30 seconds, what should your application's graceful drain timeout be?",
+      "options": [
+        { "id": "a", "text": "Less than 30 seconds (e.g., 25 seconds) so the process exits cleanly before SIGKILL" },
+        { "id": "b", "text": "60 seconds so long requests always finish" },
+        { "id": "c", "text": "0 seconds" },
+        { "id": "d", "text": "Exactly equal to the database backup interval" }
+      ],
+      "answer": ["a"],
+      "explanation": "The app drain timeout must leave headroom inside terminationGracePeriodSeconds so SIGKILL does not abort active responses."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "An in-process memory cache is allowed in a stateless service as long as it is disposable and rebuildable from a shared source of truth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Ephemeral local caches are fine as read optimizations when cache loss or brief replica staleness does not break correctness."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why are signed JWTs not always 100% stateless in production?",
+      "options": [
+        { "id": "a", "text": "Immediate token revocation (logout or compromise) still requires a shared denylist or version check in Redis/DB" },
+        { "id": "b", "text": "JWTs must be stored on each pod's local disk to be verified" },
+        { "id": "c", "text": "JWTs cannot be parsed by Go or Python services" },
+        { "id": "d", "text": "JWTs require sticky sessions on the load balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validation is stateless, but revoking a token before its expiry requires shared state."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where should slow background work (like sending welcome emails or transcoding video) run in a stateless API tier?",
+      "options": [
+        { "id": "a", "text": "Enqueued to a durable message queue and executed by a separate worker fleet" },
+        { "id": "b", "text": "In a detached daemon thread inside the API pod" },
+        { "id": "c", "text": "In an in-memory asyncio task after returning HTTP 200" },
+        { "id": "d", "text": "In a cron script reading the API pod's stdout" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-process background threads die when a pod scales in or restarts; a durable queue preserves the job."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Twelve-Factor App principle aligns directly with stateless service design?",
+      "options": [
+        { "id": "a", "text": "Execute the app as one or more stateless, share-nothing processes with backing services as attached resources" },
+        { "id": "b", "text": "Store configuration in committed local YAML files per environment" },
+        { "id": "c", "text": "Pin every tenant to a dedicated long-lived VM" },
+        { "id": "d", "text": "Run the database inside the same container as the web server" }
+      ],
+      "answer": ["a"],
+      "explanation": "Twelve-Factor processes share nothing, read config from the environment, attach backing services, and start/stop cleanly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the SEV-1 'Lost Uploads' war story, why did local disk avatar uploads appear to work in development and initial production?",
+      "options": [
+        { "id": "a", "text": "Pods stayed alive long enough during daytime traffic; data loss only surfaced when the autoscaler scaled in overnight" },
+        { "id": "b", "text": "S3 automatically synced `/var/data` every 5 minutes" },
+        { "id": "c", "text": "Kubernetes mounts `/var/data` as globally replicated storage by default" },
+        { "id": "d", "text": "Browsers cached every user's avatar permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local-disk state looks healthy until scale-in or pod rescheduling destroys the container filesystem."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Does making an API tier stateless eliminate state from the overall system?",
+      "options": [
+        { "id": "a", "text": "No; it pushes state into backing stores (Redis, Postgres, S3, queues) which must still scale and remain available" },
+        { "id": "b", "text": "Yes; no component in the architecture needs persistence anymore" },
+        { "id": "c", "text": "Yes; Redis and Postgres become read-only" },
+        { "id": "d", "text": "No; it moves all state into the client's DNS resolver" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless compute shifts durability and capacity management to specialized backing services."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When every API replica is stateless, rolling deploys, spot instances, and any load-balancing algorithm become safe.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because any healthy replica can handle any request, instances can be replaced or balanced freely."
+    }
+  ]
+}

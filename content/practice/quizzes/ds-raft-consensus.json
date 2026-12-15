@@ -1,0 +1,213 @@
+{
+  "title": "Raft Consensus Explained: Leader Election & Log Replication",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/09-distributed-systems/09-raft-consensus-explained/README.md",
+  "description": "Raft roles and terms, randomized election timeouts, quorum overlap, the up-to-date-log voting rule, AppendEntries, and etcd tuning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the goal of a consensus algorithm like Raft?",
+      "options": [
+        { "id": "a", "text": "Keep a replicated state machine in sync by having nodes agree on one ordered log of commands despite crashes and partitions" },
+        { "id": "b", "text": "Allow every node to write independently without coordination for maximum speed" },
+        { "id": "c", "text": "Eliminate the need for fsync on SSDs" },
+        { "id": "d", "text": "Keep a cluster writable even when a majority of nodes crash" }
+      ],
+      "answer": ["a"],
+      "explanation": "If every node applies the exact same committed commands in the exact same order from the same initial state, all nodes reach the same state."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many node failures can a Raft cluster of n = 2f + 1 nodes tolerate?",
+      "options": [
+        { "id": "a", "text": "f failures (needs a majority quorum of f + 1)" },
+        { "id": "b", "text": "2f failures" },
+        { "id": "c", "text": "f + 1 failures" },
+        { "id": "d", "text": "n - 1 failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 5-node cluster (2×2 + 1) needs quorum 3 and tolerates 2 failures; a 3-node cluster needs quorum 2 and tolerates 1 failure."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the three node roles in Raft?",
+      "options": [
+        { "id": "a", "text": "Follower, Candidate, and Leader" },
+        { "id": "b", "text": "Proposer, Acceptor, and Learner" },
+        { "id": "c", "text": "Coordinator, Stand-in, and Witness" },
+        { "id": "d", "text": "Publisher, Broker, and Consumer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nodes start as followers, become candidates when an election timeout fires, and the winner becomes leader for that term."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens immediately when a Raft leader or candidate receives an RPC with a higher term number than its own?",
+      "options": [
+        { "id": "a", "text": "It updates its current term to the higher term and immediately steps down to Follower" },
+        { "id": "b", "text": "It ignores the RPC and stays Leader" },
+        { "id": "c", "text": "It triggers a snapshot" },
+        { "id": "d", "text": "It deletes its log" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raft terms act as a logical clock; a higher term always wins and forces stale leaders to step down."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does Raft use randomized election timeouts (e.g., 150–300 ms)?",
+      "options": [
+        { "id": "a", "text": "To prevent followers from timing out simultaneously and splitting votes indefinitely" },
+        { "id": "b", "text": "To save CPU cycles on followers" },
+        { "id": "c", "text": "To synchronize wall clocks via NTP" },
+        { "id": "d", "text": "To allow multiple leaders in the same term" }
+      ],
+      "answer": ["a"],
+      "explanation": "In the lesson's simulation, fixed or narrow timeouts (150 ms or 150–155 ms) caused 100% split votes, whereas 150–300 ms elected a leader in ~1.04 terms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a Raft voter decide whether a candidate's log is 'at least as up to date' as its own?",
+      "options": [
+        { "id": "a", "text": "Higher term of the last log entry wins; if last terms are equal, the longer log wins" },
+        { "id": "b", "text": "Longer log always wins regardless of term" },
+        { "id": "c", "text": "Higher node ID wins" },
+        { "id": "d", "text": "Lower latency wins" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing last entry term first, then log length (Raft paper section 5.4.1), ensures a candidate from an older term cannot overwrite newer committed entries."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the 100,000-trial failover simulation, what happened when Raft's up-to-date voting restriction was removed?",
+      "options": [
+        { "id": "a", "text": "40,067 out of 100,000 failovers elected a leader missing a committed entry (~40% data loss)" },
+        { "id": "b", "text": "0 failovers lost data" },
+        { "id": "c", "text": "All 100,000 failovers timed out" },
+        { "id": "d", "text": "Write latency dropped by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Quorum intersection alone only guarantees *some* voter saw the entry; the election restriction ensures that voter rejects behind candidates."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is a log entry considered 'committed' in Raft?",
+      "options": [
+        { "id": "a", "text": "Once the leader has replicated and durably stored it on a majority of nodes in the cluster" },
+        { "id": "b", "text": "As soon as the leader appends it to its own local log" },
+        { "id": "c", "text": "Only after 100% of all nodes acknowledge it" },
+        { "id": "d", "text": "After the election timeout expires" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting for a majority (not all nodes) tolerates f slow or crashed followers while guaranteeing durability across future elections."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a 3-node etcd cluster, Follower B's disk is slow while Follower A acknowledges in 1 ms. What happens to a client write?",
+      "options": [
+        { "id": "a", "text": "Once the leader and Follower A (2 of 3 = majority) durably store it, the entry commits and the client gets a success reply without waiting for B" },
+        { "id": "b", "text": "The write stalls until Follower B catches up" },
+        { "id": "c", "text": "Follower B is permanently evicted from the cluster" },
+        { "id": "d", "text": "The write fails with 'no quorum'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commit latency is governed by the fastest quorum, not the slowest lagging follower."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many times can a Raft node vote in a single term?",
+      "options": [
+        { "id": "a", "text": "At most once per term (on a first-come, first-served basis if the candidate's log is up to date)" },
+        { "id": "b", "text": "As many times as candidates ask" },
+        { "id": "c", "text": "Once per minute" },
+        { "id": "d", "text": "Only if it is the leader" }
+      ],
+      "answer": ["a"],
+      "explanation": "Voting at most once per term (persisted to disk) guarantees at most one candidate can win a majority in any given term."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What are etcd's default heartbeat interval and election timeout?",
+      "options": [
+        { "id": "a", "text": "100 ms heartbeat interval, 1,000 ms election timeout" },
+        { "id": "b", "text": "1 ms heartbeat interval, 5 ms election timeout" },
+        { "id": "c", "text": "10 s heartbeat interval, 15 s election timeout" },
+        { "id": "d", "text": "500 ms heartbeat interval, 500 ms election timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "etcd sets heartbeat around RTT (100 ms) and election timeout at least 10x RTT (1,000 ms) to avoid spurious elections."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What dominates Raft's steady-state write commit latency?",
+      "options": [
+        { "id": "a", "text": "Network round trip to a majority plus durable disk fsync on a majority" },
+        { "id": "b", "text": "JSON parsing on the client" },
+        { "id": "c", "text": "DNS lookup time" },
+        { "id": "d", "text": "Garbage collection in the learner" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every committed entry requires AppendEntries RTT and fsync on a majority, which is why Raft clusters should use fast local SSDs in nearby zones."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: During a network partition, a Raft minority side without a quorum continues accepting writes and reconciles them later.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Raft is CP: without a majority quorum, writes cannot be committed and are refused."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should the spread of Raft's randomized election timeout (e.g., 150 ms spread in 150–300 ms) be larger than the one-way message delay?",
+      "options": [
+        { "id": "a", "text": "So one candidate's RequestVote reaches peers before those peers' own election timers expire" },
+        { "id": "b", "text": "So followers can skip fsync" },
+        { "id": "c", "text": "To match NTP's 50 ppm drift" },
+        { "id": "d", "text": "To allow 4-node clusters to survive 2 failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the spread is smaller than message delay, peers time out and become candidates before hearing the first candidate's RequestVote."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does a Raft leader repair a lagging follower's divergent log?",
+      "options": [
+        { "id": "a", "text": "It decrements nextIndex for that follower until AppendEntries' prevLogIndex/prevLogTerm matches, then overwrites conflicting uncommitted entries" },
+        { "id": "b", "text": "It shuts down the follower permanently" },
+        { "id": "c", "text": "It asks the client to replay all historical writes" },
+        { "id": "d", "text": "It merges both logs using a CRDT" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raft's consistency check walks backwards to find the last matching log point and brings the follower's log into alignment."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: Badly tuned Raft timeouts can hurt liveness (causing extra elections), but they never violate safety (losing a committed entry).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Raft's safety properties depend only on quorum intersection, single-vote-per-term, and log up-to-dateness—not on timing."
+    }
+  ]
+}

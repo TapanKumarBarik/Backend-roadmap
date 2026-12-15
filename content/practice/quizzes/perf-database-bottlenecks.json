@@ -1,0 +1,213 @@
+{
+  "title": "Database Bottlenecks",
+  "topic": "system-design",
+  "difficulty": "intermediate",
+  "module": "system-design/08-performance-and-traffic/03-database-bottlenecks/README.md",
+  "description": "Diagnosing database connection, CPU, IOPS, and lock bottlenecks, breaking hot rows, and climbing the 7-rung scaling ladder before sharding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the four core resources a relational database typically runs out of first?",
+      "options": [
+        { "id": "a", "text": "Connections, CPU, disk IOPS, and lock contention" },
+        { "id": "b", "text": "DNS records, CSS bundles, TLS certificates, and cookies" },
+        { "id": "c", "text": "Git branches, Docker layers, YAML files, and ports" },
+        { "id": "d", "text": "JWT signatures, S3 buckets, CDN POPs, and queues" }
+      ],
+      "answer": ["a"],
+      "explanation": "Identifying which of connections, CPU, IOPS, or locks is saturated determines the right fix."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What usually happens when you scale out more stateless app pods while the database is already saturated?",
+      "options": [
+        { "id": "a", "text": "Pressure worsens as more pods open more DB connections and pile more lock waiters onto the primary" },
+        { "id": "b", "text": "The database automatically shards itself across the new pods" },
+        { "id": "c", "text": "Query execution time drops linearly with pod count" },
+        { "id": "d", "text": "Lock contention disappears" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding app capacity in front of a saturated DB amplifies connection and lock contention."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Application p99 latency spikes sharply while database CPU stays low (under 20%). What is the most likely culprit?",
+      "options": [
+        { "id": "a", "text": "Lock contention (writers waiting on row or table locks)" },
+        { "id": "b", "text": "Too many read replicas" },
+        { "id": "c", "text": "A fast composite index" },
+        { "id": "d", "text": "Excessive Redis cache hits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting on locks consumes wall-clock time without burning CPU; check pg_stat_activity wait_event_type and pg_locks."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which PostgreSQL view is best for finding the slowest SQL queries by total execution time?",
+      "options": [
+        { "id": "a", "text": "pg_stat_statements" },
+        { "id": "b", "text": "pg_hba_conf" },
+        { "id": "c", "text": "pg_tablespace" },
+        { "id": "d", "text": "pg_timezone_names" }
+      ],
+      "answer": ["a"],
+      "explanation": "pg_stat_statements tracks call counts, mean execution time, and total execution time across normalized queries."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If updating a single hot row holds a lock for S = 1 ms, what happens at 5,000 updates/sec?",
+      "options": [
+        { "id": "a", "text": "Arrival rate exceeds lambda_max (~1,000/s), so rho > 1 and queues grow unboundedly regardless of DB size" },
+        { "id": "b", "text": "Adding 16 more CPU cores allows 16,000 updates/sec on that same row" },
+        { "id": "c", "text": "Queueing delay stays at 1.1x" },
+        { "id": "d", "text": "Postgres automatically shards the row into 64 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "A hot row serializes writers; vertical scaling cannot exceed 1/S updates per second on one locked row."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a 64-shard counter table relieve a hot-row bottleneck on page_views?",
+      "options": [
+        { "id": "a", "text": "Writers update a random shard (0..63), cutting per-row arrival rate by ~64x, and reads SUM(n) across shards" },
+        { "id": "b", "text": "It disables ACID transactions on Postgres" },
+        { "id": "c", "text": "It moves the table into browser localStorage" },
+        { "id": "d", "text": "It drops 63 out of 64 writes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharding a counter row across K rows reduces per-row contention to lambda / K."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the correct order of the first four rungs on the database scaling ladder?",
+      "options": [
+        { "id": "a", "text": "Optimize queries (EXPLAIN) -> add indexes -> connection pooling -> cache hot reads" },
+        { "id": "b", "text": "Shard -> partition -> add indexes -> optimize queries" },
+        { "id": "c", "text": "Read replicas -> shard -> connection pooling -> EXPLAIN" },
+        { "id": "d", "text": "Add app pods -> shard -> cache -> drop indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always start with the cheapest, most reversible fixes (queries, indexes, pooling, caching) before replicas, partitioning, or sharding."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the SEV-1 'Jumping to Sharding' war story, what actually fixed the 90% DB CPU outage?",
+      "options": [
+        { "id": "a", "text": "Adding a missing composite index (cutting CPU 90% -> 15%) and deploying PgBouncer" },
+        { "id": "b", "text": "Completing the 6-month multi-shard migration" },
+        { "id": "c", "text": "Replacing Postgres with CSV files" },
+        { "id": "d", "text": "Doubling the number of API pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "pg_stat_statements revealed a sequential scan on a 50M-row table; one index and PgBouncer eliminated the need to shard."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does PgBouncer in transaction pool mode solve connection exhaustion?",
+      "options": [
+        { "id": "a", "text": "It accepts thousands of client connections and multiplexes them onto a small fixed pool (e.g., 40) of real DB server connections" },
+        { "id": "b", "text": "It caches every SQL result for 24 hours" },
+        { "id": "c", "text": "It converts SQL queries into GraphQL" },
+        { "id": "d", "text": "It disables TLS on Postgres" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transaction pooling keeps actual Postgres backend processes small (~20-100) while serving thousands of app connections."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Adding extra indexes to a table is completely free and has no downside for write-heavy workloads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each additional index slows down INSERT/UPDATE/DELETE operations and consumes extra disk and buffer memory."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should read-your-writes paths route to the primary rather than an async read replica?",
+      "options": [
+        { "id": "a", "text": "Async replication lag means a replica may not yet have the user's just-committed write, returning stale data" },
+        { "id": "b", "text": "Read replicas do not support SELECT queries" },
+        { "id": "c", "text": "Replicas delete rows after every read" },
+        { "id": "d", "text": "The primary has zero network latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replication lag creates a brief window where replicas are behind the primary."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does table partitioning differ from database sharding?",
+      "options": [
+        { "id": "a", "text": "Partitioning splits a table within one database instance; sharding distributes data across multiple separate database servers" },
+        { "id": "b", "text": "Partitioning requires multiple database servers; sharding stays on one server" },
+        { "id": "c", "text": "They are identical terms" },
+        { "id": "d", "text": "Partitioning only works in Redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partitioning improves index locality and maintenance inside one DB; sharding scales across multiple DB hosts."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is sharding placed at the very top (rung 7) of the database scaling ladder?",
+      "options": [
+        { "id": "a", "text": "It is the most complex and least reversible step, breaking cross-shard joins and requiring resharding tooling" },
+        { "id": "b", "text": "Sharding cannot be used with PostgreSQL" },
+        { "id": "c", "text": "Sharding makes read queries 10x slower than sequential scans" },
+        { "id": "d", "text": "Sharding only works for static files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only shard when a single primary cannot handle the write or storage volume after all cheaper rungs are exhausted."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a reasonable target for primary DB peak CPU in hierarchical capacity budgeting?",
+      "options": [
+        { "id": "a", "text": "<= 70% so there is headroom for traffic bursts and failover" },
+        { "id": "b", "text": "99% at all times" },
+        { "id": "c", "text": "0%" },
+        { "id": "d", "text": "150%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping peak CPU at or below 70% avoids the queueing latency cliff during spikes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When hot-row utilization hits rho = 0.95, what is the approximate queueing multiplier 1 / (1 - rho)?",
+      "options": [
+        { "id": "a", "text": "20x" },
+        { "id": "b", "text": "2x" },
+        { "id": "c", "text": "5x" },
+        { "id": "d", "text": "1.1x" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 / (1 - 0.95) = 20x, placing the hot row on a steep tail-latency cliff."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "You should measure database latency and resource metrics after each step on the scaling ladder before moving to the next rung.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Measuring after each rung confirms whether the bottleneck is resolved and prevents unnecessary architectural complexity."
+    }
+  ]
+}

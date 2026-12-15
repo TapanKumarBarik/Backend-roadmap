@@ -1,15 +1,37 @@
 # Kafka Ordering Guarantees: Partition Keys, Retries & Sequence Numbers
 
-> **Prerequisites:** [Lesson 06: Kafka Replication & Durability](../06-kafka-replication-durability/README.md) · [Lesson 04: Partitioning & Consumer Groups](../04-kafka-topics-partitions-offsets/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers designing ordered event pipelines, and candidates asked "how does Kafka guarantee ordering, and how can retries break it?"  
-> **Free PDF Notes:** [Download SD-I-007.pdf](https://backendroadmap.com/notes/system-design/SD-I-007.pdf)
+<!-- hero: hld -->
+**Track 10: Messaging & Event Streaming · Lesson 7 of 20** · Prerequisites: [Lesson 06: Kafka Replication & Durability](../06-kafka-replication-durability/README.md) · [Lesson 04: Partitioning & Consumer Groups](../04-kafka-topics-partitions-offsets/README.md)
 
-> [!NOTE]
-> **In one line:** Kafka guarantees **strict FIFO ordering only within a single partition**, never across an entire topic. Preserving per-entity order requires deterministic **partition keys** (e.g., `order_id`), **in-flight request limits or idempotent producer sequence numbers** (`enable.idempotence=true`), and **single-threaded per-partition consumption**—and even then, **repartitioning, key skew, and async consumer worker pools** can silently break it.
+> [!sixty]
+> 1. **Ordering is strictly per-partition, never global.** Kafka guarantees FIFO order only within a single partition; events across different partitions have no relative order guarantee.
+> 2. **Pick the smallest entity key that needs causal order.** Hashing `order_id` or `account_id` (`murmur2(key) % P`) preserves entity order without creating coarse-key hot partitions like `tenant_id`.
+> 3. **Producer retries can silently invert batch order.** Without `enable.idempotence=true`, `max.in.flight.requests.per.connection > 1` lets Batch 2 succeed while Batch 1 retries—inverting their offsets.
+> 4. **Unordered consumer worker pools destroy partition order.** Handing records from one partition to a generic thread pool lets `OrderCancelled` overtake `OrderCreated`; shard workers by `hash(key) % W` instead.
+> 5. **Defense in depth uses entity sequence numbers.** Embedding a monotonic `entity_version` in the payload + optimistic DB check (`WHERE seq = prev + 1`) protects state even across repartitioning or multi-topic flows.
 
 > [!TIP]
-> **The Golden Rule:** Order by the **smallest entity boundary that actually needs causal ordering** (usually `account_id` or `order_id`, not `tenant_id` or global). Use `enable.idempotence=true` on producers so retries never reorder batches, and never hand off messages from a single partition to an unordered worker pool if order matters.
+> **Free PDF Notes:** [Download SD-I-007.pdf](/notes/system-design/SD-I-007.pdf)
+
+## Roadmap
+
+"Kafka preserves order" is one of the most dangerous half-truths in distributed systems—ordering breaks silently at the producer, broker, and consumer layers unless every link in the chain is aligned.
+
+After this lecture you will be able to:
+- Scope ordering guarantees to the exact entity boundary (`order_id`, `account_id`) instead of over-constraining with global ordering.
+- Explain how `enable.idempotence=true` and `(ProducerID, SequenceNumber)` prevent retry-induced batch inversion even at `max.in.flight=5`.
+- Spot and fix consumer-side ordering bugs caused by unordered async worker pools.
+- Prevent cross-partition skew and mid-flight ordering breaks when scaling partitions (`--alter --partitions`).
+- Enforce causal state transitions across partitions or services using monotonic `entity_version` checks.
+
+> [!key]
+> Kafka guarantees strict FIFO order only within a single partition; end-to-end per-entity ordering requires deterministic partition keys, idempotent producers (`enable.idempotence=true`), single-threaded or key-sharded per-partition consumption, and—for defense in depth—monotonic `entity_version` checks.
+
+> [!model]
+> **Three Links in the Ordering Chain:** Ordering holds only if **(1) Producer** routes the entity to one partition and preserves batch sequence via `enable.idempotence=true`, **(2) Topic** keeps $P$ constant so `hash(key) % P` doesn't shift, and **(3) Consumer** processes each partition sequentially (or key-sharded). Break any one link and `OrderCancelled` overtakes `OrderCreated`.
+
+> [!pitfall]
+> **The Async Worker Pool Trap:** Engineers often keep 1 consumer per partition, then immediately push polled records onto an internal `ExecutorService` / goroutine pool to speed up DB writes. Now `offset 101` (`OrderCancelled`) can finish before `offset 100` (`OrderCreated`), and committing `102` makes the corruption permanent. If you parallelize inside a consumer, shard workers deterministically by `hash(key) % W`.
 
 ---
 
@@ -529,28 +551,81 @@ First, `CreateTime` comes from producer clocks, which suffer from NTP drift/cloc
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How can a Kafka producer accidentally write `Batch 2` before `Batch 1` to the same partition during a transient network glitch?**  
+> If `enable.idempotence=false` and `max.in.flight.requests.per.connection > 1`, the producer pipelines Batch 1 and Batch 2 concurrently. If Batch 1 fails with a transient error and retries while Batch 2 succeeds immediately, Batch 2 is appended at a lower offset than Batch 1. Enabling `enable.idempotence=true` tags batches with `(ProducerID, SequenceNumber)` so the broker rejects out-of-order writes and forces Batch 1 to land first.
+
+> [!interview]
+> **If a single Kafka consumer per partition is too slow, how do you parallelize processing inside the consumer without breaking per-key ordering?**  
+> Instead of an unordered thread/goroutine pool, create $W$ internal worker queues and route each polled record deterministically via `hash(key) % W`. All records for the same `order_id` still execute sequentially on the same worker, while different keys run concurrently across $W$ workers (and offsets are committed only up to the lowest completed offset per partition).
+
+> [!interview]
+> **Why can't you get global causal ordering across multiple partitions just by sorting on Kafka's `CreateTime` timestamp?**  
+> `CreateTime` is set by producer host clocks, which suffer from NTP drift and clock skew across machines. Even with synchronized clocks, a consumer reading Partition 0 cannot know whether Partition 1 has an unarrived message with an older timestamp unless it stalls indefinitely. Use monotonic `entity_version` numbers or saga state machines instead.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Kafka Ordering Guarantees Quiz](/practice/quizzes/msg-kafka-ordering-guarantees/).
+
+<details>
+<summary><strong>1. Where does Kafka guarantee strict FIFO message ordering?</strong></summary>
+
+Strictly within a **single partition**. There is no ordering guarantee across different partitions of the same topic or across different topics.
+</details>
+
+<details>
+<summary><strong>2. Why does `enable.idempotence=true` allow `max.in.flight.requests.per.connection=5` without risking batch reordering?</strong></summary>
+
+The broker tracks `(ProducerID, SequenceNumber)` per partition and enforces sequential appends (`seq == expected`), rejecting out-of-order retried batches until the earlier batch arrives.
+</details>
+
+<details>
+<summary><strong>3. What happens to ordering if you pick `tenant_id` instead of `order_id` as the partition key in a B2B SaaS app?</strong></summary>
+
+If one enterprise tenant generates 80% of traffic, all its events pile into a single partition, causing severe hot-partition lag (Zipfian skew) even though unrelated orders didn't need to be ordered against each other.
+</details>
+
+<details>
+<summary><strong>4. Why does increasing a topic's partitions (`--alter --partitions`) break ordering for live keyed traffic?</strong></summary>
+
+`murmur2(key) % P_new` maps existing keys to different partitions than `murmur2(key) % P_old`, so new events can be consumed before older events still sitting in the original partition.
+</details>
+
+<details>
+<summary><strong>5. How does an optimistic DB check (`WHERE seq = prev + 1`) protect against out-of-order events?</strong></summary>
+
+By embedding a monotonic `entity_version` in each event payload, the consumer's database update rejects or defers out-of-order transitions even if upstream repartitioning or multi-topic routing reordered them.
+</details>
+
+<details>
+<summary><strong>6. What happens to ordering if a producer sends records with `key = null`?</strong></summary>
+
+Null-key records are distributed across partitions (via the sticky partitioner), so consecutive events from the same producer have no ordering guarantee relative to each other.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                    KAFKA ORDERING GUARANTEES — MASTER CHEAT SHEET                                       |
-+---------------------------------------------------------------------------------------------------------+
-| 1. SCOPE: Strict FIFO order holds ONLY within a single partition, NEVER across partitions.              |
-+---------------------------------------------------------------------------------------------------------+
-| 2. ROUTING: hash(key) % P pins an entity to 1 partition. Null key = round-robin/sticky (no order).      |
-+---------------------------------------------------------------------------------------------------------+
-| 3. PRODUCER: Set enable.idempotence=true + acks=all. Broker enforces (PID, seq) so max.in.flight=5      |
-|    never reorders batches on retry. Without idempotence, retries + max.in.flight>1 = silent inversion.  |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CONSUMER: 1 thread per partition OR key-sharded worker pool (hash(key) % W).                         |
-|    Never use an unordered thread pool for stateful ordered events.                                      |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SCALING TRAP: Never --alter --partitions on a live ordered topic (breaks hash(key) % P).             |
-|    Avoid coarse keys (tenant_id) that cause Zipfian hot-partition lag.                                  |
-+---------------------------------------------------------------------------------------------------------+
-| 6. DEFENSE IN DEPTH: Embed monotonic entity_version in payload + optimistic DB check (WHERE seq=prev+1).|
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Kafka Ordering Guarantees — Master Cheat Sheet
+> ### 1. Ordering Scope & Key Selection
+> - **Scope:** Strict FIFO holds ONLY within 1 partition—never across partitions.
+> - **Routing:** `murmur2(key) % P` pins an entity to 1 partition; `null` key = sticky/round-robin (no order).
+> - **Key granularity:** Pick the smallest causal boundary (`order_id`, `account_id`), not coarse keys (`tenant_id`).
+>
+> ### 2. Producer & Consumer Pipeline Rules
+> - **Producer:** Set `enable.idempotence=true` + `acks=all`; `(PID, seq)` keeps order up to `max.in.flight=5`.
+> - **Consumer:** 1 thread per partition OR key-sharded worker pool (`hash(key) % W`)—never an unordered pool!
+>
+> ### 3. Production Safety Checklist
+> - [ ] Never run `--alter --partitions` on a live keyed topic that requires ordering
+> - [ ] Keep `enable.idempotence=true` enabled (default in Kafka 3.x+)
+> - [ ] Embed monotonic `entity_version` in payloads + `WHERE version = expected` for defense in depth
+> - [ ] Monitor per-partition lag skew to catch hot-key Zipfian bottlenecks early
 
 ---
 
@@ -565,7 +640,7 @@ First, `CreateTime` comes from producer clocks, which suffer from NTP drift/cloc
 
 ## Free PDF Notes
 
-[SD-I-007.pdf](https://backendroadmap.com/notes/system-design/SD-I-007.pdf)
+[SD-I-007.pdf](/notes/system-design/SD-I-007.pdf)
 
 ---
 

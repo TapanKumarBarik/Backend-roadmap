@@ -1,15 +1,33 @@
 # Lesson 11: Load Testing vs Stress, Soak & Spike Tests (Locust, k6)
 
-> **Prerequisites:** [Lesson 09: The USE Method](../09-the-use-method/README.md), [Lesson 10: Profiling Python](../10-profiling-python/README.md).  
-> **Estimated Reading Time:** 32–35 minutes  
-> **Target Audience:** Backend and SRE engineers proving capacity before launch day, writing Locust/k6 plans, and avoiding coordinated omission.  
-> **Free PDF Notes:** [Download SD-J-011.pdf](https://backendroadmap.com/notes/system-design/SD-J-011.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 11 of 15** · Prerequisites: [Lesson 09: The USE Method](../09-the-use-method/README.md) · [Lesson 10: Profiling Python](../10-profiling-python/README.md)
 
-> [!NOTE]
-> **In one line:** define goals and pass criteria first, model realistic traffic and data, run **load**, **stress**, **soak**, and **spike** tests against a production-like environment, and measure throughput, latency percentiles, errors, and resource saturation. Beware **coordinated omission**.
+> [!sixty]
+> 1. **Four complementary tests answer four different questions.** **Load** tests expected peak SLOs; **Stress** pushes past peak to find the breaking point/knee; **Soak** runs for hours to catch memory/FD leaks; **Spike** tests sudden 10x bursts and autoscaling lag.
+> 2. **Write pass criteria *before* running the test.** Define target RPS, $p_{95}/p_{99}$ latency, and error-rate thresholds upfront—never invent "pass" after seeing the graph.
+> 3. **Prefer an open (arrival-rate) model to avoid coordinated omission.** Closed-loop generators wait for each reply before sending the next, slowing down during stalls and hiding true queueing delay.
+> 4. **A test is only as honest as its traffic and data model.** Empty databases, 99% synthetic cache hits, or hitting one endpoint forever greenlight launches that melt on day one.
+> 5. **Run load generators on separate machines and watch USE metrics.** If the generator's CPU/network saturates first, you are measuring the generator, not your service; pair app $p_{99}$ with USE saturation to see *what* breaks first.
 
 > [!TIP]
-> **The Golden Rule of Performance Testing:** A load test is only as honest as its **traffic model**. Pass criteria before results. Prefer an **open model** (fixed arrival rate) so stalls build queues like real users. Run generators on separate machines and watch USE metrics so you know *what* saturates first.
+> **Free PDF Notes:** [Download SD-J-011.pdf](/notes/system-design/SD-J-011.pdf)
+
+## Roadmap
+
+Launch day is the worst capacity discovery tool. A realistic performance test suite proves where your system bends, breaks, or leaks before real users find out.
+
+After this lecture you will be able to:
+- Design a complete test plan combining Load, Stress, Soak, and Spike tests with upfront SLO pass criteria.
+- Explain **coordinated omission** and configure open arrival-rate models (e.g., k6 `ramping-arrival-rate`) instead of closed-only loops.
+- Build realistic traffic models (endpoint mix, think time, prod-sized data, realistic cache hit ratios) on isolated load generators.
+- Locate the capacity **knee** by pairing latency percentiles ($p_{95}/p_{99}$) with USE resource saturation metrics.
+
+> [!key]
+> Define goals and pass criteria first, model realistic traffic and data, run **load**, **stress**, **soak**, and **spike** tests against a production-like environment, and measure throughput, latency percentiles, errors, and resource saturation—while avoiding **coordinated omission** via open arrival-rate models.
+
+> [!model]
+> **The Four-Test Matrix:** Think of **Load** as your daily commute check (meets SLO at peak), **Stress** as finding the bridge's exact weight limit (the knee), **Soak** as a 12-hour endurance drive (catches slow leaks), and **Spike** as a sudden stadium exit (tests autoscaling speed and load shedding).
 
 ---
 
@@ -50,15 +68,8 @@ flowchart LR
 
 *Figure 1. Four test types—each answers a different question.*
 
-### The Observability Gap
-
-| Vantage Point | What It Captures | What It Hides |
-| :--- | :--- | :--- |
-| **Load-tool average latency** | Looks great | Tail + coordinated omission |
-| **Empty/tiny DB** | Fast queries | Prod data volume / cold caches |
-| **99% cache hit in test** | Huge RPS | Prod 40% hit → DB melts |
-| **Generator on same host** | Fake ceiling | Generator saturated first |
-| **Metrics to add** | p95/p99, error %, RPS, USE (CPU/disk/pools), cache hit rate | Pass/fail from averages alone |
+> [!pitfall]
+> **The Fake-Green Load Test:** Average latency, an empty database, a 99% synthetic cache hit rate (when prod is 40%), or a load generator running on the same host all produce glowing graphs that collapse in production. Always use prod-sized data, realistic cache misses, separate generator hosts, and $p_{95}/p_{99}$ + USE metrics.
 
 ---
 
@@ -487,34 +498,93 @@ Carefully: synthetic traffic with limits and a kill switch, or shadow traffic—
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Explain the difference between Load, Stress, Soak, and Spike testing. When would a service pass a Load test yet fail Soak or Spike?**  
+> A **Load** test verifies SLOs at expected peak (e.g., 5,000 RPS, $p_{99} < 300\text{ ms}$). A **Stress** test pushes past peak to find the breaking point/knee. A **Soak** test holds normal load for hours—catching memory leaks, FD leaks, or connection exhaustion that never appear in a 10-minute Load test. A **Spike** test sends a sudden burst (e.g., 10x for 2 minutes)—exposing slow autoscaling or cold-start storms.
+
+> [!interview]
+> **What is coordinated omission, and how do you avoid it in k6 or Locust?**  
+> In a **closed** load model, virtual users wait for a response before sending the next request. When the server stalls, the generator slows down too—omitting the queueing delay that real independent users experience. Avoid it by using an **open** (arrival-rate) model such as k6's `ramping-arrival-rate` executor, which maintains the target RPS regardless of server stalls.
+
+> [!interview]
+> **Your staging load test hit 10,000 RPS with 40 ms $p_{99}$, yet production melted at 3,000 RPS. List the top reasons why.**  
+> 1) Unrealistic data volume (empty staging DB vs. 50M-row prod tables); 2) Unrealistic cache hit ratio (repeating 10 hot keys in test vs. Zipf/long-tail misses in prod); 3) Single-endpoint test instead of realistic read/write mix; 4) Coordinated omission hiding queueing; or 5) Smaller staging instances / missing sidecars.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Load Testing Quiz](/practice/quizzes/perf-load-testing-vs-stress-soak-spike-tests/).
+
+<details>
+<summary><strong>1. Which test type specifically catches slow memory leaks, file-descriptor leaks, or disk-filling logs?</strong></summary>
+
+A **Soak test** (sustained load over many hours, e.g., 12 hours at peak).
+</details>
+
+<details>
+<summary><strong>2. What is the "knee" of a load test curve?</strong></summary>
+
+The arrival-rate region where latency stops staying relatively flat and bends sharply upward into a tail-latency cliff—usable capacity sits safely before the knee with headroom.
+</details>
+
+<details>
+<summary><strong>3. Why does a closed-loop load test under-report tail latency during server stalls?</strong></summary>
+
+Because each virtual user waits for the previous reply before sending the next request, reducing the arrival rate during stalls (**coordinated omission**).
+</details>
+
+<details>
+<summary><strong>4. Why must load generators run on separate machines from the system under test?</strong></summary>
+
+If the generator shares CPU or network with the app, the generator can saturate first and create a fake throughput ceiling—or steal resources from the app.
+</details>
+
+<details>
+<summary><strong>5. When should you define pass/fail SLO criteria for a performance test?</strong></summary>
+
+**Before** running the test, so results are judged objectively against target RPS, $p_{95}/p_{99}$ latency, and error rates.
+</details>
+
+<details>
+<summary><strong>6. How can you safely run load or traffic tests in production?</strong></summary>
+
+Use tightly bounded synthetic traffic with rate limits and an instant kill switch, or mirror/shadow read-only traffic—never unbounded load without safety controls.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                   LOAD / STRESS / SOAK / SPIKE  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Goals first; realistic mix+data+env; percentiles+errors+USE; open model; find the knee.
-
-FOUR TESTS    Load=expected SLO | Stress=break point | Soak=hours/leaks | Spike=autoscaling
-TRAFFIC MODEL endpoint mix · think time · data volume · cache hit ≈ prod · prod-sized DB
-MEASURE       RPS · p95/p99 · error% · saturation (pools/CPU/disk) | pass criteria BEFORE run
-KNEE          latency flat → bends → cliff | usable capacity is before the cliff with headroom
-
-COORD. OMISSION  closed waits for replies → under-reports | open fixed arrival rate = truth
-TOOLS         Locust · k6 (ramping-arrival-rate) · JMeter | generators on separate hosts
-CI            short critical-path load with thresholds | soak before major releases
-
-ANTI-PATTERNS X one URL forever  X empty DB  X avg latency  X criteria after results
-              X generator bottleneck  X closed-only  X ignore USE
-NEXT          Queueing theory — why 95% util explodes → [SD-J-012] Lesson 12
-====================================================================================================
-```
+> [!cheatsheet] Load Testing vs Stress, Soak & Spike — Master Cheat Sheet
+> ### 1. The Four Test Types
+> - **Load:** Expected peak traffic — verify SLOs ($p_{99}$, error %)
+> - **Stress:** Ramp past peak — find the knee and which resource breaks first
+> - **Soak:** Normal/peak load for hours — catch memory leaks, FD leaks, log bloat
+> - **Spike:** Sudden 10x burst — verify autoscaling speed, queues, and load shedding
+>
+> ### 2. Open vs. Closed & Coordinated Omission
+> - **Closed model:** Waits for reply → slows down during stalls → under-reports tail latency
+> - **Open model:** Fixed arrival rate (e.g., k6 `ramping-arrival-rate`) → reveals true queueing
+>
+> ### 3. Honesty & Realism
+> - **Traffic:** Realistic endpoint mix, think time, Zipf key distribution (not 1 URL / 99% cache hit)
+> - **Environment:** Prod-sized DB and instance types; generators on separate hosts
+> - **Metrics:** RPS, $p_{95}/p_{99}$, error %, cache hit rate, plus USE resource saturation
+>
+> ### 4. Performance Testing Checklist
+> - [ ] Write pass/fail SLO criteria before running any test
+> - [ ] Use an open arrival-rate model to avoid coordinated omission
+> - [ ] Run generators on separate machines and monitor generator CPU/network
+> - [ ] Add a short critical-path load test in CI; run soak tests before major releases
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the four-test grid, open vs closed diagram, and interview answers: [SD-J-011.pdf](https://backendroadmap.com/notes/system-design/SD-J-011.pdf).
+Download these notes as a printable PDF with the four-test grid, open vs closed diagram, and interview answers: [SD-J-011.pdf](/notes/system-design/SD-J-011.pdf).
 
 ---
 

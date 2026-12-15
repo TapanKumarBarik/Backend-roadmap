@@ -1,0 +1,213 @@
+{
+  "title": "Paxos Explained: Prepare, Promise, Accept — and vs Raft",
+  "topic": "system-design",
+  "difficulty": "advanced",
+  "module": "system-design/09-distributed-systems/10-paxos-explained/README.md",
+  "description": "Basic Paxos prepare/promise and accept/accepted phases, the mandatory value adoption rule, livelock, Multi-Paxos, and Paxos vs. Raft.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three roles in Basic Paxos?",
+      "options": [
+        { "id": "a", "text": "Proposer, Acceptor, and Learner" },
+        { "id": "b", "text": "Follower, Candidate, and Leader" },
+        { "id": "c", "text": "Master, Worker, and Observer" },
+        { "id": "d", "text": "Client, Router, and Shard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proposers suggest values, a majority of Acceptors votes on them, and Learners discover the chosen value (in practice, one server often plays all three roles)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does an Acceptor promise in Phase 1 when it replies to `prepare(n)`?",
+      "options": [
+        { "id": "a", "text": "Never to accept any future proposal numbered less than n, and reports the highest-numbered proposal it has already accepted (if any)" },
+        { "id": "b", "text": "To reject all future proposals greater than n" },
+        { "id": "c", "text": "To immediately commit the proposer's value" },
+        { "id": "d", "text": "To elect the proposer as permanent leader for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Phase 1 locks out lower-numbered proposals and surfaces any value that may already have been chosen."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Phase 2 (`accept(n, v)`), how must a proposer choose the value v?",
+      "options": [
+        { "id": "a", "text": "It MUST adopt the value of the highest-numbered accepted proposal reported in Phase 1; only if none was reported may it propose its own value" },
+        { "id": "b", "text": "It always proposes its own new value" },
+        { "id": "c", "text": "It picks the lowest-numbered accepted value" },
+        { "id": "d", "text": "It merges all reported values with Last-Write-Wins" }
+      ],
+      "answer": ["a"],
+      "explanation": "The adoption rule guarantees that once a value is chosen by a majority, every subsequent proposer discovers and re-proposes that same value."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the 20,000-run simulation, what happened when proposers ignored previously accepted values and always proposed their own?",
+      "options": [
+        { "id": "a", "text": "19,442 out of 20,000 runs chose two different values (massive safety violation)" },
+        { "id": "b", "text": "0 safety violations occurred" },
+        { "id": "c", "text": "The protocol deadlocked and chose 0 values" },
+        { "id": "d", "text": "Only 1 run failed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping the adoption rule lets a second majority overwrite an already-chosen value."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What two fields must every Paxos acceptor persist durably (`fsync`) before replying?",
+      "options": [
+        { "id": "a", "text": "`promised` (highest n promised) and `accepted = (n, v)` (highest-numbered proposal accepted)" },
+        { "id": "b", "text": "Only the learner's IP address" },
+        { "id": "c", "text": "Wall-clock timestamp and CPU load" },
+        { "id": "d", "text": "Only the last value v without its proposal number n" }
+      ],
+      "answer": ["a"],
+      "explanation": "If an acceptor crashes and forgets its `promised` number, it could accept a lower proposal and violate safety."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the 'dueling proposers' problem in Basic Paxos?",
+      "options": [
+        { "id": "a", "text": "Two proposers keep pre-empting each other with higher prepare(n) numbers before either finishes Phase 2, causing livelock" },
+        { "id": "b", "text": "Two proposers choose two different values simultaneously" },
+        { "id": "c", "text": "Acceptors run out of 64-bit integers in 10 seconds" },
+        { "id": "d", "text": "Learners overwrite each other's disks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dueling proposers never violate safety, but they prevent termination; a stable leader + randomized backoff resolves it."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many network round trips does Basic Paxos take vs. steady-state Multi-Paxos?",
+      "options": [
+        { "id": "a", "text": "Basic Paxos takes 2 round trips (prepare + accept); Multi-Paxos with a stable leader takes 1 round trip (accept only)" },
+        { "id": "b", "text": "Both take 4 round trips" },
+        { "id": "c", "text": "Basic Paxos takes 1 round trip; Multi-Paxos takes 2" },
+        { "id": "d", "text": "Multi-Paxos requires 0 network round trips" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Multi-Paxos, a stable leader runs Phase 1 once for all future log slots and then sends only Phase 2 accept messages per command."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do Multi-Paxos and Raft compare on fault tolerance and steady-state cost?",
+      "options": [
+        { "id": "a", "text": "Identical: both use 2f + 1 nodes to survive f failures and take 1 majority round trip per write in steady state" },
+        { "id": "b", "text": "Paxos survives 2f failures while Raft survives f" },
+        { "id": "c", "text": "Raft is AP while Paxos is CP" },
+        { "id": "d", "text": "Multi-Paxos does not require majority quorums" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-Paxos and Raft achieve the exact same guarantees and cost; Raft's main contribution is understandability and a complete log/membership spec."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which statement accurately contrasts log structure in Multi-Paxos vs. Raft?",
+      "options": [
+        { "id": "a", "text": "Multi-Paxos allows log gaps (slots filled out of order), whereas Raft enforces contiguous logs with no gaps" },
+        { "id": "b", "text": "Raft allows log gaps, whereas Multi-Paxos forbids them" },
+        { "id": "c", "text": "Neither protocol uses a log" },
+        { "id": "d", "text": "Multi-Paxos has no concept of slots" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raft simplifies recovery and state-machine application by keeping the log contiguous."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How are proposal numbers made unique across multiple proposers in Paxos?",
+      "options": [
+        { "id": "a", "text": "As a pair (round, node_id) ordered lexicographically" },
+        { "id": "b", "text": "Using each node's local wall-clock time" },
+        { "id": "c", "text": "Using a random 16-bit integer" },
+        { "id": "d", "text": "Using the payload length in bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairing an increasing round number with a unique node_id guarantees no two proposers ever pick the same proposal number."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the FLP impossibility theorem say about asynchronous consensus?",
+      "options": [
+        { "id": "a", "text": "No deterministic asynchronous protocol can guarantee both safety and termination (liveness) if even one node can crash" },
+        { "id": "b", "text": "Consensus is impossible even with synchronous clocks" },
+        { "id": "c", "text": "Paxos cannot preserve safety under partitions" },
+        { "id": "d", "text": "A 5-node cluster can only survive 1 failure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Paxos and Raft always preserve safety and rely on timers/leaders for liveness in real-world networks."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the worked example, P1 gets X accepted by A1 and A2 (majority of 3) at n=1, then crashes. P2 runs prepare(2) on A2 and A3, wanting to propose Y. What happens?",
+      "options": [
+        { "id": "a", "text": "A2 reports (1, X), so P2 is forced to adopt and propose X, keeping X chosen" },
+        { "id": "b", "text": "P2 overwrites X with Y" },
+        { "id": "c", "text": "A3 rejects prepare(2) because it didn't see n=1" },
+        { "id": "d", "text": "Both X and Y are chosen" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because majorities {A1, A2} and {A2, A3} overlap at A2, P2 learns about (1, X) and must adopt X."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: In Basic Paxos, an acceptor that has already promised n=5 will still accept an accept(3, v) message if it hasn't accepted anything yet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An acceptor that promised n=5 must reject any prepare or accept with a proposal number less than 5."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which well-known Google systems were built on Paxos?",
+      "options": [
+        { "id": "a", "text": "Chubby, Spanner, and Megastore" },
+        { "id": "b", "text": "etcd and Consul" },
+        { "id": "c", "text": "Kafka KRaft and TiKV" },
+        { "id": "d", "text": "Redis Sentinel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Google's Chubby ('Paxos Made Live'), Spanner, and Megastore all use Paxos variants."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How did Google Chubby allow fast local reads without running a full Paxos round on every read?",
+      "options": [
+        { "id": "a", "text": "By maintaining a master lease on the stable leader" },
+        { "id": "b", "text": "By disabling safety checks on reads" },
+        { "id": "c", "text": "By using LWW wall-clock timestamps" },
+        { "id": "d", "text": "By letting learners elect themselves" }
+      ],
+      "answer": ["a"],
+      "explanation": "Master leases guarantee no other master can be elected while the lease holds, allowing the master to serve linearizable reads locally."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: In the 'Paxos Made Simple' paper, Lamport specifies every detail of dynamic cluster membership changes and log snapshots out of the box.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Lamport's short paper left many practical engineering details (membership, snapshots, recovery) open—which 'Paxos Made Live' and Raft explicitly addressed."
+    }
+  ]
+}

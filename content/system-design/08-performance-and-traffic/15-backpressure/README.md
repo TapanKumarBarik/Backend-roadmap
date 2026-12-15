@@ -1,15 +1,33 @@
 # Lesson 15: Backpressure — Bounded Queues, 429/503 & Retry-After Explained
 
-> **Prerequisites:** [Lesson 12: Queueing Theory](../12-queueing-theory/README.md), [Lesson 14: Make It Faster](../14-make-it-faster/README.md).  
-> **Estimated Reading Time:** 30–35 minutes  
-> **Target Audience:** Backend engineers designing overload behavior—bounded queues, HTTP 429/503 + Retry-After, and end-to-end pushback to the source.  
-> **Free PDF Notes:** [Download SD-J-015.pdf](https://backendroadmap.com/notes/system-design/SD-J-015.pdf)
+<!-- hero: hld -->
+**Track 08: Performance & Traffic · Lesson 15 of 15** · Prerequisites: [Lesson 12: Queueing Theory](../12-queueing-theory/README.md) · [Lesson 14: Make It Faster](../14-make-it-faster/README.md)
 
-> [!NOTE]
-> **In one line:** backpressure lets a slow consumer signal producers to slow down, so the system stays within capacity. **Bound every queue** and choose to **block, reject, or drop** when full; over HTTP use **429** or **503** with **Retry-After**, and propagate the signal to the source.
+> [!sixty]
+> 1. **An unbounded queue turns overload into an OOM time bomb.** Without pushback, slow consumers let producers fill memory with millions of jobs—accepted work waits hours, then everything crashes.
+> 2. **Bound every queue using Little's Law ($L_{\max} \approx \mu \times W_{\max}$).** Size each buffer for the maximum acceptable wait time $W_{\max}$ at service rate $\mu$—and enforce limits at **every hop** (gateway, service, queue, worker pool).
+> 3. **Choose the right full-queue action: block, reject, or drop.** Block in-process producers (`asyncio.Queue(maxsize=...)`), reject network callers with HTTP `429` (client limit) or `503` (server overload) + `Retry-After`, or drop oldest telemetry with a drop counter.
+> 4. **Propagate backpressure end-to-end to the source.** TCP receive windows, HTTP/2/gRPC flow-control windows, and Reactive Streams demand all push back; a "helpful" unbounded middle buffer breaks the signal.
+> 5. **Clients must pair `Retry-After` with backoff + jitter and retry budgets.** Immediate retries during overload amplify $\lambda$ and turn `503`s into a cascading meltdown.
 
 > [!TIP]
-> **The Golden Rule of Backpressure:** An unbounded queue turns overload into an OOM time bomb. Size bounds with Little's Law (acceptable wait × service rate). At the edge prefer **reject with Retry-After**; clients must use **backoff + jitter + retry budgets**. Limits at **every hop**—a “helpful” middle buffer with no limit is a SEV-1 waiting to happen.
+> **Free PDF Notes:** [Download SD-J-015.pdf](/notes/system-design/SD-J-015.pdf)
+
+## Roadmap
+
+Without backpressure, a traffic spike or downstream slowdown doesn't just fail fast—it fills every buffer in the pipeline until OOM kills wipe out all in-flight work.
+
+After this lecture you will be able to:
+- Size bounded queues with Little's Law ($L_{\max} \approx \mu \times W_{\max}$) so accepted work still meets its latency deadline.
+- Choose between blocking, rejecting (`429`/`503` + `Retry-After`), and dropping (telemetry) when a buffer is full.
+- Propagate backpressure across every hop (TCP/HTTP2/gRPC windows, Reactive Streams, bounded gateways) without "helpful" unbounded middle buffers.
+- Distinguish per-client rate limiting (`429`) from capacity-based backpressure (`503`) and monitor queue depth, rejection rates, and consumer lag.
+
+> [!key]
+> Backpressure lets a slow consumer signal producers to slow down so the system stays within capacity: **bound every queue** ($L_{\max} \approx \mu W_{\max}$), choose to **block, reject, or drop** when full, return **`429`** or **`503` with `Retry-After`** over HTTP, and propagate the signal to the source.
+
+> [!model]
+> **The Stadium Turnstile:** If the stadium seats 10,000 people and the gatekeeper lets 50,000 into the hallway ("absorbing the spike"), nobody gets to a seat and the hallway crushes. Bounded queues + `503 Retry-After` close the outer turnstile at capacity so everyone already inside is served on time.
 
 ---
 
@@ -58,14 +76,8 @@ flowchart TD
 | **Reject** with error | Natural across a network (HTTP) |
 | **Drop** items | Metrics/telemetry where newest matters |
 
-### The Observability Gap
-
-| Vantage Point | Captures | Hides |
-| :--- | :--- | :--- |
-| **Unbounded queue depth** | Looks “absorbing spikes” | Pending OOM; hour latency |
-| **Only CPU green** | Workers busy | Reject rate / wait of accepted work |
-| **Silent drops** | Pipeline “stable” | Missing metrics / lost jobs |
-| **Metrics to add** | Queue depth, reject rate, Retry-After counts, lag | “We buffer everything” vanity |
+> [!pitfall]
+> **The "Helpful" Unbounded Middle Buffer:** An unbounded queue or gateway buffer looks like it is "absorbing spikes" while quietly building hour-long wait times and heading toward OOM—just as silent telemetry drops hide lost data. Always bound every hop and monitor **queue depth**, **rejection rate (`429`/`503`)**, **accepted wait time**, and **drop counters**.
 
 ---
 
@@ -506,32 +518,90 @@ They pull at their own pace so the log buffers, but **lag must be monitored**—
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your background workers drain at $\mu = 200$ jobs/s, and the product SLO says queued jobs must not wait more than $W_{\max} = 5\text{ s}$. How should you bound the queue, and what happens when it fills?**  
+> By Little's Law, $L_{\max} \approx \mu \times W_{\max} = 200 \times 5 = 1{,}000$ jobs. Cap the queue at 1,000; when full, reject new HTTP submissions immediately with `503 Service Unavailable` + `Retry-After` (or shed low-priority work) so accepted jobs still finish within the 5s deadline.
+
+> [!interview]
+> **What is the difference between HTTP `429 Too Many Requests` and `503 Service Unavailable`, and how do they relate to rate limiting vs. backpressure?**  
+> `429` means a specific client exceeded *its* allocated quota (per-API-key/IP rate limiting). `503` means the *server itself* is overloaded and its bounded queues/pools are full (backpressure). Both should include a `Retry-After` header, and clients must honor it with exponential backoff, jitter, and retry budgets.
+
+> [!interview]
+> **How does backpressure work across protocols like TCP, HTTP/2/gRPC, and Kafka?**  
+> TCP uses receiver-advertised flow-control windows so a slow reader pauses the sender. HTTP/2 and gRPC add per-stream flow-control windows. Kafka consumers pull at their own pace (natural pull-based backpressure), so the broker log buffers—meaning you must monitor consumer lag and still bound producer/in-app memory.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Backpressure Quiz](/practice/quizzes/perf-backpressure/).
+
+<details>
+<summary><strong>1. Why is an unbounded queue dangerous during a traffic spike?</strong></summary>
+
+When arrival rate exceeds service rate ($\rho \ge 1$), an unbounded queue grows until memory is exhausted (OOM crash) while accepted items wait minutes or hours past their useful deadline.
+</details>
+
+<details>
+<summary><strong>2. What are the three choices when a bounded queue is full, and when does each fit?</strong></summary>
+
+**Block** the producer (in-process pipelines), **Reject** with an error (`429`/`503` + `Retry-After` over a network), or **Drop** items (metrics/telemetry where newest data matters most, emitting a drop counter).
+</details>
+
+<details>
+<summary><strong>3. How do you calculate a queue bound $L_{\max}$ from service rate $\mu$ and maximum acceptable wait $W_{\max}$?</strong></summary>
+
+$L_{\max} \approx \mu \times W_{\max}$ (Little's Law).
+</details>
+
+<details>
+<summary><strong>4. Why does an unbounded buffer at a middle gateway break end-to-end backpressure?</strong></summary>
+
+Even if downstream services reject or slow down, a middle tier that buffers infinitely hides the signal from upstream clients until the gateway itself OOMs. Every hop must be bounded.
+</details>
+
+<details>
+<summary><strong>5. Can blocking on a full in-process queue cause deadlocks?</strong></summary>
+
+Yes—if threads block forever while holding locks or waiting on circular dependencies. Always use timeouts and bounded waits.
+</details>
+
+<details>
+<summary><strong>6. What must HTTP clients do when they receive `429` or `503` with `Retry-After`?</strong></summary>
+
+Wait at least the `Retry-After` duration, apply exponential backoff with jitter, and enforce a retry budget so retries don't amplify overload.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```text
-====================================================================================================
-                            BACKPRESSURE  —  CHEAT SHEET
-====================================================================================================
-IN ONE LINE   Slow consumers signal producers. Bound every queue; block/reject/drop; 429/503+Retry-After.
-
-FOUNDATION    maxsize everywhere | L_max ≈ μ × W_max (Little's Law) | ρ≥1 without shed → unbounded growth
-HTTP          429 = client limit | 503 = server overload | Retry-After + client backoff/jitter/budget
-PROTOCOLS     TCP window | HTTP/2 & gRPC stream windows | Reactive Streams demand | Kafka pull (+lag)
-END-TO-END    client → gateway → service → queue → workers → downstream pools | push back to SOURCE
-
-CHOICES       Block (in-process) | Reject (network) | Drop (telemetry, emit metric)
-OBSERVE       queue depth · rejection rate · accepted wait · 429/503 counts · consumer lag
-
-ANTI-PATTERNS X unbounded queues  X helpful infinite buffers  X retry-immediately
-              X silent drops  X one-layer-only  X block forever holding locks
-====================================================================================================
-```
+> [!cheatsheet] Backpressure — Master Cheat Sheet
+> ### 1. Core Principle & Sizing
+> Slow consumers signal producers to slow down. **Bound every queue at every hop:** $L_{\max} \approx \mu \times W_{\max}$ (Little's Law).
+>
+> ### 2. When a Queue Is Full
+> - **Block:** In-process pipelines (`asyncio.Queue(maxsize=...)`), with timeouts to avoid deadlock
+> - **Reject:** Network boundaries — HTTP `429` (client quota) or `503` (server overload) + `Retry-After`
+> - **Drop:** Telemetry/metrics (drop oldest or sample, and always emit a drop counter)
+>
+> ### 3. Protocol & Client Behavior
+> - **Protocols:** TCP receive window · HTTP/2 & gRPC stream windows · Reactive Streams demand · Kafka pull (+ monitor lag)
+> - **Clients:** Honor `Retry-After` + exponential backoff + jitter + retry budgets
+>
+> ### 4. Backpressure Checklist
+> - [ ] Replace every unbounded queue/buffer with an explicit `maxsize` sized by Little's Law
+> - [ ] Return `429`/`503` + `Retry-After` at the edge instead of letting latency spiral
+> - [ ] Propagate bounds across every hop (client → gateway → service → queue → workers)
+> - [ ] Monitor queue depth, rejection rate (`429`/`503`), accepted wait time, and consumer lag
 
 ---
 
 ## Free PDF notes
 
-Download these notes as a printable PDF with the bounded-queue patterns, hop diagram, and interview answers: [SD-J-015.pdf](https://backendroadmap.com/notes/system-design/SD-J-015.pdf).
+Download these notes as a printable PDF with the bounded-queue patterns, hop diagram, and interview answers: [SD-J-015.pdf](/notes/system-design/SD-J-015.pdf).
 
 ---
 

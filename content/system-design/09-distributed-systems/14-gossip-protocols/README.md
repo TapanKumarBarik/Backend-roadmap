@@ -1,15 +1,31 @@
 # Gossip Protocols: How Clusters Spread News (Merkle Trees, SWIM)
 
-> **Prerequisites:** [Lesson 04: Failure Detection](../04-failure-detection/README.md) · [Lesson 11: Quorums](../11-quorums-explained/README.md).  
-> **Estimated Reading Time:** 22–26 minutes  
-> **Target Audience:** Backend engineers running Cassandra, Consul, Serf or any peer-to-peer cluster, and candidates asked "how does every node learn about a join or a failure without a central server?"  
-> **Free PDF Notes:** [Download SD-H-014.pdf](https://backendroadmap.com/notes/system-design/SD-H-014.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 14 of 22** · Prerequisites: [Lesson 04: Failure Detection](../04-failure-detection/README.md) · [Lesson 11: Quorums](../11-quorums-explained/README.md)
 
-> [!NOTE]
-> **In one line:** In a gossip (epidemic) protocol each node periodically tells a few random peers what it knows, so news reaches the whole cluster in about $O(\log n)$ rounds while every node does constant work per round. It is used for membership, failure detection and metadata, and gives *eventual*, not instant, agreement.
+> [!sixty]
+> 1. **Exponential spread at constant per-node cost.** Each node periodically exchanges versioned digests with 1–3 random peers, spreading news across $n$ nodes in $O(\log n)$ rounds without a central coordinator.
+> 2. **Push-pull converges fastest.** Push slows down at the tail, pull starts slow; combining both cuts convergence rounds roughly in half and tolerates heavy message loss.
+> 3. **Gossip is for small control-plane metadata.** Use it for membership, heartbeats, token ranges, and schema versions—never bulk data or consensus decisions.
+> 4. **SWIM separates failure detection from dissemination.** Indirect probes (`ping-req`) and a `suspect` state prevent a single bad network link from falsely declaring a healthy node dead.
+> 5. **Merkle trees make anti-entropy cheap.** Replicas compare root hashes and descend only into mismatching subtrees, finding $k$ differing keys in $O(k \log n)$ comparisons.
 
 > [!TIP]
-> **The Golden Rule:** Gossip trades *immediacy* for *robustness and scale*: no coordinator, no bottleneck, lost messages repaired by later rounds, but for a few seconds nodes may disagree. Use it for small, slowly changing metadata; big data goes through normal replication.
+> **Free PDF Notes:** [Download SD-H-014.pdf](/notes/system-design/SD-H-014.pdf)
+
+## Roadmap
+
+Large peer-to-peer clusters like Cassandra and Consul need every node to discover joins, failures, and metadata changes without a central bottleneck; this lesson explains epidemic gossip, SWIM, and Merkle-tree anti-entropy.
+
+After this lecture you will be able to:
+- Explain why epidemic gossip converges in $O(\log n)$ rounds while keeping per-node bandwidth constant.
+- Compare **push**, **pull**, and **push-pull** gossip styles across convergence speed and message-loss resilience.
+- Trace how **SWIM** uses indirect probes (`ping-req`), suspicion, and piggybacked updates for scalable failure detection.
+- Use **Merkle trees** to locate differing keys between replicas in $O(k \log n)$ hash comparisons during anti-entropy repair.
+- Draw the boundary between eventually consistent gossip metadata and consensus-backed decisions.
+
+> [!key]
+> In a gossip (epidemic) protocol, each node periodically exchanges versioned digests with random peers so state converges across the cluster in $O(\log n)$ rounds with constant work per node, trading instant agreement for scale and fault tolerance.
 
 ---
 
@@ -55,6 +71,12 @@ sequenceDiagram
 | **Push-pull** | Both | Fastest overall | Slightly more bandwidth |
 
 What clusters gossip about: **membership** (joins, leaves), **liveness** (heartbeat counters, suspected failures) and **metadata** (token ranges, schema versions, load).
+
+> [!model]
+> Think of gossip like **rumor spreading in a stadium**: if each person tells 1–2 random neighbors every second, everyone hears the news in ~10–20 seconds without needing a loudspeaker. **Merkle trees** are like comparing two encyclopedias by checking chapter checksums first, then page checksums only for chapters that differ.
+
+> [!pitfall]
+> **Using gossip for leader election or strong consistency.** Because gossip is eventually consistent, two partitions can hold conflicting views for several seconds. Never elect a leader or commit a transaction via gossip alone; use consensus (Raft/Paxos) for agreement and gossip to broadcast metadata.
 
 > [!WARNING]
 > **Gossip payloads must stay small.** Bandwidth grows with state size: send digests first and only the differences. Large data goes through normal replication.
@@ -542,25 +564,82 @@ Seeds are well-known contact points that let new nodes find the cluster. They ar
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **How does a 1,000-node cluster learn about joins and failures without a central coordinator?**  
+> Each node runs a periodic gossip round (e.g., every 1 second), picking 1–3 random peers and exchanging versioned digests. Because informed nodes roughly double each round, state spreads in $O(\log n)$ rounds (~9 rounds for push-pull, ~17–18 for push) with constant per-node bandwidth.
+
+> [!interview]
+> **How do two replicas with 1 TB of data find which keys differ without transferring everything?**  
+> They maintain **Merkle trees** (hash trees over key ranges) and exchange root hashes. If roots match, no data moves; if they differ, the replicas descend only into mismatching child subtrees, locating $k$ differing keys among $n$ in $O(k \log n)$ comparisons.
+
+> [!interview]
+> **How does SWIM avoid false failure detections while keeping message overhead constant?**  
+> SWIM pings one random peer per period; if it gets no ack, it asks $k$ peers to send indirect `ping-req` probes. If those also fail, it marks the node **suspect** (giving the node a chance to refute) rather than immediately dead, and piggybacks membership updates onto existing ping/ack packets.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Gossip Protocols Quiz](/practice/quizzes/ds-gossip-protocols/).
+
+<details>
+<summary><strong>1. Why does push-pull gossip converge faster than pure push or pure pull?</strong></summary>
+
+Push spreads quickly at the start but slows in the tail (informed nodes keep picking already-informed peers), whereas pull starts slow and finishes fast. Push-pull combines both, roughly halving convergence rounds.
+</details>
+
+<details>
+<summary><strong>2. What is the per-node message cost per round in a gossip protocol as the cluster grows to 10,000 nodes?</strong></summary>
+
+Constant ($O(1)$ messages per node per round, typically 1 to 3 peers), while total convergence time grows logarithmically ($O(\log n)$ rounds).
+</details>
+
+<details>
+<summary><strong>3. What role do seed nodes play in Cassandra's gossip?</strong></summary>
+
+Seeds are well-known contact points that allow new nodes to bootstrap into the ring. They are not central authorities; once joined, every node gossips peer-to-peer.
+</details>
+
+<details>
+<summary><strong>4. Why does SWIM use a `suspect` state instead of marking an unresponsive node `dead` immediately?</strong></summary>
+
+A single missed ping may be a transient packet drop or one-way link issue. Suspicion gives indirect probes a chance to reach the node and allows the node to refute false suspicion before eviction.
+</details>
+
+<details>
+<summary><strong>5. When do Merkle trees lose their efficiency advantage?</strong></summary>
+
+When a large fraction of keys differ (requiring descent into most branches) or when cluster membership changes frequently, which shifts key ranges and forces Merkle trees to be rebuilt.
+</details>
+
+<details>
+<summary><strong>6. Why shouldn't you use gossip alone to elect a database primary?</strong></summary>
+
+Gossip provides eventual consistency, so two nodes can hold different membership views simultaneously and elect two primaries. Use Raft/Paxos consensus for leader election.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          GOSSIP PROTOCOLS — MASTER CHEAT SHEET                                          |
-+---------------------------------------------------------------------------------------------------------+
-| 1. EVERY INTERVAL: pick random peer(s), swap versioned digests, keep the newer entry.                   |
-+---------------------------------------------------------------------------------------------------------+
-| 2. SPEED: ~log2(n) + ln(n) rounds (push), ~half with push-pull. 1,000 nodes: ~18 vs ~9 rounds.          |
-+---------------------------------------------------------------------------------------------------------+
-| 3. COST: constant per node (1-3 messages/round). Robust: 30% loss adds ~1/3 more rounds.                |
-+---------------------------------------------------------------------------------------------------------+
-| 4. CARRIES: membership, heartbeats, tokens, schema. NOT bulk data, NOT agreement.                       |
-+---------------------------------------------------------------------------------------------------------+
-| 5. SWIM: ping, indirect ping-req, suspect, refute. Updates piggyback on pings.                          |
-+---------------------------------------------------------------------------------------------------------+
-| 6. MERKLE ANTI-ENTROPY: equal roots = identical; ~O(k log n) hashes to find k diffs (41 for 1 in 2^20). |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Gossip Protocols — Master Cheat Sheet
+> ### 1. Core Mechanics
+> - **Digest Exchange:** Every ~1 s, pick 1–3 random peers, swap versioned digests, and keep the newer version of each entry.
+> - **Convergence:** $\approx \log_2 n + \ln n$ rounds for push; **push-pull** roughly halves rounds; resilient even to 30% packet loss.
+> - **Work per Node:** Constant $O(1)$ messages per round.
+>
+> ### 2. SWIM & Anti-Entropy
+> - **SWIM:** Ping $\rightarrow$ indirect `ping-req` $\rightarrow$ `suspect` (refutable) $\rightarrow$ `dead`; updates piggyback on pings/acks.
+> - **Merkle Trees:** Compare root hashes; descend only differing branches in $O(k \log n)$ comparisons.
+>
+> ### 3. Design Checklist
+> - [ ] Keep gossip payloads small (membership, heartbeats, tokens, schema)—never bulk data
+> - [ ] Use push-pull for fast convergence and resilient tail behavior
+> - [ ] Place multiple seed nodes across separate failure domains
+> - [ ] Schedule Merkle anti-entropy to repair cold data gossip doesn't carry
+> - [ ] Never use gossip for consensus-critical decisions like leader election
 
 ---
 
@@ -576,7 +655,7 @@ Seeds are well-known contact points that let new nodes find the cluster. They ar
 
 ## Free PDF Notes
 
-[SD-H-014.pdf](https://backendroadmap.com/notes/system-design/SD-H-014.pdf)
+[SD-H-014.pdf](/notes/system-design/SD-H-014.pdf)
 
 ---
 

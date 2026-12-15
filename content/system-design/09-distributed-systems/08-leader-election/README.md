@@ -1,12 +1,31 @@
 # Leader Election: Leases, etcd & Fencing Tokens vs Zombies
 
-> **Prerequisites:** [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 04: Failure Detection](../04-failure-detection/README.md) · [Lesson 05: Clock Skew](../05-clock-skew/README.md).  
-> **Estimated Reading Time:** 24–28 minutes  
-> **Target Audience:** Backend engineers running singleton jobs, primaries and controllers, and candidates asked "how do you make sure exactly one node is in charge?"  
-> **Free PDF Notes:** [Download SD-H-008.pdf](https://backendroadmap.com/notes/system-design/SD-H-008.pdf)
+<!-- hero: hld -->
+**Track 09: Distributed Systems · Lesson 8 of 22** · Prerequisites: [Lesson 03: Network Partitions](../03-network-partitions/README.md) · [Lesson 04: Failure Detection](../04-failure-detection/README.md) · [Lesson 05: Clock Skew](../05-clock-skew/README.md) · 24–28 min read
 
-> [!NOTE]
-> **In one line:** Leader election picks exactly one node to do a job or accept writes. Do it with a **lease** in a consensus-backed store such as etcd or ZooKeeper, renew it while you work, and use **fencing tokens** so a leader that lost its lease without knowing it cannot do damage.
+> [!sixty]
+> 1. **Prefer leaderless or idempotent designs when possible.** Elect a single leader only when one owner is genuinely required (singleton cron, primary DB, cluster controller).
+> 2. **Use a lease in a quorum-backed store (etcd, ZooKeeper, Consul).** Candidates CAS-create a key with TTL $T$; the winner renews every $R \le T/3$ and watches for changes.
+> 3. **A lease only tells *others* when to take over.** A paused old leader (GC, VM freeze) does not know time passed and becomes a **zombie leader** that can corrupt data on wake-up.
+> 4. **Checking "do I still hold the lease?" before writing does not fix zombies.** A process pause can happen *between* the check and the write ($\text{stale write} \iff P > T - a$).
+> 5. **Fencing tokens make zombies harmless.** Each election issues a strictly increasing token (etcd revision, ZooKeeper `zxid`); the storage layer rejects writes carrying a stale token.
+
+> [!TIP]
+> **Free PDF Notes:** [Download SD-H-008.pdf](/notes/system-design/SD-H-008.pdf)
+
+## Roadmap
+
+"How do you make sure only one worker runs the billing job—and what happens if it pauses for 20 seconds?" is a classic senior distributed systems interview question.
+
+After this lecture you will be able to:
+- Decide when a system truly needs leader election vs. idempotent/partitioned workers.
+- Design a lease-based election in etcd, ZooKeeper, or Kubernetes `Lease` objects and size `leaseDuration`, `renewDeadline`, and `retryPeriod`.
+- Explain why long process pauses create **zombie leaders** even when the leader checks its lease before writing.
+- Eliminate stale writes using monotonically increasing **fencing tokens** verified at the storage layer.
+- Identify why a single un-fenced Redis lock is unsafe for correctness-critical leadership.
+
+> [!key]
+> Leader election picks a single active node via a renewable **lease** in a consensus-backed store (etcd, ZooKeeper, Consul). Because a lease alone cannot stop a paused **zombie leader** from waking up and writing, true safety requires **fencing tokens**—monotonically increasing numbers checked by the storage layer on every write.
 
 > [!TIP]
 > **The Golden Rule:** A lease tells *other nodes* when they may take over. It cannot stop the *old leader* from acting, because a paused process does not know time has passed. Only the **resource being written** can check, with a token that increases on every election.
@@ -73,6 +92,9 @@ Let the lease TTL be $T$, the renewal period $R$, and the longest process pause 
 $$\text{stale write} \iff P > T - a, \quad a = \text{age of the lease at the check}$$
 
 Making $T$ longer *reduces* the chance but never removes it, because $P$ has no upper bound (a frozen VM, a swapped-out process). Only a check at the **resource** removes it.
+
+> [!model]
+> **Lease = Liveness, Fencing Token = Safety:** A lease ensures that if a leader crashes, another node can take over within $T$ seconds (liveness). A fencing token ensures that if the old leader merely *paused* and wakes up late, the storage engine rejects its stale writes (safety). You need both.
 
 ---
 
@@ -152,6 +174,9 @@ sequenceDiagram
 ```
 
 Timeline with a 15 s lease renewed every 5 s: A renews at $t=10$ (valid until 25), then freezes for 20 s. At $t=25$ the lease expires and B wins with token 34. At $t=30$ A wakes, believes it leads (its local check passed at $t=10$) and writes with token 33. Without the check at storage, A's write overwrites B's. With it, storage rejects it.
+
+> [!pitfall]
+> **Checking `isLeader()` locally before writing without fencing:** Even if Leader A checks its lease 1 millisecond before calling `storage.write()`, a 20-second GC pause or OS scheduling stall can strike right between the check and the write. Local checks are never atomic with remote storage writes.
 
 **Kubernetes shape.** Controllers use a `Lease` object in the API server (backed by etcd). The leader steps down at the renew deadline (10 s), five seconds *before* followers may take over (15 s), which narrows the zombie window but, as above, cannot close it.
 
@@ -542,25 +567,80 @@ Raft elects inside the replicated system using terms and majority votes (lesson 
 
 ---
 
+## Interview questions
+
+> [!interview]
+> **Your leader checks `if (lease.isValid())` right before writing to S3 or PostgreSQL. Can it still corrupt data?**  
+> Yes. A stop-the-world GC pause, VM migration, or CPU starvation can pause the process *between* the `lease.isValid()` check and the actual write. By the time the packet reaches storage, the lease may have expired and a new leader may be active. Only a monotonic **fencing token** checked atomically by the storage layer prevents zombie writes.
+
+> [!interview]
+> **How do Kubernetes controllers implement leader election, and what are the default timings?**  
+> They use a `Lease` object in `coordination.k8s.io/v1` backed by etcd. Core clients default to `leaseDuration = 15s`, `renewDeadline = 10s` (leader steps down if it cannot renew in 10 s), and `retryPeriod = 2s` (renewal/campaign cadence).
+
+> [!interview]
+> **Why shouldn't you use a single Redis `SET key value NX EX 10` instance for critical leader election?**  
+> A single Redis instance is a SPOF, and asynchronous Redis replication can lose the lock key on failover—allowing two nodes to hold the lock simultaneously. Even with leases, you need a quorum-backed store (etcd, ZooKeeper, Consul) plus fencing tokens at storage.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Leader Election Quiz](/practice/quizzes/ds-leader-election/).
+
+<details>
+<summary><strong>1. What is a "zombie leader"?</strong></summary>
+
+An old leader whose lease expired while it was paused (e.g., GC pause or VM freeze) and that wakes up still believing it is the active leader.
+</details>
+
+<details>
+<summary><strong>2. What is a good rule of thumb for the lease renewal interval $R$ relative to the lease TTL $T$?</strong></summary>
+
+$R \le T/3$ (e.g., renew every 5 s for a 15 s lease) so a few transient network drops don't cause an accidental failover.
+</details>
+
+<details>
+<summary><strong>3. How does a fencing token prevent stale writes from a zombie leader?</strong></summary>
+
+Each election issues a strictly increasing number (e.g., etcd revision or ZooKeeper `zxid`), and the storage layer rejects any write whose token is smaller than the highest token it has already seen.
+</details>
+
+<details>
+<summary><strong>4. In the 1-million-write simulation, how did longer leases (1 s vs. 60 s) compare to fencing tokens?</strong></summary>
+
+Longer leases reduced stale writes from 221,030 (at 1 s) to 5,147 (at 60 s) but never to zero; fencing tokens reduced stale writes to **0** at every lease length.
+</details>
+
+<details>
+<summary><strong>5. Why should the coordination store (etcd/ZooKeeper) run 3 or 5 nodes instead of 2?</strong></summary>
+
+A 2-node cluster cannot form a majority quorum if 1 node fails or partitions, halting all elections and renewals.
+</details>
+
+<details>
+<summary><strong>6. What does a non-zero "fenced writes" metric tell you in production?</strong></summary>
+
+A zombie leader actually woke up and tried to write with an expired token, and the storage fencing check caught and blocked it.
+</details>
+
+---
+
 ## 16. One-Page Master Cheat Sheet
 
-```
-+---------------------------------------------------------------------------------------------------------+
-|                          LEADER ELECTION — MASTER CHEAT SHEET                                           |
-+---------------------------------------------------------------------------------------------------------+
-| 1. NEED ONE OWNER? singleton job, primary DB, controller. Else prefer idempotent / leaderless designs.  |
-+---------------------------------------------------------------------------------------------------------+
-| 2. LEASE in a quorum store (etcd, ZooKeeper, Consul, k8s Lease): CAS-create key, renew every T/3.       |
-+---------------------------------------------------------------------------------------------------------+
-| 3. FAILOVER ~ lease length. Leader steps down at renewDeadline < lease. k8s: 15 s / 10 s / 2 s.         |
-+---------------------------------------------------------------------------------------------------------+
-| 4. ZOMBIE: pause > remaining lease. Checking before write does NOT help (not atomic).                   |
-+---------------------------------------------------------------------------------------------------------+
-| 5. FENCING: increasing token on every election, checked by STORAGE. Lease = liveness, token = safety.   |
-+---------------------------------------------------------------------------------------------------------+
-| 6. ALSO: idempotent work, checkpoints, 3 or 5 store nodes, never a lone Redis lock.                     |
-+---------------------------------------------------------------------------------------------------------+
-```
+> [!cheatsheet] Leader Election — Master Cheat Sheet
+> ### 1. Core Pattern
+> Elect a single owner only when idempotent/partitioned designs won't work. Use a **lease** in a 3- or 5-node quorum store (etcd, ZooKeeper, Consul).
+>
+> ### 2. Lease Timing & Zombies
+> - **Renewal:** $R \le T/3$; leader steps down at `renewDeadline < leaseDuration` (k8s defaults: `15 s` lease, `10 s` renew deadline, `2 s` retry).
+> - **Failover time:** $\approx T$ after a crash.
+> - **Zombie window:** $\text{stale write} \iff P > T - a$. Checking the lease before writing is **not** atomic.
+>
+> ### 3. Safety Checklist
+> - [ ] Attach a monotonically increasing **fencing token** (etcd revision, `zxid`) to every write
+> - [ ] Enforce the token check **at the storage layer**, not just in the app
+> - [ ] Make job work idempotent and checkpoint progress so handoffs resume cleanly
+> - [ ] Run the coordination store with 3 or 5 nodes—never a lone Redis instance
 
 ---
 
@@ -575,7 +655,7 @@ Raft elects inside the replicated system using terms and majority votes (lesson 
 
 ## Free PDF Notes
 
-[SD-H-008.pdf](https://backendroadmap.com/notes/system-design/SD-H-008.pdf)
+[SD-H-008.pdf](/notes/system-design/SD-H-008.pdf)
 
 ---
 
