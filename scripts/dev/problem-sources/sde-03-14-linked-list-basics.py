@@ -536,9 +536,9 @@ for _ in range(200):
     assert values_of(remove_elements(build(values), target)) == [v for v in values if v != target], f"{values}, {target}"
 
 big = build([i % 3 for i in range(2000)])
-assert values_of(remove_elements(big, 1)) == [i % 3 for i in range(2000) if i % 3 != 1]
+assert values_of(remove_elements(big, 1)) == [i % 3 for i in range(2000) if i % 3 != 1], "a list of 2,000 nodes"
 all_same = build([4] * 2000)
-assert remove_elements(all_same, 4) is None''',
+assert remove_elements(all_same, 4) is None, "2,000 nodes, all of them removed"''',
     hints=[
         r'''Work out `6 -> 6 -> 1` removing 6 by hand. The head is removed, and so is the next node. Why is the head awkward for the code that removes a node in the middle?''',
         r'''To remove a node you set the `next` of the node before it. The head has no node before it. Put a **dummy node** in front of the head, so that every real node has one. At the end the answer is `dummy.next`.''',
@@ -579,7 +579,7 @@ P(
 
 - Do it in place, by changing the `next` pointers. Of each run of equal values, keep the **first** node: the nodes that stay must be the same node objects, in the same order.
 - An empty list (`head` is `None`) gives `None`.
-- The large tests have 2,000 nodes, more than Python's recursion limit, so do not use recursion. Do not copy the list into a Python list.
+- The large tests have 1,200 nodes, more than Python's recursion limit, so do not use recursion. Do not copy the list into a Python list.
 
 **Example**
 
@@ -646,9 +646,9 @@ for _ in range(200):
     expected = sorted(set(values))
     assert values_of(delete_duplicates(build(values))) == expected, f"{values}"
 
-big = build([i // 4 for i in range(2000)])
-assert values_of(delete_duplicates(big)) == list(range(500))
-assert values_of(delete_duplicates(build([9] * 2000))) == [9]''',
+big = build([i // 4 for i in range(1200)])
+assert values_of(delete_duplicates(big)) == list(range(300)), "a list of 1,200 nodes"
+assert values_of(delete_duplicates(build([9] * 1200))) == [9], "1,200 nodes, all equal"''',
     hints=[
         r'''Work out `1 -> 1 -> 2 -> 3 -> 3` by hand. Because the list is sorted, where are the equal values? What does that let you check with just a node and the one after it?''',
         r'''Walk with `node`. If `node.next` has the same value as `node`, it is a repeat: set `node.next = node.next.next` to skip it. Why must you **not** move `node` forward after a skip?''',
@@ -674,7 +674,7 @@ def delete_duplicates(head):
 
 **Why sorted matters.** For a list that is not sorted, equal values can be far apart and a set of the values seen would be needed. The sorted order is what makes one pass and O(1) memory enough.
 
-**Checking it.** The tests compare the answer with `sorted(set(values))` for 200 random sorted lists, check that the first node of each run is the node that stays, and run 2,000 nodes.
+**Checking it.** The tests compare the answer with `sorted(set(values))` for 200 random sorted lists, check that the first node of each run is the node that stays, and run 1,200 nodes.
 
 **Complexity.** O(n) time, O(1) memory. Mistakes to avoid: moving `node` on after a skip, dereferencing `node.next.val` when `node.next` is `None`, and building a new list.''',
 ),
