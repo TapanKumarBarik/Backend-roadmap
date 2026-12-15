@@ -176,10 +176,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../04-recurrences-and-induction/README.md).
-
 # Supplementary Study Notes
 
 ## Prove a bucket must overflow
@@ -210,3 +206,7 @@ These arguments are often used to prove existence without constructing the objec
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../04-recurrences-and-induction/README.md).

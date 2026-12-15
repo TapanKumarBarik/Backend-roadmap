@@ -160,10 +160,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../06-thrashing-swap-and-memory-pressure/README.md).
-
 # Supplementary Study Notes
 
 ## Distinguish allocator space from process residency
@@ -195,3 +191,7 @@ First determine whether objects are still live. If so, use allocation profiles a
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../06-thrashing-swap-and-memory-pressure/README.md).

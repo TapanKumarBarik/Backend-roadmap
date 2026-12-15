@@ -211,10 +211,6 @@ Record the CPU time and wall-clock time of a short command that performs computa
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (CPU scheduling).
 - Linux man-pages, [`sched(7)`](https://man7.org/linux/man-pages/man7/sched.7.html) (Linux scheduling interfaces; Linux policy details are platform-specific).
 
-## Next
-
-Continue with [First Come First Served, Shortest Job First and Priority](../01-first-come-first-served-shortest-job-first-and-priority/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] Scheduling Goals and Metrics — Master Cheat Sheet
@@ -229,3 +225,7 @@ Continue with [First Come First Served, Shortest Job First and Priority](../01-f
 > - Turnaround: time to finish.
 > - Throughput: completed work per time.
 > - Fairness: service distribution; check for starvation and tails.
+
+## Next
+
+Continue with [First Come First Served, Shortest Job First and Priority](../01-first-come-first-served-shortest-job-first-and-priority/README.md).

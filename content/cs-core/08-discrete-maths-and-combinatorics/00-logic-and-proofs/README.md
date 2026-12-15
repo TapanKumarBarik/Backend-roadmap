@@ -171,10 +171,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../01-sets-relations-and-functions/README.md).
-
 # Supplementary Study Notes
 
 ## Audit a quantified claim
@@ -204,3 +200,7 @@ A proof should expose definitions and domains. "For all n" is incomplete if n mi
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../01-sets-relations-and-functions/README.md).

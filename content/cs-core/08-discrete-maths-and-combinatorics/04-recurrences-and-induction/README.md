@@ -174,10 +174,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../05-graphs-for-counting-and-paths/README.md).
-
 # Supplementary Study Notes
 
 ## Solve the recurrence by its work per level
@@ -205,3 +201,7 @@ Induction can verify a proposed solution. If T(n)=2T(n/2)+cn, hypothesize T(n) <
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../05-graphs-for-counting-and-paths/README.md).

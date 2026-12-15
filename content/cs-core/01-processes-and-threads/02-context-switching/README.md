@@ -185,10 +185,6 @@ Run a CPU-bound command and a command that periodically sleeps, then inspect the
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (direct execution, process scheduling, and context switching).
 - Linux man-pages, [`sched(7)`](https://man7.org/linux/man-pages/man7/sched.7.html) (Linux scheduling policies and interfaces).
 
-## Next
-
-Continue with [Threads](../03-threads/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] Context Switching — Master Cheat Sheet
@@ -203,3 +199,7 @@ Continue with [Threads](../03-threads/README.md).
 > - Toy useful fraction: `q / (q + c)`.
 > - Smaller quanta can help responsiveness but increase the share spent on fixed switch work.
 > - Cache and translation effects, scheduler work, and hardware affect real cost.
+
+## Next
+
+Continue with [Threads](../03-threads/README.md).

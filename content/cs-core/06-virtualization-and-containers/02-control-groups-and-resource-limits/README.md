@@ -170,10 +170,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [Docker storage drivers](https://docs.docker.com/engine/storage/drivers/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../03-container-images-and-layered-file-systems/README.md).
-
 # Supplementary Study Notes
 
 ## Distinguish a limit from a reservation
@@ -204,3 +200,7 @@ Resource limits are guardrails, not capacity reservations. Use utilization, thro
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../03-container-images-and-layered-file-systems/README.md).

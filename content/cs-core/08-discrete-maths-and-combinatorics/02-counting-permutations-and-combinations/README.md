@@ -172,10 +172,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../03-inclusion-exclusion-and-the-pigeonhole-principle/README.md).
-
 # Supplementary Study Notes
 
 ## Build the sample space before using a formula
@@ -205,3 +201,7 @@ A useful check is to enumerate small cases in code and compare the result with t
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../03-inclusion-exclusion-and-the-pigeonhole-principle/README.md).

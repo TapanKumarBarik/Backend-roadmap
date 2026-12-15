@@ -221,10 +221,6 @@ If a C compiler is available, save a tiny program and build it in stages: `cc -E
 - Linux man-pages project, [`elf(5)`](https://man7.org/linux/man-pages/man5/elf.5.html), for ELF file headers, sections, and program headers.
 - Remzi and Andrea Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/), the open textbook's chapters on processes and address spaces.
 
-## Next
-
-Continue with [The CPU and the Memory Hierarchy](../02-the-cpu-and-the-memory-hierarchy/README.md).
-
 ## At a glance
 
 | Phase | Input | Output or effect | Main question |
@@ -424,3 +420,7 @@ The OS can map the same file-backed read-only pages into multiple address spaces
 > | Load | Use executable metadata to create process mappings and initial state. |
 > | Runtime startup | Initialize language/runtime state before calling the application entry point. |
 > | Address space | A process-visible virtual layout; it is not a map of fixed physical RAM addresses. |
+
+## Next
+
+Continue with [The CPU and the Memory Hierarchy](../02-the-cpu-and-the-memory-hierarchy/README.md).

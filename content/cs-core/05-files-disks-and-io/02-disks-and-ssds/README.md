@@ -171,10 +171,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../03-i-o-buffering-the-page-cache-and-fsync/README.md).
-
 # Supplementary Study Notes
 
 ## Compare latency sources, not device labels
@@ -205,3 +201,7 @@ Use the device's actual latency distribution. Average latency can look fine whil
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../03-i-o-buffering-the-page-cache-and-fsync/README.md).

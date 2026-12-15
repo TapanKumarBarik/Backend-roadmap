@@ -196,10 +196,6 @@ Create a list of short and long CPU jobs and compute FCFS and SJF waiting times.
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (scheduling policies and trade-offs).
 - Linux man-pages, [`sched(7)`](https://man7.org/linux/man-pages/man7/sched.7.html) (Linux's actual policy interfaces; not a generic SJF implementation).
 
-## Next
-
-Continue with [Round Robin and Time Slices](../02-round-robin-and-time-slices/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] FCFS, SJF and Priority — Master Cheat Sheet
@@ -214,3 +210,7 @@ Continue with [Round Robin and Time Slices](../02-round-robin-and-time-slices/RE
 > ### Priority
 > - Explicitly rank importance; numeric direction varies.
 > - Starvation and priority inversion are distinct risks.
+
+## Next
+
+Continue with [Round Robin and Time Slices](../02-round-robin-and-time-slices/README.md).

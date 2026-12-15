@@ -206,10 +206,6 @@ Write down one shared counter or cache in a service you know. List every path th
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (threads, locks, and concurrency bugs).
 - Python documentation, [Concurrent Execution](https://docs.python.org/3/library/concurrency.html) (threads, processes, and asyncio; runtime-specific guidance).
 
-## Next
-
-Continue with [Inter-Process Communication](../04-inter-process-communication/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] Threads — Master Cheat Sheet
@@ -221,3 +217,7 @@ Continue with [Inter-Process Communication](../04-inter-process-communication/RE
 > - Concurrency: overlapping progress; parallelism: simultaneous execution.
 > - Interleaved unsynchronized updates can lose writes.
 > - Locks, atomics, message passing, or single-owner designs must define coordination.
+
+## Next
+
+Continue with [Inter-Process Communication](../04-inter-process-communication/README.md).

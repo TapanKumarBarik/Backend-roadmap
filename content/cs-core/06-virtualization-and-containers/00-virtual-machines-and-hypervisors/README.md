@@ -170,10 +170,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [Docker storage drivers](https://docs.docker.com/engine/storage/drivers/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../01-containers-from-the-inside-namespaces/README.md).
-
 # Supplementary Study Notes
 
 ## Place the isolation boundary deliberately
@@ -203,3 +199,7 @@ Virtual CPU overcommit and memory ballooning are examples of host-level policies
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../01-containers-from-the-inside-namespaces/README.md).

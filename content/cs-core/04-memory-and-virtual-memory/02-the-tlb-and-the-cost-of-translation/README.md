@@ -163,10 +163,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../03-page-faults-and-demand-paging/README.md).
-
 # Supplementary Study Notes
 
 ## Estimate the cost without overclaiming
@@ -199,3 +195,7 @@ A high miss rate does not necessarily dominate runtime if the processor overlaps
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../03-page-faults-and-demand-paging/README.md).

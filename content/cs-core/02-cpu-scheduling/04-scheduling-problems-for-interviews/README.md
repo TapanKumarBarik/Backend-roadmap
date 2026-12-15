@@ -183,10 +183,6 @@ Choose three fictional jobs and solve them under FCFS, SJF, and Round Robin. Wri
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (worked CPU scheduling models).
 - Linux man-pages, [`sched(7)`](https://man7.org/linux/man-pages/man7/sched.7.html) (platform-specific scheduling policies and controls).
 
-## Next
-
-Continue with [Track: Synchronization and Deadlock](../../03-synchronization-and-deadlock/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] Scheduling Problems — Master Cheat Sheet
@@ -202,3 +198,7 @@ Continue with [Track: Synchronization and Deadlock](../../03-synchronization-and
 > - `turnaround = finish − arrival`
 > - For a single burst: `waiting = turnaround − burst`.
 > - Check CPU service totals and non-overlapping timeline.
+
+## Next
+
+Continue with [Track: Synchronization and Deadlock](../../03-synchronization-and-deadlock/README.md).

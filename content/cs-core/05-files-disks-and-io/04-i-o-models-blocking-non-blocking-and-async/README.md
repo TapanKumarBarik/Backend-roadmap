@@ -171,10 +171,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../05-raid-and-storage-reliability/README.md).
-
 # Supplementary Study Notes
 
 ## Treat readiness as permission to try
@@ -205,3 +201,7 @@ Backpressure closes the loop. If the network is slow, the application should not
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../05-raid-and-storage-reliability/README.md).

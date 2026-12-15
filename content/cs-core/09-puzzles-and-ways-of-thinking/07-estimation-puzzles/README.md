@@ -171,10 +171,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next track: CS Core overview](../../README/README.md).
-
 # Supplementary Study Notes
 
 ## Make a capacity estimate easy to revise
@@ -204,3 +200,7 @@ The purpose of a back-of-the-envelope estimate is to guide a design decision and
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next track: CS Core overview](../../README/README.md).

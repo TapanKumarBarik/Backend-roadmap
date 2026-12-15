@@ -165,10 +165,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../01-how-a-file-system-lays-out-data/README.md).
-
 # Supplementary Study Notes
 
 ## Atomic visibility is not the same as durability
@@ -199,3 +195,7 @@ Before using this technique, define whether atomic visibility or crash durabilit
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../01-how-a-file-system-lays-out-data/README.md).

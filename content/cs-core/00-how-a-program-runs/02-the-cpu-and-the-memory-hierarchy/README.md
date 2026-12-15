@@ -196,10 +196,6 @@ Compare two loops over a large array: one visits consecutive elements; another v
 - Remzi and Andrea Arpaci-Dusseau, [Operating Systems: Three Easy Pieces, Multiprocessor Scheduling](https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched-multi.pdf), for cache behavior and locality.
 - Remzi and Andrea Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/), the open textbook covering CPU and memory virtualization.
 
-## Next
-
-Continue with [User Mode, Kernel Mode and System Calls](../03-user-mode-kernel-mode-and-system-calls/README.md).
-
 ## At a glance
 
 | Level | Holds | Typical role |
@@ -336,3 +332,7 @@ Layout determines which values share memory lines. A narrow scan may benefit fro
 > | Spatial locality | Nearby addresses may be used soon; cache lines make this useful. |
 > | TLB miss | A translation lookup miss; distinct from a data-cache miss. |
 > | Page fault | A mapping or permission event handled by the OS; it is not a CPU-cache miss. |
+
+## Next
+
+Continue with [User Mode, Kernel Mode and System Calls](../03-user-mode-kernel-mode-and-system-calls/README.md).

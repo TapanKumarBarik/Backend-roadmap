@@ -181,10 +181,6 @@ On Linux, compare a buffered read in a small program with a low-level read from 
 - Linux man-pages project, [`syscall(2)`](https://man7.org/linux/man-pages/man2/syscall.2.html), on Linux's generic C syscall interface.
 - Remzi and Andrea Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/), for processes and controlled direct execution.
 
-## Next
-
-Continue with [Interrupts, Exceptions and Booting](../04-interrupts-exceptions-and-booting/README.md).
-
 ## At a glance
 
 | Term | Practical meaning |
@@ -286,3 +282,7 @@ No. Some complete immediately. Blocking and scheduling depend on the operation a
 > | System-call ABI | Transfers operation, arguments, and result across the privilege boundary. |
 > | Kernel mode | Validates the request and performs or coordinates protected work. |
 > One library call is not necessarily one system call, and one system call is not necessarily device I/O.
+
+## Next
+
+Continue with [Interrupts, Exceptions and Booting](../04-interrupts-exceptions-and-booting/README.md).

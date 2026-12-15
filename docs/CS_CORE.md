@@ -26,8 +26,8 @@ Keep these sections in this order. Skip a section only when it would add no lear
 11. `## Interview questions` with `[!interview]` callouts.
 12. `## Quick quiz` with answers hidden in `<details>`.
 13. `## Glossary`, `## Practice problems`, and `## Further reading & sources`.
-14. `## Next` with links to the next lesson and track overview.
-15. `## Cheat Sheet` at the end: a `> [!cheatsheet] <Lesson Title> — Master Cheat Sheet` notebook card with `###` subsections. Put the chapter's key terms, distinctions, and rules inside the card; keep it concise enough to scan without horizontal scrolling. Lessons marked `Soon` still get the card, with reference notes filled in when the full lesson is written.
+14. `## Cheat Sheet`: a `> [!cheatsheet] <Lesson Title> — Master Cheat Sheet` notebook card with `###` subsections. Put the chapter's key terms, distinctions, and rules inside the card; keep it concise enough to scan without horizontal scrolling. Lessons marked `Soon` still get the card, with reference notes filled in when the full lesson is written.
+15. `## Next` as the final section, with links to the next lesson and track overview.
 
 ## Quality bar
 

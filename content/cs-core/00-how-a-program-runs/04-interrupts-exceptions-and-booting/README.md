@@ -200,10 +200,6 @@ On Linux, inspect the current boot's kernel messages with `journalctl -k -b` if 
 - Linux kernel documentation, [Ramfs, rootfs and initramfs](https://www.kernel.org/doc/html/latest/filesystems/ramfs-rootfs-initramfs.html).
 - Linux kernel documentation, [The Linux/x86 Boot Protocol](https://www.kernel.org/doc/html/latest/arch/x86/boot.html), for one architecture-specific kernel entry protocol.
 
-## Next
-
-Continue with [Watching a Program with strace](../05-watching-a-program-with-strace/README.md).
-
 ## At a glance
 
 | Concept | Cause | Timing | Possible next step |
@@ -326,3 +322,7 @@ No. That is a useful example, not a universal contract. Some stages are optional
 > | System call | Program requests a kernel service | Validate, perform work, and return a result or error. |
 > | Signal | OS notification to a process/thread | Run a handler, ignore where allowed, or take the default action. |
 > Typical UEFI/Linux outline: firmware → boot manager → OS loader → kernel → early userspace → system services. Details vary by platform and configuration.
+
+## Next
+
+Continue with [Watching a Program with strace](../05-watching-a-program-with-strace/README.md).

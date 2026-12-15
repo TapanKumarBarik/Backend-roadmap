@@ -197,10 +197,6 @@ On Linux, run `strace -f -e trace=process sh -c 'printf ok'`. Identify the proce
 - Linux man-pages: [`fork(2)`](https://man7.org/linux/man-pages/man2/fork.2.html), [`execve(2)`](https://man7.org/linux/man-pages/man2/execve.2.html), and [`waitpid(2)`](https://man7.org/linux/man-pages/man2/waitpid.2.html).
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (process API and process abstraction).
 
-## Next
-
-Continue with [Context Switching](../02-context-switching/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] Creating Processes: fork, exec and wait — Master Cheat Sheet
@@ -214,3 +210,7 @@ Continue with [Context Switching](../02-context-switching/README.md).
 > ### Collec
 > - `wait`/`waitpid`: collect a child's state change and status.
 > - A zombie has exited but its status has not yet been reaped.
+
+## Next
+
+Continue with [Context Switching](../02-context-switching/README.md).

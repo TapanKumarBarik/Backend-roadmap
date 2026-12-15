@@ -202,10 +202,6 @@ Profile one endpoint under realistic concurrent load. Split time into CPU work, 
 - Python documentation, [asyncio and free-threaded Python](https://docs.python.org/3/library/asyncio-threading.html) (event-loop scheduling and blocking work).
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (processes, threads, and CPU scheduling).
 
-## Next
-
-Continue with [Track: CPU Scheduling](../../02-cpu-scheduling/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] Processes, Threads or Async — Master Cheat Sheet
@@ -218,3 +214,7 @@ Continue with [Track: CPU Scheduling](../../02-cpu-scheduling/README.md).
 > - Isolation/failure boundary, shared state, library support, and cancellation.
 > - Bound queues and workers; measure latency, throughput, CPU, memory, and saturation.
 > - Async is concurrency; it does not itself guarantee parallel execution.
+
+## Next
+
+Continue with [Track: CPU Scheduling](../../02-cpu-scheduling/README.md).

@@ -163,10 +163,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../05-the-heap-fragmentation-and-malloc/README.md).
-
 # Supplementary Study Notes
 
 ## Compare policies on one trace
@@ -198,3 +194,7 @@ For each reference, record the requested page, frame contents, hit or fault, vic
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../05-the-heap-fragmentation-and-malloc/README.md).

@@ -194,10 +194,6 @@ On a Unix-like system, run `ps -o pid,ppid,stat,comm -p $$` in a shell to inspec
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (process abstraction and process API).
 - Linux man-pages, [`fork(2)`](https://man7.org/linux/man-pages/man2/fork.2.html) (Linux process creation and inherited state).
 
-## Next
-
-Continue with [Creating Processes: fork, exec and wait](../01-creating-processes-fork-exec-and-wait/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] What a Process Is — Master Cheat Sheet
@@ -214,3 +210,7 @@ Continue with [Creating Processes: fork, exec and wait](../01-creating-processes
 > - Separate address spaces enforce protection.
 > - Processes can share pipes, sockets, files, or explicitly shared memory.
 > - A process may contain one or many threads.
+
+## Next
+
+Continue with [Creating Processes: fork, exec and wait](../01-creating-processes-fork-exec-and-wait/README.md).

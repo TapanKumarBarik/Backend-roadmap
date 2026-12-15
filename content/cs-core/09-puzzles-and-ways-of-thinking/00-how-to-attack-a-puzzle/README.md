@@ -174,10 +174,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../01-invariants-and-parity/README.md).
-
 # Supplementary Study Notes
 
 ## Reduce search with symmetry and a ledger
@@ -207,3 +203,7 @@ A practical sequence is: clarify rules; model state; solve the smallest version;
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../01-invariants-and-parity/README.md).

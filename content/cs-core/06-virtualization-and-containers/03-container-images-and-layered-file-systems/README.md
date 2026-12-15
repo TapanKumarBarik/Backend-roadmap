@@ -168,10 +168,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [Docker storage drivers](https://docs.docker.com/engine/storage/drivers/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../04-isolation-sandboxing-and-security-boundaries/README.md).
-
 # Supplementary Study Notes
 
 ## Keep generated artifacts out of immutable layers
@@ -202,3 +198,7 @@ A writable layer is useful for ephemeral runtime changes but often has different
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../04-isolation-sandboxing-and-security-boundaries/README.md).

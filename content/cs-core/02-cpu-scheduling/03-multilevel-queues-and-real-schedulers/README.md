@@ -210,10 +210,6 @@ On a Linux machine, inspect the scheduler policy and priority exposed for a proc
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (multi-level feedback queues and multiprocessor scheduling).
 - Linux man-pages, [`sched(7)`](https://man7.org/linux/man-pages/man7/sched.7.html) (Linux scheduling policies and interfaces).
 
-## Next
-
-Continue with [Scheduling Problems for Interviews](../04-scheduling-problems-for-interviews/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] Multilevel Queues and Real Schedulers — Master Cheat Sheet
@@ -224,3 +220,7 @@ Continue with [Scheduling Problems for Interviews](../04-scheduling-problems-for
 > ### Production concerns
 > - Starvation, priorities, multiple CPUs, affinity, wakeups, groups, and latency goals.
 > - Treat Linux/Windows/macOS policy details as version-specific; consult the target's docs.
+
+## Next
+
+Continue with [Scheduling Problems for Interviews](../04-scheduling-problems-for-interviews/README.md).

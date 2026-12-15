@@ -159,10 +159,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../02-semaphores-and-mutexes/README.md).
-
 # Supplementary Study Notes
 
 ## Extended analysis: cost and memory ordering
@@ -195,3 +191,7 @@ Atomicity of one word is not a complete synchronization design. If a thread publ
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../02-semaphores-and-mutexes/README.md).

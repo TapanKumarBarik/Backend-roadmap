@@ -168,10 +168,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [Docker storage drivers](https://docs.docker.com/engine/storage/drivers/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../05-build-a-container-by-hand/README.md).
-
 # Supplementary Study Notes
 
 ## Review the paths out of a sandbox
@@ -201,3 +197,7 @@ Security review should identify assets, adversaries, allowed actions, and contai
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../05-build-a-container-by-hand/README.md).

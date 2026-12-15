@@ -166,10 +166,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../02-disks-and-ssds/README.md).
-
 # Supplementary Study Notes
 
 ## Follow a hard link and a symbolic link
@@ -199,3 +195,7 @@ For a crash-consistency investigation, ask which structures changed: file data, 
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../02-disks-and-ssds/README.md).

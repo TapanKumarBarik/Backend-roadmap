@@ -196,10 +196,6 @@ Then run `strace -f -o trace.log -- sh -c 'cat /etc/hostname'` and inspect how t
 - Linux man-pages project, [`ptrace(2)`](https://man7.org/linux/man-pages/man2/ptrace.2.html), for the tracing mechanism that lets one process observe and control another.
 - Linux man-pages project, [`syscalls(2)`](https://man7.org/linux/man-pages/man2/syscalls.2.html), for system calls and library wrappers.
 
-## Next
-
-Continue with [Processes and Threads](../../01-processes-and-threads/README.md).
-
 ## At a glance
 
 | Tool option or output | What it gives you |
@@ -339,3 +335,7 @@ It decodes paths, arguments, and some pointed-to strings or structures. Use a ha
 > | `call(args) = result` | Name, decoded arguments, and result of an observed syscall. |
 > | `= -1 ENOENT` | Example failure: a requested path was not found. |
 > Trace output shows the Linux syscall boundary; it does not prove physical-device I/O or provide an unbiased performance benchmark.
+
+## Next
+
+Continue with [Processes and Threads](../../01-processes-and-threads/README.md).

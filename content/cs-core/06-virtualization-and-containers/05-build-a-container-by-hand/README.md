@@ -171,10 +171,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [Docker storage drivers](https://docs.docker.com/engine/storage/drivers/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next track: OS Interview Prep and Capstone](../../07-os-interview-prep-and-capstone/README.md).
-
 # Supplementary Study Notes
 
 ## Treat setup as a transaction
@@ -204,3 +200,7 @@ A safe learning experiment should run in a disposable VM with no sensitive mount
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next track: OS Interview Prep and Capstone](../../07-os-interview-prep-and-capstone/README.md).

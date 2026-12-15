@@ -164,10 +164,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next track: Files, Disks and I/O](../../05-files-disks-and-io/README.md).
-
 # Supplementary Study Notes
 
 ## Recognize a working-set collapse
@@ -199,3 +195,7 @@ The OS can reclaim clean file cache without harming correctness, but repeatedly 
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next track: Files, Disks and I/O](../../05-files-disks-and-io/README.md).

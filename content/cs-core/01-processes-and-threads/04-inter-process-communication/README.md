@@ -198,10 +198,6 @@ On Linux, compare a shell pipeline (`printf 'a\nb\n' | wc -l`) with two processe
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (inter-process communication and persistence).
 - Linux man-pages: [`pipe(7)`](https://man7.org/linux/man-pages/man7/pipe.7.html), [`unix(7)`](https://man7.org/linux/man-pages/man7/unix.7.html), and [`shm_overview(7)`](https://man7.org/linux/man-pages/man7/shm_overview.7.html).
 
-## Next
-
-Continue with [Processes, Threads or Async: Choosing for a Backend Service](../05-processes-threads-or-async-choosing-for-a-backend-service/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] Inter-Process Communication — Master Cheat Sheet
@@ -214,3 +210,7 @@ Continue with [Processes, Threads or Async: Choosing for a Backend Service](../0
 > ### Always define
 > - Message framing, permissions, ordering, capacity/backpressure, failure behavior, and lifetime.
 > - A successful send is not automatically successful processing or durable storage.
+
+## Next
+
+Continue with [Processes, Threads or Async: Choosing for a Backend Service](../05-processes-threads-or-async-choosing-for-a-backend-service/README.md).

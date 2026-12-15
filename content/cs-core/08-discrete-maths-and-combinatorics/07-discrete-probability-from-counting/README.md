@@ -181,10 +181,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next track: Puzzles and Ways of Thinking](../../09-puzzles-and-ways-of-thinking/README.md).
-
 # Supplementary Study Notes
 
 ## Compute the probability after a positive test
@@ -214,3 +210,7 @@ Independence is also a precise equation: P(A and B)=P(A)P(B). Observing B leaves
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next track: Puzzles and Ways of Thinking](../../09-puzzles-and-ways-of-thinking/README.md).

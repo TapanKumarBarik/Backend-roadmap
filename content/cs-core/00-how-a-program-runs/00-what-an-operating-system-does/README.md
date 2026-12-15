@@ -178,10 +178,6 @@ On your own computer, open a terminal and run a harmless command that prints the
 - Linux man-pages project, [`syscalls(2)` — Linux system calls](https://man7.org/linux/man-pages/man2/syscalls.2.html).
 - Remzi and Andrea Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/), an open textbook organized around virtualization, concurrency, and persistence.
 
-## Next
-
-Continue with [From Source Code to a Running Process](../01-from-source-code-to-a-running-process/README.md).
-
 ## At a glance
 
 | Layer | What to remember |
@@ -361,3 +357,7 @@ A source-level operation does not uniquely determine the physical work. Runtime 
 > | How does an app request OS work? | Usually through a runtime or library and a system-call interface. |
 > | Does a file read always touch storage? | No. A runtime buffer or kernel cache may satisfy it. |
 > | Why might a request fail? | Permissions, invalid input, a missing object, or an unavailable resource. |
+
+## Next
+
+Continue with [From Source Code to a Running Process](../01-from-source-code-to-a-running-process/README.md).

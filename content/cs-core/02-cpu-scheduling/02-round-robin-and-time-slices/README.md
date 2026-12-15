@@ -216,10 +216,6 @@ Simulate the same jobs with `q=1`, `q=2`, and `q=5`. Compare first-service times
 - Arpaci-Dusseau and Arpaci-Dusseau, [Operating Systems: Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/) (scheduling and time-slice trade-offs).
 - Linux man-pages, [`sched(7)`](https://man7.org/linux/man-pages/man7/sched.7.html) (Linux scheduling policy interfaces).
 
-## Next
-
-Continue with [Multilevel Queues and Real Schedulers](../03-multilevel-queues-and-real-schedulers/README.md).
-
 ## Cheat Sheet
 
 > [!cheatsheet] Round Robin and Time Slices — Master Cheat Sheet
@@ -231,3 +227,7 @@ Continue with [Multilevel Queues and Real Schedulers](../03-multilevel-queues-an
 > - Smaller `q`: more frequent service, more overhead.
 > - Larger `q`: fewer switches, more FCFS-like delay.
 > - Response is not completion; account for arrivals, queue length, priorities, and blocking.
+
+## Next
+
+Continue with [Multilevel Queues and Real Schedulers](../03-multilevel-queues-and-real-schedulers/README.md).

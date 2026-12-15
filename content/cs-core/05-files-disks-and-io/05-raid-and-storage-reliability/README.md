@@ -168,10 +168,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next track: Virtualization and Containers](../../06-virtualization-and-containers/README.md).
-
 # Supplementary Study Notes
 
 ## Include rebuilds in the failure model
@@ -202,3 +198,7 @@ Choose a layout from performance, capacity, failure tolerance, rebuild behavior,
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next track: Virtualization and Containers](../../06-virtualization-and-containers/README.md).

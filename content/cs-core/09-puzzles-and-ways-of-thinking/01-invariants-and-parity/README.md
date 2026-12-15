@@ -170,10 +170,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../02-weighing-and-coin-puzzles/README.md).
-
 # Supplementary Study Notes
 
 ## Find a quantity that moves predictably
@@ -203,3 +199,7 @@ An invariant can rule out a solution efficiently, but finding a matching invaria
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../02-weighing-and-coin-puzzles/README.md).

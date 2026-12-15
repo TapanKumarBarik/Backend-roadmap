@@ -158,10 +158,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../04-i-o-models-blocking-non-blocking-and-async/README.md).
-
 # Supplementary Study Notes
 
 ## Order durable database updates
@@ -191,3 +187,7 @@ Test recovery with forced process termination and, where possible, crash or powe
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../04-i-o-models-blocking-non-blocking-and-async/README.md).

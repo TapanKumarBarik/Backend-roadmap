@@ -167,10 +167,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next track: Memory and Virtual Memory](../../04-memory-and-virtual-memory/README.md).
-
 # Supplementary Study Notes
 
 ## Extended analysis: check a request safely
@@ -203,3 +199,7 @@ Deadlock means the involved tasks are blocked in a cycle. Livelock means tasks k
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next track: Memory and Virtual Memory](../../04-memory-and-virtual-memory/README.md).

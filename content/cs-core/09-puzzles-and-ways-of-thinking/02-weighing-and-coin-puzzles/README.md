@@ -171,10 +171,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next lesson](../03-logic-puzzles-and-knights-and-knaves/README.md).
-
 # Supplementary Study Notes
 
 ## Encode each outcome as information
@@ -204,3 +200,7 @@ Always check the "balanced every time" branch. It can identify a coin excluded f
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next lesson](../03-logic-puzzles-and-knights-and-knaves/README.md).

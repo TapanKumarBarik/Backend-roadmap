@@ -169,10 +169,6 @@ Write a tiny trace for a second case of this problem. Record each state change, 
 - [OSTEP: Operating Systems—Three Easy Pieces](https://pages.cs.wisc.edu/~remzi/OSTEP/)
 - [Track overview](../README.md)
 
-## Next
-
-Continue with [next track: Discrete Maths and Combinatorics](../../08-discrete-maths-and-combinatorics/README.md).
-
 # Supplementary Study Notes
 
 ## Validate the simulator with invariants
@@ -202,3 +198,7 @@ Report the workload and assumptions beside every metric. A result without arriva
 >
 > ### Debugging prompt
 > Write the invariant, list the state transitions, and check which assumption can fail.
+
+## Next
+
+Continue with [next track: Discrete Maths and Combinatorics](../../08-discrete-maths-and-combinatorics/README.md).
