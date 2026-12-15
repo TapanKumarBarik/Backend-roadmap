@@ -120,3 +120,51 @@ export function spfFactorSteps(x, limit) {
   const divisors = powers.reduce((product, [, e]) => product * (e + 1), 1);
   return { steps, spf, found, powers, divisors };
 }
+
+/**
+ * Binomial coefficients with one row, kept in place (lecture 37): after item i the cell j holds C(i, j) mod m, for j up to r. The cells are updated from the right, so the cell to the left still has its old value.
+ * `changed` lists the cells updated at this step, from the right.
+ *
+ * @param {number} n
+ * @param {number} r
+ * @param {number} m
+ */
+export function pascalRowSteps(n, r, m) {
+  const row = new Array(r + 1).fill(0);
+  row[0] = 1 % m;
+  /** @type {Array<{ i: number, row: number[], changed: number[] }>} */
+  const steps = [{ i: 0, row: [...row], changed: [] }];
+  for (let i = 1; i <= n; i++) {
+    const changed = [];
+    for (let j = Math.min(i, r); j >= 1; j--) {
+      row[j] = (row[j] + row[j - 1]) % m;
+      changed.push(j);
+    }
+    steps.push({ i, row: [...row], changed });
+  }
+  return { steps, value: row[r] };
+}
+
+/**
+ * The rank of a word with different letters among its permutations in dictionary order (lecture 37), one position at a time: the letters after position i that are smaller than the letter at i each start (n - 1 - i)! permutations that come before.
+ * `smallerAt` are the places of those letters, `add` is their count times (n - 1 - i)!, and `rank` is 1 plus everything added so far.
+ *
+ * @param {string} word letters that are all different, and few enough for the numbers to stay exact
+ */
+export function permRankSteps(word) {
+  const n = word.length;
+  const fact = [1];
+  for (let k = 1; k <= n; k++) fact.push(fact[k - 1] * k);
+  let rank = 1;
+  /** @type {Array<{ i: number | null, smallerAt: number[], factor: number, add: number, rank: number }>} */
+  const steps = [{ i: null, smallerAt: [], factor: 0, add: 0, rank }];
+  for (let i = 0; i < n; i++) {
+    const smallerAt = [];
+    for (let j = i + 1; j < n; j++) if (word[j] < word[i]) smallerAt.push(j);
+    const factor = fact[n - 1 - i];
+    const add = smallerAt.length * factor;
+    rank += add;
+    steps.push({ i, smallerAt, factor, add, rank });
+  }
+  return { steps, rank };
+}

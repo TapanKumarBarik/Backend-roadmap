@@ -1,0 +1,441 @@
+{
+  "title": "Counting: choosing, Pascal's rule and permutation rank",
+  "topic": "algorithms",
+  "difficulty": "beginner",
+  "module": "sde-program/04-advanced-dsa-1/07-maths-combinatorics/README.md",
+  "description": "What C(n, r) counts and the routes across a grid; Pascal's rule and the in-place row updated from the right; why a remainder cannot be divided; factorials and inverses modulo a prime above n, and when the formula fails; the fact and inv_fact tables; the rank of a permutation of different letters; and the arrangements of a multiset for a word with repeated letters.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is C(7, 3), the number of ways to choose 3 items out of 7?",
+      "options": [
+        {
+          "id": "a",
+          "text": "21"
+        },
+        {
+          "id": "b",
+          "text": "28"
+        },
+        {
+          "id": "c",
+          "text": "35"
+        },
+        {
+          "id": "d",
+          "text": "210"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "7! / (3! 4!) = 5040 / 144 = 35. It is also the entry 35 of row 7 of Pascal's triangle: 1, 7, 21, 35, 35, 21, 7, 1."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A robot goes from the top-left to the bottom-right of a grid with 3 rows and 4 columns, stepping only right or down. How many routes are there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "12"
+        },
+        {
+          "id": "c",
+          "text": "7"
+        },
+        {
+          "id": "d",
+          "text": "24"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every route has 3 steps right and 2 steps down, 5 steps in all, and it is decided by which 2 of the 5 are the downs: C(5, 2) = 10."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Pascal's rule say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "C(n, r) = C(n - 1, r) * C(n - 1, r - 1)"
+        },
+        {
+          "id": "b",
+          "text": "C(n, r) = C(n, r - 1) + 1"
+        },
+        {
+          "id": "c",
+          "text": "C(n, r) = n * C(n - 1, r - 1) / r"
+        },
+        {
+          "id": "d",
+          "text": "C(n, r) = C(n - 1, r) + C(n - 1, r - 1): the last item is left out or taken"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A choice of r items either leaves the last item out (r of the other n - 1) or takes it (r - 1 of the other n - 1). Each number of the triangle is the sum of the two above it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can C(n, r) mod m not be computed as (n! mod m) / ((r! mod m) * ((n - r)! mod m)) ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because n! is always 0 mod m"
+        },
+        {
+          "id": "b",
+          "text": "A remainder cannot be divided: for C(10, 3) mod 1000 the remainders give 3, not 120"
+        },
+        {
+          "id": "c",
+          "text": "Because m must be even"
+        },
+        {
+          "id": "d",
+          "text": "Because factorials are not integers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "10! mod 1000 = 800, and 3! * 7! mod 1000 = 240; 800 // 240 = 3, while C(10, 3) = 120. Division by b needs the inverse of b mod m."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the in-place row of Pascal's triangle update the cells from the right to the left?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cells on the right are smaller"
+        },
+        {
+          "id": "b",
+          "text": "It makes the loop shorter"
+        },
+        {
+          "id": "c",
+          "text": "The cell on the left must still hold its old value when it is read"
+        },
+        {
+          "id": "d",
+          "text": "The remainder is only taken from the right"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "From the left, row[j - 1] has already been changed to the new row when row[j] reads it. For n = 3 and r = 2 that gives 5 instead of C(3, 2) = 3."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is C(10, 3) mod 7?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "3"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "C(10, 3) = 120 = 17 * 7 + 1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many additions does the row method need for C(1000, 500)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "500,000"
+        },
+        {
+          "id": "b",
+          "text": "375,250"
+        },
+        {
+          "id": "c",
+          "text": "1,000,000"
+        },
+        {
+          "id": "d",
+          "text": "501,501"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The row has min(i, 500) cells to update for item i: 500 * 501 / 2 + 500 * 500 = 375,250. (501,501 is the size of the full table, not the number of additions.)"
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which modulus allows the formula C(n, r) = n! * inv(r!) * inv((n - r)!) ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any modulus larger than n"
+        },
+        {
+          "id": "b",
+          "text": "Any even modulus"
+        },
+        {
+          "id": "c",
+          "text": "Any modulus smaller than n"
+        },
+        {
+          "id": "d",
+          "text": "A prime p larger than n"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The inverse x^(p - 2) needs a prime p, and r! and (n - r)! must not be multiples of p, which holds when n < p."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For p = 3 and n = 4, why does the factorial formula give 0 for C(4, 1) although the answer is 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "n is not below p, so 4! is a multiple of 3 and fact[4] is 0"
+        },
+        {
+          "id": "b",
+          "text": "Because 3 is odd"
+        },
+        {
+          "id": "c",
+          "text": "Because 4 is not prime"
+        },
+        {
+          "id": "d",
+          "text": "Because the inverse of 1 is 0"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "4! = 24 = 0 mod 3, and C(4, 1) = 4 = 1 mod 3. For n at least p, Lucas's theorem on the base-p digits gives the answer."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How are fact and inv_fact built for many questions modulo a prime?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each inv_fact[k] by its own fast power, which is the only way"
+        },
+        {
+          "id": "b",
+          "text": "inv_fact[k] = fact[k] - 1"
+        },
+        {
+          "id": "c",
+          "text": "inv_fact[n] by one fast power, then inv_fact[k - 1] = inv_fact[k] * k going down"
+        },
+        {
+          "id": "d",
+          "text": "inv_fact[k] = inv_fact[k - 1] / k"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "1 / (k - 1)! = k / k!, so the inverse of (k - 1)! is the inverse of k! times k. One fast power is enough for the whole table."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the rank of \"cab\" among the permutations of a, b, c in dictionary order, counting from 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "4"
+        },
+        {
+          "id": "c",
+          "text": "5"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The order is abc, acb, bac, bca, cab, cba. By the rule: c has 2 smaller letters after it, 2 * 2! = 4 come before, and the rank is 5."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the rank of a word with different letters, what is added at position i?",
+      "options": [
+        {
+          "id": "a",
+          "text": "(the letters before i that are smaller) * (n - i)!"
+        },
+        {
+          "id": "b",
+          "text": "(the letters after i that are smaller than word[i]) * (n - 1 - i)!"
+        },
+        {
+          "id": "c",
+          "text": "word[i] * i!"
+        },
+        {
+          "id": "d",
+          "text": "(the letters after i that are larger) * (n - 1 - i)!"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each smaller letter after i could stand at i instead, and the other n - 1 - i letters can then be in any order. Letters before i are already used."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the rank of \"dcab\" among the permutations of a, b, c, d?",
+      "options": [
+        {
+          "id": "a",
+          "text": "23"
+        },
+        {
+          "id": "b",
+          "text": "22"
+        },
+        {
+          "id": "c",
+          "text": "24"
+        },
+        {
+          "id": "d",
+          "text": "18"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "d has 3 smaller letters after it: 3 * 3! = 18. c has 2 (a, b): 2 * 2! = 4. a and b have none. 18 + 4 + 1 = 23, one before the last, dcba."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many different permutations does \"aabc\" have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "24"
+        },
+        {
+          "id": "b",
+          "text": "6"
+        },
+        {
+          "id": "c",
+          "text": "8"
+        },
+        {
+          "id": "d",
+          "text": "12"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "4! / 2! = 12: all 24 orders, with the two orders of the equal letters a counted once."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For the word \"baab\", what is T, the arrangements of the letters still unused, at the start and after the first letter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 at the start, 3 after the first b"
+        },
+        {
+          "id": "b",
+          "text": "24 at the start, 12 after the first b"
+        },
+        {
+          "id": "c",
+          "text": "6 at the start, 6 after the first b"
+        },
+        {
+          "id": "d",
+          "text": "4 at the start, 2 after the first b"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "At the start 4! / (2! 2!) = 6. After the first b: T * count[b] / left = 6 * 2 / 4 = 3, the arrangements of a, a, b."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the rank of \"baab\" among the different permutations of a, a, b, b?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3"
+        },
+        {
+          "id": "b",
+          "text": "5"
+        },
+        {
+          "id": "c",
+          "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The order is aabb, abab, abba, baab, baba, bbaa. By the rule: at position 0, the smaller letter a starts the arrangements of a, b, b: 3 of them. The rank is 3 + 1 = 4."
+    }
+  ]
+}

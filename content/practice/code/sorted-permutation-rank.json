@@ -1,0 +1,47 @@
+{
+  "title": "Sorted Permutation Rank",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/07-maths-combinatorics/README.md",
+  "description": "Find the rank of a word whose letters are all different among its permutations in dictionary order: the sum over positions of the smaller letters after it times the factorial of the letters left, plus 1.",
+  "related": [
+    {
+      "slug": "permutations",
+      "why": "Listing the permutations, which this problem counts instead."
+    },
+    {
+      "slug": "unique-permutations",
+      "why": "The permutations of a word with repeated letters."
+    },
+    {
+      "slug": "compute-ncr-p",
+      "why": "Another count that uses factorials modulo a prime."
+    }
+  ],
+  "statement": "Write `permutation_rank(word)`. The letters of `word` are all **different**. List all the permutations of its letters in **dictionary order** (the order of a dictionary, comparing letter codes), and return the place of `word` in that list, counting from **1**, **modulo 1000003** (a prime).\n\n- `1 <= len(word) <= 95`, and the letters are printable ASCII characters, all different.\n- 95 letters have 95! permutations, so they cannot be listed. A permutation comes before `word` if it agrees with `word` up to some position and then has a smaller letter there.\n\n**Examples**\n\n```python\npermutation_rank(\"acb\")        # 2     (abc, acb, ...)\npermutation_rank(\"view\")       # 15\npermutation_rank(\"a\")          # 1\npermutation_rank(\"dcba\")       # 24\n```",
+  "starter": "def permutation_rank(word):\n    \"\"\"The place of word among its permutations in dictionary order, from 1, modulo 1000003.\"\"\"\n    ...\n",
+  "tests": [
+    "from itertools import permutations\nfrom math import factorial\nMOD = 1000003",
+    "assert permutation_rank(\"acb\") == 2",
+    "assert permutation_rank(\"view\") == 15",
+    "assert permutation_rank(\"a\") == 1",
+    "assert permutation_rank(\"dcba\") == 24",
+    "assert permutation_rank(\"abc\") == 1, \"the first\"",
+    "assert permutation_rank(\"cab\") == 5",
+    "assert permutation_rank(\"bca\") == 4",
+    "assert permutation_rank(\"dcab\") == 23",
+    "assert permutation_rank(\"jihgfedcba\") == 3628800 % MOD",
+    "assert permutation_rank(\"ba\") == 2",
+    "listed = [\"\".join(p) for p in permutations(\"abcdef\")]\nfor place, word in enumerate(listed, 1):\n    assert permutation_rank(word) == place, f\"{word}\"\ndef rank_exact(word):\n    left = sorted(word)\n    rank = 1\n    for i, ch in enumerate(word):\n        rank += left.index(ch) * factorial(len(word) - 1 - i)\n        left.remove(ch)\n    return rank\nevery = \"\".join(chr(c) for c in range(126, 31, -1))",
+    "assert permutation_rank(every) == factorial(95) % MOD, \"the last permutation of 95 letters is number 95!\"",
+    "assert permutation_rank(every[::-1]) == 1, \"the first\"",
+    "seed = 5\nfor _ in range(300):\n    chars = [chr(c) for c in range(32, 127)]\n    size = 1 + seed % 95\n    word = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        word.append(chars.pop(seed % len(chars)))\n    assert permutation_rank(\"\".join(word)) == rank_exact(\"\".join(word)) % MOD, f\"{''.join(word)}\""
+  ],
+  "hints": [
+    "List the 6 permutations of \"abc\" in order and find the place of \"cab\". How many of them start with a smaller letter than c?",
+    "A permutation comes before the word if it agrees up to some position and then has a smaller letter. For one position, how many smaller letters can stand there, and how many ways can the rest be arranged?",
+    "At position `i` add `(number of letters after i that are smaller than word[i]) * (n - 1 - i)!`. Start the rank at 1 and take everything modulo 1000003."
+  ],
+  "solution": "MOD = 1000003\n\ndef permutation_rank(word):\n    n = len(word)\n    fact = [1] * (n + 1)\n    for k in range(1, n + 1):\n        fact[k] = fact[k - 1] * k % MOD\n    rank = 1\n    for i in range(n):\n        smaller = sum(1 for later in word[i + 1:] if later < word[i])\n        rank = (rank + smaller * fact[n - 1 - i]) % MOD\n    return rank\n",
+  "explanation": "**The idea.** A permutation comes before `word` if it agrees with `word` up to some position `i` and then has a **smaller letter** there. Count those by the position `i` where it first differs. Each letter **after** `i` that is smaller than `word[i]` could stand at `i` instead, and then the other `n - 1 - i` letters can follow in **any** order: `(n - 1 - i)!` permutations for each such letter. So\n\n`rank = 1 + sum over i of (the letters after i that are smaller than word[i]) * (n - 1 - i)!`.\n\n**Example.** For `view`: `v` has 2 smaller letters after it (`e`, `i`), `2 * 3! = 12`; `i` has 1 (`e`), `1 * 2! = 2`; `e` and `w` have none. The rank is `1 + 12 + 2 = 15`. (Wikipedia describes the factorial number system, whose digits are exactly these counts, as numbering the permutations in dictionary order.)\n\n**The numbers.** 95! has 149 digits, so everything is kept modulo 1000003, a prime. Counting the smaller letters by scanning costs `n * n`, nothing for `n <= 95`.\n\n**Checking it.** The tests compare with the true place for all 720 permutations of `abcdef` (listed in dictionary order), with a different exact method (`left.index(ch)` in the list of unused letters, with exact integers) for 300 random words of up to 95 different characters, and with the known last permutation (rank 95!) and first (rank 1) of all 95 printable characters.\n\n**Complexity.** O(n²) time, O(n) memory. Mistakes to avoid: counting the smaller letters **before** the position (they are already used), starting at 0 (the first permutation has rank 1), and using `(n - i)!`."
+}

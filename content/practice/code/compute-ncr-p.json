@@ -1,0 +1,50 @@
+{
+  "title": "Compute nCr % p",
+  "topic": "math-and-bits",
+  "difficulty": "intermediate",
+  "module": "sde-program/04-advanced-dsa-1/07-maths-combinatorics/README.md",
+  "description": "Compute C(n, r) modulo a prime p above n with factorials and modular inverses: n! * inv(r!) * inv((n - r)!), where the inverse of x is x^(p - 2).",
+  "related": [
+    {
+      "slug": "prime-modulo-inverse",
+      "why": "The inverse that the formula multiplies by."
+    },
+    {
+      "slug": "compute-ncr-m",
+      "why": "The same number for any modulus, with additions only."
+    },
+    {
+      "slug": "implement-power-function",
+      "why": "The fast power that computes the inverse."
+    }
+  ],
+  "statement": "Write `ncr_mod_prime(n, r, p)`. Return `C(n, r)` modulo `p`, where `p` is a **prime larger than `n`**.\n\n- `0 <= n <= 10**6`, `0 <= r`, and `p` is a prime with `n < p <= 2 * 10**9`. If `r > n`, the answer is `0`.\n- Pascal's rule would cost `n * r`, up to 2.5 × 10¹¹ additions. Because `p` is a prime, division is possible: the inverse of `x` modulo `p` is `x ** (p - 2) % p` (Fermat's little theorem).\n- The formula is `n! * inverse(r!) * inverse((n - r)!)`, every factor taken modulo `p`. It needs `n < p`: otherwise `n!` is a multiple of `p`.\n\n**Examples**\n\n```python\nncr_mod_prime(10, 3, 101)             # 19    (120 mod 101)\nncr_mod_prime(52, 5, 10**9 + 7)       # 2598960\nncr_mod_prime(1000, 500, 10**9 + 7)   # 159835829\nncr_mod_prime(6, 7, 11)               # 0\n```",
+  "starter": "def ncr_mod_prime(n, r, p):\n    \"\"\"C(n, r) modulo a prime p that is larger than n.\"\"\"\n    ...\n",
+  "tests": [
+    "from math import comb\nP = 10**9 + 7",
+    "assert ncr_mod_prime(10, 3, 101) == 19",
+    "assert ncr_mod_prime(52, 5, P) == 2598960",
+    "assert ncr_mod_prime(1000, 500, P) == 159835829",
+    "assert ncr_mod_prime(6, 7, 11) == 0, \"r above n\"",
+    "assert ncr_mod_prime(0, 0, 2) == 1",
+    "assert ncr_mod_prime(8, 3, 11) == 1, \"56 = 55 + 1\"",
+    "assert ncr_mod_prime(10, 0, 11) == 1",
+    "assert ncr_mod_prime(10, 10, 11) == 1",
+    "assert ncr_mod_prime(10**6, 1, P) == 10**6",
+    "assert ncr_mod_prime(10**6, 10**6 - 1, P) == 10**6",
+    "assert ncr_mod_prime(10**6, 500000, P) == 996692777",
+    "for p in (101, 1009, P):\n    for n in range(0, 100, 3):\n        if n < p:\n            for r in range(n + 2):\n                assert ncr_mod_prime(n, r, p) == comb(n, r) % p, f\"C({n}, {r}) mod {p}\"",
+    "assert ncr_mod_prime(2000, 777, 2003) == comb(2000, 777) % 2003",
+    "assert ncr_mod_prime(5000, 2500, 998244353) == comb(5000, 2500) % 998244353",
+    "assert ncr_mod_prime(100, 50, 1999999973) == comb(100, 50) % 1999999973, \"a prime near 2 * 10**9\"",
+    "n = 10**6\nfor r in (3, 250000, 777777):\n    assert ncr_mod_prime(n, r, P) == (ncr_mod_prime(n - 1, r, P) + ncr_mod_prime(n - 1, r - 1, P)) % P, f\"r = {r}\"",
+    "assert ncr_mod_prime(n, r, 1000003) == (ncr_mod_prime(n - 1, r, 1000003) + ncr_mod_prime(n - 1, r - 1, 1000003)) % 1000003, \"n is just below the prime 1000003\""
+  ],
+  "hints": [
+    "Compute `C(8, 3)` by hand, and then modulo 11. What would the row method of Pascal's triangle cost for `n = 10**6` and `r = 500000`?",
+    "`C(n, r) = n! / (r! * (n - r)!)`. The modulus is a prime, so you can divide by multiplying by an inverse. What is the inverse of `x` modulo a prime `p`? (Lecture 34: Fermat's little theorem.)",
+    "Build `fact[k] = k! % p` up to `n`. The answer is `fact[n] * pow(fact[r], p - 2, p) * pow(fact[n - r], p - 2, p) % p`, taking the remainder after each multiplication."
+  ],
+  "solution": "def ncr_mod_prime(n, r, p):\n    if r < 0 or r > n:\n        return 0\n    fact = [1] * (n + 1)\n    for k in range(1, n + 1):\n        fact[k] = fact[k - 1] * k % p\n    inv_r = pow(fact[r], p - 2, p)\n    inv_nr = pow(fact[n - r], p - 2, p)\n    return fact[n] * inv_r % p * inv_nr % p\n",
+  "explanation": "**The idea.** `C(n, r) = n! / (r! (n - r)!)`. The row method of the last problem costs `n * r` additions, which is 2.5 × 10¹¹ for `n = 10**6`. But the modulus here is a **prime** larger than `n`, so division is possible: the inverse of `x` is `x ** (p - 2) % p`, because Fermat's little theorem says `x ** (p - 1) % p == 1` for `x` not divisible by `p`. So `C(n, r) = n! * inv(r!) * inv((n - r)!)` with every factor taken modulo `p`.\n\n**The program.** Build `fact[k] = k! % p` in `n` multiplications, taking the remainder at each. Each inverse is one fast power (Python's three-argument `pow`), about 30 squarings for `p` near 10⁹.\n\n**The limit.** The factorials `r!` and `(n - r)!` must not be multiples of `p`, which holds when `n < p`. For `n >= p`, `n!` is a multiple of `p`, and the formula gives 0 where the true remainder can be anything (Lucas's theorem handles that case).\n\n**Many questions.** For a single question this is the program to write. When there are many questions, build `fact` and the table `inv_fact` once, with one fast power and `inv_fact[k - 1] = inv_fact[k] * k`, and each question takes two multiplications.\n\n**Checking it.** The tests compare with `math.comb(n, r) % p` for three primes and every `r` for many `n` below 100, for four larger cases, and at the largest size they check Pascal's rule, `C(n, r) = C(n - 1, r) + C(n - 1, r - 1)`, which does not use the formula under test, for three values of `r`, and for the prime 1000003 with `n = 10**6` (just below it).\n\n**Complexity.** O(n + log p) time, O(n) memory. Mistakes to avoid: the exponent `p - 1` (it gives 1), forgetting one of the two inverses, using the formula when `n >= p`, and not reducing the product at each step."
+}

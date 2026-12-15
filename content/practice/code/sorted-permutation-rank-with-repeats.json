@@ -1,0 +1,47 @@
+{
+  "title": "Sorted Permutation Rank with Repeats",
+  "topic": "math-and-bits",
+  "difficulty": "advanced",
+  "module": "sde-program/04-advanced-dsa-1/07-maths-combinatorics/README.md",
+  "description": "Find the rank of a word among its different permutations in dictionary order when letters can repeat: the arrangements of the letters left are left! over the product of the count factorials, kept as one number and updated with a modular division.",
+  "related": [
+    {
+      "slug": "sorted-permutation-rank",
+      "why": "The same question when all the letters are different."
+    },
+    {
+      "slug": "unique-permutations",
+      "why": "Listing the different permutations of a word with repeats."
+    },
+    {
+      "slug": "prime-modulo-inverse",
+      "why": "The inverse that the division by the letters left uses."
+    }
+  ],
+  "statement": "Write `permutation_rank_repeats(word)`. The letters of `word` **may repeat**, and equal permutations count **once**: `aab` has 3 different permutations (`aab`, `aba`, `baa`). List the different permutations in dictionary order and return the place of `word`, counting from **1**, **modulo 1000003** (a prime).\n\n- `1 <= len(word) <= 1000`, and every letter is an ASCII character (code below 128).\n- A word of 1,000 letters has far more permutations than anything can list, and their count `n! / (count1! * count2! * ...)` is huge, so the answer is taken modulo 1000003.\n- A permutation comes before `word` if it agrees up to some position and then has a smaller letter. The permutations that start with a given letter `c` are the arrangements of the rest, `left! / (the product of the factorials of the counts)`.\n\n**Examples**\n\n```python\npermutation_rank_repeats(\"aab\")        # 1\npermutation_rank_repeats(\"baab\")       # 4     (aabb, abab, abba, baab, ...)\npermutation_rank_repeats(\"abab\")       # 2\npermutation_rank_repeats(\"bbaa\")       # 6\n```",
+  "starter": "def permutation_rank_repeats(word):\n    \"\"\"The place of word among its different permutations in dictionary order, from 1, modulo 1000003.\"\"\"\n    ...\n",
+  "tests": [
+    "from collections import Counter\nfrom math import factorial\nMOD = 1000003",
+    "assert permutation_rank_repeats(\"aab\") == 1",
+    "assert permutation_rank_repeats(\"baab\") == 4",
+    "assert permutation_rank_repeats(\"abab\") == 2",
+    "assert permutation_rank_repeats(\"bbaa\") == 6",
+    "assert permutation_rank_repeats(\"a\") == 1",
+    "assert permutation_rank_repeats(\"aaaa\") == 1, \"one permutation\"",
+    "assert permutation_rank_repeats(\"ba\") == 2",
+    "assert permutation_rank_repeats(\"ddccbbaa\") == 2520",
+    "assert permutation_rank_repeats(\"view\") == 15, \"all different: the same as the problem without repeats\"",
+    "assert permutation_rank_repeats(\"aba\") == 2",
+    "assert permutation_rank_repeats(\"baa\") == 3",
+    "def arrangements(counts):\n    total = factorial(sum(counts.values()))\n    for c in counts.values():\n        total //= factorial(c)\n    return total\ndef rank_exact(word):\n    counts = Counter(word)\n    rank = 1\n    for ch in word:\n        for c in sorted(counts):\n            if c >= ch:\n                break\n            if counts[c]:\n                counts[c] -= 1\n                rank += arrangements(counts)\n                counts[c] += 1\n        counts[ch] -= 1\n    return rank\ndef listing(word):\n    counts = Counter(word)\n    letters = sorted(counts)\n    seen = []\n    def visit(prefix):\n        if len(prefix) == len(word):\n            seen.append(prefix)\n            return\n        for ch in letters:\n            if counts[ch]:\n                counts[ch] -= 1\n                visit(prefix + ch)\n                counts[ch] += 1\n    visit(\"\")\n    return seen\nfor word in (\"aabbc\", \"mississippi\"[:8], \"abcabc\", \"zzyyxx\", \"aabbccd\"):\n    for place, perm in enumerate(listing(word), 1):\n        assert permutation_rank_repeats(perm) == place % MOD, f\"{perm}\"\nseed = 4\nfor _ in range(400):\n    seed = (seed * 75 + 74) % 65537\n    size = 1 + seed % 12\n    letters = []\n    for _ in range(size):\n        seed = (seed * 75 + 74) % 65537\n        letters.append(\"abcd\"[seed % 4])\n    word = \"\".join(letters)\n    assert permutation_rank_repeats(word) == rank_exact(word) % MOD, f\"{word}\"\nseed = 9\nbig = \"\".join(chr(97 + seed * (i + 1) * 31 % 26) for i in range(200))",
+    "assert permutation_rank_repeats(big) == rank_exact(big) % MOD, \"200 letters\"",
+    "for text in (\"a\" * 1000, \"ab\" * 500, \"abcdefghij\" * 100, \"\".join(chr(97 + i * 7 % 26) for i in range(1000))):\n    counts = Counter(text)\n    total = factorial(1000)\n    for c in counts.values():\n        total //= factorial(c)\n    assert permutation_rank_repeats(\"\".join(sorted(text))) == 1, \"sorted: the first\"\n    assert permutation_rank_repeats(\"\".join(sorted(text, reverse=True))) == total % MOD, \"reversed: the last, the number of permutations\""
+  ],
+  "hints": [
+    "List the different permutations of a, a, b, b in order and find \"baab\". How many of them start with a smaller letter than the first letter b?",
+    "The permutations that start with a smaller letter c are the different arrangements of the letters that are left. For counts `k1, k2, ...` and `left` letters in all, how many are there? Why is the exact value too big to compute for 1,000 letters?",
+    "Keep `T = left! / product(count!)` modulo 1000003. The ones starting with a smaller letter are `T * (number of smaller letters) / left`; then `T` becomes `T * count[word[i]] / left`. Divide with the inverse `pow(left, 1000001, 1000003)`."
+  ],
+  "solution": "MOD = 1000003\n\ndef permutation_rank_repeats(word):\n    n = len(word)\n    fact = [1] * (n + 1)\n    for k in range(1, n + 1):\n        fact[k] = fact[k - 1] * k % MOD\n    counts = [0] * 128\n    for ch in word:\n        counts[ord(ch)] += 1\n    total = fact[n]\n    for c in counts:\n        total = total * pow(fact[c], MOD - 2, MOD) % MOD\n    rank = 1\n    for i, ch in enumerate(word):\n        left = n - i\n        code = ord(ch)\n        inverse = pow(left, MOD - 2, MOD)\n        rank = (rank + total * sum(counts[:code]) % MOD * inverse) % MOD\n        total = total * counts[code] % MOD * inverse % MOD\n        counts[code] -= 1\n    return rank\n",
+  "explanation": "**The idea.** As for different letters, a permutation comes before `word` if it agrees up to position `i` and then has a **smaller letter** `c` there. But now the number of those is the number of **different arrangements of the letters left**, once `c` is used. For `left` letters with counts `k1, k2, ...` that is `left! / (k1! * k2! * ...)`: all `left!` orders, with the orders of equal letters forgotten.\n\n**Exact is too slow.** Doing that for every smaller letter at every position means big-integer factorials, and for `n = 1000` it is hundreds of thousands of divisions of numbers with thousands of digits.\n\n**One number, T.** Keep `T` = the arrangements of the letters still unused, `left! / product(count!)`. The ones that start with the letter `c` are `T * count[c] / left` (the share of `c` among the letters). So those that start with a **smaller** letter are `T * (the number of smaller letters) / left`. Then `T` becomes the arrangements of what is left after `word[i]`: `T * count[word[i]] / left`.\n\n**Modulo a prime.** All of it is done modulo 1000003, a prime, and the division by `left` is multiplication by its **inverse** `pow(left, MOD - 2, MOD)`, which exists because `left <= 1000 < MOD`. The start value is `n! * inv(count!)` for every letter. The scan over the smaller counts is at most 128 steps per position.\n\n**Checking it.** The tests list every different permutation of five words with repeated letters and check the rank of each one, compare with exact big integers for 400 random words over `abcd` and for a word of 200 letters, and for four words of 1,000 letters check that the sorted word has rank 1 and the reversed word has the last rank, the number of different permutations.\n\n**Complexity.** O(n * alphabet) time. Mistakes to avoid: counting `n!` permutations (equal ones are counted more than once), forgetting to take the used letter out of `counts`, and dividing by `left` with a modulus that is not a prime."
+}

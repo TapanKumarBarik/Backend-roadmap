@@ -117,5 +117,40 @@ export const PLAY_MATHS = {
     start: (x) => `Factorize ${x} by reading its smallest prime factor from the table, dividing it out and reading again, until 1 is left. A prime reads itself.`,
     step: (st) => `The table says that the smallest prime factor of ${st.x} is ${st.p}, and ${st.x} ÷ ${st.p} = ${st.rest}.${st.rest === 1 ? '' : ` Read ${st.rest} next.`}`,
     done: (x, run) => ` ${x} = ${run.found.join(' × ')}: ${run.found.length} division${run.found.length === 1 ? '' : 's'}. With the exponents, ${run.powers.map(([, e]) => `(${e} + 1)`).join(' × ')} = ${run.divisors} divisors${run.found.length === 1 ? ': a prime has 2' : ''}.`
+  },
+
+  // lecture 37: choosing r of n, with one row of Pascal's triangle
+  pascalRow: {
+    choose: 'The question',
+    unit: 'Item',
+    presets: [
+      { label: 'C(6, 3)', n: 6, r: 3, m: 1000000007 },
+      { label: 'C(10, 3) mod 7', n: 10, r: 3, m: 7 },
+      { label: 'C(8, 4) mod 10', n: 8, r: 4, m: 10 }
+    ],
+    row: (r) => `The row: cell j holds the number of ways to choose j of the items so far (kept for j up to ${r})`,
+    start: (n, r, m) => `C(${n}, ${r})${m < 1000000 ? ` mod ${m}` : ''}: choose ${r} of ${n} items. With no items there is one way to choose none, and no way to choose more. Add the items one at a time: the new item is either left out (a cell keeps its value) or taken (a cell adds the cell on its left). Work from the right, so the left cell still has its old value.`,
+    step: (st, m, list) => `Item ${st.i}: ${st.changed.length === 1 ? `cell ${st.changed[0]} adds the cell on its left to its own value` : `cells ${list(st.changed)} each add the cell on their left to their own value`}${m < 1000000 ? `, mod ${m}` : ''}. The row is now ${st.row.join(', ')}.`,
+    done: (n, r, m, value) => ` C(${n}, ${r})${m < 1000000 ? ` mod ${m}` : ''} = ${value}, from ${r + 1} numbers of memory and about ${n * r} additions.`
+  },
+
+  // lecture 37: the rank of a word among its permutations
+  permRank: {
+    choose: 'The word',
+    unit: 'Position',
+    presets: ['view', 'acb', 'dcba'],
+    word: 'The letters (a letter after the position that is smaller than the letter at the position is lit)',
+    rank: 'rank so far',
+    start: (word) => `List the ${word.length}! permutations of ${word} in dictionary order and find the place of ${word}. Count how many come before it, one position at a time: a permutation comes before ${word} if it agrees up to some position and then has a smaller letter.`,
+    step: (st, word) => {
+      const rest = word.length - 1 - st.i;
+      const many = st.smallerAt.length;
+      const smaller = st.smallerAt.map((j) => word[j]).join(', ');
+      const first = many
+        ? `${many === 1 ? 'One letter after it is' : `${many} letters after it are`} smaller (${smaller}). Each could stand here instead, and the other ${rest} letter${rest === 1 ? '' : 's'} could then be in any order: ${rest}! = ${st.factor} ways. So ${many} × ${st.factor} = ${st.add} permutations come first.`
+        : 'No letter after it is smaller, so nothing new comes first.';
+      return `At position ${st.i} the letter is ${word[st.i]}. ${first} The rank is now ${st.rank}.`;
+    },
+    done: (word, rank) => ` ${word} stands at place ${rank} in dictionary order: 1 plus the number of permutations that come before it.`
   }
 };

@@ -1146,6 +1146,37 @@ test('lecture 36: the sieve up to 30 crosses out from p times p and leaves the t
   await context.close();
 });
 
+test('lecture 37: the row of C(6, 3) grows 1 0 0 0, 1 1 0 0, ... 1 6 15 20 from the right, and the rank of view is 15 from two blocks of smaller letters', async () => {
+  const { context, page } = await open();
+  const caption = (figure) => figure.locator('.lec-step__caption').innerText();
+  const next = (figure) => figure.getByRole('button', { name: 'Next →' }).click();
+
+  const row = await piece(page, 'pascal-row');
+  const cells = () => row.locator('.ar__v').allInnerTexts();
+  assert.deepEqual(await cells(), ['1', '0', '0', '0']);
+  assert.match(await caption(row), /C\(6, 3\): choose 3 of 6 items/);
+  await next(row);
+  assert.match(await caption(row), /Item 1: cell 1 adds the cell on its left to its own value\. The row is now 1, 1, 0, 0\./);
+  await next(row);
+  assert.match(await caption(row), /Item 2: cells 2, 1 each add the cell on their left to their own value\. The row is now 1, 2, 1, 0\./);
+  assert.match(await finish(page, row), /C\(6, 3\) = 20, from 4 numbers of memory and about 18 additions\./);
+  assert.deepEqual(await cells(), ['1', '6', '15', '20']);
+  await row.getByRole('button', { name: 'C(10, 3) mod 7', exact: true }).click();
+  assert.match(await finish(page, row), /C\(10, 3\) mod 7 = 1,/);
+
+  const rank = await piece(page, 'perm-rank');
+  assert.deepEqual(await rank.locator('.ar__v').allInnerTexts(), ['v', 'i', 'e', 'w']);
+  assert.match(await caption(rank), /List the 4! permutations of view in dictionary order/);
+  await next(rank);
+  assert.match(await caption(rank), /At position 0 the letter is v\. 2 letters after it are smaller \(i, e\)\. Each could stand here instead, and the other 3 letters could then be in any order: 3! = 6 ways\. So 2 × 6 = 12 permutations come first\. The rank is now 13\./);
+  assert.equal(await rank.locator('.ar__n').innerText(), '13');
+  assert.match(await finish(page, rank), /view stands at place 15 in dictionary order/);
+  assert.equal(await rank.locator('.ar__n').innerText(), '15');
+  await rank.getByRole('button', { name: 'acb', exact: true }).click();
+  assert.match(await finish(page, rank), /acb stands at place 2 in dictionary order/);
+  await context.close();
+});
+
 test('a replica must cover the last write and the newest successful read', async () => {
   const { context, page } = await open(390, 844);
   const figure = await piece(page, 'replica-read');

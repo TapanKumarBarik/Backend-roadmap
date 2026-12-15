@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deleteOneSteps, pairRemainderSteps, sieveSteps, smallestPrimeFactors, spfFactorSteps } from './numbers.js';
+import { deleteOneSteps, pairRemainderSteps, pascalRowSteps, permRankSteps, sieveSteps, smallestPrimeFactors, spfFactorSteps } from './numbers.js';
 
 const slowPairs = (a, m) => {
   let count = 0;
@@ -108,4 +108,38 @@ test('the smallest prime factor table and the factorization by reading it agree 
     if (rest > 1) want.push(rest);
     assert.deepEqual(spfFactorSteps(x, 400).found, want, `x = ${x}`);
   }
+});
+
+test('the in-place row for n = 6, r = 3 goes 1, 1 0 0, 1 2 1 0, 1 3 3 1, 1 4 6 4, 1 5 10 10, 1 6 15 20 as the lecture prints', () => {
+  const run = pascalRowSteps(6, 3, 10**9);
+  assert.deepEqual(run.steps.map((s) => s.row), [[1, 0, 0, 0], [1, 1, 0, 0], [1, 2, 1, 0], [1, 3, 3, 1], [1, 4, 6, 4], [1, 5, 10, 10], [1, 6, 15, 20]]);
+  assert.deepEqual(run.steps[2].changed, [2, 1], 'from the right, so the left cell still has its old value');
+  assert.deepEqual(run.steps[5].changed, [3, 2, 1], 'at most r cells');
+  assert.equal(run.value, 20);
+  assert.equal(pascalRowSteps(10, 3, 7).value, 1, '120 mod 7');
+  assert.equal(pascalRowSteps(52, 5, 10**9 + 7).value, 2598960);
+});
+
+test('the in-place row agrees with the exact binomial coefficient for every n up to 25, r and four moduli', () => {
+  const binomial = (n, k) => { let value = 1n; for (let i = 1n; i <= BigInt(k); i++) value = (value * (BigInt(n) - i + 1n)) / i; return value; };
+  for (const m of [2, 7, 10, 1000]) {
+    for (let n = 0; n <= 25; n++) {
+      for (let r = 0; r <= n; r++) assert.equal(BigInt(pascalRowSteps(n, r, m).value), binomial(n, r) % BigInt(m), `C(${n}, ${r}) mod ${m}`);
+    }
+  }
+});
+
+test('the rank of "view" is 15 (2 x 3! + 1 x 2! + 1), and a word with all letters in order has the rank 1', () => {
+  const run = permRankSteps('view');
+  assert.deepEqual(run.steps.slice(1).map((s) => [s.smallerAt.length, s.factor, s.add]), [[2, 6, 12], [1, 2, 2], [0, 1, 0], [0, 1, 0]]);
+  assert.deepEqual(run.steps.map((s) => s.rank), [1, 13, 15, 15, 15]);
+  assert.deepEqual(run.steps[1].smallerAt, [1, 2], 'e and i come after v and are smaller');
+  assert.equal(permRankSteps('abcde').rank, 1);
+  assert.equal(permRankSteps('edcba').rank, 120);
+});
+
+test('the rank agrees with listing the permutations in dictionary order, for every permutation of abcde', () => {
+  const all = (letters) => (letters.length <= 1 ? [letters.join('')] : letters.flatMap((ch, k) => all([...letters.slice(0, k), ...letters.slice(k + 1)]).map((tail) => ch + tail)));
+  const listed = all([...'abcde']);
+  listed.forEach((word, k) => assert.equal(permRankSteps(word).rank, k + 1, word));
 });

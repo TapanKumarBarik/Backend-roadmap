@@ -26,8 +26,8 @@
     "caching-and-limits": 1
   },
   "by_status": {
-    "todo": 575,
-    "exists": 185
+    "todo": 571,
+    "exists": 189
   },
   "problems": [
     {
@@ -6991,8 +6991,8 @@
       "companies": [],
       "description": "Compute nCr modulo m (m may not be prime) using Pascal's triangle DP.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "compute-ncr-m",
+      "status": "exists"
     },
     {
       "slug": "compute-ncr-p",
@@ -7004,8 +7004,8 @@
       "companies": [],
       "description": "Compute nCr modulo a prime p using factorials and modular inverses.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "compute-ncr-p",
+      "status": "exists"
     },
     {
       "slug": "concatenate-three-numbers",
@@ -7602,8 +7602,8 @@
       "companies": [],
       "description": "Find the rank of a string among all its permutations sorted lexicographically (all characters distinct).",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sorted-permutation-rank",
+      "status": "exists"
     },
     {
       "slug": "sorted-permutation-rank-with-repeats",
@@ -7615,8 +7615,8 @@
       "companies": [],
       "description": "Find the rank of a string among its lexicographically sorted permutations when characters can repeat.",
       "needs_more_info": false,
-      "existing_slug": null,
-      "status": "todo"
+      "existing_slug": "sorted-permutation-rank-with-repeats",
+      "status": "exists"
     },
     {
       "slug": "strange-equality",
