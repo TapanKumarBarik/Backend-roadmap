@@ -837,10 +837,10 @@ def f_slow(n):
     return (f_slow(n - 1) + f_slow(n - 2) + f_slow(n - 3) + n) % MOD
 
 
-for n in (10, 25, 100, 900):
+for n in (10, 25, 100, 400):
     calls = 0
     print(f"f({n}) = {f(n, {})}, {calls} calls")
-print("a stack 900 deep: the table does not make the stack shorter")
+print("a stack 400 deep: the table does not make the stack shorter")
 wrong = sum(f(n, {}) != f_slow(n) for n in range(0, 22))
 print("n below 22 against step 1:", wrong, "wrong")
 ```
@@ -849,8 +849,8 @@ print("n below 22 against step 1:", wrong, "wrong")
 f(10) = 547, 25 calls
 f(25) = 5162451, 70 calls
 f(100) = 479304766, 295 calls
-f(900) = 712328573, 2695 calls
-a stack 900 deep: the table does not make the stack shorter
+f(400) = 784297916, 1195 calls
+a stack 400 deep: the table does not make the stack shorter
 n below 22 against step 1: 0 wrong
 ```
 
@@ -885,11 +885,11 @@ function fSlow(n) {
   return (fSlow(n - 1) + fSlow(n - 2) + fSlow(n - 3) + n) % MOD;
 }
 
-for (const n of [10, 25, 100, 900]) {
+for (const n of [10, 25, 100, 400]) {
   calls = 0;
   console.log(`f(${n}) = ${f(n, new Map())}, ${calls} calls`);
 }
-console.log("a stack 900 deep: the table does not make the stack shorter");
+console.log("a stack 400 deep: the table does not make the stack shorter");
 let wrong = 0;
 for (let n = 0; n < 22; n++) if (f(n, new Map()) !== fSlow(n)) wrong++;
 console.log("n below 22 against step 1:", wrong, "wrong");
@@ -899,14 +899,14 @@ console.log("n below 22 against step 1:", wrong, "wrong");
 f(10) = 547, 25 calls
 f(25) = 5162451, 70 calls
 f(100) = 479304766, 295 calls
-f(900) = 712328573, 2695 calls
-a stack 900 deep: the table does not make the stack shorter
+f(400) = 784297916, 1195 calls
+a stack 400 deep: the table does not make the stack shorter
 n below 22 against step 1: 0 wrong
 ```
 
 ````
 
-f(25) now takes **70 calls** instead of 2,700,421, and f(900) takes 2,695, about three calls for each n. But the stack is still as deep as n: 900 levels here, which is near the limit of many languages, and for n = 10⁶ it would overflow. The check is step 1 for n below 22.
+f(25) now takes **70 calls** instead of 2,700,421, and f(400) takes 1,195, about three calls for each n. But the stack is still as deep as n: 400 levels here, and every language has a limit on that (about 1,000 in Python, fewer in the engine behind the Run button), so for n = 10⁶ it would overflow. The check is step 1 for n below 22.
 
 ### Step 3: walk up from the start
 

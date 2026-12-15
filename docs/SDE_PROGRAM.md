@@ -84,6 +84,8 @@ Each slide is the code, then a ```` ```text ```` block with exactly what it prin
 - Code lines are at most 76 characters (the box clips the rest). Put comments above a line, not after it.
 - The page has a Run button for both languages. It stops a program after 10 seconds, and the browser is several times slower than your machine: keep an example under
   about half a second locally.
+- The JavaScript behind the Run button has a small stack (128 KB, about 700 plain nested calls, fewer when a call carries a trace or a BigInt): keep the recursion of an example at most
+  300 levels deep (`npm run check` runs every example in that engine and fails on a stack overflow). Show a deeper case (a sorted list of 100,000) as a printed statement, not a run.
 - A claim in the prose about a number ("8.99 times 100 is 899") is checked the same way as an output: run it.
 - To add a language, add it to `sdeProgram.languages`; `npm run check:sde` lists every example still missing it.
 

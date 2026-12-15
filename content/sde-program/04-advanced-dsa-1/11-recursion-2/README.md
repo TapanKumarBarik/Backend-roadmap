@@ -919,8 +919,8 @@ def kth_symbol_rows(n, k):
 print("row 4, place 6:")
 print("  =", kth_symbol(4, 6, show=True))
 print("(4, 5) ->", kth_symbol(4, 5))
-print("(500, 2^499) ->", kth_symbol(500, 2**499))
-print("(500, 3 * 2^497 + 1) ->", kth_symbol(500, 3 * 2**497 + 1))
+print("(300, 2^299) ->", kth_symbol(300, 2**299))
+print("(300, 3 * 2^297 + 1) ->", kth_symbol(300, 3 * 2**297 + 1))
 wrong = 0
 for n in range(1, 13):
     for k in range(1, 2 ** (n - 1) + 1):
@@ -936,8 +936,8 @@ row 4, place 6:
   row 4, place 6: the place above is 1, flipped: 0
   = 0
 (4, 5) -> 1
-(500, 2^499) -> 1
-(500, 3 * 2^497 + 1) -> 0
+(300, 2^299) -> 1
+(300, 3 * 2^297 + 1) -> 0
 every place of every row up to 12 against step 1: 0 wrong
 ```
 
@@ -951,7 +951,7 @@ every place of every row up to 12 against step 1: 0 wrong
 // place (k + 1) // 2 of row n - 1, kept when k is odd and flipped when k is
 // even. The base case is row 1, which is 0. One call for each row, so n
 // calls, whatever k is. The trace is for (4, 6). Step 1 is the check.
-// (BigInt: k reaches 2^499.)
+// (BigInt: k reaches 2^299.)
 function kthSymbol(n, k, trace = false) {
   if (n === 1) {
     if (trace) console.log(`  row 1, place ${k}: 0`);
@@ -978,9 +978,9 @@ function kthSymbolRows(n, k) {
 console.log("row 4, place 6:");
 console.log("  =", kthSymbol(4, 6n, true));
 console.log("(4, 5) ->", kthSymbol(4, 5n));
-console.log("(500, 2^499) ->", kthSymbol(500, 2n ** 499n));
-const odd = 3n * 2n ** 497n + 1n;
-console.log("(500, 3 * 2^497 + 1) ->", kthSymbol(500, odd));
+console.log("(300, 2^299) ->", kthSymbol(300, 2n ** 299n));
+const odd = 3n * 2n ** 297n + 1n;
+console.log("(300, 3 * 2^297 + 1) ->", kthSymbol(300, odd));
 let wrong = 0;
 for (let n = 1; n <= 12; n++) {
   for (let k = 1n; k <= 2n ** BigInt(n - 1); k++) {
@@ -999,14 +999,14 @@ row 4, place 6:
   row 4, place 6: the place above is 1, flipped: 0
   = 0
 (4, 5) -> 1
-(500, 2^499) -> 1
-(500, 3 * 2^497 + 1) -> 0
+(300, 2^299) -> 1
+(300, 3 * 2^297 + 1) -> 0
 every place of every row up to 12 against step 1: 0 wrong
 ```
 
 ````
 
-The trace for place 6 of row 4 goes up through the places 6, 3, 2 and 1, and the answers come back down: 0, then flipped to 1 (place 2), kept 1 (place 3), flipped to 0 (place 6). For row 500 and the place 2⁴⁹⁹ the program makes 500 calls on numbers with 150 digits. The check is step 1, for every place of every row up to 12.
+The trace for place 6 of row 4 goes up through the places 6, 3, 2 and 1, and the answers come back down: 0, then flipped to 1 (place 2), kept 1 (place 3), flipped to 0 (place 6). For row 300 and the place 2²⁹⁹ the program makes 300 calls on numbers with 91 digits (the problem goes up to row 500, which the same recursion handles in Python; the engine behind the Run button allows fewer nested calls, so the example stops at 300). The check is step 1, for every place of every row up to 12.
 
 ### Step 3: unroll the recursion
 
