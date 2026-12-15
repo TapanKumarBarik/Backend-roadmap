@@ -194,13 +194,36 @@
       ]
     },
     {
+      "term": "Bessel's correction",
+      "group": "stats",
+      "definition": "Dividing the sum of squared distances from the sample mean by n - 1 instead of n, so the sample variance is not systematically too small.",
+      "formula": "var = sum((x - mean)^2) / (n - 1)",
+      "lesson": "ml/11-probability-and-statistics-for-ml/02-estimation-bias-variance-and-maximum-likelihood",
+      "related": [
+        "Variance",
+        "Standard deviation"
+      ]
+    },
+    {
       "term": "Bias",
       "group": "stats",
       "definition": "A systematic gap between an estimate and the truth that stays however large the sample is, because of how the rows got into the data.",
       "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
       "related": [
         "Sampling error",
-        "Selection bias"
+        "Selection bias",
+        "Bias of an estimator"
+      ]
+    },
+    {
+      "term": "Bias of an estimator",
+      "group": "stats",
+      "definition": "How far an estimator's average answer, over many samples, is from the true value. It cannot be seen in a single estimate, only from theory or simulation.",
+      "formula": "bias = E[estimate] - truth",
+      "lesson": "ml/11-probability-and-statistics-for-ml/02-estimation-bias-variance-and-maximum-likelihood",
+      "related": [
+        "Unbiased estimator",
+        "Bias"
       ]
     },
     {
@@ -390,6 +413,16 @@
       "related": [
         "Precision",
         "Recall"
+      ]
+    },
+    {
+      "term": "Consistent estimator",
+      "group": "stats",
+      "definition": "An estimator that gets closer to the true value as the sample grows. A biased estimator can be consistent when its bias shrinks as n grows.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/02-estimation-bias-variance-and-maximum-likelihood",
+      "related": [
+        "Unbiased estimator",
+        "Law of large numbers"
       ]
     },
     {
@@ -608,6 +641,16 @@
       "lesson": "neural-networks/01-optimization-regularization-and-pytorch/08-writing-a-clean-pytorch-training-and-eval-loop",
       "related": [
         "Gradient descent"
+      ]
+    },
+    {
+      "term": "Estimator",
+      "group": "stats",
+      "definition": "A recipe that turns a sample into a number standing for something unknown, such as the sample mean for the population mean. The number it gives on one sample is the estimate.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/02-estimation-bias-variance-and-maximum-likelihood",
+      "related": [
+        "Bias of an estimator",
+        "Mean squared error"
       ]
     },
     {
@@ -1041,6 +1084,17 @@
       "related": [
         "Median",
         "Expected value"
+      ]
+    },
+    {
+      "term": "Mean squared error",
+      "group": "stats",
+      "definition": "The average squared miss of an estimator: its squared bias plus its variance. Its square root, in the units of the quantity, is a typical size of a miss.",
+      "formula": "MSE = bias^2 + variance",
+      "lesson": "ml/11-probability-and-statistics-for-ml/02-estimation-bias-variance-and-maximum-likelihood",
+      "related": [
+        "RMSE",
+        "Bias-variance tradeoff"
       ]
     },
     {
@@ -1594,6 +1648,16 @@
       ]
     },
     {
+      "term": "Shrinkage",
+      "group": "stats",
+      "definition": "Pulling an estimate towards a fixed value such as zero, which cuts its scatter at the price of some bias. Ridge and lasso regularisation are shrinkage.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/02-estimation-bias-variance-and-maximum-likelihood",
+      "related": [
+        "Regularisation",
+        "Bias-variance tradeoff"
+      ]
+    },
+    {
       "term": "Skewness",
       "group": "data",
       "definition": "How lopsided a distribution is. Incomes are right-skewed: most values are small and a long tail is large. A log transform often tames it.",
@@ -1825,6 +1889,16 @@
       "related": [
         "Statistical power",
         "Type I error"
+      ]
+    },
+    {
+      "term": "Unbiased estimator",
+      "group": "stats",
+      "definition": "An estimator whose average answer over many samples equals the true value. It can still be far off on one sample, and a slightly biased estimator is sometimes more accurate.",
+      "lesson": "ml/11-probability-and-statistics-for-ml/02-estimation-bias-variance-and-maximum-likelihood",
+      "related": [
+        "Bias of an estimator",
+        "Mean squared error"
       ]
     },
     {
