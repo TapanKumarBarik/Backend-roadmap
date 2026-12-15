@@ -168,6 +168,57 @@
       "tools": ["caching-strategies"],
       "scene": "caching",
       "next": []
+    },
+    {
+      "id": "data-analysis-eda",
+      "title": "Data analysis: NumPy, pandas, cleaning and EDA",
+      "short": "Data analysis",
+      "summary": "Load, clean and explore data with NumPy and pandas, draw the right chart, and audit a table for leaks before any model sees it.",
+      "why": "Most of a data scientist's week is getting a table into a state you can trust. The tools are small (NumPy, pandas, a plot), but the mistakes are quiet: a column read as text, a join that repeats rows, a leak that makes a model look perfect. This guide takes you from an empty environment to a cleaned, explored, audited dataset.",
+      "level": "intermediate",
+      "prerequisites": [
+        { "topic": "python-refresher", "need": "required", "know": ["Write functions and loop over lists and dictionaries", "Read an error message and find the line it names"]}
+      ],
+      "stages": [
+        { "title": "A reproducible environment", "lessons": ["ml/00-python-data-stack-and-eda/00-jupyter-uv-and-reproducible-data-environments/README.md"] },
+        { "title": "NumPy: arrays and broadcasting", "lessons": ["ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout/README.md", "ml/00-python-data-stack-and-eda/02-numpy-indexing-slicing-and-broadcasting/README.md", "ml/00-python-data-stack-and-eda/03-numpy-linear-algebra-random-and-aggregations/README.md"] },
+        { "title": "pandas: tables you can query", "lessons": ["ml/00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing/README.md", "ml/00-python-data-stack-and-eda/05-pandas-groupby-merge-pivot-and-windows/README.md"] },
+        { "title": "Cleaning data", "lessons": ["ml/00-python-data-stack-and-eda/06-data-cleaning-missing-values-and-outliers/README.md", "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data/README.md"] },
+        { "title": "Seeing the data", "lessons": ["ml/00-python-data-stack-and-eda/08-data-visualization-with-matplotlib-and-seaborn/README.md"] },
+        { "title": "Exploring it systematically", "lessons": ["ml/00-python-data-stack-and-eda/09-systematic-eda-univariate-bivariate-and-leakage-checks/README.md", "ml/00-python-data-stack-and-eda/10-capstone-end-to-end-eda-and-data-cleaning-report/README.md"] }
+      ],
+      "practice": {
+        "quizzes": ["numpy-arrays-and-broadcasting", "pandas-wrangling-and-eda"],
+        "exercises": ["eda-and-leak-audit"],
+        "code": ["dedupe-events-in-window", "latency-percentiles", "sessionize-events", "vectorized-cosine-similarity", "standard-scaler"]
+      },
+      "next": ["machine-learning-on-tables"]
+    },
+    {
+      "id": "machine-learning-on-tables",
+      "title": "Machine learning on tables: from baseline to boosting",
+      "short": "ML on tables",
+      "summary": "Frame a prediction problem, split and score it honestly, then climb from linear models to gradient boosting without leaking the answer.",
+      "why": "Most business problems are tables: churn, fraud, pricing, demand. The winners are usually a clean baseline, honest validation and a tuned tree ensemble, not a clever network. This guide is the shortest route through the written lessons: how to measure, which models to try in which order, and the feature mistakes that ruin a score.",
+      "level": "intermediate",
+      "prerequisites": [
+        { "topic": "data-analysis-eda", "need": "required", "know": ["Load a table, clean it and look at every column", "Say what a leak is and how to spot a suspiciously good feature"]},
+        { "lesson": "ml/02-math-for-machine-learning/03-derivatives-partial-derivatives-and-chain-rule/README.md", "need": "helpful", "know": ["Take a derivative and say what a gradient points at"]}
+      ],
+      "stages": [
+        { "title": "Frame it and measure it honestly", "lessons": ["ml/01-ml-foundations-and-evaluation/00-what-is-machine-learning/README.md", "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl/README.md", "ml/01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage/README.md", "ml/01-ml-foundations-and-evaluation/03-cross-validation-k-fold-stratified-and-time-based/README.md", "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting/README.md", "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification/README.md", "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis/README.md"] },
+        { "title": "Linear models first", "lessons": ["ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation/README.md", "ml/03-linear-models-and-svm/03-regularization-ridge-lasso-and-elasticnet/README.md", "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios/README.md", "ml/03-linear-models-and-svm/06-handling-class-imbalance-weights-smote-thresholds/README.md"] },
+        { "title": "Trees and boosting", "lessons": ["ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain/README.md", "ml/04-decision-trees-and-gradient-boosting/02-bagging-and-random-forests/README.md", "ml/04-decision-trees-and-gradient-boosting/05-gradient-boosted-decision-trees-gbdt-math/README.md", "ml/04-decision-trees-and-gradient-boosting/06-xgboost-regularized-trees-and-sparsity/README.md", "ml/04-decision-trees-and-gradient-boosting/08-hyperparameter-tuning-grid-random-and-optuna/README.md", "ml/04-decision-trees-and-gradient-boosting/09-model-interpretability-shap-and-partial-dependence/README.md"] },
+        { "title": "Features that do not leak", "lessons": ["ml/05-feature-engineering-and-feature-stores/00-missing-values-imputation-and-missingness-signals/README.md", "ml/05-feature-engineering-and-feature-stores/02-categorical-encoding-onehot-ordinal-and-target-encoding/README.md", "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers/README.md", "ml/05-feature-engineering-and-feature-stores/06-preventing-training-serving-skew-and-target-leakage/README.md"] },
+        { "title": "Structure without labels", "lessons": ["ml/06-unsupervised-learning-and-anomaly-detection/00-k-means-clustering-initialization-and-elbow-method/README.md", "ml/06-unsupervised-learning-and-anomaly-detection/04-principal-component-analysis-pca/README.md", "ml/06-unsupervised-learning-and-anomaly-detection/06-anomaly-detection-isolation-forest-and-one-class-svm/README.md"] }
+      ],
+      "practice": {
+        "quizzes": ["ml-splitting-and-evaluation-metrics", "linear-models-and-regularization"],
+        "exercises": ["leak-free-sklearn-pipeline", "gradient-descent-from-scratch"],
+        "interview": ["machine-learning-interview"],
+        "code": ["precision-recall-f1", "roc-auc", "k-fold-indices", "standard-scaler", "logistic-regression-step", "linear-regression-gradient-descent", "gini-best-split", "knn-classifier", "k-means", "population-stability-index"]
+      },
+      "next": []
     }
   ]
 }

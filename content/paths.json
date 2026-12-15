@@ -413,7 +413,7 @@
         ]
       },
       "flagship": true,
-      "next": "deep-learning-from-scratch"
+      "next": "data-scientist-models"
     },
     {
       "id": "deep-learning-from-scratch",
@@ -435,7 +435,8 @@
         "Building Micrograd & MLPs from Scratch in NumPy"
       ],
       "steps": [
-        "neural-networks/00-perceptrons-mlps-and-backpropagation"
+        "neural-networks/00-perceptrons-mlps-and-backpropagation",
+        "neural-networks/01-optimization-regularization-and-pytorch"
       ],
       "milestone": {
         "title": "NumPy Deep Neural Network Engine",
@@ -484,6 +485,76 @@
         ]
       },
       "next": "genai-foundations"
+    },
+    {
+      "id": "data-scientist-models",
+      "title": "Data Scientist: Boosting, Features and Forecasting",
+      "topic": "Machine Learning",
+      "goal": "Build the models that win on real business tables: decision trees, random forests and gradient boosting (XGBoost, LightGBM), leak-free feature engineering and sklearn pipelines, clustering and anomaly detection, and forecasting with time-aware validation.",
+      "audience": "Learners who finished the data and ML foundations and want the working toolkit of a data scientist: tabular models, features, unlabelled data and time series.",
+      "difficulty": "intermediate",
+      "prerequisites": [
+        "The Data & Machine Learning Foundations path, or equivalent: pandas, honest train/test splits, and a linear model baseline",
+        "Comfort reading a confusion matrix and an ROC curve"
+      ],
+      "skills": [
+        "Random Forests & Gradient Boosting (XGBoost, LightGBM)",
+        "Hyperparameter Tuning & SHAP Explanations",
+        "Leak-Free Feature Engineering & sklearn Pipelines",
+        "Clustering, PCA & Anomaly Detection",
+        "Time-Series Forecasting with Rolling Validation"
+      ],
+      "steps": [
+        "ml/04-decision-trees-and-gradient-boosting",
+        "ml/05-feature-engineering-and-feature-stores",
+        "ml/06-unsupervised-learning-and-anomaly-detection",
+        "ml/07-time-series-forecasting"
+      ],
+      "milestone": {
+        "title": "Churn Model and Demand Forecast, Audited",
+        "description": "Predict customer churn with a tuned gradient-boosted model behind a leak-free pipeline, explain it with SHAP, segment the customers, and forecast weekly demand with a rolling-origin backtest.",
+        "deliverables": [
+          "A sklearn Pipeline that fits only on training folds, with a written leak audit",
+          "A tuned XGBoost or LightGBM model compared with a logistic regression baseline on PR-AUC",
+          "A SHAP summary and one local explanation for a customer who churned",
+          "A weekly demand forecast with a rolling-origin backtest and prediction intervals"
+        ]
+      },
+      "next": "data-scientist-production"
+    },
+    {
+      "id": "data-scientist-production",
+      "title": "Data Scientist: Recommenders and ML in Production",
+      "topic": "Machine Learning",
+      "goal": "Rank and recommend at scale (retrieval, scoring, learning to rank, cold start) and run models like software: experiment tracking, tests for data and models, deployment patterns, drift monitoring and online experiments.",
+      "audience": "Data scientists who can build a model and now need to ship it, watch it, and prove with an experiment that it helps.",
+      "difficulty": "advanced",
+      "prerequisites": [
+        "A trained and validated tabular model, for example from the previous path",
+        "Basic command-line and Git use"
+      ],
+      "skills": [
+        "Two-Stage Recommenders & Learning to Rank",
+        "Offline Metrics (NDCG, MAP, MRR) and Online Evaluation",
+        "Experiment Tracking, Model Registry & Data Versioning",
+        "Canary and Shadow Deployment",
+        "Drift Monitoring (PSI, KS) and A/B Testing"
+      ],
+      "steps": [
+        "ml/08-recommender-systems-and-ranking",
+        "ml/10-mlops-serving-drift-and-experimentation"
+      ],
+      "milestone": {
+        "title": "A Monitored Ranking Service",
+        "description": "Serve a two-stage ranker behind a tracked, versioned training pipeline, with a canary release, a drift monitor and an A/B test plan.",
+        "deliverables": [
+          "A training pipeline with tracked runs and a registered model",
+          "A candidate retrieval stage and a learned ranker scored with NDCG@10",
+          "A drift check on three features with a stated alert threshold",
+          "A one-page A/B test plan: metric, sample size, guardrails and stop rule"
+        ]
+      },
+      "next": "deep-learning-from-scratch"
     }
   ]
 }
